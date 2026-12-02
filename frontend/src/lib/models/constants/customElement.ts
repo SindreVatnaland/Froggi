@@ -6,6 +6,78 @@ export enum CustomElement {
     InGamePlayer2Percent = 1003,
     InGameCurrentPlayerPercentDecimal = 1004,
     InGamePlayer1PercentDecimal = 1005,
+    // Doubles / ports (text)
+    Player1Port = 1900,
+    Player2Port = 1901,
+    Team1Name = 1910,
+    Team2Name = 1911,
+    Team1Stocks = 1920,
+    Team2Stocks = 1921,
+    CurrentPlayerTeamName = 1930,
+    OpponentTeamName = 1931,
+    CurrentPlayerTeamStocks = 1932,
+    OpponentTeamStocks = 1933,
+    // Live fight stats (game: 1940+, match: 1960+)
+    LivePlayer1Damage = 1940,
+    LivePlayer2Damage = 1941,
+    LiveTeam1Damage = 1942,
+    LiveTeam2Damage = 1943,
+    LivePlayer1Kos = 1944,
+    LivePlayer2Kos = 1945,
+    LiveTeam1Kos = 1946,
+    LiveTeam2Kos = 1947,
+    LivePlayer1AvgKoPercent = 1948,
+    LivePlayer2AvgKoPercent = 1949,
+    LiveTeam1AvgKoPercent = 1950,
+    LiveTeam2AvgKoPercent = 1951,
+    LivePlayer1AvgDeathPercent = 1952,
+    LivePlayer2AvgDeathPercent = 1953,
+    LiveTeam1AvgDeathPercent = 1954,
+    LiveTeam2AvgDeathPercent = 1955,
+    LiveMatchPlayer1Damage = 1960,
+    LiveMatchPlayer2Damage = 1961,
+    LiveMatchTeam1Damage = 1962,
+    LiveMatchTeam2Damage = 1963,
+    LiveMatchPlayer1Kos = 1964,
+    LiveMatchPlayer2Kos = 1965,
+    LiveMatchTeam1Kos = 1966,
+    LiveMatchTeam2Kos = 1967,
+    LiveMatchPlayer1AvgKoPercent = 1968,
+    LiveMatchPlayer2AvgKoPercent = 1969,
+    LiveMatchTeam1AvgKoPercent = 1970,
+    LiveMatchTeam2AvgKoPercent = 1971,
+    LiveMatchPlayer1AvgDeathPercent = 1972,
+    LiveMatchPlayer2AvgDeathPercent = 1973,
+    LiveMatchTeam1AvgDeathPercent = 1974,
+    LiveMatchTeam2AvgDeathPercent = 1975,
+
+    // Win chance (game / set) for Player 1 / 2 — doubles: their team
+    WinChanceGamePlayer1 = 1976,
+    WinChanceGamePlayer2 = 1977,
+    WinChanceSetPlayer1 = 1978,
+    WinChanceSetPlayer2 = 1979,
+    // Edge cancels + edgeguards (game: 1980+, set: 1990+)
+    PostGamePlayer1EdgeCancels = 1980,
+    PostGamePlayer2EdgeCancels = 1981,
+    PostGamePlayer1EdgeCancelsSlow = 1982,
+    PostGamePlayer2EdgeCancelsSlow = 1983,
+    PostGamePlayer1Edgeguards = 1984,
+    PostGamePlayer2Edgeguards = 1985,
+    PostGamePlayer1EdgeguardAttempts = 1986,
+    PostGamePlayer2EdgeguardAttempts = 1987,
+    PostGamePlayer1EdgeguardPercent = 1988,
+    PostGamePlayer2EdgeguardPercent = 1989,
+    PostGameMatchPlayer1EdgeCancels = 1990,
+    PostGameMatchPlayer2EdgeCancels = 1991,
+    PostGameMatchPlayer1EdgeCancelsSlow = 1992,
+    PostGameMatchPlayer2EdgeCancelsSlow = 1993,
+    PostGameMatchPlayer1Edgeguards = 1994,
+    PostGameMatchPlayer2Edgeguards = 1995,
+    PostGameMatchPlayer1EdgeguardAttempts = 1996,
+    PostGameMatchPlayer2EdgeguardAttempts = 1997,
+    PostGameMatchPlayer1EdgeguardPercent = 1998,
+    PostGameMatchPlayer2EdgeguardPercent = 1999,
+
     InGamePlayer2PercentDecimal = 1006,
     InGameCurrentPlayerPercentCustom = 1007,
     InGamePlayer1PercentCustom = 1008,
@@ -13,9 +85,17 @@ export enum CustomElement {
     InGameCurrentPlayerPercentDecimalCustom = 1010,
     InGamePlayer1PercentDecimalCustom = 1011,
     InGamePlayer2PercentDecimalCustom = 1012,
+    /** The percent as a plain number (no %), e.g. for a Count animation or your own suffix */
+    InGameCurrentPlayerPercentRaw = 1013,
+    InGamePlayer1PercentRaw = 1014,
+    InGamePlayer2PercentRaw = 1015,
 
     // Custom Image
     CustomImage = 2000,
+    // Media: a file, or what a flow's "Set media" card puts on a key (video / image / web link / highlight clip)
+    PostGameHighlightVideo = 2100,
+    // Highlight Replay: highlights redrawn from their game replays (frames), a list set by "Set replay list"
+    HighlightReplay = 2101,
     InGameCurrentPlayerCharacterRenderLeft = 2001,
     InGameCurrentPlayerCharacterRenderRight = 2002,
     InGamePlayer1CharacterRenderLeft = 2003,
@@ -71,6 +151,7 @@ export enum CustomElement {
 
     InGamePlayerRadar = 3200,
     InGamePlayerRadarAnimated = 3201,
+    InGameLiveCamera = 3202,
 
     // String
     // Rank Data
@@ -719,20 +800,27 @@ export enum CustomElement {
 
 
     InGameCurrentPlayerCharacterIcon = 6210,
+    /** Character image from an asset pack (data.assetPack) — replaces the stock icon / render elements in the picker */
+    InGameCurrentPlayerCharacter = 6215,
     InGameCurrentPlayerCharacterSeriesSymbol = 6211,
     InGameCurrentPlayerCharacterSeriesSymbolUltimate = 6212,
 
     InGamePlayer1CharacterIcon = 6220,
+    InGamePlayer1Character = 6225,
     InGamePlayer1CharacterSeriesSymbol = 6221,
     InGamePlayer1CharacterSeriesSymbolUltimate = 6222,
 
     InGamePlayer2CharacterIcon = 6230,
+    InGamePlayer2Character = 6235,
     InGamePlayer2CharacterSeriesSymbol = 6231,
     InGamePlayer2CharacterSeriesSymbolUltimate = 6232,
 
     // Stage Striking
     StrikeRpsPlayer1Choice = 7000,
+    /** Rock / paper / scissors as an icon (built-in SVG or payload.rpsIcons); shuffles ~1.5 s on the reveal */
+    StrikeRpsPlayer1Icon = 7001,
     StrikeRpsPlayer2Choice = 7010,
+    StrikeRpsPlayer2Icon = 7011,
     StrikeRpsWinner = 7020,
     StrikeCurrentStriker = 7030,
     StrikeFinalStageName = 7040,
@@ -747,6 +835,14 @@ export enum CustomElement {
 
     StrikePlayer1Character = 7200,
     StrikePlayer2Character = 7210,
+    // Doubles: each team's second player's pick (Player1/2Character = the team's first player)
+    StrikePlayer1PartnerCharacter = 7201,
+    StrikePlayer2PartnerCharacter = 7211,
+    StrikePlayer1Name = 7220,
+    StrikePlayer2Name = 7230,
+    /** Set score as stage striking counts it (Slippi games + games reported by hand) */
+    StrikePlayer1Score = 7240,
+    StrikePlayer2Score = 7250,
 
     StrikeOrderDisplay = 7300,
     StrikeBansRemaining = 7310,
@@ -759,6 +855,14 @@ export enum CustomElement {
     StrikeStageDL  = 7530,  // Dream Land N64 (ID 28)
     StrikeStageYS  = 7540,  // Yoshi's Story (ID 8)
     StrikeStagePS  = 7550,  // Pokémon Stadium (ID 3, counterpick)
+
+    // Plain stage images — no built-in strike badges; colour them with layers + stage-state conditions
+    StrikeStageImageFoD = 7600,
+    StrikeStageImageBF  = 7610,
+    StrikeStageImageFD  = 7620,
+    StrikeStageImageDL  = 7630,
+    StrikeStageImageYS  = 7640,
+    StrikeStageImagePS  = 7650,
 
     // Action State — Current Player
     InGameCurrentPlayerActionStateName = 8000,
@@ -778,6 +882,7 @@ export enum CustomElement {
     InGameCurrentPlayerLCancel = 8014,
     InGameCurrentPlayerStateCategory = 8015,
     InGameCurrentPlayerTechnique = 8016,
+    InGameFrame = 8017,
 
     // Action State — Player 1
     InGamePlayer1ActionStateName = 8100,
@@ -819,6 +924,17 @@ export enum CustomElement {
 
     // Bingo
     BingoBoard = 9000,
+
+    // Iron Man
+    IronManRoster = 9010,
+    IronManPlayer1Roster = 9011,
+    IronManPlayer2Roster = 9012,
+    IronManPlayer1ProgressBar = 9013,
+    IronManPlayer2ProgressBar = 9014,
+    IronManPlayer1CharacterTotal = 9015,
+    IronManPlayer2CharacterTotal = 9016,
+    IronManPlayer1CharactersRemaining = 9017,
+    IronManPlayer2CharactersRemaining = 9018,
 
     // Rank Graph
     SlippiRankCurrentPlayerRatingGraph = 9100,

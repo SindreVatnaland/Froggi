@@ -1,9 +1,12 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, shell } from 'electron';
+import { AssetPackService } from './assetPackService';
 import type { IpcMain } from 'electron';
 import type { ElectronLog } from 'electron-log';
-import { delay, inject, singleton } from 'tsyringe';
+import { container, delay, inject, singleton } from 'tsyringe';
+import { ElectronHighlightStore } from './store/storeHighlights';
 import WebSocket, { WebSocketServer } from 'ws';
 import { ElectronGamesStore } from './store/storeGames';
+import { getPreviewState } from '../utils/previewStates';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronSettingsStore } from './store/storeSettings';
 import { ElectronObsStore } from './store/storeObs';
@@ -18,7 +21,7 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { Worker } from 'worker_threads';
-import { sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
@@ -31,12 +34,15 @@ import openurl from 'openurl';
 import { ElectronFroggiStore } from './store/storeFroggi';
 import { OverlayInjector } from './injectOverlay';
 import { ElectronStrikeStore } from './store/storeStrike';
-import { NgrokService } from './ngrokService';
+import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
-import { BACKEND_PORT, VITE_PORT } from '../../frontend/src/lib/models/const';
+import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
 import { newId } from '../utils/functions';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
+
+/** Messages that don't need the client's state sent again (see the Express WS message handler). */
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest']);
 
 @singleton()
 export class MessageHandler {
@@ -79,6 +85,7 @@ export class MessageHandler {
 		@inject(delay(() => OverlayInjector)) private overlayInjector: OverlayInjector,
 		@inject(delay(() => ElectronStrikeStore)) private storeStrike: ElectronStrikeStore,
 		@inject(delay(() => NgrokService)) private ngrokService: NgrokService,
+		@inject(delay(() => AssetPackService)) private assetPackService: AssetPackService,
 		@inject(delay(() => ElectronWebhookStore)) private storeWebhook: ElectronWebhookStore,
 		@inject(delay(() => BingoService)) private bingoService: BingoService,
 		@inject(delay(() => IronManService)) private ironManService: IronManService,
@@ -104,6 +111,22 @@ export class MessageHandler {
 
 		try {
 			this.app.use('/public', staticFileServe);
+
+			// Frozen game state for an overlay screenshot (utils/previewStates.ts) — random id, short-lived.
+			this.app.get('/preview-state/:id', (req: express.Request, res: express.Response) => {
+				const state = getPreviewState(String(req.params.id));
+				if (!state) return void res.status(404).end();
+				res.json(state);
+			});
+
+			// Files flows registered (OBS clips, Set media) — only those, by id; Range requests, so an overlay
+			// playing a few seconds of a clip loads about that part.
+			this.app.get('/media/:id', async (req: express.Request, res: express.Response) => {
+				const file = await container.resolve(ElectronHighlightStore).path(String(req.params.id));
+				if (!file || file.toLowerCase().endsWith('.slp')) return void res.status(404).end();
+				res.setHeader('Access-Control-Allow-Origin', '*');
+				res.sendFile(file);
+			});
 
 			this.app.get('/lobby-info', (_req: express.Request, res: express.Response) => {
 				res.setHeader('Access-Control-Allow-Origin', '*');
@@ -196,18 +219,21 @@ export class MessageHandler {
 					const hasServerKey = Boolean(serverKey);
 					const keyValid = hasServerKey && authKey === serverKey;
 					const isAuthorized = matchIdValid || keyValid;
-					const allowUnauth = ['InitData', 'InitElectron', 'InitAuthentication', 'Ping'];
 
 					for (const [key, value] of Object.entries(data)) {
 						if (['AuthorizationKey', 'MatchId'].includes(key)) continue;
-						if (isAuthorized || allowUnauth.includes(key)) {
+						if (isAuthorized || isAllowedUnauthenticated(key, value)) {
 							this.clientEmitter.emit(key as keyof MessageEvents, ...(value as any));
 						}
+						if (isAuthorized) this.replyToHost(socketId, key);
 						// Unauthorized commands are dropped silently — clients get a passive
 						// "unauthorized" UI state (Settings → Authorization explains it). No popup
 						// on connect; active command feedback is handled client-side.
 					}
-					this.initData(socketId);
+					// Keep-alives and an overlay's media requests change nothing for this client — no full state
+					// re-send (it made every Highlight Replay request reload the whole overlay data).
+					const passive = Object.keys(data).every((k) => PASSIVE_TOPICS.has(k));
+					if (!passive) this.initData(socketId);
 					this.sendAuthorizedMessage(socketId, authKey, matchId);
 				} catch (err) {
 					this.log.error('Express WS message error:', err);
@@ -277,6 +303,7 @@ export class MessageHandler {
 					value: Parameters<MessageEvents[keyof MessageEvents]>,
 				]) {
 					if (["socketId", "AuthorizationKey"].includes(key as string)) continue;
+					if (this.isKeyAuthorized(parse['AuthorizationKey'] ?? '', parse['MatchId'] ?? '')) this.replyToHost(socketId, key as string);
 					sendAuthenticatedMessage(
 						parse['socketId'],
 						parse['AuthorizationKey'],
@@ -302,6 +329,28 @@ export class MessageHandler {
 		this.sendElectronMessage(topic, ...payload);
 		this.sendWebsocketMessage(topic, ...payload);
 		this.localEmitter.emit(topic, ...payload);
+	}
+
+	/** Same check as the WebSocket handlers: the host password (or the live ranked match id). */
+	private isKeyAuthorized(authKey: string, matchId: string): boolean {
+		const serverKey = this.storeSettings.getAuthorizationKey();
+		const currentMatchId = this.storeLiveStats.getGameSettings()?.matchInfo?.matchId ?? null;
+		const matchIdValid = Boolean(matchId && currentMatchId && matchId === currentMatchId && this.storeLiveStats.getGameMode() === 'ranked');
+		return matchIdValid || (Boolean(serverKey) && authKey === serverKey);
+	}
+
+	/**
+	 * Host-only data asked for by an AUTHORIZED remote client (the TO's phone/laptop with the host
+	 * password) goes back to that socket alone — never broadcast to overlays, phones or viewers.
+	 */
+	private replyToHost(socketId: string, topic: string) {
+		const tokens = topic === 'StrikePlayerTokensRequest' ? this.storeStrike.getPlayerTokens() : undefined;
+		if (tokens) this.sendInitMessage(socketId, 'StrikePlayerTokens', tokens);
+	}
+
+	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */
+	sendHostMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
+		this.sendElectronMessage(topic, ...payload);
 	}
 
 	private sendWebsocketMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
@@ -343,7 +392,16 @@ export class MessageHandler {
 		}
 	}
 
+	private overlaysLoading: ReturnType<ElectronOverlayStore['getOverlays']> | null = null;
+
 	private async initData(socketId: string | undefined = undefined) {
+		// Cheap + time-critical first: a player's phone shows the striking state straight away instead
+		// of waiting for the overlay list etc. to load.
+		this.sendInitMessage(socketId, 'StrikeState', this.storeStrike.getStrikeState());
+		this.sendInitMessage(socketId, 'TeamNames', this.storePlayers.getTeamNames());
+		this.sendInitMessage(socketId, 'ContinueSetAcrossSessions', this.storeGames.getContinueSetAcrossSessions());
+		const highlights = container.resolve(ElectronHighlightStore);
+		this.sendInitMessage(socketId, 'HighlightReels', highlights.current(), Date.now(), highlights.currentVolumes());
 		this.sendInitMessage(socketId, 'CurrentPlayer', await this.storeCurrentPlayer.getCurrentPlayer());
 		this.sendInitMessage(socketId, 'CurrentPlayers', this.storePlayers.getCurrentPlayers());
 		this.sendInitMessage(
@@ -356,7 +414,11 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'GameSettings', this.storeLiveStats.getGameSettings());
 		this.sendInitMessage(socketId, 'GameState', this.storeLiveStats.getGameState());
 		this.sendInitMessage(socketId, 'LiveStatsSceneChange', this.storeLiveStats.getStatsScene());
-		this.sendInitMessage(socketId, 'Overlays', await this.storeOverlay.getOverlays());
+		// Many clients start at once (the app window, overlay pages, OBS sources) — one overlay read serves them all
+		// (it reads and parses every overlay: ~1.5 s with many big overlays).
+		this.overlaysLoading ??= this.storeOverlay.getOverlays().finally(() => (this.overlaysLoading = null));
+		this.sendInitMessage(socketId, 'Overlays', await this.overlaysLoading);
+		this.sendInitMessage(socketId, 'AssetPacks', this.assetPackService.getPacks());
 		this.sendInitMessage(socketId, 'Obs', this.storeObs.getObs());
 		this.sendInitMessage(
 			socketId,
@@ -365,11 +427,20 @@ export class MessageHandler {
 		);
 		this.sendInitMessage(socketId, 'SceneSwitchCommands', this.storeObsCommands.getSceneCommands());
 		this.sendInitMessage(socketId, 'PostGameStats', this.storeLiveStats.getGameStats());
+		this.sendInitMessage(socketId, 'LiveFightStats', this.storeLiveStats.fightStats.snapshot());
 		this.sendInitMessage(socketId, 'RecentGames', recentGames);
 		this.sendInitMessage(socketId, 'Url', this.storeSettings.getLocalUrl());
+		this.sendInitMessage(
+			socketId,
+			'McpTailscaleUrl',
+			this.storeFroggi.getMcpTailscaleEnabled() && (this.storeFroggi.getMcpReadEnabled() || this.storeFroggi.getMcpWriteEnabled())
+				? this.getMcpTailscaleUrl()
+				: undefined,
+		);
 		this.sendInitMessage(socketId, 'SessionStats', await this.storeSession.getSessionStats());
 		this.sendInitMessage(socketId, 'FroggiSettings', this.storeFroggi.getFroggiConfig());
 		this.sendInitMessage(socketId, 'InjectedOverlays', this.overlayInjector.injectedOverlayIds);
+		this.sendInitMessage(socketId, 'AutoInjectOverlays', this.storeFroggi.getAutoInjectOverlayIds());
 		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.tailscaleUrl, 'tailscale');
 		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.ngrokUrl, 'ngrok');
 		// TailscaleStatus is otherwise only broadcast on change — a client connecting after
@@ -381,7 +452,6 @@ export class MessageHandler {
 			this.detectRemoteAccess();
 		}
 		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
-		this.sendInitMessage(socketId, 'StrikeState', this.storeStrike.getStrikeState());
 		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
 		this.sendInitMessage(socketId, 'WebhooksEnabled', this.storeWebhook.getEnabled());
 		this.sendInitMessage(socketId, 'BingoLobbyState', this.bingoService.getLobby());
@@ -413,6 +483,7 @@ export class MessageHandler {
 
 	private tailscaleUrl: string | undefined = undefined;
 	private ngrokUrl: string | undefined = undefined;
+	private ngrokMisses = 0;
 
 	/** Public tunnel URL for remote clients, preferring Tailscale Funnel over ngrok. Undefined if neither is up. */
 	getRemoteAccessUrl(): string | undefined {
@@ -424,9 +495,46 @@ export class MessageHandler {
 		return this.ngrokUrl;
 	}
 
+	/** Tailscale base URL only (MagicDNS, https). Serves the app/overlay port only when Funnel is on. */
+	getTailscaleUrl(): string | undefined {
+		return this.tailscaleUrl;
+	}
+
 	/** Last-known Tailscale status snapshot, or null before the first detection pass has run. */
 	getTailscaleStatus(): { installed: boolean; authenticated: boolean; funnelActive: boolean } | null {
 		return this.tailscaleLastStatus;
+	}
+
+	/** tailnet-only HTTPS URL for the MCP server, when Tailscale is up. Never funnel/public. */
+	getMcpTailscaleUrl(): string | undefined {
+		return this.tailscaleUrl ? `${this.tailscaleUrl}${MCP_SERVER_PATH}` : undefined;
+	}
+
+	/**
+	 * Manage a tailnet `serve` rule that proxies https://<magicdns>/mcp → 127.0.0.1:MCP_SERVER_PORT
+	 * so the user's own remote Tailscale devices can reach the (write-capable) MCP over real TLS.
+	 * Deliberately tailnet-only — NEVER funnel; the MCP must not be public. Gated behind the explicit
+	 * mcpTailscaleEnabled permission AND MCP being on AND Tailscale being available. Broadcasts the
+	 * resulting URL (or undefined when hidden/off) so the settings page can show/hide it.
+	 * `expose` overrides the stored permission to dodge listener-ordering races on the toggle event.
+	 * ponytail: does not re-detect Tailscale; if the tunnel comes up after this runs, re-toggle MCP
+	 * or refresh remote access — detectRemoteAccess re-invokes this on URL change.
+	 */
+	applyMcpTailscaleServe(expose?: boolean) {
+		const bin = this.tailscaleBin;
+		const permitted = expose ?? this.storeFroggi.getMcpTailscaleEnabled();
+		const mcpOn = this.storeFroggi.getMcpReadEnabled() || this.storeFroggi.getMcpWriteEnabled();
+		const enable = permitted && mcpOn && !!bin && !!this.tailscaleUrl;
+		if (bin) {
+			const args = enable
+				? `serve --bg --https=443 --set-path=${MCP_SERVER_PATH} http://127.0.0.1:${MCP_SERVER_PORT}${MCP_SERVER_PATH}`
+				: `serve --https=443 --set-path=${MCP_SERVER_PATH} off`;
+			exec(`"${bin}" ${args}`, { timeout: 8000 }, (err, _stdout, stderr) => {
+				if (err) this.log.error('MCP tailscale serve error:', stderr?.trim() || err.message);
+				else this.log.info('MCP tailscale serve', { enable });
+			});
+		}
+		this.sendMessage('McpTailscaleUrl', enable ? this.getMcpTailscaleUrl() : undefined);
 	}
 	private tailscaleBin: string | undefined = undefined;
 	private tailscaleLastStatus: { installed: boolean; authenticated: boolean; funnelActive: boolean } | null = null;
@@ -514,7 +622,10 @@ export class MessageHandler {
 			req.setTimeout(1500, () => { req.destroy(); resolve(undefined); });
 		});
 
-		if (ngrokUrl !== this.ngrokUrl) {
+		// A single failed poll is not a dead tunnel — only drop it after several misses in a row.
+		if (ngrokUrl) this.ngrokMisses = 0;
+		const ngrokDown = !ngrokUrl && ++this.ngrokMisses >= NGROK_DOWN_AFTER_MISSES;
+		if (ngrokUrl !== this.ngrokUrl && (ngrokUrl || ngrokDown)) {
 			this.ngrokUrl = ngrokUrl;
 			this.log.info('detectRemoteAccess: ngrokUrl=', ngrokUrl);
 			this.sendMessage('RemoteAccessStatus', ngrokUrl, 'ngrok');
@@ -542,6 +653,8 @@ export class MessageHandler {
 			this.tailscaleUrl = tailscaleUrl;
 			this.log.info('detectRemoteAccess: tailscaleUrl=', tailscaleUrl);
 			this.sendMessage('RemoteAccessStatus', tailscaleUrl, 'tailscale');
+			// Tailscale (re)appeared/changed — reconcile the MCP serve rule + broadcast URL.
+			this.applyMcpTailscaleServe();
 		}
 	};
 
@@ -568,11 +681,19 @@ export class MessageHandler {
 			}
 		});
 		this.clientEmitter.on('OpenUrl', (url: string) => {
-			openurl.open(url);
+			// shell.openExternal handles app deep links (cursor://, vscode:) safely on every OS.
+			shell.openExternal(url).catch((err) => {
+				this.log.warn('openExternal failed, falling back:', err);
+				openurl.open(url);
+			});
 		});
 		this.clientEmitter.on('RemoteAccessRefresh', async () => {
 			await this.detectRemoteAccess();
 			await this.detectTailscaleStatus();
+		});
+		this.clientEmitter.on('SetMcpTailscaleEnabled', (enabled: boolean) => {
+			// Use the event value directly — the storeFroggi persist listener may not have run yet.
+			this.applyMcpTailscaleServe(enabled);
 		});
 		this.clientEmitter.on('TailscaleFunnel', (enable: boolean) => {
 			const bin = this.tailscaleBin;

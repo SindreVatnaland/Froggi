@@ -3,9 +3,9 @@ import type { ContentTopic } from '../types';
 export const minigamesTopics: ContentTopic[] = [
 	{
 		id: 'bingo-rules',
-		title: 'Bingo — how it works',
+		title: 'How Bingo works',
 		category: 'minigames',
-		summary: 'A grid of Melee-related challenges (win with a character, land a specific move, etc.) — complete a full line to win, like classic bingo. Board size, difficulty, and win condition are all configurable.',
+		summary: 'Bingo: complete Melee challenges on a board and be the first to finish a line. You pick the board size, difficulty and win condition.',
 		blocks: [
 			{
 				type: 'paragraph',
@@ -26,13 +26,17 @@ export const minigamesTopics: ContentTopic[] = [
 	},
 	{
 		id: 'ironman-rules',
-		title: 'Iron Man — how it works',
+		title: 'How Iron Man works',
 		category: 'minigames',
-		summary: 'Play through a character roster — win with one, move to the next; lose, and it\'s eliminated. Race to clear the whole roster (or survive longest).',
+		summary: 'Iron Man: play through a roster of characters one win at a time, on your own or racing a friend.',
 		blocks: [
 			{
 				type: 'paragraph',
 				text: 'Each player works through a character roster. Win a game with your current character and you advance to the next one; lose, and that character is out. The exact win condition (clear the full roster first, deplete the opponent\'s roster, etc.) depends on the track/mode selected for the lobby.',
+			},
+			{
+				type: 'paragraph',
+				text: 'Carry-over (Standard, off by default — the host turns it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Iron Man Carry-over Pending" is on from the win until they have.',
 			},
 		],
 	},
@@ -54,7 +58,7 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Hosting or joining remotely requires a remote-access tunnel (Tailscale or ngrok) to be running first — see the remote-access topic for which one to use.',
+				text: 'Hosting remotely requires ngrok (free account) running on the HOST\'s machine — connect codes are built from the ngrok URL. Guests need nothing extra: just Froggi and the host\'s code or join link. The host finds the Share Code (and a join link) in the lobby; the friend pastes it in Minigames → Join. To show the game on stream, add the "Game Preview" URL from the Minigames page as an OBS browser source (800×1100). You can also add the Bingo Board or the Iron Man elements (Add Element → Bingo / Iron Man: Player 1 / Player 2 roster, progress bar, character total, characters remaining; conditions in the Iron Man group: active, mode, who won, carry-over pending) to a custom overlay and use it in OBS or inject it into Dolphin (Windows). The AI assistant can explain or help set up ngrok and the OBS source.',
 			},
 		],
 	},

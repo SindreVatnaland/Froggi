@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Character } from '$lib/models/enum';
-	import { PlayerType } from '@slippi/slippi-js';
+	import type { PlayerType } from '../../../../models/types/slippiTypes';
 	import { gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
@@ -19,7 +21,7 @@
 		: 0;
 	$: characterColorId = defaultPreview
 		? 0
-		: $gameSettings.players[player?.playerIndex ?? 0].characterColor ?? 0;
+		: findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0;
 
 	let div: HTMLElement;
 </script>
@@ -35,6 +37,7 @@
 		>
 			{#if div}
 				<img
+			use:colorOverlay={dataItem?.data.colorOverlay}
 					class="h-full"
 					style={`object-fit: cover; ${'object-position: 100% 0;'};  height: ${
 						div?.clientHeight

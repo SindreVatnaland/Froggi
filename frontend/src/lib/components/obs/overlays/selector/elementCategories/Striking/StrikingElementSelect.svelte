@@ -8,6 +8,15 @@
 	function select(customElement: CustomEvent<CustomElement>) {
 		dispatch('select', customElement.detail);
 	}
+
+	const plainStages: { value: CustomElement; label: string }[] = [
+		{ value: CustomElement.StrikeStageImageFoD, label: 'Fountain of Dreams' },
+		{ value: CustomElement.StrikeStageImageBF, label: 'Battlefield' },
+		{ value: CustomElement.StrikeStageImageFD, label: 'Final Destination' },
+		{ value: CustomElement.StrikeStageImageDL, label: 'Dream Land' },
+		{ value: CustomElement.StrikeStageImageYS, label: "Yoshi's Story" },
+		{ value: CustomElement.StrikeStageImagePS, label: 'Pokémon Stadium' },
+	];
 </script>
 
 <div class="flex flex-col gap-2">
@@ -25,6 +34,20 @@
 		on:select={select}
 	>
 		P2 RPS Choice
+	</SelectOption>
+	<SelectOption
+		description="Player 1's pick as an icon — shuffles when both have picked (your own icons: Styling)"
+		value={CustomElement.StrikeRpsPlayer1Icon}
+		on:select={select}
+	>
+		P1 RPS Icon
+	</SelectOption>
+	<SelectOption
+		description="Player 2's pick as an icon — shuffles when both have picked (your own icons: Styling)"
+		value={CustomElement.StrikeRpsPlayer2Icon}
+		on:select={select}
+	>
+		P2 RPS Icon
 	</SelectOption>
 	<SelectOption
 		description="Name of the player who won RPS"
@@ -93,6 +116,34 @@
 
 	<p class="section-label">Characters</p>
 	<SelectOption
+		description="Player 1's name for the set — their tag when Froggi knows it"
+		value={CustomElement.StrikePlayer1Name}
+		on:select={select}
+	>
+		P1 Name
+	</SelectOption>
+	<SelectOption
+		description="Player 2's name for the set — their tag when Froggi knows it"
+		value={CustomElement.StrikePlayer2Name}
+		on:select={select}
+	>
+		P2 Name
+	</SelectOption>
+	<SelectOption
+		description="Games Player 1 has won in the set (Slippi games and games reported by hand)"
+		value={CustomElement.StrikePlayer1Score}
+		on:select={select}
+	>
+		P1 Set Score
+	</SelectOption>
+	<SelectOption
+		description="Games Player 2 has won in the set (Slippi games and games reported by hand)"
+		value={CustomElement.StrikePlayer2Score}
+		on:select={select}
+	>
+		P2 Set Score
+	</SelectOption>
+	<SelectOption
 		description="Player 1's selected character icon"
 		value={CustomElement.StrikePlayer1Character}
 		on:select={select}
@@ -106,6 +157,28 @@
 	>
 		P2 Character
 	</SelectOption>
+	<SelectOption
+		description="Doubles: Team 1's second player's character (P1 Character = the team's first player)"
+		value={CustomElement.StrikePlayer1PartnerCharacter}
+		on:select={select}
+	>
+		Team 1 · 2nd Character
+	</SelectOption>
+	<SelectOption
+		description="Doubles: Team 2's second player's character (P2 Character = the team's first player)"
+		value={CustomElement.StrikePlayer2PartnerCharacter}
+		on:select={select}
+	>
+		Team 2 · 2nd Character
+	</SelectOption>
+
+	<p class="section-label">Stage images</p>
+	<p class="text-xs opacity-50">Just the stage picture. Colour it per state with boxes on a layer above, shown by the "Stage state" conditions (Available / Locked / Struck / DSR / Picked).</p>
+	{#each plainStages as stage (stage.value)}
+		<SelectOption description="Plain stage image — {stage.label}" value={stage.value} on:select={select}>
+			{stage.label}
+		</SelectOption>
+	{/each}
 </div>
 
 <style>

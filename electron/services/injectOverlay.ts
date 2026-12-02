@@ -13,12 +13,26 @@ import { scopedLog } from '../utils/logger';
 import { BACKEND_PORT } from '../../frontend/src/lib/models/const';
 import { ErrorReporter } from './errorReporter';
 import { ElectronOverlayStore } from './store/storeOverlay';
+import { ElectronFroggiStore } from './store/storeFroggi';
+import { ConnectionState } from '../../frontend/src/lib/models/enum';
 import type { AspectRatio } from '../../frontend/src/lib/models/types/overlay';
 // Type-only imports — erased at compile time, no runtime module load on macOS
-import type { Overlay, GpuLuid, length as lengthFn } from '@asdf-overlay/core';
+import type { Overlay, SurfaceInfo } from '@asdf-overlay/core';
 import type { ElectronOverlaySurface } from '@asdf-overlay/electron/surface';
 
 const DEFAULT_ASPECT_RATIO: AspectRatio = { width: 16, height: 9 };
+
+export type FitRect = { width: number; height: number; x: number; y: number };
+
+/**
+ * Where the overlay sits on the game surface (physical px; x may be negative = overflow, cropped).
+ * Always fills the game height and centres horizontally — narrower games (4:3, square, portrait)
+ * crop the sides evenly, wider games get side margins. Never crops vertically.
+ */
+export function fitOverlay(gameWidth: number, gameHeight: number, aspect: AspectRatio): FitRect {
+	const width = Math.round((gameHeight * aspect.width) / aspect.height);
+	return { width, height: gameHeight, x: Math.round((gameWidth - width) / 2), y: 0 };
+}
 
 @singleton()
 export class OverlayInjector {
@@ -27,43 +41,59 @@ export class OverlayInjector {
 	private window: BrowserWindow | null = null;
 	private overlay: Overlay | null = null;
 	private surface: ElectronOverlaySurface | null = null;
-	private windowId: number | null = null;
-	private length: typeof lengthFn | null = null;
+	// The game's render surface (swapchain) we draw onto. Re-created by the game on fullscreen
+	// toggles / backend switches — we follow surface_destroyed → surface_added.
+	private surfaceId: bigint | null = null;
+	// Physical texture px per BrowserWindow DIP, measured from the first paint (Windows display
+	// scaling makes the offscreen texture DIP × scaleFactor). Window DIP size = fit / textureScale.
+	private textureScale = 1;
 	private gameWidth = 0;
 	private gameHeight = 0;
+	// In-flight attach, shared so concurrent callers (Dolphin connect + auto-inject) wait for it
+	// instead of skipping — two parallel Overlay.attach calls hit ERROR_PIPE_BUSY (os error 231).
+	private attachPromise: Promise<void> | null = null;
 
 	constructor(
 		@inject('Dev') private isDev: boolean,
 		@inject('ElectronLog') private log: ElectronLog,
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
+		@inject('LocalEmitter') private localEmitter: TypedEmitter,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ErrorReporter)) private errorReporter: ErrorReporter,
 		@inject(delay(() => ElectronOverlayStore)) private storeOverlay: ElectronOverlayStore,
+		@inject(delay(() => ElectronFroggiStore)) private storeFroggi: ElectronFroggiStore,
 	) {
 		this.log = scopedLog(this.log, 'Injection');
 		this.log.info('Initializing Overlay Injection Service');
-		if (os.platform() !== 'win32') return;
+		// Listeners run on every platform so the inject TOGGLE + auto-inject setting persist and
+		// broadcast even on macOS/Linux — the actual DLL injection stays win32-guarded further down.
 		this.initEventListeners();
 	}
 
 	stopInjection = async () => {
-		if (this.surface) {
-			await this.surface.disconnect().catch((e: unknown) => this.log.error('Surface disconnect error:', e));
-			this.surface = null;
-		}
+		await this.disconnectSurface();
 		if (this.overlay) {
-			this.overlay.destroy();
+			try {
+				this.overlay.detach();
+			} catch {
+				// already detached
+			}
 			this.overlay = null;
 		}
-		if (this.window && !this.window.isDestroyed()) {
-			this.window.close();
-			this.window = null;
-		}
-		this.windowId = null;
 		this.gameWidth = 0;
 		this.gameHeight = 0;
 		this.injectedOverlayIds = [];
 		this.emitInjectedOverlays();
+	};
+
+	/** Drop the current game surface and its offscreen window (the game destroyed it, or we're stopping). */
+	private disconnectSurface = async () => {
+		const surface = this.surface;
+		this.surface = null;
+		this.surfaceId = null;
+		if (surface) await surface.disconnect().catch((e: unknown) => this.log.warn('Surface disconnect:', e));
+		if (this.window && !this.window.isDestroyed()) this.window.close();
+		this.window = null;
 	};
 
 	/** Aspect ratio driving the letterbox fit — the first currently-injected overlay's, or 16:9 if none. */
@@ -76,46 +106,59 @@ export class OverlayInjector {
 		return DEFAULT_ASPECT_RATIO;
 	};
 
-	/** Always fit the overlay's aspect ratio to the game window's full height, centered horizontally — width overflows/crops as needed. */
-	private computeFitRect = async (
-		gameWidth: number,
-		gameHeight: number,
-	): Promise<{ width: number; height: number; x: number; y: number }> => {
-		const aspect = await this.getReferenceAspectRatio();
-		const targetAspect = aspect.width / aspect.height;
+	private computeFitRect = async (gameWidth: number, gameHeight: number): Promise<FitRect> =>
+		fitOverlay(gameWidth, gameHeight, await this.getReferenceAspectRatio());
 
-		const height = gameHeight;
-		const width = Math.round(height * targetAspect);
-
-		const x = Math.round((gameWidth - width) / 2);
-		const y = 0;
-		return { width, height, x, y };
-	};
-
-	/** Recompute the letterboxed fit for the current game window size and reposition/resize the injected window. */
+	/** Resize the offscreen window to the fit and centre it on the game surface (physical px offset). */
 	private applyFit = async (): Promise<void> => {
-		if (!this.overlay || !this.window || this.window.isDestroyed() || this.windowId === null || !this.length) return;
+		const { overlay, window, surfaceId } = this;
+		if (!overlay || !window || window.isDestroyed() || surfaceId === null) return;
 		if (!this.gameWidth || !this.gameHeight) return;
 
 		const fit = await this.computeFitRect(this.gameWidth, this.gameHeight);
-		this.log.info(
-			`Fit: game=${this.gameWidth}x${this.gameHeight} -> window=${fit.width}x${fit.height} pos=(${fit.x},${fit.y})`,
-		);
-		const [curWidth, curHeight] = this.window.getSize();
-		if (curWidth !== fit.width || curHeight !== fit.height) {
-			this.window.setSize(fit.width, fit.height);
+		if (window.isDestroyed() || surfaceId !== this.surfaceId) return; // torn down while awaiting
+		this.log.info(`Fit: game=${this.gameWidth}x${this.gameHeight} -> overlay=${fit.width}x${fit.height} pos=(${fit.x},${fit.y})`);
+		const dipW = Math.round(fit.width / this.textureScale);
+		const dipH = Math.round(fit.height / this.textureScale);
+		const [curWidth, curHeight] = window.getSize();
+		if (curWidth !== dipW || curHeight !== dipH) {
+			window.setSize(dipW, dipH);
+			const [w, h] = window.getSize();
+			if (w !== dipW || h !== dipH) this.log.warn(`Overlay window size ${w}x${h} != requested ${dipW}x${dipH} (scale ${this.textureScale})`);
 		}
-		await this.overlay.setPosition(this.windowId, this.length(fit.x), this.length(fit.y));
+		await overlay.setPosition(surfaceId, fit.x, fit.y).catch((e: unknown) => this.log.warn('setPosition failed:', e));
 	};
 
-	injectIntoGame = async (processName: string = 'dolphin'): Promise<void> => {
-		if (os.platform() !== 'win32') return;
+	/**
+	 * Measure physical texture px per window DIP from a paint. With Windows display scaling the
+	 * offscreen texture is DIP × scaleFactor, so a window sized to the game's physical px paints too
+	 * large and spills past the game window. Re-fit once the real ratio is known.
+	 * Returns true once measured. Only the window's first paint is trusted: after a setSize, paints
+	 * can still carry the old texture size, which mis-scaled the window (overlay taller than the game).
+	 */
+	private calibrateTextureScale = (e: Electron.Event): boolean => {
+		const coded = (e as unknown as { texture?: { textureInfo?: { codedSize?: { width: number } } } })
+			.texture?.textureInfo?.codedSize?.width;
+		if (!coded || !this.window || this.window.isDestroyed()) return false;
+		const [dipW] = this.window.getSize();
+		if (!dipW) return false;
+		const scale = coded / dipW;
+		if (Math.abs(scale - this.textureScale) < 0.01) return true;
+		this.log.info(`Texture scale calibrated: ${coded}px / ${dipW}dip = ${scale.toFixed(3)} (was ${this.textureScale})`);
+		this.textureScale = scale;
+		void this.applyFit();
+		return true;
+	};
 
-		if (this.overlay) {
-			this.log.info('Overlay already attached, skipping');
-			return;
-		}
+	injectIntoGame = (processName: string = 'dolphin'): Promise<void> => {
+		if (os.platform() !== 'win32' || this.overlay) return Promise.resolve();
+		this.attachPromise ??= this.attach(processName).finally(() => {
+			this.attachPromise = null;
+		});
+		return this.attachPromise;
+	};
 
+	private attach = async (processName: string): Promise<void> => {
 		this.log.info(`Searching for game process: ${processName}`);
 
 		const proc = await getProcessByName(processName.split('.')[0]).catch((e) => {
@@ -133,22 +176,16 @@ export class OverlayInjector {
 		// These are optionalDependencies with native binaries — if they fail to load
 		// (missing from the package, ABI mismatch, etc.) surface the real reason instead
 		// of dead-ending later with a generic "No game attached".
-		let Overlay: typeof import('@asdf-overlay/core').Overlay;
-		let defaultDllDir: typeof import('@asdf-overlay/core').defaultDllDir;
-		let percent: typeof import('@asdf-overlay/core').percent;
-		let length: typeof import('@asdf-overlay/core').length;
+		let core: typeof import('@asdf-overlay/core');
 		let ElectronOverlaySurface: typeof import('@asdf-overlay/electron/surface').ElectronOverlaySurface;
 		try {
 			// TS with module:commonjs rewrites `import()` to `require()`, which throws
-			// ERR_REQUIRE_ESM against @asdf-overlay's ESM. Force a real dynamic import.
+			// ERR_REQUIRE_ESM against @asdf-overlay/electron's ESM. Force a real dynamic import.
 			const dynamicImport = new Function('m', 'return import(m)') as <T = unknown>(m: string) => Promise<T>;
-			const core = await dynamicImport<typeof import('@asdf-overlay/core')>('@asdf-overlay/core');
-			const electron = await dynamicImport<typeof import('@asdf-overlay/electron/surface')>(
+			core = await dynamicImport<typeof import('@asdf-overlay/core')>('@asdf-overlay/core');
+			({ ElectronOverlaySurface } = await dynamicImport<typeof import('@asdf-overlay/electron/surface')>(
 				'@asdf-overlay/electron/surface',
-			);
-			({ Overlay, defaultDllDir, percent, length } = core);
-			({ ElectronOverlaySurface } = electron);
-			this.length = length;
+			));
 		} catch (err) {
 			this.log.error('Failed to load overlay injection module:', err);
 			void this.errorReporter.report(err, 'Overlay injection module load');
@@ -163,9 +200,10 @@ export class OverlayInjector {
 		this.log.info(`Found process: pid=${proc.Id} name=${proc.ProcessName}`);
 		this.messageHandler.sendMessage('Notification', 'Attaching overlay…', NotificationType.Info);
 
+		let overlay: Overlay;
 		try {
-			const dllDir = defaultDllDir().replace('app.asar', 'app.asar.unpacked');
-			this.overlay = await Overlay.attach(dllDir, proc.Id, 15000);
+			const dllDir = core.defaultDllDir().replace('app.asar', 'app.asar.unpacked');
+			overlay = await core.Overlay.attach(dllDir, proc.Id, 15000);
 			this.log.info('Overlay DLL attached to process');
 		} catch (err) {
 			this.log.error('Failed to attach overlay:', err);
@@ -173,24 +211,21 @@ export class OverlayInjector {
 			this.messageHandler.sendMessage('Notification', 'Failed to attach overlay to game', NotificationType.Danger);
 			return;
 		}
+		this.overlay = overlay;
 
 		const port = this.isDev ? '5173' : `${BACKEND_PORT}`;
 		const overlayUrl = `http://localhost:${port}/obs/overlay/inject`;
 
-		this.overlay.event.once('added', async (id: number, width: number, height: number, luid: GpuLuid) => {
-			this.log.info(`Game window detected: id=${id} ${width}x${height}`);
-			this.windowId = id;
+		const connectSurface = async (id: bigint, width: number, height: number, info: SurfaceInfo) => {
+			this.log.info(`Game surface detected: id=${id} ${width}x${height} type=${info.ty.type} keyedMutex=${info.keyedMutex}`);
+			this.surfaceId = id;
 			this.gameWidth = width;
 			this.gameHeight = height;
 
 			const fit = await this.computeFitRect(width, height);
-			this.log.info(
-				`Fit: game=${width}x${height} -> window=${fit.width}x${fit.height} pos=(${fit.x},${fit.y})`,
-			);
-
-			this.window = new BrowserWindow({
-				width: fit.width,
-				height: fit.height,
+			const window = new BrowserWindow({
+				width: Math.round(fit.width / this.textureScale),
+				height: Math.round(fit.height / this.textureScale),
 				frame: false,
 				show: false,
 				transparent: true,
@@ -198,30 +233,32 @@ export class OverlayInjector {
 				// Chromium fills transparent regions of the shared texture with an opaque
 				// default regardless of page CSS, showing as a solid background in-game.
 				backgroundColor: '#00000000',
-				resizable: false,
+				// Not `resizable: false`: on Windows that pins the minimum size to the creation size, so
+				// setSize could never shrink the window after the game window shrank (overlay stuck oversized).
 				webPreferences: {
 					backgroundThrottling: false,
-					offscreen: { useSharedTexture: true } as unknown as boolean,
+					offscreen: { useSharedTexture: true },
 				},
 			});
+			this.window = window;
 			// Force a transparent DOM background directly, rather than relying on the app's
 			// own store-driven CSS toggle — this re-applies on every navigation, including
 			// the reloads triggered by resize/fit changes.
-			this.window.webContents.on('dom-ready', () => {
-				void this.window?.webContents.insertCSS(
+			window.webContents.on('dom-ready', () => {
+				void window.webContents.insertCSS(
 					'html, body, #svelte, main { background: transparent !important; overflow: hidden !important; }',
 				);
 			});
-			this.window.loadURL(overlayUrl);
+			const onPaint = (e: Electron.Event) => {
+				if (this.calibrateTextureScale(e)) window.webContents.off('paint', onPaint);
+			};
+			window.webContents.on('paint', onPaint);
+			void window.loadURL(overlayUrl);
 
-			await this.overlay!.setPosition(id, length(fit.x), length(fit.y));
-			await this.overlay!.setAnchor(id, percent(0), percent(0));
-
-			this.surface = ElectronOverlaySurface.connect(
-				{ id, overlay: this.overlay! },
-				luid,
-				this.window.webContents,
-			);
+			const surface = ElectronOverlaySurface.connect({ overlay, id, info }, window.webContents);
+			surface.events.on('error', (e: unknown) => this.log.error('Overlay surface copy failed:', e));
+			this.surface = surface;
+			await this.applyFit();
 
 			this.log.info('Overlay surface connected');
 			this.messageHandler.sendMessage('Notification', 'Overlay attached to game', NotificationType.Success);
@@ -229,11 +266,19 @@ export class OverlayInjector {
 			// TEMP DEBUG: dump what the offscreen page is actually rendering — remove once
 			// the background/render investigation is done.
 			setTimeout(() => void this.debugCapture(), 5000);
+		};
+
+		overlay.event.on('surface_added', (id, width, height, info) => {
+			if (this.surfaceId !== null) {
+				this.log.info(`Ignoring extra surface id=${id} type=${info.ty.type} (already drawing on ${this.surfaceId})`);
+				return;
+			}
+			void connectSurface(id, width, height, info).catch((e: unknown) => this.log.error('Surface connect failed:', e));
 		});
 
-		this.overlay.event.on('resized', debounce((id: number, width: number, height: number) => {
-			if (id !== this.windowId || !this.window || this.window.isDestroyed()) return;
-			this.log.info(`Game window resized: ${width}x${height}`);
+		overlay.event.on('surface_resized', debounce((id: bigint, width: number, height: number) => {
+			if (id !== this.surfaceId || !this.window || this.window.isDestroyed()) return;
+			this.log.info(`Game surface resized: ${width}x${height}`);
 			this.gameWidth = width;
 			this.gameHeight = height;
 			void this.applyFit().then(() => {
@@ -243,42 +288,86 @@ export class OverlayInjector {
 			});
 		}, 200));
 
-		this.overlay.event.on('disconnected', () => {
+		// Fullscreen toggles / backend switches recreate the swapchain: drop ours, the next
+		// surface_added reconnects.
+		overlay.event.on('surface_destroyed', (id) => {
+			if (id !== this.surfaceId) return;
+			this.log.info(`Game surface destroyed: id=${id}`);
+			this.surface = null; // its target is gone — nothing to clear
+			void this.disconnectSurface();
+		});
+
+		overlay.event.on('error', (err) => this.log.error('Overlay IPC error:', err));
+
+		overlay.event.on('disconnected', () => {
 			this.log.info('Overlay disconnected from process');
 			void this.stopInjection();
 		});
 	};
 
+	// Toggles an overlay in the persisted inject set (source of truth for "toggled to inject"), then
+	// injects/removes it now if a game is attached. Persisting works on every platform so the toggle
+	// "stays on" and auto-injects on the next Dolphin connect (win32).
 	private injectOverlay = async (overlayId: string) => {
-		// If the auto-attach on Dolphin connect didn't take (or hasn't run yet),
-		// try once more now before giving up — makes the Inject button self-healing.
+		const persisted = this.storeFroggi.getAutoInjectOverlayIds();
+		const isToggled = persisted.includes(overlayId);
+
+		if (isToggled) {
+			this.storeFroggi.setAutoInjectOverlayIds(persisted.filter((id) => id !== overlayId));
+			this.emitAutoInjectOverlays();
+			if (this.injectedOverlayIds.includes(overlayId)) {
+				this.closeOverlay(overlayId);
+				void this.applyFit();
+				this.emitInjectedOverlays();
+			}
+			this.messageHandler.sendMessage('Notification', 'Overlay injection disabled', NotificationType.Warning);
+			return;
+		}
+
+		this.storeFroggi.setAutoInjectOverlayIds([...persisted, overlayId]);
+		this.emitAutoInjectOverlays();
+
+		if (os.platform() !== 'win32') {
+			this.messageHandler.sendMessage('Notification', 'Overlay injection is Windows-only', NotificationType.Info);
+			return;
+		}
+		await this.injectNow(overlayId);
+	};
+
+	// Injects a single overlay into the attached game right now (win32). If no game is attached it
+	// attempts to attach first; if still none, the toggle stays on and it'll auto-inject on connect.
+	private injectNow = async (overlayId: string) => {
+		if (os.platform() !== 'win32') return;
 		if (!this.overlay) {
 			this.log.info('No overlay attached yet — attempting attach before injecting');
 			await this.injectIntoGame();
 		}
-
 		if (!this.overlay) {
-			this.log.warn('No game attached — connect Dolphin first');
 			this.messageHandler.sendMessage(
 				'Notification',
-				'No game attached. Connect Dolphin first.',
-				NotificationType.Danger,
+				'Toggled on — will inject when Dolphin connects.',
+				NotificationType.Info,
 			);
 			return;
 		}
-
-		if (this.injectedOverlayIds.includes(overlayId)) {
-			this.messageHandler.sendMessage('Notification', 'Overlay disabled', NotificationType.Warning);
-			this.closeOverlay(overlayId);
-		} else {
+		if (!this.injectedOverlayIds.includes(overlayId)) {
 			this.log.info(`Enabling overlay: ${overlayId}`);
 			this.injectedOverlayIds.push(overlayId);
 			this.messageHandler.sendMessage('Notification', 'Overlay enabled', NotificationType.Success);
 		}
-
 		void this.applyFit();
 		this.emitInjectedOverlays();
 	};
+
+	// Auto-inject the persisted toggle set when Dolphin connects, if the setting is on.
+	private autoInjectOnConnect = debounce(async () => {
+		if (os.platform() !== 'win32') return;
+		if (!this.storeFroggi.getAutoInjectEnabled()) return;
+		const ids = this.storeFroggi.getAutoInjectOverlayIds();
+		if (!ids.length) return;
+		this.log.info('Auto-injecting overlays on Dolphin connect:', ids);
+		for (const id of ids) await this.injectNow(id);
+	}, 500);
 
 	// TEMP DEBUG: remove once the background/render investigation is done.
 	private debugCapture = async () => {
@@ -327,13 +416,28 @@ export class OverlayInjector {
 		this.emitInjectedOverlays();
 	};
 
+	/** Public toggle for the MCP: add/remove an overlay from the persisted inject set (and inject/close now if applicable). */
+	setOverlayInjection = async (overlayId: string, enabled: boolean) => {
+		const inSet = this.storeFroggi.getAutoInjectOverlayIds().includes(overlayId);
+		if (enabled !== inSet) await this.injectOverlay(overlayId);
+		return this.storeFroggi.getAutoInjectOverlayIds();
+	};
+
 	private emitInjectedOverlays = () => {
 		this.messageHandler.sendMessage('InjectedOverlays', this.injectedOverlayIds);
+	};
+
+	private emitAutoInjectOverlays = () => {
+		this.messageHandler.sendMessage('AutoInjectOverlays', this.storeFroggi.getAutoInjectOverlayIds());
 	};
 
 	private initEventListeners() {
 		this.clientEmitter.on('InjectOverlay', this.injectOverlay.bind(this));
 		this.clientEmitter.on('CloseAllInjectedOverlays', this.closeAllOverlays.bind(this));
 		this.clientEmitter.on('CloseInjectedOverlay', this.closeOverlay.bind(this));
+		// Auto-inject the toggled set when Dolphin connects (localEmitter mirrors sendMessage events).
+		this.localEmitter.on('DolphinConnectionState', (state: ConnectionState | undefined) => {
+			if (state === ConnectionState.Connected) void this.autoInjectOnConnect();
+		});
 	}
 }

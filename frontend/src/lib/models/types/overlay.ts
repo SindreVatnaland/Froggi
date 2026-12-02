@@ -81,7 +81,10 @@ export interface CssTransform {
 
 export interface ElementPayload {
 	advancedStyling: boolean;
+	/** Animation 1 (see utils/elementTriggers.ts). */
 	animationTrigger: TriggerAnimation;
+	/** Animations 2…n — each with its own in/out and its own triggers (a trigger is used by one animation only). */
+	extraAnimationTriggers?: TriggerAnimation[];
 	class: Class;
 	css: Css;
 	description: string;
@@ -94,6 +97,32 @@ export interface ElementPayload {
 	textStroke: Stroke;
 	transform: CssTransform;
 	visibility: VisibilityAnimations;
+	/** Image elements: paint the image's shape in one color. strength 100 = solid recolor, lower = tint. */
+	colorOverlay?: ColorOverlay;
+	/** Character elements: asset pack id (see models/types/assetPack). Default: built-in stock icons. */
+	assetPack?: string;
+	/** Controller elements: outline colour + width and the fill colour of pressed parts / stick cap / trigger bar. */
+	controller?: import('../../utils/controllerStyle').ControllerStyle;
+	/** Which player this Player 1/2 element shows (doubles slots); unset = its own player. */
+	playerSlot?: import('../../utils/teams').PlayerSlot;
+	/** RPS icon elements: your own icon file per hand (uploaded to the overlay's image folder); unset = built-in SVG. */
+	rpsIcons?: { rock?: string; paper?: string; scissors?: string };
+	/** Built-in RPS hands: "outline" (element text colour, default) or "color" (full-colour emoji). */
+	rpsIconStyle?: 'outline' | 'color';
+	/** Media element (2100): a file uploaded to the overlay (`source: 'file'`, in its image folder) or the key a
+	 *  flow's "Set media" card points at (default); fit (cover default) and volume (0–100). */
+	video?: { key: string; volume: number; source?: 'key' | 'file'; file?: string; fit?: 'cover' | 'contain' };
+	/** Highlight Replay element (2101): the flow list it plays (items with replay, startFrame, endFrame). */
+	replay?: { list: string };
+	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */
+	highlight?: { key: string; sound: boolean };
+}
+
+export interface ColorOverlay {
+	enabled: boolean;
+	color: string;
+	/** 0–100 */
+	strength: number;
 }
 
 export interface Font {
@@ -146,6 +175,8 @@ export interface Layer {
 	index: number;
 	id: number | undefined;
 	preview: boolean;
+	/** Optional name shown in the layer panel (e.g. "Timer", "Stock-loss icons"). */
+	title?: string;
 }
 
 export interface OverlayEditor {
@@ -162,7 +193,12 @@ export interface Overlay {
 	aspectRatio: AspectRatio;
 	isDemo: boolean;
 	froggiVersion: string;
+	/** ISO time the overlay was moved to Deleted Overlays (soft delete); null/absent = live. */
+	deletedAt?: string | null;
 	description: string;
+	/** The AI assistant's own context on the overlay (purpose, layout, what the user asked for). Hidden in the UI;
+	 *  written only by the MCP; travels with the overlay (export, copy). Per element: `data.description`. */
+	aiNote?: string | null;
 	id: string;
 	title: string;
 	[LiveStatsScene.WaitingForDolphin]: Scene;
@@ -194,7 +230,16 @@ export interface VisibilityAnimations {
 export interface TriggerAnimation {
 	in: AnimationSettings
 	out: AnimationSettings
+	/** Named (game event) triggers: label → on. */
 	selectedOptions: SelectedAnimationTriggerCondition
+	/** Element triggers: replay when this or another element of the scene changes what it shows. */
+	elementTriggers?: ElementTrigger[]
+}
+
+/** source = "self" or another element's item id (same scene); when = any change, or the number going up / down. */
+export interface ElementTrigger {
+	source: string
+	when: 'change' | 'increase' | 'decrease'
 }
 
 export interface SceneAnimation extends Animations {

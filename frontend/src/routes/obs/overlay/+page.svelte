@@ -1,10 +1,11 @@
 <script lang="ts">
+	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { isElectron, isMobile, overlays } from '$lib/utils/store.svelte';
 	import { fly } from 'svelte/transition';
 	import OverlayModal from '$lib/components/obs/overlays/OverlayModal.svelte';
 	import OverlayPreviewModal from '$lib/components/obs/overlays/OverlayPreviewModal.svelte';
 	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
-	import SceneSelect from '$lib/components/obs/overlays/selector/SceneSelect.svelte';
+	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import { getOverlayById } from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
 
@@ -25,7 +26,11 @@
 
 	let search = '';
 
+	// Deleted overlays stay mounted but hidden (style:display): removing a card in the same update that
+	// changes its data (deletedAt) never completes in Svelte 3 — the card stayed on screen.
 	$: allOverlays = Object.values($overlays ?? {}).sort((a, b) => a.title.localeCompare(b.title));
+	const anyVisible = (items: Overlay[]) => items.some((o) => !o.deletedAt);
+	$: deletedCount = Object.values($overlays ?? {}).filter((o) => o.deletedAt).length;
 
 	$: customOverlays = allOverlays
 		.filter((o) => !o.isDemo)
@@ -57,7 +62,8 @@
 
 <svelte:window on:error={handleError} />
 
-<main class={`background-primary-color ${$isMobile ? 'pb-32' : 'pb-16'}`}>
+<main class={`overlays-main background-primary-color ${$isMobile ? 'pb-32' : 'pb-20'}`}>
+	<BackButton />
 	<!-- Page header -->
 	<div class="flex items-center gap-3 mb-5">
 		<h1 class="text-xl font-semibold text-secondary-color">Overlays</h1>
@@ -67,9 +73,20 @@
 			placeholder="Search…"
 			bind:value={search}
 		/>
+		<a class="btn text-sm h-8 px-4 border-secondary rounded flex items-center ml-auto" href="/obs/overlay/assets">
+			Assets
+		</a>
+		{#if deletedCount}
+			<a
+				class="btn text-sm h-8 px-4 border-secondary rounded flex items-center"
+				href="/obs/overlay/deleted"
+			>
+				Deleted ({deletedCount})
+			</a>
+		{/if}
 		{#if $isElectron}
 			<button
-				class="btn text-sm h-8 px-4 border-secondary rounded ml-auto"
+				class="btn text-sm h-8 px-4 border-secondary rounded"
 				on:click={() => (newOverlayModalOpen = true)}
 			>
 				+ New overlay
@@ -79,14 +96,16 @@
 
 	<!-- Custom overlays -->
 	{#if customOverlays.length}
-		<section class="mb-8">
+		<section class="mb-8" style:display={anyVisible(customOverlays) ? null : 'none'}>
 			<p class="section-label">Custom</p>
-			{#each customGroups as [ratio, groupOverlays]}
-				<div class="ratio-section">
+			{#each customGroups as [ratio, groupOverlays] (ratio)}
+				<div class="ratio-section" style:display={anyVisible(groupOverlays) ? null : 'none'}>
 					<p class="ratio-label">{ratio}</p>
 					<div class="card-grid mt-2 mb-6">
-						{#each groupOverlays as overlay, i}
+						{#each groupOverlays as overlay, i (overlay.id)}
 							<button
+								data-overlay-id={overlay.id}
+								style:display={overlay.deletedAt ? 'none' : null}
 								class="overlay-card"
 								in:fly={{ duration: 200, y: 24, delay: i * 40 }}
 								on:click={() => openPreview(overlay.id)}
@@ -108,14 +127,16 @@
 
 	<!-- Demo overlays -->
 	{#if demoOverlays.length}
-		<section>
+		<section style:display={anyVisible(demoOverlays) ? null : 'none'}>
 			<p class="section-label">Demo</p>
-			{#each demoGroups as [ratio, groupOverlays]}
-				<div class="ratio-section">
+			{#each demoGroups as [ratio, groupOverlays] (ratio)}
+				<div class="ratio-section" style:display={anyVisible(groupOverlays) ? null : 'none'}>
 					<p class="ratio-label">{ratio}</p>
 					<div class="card-grid mt-2 mb-6">
-						{#each groupOverlays as overlay, i}
+						{#each groupOverlays as overlay, i (overlay.id)}
 							<button
+								data-overlay-id={overlay.id}
+								style:display={overlay.deletedAt ? 'none' : null}
 								class="overlay-card"
 								in:fly={{ duration: 200, y: 24, delay: i * 40 }}
 								on:click={() => openPreview(overlay.id)}
@@ -136,14 +157,7 @@
 	{/if}
 </main>
 
-<!-- Sticky scene bar -->
-<div
-	class="scene-bar border-t border-secondary-color background-primary-color"
-	style={$isElectron ? 'left: 5rem; right: 5rem;' : 'left: 0; right: 0;'}
->
-	<p class="bar-label">Scene</p>
-	<SceneSelect />
-</div>
+<SceneBar />
 
 {#if selectedOverlay}
 	<OverlayPreviewModal bind:open={overlayPreviewOpen} overlay={selectedOverlay} />
@@ -217,23 +231,9 @@
 		padding: 0 0.125rem;
 	}
 
-	.scene-bar {
-		position: fixed;
-		bottom: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.5rem 1rem;
-		z-index: 20;
-	}
-
-	.bar-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.4;
-		white-space: nowrap;
-		flex-shrink: 0;
+	/* Readable width on big screens — the grid otherwise turns tall (9:16) cards into towers. */
+	.overlays-main {
+		max-width: 72rem;
+		margin-inline: auto;
 	}
 </style>

@@ -9,6 +9,7 @@
 	} from '$lib/models/enum';
 	import Device from 'svelte-device-info';
 	import { Overlay, OverlayEditor, Url } from '$lib/models/types/overlay';
+	import type { AssetPack } from '$lib/models/types/assetPack';
 	import type {
 		CurrentPlayer,
 		GameStartTypeExtended,
@@ -18,7 +19,7 @@
 		Player,
 		SessionStats,
 	} from '$lib/models/types/slippiData';
-	import type { FrameEntryType } from '@slippi/slippi-js';
+	import type { FrameEntryType } from '../models/types/slippiTypes';
 	import type { PlayerController } from '$lib/models/types/controller';
 	import { TypedEmitter } from './customEventEmitter';
 	import type { Obs, ObsConnection } from '$lib/models/types/obsTypes';
@@ -45,6 +46,10 @@
 
 	export const authorizationKey = writable<string>(safeLocalStorage('AuthorizationKey'));
 	export const isAuthorized = writable<boolean>(Boolean(window.electron));
+	/** Host-password prompt (components/auth/AuthPrompt.svelte): opened when a remote device's command is blocked. */
+	export const authPromptOpen = writable<boolean>(false);
+	/** Time of the host's last Authorize reply — the prompt waits for a NEW one after submitting. */
+	export const authorizeReplyAt = writable<number>(0);
 	export const isBrowser = writable<boolean>(!window.electron && browser);
 	export const isDesktop = writable<boolean>(
 		!window.electron && browser && !Device.isMobile && !Device.isTablet,
@@ -94,6 +99,8 @@
 
 	export const overlays = writable<Record<string, Overlay>>({});
 	export const currentOverlayEditor = writable<OverlayEditor>({ layerIndex: 0 } as OverlayEditor);
+	/** What each shown element displays, by item id — element triggers watch it (utils/elementTriggers.ts). */
+	export const elementValues = writable<Record<string, string>>({});
 	export const postGame = writable<GameStats>({} as GameStats);
 	export const currentMatch = writable<MatchStats>({} as MatchStats);
 	export const recentRankedSets = writable<GameStats[]>([]);
@@ -102,15 +109,45 @@
 	export const statsScene = writable<LiveStatsScene>(LiveStatsScene.WaitingForDolphin);
 
 	export const injectedOverlays = writable<string[]>([]);
+	/** Custom character asset packs (built-ins are BUILTIN_ASSET_PACKS in models/types/assetPack). */
+	export const assetPacks = writable<AssetPack[]>([]);
+	/** Latest "replay animations" request for preview renders (MCP test_overlay_animation / preview
+	 *  button). A store, not emitter listeners — one listener per previewed element blew past the limit. */
+	export const previewTestAnimation = writable<{ overlayId?: string; itemId?: string; n: number } | null>(null);
 
 	export const obs = writable<Obs>();
 	export const obsPreviewFrame = writable<string>('');
 	export const urls = writable<Url>();
 	export const remoteAccess = writable<{ tailscale?: string; ngrok?: string }>({});
 	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
+	export const mcpTailscaleUrl = writable<string | undefined>(undefined);
+	export const autoInjectOverlays = writable<string[]>([]);
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
 	export const strikeState = writable<StrikeState | undefined>(undefined);
+	/** Host only: per-player tokens for the phone links (/set/p/N?t=…). */
+	export const strikeTokens = writable<{ 1: string; 2: string } | undefined>(undefined);
+	/** Automation flows (SQLite, run in Electron). */
+	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
+	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});
+	/** Replay windows Highlight Replay elements asked for ("<file id>:<from>:<to>" → frames, null = no replay). */
+	export const highlightFrames = writable<Record<string, import('$lib/utils/highlightReel').HighlightFrames | null>>({});
+	/** Flow lists Highlight Replay elements asked for, by name (replay fields only). */
+	export const replayLists = writable<Record<string, import('$lib/utils/highlightReel').ReplayList>>({});
+	/** Video volumes set by flows (key → 0–100); overrides the Video element's own volume. */
+	export const videoVolumes = writable<Record<string, number>>({});
+	/** Server clock − this device's clock (ms), so every device plays a reel at the same position. */
+	export const serverClockOffset = writable<number>(0);
+	export const flowFailures = writable<import('$lib/models/types/flow').FlowFailure[]>([]);
+	export const flowGameState = writable<import('$lib/utils/flowState').FlowGameState | undefined>();
+	export const flowTestResult = writable<Parameters<import('$lib/utils/customEventEmitter').MessageEvents['FlowTestResult']>[0] | undefined>();
+	/** Doubles team names set by the host ('' = "Tag & Tag"). */
+	export const teamNames = writable<[string, string]>(['', '']);
+	export const continueSetAcrossSessions = writable<boolean>(true);
+	// Screenshot preview (?state=<id>): a frozen replay moment — live game updates are ignored.
+	export const previewFrozen = writable<boolean>(false);
+	export const recentReplays = writable<import('$lib/models/types/slippiData').ReplaySummary[]>([]);
+	export const liveFightStats = writable<import('$lib/utils/fightStats').LiveFightStats>({ game: {}, match: {} });
 	export const webhookProfiles = writable<WebhookProfile[]>([]);
 	export const webhooksEnabled = writable<boolean>(true);
 
@@ -138,4 +175,7 @@
 	// A froggi://join/<code> deep link or Discord "Join" arrived — the minigames page
 	// consumes this, routes it through the normal connect-code join, then clears it.
 	export const pendingJoinCode = writable<string | null>(null);
+
+	// Game history import progress (Settings → Game history).
+	export const historyStatus = writable<import('$lib/models/types/history').HistoryStatus | null>(null);
 </script>

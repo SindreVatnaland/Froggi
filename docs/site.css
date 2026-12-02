@@ -1,0 +1,138 @@
+/* Shared by docs/index.html and the generated docs/features/*.html (scripts/site/generateSite.ts). */
+@font-face { font-family: 'Cookie'; src: url('Cookie-Regular.woff2') format('woff2'); font-display: swap; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Froggi's own colours (app.css): cream + maroon. Always light, like the screenshots. */
+:root {
+  --primary: #fbf0e5;
+  --secondary: #450d21;
+  --success: #22c55e;
+  --soft: color-mix(in srgb, var(--secondary) 8%, transparent);
+  --line: color-mix(in srgb, var(--secondary) 22%, transparent);
+  --muted: color-mix(in srgb, var(--secondary) 65%, transparent);
+}
+
+body {
+  background: var(--primary);
+  color: var(--secondary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.55;
+  display: flex; flex-direction: column; align-items: center;
+}
+a { color: inherit; }
+main { width: 100%; max-width: 920px; padding: 0 1.25rem 3rem; display: flex; flex-direction: column; gap: 2.75rem; }
+
+header { text-align: center; padding: 3.5rem 1rem 0.5rem; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
+.app-icon { width: 92px; height: 92px; border-radius: 22px; box-shadow: 0 6px 24px rgba(0,0,0,0.15); }
+h1 { font-size: 2.8rem; font-weight: 800; font-style: italic; letter-spacing: -0.02em; }
+.tagline { max-width: 560px; font-size: 1.05rem; color: var(--muted); }
+
+.card { border: 1px solid var(--line); border-radius: 0.6rem; padding: 1.25rem; background: var(--soft); }
+.label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.55; margin-bottom: 0.6rem; }
+
+.download { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+.dl-name { font-size: 1.15rem; font-weight: 700; }
+.dl-sub { font-size: 0.8rem; opacity: 0.6; word-break: break-all; }
+.btn {
+  display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 700;
+  border-radius: 0.4rem; padding: 0.7rem 1.4rem; background: var(--secondary); color: var(--primary);
+  transition: transform 0.12s, opacity 0.12s;
+}
+.btn:hover { transform: translateY(-1px); opacity: 0.92; }
+.alts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; font-size: 0.85rem; }
+.alt { border: 1px solid var(--line); border-radius: 999px; padding: 0.25rem 0.85rem; text-decoration: none; opacity: 0.75; }
+.alt:hover { opacity: 1; background: var(--soft); }
+.dl-count { margin-top: 0.9rem; font-size: 0.8rem; opacity: 0.55; text-align: center; }
+
+section h2 { font-size: 1.35rem; font-weight: 800; font-style: italic; margin-bottom: 0.25rem; }
+section > p { color: var(--muted); margin-bottom: 1rem; font-size: 0.95rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
+.feat { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.95rem 1rem; }
+.feat b { display: block; margin-bottom: 0.25rem; }
+.feat span { font-size: 0.88rem; color: var(--muted); }
+
+.support { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; }
+/* Buy Me a Coffee — official yellow + cup + Cookie wordmark */
+.bmc {
+  display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none;
+  background: #FFDD00; color: #000; border-radius: 0.6rem; padding: 0.45rem 1.2rem 0.45rem 0.9rem;
+  font-family: 'Cookie', cursive; font-size: 1.65rem; line-height: 1; box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+  transition: transform 0.12s;
+}
+.bmc:hover { transform: translateY(-1px); }
+.bmc img { height: 1.6rem; }
+.link { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 1.1rem; text-decoration: none; font-weight: 600; }
+.link:hover { background: var(--soft); }
+
+footer { padding: 1.5rem; font-size: 0.8rem; opacity: 0.55; text-align: center; }
+
+/* Feature cards link to their page */
+a.feat { display: block; text-decoration: none; transition: background 0.12s, transform 0.12s; }
+a.feat:hover { background: var(--soft); transform: translateY(-1px); }
+a.feat b::after { content: ' →'; opacity: 0.4; }
+
+/* Feature pages (docs/features/*.html) */
+.topbar { width: 100%; max-width: 920px; display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
+.topbar a { display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 800; font-style: italic; }
+.topbar img { width: 28px; height: 28px; border-radius: 7px; }
+.btn.small { padding: 0.4rem 0.9rem; font-size: 0.85rem; font-style: normal; }
+main.feature { gap: 2rem; }
+.feature-head { text-align: left; padding: 1rem 0 0; align-items: flex-start; }
+.feature-head h1 { font-size: 2.2rem; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 1rem; align-items: start; }
+.shots figure, .prose figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: var(--soft); }
+.shots img, .prose img, .prose video { display: block; width: 100%; height: auto; }
+figcaption { font-size: 0.82rem; color: var(--muted); padding: 0.5rem 0.75rem; }
+.prose { display: flex; flex-direction: column; gap: 0.75rem; }
+.prose h2 { font-size: 1.3rem; font-weight: 800; font-style: italic; }
+.prose h3 { font-size: 1.05rem; font-weight: 700; margin-top: 0.4rem; }
+.prose .lead { color: var(--muted); }
+.prose ul, .prose ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.prose code { font-size: 0.85em; background: var(--soft); border: 1px solid var(--line); border-radius: 0.25rem; padding: 0 0.3rem; word-break: break-word; }
+.prose figure { max-width: 640px; width: fit-content; }
+.prose figure img { width: auto; max-width: 100%; max-height: 420px; margin: 0 auto; }
+.note { border-left: 3px solid var(--line); padding: 0.4rem 0.8rem; background: var(--soft); border-radius: 0 0.4rem 0.4rem 0; font-size: 0.92rem; }
+.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: 0.9rem; }
+.pager a { text-decoration: none; opacity: 0.8; }
+.pager a:hover { opacity: 1; text-decoration: underline; }
+/* Live viewer (docs/viewer) */
+.viewer-figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: #111; }
+.viewer { width: 100%; aspect-ratio: 16 / 9; position: relative; background: #111; }
+.viewer > * { width: 100%; height: 100%; }
+.viewer-figure figcaption { background: color-mix(in srgb, var(--secondary) 8%, var(--primary)); }
+.viewer-figure figcaption a { color: inherit; }
+
+/* Simulated Discord profile cards (Rich Presence) */
+.discord-figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: var(--soft); }
+.dc-cards { display: flex; flex-wrap: wrap; gap: 1.25rem; justify-content: center; padding: 1.5rem 1rem; }
+.dc-card { width: 320px; background: #232428; color: #dbdee1; border-radius: 0.75rem; overflow: hidden; font-family: 'gg sans', 'Noto Sans', -apple-system, 'Segoe UI', sans-serif; position: relative; padding-bottom: 0.9rem; }
+.dc-banner { height: 64px; background: linear-gradient(135deg, #1f8a4c, #2ea44f); }
+.dc-avatar { position: absolute; top: 28px; left: 16px; width: 72px; height: 72px; border-radius: 50%; border: 6px solid #232428; background: #5865f2; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.6rem; }
+.dc-name { margin: 44px 16px 10px; font-size: 1.25rem; font-weight: 800; color: #f2f3f5; display: flex; flex-direction: column; line-height: 1.25; }
+.dc-name span { font-size: 0.85rem; font-weight: 500; color: #b5bac1; }
+.dc-activity { margin: 0 12px; background: #2b2d31; border-radius: 0.5rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.dc-label { font-size: 0.75rem; font-weight: 700; color: #f2f3f5; }
+.dc-row { display: flex; gap: 0.75rem; align-items: center; }
+.dc-art { position: relative; width: 76px; height: 76px; flex-shrink: 0; }
+.dc-art > img:first-child { width: 76px; height: 76px; border-radius: 0.5rem; object-fit: cover; background: #111; }
+.dc-badge { position: absolute; right: -6px; bottom: -6px; width: 30px; height: 30px; border-radius: 50%; background: #232428; padding: 3px; }
+.dc-text { display: flex; flex-direction: column; font-size: 0.82rem; line-height: 1.35; min-width: 0; }
+.dc-text b { color: #f2f3f5; font-size: 0.9rem; }
+.dc-time { color: #23a55a; font-weight: 700; }
+.dc-button { background: #4e5058; color: #f2f3f5; border-radius: 0.3rem; padding: 0.45rem; text-align: center; font-size: 0.82rem; font-weight: 500; }
+
+/* Phone-shaped pictures sit beside the text (no tall white space) */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 1.75rem; align-items: start; }
+.split-main { display: flex; flex-direction: column; gap: 0.75rem; }
+.split-side { display: flex; flex-direction: column; gap: 1rem; }
+.split-side figure { max-width: 280px; }
+.split-side figure img, .split-side .shots figure img { max-height: none; width: 100%; }
+.split-side .shots { display: flex; flex-direction: column; }
+.split-side .shots figure.phone { max-width: 280px; }
+@media (max-width: 640px) { .split { grid-template-columns: 1fr; } .split-side figure { max-width: 300px; margin: 0 auto; } }
+
+/* The first screenshot is the page's hero; phone screenshots stay phone-sized. */
+.shots figure.hero { grid-column: 1 / -1; }
+.shots figure.phone { max-width: 260px; justify-self: center; }
+.shots figure.phone:only-child { grid-column: 1 / -1; max-width: 340px; }
+@media (max-width: 520px) { .shots { grid-template-columns: 1fr; } }

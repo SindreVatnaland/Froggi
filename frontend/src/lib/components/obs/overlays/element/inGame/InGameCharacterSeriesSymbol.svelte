@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import {
 		CHARACTERS_INTERNAL_EXTERNAL,
 		CHARACTERS_SERIES,
@@ -16,7 +18,7 @@
 	export let series: 'melee' | 'ultimate' = 'melee';
 
 	$: playerPostFrame = $gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
-	$: playerSettings = $gameSettings.players?.[player?.playerIndex ?? 0];
+	$: playerSettings = findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0);
 	$: externalCharacterId = preview
 		? defaultPreviewId
 		: playerPostFrame
@@ -35,6 +37,7 @@
 		}; `}
 	>
 		<img
+			use:colorOverlay={dataItem?.data.colorOverlay}
 			class="h-full w-full aspect-video"
 			style={`object-fit: ${dataItem?.data.image.objectFit ?? 'contain'};
 			${dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : ''};`}

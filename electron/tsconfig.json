@@ -3,9 +3,6 @@
 	"compilerOptions": {
 		"outDir": "../build_electron",
 		"baseUrl": "./",
-		"paths": {
-			"@asdf-overlay/electron/surface": ["../node_modules/@asdf-overlay/electron/lib/surface.d.ts"]
-		},
 		"target": "ES2020",
 		"module": "commonjs",
 		"skipLibCheck": true,
@@ -32,6 +29,7 @@
 	"include": [
 		".",
 		"../test",
+		"../scripts/site",
 		"../frontend/src/lib/utils/gamePredicates.ts",
 		"../demo-overlays",
 		"../public",

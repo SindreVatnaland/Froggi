@@ -25,16 +25,38 @@
 		obsPreviewFrame,
 		currentOverlayEditor,
 		isAuthorized,
+		authPromptOpen,
+		authorizeReplyAt,
 		authorizationKey,
 		sceneSwitch,
 		controller,
 		froggiSettings,
 		injectedOverlays,
+		previewTestAnimation,
+		assetPacks,
+		autoInjectOverlays,
 		remoteAccess,
 		tailscaleStatus,
+		mcpTailscaleUrl,
 		ngrokStatus,
 		obsProcessStatus,
 		strikeState,
+		strikeTokens,
+		flows,
+		flowTestResult,
+		flowGameState,
+		flowFailures,
+		highlightReels,
+		highlightFrames,
+		replayLists,
+		serverClockOffset,
+		videoVolumes,
+		teamNames,
+		liveFightStats,
+		continueSetAcrossSessions,
+		historyStatus,
+		previewFrozen,
+		recentReplays,
 		webhookProfiles,
 		webhooksEnabled,
 		techniqueEvents,
@@ -69,6 +91,7 @@
 		NotificationType,
 	} from '$lib/components/notification/Notifications.svelte';
 	import type { MessageEvents } from './customEventEmitter';
+	import { isAllowedUnauthenticated } from './authTopics';
 	import { get } from 'svelte/store';
 	import { throttle, isNil } from 'lodash';
 	import { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
@@ -85,10 +108,14 @@
 		16,
 	);
 
+	// While a screenshot preview shows a frozen replay moment, live game data must not replace it.
+	const FROZEN_TOPICS = new Set<string>(['GameFrame', 'GameSettings', 'CurrentPlayers', 'PostGameStats', 'GameScore', 'RecentGames', 'LiveFightStats', 'GameState', 'CurrentMatch', 'MatchStats']);
+
 	async function messageDataHandler<J extends keyof MessageEvents>(
 		topic: J,
 		...payload: Parameters<MessageEvents[J]>
 	) {
+		if (get(previewFrozen) && FROZEN_TOPICS.has(topic)) return;
 		switch (topic) {
 			case 'AuthorizationKey':
 				(() => {
@@ -113,6 +140,7 @@
 
 					if (isNil(value)) return;
 					isAuthorized.set(value || _isElectron);
+					authorizeReplyAt.set(Date.now());
 				})();
 				break;
 			case 'AutoUpdaterStatus':
@@ -215,6 +243,13 @@
 					injectedOverlays.set(value);
 				})();
 				break;
+			case 'AutoInjectOverlays':
+				(() => {
+					const value = payload[0] as Parameters<MessageEvents['AutoInjectOverlays']>[0];
+					if (!value) return;
+					autoInjectOverlays.set(value);
+				})();
+				break;
 			case 'Notification':
 				if (await getIsIframe()) return;
 				const message = payload[0] as Parameters<MessageEvents['Notification']>[0];
@@ -267,6 +302,18 @@
 					const value = payload[0] as Parameters<MessageEvents['SceneSwitchCommands']>[0];
 					if (!value) return;
 					sceneSwitch.set(value);
+				})();
+				break;
+			case 'PreviewTestAnimation':
+				(() => {
+					const [overlayId, itemId] = payload as Parameters<MessageEvents['PreviewTestAnimation']>;
+					previewTestAnimation.set({ overlayId, itemId, n: Date.now() });
+				})();
+				break;
+			case 'AssetPacks':
+				(() => {
+					const value = payload[0] as Parameters<MessageEvents['AssetPacks']>[0];
+					assetPacks.set(value ?? []);
 				})();
 				break;
 			case 'Overlays':
@@ -350,11 +397,60 @@
 			case 'TailscaleStatus':
 				tailscaleStatus.set(payload[0] as Parameters<MessageEvents['TailscaleStatus']>[0]);
 				break;
+			case 'McpTailscaleUrl':
+				mcpTailscaleUrl.set(payload[0] as Parameters<MessageEvents['McpTailscaleUrl']>[0]);
+				break;
 			case 'NgrokStatus':
 				ngrokStatus.set(payload[0] as Parameters<MessageEvents['NgrokStatus']>[0]);
 				break;
 			case 'ObsProcessStatus':
 				obsProcessStatus.set(payload[0] as Parameters<MessageEvents['ObsProcessStatus']>[0]);
+				break;
+			case 'TeamNames':
+				teamNames.set(payload[0] as Parameters<MessageEvents['TeamNames']>[0]);
+				break;
+			case 'RecentReplays':
+				recentReplays.set(payload[0] as Parameters<MessageEvents['RecentReplays']>[0]);
+				break;
+			case 'HistoryStatus':
+				historyStatus.set(payload[0] as Parameters<MessageEvents['HistoryStatus']>[0]);
+				break;
+			case 'ContinueSetAcrossSessions':
+				continueSetAcrossSessions.set(payload[0] as Parameters<MessageEvents['ContinueSetAcrossSessions']>[0]);
+				break;
+			case 'LiveFightStats':
+				liveFightStats.set(payload[0] as Parameters<MessageEvents['LiveFightStats']>[0]);
+				break;
+			case 'Flows':
+				flows.set(payload[0] as Parameters<MessageEvents['Flows']>[0]);
+				break;
+			case 'HighlightReels':
+				highlightReels.set(payload[0] as Parameters<MessageEvents['HighlightReels']>[0]);
+				serverClockOffset.set((payload[1] as number) - Date.now());
+				videoVolumes.set((payload[2] as Record<string, number>) ?? {});
+				break;
+			case 'HighlightFrames': {
+				const [key, frames] = payload as Parameters<MessageEvents['HighlightFrames']>;
+				// ponytail: keeps the 60 newest — enough for a day's list; older ones are asked for again.
+				highlightFrames.update((all) => Object.fromEntries([...Object.entries(all).filter(([k]) => k !== key), [key, frames]].slice(-60)));
+				break;
+			}
+			case 'ReplayList': {
+				const list = payload[0] as Parameters<MessageEvents['ReplayList']>[0];
+				replayLists.update((all) => ({ ...all, [list.name]: list }));
+				break;
+			}
+			case 'FlowFailures':
+				flowFailures.set(payload[0] as Parameters<MessageEvents['FlowFailures']>[0]);
+				break;
+			case 'FlowState':
+				flowGameState.set(payload[0] as Parameters<MessageEvents['FlowState']>[0]);
+				break;
+			case 'FlowTestResult':
+				flowTestResult.set(payload[0] as Parameters<MessageEvents['FlowTestResult']>[0]);
+				break;
+			case 'StrikePlayerTokens':
+				strikeTokens.set(payload[0] as Parameters<MessageEvents['StrikePlayerTokens']>[0]);
 				break;
 			case 'StrikeState':
 				strikeState.set(payload[0] as Parameters<MessageEvents['StrikeState']>[0]);
@@ -571,6 +667,30 @@
 	// of spamming "Lost connection" every 3s.
 	let wsOpenedAt = 0;
 	let wsReconnectDelay = 3000;
+	// Phones suspend the page when locked: the socket can come back dead-but-"open", or a long
+	// backoff timer may be pending. On return (visible after a while hidden, or network back) we
+	// drop the old socket and connect straight away.
+	let currentSocketCleanup: (() => void) | null = null;
+	let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+	let hiddenAt = 0;
+	let reviveListening = false;
+	const reconnectNow = () => {
+		if (reconnectTimer) clearTimeout(reconnectTimer);
+		reconnectTimer = null;
+		currentSocketCleanup?.();
+		currentSocketCleanup = null;
+		wsReconnectDelay = 3000;
+		void initWebSocket();
+	};
+	const listenForRevive = () => {
+		if (reviveListening || typeof document === 'undefined') return;
+		reviveListening = true;
+		document.addEventListener('visibilitychange', () => {
+			if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+			else if (hiddenAt && Date.now() - hiddenAt > 5000) reconnectNow();
+		});
+		window.addEventListener('online', reconnectNow);
+	};
 
 	export const initElectronEvents = async () => {
 		console.log('Initializing electron');
@@ -616,6 +736,7 @@
 			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}`;
 		const socket = new WebSocket(wsUrl);
 		wsOpenedAt = Date.now();
+		listenForRevive();
 
 		const handleWebSocketMessage = ({ data }: { data: any }) => {
 			const parse = JSON.parse(data);
@@ -630,6 +751,9 @@
 		const _electronEmitter = await getElectronEmitter();
 
 		const emitElectronMessage = async (event: any, ...data: any) => {
+			// A command the host will drop (no / wrong host password): ask for the password — but only when the
+			// user just clicked / typed (userActivation), so OBS browser sources and automatic requests never prompt.
+			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive) authPromptOpen.set(true);
 			const _authorizationKey = await getAuthorizationKey();
 			const matchId = new URLSearchParams(window.location.search).get('matchId') ?? '';
 			socket.send(
@@ -659,6 +783,7 @@
 		};
 
 		socket.onclose = () => {
+			if (currentSocketCleanup !== cleanup) return; // replaced by reconnectNow()
 			wsActive = false;
 			stopKeepAlive();
 			socket.removeEventListener('message', handleWebSocketMessage);
@@ -668,13 +793,16 @@
 			setTimeout(() => handleClose(lifetime), 500);
 		};
 
-		return () => {
+		const cleanup = () => {
 			wsActive = false;
 			stopKeepAlive();
+			socket.onclose = null;
 			socket.removeEventListener('message', handleWebSocketMessage);
 			_electronEmitter.offAny(emitElectronMessage);
 			socket.close();
 		};
+		currentSocketCleanup = cleanup;
+		return cleanup;
 	};
 
 	const handleClose = (lifetime: number) => {
@@ -688,6 +816,9 @@
 			wsReconnectDelay = 3000;
 			notifications.danger('Lost connection to Froggi', 2000);
 		}
-		setTimeout(() => initWebSocket(), wsReconnectDelay);
+		reconnectTimer = setTimeout(() => {
+			reconnectTimer = null;
+			void initWebSocket();
+		}, wsReconnectDelay);
 	};
 </script>

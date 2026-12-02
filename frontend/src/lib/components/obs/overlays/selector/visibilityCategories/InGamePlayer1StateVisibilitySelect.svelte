@@ -39,6 +39,38 @@
 	Player 1 Off Stage
 </SelectOption>
 <SelectOption
+	description="When Player 1 Is Left Of The Stage Center (combine with Off Stage for a left-side radar)"
+	value={VisibilityOption.InGamePlayer1LeftSide}
+	bind:selected={selectedVisibilityOption[VisibilityOption.InGamePlayer1LeftSide]}
+	on:select={select}
+>
+	Player 1 Left Side
+</SelectOption>
+<SelectOption
+	description="When Player 1 Is Right Of The Stage Center (combine with Off Stage for a right-side radar)"
+	value={VisibilityOption.InGamePlayer1RightSide}
+	bind:selected={selectedVisibilityOption[VisibilityOption.InGamePlayer1RightSide]}
+	on:select={select}
+>
+	Player 1 Right Side
+</SelectOption>
+<SelectOption
+	description="When Player 1 Is Off Stage On The Left (left of the stage center) — e.g. a left-corner radar"
+	value={VisibilityOption.InGamePlayer1OffStageLeft}
+	bind:selected={selectedVisibilityOption[VisibilityOption.InGamePlayer1OffStageLeft]}
+	on:select={select}
+>
+	Player 1 Off Stage Left
+</SelectOption>
+<SelectOption
+	description="When Player 1 Is Off Stage On The Right (right of the stage center) — e.g. a right-corner radar"
+	value={VisibilityOption.InGamePlayer1OffStageRight}
+	bind:selected={selectedVisibilityOption[VisibilityOption.InGamePlayer1OffStageRight]}
+	on:select={select}
+>
+	Player 1 Off Stage Right
+</SelectOption>
+<SelectOption
 	description="When Player 1 Has 1 Stock Or More"
 	value={VisibilityOption.InGamePlayer1Stock1}
 	bind:selected={selectedVisibilityOption[VisibilityOption.InGamePlayer1Stock1]}

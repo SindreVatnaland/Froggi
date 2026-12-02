@@ -1,24 +1,60 @@
 import { STAGE_DATA, Stage } from "../../lib/models/constants/stageData";
 import type { GameStartMode, GameStats, Player } from "../../lib/models/types/slippiData";
-import type { GameEndType, GameStartType, PostFrameUpdateType } from "@slippi/slippi-js";
+import type { GameEndType, GameStartType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { isNil } from "lodash";
+import { getTeamWinnerIndex, isTeamsTie, setReference } from "./teams";
 
-// TODO: Figure out how tied game placements look
+/** The settings entry for a port index. `settings.players` skips empty ports (ports 1 + 3 →
+ *  [port1, port3]), so array position ≠ playerIndex — always look players up by playerIndex. */
+export const findSettingsPlayer = <T extends { playerIndex: number }>(
+    players: (T | null | undefined)[] | null | undefined,
+    playerIndex: number | null | undefined,
+): T | undefined => {
+    if (isNil(playerIndex)) return undefined;
+    return players?.find((player) => player?.playerIndex === playerIndex) ?? undefined;
+}
+
+/** Winning player's port index (playerIndex), or undefined for ties / handwarmers / no result. */
 export const getWinnerIndex = (game: GameStats | undefined): number | undefined => {
     if (!game) return;
     if (isHandwarmers(game)) return;
     if (isTiedGame(game)) return
     const lrasIndex = game.gameEnd.lrasInitiatorIndex ?? -1
-    if (lrasIndex >= 0) return lrasIndex === 0 ? 1 : 0
+    if (lrasIndex >= 0) {
+        // The player who did NOT quit wins (singles). Without settings, assume ports 1 + 2.
+        const players = game.settings?.players?.filter((player) => player) ?? [];
+        if (!players.length) return lrasIndex === 0 ? 1 : 0
+        const others = players.filter((player) => player.playerIndex !== lrasIndex);
+        return others.length === 1 ? others[0].playerIndex : undefined
+    }
 
+    if (game.gameEnd.gameEndMethod === TIME) return timeoutWinnerIndex(game)
     const placements = game.gameEnd.placements;
     if (placements.filter(placement => placement.position === 0).length >= 2) return
     return placements.find(placement => placement.position === 0)?.playerIndex
 }
 
+const TIME = 1 // GameEndMethod.TIME
+
+/** Timeout: more stocks wins, then the lower percent as the game SHOWS it (decimals cut off). Equal = tie.
+ *  Melee's own placements are ignored here: offline it calls equal stocks a tie whatever the percent
+ *  (→ sudden death, which Froggi never stores); the next game counts. Teams: getTeamWinnerIndex, same rule. */
+export const timeoutWinnerIndex = (game: GameStats): number | undefined => {
+    const players = Object.values(game.lastFrame?.players ?? {})
+        .filter((player) => player?.post)
+        .map((player) => ({ index: player!.post.playerIndex ?? -1, stocks: player!.post.stocksRemaining ?? 0, percent: Math.trunc(player!.post.percent ?? 0) }))
+        .sort((a, b) => b.stocks - a.stocks || a.percent - b.percent)
+    const [top, next] = players
+    if (!top || top.index < 0) return
+    if (next && next.stocks === top.stocks && next.percent === top.percent) return
+    return top.index
+}
+
 export const isTiedGame = (game: GameStats | undefined | null) => {
     if (!game) return false
+    if (game.settings?.isTeams) return isTeamsTie(game)
     if (hasGameBombRain(game)) return true
+    if (game.gameEnd?.gameEndMethod === TIME) return timeoutWinnerIndex(game) === undefined
     const placements = game.gameEnd.placements ?? [];
     if (placements.length >= 2 && placements.filter(p => p.position === 0).length >= 2) return true;
     const players = Object.values(game.lastFrame?.players ?? {})
@@ -31,23 +67,71 @@ export const isTiedGame = (game: GameStats | undefined | null) => {
     return false
 }
 
-export const getGameScore = (recentGames: GameStats[]) => {
-    const gameScore = recentGames
-        .reduce((score: number[], game: GameStats | undefined) => {
-            if (!game) return score
-
-            if (isTiedGame(game)) return score
-
-            const winnerIndex = getWinnerIndex(game)
-            if (isNil(winnerIndex)) return score
-            score[winnerIndex] += 1
-            return score
-        }, [0, 0]) ?? [0, 0]
-    return gameScore
+/** Player slot (0 = Player 1, 1 = Player 2) of a port in a set. Slots follow the set's first game
+ *  (players ordered by port); later games match by connect code, so swapping ports mid-set keeps the
+ *  score with the player. Offline (no codes) the port decides. */
+export const getPlayerSlot = (
+    game: GameStats | undefined,
+    playerIndex: number | undefined,
+    referencePlayers?: ({ playerIndex: number; connectCode?: string } | null | undefined)[],
+): number | undefined => {
+    const players = game?.settings?.players?.filter((player) => player) ?? [];
+    const player = findSettingsPlayer(players, playerIndex);
+    if (!player) return undefined;
+    const reference = (referencePlayers ?? players).filter((p) => p);
+    if (player.connectCode) {
+        const byCode = reference.findIndex((p) => p?.connectCode === player.connectCode);
+        if (byCode >= 0) return byCode;
+    }
+    const byPort = reference.findIndex((p) => p?.playerIndex === playerIndex);
+    return byPort >= 0 ? byPort : players.indexOf(player);
 }
 
+/** Slippi replays a tie as a tiebreaker game: same session, same game number, higher tiebreaker number
+ *  (Slippi replay spec). One existing proves the game before it was a tie — whatever its last frame says
+ *  (e.g. a timeout that Froggi's percent rule gave to a player). */
+export const isSettledByTiebreaker = (game: GameStats | undefined, setGames: (GameStats | undefined)[]): boolean => {
+    const info = game?.settings?.matchInfo;
+    if (!info?.sessionId || isNil(info.gameNumber)) return false;
+    return setGames.some((other) => {
+        const o = other?.settings?.matchInfo;
+        return !!o && o.sessionId === info.sessionId && o.gameNumber === info.gameNumber && (o.tiebreakerNumber ?? 0) > (info.tiebreakerNumber ?? 0);
+    });
+}
+
+/** Running set score [Player 1 wins, Player 2 wins] — indexed by player slot, not by port.
+ *  `setGames` = the whole set when scoring only its first games (a later tiebreaker can unscore one). */
+export const getGameScore = (recentGames: GameStats[], setGames: GameStats[] = recentGames) => {
+    // Sides from the set's first game, with the host's swaps (setReference).
+    const reference = setReference(recentGames.find((game) => game?.settings?.players?.length)).players;
+    // Doubles: score per TEAM slot; teams keep their slot from the set's first game (see teams.ts).
+    const firstTeamsGame = recentGames.find((game) => game?.settings?.isTeams && game.settings.players?.length);
+    const teamRef = firstTeamsGame ? setReference(firstTeamsGame).teamRef : undefined;
+    return recentGames.reduce((score: number[], game: GameStats | undefined) => {
+        if (!game) return score
+        if (game.resultOverride) {
+            const forced = game.resultOverride.winnerSlot
+            if (forced === 0 || forced === 1) score[forced] += 1
+            return score
+        }
+        if (isSettledByTiebreaker(game, setGames)) return score
+        if (game.settings?.isTeams) {
+            const team = getTeamWinnerIndex(game, teamRef)
+            if (team === 0 || team === 1) score[team] += 1
+            return score
+        }
+        if (isTiedGame(game)) return score
+        const slot = getPlayerSlot(game, getWinnerIndex(game), reference)
+        if (isNil(slot) || slot > 1) return score
+        score[slot] += 1
+        return score
+    }, [0, 0])
+}
+
+/** Is `player` ahead in the set score after `game`? */
 export const didPlayerWin = (game: GameStats, player: Player): boolean => {
-    return game.score[player.playerIndex] > game.score[player.playerIndex === 0 ? 1 : 0];
+    const slot = getPlayerSlot(game, player.playerIndex) ?? player.playerIndex;
+    return (game.score[slot] ?? 0) > (game.score[slot === 0 ? 1 : 0] ?? 0);
 }
 
 export const getGameMode = (settings: GameStartType | null): GameStartMode => {
@@ -124,6 +208,15 @@ export const isLrasEnding = (gameEnd: GameEndType) => {
     return gameEnd.gameEndMethod == 7
 }
 
+/** The set is decided: someone reached the winning score for this best-of (Bo3 → 2, Bo5 → 3). */
+export const isSetComplete = (score: number[] | undefined, bestOf: number | undefined) =>
+    (score ?? []).some((n) => n >= Math.ceil((bestOf ?? 3) / 2));
+
+/** The game did not finish normally and nobody quit on purpose: a disconnect / dropped connection.
+ *  Slippi writes these as No Contest (7) without an LRAS player, or leaves the end unresolved (0). */
+export const isDisconnectEnding = (gameEnd: GameEndType | null | undefined) =>
+    !!gameEnd && (gameEnd.gameEndMethod === 0 || (gameEnd.gameEndMethod === 7 && (gameEnd.lrasInitiatorIndex ?? -1) < 0))
+
 // Inspired from this https://github.com/Sheepolution/Melee-Ghost-Streamer/blob/7c9dd6662e6c3d2850ccfc29afc805f7a9a4ecf3/app/src/compute.js#L20
 export const isHandwarmers = (gameStats: GameStats): boolean => {
     if (isNil(gameStats)) return false;
@@ -152,19 +245,11 @@ export const isHandwarmers = (gameStats: GameStats): boolean => {
         }
 
 
-        let stocksPlayer1 = 0;
-        let stocksPlayer2 = 0;
-
-        gameStats.postGameStats.stocks.forEach((stock) => {
-            if (stock.playerIndex == 0) {
-                stocksPlayer1 += 1;
-            } else {
-                stocksPlayer2 += 1;
-            }
-        });
-
-        // Checking if the lras was not for the last stock.
-        if (stocksPlayer1 < startStocks - 1 && stocksPlayer2 < startStocks - 1) {
+        // Checking if the lras was not for the last stock: every player (singles or doubles) has used fewer
+        // than startStocks - 1 stocks (stock entries count the one they are on).
+        const used = (playerIndex: number) => gameStats.postGameStats!.stocks.filter((stock) => stock.playerIndex === playerIndex).length;
+        const players = gameStats.settings.players.filter((player) => player);
+        if (players.every((player) => used(player.playerIndex) < startStocks - 1)) {
             weight += 2;
         }
     } else {
@@ -183,4 +268,13 @@ export const isHandwarmers = (gameStats: GameStats): boolean => {
     }
 
     return weight >= 2;
+}
+/** Which set side (0 = Player/Team 1) won games[i], from the stored set scores (works for doubles too). */
+export function gameWinnerSlot(games: { score?: number[] | null }[], i: number): 0 | 1 | undefined {
+	const now = games[i]?.score;
+	if (!now || i < 0) return undefined;
+	const before = (i > 0 ? games[i - 1]?.score : undefined) ?? [0, 0];
+	if ((now[0] ?? 0) > (before[0] ?? 0)) return 0;
+	if ((now[1] ?? 0) > (before[1] ?? 0)) return 1;
+	return undefined;
 }

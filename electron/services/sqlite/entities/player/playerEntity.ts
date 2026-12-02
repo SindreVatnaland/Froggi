@@ -1,5 +1,5 @@
 import { Column, Entity, ManyToOne, PrimaryGeneratedColumn } from "typeorm";
-import { PlayerType } from "@slippi/slippi-js";
+import type { PlayerType } from '../../../../../frontend/src/lib/models/types/slippiTypes';
 import { GameSettingsEntity } from "../game/gameSettingsEntity";
 
 
@@ -76,6 +76,10 @@ export class PlayerTypeEntity implements PlayerType {
 
   @Column({ type: "varchar", nullable: true })
   nametag: string | null;
+
+  /** Froggi's set identity for this player (utils/playerIdentity.ts). */
+  @Column({ type: "varchar", nullable: true })
+  froggiKey: string | null;
 
   @Column({ type: "varchar" })
   displayName: string;

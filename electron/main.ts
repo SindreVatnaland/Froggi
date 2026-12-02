@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { app, BrowserWindow, dialog, IpcMain, ipcMain, Menu, nativeImage, Tray, Notification, powerSaveBlocker, session } from 'electron';
+import { app, BrowserWindow, dialog, IpcMain, ipcMain, Menu, nativeImage, Tray, Notification, powerSaveBlocker, session, shell } from 'electron';
 import contextMenu from 'electron-context-menu';
 import { container } from 'tsyringe';
 import getAppDataPath from 'appdata-path';
@@ -16,7 +16,8 @@ import { MessageHandler } from './services/messageHandler';
 import { ObsWebSocket } from './services/obs';
 import { StatsDisplay } from './services/statsDisplay';
 import { SlippiJs } from './services/slippi';
-import { SlpParser, SlpStream } from '@slippi/slippi-js';
+import { SlpParser } from '@slippi/slippi-js';
+import { SlpStream } from '@slippi/slippi-js/node';
 import { DiscordRpc } from './services/discord';
 import { migrateStore } from './services/store/migration';
 import Store from 'electron-store';
@@ -40,8 +41,11 @@ import { ActionStateService } from './services/actionStateService';
 import { ErrorReporter, reportStartupError } from './services/errorReporter';
 import { BUILD_CRASH_WEBHOOK } from './services/reportWebhooks';
 import { BingoService } from './services/bingoService';
+import { AssetPackService } from './services/assetPackService';
+import { FlowService } from './services/flowService';
 import { IronManService } from './services/ironmanService';
 import { LobbyService } from './services/lobbyService';
+import { HistoryService } from './services/history/historyService';
 import { TwitchChatService } from './services/twitchChatService';
 
 let mainLog: ElectronLog = log
@@ -78,7 +82,11 @@ function setLoggingPath(log: ElectronLog, appName: string, dev: boolean): Electr
 
 try {
 	const dev = !app.isPackaged;
-	const appName = dev ? "Electron" : "froggi";
+	// Dev only: FROGGI_PROFILE=<name> runs on its own, fresh data folder (settings, database, logs) — the site
+	// screenshots (scripts/site/screenshots.mjs) use FROGGI_PROFILE=site so no personal setup can show up.
+	const profile = dev ? (process.env.FROGGI_PROFILE ?? '').replace(/[^a-z0-9-]/gi, '') : '';
+	const appName = dev ? (profile ? `Electron-${profile}` : "Electron") : "froggi";
+	if (profile) app.setPath('userData', getAppDataPath(appName));
 	mainLog = setLoggingPath(log, appName, dev);
 	mainLog.info('Starting app');
 	handleMultipleInstances();
@@ -274,7 +282,7 @@ try {
 		// In production the packaged .app already supplies the Dock icon (the properly sized
 		// bundle .icns). Overriding it with the raw full-bleed PNG makes it look oversized and
 		// square, so only set it in dev where there's no bundle icon (avoids the generic Electron one).
-		if (isMac && dev) app.dock.setIcon(dockImage);
+		if (isMac && dev) app.dock?.setIcon(dockImage);
 		tray.setToolTip('Froggi');
 
 		const contextMenu = Menu.buildFromTemplate([
@@ -312,15 +320,17 @@ try {
 		showLookUpSelection: false,
 		showSearchWithGoogle: false,
 		showCopyImage: false,
-		prepend: (defaultActions, params, browserWindow) => [
-			{
-				label: 'Dev',
-				click: () => {
-					mainWindow.webContents.openDevTools();
-					console.log(defaultActions, params, browserWindow);
-				},
-			},
-		],
+		// "Dev" (DevTools) only while developing — never in the built app.
+		showInspectElement: dev,
+		prepend: () =>
+			dev
+				? [
+						{
+							label: 'Dev',
+							click: () => mainWindow.webContents.openDevTools(),
+						},
+					]
+				: [],
 	});
 
 	function loadVite(port: string) {
@@ -345,7 +355,7 @@ try {
 			container.register<ElectronLog>('ElectronLog', { useValue: mainLog });
 
 			container.register<string>('AppDir', {
-				useValue: dev ? getAppDataPath('Electron') : getAppDataPath('froggi'),
+				useValue: getAppDataPath(appName),
 			});
 			container.register<Electron.App>('App', { useValue: app });
 			container.register<BrowserWindow>('BrowserWindow', { useValue: mainWindow });
@@ -382,6 +392,8 @@ try {
 			container.resolve(PacketCapture);
 			container.resolve(ElectronSetService);
 			container.resolve(NgrokService);
+			container.resolve(AssetPackService);
+			container.resolve(FlowService);
 			container.resolve(ElectronWebhookStore);
 			container.resolve(WebhookService);
 			container.resolve(ActionStateService);
@@ -389,6 +401,7 @@ try {
 			container.resolve(BingoService);
 			container.resolve(IronManService);
 			container.resolve(LobbyService);
+			container.resolve(HistoryService);
 
 			// Deep links can now be acted on; flush any that arrived during cold start.
 			servicesReady = true;
@@ -490,6 +503,21 @@ try {
 			mainWindow.focus();
 		});
 	}
+
+	// New windows (window.open / target=_blank, also from iframes like the Buy Me a Coffee embed):
+	// Froggi's own pages (the /live pop-out) open in the app, everything else in the system browser.
+	app.on('web-contents-created', (_event, contents) => {
+		contents.setWindowOpenHandler(({ url }) => {
+			try {
+				const { hostname, protocol } = new URL(url);
+				if (protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(hostname)) return { action: 'allow' };
+				if (protocol === 'http:' || protocol === 'https:') void shell.openExternal(url);
+			} catch {
+				// unparsable URL — never open it
+			}
+			return { action: 'deny' };
+		});
+	});
 
 	app.on('ready', async () => {
 		if (!dev) await performUpdate(app, mainLog);

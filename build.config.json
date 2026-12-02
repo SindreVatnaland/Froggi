@@ -46,6 +46,7 @@
 		"notarize": true,
 		"files": [
 			"build_electron/**/*",
+			"!build_electron/test/**",
 			"build/**/*",
 			"node_modules/**/*",
 			{
@@ -55,11 +56,13 @@
 		]
 	},
 	"executableName": "Froggi",
+	"npmRebuild": false,
 	"asarUnpack": [
 		"**/node_modules/@asdf-overlay/**"
 	],
 	"files": [
 		"build_electron/**/*",
+			"!build_electron/test/**",
 		"build/**/*",
 		{
 			"from": "node_modules",

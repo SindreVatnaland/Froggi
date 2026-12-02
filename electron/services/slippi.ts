@@ -1,16 +1,8 @@
-import {
-	DolphinConnection,
-	Ports,
-	ConnectionEvent,
-	DolphinMessageType,
-	ConnectionStatus,
-	SlpStream,
-} from '@slippi/slippi-js';
+import { DolphinConnection, Ports, ConnectionEvent, DolphinMessageType, ConnectionStatus, SlpStream } from '@slippi/slippi-js/node';
 import { inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
-import { ConnectionState, LiveStatsScene, NotificationType } from '../../frontend/src/lib/models/enum';
+import { ConnectionState, NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronDolphinStore } from './store/storeDolphin';
-import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { Api } from './api';
 import { ElectronSettingsStore } from './store/storeSettings';
 import { findPlayKey } from '../utils/playkey';
@@ -35,7 +27,6 @@ export class SlippiJs {
 		@inject(SqliteCurrentPlayer) private sqliteCurrentPlayer: SqliteCurrentPlayer,
 		@inject(ElectronCurrentPlayerStore) private storeCurrentPlayer: ElectronCurrentPlayerStore,
 		@inject(ElectronDolphinStore) private storeDolphin: ElectronDolphinStore,
-		@inject(ElectronLiveStatsStore) private storeLiveStats: ElectronLiveStatsStore,
 		@inject(ElectronSessionStore) private storeSession: ElectronSessionStore,
 		@inject(ElectronSettingsStore) private storeSettings: ElectronSettingsStore,
 		@inject(MessageHandler) private messageHandler: MessageHandler,
@@ -48,7 +39,7 @@ export class SlippiJs {
 	initSlippiJs() {
 		this.log = scopedLog(this.log, 'Slippi');
 		this.log.info('Initializing SlippiJs');
-		this.storeLiveStats.setStatsScene(LiveStatsScene.WaitingForDolphin);
+		// Scenes follow Dolphin through flows (the "Scene switching" flow: Dolphin connects / disconnects).
 		this.startProcessSearchInterval();
 
 		this.dolphinConnection.on(ConnectionEvent.STATUS_CHANGE, async (status) => {
@@ -65,15 +56,16 @@ export class SlippiJs {
 			}
 		});
 
-		this.dolphinConnection.on(ConnectionEvent.MESSAGE, (message) => {
+		this.dolphinConnection.on(ConnectionEvent.MESSAGE, (raw) => {
+			const message = raw as { type: DolphinMessageType; payload?: string };
 			switch (message.type) {
 				case DolphinMessageType.CONNECT_REPLY:
 					this.log.info('Connected: ', message);
 					break;
 				case DolphinMessageType.GAME_EVENT:
 					{
-						const decoded = Buffer.from(message.payload, 'base64');
-						this.slpStream.write(decoded);
+						const decoded = Buffer.from(message.payload ?? '', 'base64');
+						this.slpStream.process(decoded);
 						break;
 					}
 			}
@@ -82,7 +74,7 @@ export class SlippiJs {
 		this.dolphinConnection.on(ConnectionEvent.ERROR, (err) => {
 			// Log the error messages we get from Dolphin
 			this.log.error('Dolphin connection error', err);
-			if (err.message.includes('Unexpected game data cursor')) {
+			if (String(err instanceof Error ? err.message : err).includes('Unexpected game data cursor')) {
 				this.messageHandler.sendMessage('Notification', "Dolphin connection seems unstable, consider restarting.", NotificationType.Danger, 5000);
 			}
 		});
@@ -90,7 +82,6 @@ export class SlippiJs {
 
 	private handleDisconnected() {
 		this.storeDolphin.setDolphinConnectionState(ConnectionState.Disconnected);
-		this.storeLiveStats.setStatsScene(LiveStatsScene.WaitingForDolphin);
 		this.memoryRead.stopMemoryRead();
 		void this.overlayInjection.stopInjection();
 		setTimeout(() => {
@@ -105,7 +96,6 @@ export class SlippiJs {
 	private async handleConnected() {
 		await this.handleUserSlippiData();
 		this.storeDolphin.setDolphinConnectionState(ConnectionState.Connected);
-		this.storeLiveStats.setStatsScene(LiveStatsScene.Menu);
 		await this.storeSession.checkAndResetSessionStats();
 		this.memoryRead.initMemoryRead();
 		await this.overlayInjection.injectIntoGame();

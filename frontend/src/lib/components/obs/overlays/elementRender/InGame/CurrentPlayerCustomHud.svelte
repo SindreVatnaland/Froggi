@@ -19,7 +19,7 @@
 	$: _cptechnique = $techniqueEvents[player?.playerIndex ?? 0]?.techniqueId ?? null;
 	import PlayerPercentCustom from '../../element/PlayerPercentCustom.svelte';
 	import { Player } from '$lib/models/types/slippiData';
-	import { FrameEntryType } from '@slippi/slippi-js';
+	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview: boolean;
@@ -32,6 +32,8 @@
 	<PlayerPercent {style} {dataItem} {defaultPreview} numberOfDecimals={0} {player} />
 {:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerPercentDecimal}
 	<PlayerPercent {style} {dataItem} {defaultPreview} numberOfDecimals={1} {player} />
+{:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerPercentRaw}
+	<PlayerPercent {style} {dataItem} {defaultPreview} numberOfDecimals={0} {player} raw />
 {:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerPercentCustom}
 	<PlayerPercentCustom {style} {dataItem} {defaultPreview} numberOfDecimals={0} {player} />
 {:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerPercentDecimalCustom}
@@ -127,4 +129,6 @@
 	{#key _cptechnique}
 		<TextElement {style} {dataItem}>{defaultPreview ? 'Wavedash' : (_cptechnique ? (TECHNIQUE_LABELS[_cptechnique] ?? _cptechnique) : '')}</TextElement>
 	{/key}
+{:else if dataItem?.elementId === CustomElement.InGameFrame}
+	<TextElement {style} {dataItem}>{defaultPreview ? '1234' : gameFrame?.frame ?? 0}</TextElement>
 {/if}

@@ -1,6 +1,9 @@
 <script lang="ts">
+	import CopyAssistantInstructions from '$lib/components/CopyAssistantInstructions.svelte';
+	import SecretUrl from '$lib/components/SecretUrl.svelte';
+	import GameHistorySettings from '$lib/components/settings/GameHistorySettings.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
-	import { BACKEND_PORT, MCP_SERVER_PORT } from '$lib/models/const';
+	import { BACKEND_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '$lib/models/const';
 	import {
 		authorizationKey,
 		electronEmitter,
@@ -9,12 +12,16 @@
 		isElectron,
 		remoteAccess,
 		tailscaleStatus,
+		mcpTailscaleUrl,
 		ngrokStatus,
 	} from '$lib/utils/store.svelte';
 
 	const port = BACKEND_PORT;
 
 	let authKey: string = $authorizationKey;
+	// The host's key can arrive after the page opened — follow it until the user types.
+	let authKeyEdited = false;
+	$: if (!authKeyEdited) authKey = $authorizationKey;
 
 	const authenticate = () => {
 		localStorage.setItem('AuthorizationKey', authKey);
@@ -30,6 +37,7 @@
 	// Generate a readable random password (no ambiguous chars) and save it.
 	const generateKey = () => {
 		const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+		authKeyEdited = true;
 		authKey = Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
 		updateKey();
 	};
@@ -59,12 +67,57 @@
 	const toggleCrashReports = () => $electronEmitter.emit('SetCrashReportsEnabled', !($froggiSettings?.crashReportsEnabled === true));
 	const toggleMcpRead = () => $electronEmitter.emit('SetMcpReadEnabled', !($froggiSettings?.mcpReadEnabled === true));
 	const toggleMcpWrite = () => $electronEmitter.emit('SetMcpWriteEnabled', !($froggiSettings?.mcpWriteEnabled === true));
-	const mcpUrl = `http://127.0.0.1:${MCP_SERVER_PORT}/mcp`;
+	const mcpUrl = `http://127.0.0.1:${MCP_SERVER_PORT}${MCP_SERVER_PATH}`;
 	let mcpUrlCopied = false;
 	const copyMcpUrl = async () => {
 		await navigator.clipboard.writeText(mcpUrl);
 		mcpUrlCopied = true;
 		setTimeout(() => (mcpUrlCopied = false), 2000);
+	};
+	// Connect an AI app: each app gets its own one-click method (all point at the same local URL).
+	type McpClient = 'claude-desktop' | 'claude-code' | 'cursor' | 'vscode' | 'other';
+	const mcpClients: { value: McpClient; label: string; hint: string; action: string }[] = [
+		{ value: 'claude-desktop', label: 'Claude Desktop', hint: 'Installs the local Froggi extension (.mcpb) — nothing leaves this computer', action: 'Add to Claude Desktop' },
+		{ value: 'claude-code', label: 'Claude Code', hint: 'Copies the command — run it in a terminal, then /mcp in Claude Code', action: 'Copy command' },
+		{ value: 'cursor', label: 'Cursor', hint: 'Opens Cursor and asks to add the Froggi server', action: 'Add to Cursor' },
+		{ value: 'vscode', label: 'VS Code', hint: 'Opens VS Code and asks to add the Froggi server (Copilot agent mode)', action: 'Add to VS Code' },
+		{ value: 'other', label: 'Other app', hint: 'Copies the server config (HTTP URL) for any app that supports MCP', action: 'Copy config' },
+	];
+	let mcpClient: McpClient = 'claude-desktop';
+	$: selectedMcpClient = mcpClients.find((c) => c.value === mcpClient) ?? mcpClients[0];
+	let mcpClientDone = false;
+	const connectMcpClient = async () => {
+		if (mcpClient === 'claude-desktop') {
+			$electronEmitter.emit('InstallClaudeExtension');
+			return;
+		}
+		if (mcpClient === 'cursor') {
+			$electronEmitter.emit('OpenUrl', `cursor://anysphere.cursor-deeplink/mcp/install?name=froggi&config=${btoa(JSON.stringify({ url: mcpUrl }))}`);
+			return;
+		}
+		if (mcpClient === 'vscode') {
+			$electronEmitter.emit('OpenUrl', `vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'froggi', type: 'http', url: mcpUrl }))}`);
+			return;
+		}
+		const textToCopy =
+			mcpClient === 'claude-code'
+				? `claude mcp add --transport http froggi ${mcpUrl}`
+				: JSON.stringify({ mcpServers: { froggi: { type: 'http', url: mcpUrl } } }, null, 2);
+		await navigator.clipboard.writeText(textToCopy);
+		mcpClientDone = true;
+		setTimeout(() => (mcpClientDone = false), 2000);
+	};
+
+	const toggleMcpTailscale = () => $electronEmitter.emit('SetMcpTailscaleEnabled', !($froggiSettings?.mcpTailscaleEnabled === true));
+	const toggleAutoInject = () => $electronEmitter.emit('SetAutoInjectEnabled', !($froggiSettings?.autoInjectEnabled === true));
+	// Injection is Windows-only (the Electron renderer's user agent names the OS).
+	const injectionSupported = typeof navigator !== 'undefined' && /windows/i.test(navigator.userAgent);
+	let mcpTsUrlCopied = false;
+	const copyMcpTsUrl = async () => {
+		if (!$mcpTailscaleUrl) return;
+		await navigator.clipboard.writeText($mcpTailscaleUrl);
+		mcpTsUrlCopied = true;
+		setTimeout(() => (mcpTsUrlCopied = false), 2000);
 	};
 	const closeActionOptions: { value: 'minimize' | 'quit' | null; label: string }[] = [
 		{ value: null, label: 'Ask' },
@@ -173,6 +226,7 @@
 					type="text"
 					placeholder={$isElectron ? 'Create a key…' : 'Enter host key…'}
 					bind:value={authKey}
+					on:input={() => (authKeyEdited = true)}
 					disabled={!$isElectron && $isAuthorized}
 				/>
 				{#if $isElectron}
@@ -247,47 +301,30 @@
 		</div>
 	</section>
 
-	<!-- MCP Server (Electron only) -->
+	<!-- Overlay injection (Electron only) -->
 	{#if $isElectron}
 	<section class="mb-6">
-		<p class="section-label">AI Assistant (MCP)</p>
+		<p class="section-label">Overlay Injection</p>
 		<div class="settings-card border-secondary mt-2 flex flex-col gap-3">
 			<p class="text-xs opacity-40 leading-relaxed">
-				Lets a local MCP client (Claude Desktop, Claude Code) connect to this running Froggi instance to explain setup, diagnose problems, and — if you allow it — edit overlays and OBS automation for you. Local only, never exposed over Tailscale/ngrok.
+				Inject your overlays directly into the Dolphin game window (Windows only). Toggle an overlay's
+				<strong>Inject</strong> button on its preview to add it to the set.
 			</p>
 			<div class="flex items-start justify-between gap-4">
 				<div>
-					<span class="text-sm text-secondary-color">Read &amp; explain</span>
-					<p class="text-xs opacity-40 mt-0.5">Logs, app/OBS status, and setup guidance</p>
+					<span class="text-sm text-secondary-color">Auto-inject on connect</span>
+					<p class="text-xs opacity-40 mt-0.5">Automatically inject your toggled overlays whenever Dolphin connects</p>
 				</div>
 				<button
 					class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
-					class:active-toggle={$froggiSettings?.mcpReadEnabled === true}
-					on:click={toggleMcpRead}
+					class:active-toggle={injectionSupported && $froggiSettings?.autoInjectEnabled === true}
+					disabled={!injectionSupported}
+					title={injectionSupported ? undefined : 'Injection is only available on Windows'}
+					on:click={toggleAutoInject}
 				>
-					{$froggiSettings?.mcpReadEnabled === true ? 'On' : 'Off'}
+					{injectionSupported ? ($froggiSettings?.autoInjectEnabled === true ? 'On' : 'Off') : 'Windows only'}
 				</button>
 			</div>
-			<div class="flex items-start justify-between gap-4 mt-1">
-				<div>
-					<span class="text-sm text-secondary-color">Allow edits</span>
-					<p class="text-xs opacity-40 mt-0.5">Overlay elements, OBS pairing/sources, automation rules</p>
-				</div>
-				<button
-					class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
-					class:active-toggle={$froggiSettings?.mcpWriteEnabled === true}
-					on:click={toggleMcpWrite}
-				>
-					{$froggiSettings?.mcpWriteEnabled === true ? 'On' : 'Off'}
-				</button>
-			</div>
-			{#if $froggiSettings?.mcpReadEnabled === true || $froggiSettings?.mcpWriteEnabled === true}
-				<div class="tunnel-row mt-1">
-					<span class="tunnel-label">URL</span>
-					<span class="url-value font-mono flex-1 truncate">{mcpUrl}</span>
-					<button class="btn text-xs h-6 px-2 border-secondary rounded shrink-0" on:click={copyMcpUrl}>{mcpUrlCopied ? 'Copied!' : 'Copy'}</button>
-				</div>
-			{/if}
 		</div>
 	</section>
 	{/if}
@@ -295,7 +332,7 @@
 	<!-- Remote Access (Electron only) -->
 	{#if $isElectron}
 	<section class="mb-6">
-		<p class="section-label">Remote Access</p>
+		<p class="section-label" id="remote-access">Remote Access</p>
 		<div class="settings-card border-secondary mt-2">
 			<p class="text-xs opacity-40 mb-3 leading-relaxed">
 				Expose Froggi on port <span class="font-mono">{port}</span> so it can be reached from outside your local network. Both options work — they serve different purposes.
@@ -310,7 +347,7 @@
 				<div class="tunnel-row">
 					<span class="tunnel-label">Tailscale</span>
 					{#if $remoteAccess.tailscale}
-						<span class="url-value font-mono flex-1 truncate">{$remoteAccess.tailscale}</span>
+						<SecretUrl class="url-value font-mono flex-1 truncate" value={$remoteAccess.tailscale} />
 						<button class="btn text-xs h-6 px-2 border-secondary rounded shrink-0" on:click={copyTsUrl}>{tsCopied ? 'Copied!' : 'Copy'}</button>
 					{:else}
 						<span class="text-xs opacity-30 flex-1">No tunnel</span>
@@ -319,7 +356,7 @@
 				<div class="tunnel-row">
 					<span class="tunnel-label">ngrok</span>
 					{#if $remoteAccess.ngrok}
-						<span class="url-value font-mono flex-1 truncate">{$remoteAccess.ngrok}</span>
+						<SecretUrl class="url-value font-mono flex-1 truncate" value={$remoteAccess.ngrok ?? ''} />
 						<button class="btn text-xs h-6 px-2 border-secondary rounded shrink-0" on:click={copyNgrokUrl}>{ngrokCopied ? 'Copied!' : 'Copy'}</button>
 					{:else}
 						<span class="text-xs opacity-30 flex-1">No tunnel</span>
@@ -485,6 +522,114 @@
 	</section>
 	{/if}
 
+	<!-- AI Assistant (MCP) — kept near the bottom, below Remote Access, above Feedback -->
+	{#if $isElectron}
+	<section class="mb-6">
+		<p class="section-label">AI Assistant (MCP)</p>
+		<div class="settings-card border-secondary mt-2 flex flex-col gap-3">
+			<p class="text-xs opacity-40 leading-relaxed">
+				Lets a local MCP client (Claude Desktop, Claude Code) connect to this running Froggi instance to explain setup, diagnose problems, and — if you allow it — edit overlays and OBS automation for you. Local only unless you expose it over Tailscale below.
+			</p>
+			<div class="flex items-start justify-between gap-4">
+				<div>
+					<span class="text-sm text-secondary-color">Read &amp; explain</span>
+					<p class="text-xs opacity-40 mt-0.5">Logs, app/OBS status, and setup guidance</p>
+				</div>
+				<button
+					class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
+					class:active-toggle={$froggiSettings?.mcpReadEnabled === true}
+					on:click={toggleMcpRead}
+				>
+					{$froggiSettings?.mcpReadEnabled === true ? 'On' : 'Off'}
+				</button>
+			</div>
+			<div class="flex items-start justify-between gap-4 mt-1">
+				<div>
+					<span class="text-sm text-secondary-color">Allow edits</span>
+					<p class="text-xs opacity-40 mt-0.5">Overlay elements, OBS pairing/sources, automation rules</p>
+				</div>
+				<button
+					class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
+					class:active-toggle={$froggiSettings?.mcpWriteEnabled === true}
+					on:click={toggleMcpWrite}
+				>
+					{$froggiSettings?.mcpWriteEnabled === true ? 'On' : 'Off'}
+				</button>
+			</div>
+			{#if $froggiSettings?.mcpReadEnabled === true || $froggiSettings?.mcpWriteEnabled === true}
+				<!-- Connect an AI app: pick the app, one button does the right thing for it. -->
+				<div class="flex items-center justify-between gap-4 mt-1">
+					<div class="min-w-0">
+						<span class="text-sm text-secondary-color">Connect an AI app</span>
+						<p class="text-xs opacity-40 mt-0.5">{selectedMcpClient.hint}</p>
+					</div>
+					<div class="flex items-center gap-2 shrink-0">
+						<select
+							class="h-7 px-2 text-xs rounded background-primary-color border-secondary text-secondary-color"
+							bind:value={mcpClient}
+						>
+							{#each mcpClients as client}
+								<option value={client.value}>{client.label}</option>
+							{/each}
+						</select>
+						<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={connectMcpClient}>
+							{mcpClientDone ? 'Copied!' : selectedMcpClient.action}
+						</button>
+					</div>
+				</div>
+				<div class="flex items-center justify-between gap-4 mt-1">
+					<div class="min-w-0">
+						<span class="text-sm text-secondary-color">Instructions for your AI</span>
+						<p class="text-xs opacity-40 mt-0.5">For a Claude project or your app's custom instructions</p>
+					</div>
+					<CopyAssistantInstructions cls="btn text-xs h-7 px-3 border-secondary rounded shrink-0" />
+				</div>
+				<!-- Addresses and other-device access: only for manual setups, so collapsed. -->
+				<details class="advanced mt-2">
+				<summary class="text-xs opacity-60">Advanced</summary>
+				<div class="tunnel-row mt-2">
+					<span class="tunnel-label">Local URL</span>
+					<span class="url-value font-mono flex-1 truncate">{mcpUrl}</span>
+					<button class="btn text-xs h-6 px-2 border-secondary rounded shrink-0" on:click={copyMcpUrl}>{mcpUrlCopied ? 'Copied!' : 'Copy'}</button>
+				</div>
+				<p class="text-xs opacity-40 mt-1">Only for apps not in the list above — the buttons there set this up for you.</p>
+				<!-- Tailscale exposure surfaces only when Tailscale is ready; otherwise guide the user to it. -->
+				{#if tsInstalled && tsAuthenticated}
+					<div class="flex items-start justify-between gap-4 mt-2">
+						<div>
+							<span class="text-sm text-secondary-color">Expose over Tailscale (HTTPS)</span>
+							<p class="text-xs opacity-40 mt-0.5">Only for an AI app on <strong>another device</strong> in your tailnet. Apps on this computer don't need it; web apps (claude.ai) can't reach a tailnet URL. Tailnet-only — never public.</p>
+						</div>
+						<button
+							class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
+							class:active-toggle={$froggiSettings?.mcpTailscaleEnabled === true}
+							on:click={toggleMcpTailscale}
+						>
+							{$froggiSettings?.mcpTailscaleEnabled === true ? 'On' : 'Off'}
+						</button>
+					</div>
+					{#if $froggiSettings?.mcpTailscaleEnabled === true && $mcpTailscaleUrl}
+						<div class="tunnel-row mt-1">
+							<span class="tunnel-label">HTTPS URL</span>
+							<SecretUrl class="url-value font-mono flex-1 truncate" value={$mcpTailscaleUrl} />
+							<button class="btn text-xs h-6 px-2 border-secondary rounded shrink-0" on:click={copyMcpTsUrl}>{mcpTsUrlCopied ? 'Copied!' : 'Copy'}</button>
+						</div>
+					{/if}
+				{:else}
+					<p class="text-xs opacity-40 mt-1 leading-relaxed">
+						Only needed to use the assistant from another device: install <strong>Tailscale</strong> in <strong>Remote Access</strong> above, and an "Expose over Tailscale (HTTPS)" toggle appears here. AI apps on this computer don't need it.
+					</p>
+				{/if}
+				</details>
+			{/if}
+		</div>
+	</section>
+	{/if}
+
+	{#if $isElectron}
+		<GameHistorySettings />
+	{/if}
+
 	<!-- Diagnostics -->
 	<section class="mb-6">
 		<p class="section-label">Feedback</p>
@@ -610,30 +755,6 @@
 		color: rgba(148, 163, 184, 0.8);
 	}
 
-	.setup-steps {
-		list-style: decimal;
-		padding-left: 1.25rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.3rem;
-		margin-top: 0.5rem;
-	}
-
-	.setup-steps li {
-		font-size: 0.75rem;
-		opacity: 0.6;
-		line-height: 1.5;
-	}
-
-	.setup-steps code {
-		font-family: monospace;
-		font-size: 0.7rem;
-		opacity: 0.9;
-		background: rgba(128, 128, 128, 0.1);
-		padding: 0.1rem 0.3rem;
-		border-radius: 0.2rem;
-	}
-
 	.url-detect {
 		padding: 0.75rem 0.875rem;
 		border-radius: 0.25rem;
@@ -721,6 +842,7 @@
 		color: var(--secondary-color);
 	}
 
+	.advanced summary { cursor: pointer; }
 	.tunnel-row {
 		display: flex;
 		align-items: center;

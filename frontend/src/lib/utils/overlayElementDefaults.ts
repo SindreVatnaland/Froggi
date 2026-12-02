@@ -2,6 +2,8 @@ import { Animation } from '../models/enum';
 import type { AnimationSettings, ElementPayload } from '../models/types/overlay';
 import type { SelectedAnimationTriggerCondition } from '../models/types/animationOption';
 import { SCENE_TRANSITION_DELAY } from '../models/const';
+import { defaultElementTriggers } from './elementTriggers';
+import { CONTROLLER_STYLE_DEFAULTS } from './controllerStyle';
 
 export function getDefaultAnimations(delay: number = 0): AnimationSettings {
 	return {
@@ -61,6 +63,12 @@ export function getDefaultElementPayload(): ElementPayload {
 			src: undefined,
 			objectFit: 'contain',
 		},
+		controller: { ...CONTROLLER_STYLE_DEFAULTS },
+		colorOverlay: {
+			enabled: false,
+			color: '#ffffff',
+			strength: 100,
+		},
 		visibility: {
 			in: getDefaultAnimations(SCENE_TRANSITION_DELAY),
 			out: getDefaultAnimations(),
@@ -87,4 +95,23 @@ export function getDefaultElementPayload(): ElementPayload {
 			},
 		},
 	};
+}
+
+/** Media (2100): a fade when what it shows changes (the next clip may take a moment to load). Highlight Replay
+ *  switches instantly (user decision) — its next highlight is already loaded. */
+const FADES_ON_CHANGE = new Set([2100]);
+
+/**
+ * A NEW element's payload: animation 1 replays when the element changes ("self") — nothing happens until
+ * an animation type is set (Media / Highlight Replay: a fade). Not part of getDefaultElementPayload: that
+ * one is merged into old elements too.
+ */
+export function getNewElementPayload(elementId?: number): ElementPayload {
+	const payload = getDefaultElementPayload();
+	payload.animationTrigger.elementTriggers = defaultElementTriggers();
+	if (elementId !== undefined && FADES_ON_CHANGE.has(elementId)) {
+		payload.animationTrigger.in = { ...payload.animationTrigger.in, type: Animation.Fade, options: { ...payload.animationTrigger.in.options, duration: 300 } };
+		payload.animationTrigger.out = { ...payload.animationTrigger.out, type: Animation.Fade, options: { ...payload.animationTrigger.out.options, duration: 200 } };
+	}
+	return payload;
 }

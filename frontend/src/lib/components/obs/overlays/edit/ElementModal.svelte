@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { setContext } from 'svelte';
+	import { CONTROLLER_PREVIEW, controllerPreviewStore } from '../element/controllerPreview';
+	// The Controller styling section's "Show pressed" switch drives this window's preview only.
+	setContext(CONTROLLER_PREVIEW, controllerPreviewStore());
 	import { page } from '$app/stores';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import type {
@@ -15,7 +19,7 @@
 	} from '$lib/utils/store.svelte';
 	import {
 		generateNewItem,
-		getDefaultElementPayload,
+		getNewElementPayload,
 	} from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
 	import StylingSelect from '$lib/components/obs/overlays/selector/StylingSelect.svelte';
 	import { fade, fly } from 'svelte/transition';
@@ -36,7 +40,7 @@
 
 	let isElementSelectOpen = false;
 	let selectedElementId: CustomElement;
-	let payload: ElementPayload = getDefaultElementPayload();
+	let payload: ElementPayload = getNewElementPayload();
 	$: isNewElement = !getCurrentItems().some((item) => item.id === selectedItemId);
 
 	$: demoItem = {

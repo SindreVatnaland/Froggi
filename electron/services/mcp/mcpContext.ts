@@ -1,5 +1,6 @@
 import type { ElectronOverlayStore } from '../store/storeOverlay';
 import type { SqliteOverlayHistory } from '../sqlite/sqliteOverlayHistory';
+import type { SqliteOrm } from '../sqlite/initiSqlite';
 import type { ObsWebSocket } from '../obs';
 import type { ElectronObsStore } from '../store/storeObs';
 import type { ElectronCommandStore } from '../store/storeCommands';
@@ -12,6 +13,14 @@ import type { MessageHandler } from '../messageHandler';
 import type { NgrokService } from '../ngrokService';
 import type { OverlayInjector } from '../injectOverlay';
 import type { ErrorReporter } from '../errorReporter';
+import type { BingoService } from '../bingoService';
+import type { AssetPackService } from '../assetPackService';
+import type { ElectronWebhookStore } from '../store/storeWebhook';
+import type { FlowService } from '../flowService';
+import type { IronManService } from '../ironmanService';
+import type { StatsDisplay } from '../statsDisplay';
+import type { HistoryService } from '../history/historyService';
+import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 
 /**
  * Module-level holder for resolved singletons, populated once by McpServerService's
@@ -24,6 +33,7 @@ import type { ErrorReporter } from '../errorReporter';
 export const mcpContext: {
 	overlayStore?: ElectronOverlayStore;
 	overlayHistory?: SqliteOverlayHistory;
+	sqliteOrm?: SqliteOrm;
 	obsWebSocket?: ObsWebSocket;
 	storeObs?: ElectronObsStore;
 	commandStore?: ElectronCommandStore;
@@ -36,4 +46,12 @@ export const mcpContext: {
 	ngrokService?: NgrokService;
 	overlayInjector?: OverlayInjector;
 	errorReporter?: ErrorReporter;
+	bingoService?: BingoService;
+	ironmanService?: IronManService;
+	clientEmitter?: TypedEmitter;
+	assetPackService?: AssetPackService;
+	webhookStore?: ElectronWebhookStore;
+	flowService?: FlowService;
+	statsDisplay?: StatsDisplay;
+	historyService?: HistoryService;
 } = {};

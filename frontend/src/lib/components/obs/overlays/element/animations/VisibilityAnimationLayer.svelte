@@ -2,6 +2,8 @@
 	import type { GridContentItem } from '$lib/models/types/overlay';
 	import {
 		localEmitter,
+		previewTestAnimation,
+		previewFrozen,
 		gameFrame,
 		gameState,
 		gameSettings,
@@ -12,11 +14,14 @@
 		recentGames,
 		sessionStats,
 		strikeState,
+		ironManSession,
+		memoryReadController,
 	} from '$lib/utils/store.svelte';
 	import { onMount } from 'svelte';
 	import { inGameVisibilityOption } from './visibilityConditions/InGameVisibilityOptions.svelte';
 	import { inGamePlayer1VisibilityOption } from './visibilityConditions/InGamePlayer1VisibilityOptions.svelte';
 	import { inGamePlayer2VisibilityOption } from './visibilityConditions/InGamePlayer2VisibilityOptions.svelte';
+	import { doublesVisibilityOption } from '$lib/utils/doublesConditions';
 	import { postGameVisibilityOption } from './visibilityConditions/PostGameVisibilityOptions.svelte';
 	import { postGame1SummaryVisibilityOption } from './visibilityConditions/PostGame1SummaryVisibilityOptions.svelte';
 	import { postGame2SummaryVisibilityOption } from './visibilityConditions/PostGame2SummaryVisibilityOptions.svelte';
@@ -27,7 +32,7 @@
 	import { matchStatsVisibilityOption } from './visibilityConditions/MatchStatsVisibilityOptions.svelte';
 	import { rankVisibilityOption } from './visibilityConditions/RankVisibilityOptions.svelte';
 	import { InGameState } from '$lib/models/enum';
-	import { FrameEntryType } from '@slippi/slippi-js';
+	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 	import {
 		CurrentPlayer,
 		GameStartTypeExtended,
@@ -37,6 +42,10 @@
 	} from '$lib/models/types/slippiData';
 	import { rankPredictionVisibilityOption } from './visibilityConditions/RankPredictionVisibilityOptions.svelte';
 	import { strikeVisibilityOption } from './visibilityConditions/StrikeVisibilityOptions.svelte';
+	import { ironManVisibilityOption } from './visibilityConditions/IronManVisibilityOptions.svelte';
+	import { controllerVisibilityOption } from './visibilityConditions/ControllerVisibilityOptions.svelte';
+	import type { PlayerController } from '$lib/models/types/controller';
+	import type { IronManSession } from '$lib/models/types/ironman';
 	import type { StrikeState } from '$lib/models/types/stageStriking';
 	export let animationIn: Function;
 	export let animationOut: Function;
@@ -44,6 +53,7 @@
 	export let preview: boolean;
 	export let edit: boolean = false;
 	export let isDemo: boolean = false;
+	export let overlayId: string | undefined = undefined;
 
 	let visible = true;
 	const updateVisibilityValue = (
@@ -58,8 +68,11 @@
 		currentPlayers: Player[],
 		sessionStats: SessionStats | undefined,
 		strikeStateVal: StrikeState | undefined,
+		ironMan: IronManSession | null,
+		memory: PlayerController | undefined,
 	) => {
-		if (edit || preview) return true;
+		// Previews show everything — except a screenshot of a frozen replay moment, which applies the conditions.
+		if (edit || (preview && !$previewFrozen)) return true;
 
 		const options = dataItem.data.visibility.selectedOptions;
 
@@ -79,6 +92,7 @@
 				) ||
 				inGamePlayer1VisibilityOption(option, gameFrame, currentPlayers) ||
 				inGamePlayer2VisibilityOption(option, gameFrame, currentPlayers) ||
+				doublesVisibilityOption(option, gameFrame, currentPlayers, !!gameSettings?.isTeams, gameSettings?.stageId) ||
 				matchStatsVisibilityOption(option, gameScore) ||
 				postGameVisibilityOption(option, currentPlayers, currentPlayer, postGame) ||
 				postGame1SummaryVisibilityOption(
@@ -114,13 +128,19 @@
 				rankVisibilityOption(option, currentPlayer) ||
 				rankPredictionVisibilityOption(option, currentPlayer, gameSettings) ||
 				sessionVisibilityOption(option, sessionStats) ||
-				strikeVisibilityOption(option, strikeStateVal)
+				strikeVisibilityOption(option, strikeStateVal) ||
+				ironManVisibilityOption(option, ironMan) ||
+				controllerVisibilityOption(option, gameFrame, currentPlayers, currentPlayer, memory)
 			) {
 				return true;
 			}
 			return false;
 		});
 	};
+
+	// The memory read updates often: only elements with a controller condition re-check on it.
+	$: usesController = (dataItem?.data?.visibility?.selectedOptions ?? []).some((o) => Object.keys(o ?? {}).some((k) => k.includes(' Controller ')));
+	$: controllerMemory = usesController ? $memoryReadController : undefined;
 
 	$: {
 		updateVisibilityValue(
@@ -135,6 +155,8 @@
 			$currentPlayers,
 			$sessionStats,
 			$strikeState,
+			$ironManSession,
+			controllerMemory,
 		);
 	}
 
@@ -143,12 +165,24 @@
 	};
 
 	onMount(() => {
-		if (!isDemo) return;
-		$localEmitter.on('TestVisibilityTrigger', toggleVisibility);
-		return () => {
-			$localEmitter.off('TestVisibilityTrigger', toggleVisibility);
-		};
+		if (isDemo) {
+			$localEmitter.on('TestVisibilityTrigger', toggleVisibility);
+			return () => $localEmitter.off('TestVisibilityTrigger', toggleVisibility);
+		}
 	});
+
+	// Preview test (see previewTestAnimation in store.svelte): hide then show so out + in both play.
+	let lastTest = $previewTestAnimation?.n ?? 0;
+	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
+		const req = $previewTestAnimation;
+		lastTest = req.n;
+		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id);
+		const out = dataItem?.data?.visibility?.out;
+		if (matches && visible && out?.type !== 'none') {
+			visible = false;
+			setTimeout(() => (visible = true), (Number(out?.options?.delay) || 0) + (Number(out?.options?.duration) || 0) + 300);
+		}
+	}
 </script>
 
 {#if edit}

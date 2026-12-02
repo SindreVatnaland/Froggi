@@ -18,6 +18,9 @@
 	export let selectedLayerIndex: number = 0;
 	export let scrollToBottom: Function;
 	export let layer: Layer;
+	/** Warnings per item id in this scene (utils/overlayWarnings.ts). */
+	export let warnings: Record<string, string[]> = {};
+	$: layerWarnings = (layer.items ?? []).flatMap((i) => warnings[i.id] ?? []);
 
 	$: isSelected = selectedLayerIndex === layerIndex;
 	let isLastRow = curOverlay[$statsScene]?.layers.length === layerIndex + 1;
@@ -38,6 +41,12 @@
 		if (!curOverlay) return;
 		curOverlay[$statsScene].layers[layerIndex].preview =
 			!curOverlay[$statsScene].layers[layerIndex].preview;
+		updateScene(curOverlay, $statsScene);
+	};
+
+	const renameLayer = (title: string) => {
+		if (!curOverlay) return;
+		curOverlay[$statsScene].layers[layerIndex].title = title.trim() || undefined;
 		updateScene(curOverlay, $statsScene);
 	};
 </script>
@@ -127,6 +136,16 @@
 				</button>
 			</div>
 		</div>
+		{#if layerWarnings.length}
+			<p class="layer-warning" title={layerWarnings.join('\n')}>⚠ {layerWarnings.length} problem{layerWarnings.length > 1 ? 's' : ''} — hover to see</p>
+		{/if}
+		<input
+			class="layer-title background-primary-color bg-opacity-30 text-secondary-color"
+			placeholder={`Layer ${layer.index + 1}`}
+			value={layer.title ?? ''}
+			on:change={(e) => renameLayer(e.currentTarget.value)}
+			on:keydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+		/>
 		<div class="w-full items-center overflow-hidden">
 			<button
 				class="w-full h-full justify-center background-primary-color bg-opacity-40 hover:bg-opacity-60"
@@ -146,3 +165,24 @@
 		</ConfirmModal>
 	</RightClick>
 {/if}
+
+<style>
+	.layer-warning {
+		font-size: 0.68rem;
+		padding: 0.1rem 0.5rem;
+		color: #ef4444;
+		cursor: help;
+	}
+	.layer-title {
+		width: 100%;
+		height: 1.25rem;
+		padding: 0 0.5rem;
+		font-size: 0.7rem;
+		border: none;
+		outline: none;
+	}
+	.layer-title::placeholder {
+		color: var(--secondary-color);
+		opacity: 0.35;
+	}
+</style>

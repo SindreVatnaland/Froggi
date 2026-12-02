@@ -3,7 +3,8 @@
 	import type { GridContentItem, Scene } from '$lib/models/types/overlay';
 	import { fly, type TransitionConfig } from 'svelte/transition';
 	import { COL } from '$lib/models/const';
-	import AnimationLayer from './element/animations/AnimationLayer.svelte';
+	import AnimationStack from './element/animations/AnimationStack.svelte';
+	import { elementValue } from './element/animations/elementValue';
 	import { createAnimation } from './element/animations/Animations.svelte';
 	import GridElements from '$lib/components/obs/overlays/GridElements.svelte';
 	import VisibilityAnimationLayer from './element/animations/VisibilityAnimationLayer.svelte';
@@ -19,6 +20,8 @@
 	export let designWidth: number | undefined = undefined;
 	export let designHeight: number | undefined = undefined;
 	export let overlayId: string | undefined = undefined;
+	/** The overlay is being rebuilt at a new size: the old copy goes at once (no scene out-animation). */
+	export let skipOut = false;
 
 	function updateDemoData() {
 		if (demoItem) dataItem = demoItem;
@@ -30,7 +33,7 @@
 		args: { curScene: Scene | undefined; dataItem: GridContentItem },
 	): TransitionConfig => {
 		const { curScene, dataItem } = args;
-		if (edit || isNil(dataItem) || isNil(curScene)) return fly(node, { duration: 0 });
+		if (edit || preview || isNil(dataItem) || isNil(curScene)) return fly(node, { duration: 0 });
 		const delay =
 			dataItem[COL]?.y +
 			Math.abs(dataItem[COL]?.x + dataItem[COL]?.w / 2 - COL / 2) +
@@ -50,7 +53,9 @@
 		args: { curScene: Scene | undefined; dataItem: GridContentItem },
 	): TransitionConfig => {
 		const { curScene, dataItem } = args;
-		if (edit || !curScene) return fly(node, { duration: 0 });
+		// Previews (thumbnails, preview pages) skip scene in/out animations: Svelte 3 waits on these
+		// (incl. still-delayed intros) before removing a card, so deleted/filtered overlays stayed in the list.
+		if (edit || preview || skipOut || !curScene) return fly(node, { duration: 0 });
 		return createAnimation(node, curScene.animation.out, boardHeight, boardWidth, 0, dataItem);
 	};
 
@@ -72,7 +77,7 @@
 				} bg-opacity-50 relative`}
 			>
 				{#if edit}
-					<GridElements {dataItem} {edit} {designWidth} {designHeight} {overlayId} />
+					<GridElements {dataItem} {edit} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
 					<h1
 						class="text-secondary-color absolute top-0 left-0"
 						style={`font-size: 0.5rem; line-height: 0.5rem;`}
@@ -109,33 +114,14 @@
 								{dataItem}
 								{edit}
 								{preview}
+								{overlayId}
 								isDemo={!!demoItem}
 							>
-								<AnimationLayer
-									animationIn={(node) =>
-										createAnimation(
-											node,
-											dataItem?.data.animationTrigger.in,
-											boardHeight,
-											boardWidth,
-											0,
-											dataItem,
-										)}
-									animationOut={(node) =>
-										createAnimation(
-											node,
-											dataItem?.data.animationTrigger.out,
-											boardHeight,
-											boardWidth,
-											0,
-											dataItem,
-										)}
-									{dataItem}
-									{edit}
-									isDemo={!!demoItem}
-								>
-									<GridElements {dataItem} {preview} {designWidth} {designHeight} {overlayId} />
-								</AnimationLayer>
+								<AnimationStack {dataItem} {boardHeight} {boardWidth} {edit} {preview} {overlayId} isDemo={!!demoItem}>
+									<div style="display: contents" data-item-id={dataItem.id} use:elementValue={dataItem.id}>
+										<GridElements {dataItem} {preview} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
+									</div>
+								</AnimationStack>
 							</VisibilityAnimationLayer>
 						{/if}
 					</div>

@@ -8,13 +8,15 @@
 	import BoardContainer from '$lib/components/obs/overlays/BoardContainer.svelte';
 	import { updateFont } from './CustomFontHandler.svelte';
 	import { debounce, isNil } from 'lodash';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	export let curOverlay: Overlay;
 	export let layerIds: number[] | undefined;
 	export let preview: boolean = false;
 	export let designWidth: number | undefined = undefined;
 	export let designHeight: number | undefined = undefined;
+	/** Force a scene instead of following the live game state (preview links). */
+	export let sceneOverride: LiveStatsScene | undefined = undefined;
 
 	$: overlayId = curOverlay?.id;
 
@@ -38,7 +40,7 @@
 		if (!curOverlay?.[curStatsScene]) return;
 		updateFixedLayerItems(curOverlay[curStatsScene].layers, layerIds);
 	}
-	$: updateCurrentScene(curOverlay, $statsScene, layerIds);
+	$: updateCurrentScene(curOverlay, sceneOverride ?? $statsScene, layerIds);
 
 	let fixedLayers: Layer[] = [];
 	function updateFixedLayerItems(layers: Layer[], includedLayerIds: number[] | undefined) {
@@ -67,7 +69,8 @@
 	}
 
 	const initializeFonts = async () => {
-		await updateFont(curOverlay);
+		// A broken font must not blank the whole overlay.
+		await updateFont(curOverlay).catch(console.error);
 		setTimeout(() => (ready = true));
 	};
 
@@ -92,9 +95,18 @@
 		if (!$isElectron) location.reload();
 	};
 
-	const handleResize = (e: UIEvent & { currentTarget: EventTarget & Window }) => {
-		innerHeight = e.currentTarget.window.innerHeight;
-		innerWidth = e.currentTarget.window.innerWidth;
+	/** True while the overlay is rebuilt at a new window size: the old copies leave without out-animations. */
+	let resizing = false;
+	let resizeEnd: ReturnType<typeof setTimeout>;
+	const handleResize = async (e: UIEvent & { currentTarget: EventTarget & Window }) => {
+		const { innerHeight: h, innerWidth: w } = e.currentTarget.window;
+		if (h === innerHeight && w === innerWidth) return;
+		resizing = true;
+		await tick();
+		innerHeight = h;
+		innerWidth = w;
+		clearTimeout(resizeEnd);
+		resizeEnd = setTimeout(() => (resizing = false), 500);
 	};
 
 	onMount(() => {
@@ -110,12 +122,15 @@
 		style={`width: ${effectiveWidth}px; height: ${effectiveHeight}px;`}
 	>
 		<BoardContainer
+			{overlayId}
 			scene={curScene}
 			bind:boardHeight={innerHeight}
 			bind:boardWidth={innerWidth}
 		/>
 		{#each fixedLayers.slice().reverse() as layer, i}
 			<div class="w-full h-full z-2 absolute" id={`layer-${layer.id}`}>
+				<!-- svelte-grid reads rowHeight only when it is created — a new height (window resized) needs a new grid. -->
+				{#key rowHeight}
 				<Grid
 					items={layer.items}
 					bind:rowHeight
@@ -125,18 +140,24 @@
 					fastStart={true}
 				>
 					{#key effectiveHeight * effectiveWidth}
-						<GridContent
-							{preview}
-							{dataItem}
-							bind:curScene
-							{designWidth}
-							{designHeight}
-							{overlayId}
-							additionalDelay={SCENE_TRANSITION_DELAY +
-								curScene.animation.layerRenderDelay * i}
-						/>
+						<!-- Absolute: on a size change the outgoing copy outros while the new one intros —
+						     in flow they stacked, showing a frozen duplicate below the live element. -->
+						<div class="absolute inset-0">
+							<GridContent
+								{preview}
+								{dataItem}
+								bind:curScene
+								{designWidth}
+								{designHeight}
+								{overlayId}
+								skipOut={resizing}
+								additionalDelay={SCENE_TRANSITION_DELAY +
+									curScene.animation.layerRenderDelay * i}
+							/>
+						</div>
 					{/key}
 				</Grid>
+				{/key}
 			</div>
 		{/each}
 		<div class="w-full h-full z-8 absolute" />

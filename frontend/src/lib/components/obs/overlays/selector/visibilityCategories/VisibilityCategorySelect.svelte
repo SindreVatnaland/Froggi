@@ -6,6 +6,7 @@
 	import InGameStateVisibilitySelect from './InGameStateVisibilitySelect.svelte';
 	import InGamePlayer1StateVisibilitySelect from './InGamePlayer1StateVisibilitySelect.svelte';
 	import InGamePlayer2StateVisibilitySelect from './InGamePlayer2StateVisibilitySelect.svelte';
+	import DoublesVisibilitySelect from './DoublesVisibilitySelect.svelte';
 	import RecentGameVisibilitySelect from './RecentGameVisibilitySelect.svelte';
 	import Game1SummaryVisibilitySelect from './Game1SummaryVisibilitySelect.svelte';
 	import Game2SummaryVisibilitySelect from './Game2SummaryVisibilitySelect.svelte';
@@ -23,6 +24,8 @@
 	import RankPredictionVisibilitySelect from './RankPredictionVisibilitySelect.svelte';
 	import InGameNumberVisibilitySelect from './InGameNumberVisibilitySelect.svelte';
 	import StrikeVisibilitySelect from './StrikeVisibilitySelect.svelte';
+	import IronManVisibilitySelect from './IronManVisibilitySelect.svelte';
+	import ControllerVisibilitySelect from './ControllerVisibilitySelect.svelte';
 
 	export let selectedVisibilityOption: SelectedVisibilityCondition;
 
@@ -74,6 +77,10 @@
 			visible: [LiveStatsScene.InGame].includes($statsScene),
 		},
 		{
+			category: VisibilityCategory.Doubles,
+			visible: true,
+		},
+		{
 			category: VisibilityCategory.MatchStats,
 			visible: [
 				LiveStatsScene.Menu,
@@ -122,6 +129,14 @@
 			category: VisibilityCategory.StageStriking,
 			visible: true,
 		},
+		{
+			category: VisibilityCategory.IronMan,
+			visible: true,
+		},
+		{
+			category: VisibilityCategory.Controller,
+			visible: true,
+		},
 	];
 
 	let selectedCategory: VisibilityCategory =
@@ -149,10 +164,13 @@
 		{/each}
 	</div>
 	<h1 class="text-lg font-medium">Options</h1>
+	<!-- The leaving and the arriving options share one grid cell (no stacking); the new ones wait for the old to leave. -->
+	<div class="grid" style="align-content: start">
 	{#key selectedCategory}
 		<div
-			in:fly={{ duration: 250, x: 50, delay: 250 }}
-			out:fly={{ duration: 250, x: 50 }}
+			style="grid-area: 1 / 1"
+			in:fly={{ duration: 150, x: 16, delay: 100 }}
+			out:fly={{ duration: 100, x: -16 }}
 			class="overflow-auto"
 		>
 			{#if selectedCategory === VisibilityCategory.Session}
@@ -185,6 +203,9 @@
 						{selectedVisibilityOption}
 					/>
 				</div>
+			{/if}
+			{#if selectedCategory === VisibilityCategory.Doubles}
+				<DoublesVisibilitySelect on:select={select} {selectedVisibilityOption} />
 			{/if}
 			{#if selectedCategory === VisibilityCategory.MatchStats}
 				<div class="flex flex-col gap-2">
@@ -236,7 +257,18 @@
 					<StrikeVisibilitySelect on:select={select} {selectedVisibilityOption} />
 				</div>
 			{/if}
+			{#if selectedCategory === VisibilityCategory.Controller}
+				<div class="flex flex-col gap-2">
+					<ControllerVisibilitySelect on:select={select} {selectedVisibilityOption} />
+				</div>
+			{/if}
+			{#if selectedCategory === VisibilityCategory.IronMan}
+				<div class="flex flex-col gap-2">
+					<IronManVisibilitySelect on:select={select} {selectedVisibilityOption} />
+				</div>
+			{/if}
 		</div>
 		<br />
 	{/key}
+	</div>
 </div>

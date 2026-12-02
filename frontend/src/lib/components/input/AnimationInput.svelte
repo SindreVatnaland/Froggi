@@ -10,8 +10,11 @@
 	export let animation: AnimationSettings;
 	export let label: string | undefined = undefined;
 	export let isSceneElementAnimation: boolean = false;
+	/** Trigger "In" animations can count numbers (Count) instead of replaying the element. */
+	export let allowCount: boolean = false;
 
 	const fixAnimationInputDelay = () => {
+		if (!animation?.options) return;
 		if (animation?.options.duration > max) {
 			animation.options.duration = max;
 			notifications.warning(`Duration cannot exceed ${max}ms`, 3000);
@@ -47,11 +50,14 @@
 					<option value={Animation.Fade}>Fade</option>
 					<option value={Animation.Fly}>Fly</option>
 					<option value={Animation.Scale}>Scale</option>
-					<option value={Animation.FlyRandom}>Fly Random</option>
+					<option value={Animation.FlyRandom}>Damage</option>
 					{#if isSceneElementAnimation}
 						<option value={Animation.FlyAutomatic}>Fly Automatic</option>
 					{/if}
 					<option value={Animation.Slide}>Slide</option>
+					{#if allowCount}
+						<option value={Animation.Count}>Count (numbers)</option>
+					{/if}
 				</Select>
 			</div>
 

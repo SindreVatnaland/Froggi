@@ -20,6 +20,8 @@
 	import { tick } from 'svelte';
 	import { LiveStatsScene } from '$lib/models/enum';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
+	import { flows } from '$lib/utils/store.svelte';
+	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 
 	// Editing aid: show the live game (live camera) behind the canvas so elements can
 	// be positioned against real motion. Reads the same live stores the overlay
@@ -35,6 +37,8 @@
 	$: selectedItemId = $currentOverlayEditor.itemId;
 
 	$: curOverlay = $overlays[overlayId] as Overlay | undefined;
+	// Elements pointing at things that don't exist (utils/overlayWarnings.ts) get a red outline.
+	$: warnings = sceneWarnings(curOverlay?.[$statsScene], flowVideoKeys($flows));
 	let items: GridContentItem[] = [];
 	let syncingFromServer = false;
 
@@ -60,8 +64,14 @@
 			});
 	}
 
+	// The grid fires `change` every 100 ms while dragging / resizing and once more on release (right after
+	// its `pointerup`). Save only that last one, synchronously (the next update cycle can reset `items`):
+	// saving mid-drag sent each step to the app, and its echo replaced the items while the pointer was
+	// still moving — the box jumped between old and new sizes.
+	let released = false;
 	function updateScene() {
-		if (syncingFromServer) return;
+		if (syncingFromServer || !released) return;
+		released = false;
 		const items = updateItems();
 		updateOverlay(curOverlay, items, selectedLayerIndex, $statsScene);
 	}
@@ -76,10 +86,9 @@
 		overlay: Overlay | undefined,
 		statsScene: LiveStatsScene,
 		layerIndex: number,
-		items: GridContentItem[],
 	) {
 		if (!overlay) return [];
-		items = removeDuplicates(overlay[statsScene]?.layers[layerIndex ?? 0]?.items ?? []);
+		const items = removeDuplicates(overlay[statsScene]?.layers[layerIndex ?? 0]?.items ?? []);
 		items?.forEach((item: GridContentItem) => {
 			item[COL].draggable = true;
 			item[COL].resizable = true;
@@ -88,7 +97,8 @@
 	}
 	$: {
 		syncingFromServer = true;
-		items = updateLiveScene(curOverlay, $statsScene, selectedLayerIndex, items);
+		// Not a dependency on `items`: re-running on every grid update reset the dragged item to the saved state.
+		items = updateLiveScene(curOverlay, $statsScene, selectedLayerIndex);
 		tick().then(() => (syncingFromServer = false));
 	}
 
@@ -161,16 +171,20 @@
 							fastStart={true}
 							on:change={updateScene}
 							on:pointerup={(e) => {
+								released = true;
 								updateSelectedItemId(e.detail.id);
 							}}
 						>
 							<div class="w-full h-full relative">
 								<div
-									class={`w-full h-full absolute outline outline-1 outline-offset-[-1px]  ${
-										selectedItemId === dataItem?.id
-											? 'outline-secondary-color'
-											: 'outline-dotted'
+									class={`w-full h-full absolute outline outline-offset-[-1px]  ${
+										warnings[dataItem?.id]
+											? 'outline-2 outline-red-500'
+											: selectedItemId === dataItem?.id
+												? 'outline-1 outline-secondary-color'
+												: 'outline-1 outline-dotted'
 									}`}
+									title={warnings[dataItem?.id]?.join('\n')}
 								>
 									<GridContent edit={true} {dataItem} designWidth={borderWidth} designHeight={borderHeight} />
 								</div>

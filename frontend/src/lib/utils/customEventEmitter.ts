@@ -21,6 +21,7 @@ import type {
 	NotificationType,
 } from '../models/enum';
 import type { PlayerController } from '../models/types/controller';
+import type { AssetPack } from '../models/types/assetPack';
 import type { AspectRatio, Overlay, OverlayEditor, Scene, Url } from '../models/types/overlay';
 import type {
 	CurrentPlayer,
@@ -31,11 +32,12 @@ import type {
 	SessionStats,
 } from '../models/types/slippiData';
 import type { RpsChoice, StrikeState } from '../models/types/stageStriking';
-import type { FrameEntryType } from '@slippi/slippi-js';
+import type { Flow } from '../models/types/flow';
+import type { FrameEntryType } from '../models/types/slippiTypes';
 import localEmitter from 'eventemitter2';
 import { LogType } from 'vite';
 import { Froggi } from '../models/types/froggiConfigTypes';
-import type { WebhookProfile, RankChangeDiff } from '../models/types/webhook';
+import type { WebhookProfile, RankChangeDiff, WebhookEvent } from '../models/types/webhook';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoSoloWinPayload, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManGameResultPayload, IronManLeaderboard } from '../models/types/ironman';
@@ -56,6 +58,14 @@ export interface MessageEvents {
 	SetCrashReportsEnabled: (enabled: boolean) => void;
 	SetMcpReadEnabled: (enabled: boolean) => void;
 	SetMcpWriteEnabled: (enabled: boolean) => void;
+	SetMcpTailscaleEnabled: (enabled: boolean) => void;
+	/** Open the bundled froggi.mcpb so Claude Desktop installs the fully-local extension. */
+	InstallClaudeExtension: () => void;
+	/** tailnet-only HTTPS URL for the MCP when Tailscale exposure is on; undefined when hidden/off */
+	McpTailscaleUrl: (url: string | undefined) => void;
+	SetAutoInjectEnabled: (enabled: boolean) => void;
+	/** The persisted set of overlays toggled for injection (auto-injected on Dolphin connect). */
+	AutoInjectOverlays: (overlayIds: string[]) => void;
 	CurrentPlayer: (player: CurrentPlayer | undefined) => void;
 	CurrentPlayers: (player: Player[] | undefined) => void;
 	CurrentMatch: (matchStats: MatchStats) => void;
@@ -80,6 +90,7 @@ export interface MessageEvents {
 	OpenUrl: (url: string) => void;
 	PlayersUpdate: (players: Player[]) => void; // Here
 	PostGameStats: (stats: GameStats | undefined) => void;
+	LiveFightStats: (stats: import('./fightStats').LiveFightStats) => void;
 	RecentGames: (games: GameStats[]) => void;
 	RecentGamesDelete: (gameIndex: number) => void; // Here
 	RecentGamesReset: () => void; // Here
@@ -105,12 +116,27 @@ export interface MessageEvents {
 	Overlays: (overlays: Record<string, Overlay> | undefined) => void;
 	OverlayCreate: (aspectRatio: AspectRatio) => void;
 	OverlayDelete: (overlayId: string) => void;
+	AssetPacks: (packs: AssetPack[]) => void;
+	AssetPackCreate: (title: string) => void;
+	AssetPackDuplicate: (packId: string) => void;
+	AssetPackUpdate: (packId: string, title?: string, fallback?: string) => void;
+	AssetPackDelete: (packId: string) => void;
+	AssetPackSetSlot: (packId: string, characterId: number, skinId: number) => void;
+	AssetPackRemoveSlot: (packId: string, characterId: number, skinId: number) => void;
+	AssetPackImportFolder: (packId: string) => void;
+	AssetPackExport: (packId: string) => void;
+	AssetPackImport: () => void;
+	OverlayDeletePermanent: (overlayId: string) => void;
+	OverlayRestore: (overlayId: string) => void;
 	OverlayDownload: (overlayId: string) => void;
 	OverlayDuplicate: (overlayId: string) => void;
 	OverlayUpdate: (overlay: Overlay) => void;
 	OverlayUpload: () => void;
 	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
 	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
+	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
+	OverlayUndo: (overlayId: string, liveStatsScene: LiveStatsScene) => void;
+	OverlayRedo: (overlayId: string, liveStatsScene: LiveStatsScene) => void;
 	SelectedItemChange: (itemId: string) => void;
 	SessionStats: (session: SessionStats | undefined) => void;
 	SimulateGameStart: () => void;
@@ -141,6 +167,8 @@ export interface MessageEvents {
 	TestAnimationTrigger: () => void;
 	TestCustomAnimationTrigger: () => void;
 	TestVisibilityTrigger: () => void;
+	/** Replay element animations in preview renders (MCP test_overlay_animation / preview button). No itemId = every element. */
+	PreviewTestAnimation: (overlayId?: string, itemId?: string) => void;
 
 
 	Ping: () => void;
@@ -159,13 +187,99 @@ export interface MessageEvents {
 
 	StrikeState: (state: StrikeState | undefined) => void;
 	StrikeStateUpdate: (state: StrikeState | undefined) => void;
-	StrikePlayerConnect: (player: 1 | 2) => void;
-	StartSet: (p1Name: string, p2Name: string, bestOf: 3 | 5) => void;
-	RpsChoice: (player: 1 | 2, choice: RpsChoice) => void;
-	RpsWinnerOrder: (firstStriker: 1 | 2) => void;
-	StrikeStage: (stageId: number) => void;
-	PickStage: (stageId: number) => void;
-	SelectCharacter: (player: 1 | 2, charId: number) => void;
+	StrikePlayerConnect: (player: 1 | 2, token?: string) => void;
+	/** Host (Fix set…): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */
+	SwapSides: (kind: 'sides' | 'team1' | 'team2') => void;
+	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
+	SidesSwapped: (kind: 'sides' | 'team1' | 'team2') => void;
+	/** Dashboard Start Set. Doubles: `teams` = the typed team names and each team's player tags (lower port first; '' = none). */
+	StartSet: (p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement?: boolean, ruleset?: import('../models/types/stageStriking').StrikeRuleset, teams?: { names: [string, string]; tags: { p1: [string, string]; p2: [string, string] } }) => void;
+	StrikeAgreeRequest: (player: 1 | 2, stageId: number, token?: string) => void;
+	StrikeAgreeResponse: (player: 1 | 2, accept: boolean, token?: string) => void;
+	/** Host ends the match: a winner completes the set with that result, null cancels it. */
+	StrikeEndMatch: (winner: 1 | 2 | null) => void;
+	/** Host: step back one striking action (strike, ban, pick, character, RPS). */
+	StrikeUndoAction: () => void;
+	/** Host: start the current step over (e.g. all of game 1's strikes, or this game's ban + pick). */
+	StrikeRestartStep: () => void;
+	/** Host: pause/resume phone input. */
+	StrikePause: (paused: boolean) => void;
+	/** Host only (IPC): the per-player tokens for the phone links. */
+	StrikePlayerTokens: (tokens: { 1: string; 2: string }) => void;
+	StrikePlayerTokensRequest: () => void;
+	/** Electron-local: a detected game change (same names/payloads as the webhooks) — drives flows. */
+	GameEvent: (event: WebhookEvent, payload: unknown) => void;
+	Flows: (flows: Flow[]) => void;
+	FlowsRequest: () => void;
+	FlowSave: (flow: Flow) => void;
+	FlowDelete: (flowId: string) => void;
+	FlowExport: (flowId: string) => void;
+	/** Doubles team names ('' = "Tag & Tag"). */
+	TeamNames: (names: [string, string]) => void;
+	ContinueSetAcrossSessions: (enabled: boolean) => void;
+	/** Host: list the latest replays (Slippi folder) to load into the set. */
+	RecentReplaysRequest: () => void;
+	RecentReplays: (replays: import('../models/types/slippiData').ReplaySummary[]) => void;
+	/** Host: make these replays (paths from RecentReplays) the set's finished games. `swapSides`: the earliest
+	 *  game's default Player/Team 1 (lower port / the team with the lowest port) becomes side 2. */
+	LoadSetGames: (paths: string[], continueNextSession: boolean, swapSides?: boolean) => void;
+	/** Host fix: set identity (froggiKey) per playerIndex for the running game, else the set's last game. */
+	SetPlayerKeys: (keys: Record<number, string>) => void;
+	/** Host: add one replay (path from RecentReplays) to the set's games. */
+	AddSetGameFromReplay: (path: string) => void;
+	/** Host: override game i's result (winner side, null = doesn't count) with a note; null clears it. */
+	RecentGamesSetResult: (gameIndex: number, override: { winnerSlot: 0 | 1 | null; note: string } | null) => void;
+	SetContinueSetAcrossSessions: (enabled: boolean) => void;
+	SetTeamNames: (names: [string, string]) => void;
+	FlowImport: () => void;
+	/** Run a flow's actions now (editor "Test" button), skipping trigger and conditions. */
+	FlowTest: (flowId: string) => void;
+	/** Put the default "Scene switching" flow back (enabled). */
+	FlowRestoreSceneDefault: () => void;
+	/** Videos by key (utils/highlightReel.ts — a reel or one whole file), the server clock (ms) so clients
+	 *  play in sync, and volumes set by flows (key → 0–100, overrides the element's volume). */
+	HighlightReels: (reels: import('./highlightReel').HighlightReels, serverNow: number, volumes: Record<string, number>) => void;
+	/** A client shows reel `key` — starts its shared clock once (allowed without the host password). */
+	HighlightReelShown: (key: string, id: string) => void;
+	/** A Highlight Replay element asks for a flow list by name; Froggi answers (and re-sends on change) with ReplayList. */
+	ReplayListRequest: (name: string) => void;
+	ReplayList: (list: import('./highlightReel').ReplayList) => void;
+	/** Frames from…to of a .slp by file id; answered with HighlightFrames("<id>:<from>:<to>", frames | null). */
+	HighlightFramesRequest: (id: string, from: number, to: number) => void;
+	HighlightFrames: (key: string, frames: import('./highlightReel').HighlightFrames | null) => void;
+	/** A game started in a different set than the last one (statsDisplay: recent games are cleared). */
+	NewSetDetected: () => void;
+	/** Electron-internal: OBS saved its replay buffer to this file. */
+	ObsReplaySaved: (path: string) => void;
+	/** Recent flow action failures (newest first). */
+	FlowFailures: (failures: import('../models/types/flow').FlowFailure[]) => void;
+	FlowFailuresRequest: () => void;
+	FlowFailuresClear: () => void;
+	FlowStateRequest: () => void;
+	/** The live flow game state ({{state.…}}) for the editor's key picker. */
+	FlowState: (state: import('./flowState').FlowGameState) => void;
+	/** Result of every action from the editor's Test button (HTTP status + response text, or the error). */
+	FlowTestResult: (result: { flowId: string; at: string; results: { action: string; ok: boolean; detail: string }[] }) => void;
+	RpsChoice: (player: 1 | 2, choice: RpsChoice, token?: string) => void;
+	RpsWinnerOrder: (firstStriker: 1 | 2, token?: string) => void;
+	StrikeStage: (stageId: number, token?: string) => void;
+	PickStage: (stageId: number, token?: string) => void;
+	SelectCharacter: (player: 1 | 2, charId: number, token?: string, partnerCharId?: number) => void;
+	/** Rename a side of the running set — the host (either side) or a phone (its own side). */
+	StrikeSetName: (player: 1 | 2, name: string, token?: string) => void;
+	/** Electron-internal: a set was started from the Dashboard (flows trigger "Set starts"). */
+	/** A game ended but its replay was not found (no stats) — flows still get "Game ends". */
+	GameEndWithoutReplay: (gameEnd: import('../models/types/slippiTypes').GameEndType) => void;
+	// Game history (history.sqlite, read by the AI): import progress + Settings → Game history controls.
+	HistoryStatus: (status: import('../models/types/history').HistoryStatus) => void;
+	HistoryStatusRequest: () => void;
+	HistoryImportStart: () => void;
+	HistoryImportCancel: () => void;
+	HistoryImportOnGameEnd: (enabled: boolean) => void;
+	/** Electron-internal: a player did a striking action on their phone (flows trigger). */
+	/** Something happened in stage striking (a player's choice, or event "change") — flows' "Stage Striking" trigger. */
+	StrikePlayerAction: (action: { event: import('../models/types/flow').StrikeEvent; player: 1 | 2 | null; playerName: string | null; phase: string; stage?: string | null; character?: string | null; rps?: string | null }) => void;
+	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string }) => void;
 	ReportWinner: (player: 1 | 2) => void;
 	UndoLastGame: () => void;
 	MarkWarmup: () => void;

@@ -9,18 +9,23 @@
 	import { STAGE_DATA, Stage } from '$lib/models/constants/stageData';
 	import { Character } from '$lib/models/enum';
 	import { CHARACTERS_EXTERNAL_INTERNAL } from '$lib/models/constants/characterData';
-	import {
-		PlayerType,
-		PostFrameUpdateType,
-		PreFrameUpdateType,
-	} from '@slippi/slippi-js/dist/types';
+	import type { PlayerType, PostFrameUpdateType, PreFrameUpdateType } from '../../../models/types/slippiTypes';
 	import GameStage from './GameStage.svelte';
 	import CharacterIcon from './CharacterIcon.svelte';
 	import Select from '$lib/components/input/Select.svelte';
 	import { cloneDeep } from 'lodash';
+	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
 
 	export let open: boolean;
 	export let selectedGameIndex: number;
+	/** Prefill (Report result… on the striking card): the current characters, stage and live stocks. */
+	export let preset: { chars?: [number | null, number | null]; stageId?: number | null; stocks?: [number, number] } | undefined = undefined;
+	let presetApplied = false;
+	$: if (!open) presetApplied = false;
+
+	// Frames are keyed by port index — use the real ports (e.g. 1 + 3), not 0/1.
+	const p1Port = $currentPlayers.at(0)?.playerIndex ?? 0;
+	const p2Port = $currentPlayers.at(1)?.playerIndex ?? 1;
 
 	let game: GameStats = {
 		gameEnd: {
@@ -38,30 +43,29 @@
 			frame: 0,
 			followers: [],
 			players: {
-				[0]: {
+				[p1Port]: {
 					pre: {} as PreFrameUpdateType,
 					post: {
-						playerIndex: 0,
+						playerIndex: p1Port,
 						internalCharacterId: CHARACTERS_EXTERNAL_INTERNAL[Character.Falcon],
 						stocksRemaining: 1,
 					} as PostFrameUpdateType,
 				},
-				[1]: {
+				[p2Port]: {
 					pre: {} as PreFrameUpdateType,
 					post: {
-						playerIndex: 1,
+						playerIndex: p2Port,
 						internalCharacterId: CHARACTERS_EXTERNAL_INTERNAL[Character.Falcon],
 						stocksRemaining: 1,
 					} as PostFrameUpdateType,
 				},
-				[2]: null,
-				[3]: null,
 			},
 		},
 		postGameStats: null,
 		score: [0, 0],
+		// A copy — editing the form must not change the last recorded game.
 		settings:
-			$recentGames.at(-1)?.settings ??
+			cloneDeep($recentGames.at(-1)?.settings) ??
 			({
 				players: [
 					{
@@ -101,9 +105,9 @@
 
 	const handleCharacterChange = (playerIndex: number, event: CustomEvent<Character>) => {
 		const characterId = Number(event.detail);
-		if (!game.settings?.players?.[playerIndex] || !game.lastFrame?.players?.[playerIndex])
-			return;
-		game.settings.players[playerIndex].characterId = characterId;
+		const settingsPlayer = findSettingsPlayer(game.settings?.players, playerIndex);
+		if (!settingsPlayer || !game.lastFrame?.players?.[playerIndex]) return;
+		settingsPlayer.characterId = characterId;
 		game.lastFrame.players[playerIndex]!.post.internalCharacterId =
 			CHARACTERS_EXTERNAL_INTERNAL[characterId];
 	};
@@ -134,6 +138,19 @@
 			game.gameEnd.placements[$currentPlayers.at(1)?.playerIndex ?? 1].position === 0
 		);
 	};
+
+	$: if (open && preset && !presetApplied) {
+		presetApplied = true;
+		const [c1, c2] = preset.chars ?? [null, null];
+		if (c1 != null) handleCharacterChange(p1Port, new CustomEvent('change', { detail: c1 as Character }));
+		if (c2 != null) handleCharacterChange(p2Port, new CustomEvent('change', { detail: c2 as Character }));
+		if (preset.stageId != null && game.settings) game.settings.stageId = preset.stageId;
+		if (preset.stocks) {
+			handleStockChange(p1Port, preset.stocks[0]);
+			handleStockChange(p2Port, preset.stocks[1]);
+		}
+		game = game;
+	}
 
 	const addGame = () => {
 		$electronEmitter.emit('RecentGamesMock', game, selectedGameIndex);
@@ -169,7 +186,7 @@
 					>
 						{#each Object.entries(Character).filter(([_, name]) => typeof name === 'string') as [id, name]}
 							<option
-								selected={id === `${game.settings?.players.at(p1Idx)?.characterId}`}
+								selected={id === `${findSettingsPlayer(game.settings?.players, p1Idx)?.characterId}`}
 								value={id}
 							>{name}</option>
 						{/each}
@@ -180,7 +197,7 @@
 					>
 						{#each Object.entries(Character).filter(([_, name]) => typeof name === 'string') as [id, name]}
 							<option
-								selected={id === `${game.settings?.players.at(p2Idx)?.characterId}`}
+								selected={id === `${findSettingsPlayer(game.settings?.players, p2Idx)?.characterId}`}
 								value={id}
 							>{name}</option>
 						{/each}

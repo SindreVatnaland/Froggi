@@ -5,6 +5,8 @@ import { overlayBasicsTopics } from './topics/overlayBasics';
 import { remoteAccessTopics } from './topics/remoteAccess';
 import { minigamesTopics } from './topics/minigames';
 import { automationTopics } from './topics/automation';
+import { webhookTopics } from './topics/webhooks';
+import { stageStrikingTopics } from './topics/stageStriking';
 
 export const ALL_TOPICS: ContentTopic[] = [
 	...appTopics,
@@ -13,6 +15,8 @@ export const ALL_TOPICS: ContentTopic[] = [
 	...remoteAccessTopics,
 	...minigamesTopics,
 	...automationTopics,
+	...stageStrikingTopics,
+	...webhookTopics,
 ];
 
 export function getTopic(id: string): ContentTopic | undefined {

@@ -54,9 +54,49 @@ export class ElectronFroggiStore {
         this.store.set("settings.froggi.mcpWriteEnabled", enabled);
     }
 
+    getMcpTailscaleEnabled(): boolean {
+        return this.getFroggiConfig().mcpTailscaleEnabled === true;
+    }
+
+    setMcpTailscaleEnabled(enabled: boolean) {
+        this.store.set("settings.froggi.mcpTailscaleEnabled", enabled);
+    }
+
+    // undefined = never asked (so the inject prompt can fire once); true/false once decided.
+    getAutoInjectEnabled(): boolean {
+        return this.getFroggiConfig().autoInjectEnabled === true;
+    }
+
+    isAutoInjectDecided(): boolean {
+        return this.getFroggiConfig().autoInjectEnabled !== undefined;
+    }
+
+    setAutoInjectEnabled(enabled: boolean) {
+        this.store.set("settings.froggi.autoInjectEnabled", enabled);
+    }
+
+    // Persisted set of overlays toggled for injection — kept outside settings.froggi so it doesn't
+    // churn FroggiSettings; survives Dolphin disconnect so the toggle "stays on".
+    getAutoInjectOverlayIds(): string[] {
+        return (this.store.get("injection.overlayIds") as string[] | undefined) ?? [];
+    }
+
+    setAutoInjectOverlayIds(ids: string[]) {
+        this.store.set("injection.overlayIds", Array.from(new Set(ids)));
+    }
+
     // App version the demo overlays were last synced for. Kept outside settings.froggi
     // so it doesn't trigger FroggiSettings pushes. Lets startup skip the expensive
     // demo delete+reupload when nothing changed.
+    /** Local bookkeeping for MCP crash diagnosis: errors the user already reported or marked resolved. */
+    getErrorFlags(): Record<string, { status: 'reported' | 'resolved'; at: string; message: string }> {
+        return (this.store.get("mcp.errorFlags") ?? {}) as Record<string, { status: 'reported' | 'resolved'; at: string; message: string }>;
+    }
+
+    setErrorFlags(flags: Record<string, { status: 'reported' | 'resolved'; at: string; message: string }>) {
+        this.store.set("mcp.errorFlags", flags);
+    }
+
     getDemosSyncedVersion(): string | undefined {
         return this.store.get("overlays.demosSyncedVersion") as string | undefined;
     }
@@ -69,6 +109,7 @@ export class ElectronFroggiStore {
         const version = this.store.get("__internal__.migrations.version") as string;
         this.log.info("Froggi Version", version);
         this.store.set("settings.froggi.version", version);
+        this.store.set("settings.froggi.platform", process.platform);
     }
 
     private initStoreListeners() {
@@ -91,6 +132,12 @@ export class ElectronFroggiStore {
         });
         this.clientEmitter.on('SetMcpWriteEnabled', (enabled: boolean) => {
             this.setMcpWriteEnabled(enabled);
+        });
+        this.clientEmitter.on('SetMcpTailscaleEnabled', (enabled: boolean) => {
+            this.setMcpTailscaleEnabled(enabled);
+        });
+        this.clientEmitter.on('SetAutoInjectEnabled', (enabled: boolean) => {
+            this.setAutoInjectEnabled(enabled);
         });
         this.clientEmitter.on('SetCloseAction', (action: 'minimize' | 'quit' | null) => {
             if (action) {

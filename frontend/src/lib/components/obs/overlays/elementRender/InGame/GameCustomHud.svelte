@@ -2,11 +2,12 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { Stage } from '$lib/models/constants/stageData';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { FrameEntryType } from '@slippi/slippi-js';
+	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 	import GameStage from '../../element/GameStage.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 	import InGamePlayerRadar from '../../element/inGame/InGamePlayerRadar.svelte';
 	import InGamePlayerRadarAnimated from '../../element/inGame/InGamePlayerRadarAnimated.svelte';
+	import InGameLiveCamera from '../../element/inGame/InGameLiveCamera.svelte';
 	import { GameStartTypeExtended } from '$lib/models/types/slippiData';
 
 	export let dataItem: GridContentItem;
@@ -116,4 +117,6 @@
 			frame={gameFrame}
 		/>
 	{/key}
+{:else if dataItem?.elementId === CustomElement.InGameLiveCamera}
+	<InGameLiveCamera {style} {dataItem} {defaultPreview} settings={gameSettings} frame={gameFrame} />
 {/if}

@@ -1,7 +1,8 @@
 import { MessageEvents, TypedEmitter } from "./customEventEmitter";
 import { Worker } from 'worker_threads';
 
-const unauthorized: (keyof MessageEvents)[] = ["InitData", "InitElectron", "InitAuthentication", "Ping"];
+export { STRIKE_PLAYER_TOPICS, isAllowedUnauthenticated } from './authTopics';
+import { isAllowedUnauthenticated } from './authTopics';
 
 export let sendAuthenticatedMessage = <K extends keyof MessageEvents>(
     _socketId: string,
@@ -21,7 +22,7 @@ export let sendAuthenticatedMessage = <K extends keyof MessageEvents>(
     const hasHostKey = Boolean(authorizationKey);
     const keyValid = hasHostKey && incomingKey === authorizationKey;
     const isAuthorized = matchIdValid || keyValid;
-    if (isAuthorized || unauthorized.includes(topic)) {
+    if (isAuthorized || isAllowedUnauthenticated(topic, value)) {
         emitter.emit(topic, ...value as any);
     }
     // Unauthorized commands are dropped silently — no popup on connect. The client's
