@@ -120,7 +120,7 @@
 	export const urls = writable<Url>();
 	export const remoteAccess = writable<{ tailscale?: string; ngrok?: string }>({});
 	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
-	export const mcpTailscaleUrl = writable<string | undefined>(undefined);
+	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
 	export const autoInjectOverlays = writable<string[]>([]);
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);

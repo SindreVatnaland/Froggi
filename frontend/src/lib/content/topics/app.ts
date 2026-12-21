@@ -106,13 +106,28 @@ export const appTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'list',
-				text: 'Turn on the AI Assistant toggles (read, and optionally edits), then pick your app:',
+				text: 'Turn on the AI Assistant toggles (read, and optionally edits), then pick your app and press its button. Each button makes a new token (that app\'s own access) and puts it in for you:',
 				items: [
-					'Claude Desktop — "Add to Claude Desktop" installs the local Froggi extension (.mcpb); nothing leaves this computer',
-					'Claude Code — "Copy command" copies `claude mcp add --transport http froggi http://127.0.0.1:3300/froggi/mcp`; run it in a terminal, then /mcp',
-					'Cursor / VS Code — opens the app and asks you to confirm adding the Froggi server',
-					'Other app — "Copy config" copies the server config (HTTP URL) to paste into any app that supports MCP',
+					'Claude Desktop: "Add to Claude Desktop" installs the local Froggi extension (.mcpb) with its token inside; nothing to paste, nothing leaves this computer',
+					'Claude Code: "Copy command" copies a `claude mcp add` command with the token in the address (it first removes an older froggi entry; "No MCP server named froggi" there is fine). Run it in a terminal, then /mcp',
+					'Cursor / VS Code: opens the app and asks you to confirm adding the Froggi server',
+					'Other app: "Copy config" copies the server config (HTTP URL with the token) to paste into any app that supports MCP',
+					'Link: "Copy link" copies just the address with its token, for apps that ask for a URL',
 				],
+			},
+			{
+				type: 'list',
+				text: 'Connected apps (the list under the buttons):',
+				items: [
+					'Shows every connection: the app, when it was added and when it last used Froggi',
+					'"Revoke" locks that app out from its next request; the others keep working. Add it again to give it new access',
+					'A token is shown to nobody again after it is made (Froggi keeps only a fingerprint of it). Lost it? Add the app again and revoke the old one',
+					'The address with its token works like a password for that app: keep it out of streams, screenshots and shared files. Never ask for it in chat',
+				],
+			},
+			{
+				type: 'note',
+				text: '"No valid token" in an AI app means it was revoked, or was connected before Froggi used tokens (2.0.0-beta.99). Fix: Settings → AI Assistant → "Connect an AI app" and add it again. Tokens can only be made and revoked in the Froggi app on the computer it runs on, never from another device.',
 			},
 			{
 				type: 'note',
@@ -124,7 +139,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Apps on this computer always use the local URL — no Tailscale needed. The local URL and "Expose over Tailscale (HTTPS)" sit under Settings → AI Assistant → Advanced (collapsed); the "Connect an AI app" buttons need neither. "Expose over Tailscale (HTTPS)" is only for an MCP app on ANOTHER of your devices in the same tailnet. Web/cloud apps (claude.ai, the Claude mobile app\'s connectors) run on remote servers and cannot reach a tailnet-only URL, so exposing it does not help them.',
+				text: 'Apps on this computer need no Tailscale. Settings → AI Assistant → Advanced (collapsed) → "Expose over Tailscale (HTTPS)" is only for an AI app on ANOTHER of your devices in the same tailnet: turn it on, then "Copy link" gives an address with its own token (https://<this computer>:3300/froggi/mcp/<token>). It runs on its own port, so the public link of "Share live game" (Tailscale Funnel) never reaches it. Web/cloud apps (claude.ai, the Claude mobile app\'s connectors) run on remote servers and can\'t reach a tailnet address.',
 			},
 		],
 	},

@@ -5,12 +5,10 @@ import http from 'node:http';
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, shell } from 'electron';
+import { app, clipboard, shell } from 'electron';
 import { execFile, spawn } from 'node:child_process';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
-import { FroggiOAuthProvider } from './mcpOAuth';
 import { scopedLog } from '../../utils/logger';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from '../messageHandler';
@@ -51,6 +49,9 @@ import { FlowService } from '../flowService';
 import { ElectronWebhookStore } from '../store/storeWebhook';
 import { registerOverlayHistoryReadTools, registerOverlayHistoryWriteTools } from './tools/overlayHistory';
 import { changeContext } from '../../utils/overlayHistory';
+import { blockFunnel } from './blockFunnel';
+import { extensionWithToken, McpTokens, requireToken } from './mcpTokens';
+import { MCP_APP_LABELS, type McpApp } from '../../../frontend/src/lib/models/types/mcp';
 import { registerObsSetupTools } from './tools/obsSetup';
 import { registerObsReadTools } from './tools/obsRead';
 import { registerObsAddSourceTools } from './tools/obsAddSource';
@@ -63,7 +64,8 @@ import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } fro
 /**
  * Embeds an MCP server inside Electron main so a local MCP client (Claude Desktop/Code)
  * can explain setup, diagnose problems, and — if the user allows it — edit overlays and
- * OBS automation. Bound to 127.0.0.1; optionally served tailnet-only via `tailscale serve` (never ngrok/Funnel). Stateless
+ * OBS automation. Bound to 127.0.0.1; optionally served to the user's own devices via `tailscale serve`
+ * on its own port (never ngrok/Funnel). Every request needs a token (mcpTokens.ts). Stateless
  * StreamableHTTP: a fresh McpServer + transport is built per request (SDK requirement),
  * which also means the registered tool set is recomputed from live settings on every
  * call — toggling mcpReadEnabled/mcpWriteEnabled takes effect on the very next request.
@@ -103,7 +105,6 @@ Ask before destructive edits (deleting overlays/elements). delete_overlay only m
 export class McpServerService {
 	private httpServer: Server | null = null;
 	private starting: Promise<void> | null = null;
-	private readonly oauthProvider = new FroggiOAuthProvider();
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -130,6 +131,7 @@ export class McpServerService {
 		@inject(delay(() => FlowService)) private flowService: FlowService,
 		@inject(delay(() => StatsDisplay)) private statsDisplay: StatsDisplay,
 		@inject(delay(() => HistoryService)) private historyService: HistoryService,
+		@inject(McpTokens) private tokens: McpTokens,
 	) {
 		this.log = scopedLog(this.log, 'MCP');
 		this.log.info('Initializing MCP Server Service');
@@ -161,7 +163,50 @@ export class McpServerService {
 		void this.applyDesiredState();
 		this.clientEmitter.on('SetMcpReadEnabled', () => void this.applyDesiredState());
 		this.clientEmitter.on('SetMcpWriteEnabled', () => void this.applyDesiredState());
-		this.clientEmitter.on('InstallClaudeExtension', () => void this.installClaudeExtension());
+		this.clientEmitter.on('McpConnect', (app) => void this.connect(app));
+		this.clientEmitter.on('McpConnectionRevoke', (id) => this.tokens.revoke(id));
+		this.clientEmitter.on('McpConnectionsRequest', () => this.sendConnections());
+		this.clientEmitter.on('InitElectron', () => this.noticeReconnect());
+		this.tokens.onChange = () => this.sendConnections();
+	}
+
+	/** Only to Froggi's own window, never to remote clients. */
+	private sendConnections() {
+		this.messageHandler.sendHostMessage('McpConnections', this.tokens.list());
+	}
+
+	/** Once, for people who connected an app before tokens existed. */
+	private noticeReconnect() {
+		if (this.froggiStore.getMcpTokenNotice()) return;
+		this.froggiStore.setMcpTokenNotice();
+		const mcpOn = this.froggiStore.getMcpReadEnabled() || this.froggiStore.getMcpWriteEnabled();
+		if (!mcpOn || this.tokens.list().length) return;
+		this.messageHandler.sendHostMessage('Notification', 'Connect your AI apps again: each one now gets its own access. Click to open Settings.', NotificationType.Warning, 15000, '/settings#ai-assistant');
+	}
+
+	/**
+	 * Connect an AI app: makes its token and hands it over the way that app takes it. The token never reaches
+	 * Froggi's window or the logs: it goes into the clipboard, the app's own install link or the extension file.
+	 */
+	private async connect(target: McpApp) {
+		if (!MCP_APP_LABELS[target]) return;
+		if (target === 'claude-desktop') return this.installClaudeExtension();
+		const base = target === 'tailscale' ? this.messageHandler.getMcpTailscaleUrl() : `http://127.0.0.1:${MCP_SERVER_PORT}${MCP_SERVER_PATH}`;
+		if (!base) return this.messageHandler.sendHostMessage('Notification', 'Tailscale is not running', NotificationType.Danger);
+		const url = `${base}/${this.tokens.create(target)}`;
+		if (target === 'cursor') return this.openExternal(`cursor://anysphere.cursor-deeplink/mcp/install?name=froggi&config=${encodeURIComponent(Buffer.from(JSON.stringify({ url })).toString('base64'))}`);
+		if (target === 'vscode') return this.openExternal(`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'froggi', type: 'http', url }))}`);
+		// Claude Code refuses to add a name it already has, so connecting again has to remove the old one first.
+		if (target === 'claude-code') clipboard.writeText(`claude mcp remove froggi; claude mcp add --transport http froggi ${url}`);
+		else if (target === 'other') clipboard.writeText(JSON.stringify({ mcpServers: { froggi: { type: 'http', url } } }, null, 2));
+		else clipboard.writeText(url);
+		this.messageHandler.sendHostMessage('McpConnectCopied', target);
+		this.messageHandler.sendHostMessage('Notification', 'Copied. It holds the access for this one app, so keep it to yourself.', NotificationType.Success, 4000);
+	}
+
+	private async openExternal(url: string) {
+		// The error text can hold the link, so it isn't logged.
+		await shell.openExternal(url).catch(() => this.messageHandler.sendHostMessage('Notification', 'Could not open the app. Is it installed?', NotificationType.Danger));
 	}
 
 	/**
@@ -174,7 +219,9 @@ export class McpServerService {
 		try {
 			const bundled = path.join(__dirname, '..', '..', 'froggi.mcpb');
 			const target = path.join(app.getPath('temp'), 'Froggi.mcpb');
-			fs.writeFileSync(target, fs.readFileSync(bundled));
+			// This install's own token goes into the file, so there is nothing to paste. Only this user can read it.
+			fs.rmSync(target, { force: true });
+			fs.writeFileSync(target, extensionWithToken(fs.readFileSync(bundled), this.tokens.create('claude-desktop')), { mode: 0o600 });
 			const err = await this.openWithClaude(target);
 			if (err) {
 				this.log.warn('Opening Froggi.mcpb failed:', err);
@@ -264,25 +311,8 @@ export class McpServerService {
 		if (this.starting) return this.starting;
 		this.starting = (async () => {
 			const app = express();
+			app.use(blockFunnel);
 			app.use(express.json());
-
-			// OAuth endpoints (metadata / dynamic client registration / authorize / token) so Claude
-			// Desktop's "Add connector" UI, which mandates the MCP Authorization flow, can connect. The
-			// provider auto-approves — loopback is the real boundary. Mounted at root; the MCP endpoint
-			// below is deliberately left open so token-less clients (mcp-remote http-only, Claude Code
-			// type:http) keep working. Issuer/resource use the loopback origin, so add the connector
-			// with the http://127.0.0.1:3300/froggi/mcp URL (all these endpoints live on :3300).
-			try {
-				const base = `http://127.0.0.1:${MCP_SERVER_PORT}`;
-				app.use(mcpAuthRouter({
-					provider: this.oauthProvider,
-					issuerUrl: new URL(base),
-					resourceServerUrl: new URL(`${base}${MCP_SERVER_PATH}`),
-					resourceName: 'Froggi',
-				}));
-			} catch (err) {
-				this.log.error('Failed to mount MCP OAuth router:', err);
-			}
 
 			const handlePost = async (req: express.Request, res: express.Response) => {
 				try {
@@ -305,9 +335,10 @@ export class McpServerService {
 			const methodNotAllowed = (_req: express.Request, res: express.Response) => {
 				res.status(405).json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null });
 			};
-			// Primary namespaced path + legacy "/mcp" alias so existing client configs keep working.
-			for (const p of [MCP_SERVER_PATH, '/mcp']) {
-				app.post(p, handlePost);
+			// The token is in the address or an Authorization header. The bare address and the legacy "/mcp" stay so
+			// apps connected before tokens get an answer that says what to do.
+			for (const p of [MCP_SERVER_PATH, `${MCP_SERVER_PATH}/:token`, '/mcp', '/mcp/:token']) {
+				app.post(p, requireToken(this.tokens), handlePost);
 				app.get(p, methodNotAllowed);
 				app.delete(p, methodNotAllowed);
 			}

@@ -21,7 +21,7 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { Worker } from 'worker_threads';
-import { isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { HOST_ONLY_TOPICS, isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
@@ -37,11 +37,13 @@ import { ElectronStrikeStore } from './store/storeStrike';
 import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
+import { oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
 
 /** Messages that don't need the client's state sent again (see the Express WS message handler). */
+// MatchId: pages loaded before an update still send it; it means nothing any more.
 const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest']);
 
 @singleton()
@@ -210,18 +212,10 @@ export class MessageHandler {
 				try {
 					const data = JSON.parse(raw.toString());
 					const authKey = data['AuthorizationKey'] ?? '';
-					const matchId = data['MatchId'] ?? '';
-					const serverKey = this.storeSettings.getAuthorizationKey();
-					const currentMatchId = this.storeLiveStats.getGameSettings()?.matchInfo?.matchId ?? null;
-					const gameMode = this.storeLiveStats.getGameMode();
-					const matchIdValid = Boolean(matchId && currentMatchId && matchId === currentMatchId && gameMode === 'ranked');
-					// A password MUST be set for remote commands — empty no longer means open.
-					const hasServerKey = Boolean(serverKey);
-					const keyValid = hasServerKey && authKey === serverKey;
-					const isAuthorized = matchIdValid || keyValid;
+					const isAuthorized = this.isKeyAuthorized(authKey);
 
 					for (const [key, value] of Object.entries(data)) {
-						if (['AuthorizationKey', 'MatchId'].includes(key)) continue;
+						if (['AuthorizationKey', 'MatchId'].includes(key) || HOST_ONLY_TOPICS.includes(key)) continue;
 						if (isAuthorized || isAllowedUnauthenticated(key, value)) {
 							this.clientEmitter.emit(key as keyof MessageEvents, ...(value as any));
 						}
@@ -234,7 +228,7 @@ export class MessageHandler {
 					// re-send (it made every Highlight Replay request reload the whole overlay data).
 					const passive = Object.keys(data).every((k) => PASSIVE_TOPICS.has(k));
 					if (!passive) this.initData(socketId);
-					this.sendAuthorizedMessage(socketId, authKey, matchId);
+					this.sendAuthorizedMessage(socketId, authKey);
 				} catch (err) {
 					this.log.error('Express WS message error:', err);
 				}
@@ -303,14 +297,11 @@ export class MessageHandler {
 					value: Parameters<MessageEvents[keyof MessageEvents]>,
 				]) {
 					if (["socketId", "AuthorizationKey"].includes(key as string)) continue;
-					if (this.isKeyAuthorized(parse['AuthorizationKey'] ?? '', parse['MatchId'] ?? '')) this.replyToHost(socketId, key as string);
+					if (this.isKeyAuthorized(parse['AuthorizationKey'] ?? '')) this.replyToHost(socketId, key as string);
 					sendAuthenticatedMessage(
 						parse['socketId'],
 						parse['AuthorizationKey'],
 						this.storeSettings.getAuthorizationKey(),
-						parse['MatchId'] ?? '',
-						this.storeLiveStats.getGameSettings()?.matchInfo?.matchId ?? null,
-						this.storeLiveStats.getGameMode(),
 						this.clientEmitter,
 						this.webSocketWorker,
 						key as keyof MessageEvents,
@@ -331,12 +322,13 @@ export class MessageHandler {
 		this.localEmitter.emit(topic, ...payload);
 	}
 
-	/** Same check as the WebSocket handlers: the host password (or the live ranked match id). */
-	private isKeyAuthorized(authKey: string, matchId: string): boolean {
+	/**
+	 * Only the host password lets a remote device control Froggi, and it MUST be set (no password = nobody can). Never
+	 * accept anything Froggi itself sends out (match ids, codes…): every viewer of a public link gets that.
+	 */
+	private isKeyAuthorized(authKey: string): boolean {
 		const serverKey = this.storeSettings.getAuthorizationKey();
-		const currentMatchId = this.storeLiveStats.getGameSettings()?.matchInfo?.matchId ?? null;
-		const matchIdValid = Boolean(matchId && currentMatchId && matchId === currentMatchId && this.storeLiveStats.getGameMode() === 'ranked');
-		return matchIdValid || (Boolean(serverKey) && authKey === serverKey);
+		return Boolean(serverKey) && authKey === serverKey;
 	}
 
 	/**
@@ -430,13 +422,6 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'LiveFightStats', this.storeLiveStats.fightStats.snapshot());
 		this.sendInitMessage(socketId, 'RecentGames', recentGames);
 		this.sendInitMessage(socketId, 'Url', this.storeSettings.getLocalUrl());
-		this.sendInitMessage(
-			socketId,
-			'McpTailscaleUrl',
-			this.storeFroggi.getMcpTailscaleEnabled() && (this.storeFroggi.getMcpReadEnabled() || this.storeFroggi.getMcpWriteEnabled())
-				? this.getMcpTailscaleUrl()
-				: undefined,
-		);
 		this.sendInitMessage(socketId, 'SessionStats', await this.storeSession.getSessionStats());
 		this.sendInitMessage(socketId, 'FroggiSettings', this.storeFroggi.getFroggiConfig());
 		this.sendInitMessage(socketId, 'InjectedOverlays', this.overlayInjector.injectedOverlayIds);
@@ -462,14 +447,8 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'TwitchUsername', this.storeSettings.getTwitchUsername());
 	}
 
-	private sendAuthorizedMessage(socketId: string, clientKey: string, clientMatchId: string = '') {
-		const serverKey = this.storeSettings.getAuthorizationKey();
-		const currentMatchId = this.storeLiveStats.getGameSettings()?.matchInfo?.matchId ?? null;
-		const gameMode = this.storeLiveStats.getGameMode();
-		const matchIdValid = Boolean(clientMatchId && currentMatchId && clientMatchId === currentMatchId && gameMode === 'ranked');
-		const keyValid = Boolean(serverKey) && clientKey === serverKey;
-		const isAuthorized = matchIdValid || keyValid;
-		this.sendInitMessage(socketId, 'Authorize', isAuthorized);
+	private sendAuthorizedMessage(socketId: string, clientKey: string) {
+		this.sendInitMessage(socketId, 'Authorize', this.isKeyAuthorized(clientKey));
 	}
 
 	private sendAuthKey() {
@@ -505,36 +484,39 @@ export class MessageHandler {
 		return this.tailscaleLastStatus;
 	}
 
-	/** tailnet-only HTTPS URL for the MCP server, when Tailscale is up. Never funnel/public. */
+	/** HTTPS address of the MCP server for the user's own devices, when Tailscale is up. Never public. */
 	getMcpTailscaleUrl(): string | undefined {
-		return this.tailscaleUrl ? `${this.tailscaleUrl}${MCP_SERVER_PATH}` : undefined;
+		return this.tailscaleUrl ? `${this.tailscaleUrl}:${MCP_SERVER_PORT}${MCP_SERVER_PATH}` : undefined;
+	}
+
+	/** Tailscale refuses two setup changes at the same time, so Froggi's run one after another. Resolves to the error. */
+	private tailscaleServeQueue: Promise<unknown> = Promise.resolve();
+	private tailscaleServe(bin: string, args: string): Promise<string | undefined> {
+		const run = () => new Promise<string | undefined>((resolve) =>
+			exec(`"${bin}" serve ${args}`, { timeout: 8000 }, (err, _stdout, stderr) => resolve(err ? stderr?.trim() || err.message : undefined)));
+		const result = this.tailscaleServeQueue.then(run);
+		this.tailscaleServeQueue = result;
+		return result;
 	}
 
 	/**
-	 * Manage a tailnet `serve` rule that proxies https://<magicdns>/mcp → 127.0.0.1:MCP_SERVER_PORT
-	 * so the user's own remote Tailscale devices can reach the (write-capable) MCP over real TLS.
-	 * Deliberately tailnet-only — NEVER funnel; the MCP must not be public. Gated behind the explicit
-	 * mcpTailscaleEnabled permission AND MCP being on AND Tailscale being available. Broadcasts the
-	 * resulting URL (or undefined when hidden/off) so the settings page can show/hide it.
-	 * `expose` overrides the stored permission to dodge listener-ordering races on the toggle event.
-	 * ponytail: does not re-detect Tailscale; if the tunnel comes up after this runs, re-toggle MCP
-	 * or refresh remote access — detectRemoteAccess re-invokes this on URL change.
+	 * Serve the MCP to the user's own devices as https://<magicdns>:3300/froggi/mcp (tailnet only, real TLS), or stop.
+	 * On its OWN port: Funnel is per port, so on 443 (the app's Funnel) this path would be public, and `serve` on a
+	 * Funnel port switches that Funnel off. Funnel can't be turned on for 3300 (only 443, 8443, 10000). On only with
+	 * the mcpTailscaleEnabled permission AND the MCP on AND Tailscale up. `expose` overrides the stored permission to
+	 * dodge listener-ordering races on the toggle event. Runs again when Tailscale is found and when its address changes.
 	 */
 	applyMcpTailscaleServe(expose?: boolean) {
 		const bin = this.tailscaleBin;
+		if (!bin) return;
 		const permitted = expose ?? this.storeFroggi.getMcpTailscaleEnabled();
 		const mcpOn = this.storeFroggi.getMcpReadEnabled() || this.storeFroggi.getMcpWriteEnabled();
-		const enable = permitted && mcpOn && !!bin && !!this.tailscaleUrl;
-		if (bin) {
-			const args = enable
-				? `serve --bg --https=443 --set-path=${MCP_SERVER_PATH} http://127.0.0.1:${MCP_SERVER_PORT}${MCP_SERVER_PATH}`
-				: `serve --https=443 --set-path=${MCP_SERVER_PATH} off`;
-			exec(`"${bin}" ${args}`, { timeout: 8000 }, (err, _stdout, stderr) => {
-				if (err) this.log.error('MCP tailscale serve error:', stderr?.trim() || err.message);
-				else this.log.info('MCP tailscale serve', { enable });
-			});
-		}
-		this.sendMessage('McpTailscaleUrl', enable ? this.getMcpTailscaleUrl() : undefined);
+		const enable = permitted && mcpOn && !!this.tailscaleUrl;
+		const entry = `--https=${MCP_SERVER_PORT} --set-path=${MCP_SERVER_PATH}`;
+		void this.tailscaleServe(bin, enable ? `--bg ${entry} http://127.0.0.1:${MCP_SERVER_PORT}${MCP_SERVER_PATH}` : `${entry} off`).then((error) => {
+			if (!error) this.log.info('MCP tailscale serve', { enable });
+			else if (enable) this.log.error('MCP tailscale serve error:', error); // turning off what was never on is no problem
+		});
 	}
 	private tailscaleBin: string | undefined = undefined;
 	private tailscaleLastStatus: { installed: boolean; authenticated: boolean; funnelActive: boolean } | null = null;
@@ -562,6 +544,8 @@ export class MessageHandler {
 				if (exists) { this.tailscaleBin = candidate; break; }
 			}
 			if (logScan) this.log.info('detectTailscaleStatus: bin=', this.tailscaleBin);
+			// Nothing could be set up before the program was found.
+			if (this.tailscaleBin) this.applyMcpTailscaleServe();
 		}
 
 		const bin = this.tailscaleBin;
@@ -590,6 +574,7 @@ export class MessageHandler {
 				try { resolve(JSON.parse(stdout)); } catch { resolve(null); }
 			});
 		});
+		this.removeOldMcpEntries(bin, serveStatus);
 		const allowFunnel = serveStatus?.AllowFunnel as Record<string, unknown> | undefined;
 		const funnelActive = Boolean(allowFunnel && Object.keys(allowFunnel).length > 0);
 
@@ -601,6 +586,17 @@ export class MessageHandler {
 			this.log.info('detectTailscaleStatus: BackendState=', status?.BackendState, 'authenticated=', authenticated, 'AllowFunnel=', allowFunnel, 'funnelActive=', funnelActive);
 			this.tailscaleLastStatus = next;
 			this.sendMessage('TailscaleStatus', next);
+		}
+	}
+
+	/** Older versions put the MCP on port 443, next to the app: public while Funnel is on. Remove those, once per run. */
+	private oldMcpEntriesRemoved = false;
+	private removeOldMcpEntries(bin: string, serveStatus: unknown) {
+		if (this.oldMcpEntriesRemoved || !serveStatus) return;
+		this.oldMcpEntriesRemoved = true;
+		for (const path of oldMcpPaths(serveStatus)) {
+			void this.tailscaleServe(bin, `--https=443 --set-path=${path} off`).then((error) =>
+				error ? this.log.warn('Could not remove the old MCP entry from Tailscale:', path, error) : this.log.info('Removed the old MCP entry from Tailscale:', path));
 		}
 	}
 
@@ -665,8 +661,8 @@ export class MessageHandler {
 		this.clientEmitter.on('InitData', (socketId: string) => {
 			this.initData(socketId);
 		});
-		this.clientEmitter.on('InitAuthentication', (socketId, authKey, matchId?) => {
-			this.sendAuthorizedMessage(socketId, authKey ?? '', matchId ?? '');
+		this.clientEmitter.on('InitAuthentication', (socketId, authKey) => {
+			this.sendAuthorizedMessage(socketId, authKey ?? '');
 		});
 		this.clientEmitter.on('Notification', (message: string, type: NotificationType) => {
 			this.sendMessage('Notification', message, type);
@@ -681,7 +677,8 @@ export class MessageHandler {
 			}
 		});
 		this.clientEmitter.on('OpenUrl', (url: string) => {
-			// shell.openExternal handles app deep links (cursor://, vscode:) safely on every OS.
+			// Web links only: a remote device can send this too, and file:// or app links would run things here.
+			if (!/^https?:\/\//i.test(url)) return;
 			shell.openExternal(url).catch((err) => {
 				this.log.warn('openExternal failed, falling back:', err);
 				openurl.open(url);
@@ -715,6 +712,8 @@ export class MessageHandler {
 					this.sendMessage('Notification', msg.split('\n')[0].slice(0, 80), 'danger' as any);
 					return;
 				}
+				// "reset" clears everything Tailscale serves, the MCP's own entry too.
+				if (!enable) this.applyMcpTailscaleServe();
 				await this.detectRemoteAccess();
 				await this.detectTailscaleStatus();
 			});

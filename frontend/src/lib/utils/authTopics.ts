@@ -8,6 +8,10 @@ import type { MessageEvents } from './customEventEmitter';
 // HighlightFramesRequest reads frames of a registered .slp id (never a path).
 const unauthorized: (keyof MessageEvents)[] = ["InitData", "InitElectron", "InitAuthentication", "Ping", "HighlightReelShown", "ReplayListRequest", "HighlightFramesRequest"];
 
+/** Only from Froggi's own window, never from another device (host password or not): they give out or take back access
+ *  for AI apps. */
+export const HOST_ONLY_TOPICS: string[] = ["McpConnect", "McpConnectionRevoke", "McpConnectionsRequest"] satisfies (keyof MessageEvents)[];
+
 /** Stage-striking actions a player's phone may send without the host password — but only with the
  *  player's link token as the last argument; setService checks the token against the player/turn. */
 export const STRIKE_PLAYER_TOPICS: (keyof MessageEvents)[] = [

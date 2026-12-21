@@ -4,7 +4,7 @@
   "display_name": "Froggi",
   "version": "0.0.0",
   "description": "Let Claude explain, diagnose, and build overlays in your running Froggi app \u2014 fully local.",
-  "long_description": "Connects Claude Desktop to the Froggi app running on this computer over its local loopback MCP endpoint. Claude can explain setup, check OBS/Dolphin status, read logs, and (if you allow edits in Froggi's settings) build and edit overlays, OBS sources, and automation. Nothing leaves your machine. Requires Froggi to be running with Settings \u2192 AI Assistant enabled.",
+  "long_description": "Connects Claude Desktop to the Froggi app running on this computer over its local loopback MCP endpoint, with its own access that you can revoke in Froggi. Claude can explain setup, check OBS/Dolphin status, read logs, and (if you allow edits in Froggi's settings) build and edit overlays, OBS sources, and automation. Nothing leaves your machine. Requires Froggi to be running with Settings \u2192 AI Assistant enabled.",
   "author": {
     "name": "Sindre Vatnaland",
     "url": "https://github.com/SindreVatnaland/Froggi"
@@ -21,7 +21,8 @@
         "${__dirname}/server/index.js"
       ],
       "env": {
-        "FROGGI_MCP_URL": "http://127.0.0.1:${user_config.port}/froggi/mcp"
+        "FROGGI_MCP_URL": "http://127.0.0.1:${user_config.port}/froggi/mcp",
+        "FROGGI_MCP_TOKEN": ""
       }
     }
   },

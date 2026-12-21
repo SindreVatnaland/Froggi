@@ -97,6 +97,15 @@ export class ElectronFroggiStore {
         this.store.set("mcp.errorFlags", flags);
     }
 
+    /** "Connect your AI apps again" (tokens became required) is shown once. */
+    getMcpTokenNotice(): boolean {
+        return this.store.get("mcp.tokenNoticeShown") === true;
+    }
+
+    setMcpTokenNotice() {
+        this.store.set("mcp.tokenNoticeShown", true);
+    }
+
     getDemosSyncedVersion(): string | undefined {
         return this.store.get("overlays.demosSyncedVersion") as string | undefined;
     }

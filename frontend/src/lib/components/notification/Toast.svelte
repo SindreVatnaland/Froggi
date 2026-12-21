@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
 	import { notifications } from './Notifications.svelte';
@@ -12,8 +13,9 @@
 		default: '#aaaaaa',
 	};
 
-	const deleteNotification = (id: string) => {
+	const onClick = (id: string, link?: string) => {
 		notifications.update((n) => n.filter((n) => n.id !== id));
+		if (link) goto(link);
 	};
 </script>
 
@@ -21,7 +23,7 @@
 	<div class="notifications" style="bottom: {$isMobile ? '5rem' : '1rem'};">
 		{#each $notifications as notification (notification.id)}
 			<button
-				on:click={() => deleteNotification(notification.id)}
+				on:click={() => onClick(notification.id, notification.link)}
 				on:mouseenter={() => notifications.hold(notification.id)}
 				on:mouseleave={() => notifications.release(notification.id, notification.timeout)}
 				animate:flip

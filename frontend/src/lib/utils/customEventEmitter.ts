@@ -1,3 +1,4 @@
+import type { McpApp, McpConnection } from '../models/types/mcp';
 import {
 	Obs,
 	ObsAuth,
@@ -59,10 +60,14 @@ export interface MessageEvents {
 	SetMcpReadEnabled: (enabled: boolean) => void;
 	SetMcpWriteEnabled: (enabled: boolean) => void;
 	SetMcpTailscaleEnabled: (enabled: boolean) => void;
-	/** Open the bundled froggi.mcpb so Claude Desktop installs the fully-local extension. */
-	InstallClaudeExtension: () => void;
-	/** tailnet-only HTTPS URL for the MCP when Tailscale exposure is on; undefined when hidden/off */
-	McpTailscaleUrl: (url: string | undefined) => void;
+	/** Settings → "Connect an AI app": makes a token for it and hands it over (extension, install link or clipboard). */
+	McpConnect: (app: McpApp) => void;
+	/** To Froggi's own window only: the address / command with the token is on the clipboard. */
+	McpConnectCopied: (app: McpApp) => void;
+	McpConnectionRevoke: (id: string) => void;
+	McpConnectionsRequest: () => void;
+	/** To Froggi's own window only. Never holds a token. */
+	McpConnections: (connections: McpConnection[]) => void;
 	SetAutoInjectEnabled: (enabled: boolean) => void;
 	/** The persisted set of overlays toggled for injection (auto-injected on Dolphin connect). */
 	AutoInjectOverlays: (overlayIds: string[]) => void;
@@ -86,7 +91,8 @@ export interface MessageEvents {
 	ImportCustomFileComplete: (fileName: string) => void;
 	Log: (message: string, severity: LogType) => void;
 	MemoryControllerInput: (controllerInputs: PlayerController) => void;
-	Notification: (message: string, type: NotificationType, timeout?: number) => void;
+	/** `link` = a page of the app (e.g. "/settings#ai-assistant") that a click on the toast opens. */
+	Notification: (message: string, type: NotificationType, timeout?: number, link?: string) => void;
 	OpenUrl: (url: string) => void;
 	PlayersUpdate: (players: Player[]) => void; // Here
 	PostGameStats: (stats: GameStats | undefined) => void;
@@ -144,7 +150,7 @@ export interface MessageEvents {
 
 	AuthorizationKey: (key: string) => void;
 	AuthorizationKeyUpdate: (key: string) => void;
-	InitAuthentication: (socketId: string, authKey: string, matchId?: string) => void;
+	InitAuthentication: (socketId: string, authKey: string) => void;
 	RecentGamesReorder: (fromIndex: number, toIndex: number) => void;
 
 	CleanupCustomResources: () => void;

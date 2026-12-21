@@ -3,7 +3,7 @@
 	import { writable } from 'svelte/store';
 
 	function createNotificationStore() {
-		const _notifications = writable<{ id: string; type: NotificationType; message: string; timeout: number }[]>([]);
+		const _notifications = writable<{ id: string; type: NotificationType; message: string; timeout: number; link?: string }[]>([]);
 
 		// Auto-dismiss timers by id — paused while the pointer is over a toast (hold/release).
 		const timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -19,10 +19,11 @@
 			}, ms));
 		};
 
-		async function send(message: string, type: NotificationType = 'default', timeout = 5000) {
+		/** `link` = a page of the app that a click on the toast opens. */
+		async function send(message: string, type: NotificationType = 'default', timeout = 5000, link?: string) {
 			if (await getIsIframe()) return;
 
-			const newNotification = { id: id(), type, message, timeout };
+			const newNotification = { id: id(), type, message, timeout, link };
 
 			_notifications.update((state) => [newNotification, ...state.slice(0, 2)]);
 

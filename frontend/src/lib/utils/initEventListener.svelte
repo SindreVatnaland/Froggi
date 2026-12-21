@@ -37,7 +37,6 @@
 		autoInjectOverlays,
 		remoteAccess,
 		tailscaleStatus,
-		mcpTailscaleUrl,
 		ngrokStatus,
 		obsProcessStatus,
 		strikeState,
@@ -55,6 +54,7 @@
 		liveFightStats,
 		continueSetAcrossSessions,
 		historyStatus,
+		mcpConnections,
 		previewFrozen,
 		recentReplays,
 		webhookProfiles,
@@ -257,7 +257,7 @@
 				const timeout = Number(
 					(payload[2] as Parameters<MessageEvents['Notification']>[0]) ?? 2000,
 				);
-				notifications[type](message, timeout);
+				notifications.send(message, type, timeout, payload[3] as Parameters<MessageEvents['Notification']>[3]);
 				break;
 			case 'Obs':
 				(() => {
@@ -397,8 +397,8 @@
 			case 'TailscaleStatus':
 				tailscaleStatus.set(payload[0] as Parameters<MessageEvents['TailscaleStatus']>[0]);
 				break;
-			case 'McpTailscaleUrl':
-				mcpTailscaleUrl.set(payload[0] as Parameters<MessageEvents['McpTailscaleUrl']>[0]);
+			case 'McpConnections':
+				mcpConnections.set((payload[0] as Parameters<MessageEvents['McpConnections']>[0]) ?? []);
 				break;
 			case 'NgrokStatus':
 				ngrokStatus.set(payload[0] as Parameters<MessageEvents['NgrokStatus']>[0]);
@@ -715,6 +715,8 @@
 
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.removeAllListeners();
+		// Not part of removeAllListeners: without this a hot reload in dev sent every click once more.
+		[..._electronEmitter.listenersAny()].forEach((listener) => _electronEmitter.offAny(listener));
 
 		_electronEmitter.onAny(electronOnAnyHandler);
 
@@ -755,12 +757,10 @@
 			// user just clicked / typed (userActivation), so OBS browser sources and automatic requests never prompt.
 			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive) authPromptOpen.set(true);
 			const _authorizationKey = await getAuthorizationKey();
-			const matchId = new URLSearchParams(window.location.search).get('matchId') ?? '';
 			socket.send(
 				JSON.stringify({
 					[event as string]: data,
 					['AuthorizationKey']: _authorizationKey,
-					['MatchId']: matchId,
 				}),
 			);
 		};

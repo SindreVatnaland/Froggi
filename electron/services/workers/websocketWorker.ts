@@ -54,7 +54,7 @@ const initSocket = (socket: WebSocket) => {
         const parse = JSON.parse(message.data as string);
         parse["socketId"] = connections?.find(conn => conn.socket === message.target)?.id ?? "";
         parentPort?.postMessage([JSON.stringify(parse)]);
-        initAuthentication(connections?.find(conn => conn.socket === message.target)?.id ?? "", parse["AuthorizationKey"] ?? "", parse["MatchId"] ?? "");
+        initAuthentication(connections?.find(conn => conn.socket === message.target)?.id ?? "", parse["AuthorizationKey"] ?? "");
     });
 
     socket.addEventListener('close', () => {
@@ -96,8 +96,8 @@ const initData = (socketId: string) => {
     }));
 }
 
-const initAuthentication = (socketId: string, authKey: string, matchId: string) => {
+const initAuthentication = (socketId: string, authKey: string) => {
     parentPort?.postMessage(JSON.stringify({
-        ["InitAuthentication"]: [socketId, authKey, matchId],
+        ["InitAuthentication"]: [socketId, authKey],
     }));
 }

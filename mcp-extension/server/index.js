@@ -14,6 +14,8 @@
 const readline = require('node:readline');
 
 const URL_ = process.env.FROGGI_MCP_URL || 'http://127.0.0.1:3300/froggi/mcp';
+// Made by Froggi for this install (Settings → AI Assistant); revoking it there disconnects this extension.
+const TOKEN = process.env.FROGGI_MCP_TOKEN || '';
 const OFFLINE_HINT =
 	'Froggi is not reachable. Start the Froggi app and turn on Settings → AI Assistant (Read & explain, and "Allow edits" for edit tools). ' +
 	`Expected at ${URL_}.`;
@@ -21,13 +23,18 @@ const OFFLINE_HINT =
 const log = (...a) => process.stderr.write(`[froggi-mcp] ${a.join(' ')}\n`);
 const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
 
+/** Froggi answered but refused this extension: revoked, or installed before Froggi asked for a token. */
+class Refused extends Error {}
+const REFUSED_CODE = -32003;
+
+let hint = OFFLINE_HINT;
 let online = null; // null = unknown, true/false after the first attempt
 let pollTimer = null;
 
 async function post(message) {
 	const res = await fetch(URL_, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+		headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(TOKEN && { Authorization: `Bearer ${TOKEN}` }) },
 		body: JSON.stringify(message),
 	});
 	if (res.status === 202 || res.status === 204) return []; // notification accepted, no body
@@ -44,6 +51,7 @@ async function post(message) {
 	}
 	if (!text.trim()) return [];
 	const body = JSON.parse(text);
+	if (body.error?.code === REFUSED_CODE) throw new Refused(body.error.message);
 	return Array.isArray(body) ? body : [body];
 }
 
@@ -63,7 +71,7 @@ function startPolling() {
 	}, 5000);
 }
 
-// Minimal stand-in replies so the client stays connected while Froggi is down.
+// Minimal stand-in replies so the client stays connected while Froggi is down or refuses this extension.
 function offlineReply(message) {
 	if (message.id === undefined) return null; // notifications need no reply
 	switch (message.method) {
@@ -75,7 +83,7 @@ function offlineReply(message) {
 					protocolVersion: message.params?.protocolVersion ?? '2025-06-18',
 					capabilities: { tools: { listChanged: true } },
 					serverInfo: { name: 'froggi', version: 'offline' },
-					instructions: OFFLINE_HINT,
+					instructions: hint,
 				},
 			};
 		case 'ping':
@@ -83,9 +91,9 @@ function offlineReply(message) {
 		case 'tools/list':
 			return { jsonrpc: '2.0', id: message.id, result: { tools: [] } };
 		case 'tools/call':
-			return { jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: OFFLINE_HINT }], isError: true } };
+			return { jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: hint }], isError: true } };
 		default:
-			return { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: OFFLINE_HINT } };
+			return { jsonrpc: '2.0', id: message.id, error: { code: -32000, message: hint } };
 	}
 }
 
@@ -103,7 +111,8 @@ async function handle(line) {
 		online = true;
 		replies.forEach(write);
 	} catch (err) {
-		if (online !== false) log(`Froggi unreachable (${err.cause?.code || err.message})`);
+		hint = err instanceof Refused ? err.message : OFFLINE_HINT;
+		if (online !== false) log(err instanceof Refused ? 'refused: no valid token' : `Froggi unreachable (${err.cause?.code || err.message})`);
 		online = false;
 		const reply = offlineReply(message);
 		if (reply) write(reply);

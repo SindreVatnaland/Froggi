@@ -26,11 +26,13 @@ export const aiAssistantTutorial: Tutorial = {
 		{
 			title: 'Connect your AI app',
 			blocks: [
-				{ type: 'text', text: 'Under **Connect an AI app**, pick your app and press its button:' },
-				{ type: 'list', items: ['**Claude Desktop** — **Add to Claude Desktop** hands Claude the **Froggi extension**, a `.mcpb` file. Click **Install** in Claude.', '**Claude Code** — copies a command. Run it in a terminal, then type `/mcp` in Claude Code.', '**Cursor** / **VS Code** — opens the app and asks to add Froggi.', '**Other app** — copies the server address for any app that supports MCP.'] },
+				{ type: 'text', text: 'Under **Connect an AI app**, pick your app and press its button. Every app gets its own access:' },
+				{ type: 'list', items: ['**Claude Desktop**: **Add to Claude Desktop** hands Claude the **Froggi extension**, a `.mcpb` file. Click **Install** in Claude.', '**Claude Code**: copies a command. Run it in a terminal, then type `/mcp` in Claude Code.', '**Cursor** / **VS Code**: opens the app and asks to add Froggi.', '**Other app**: copies a config for any app that supports MCP.', '**Link**: copies just the address.'] },
+				{ type: 'text', text: '**Connected apps** lists them all. **Revoke** one and it is locked out right away.' },
+				{ type: 'note', text: 'A copied command, config or link opens Froggi for the app you give it to, so treat it like a password.' },
 				{ type: 'heading', text: 'What is the .mcpb file?' },
-				{ type: 'text', text: 'An **MCP Bundle** — a small extension Claude Desktop installs in one click. It contains no copy of Froggi: it passes Claude\'s questions to Froggi on this computer. If Froggi is closed it tells Claude so, and reconnects when Froggi starts. If Claude doesn\'t open it by itself, Froggi shows you the file — double-click it with Claude Desktop open.' },
-				{ type: 'note', text: '**AI app on another device?** With Tailscale set up, **Advanced → Expose over Tailscale** gives a private HTTPS address only your own devices can reach.' },
+				{ type: 'text', text: 'An **MCP Bundle**: a small extension Claude Desktop installs in one click. It passes Claude\'s questions to Froggi on this computer. If Froggi is closed it tells Claude so, and reconnects when Froggi starts. If Claude doesn\'t open it by itself, Froggi shows you the file: double-click it with Claude Desktop open.' },
+				{ type: 'note', text: '**AI app on another device?** With Tailscale set up, turn on **Advanced → Expose over Tailscale** and press **Copy link**. Only your own devices can reach it.' },
 			],
 		},
 		{

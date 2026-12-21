@@ -12,6 +12,7 @@ import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import { spawn } from 'child_process';
+import { createHash, randomBytes } from 'crypto';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(import.meta.url);
@@ -30,7 +31,7 @@ const save = (feature, shot, base64) => {
 async function mcpTool(name, args) {
 	const res = await fetch(MCP, {
 		method: 'POST',
-		headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' },
+		headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${mcpToken}` },
 		body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
 	});
 	const text = await res.text();
@@ -84,6 +85,11 @@ if ((await up(`${CDP}/json/version`)) || (await up('http://127.0.0.1:3300/'))) {
 const profileDir = require('appdata-path')('Electron-site');
 if (path.basename(profileDir) !== 'Electron-site') throw new Error(`Unexpected profile folder: ${profileDir}`);
 fs.rmSync(profileDir, { recursive: true, force: true });
+// This script's own MCP access, only in this throwaway profile (Froggi stores a hash, see mcp/mcpTokens.ts).
+const mcpToken = randomBytes(32).toString('base64url');
+const now = new Date().toISOString();
+fs.mkdirSync(profileDir, { recursive: true });
+fs.writeFileSync(path.join(profileDir, 'config.json'), JSON.stringify({ mcp: { tokenNoticeShown: true, tokens: [{ id: 'site-shots', app: 'claude-desktop', createdAt: now, lastUsedAt: now, client: null, hash: createHash('sha256').update(mcpToken).digest('hex') }] } }));
 console.log('Starting Froggi on the clean "site" profile…');
 const env = { ...process.env, FROGGI_PROFILE: 'site' };
 delete env.ELECTRON_RUN_AS_NODE;
