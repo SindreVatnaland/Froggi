@@ -1,7 +1,7 @@
 <script lang="ts">
 	import {
 		bingoSession, bingoLobby, electronEmitter, currentPlayer,
-		urls, remoteAccess, ngrokStatus, bingoRevertMessage, bingoLeaderboard,
+		urls, remoteAccess, ngrokStatus, tailscaleStatus, bingoRevertMessage, bingoLeaderboard,
 		ironManSession, ironManLobby, ironManLeaderboard, ironManCurrentChar,
 		froggiSettings, twitchUsername, bingoVoteState, pendingJoinCode,
 	} from '$lib/utils/store.svelte';
@@ -21,6 +21,8 @@
 	import OverlayRow from '$lib/components/OverlayRow.svelte';
 	import NgrokShareRow from '$lib/components/NgrokShareRow.svelte';
 	import HostInviteRow from '$lib/components/HostInviteRow.svelte';
+	import HostSetupModal from '$lib/components/HostSetupModal.svelte';
+	import { hostSetup } from '$lib/utils/hostSetup';
 
 	type Game = 'bingo' | 'ironman';
 	type Mode = 'solo' | 'host' | 'guest';
@@ -49,15 +51,27 @@
 		$electronEmitter.emit('SetLobbyPublic', false);
 	}
 
+	/** An installed, signed-in ngrok is started for the host. */
+	function startNgrok() {
+		const s = $ngrokStatus;
+		if (s?.installed && s?.authenticated && !s?.running) $electronEmitter.emit('NgrokStart');
+	}
+
+	// The setup popup (HostSetupModal) shows while this is on and a step is missing.
+	let hostSetupOpen = false;
+
 	function enterHostMode() {
 		connMode = 'host';
 		showJoinView = false;
+		if (setup.state !== 'ready') startNgrok();
+		hostSetupOpen = true;
 	}
 
 	function leaveHostMode() {
 		if (inLobby || isActive) { connecting = false; showingRestartSettings = false; $electronEmitter.emit('StopBingo'); }
 		if (imInLobby || imIsActive) { imConnecting = false; $electronEmitter.emit('StopIronMan'); }
 		resetInvite();
+		hostSetupOpen = false;
 		connMode = 'idle';
 		selectedGame = null;
 	}
@@ -373,7 +387,10 @@
 		return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 	}
 
-	$: shareUrl = $remoteAccess?.ngrok ?? '';
+	// Where a friend reaches this host: ngrok first, else Tailscale with Funnel on.
+	$: setup = hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess);
+	$: shareUrl = setup.state === 'ready' ? setup.url : '';
+	$: usesTailscale = setup.state === 'ready' && setup.via === 'tailscale';
 	$: tailscaleBase = $remoteAccess?.tailscale ?? $urls?.external ?? '';
 	$: _localOverlayUrl = $urls?.local ? `${$urls.local.replace(/\/$/, '')}/obs/game-preview` : '';
 	$: localOverlayUrl = tailscaleBase ? `${tailscaleBase.replace(/\/$/, '')}/obs/game-preview` : _localOverlayUrl;
@@ -449,10 +466,7 @@
 	})();
 
 	onMount(() => {
-		const s = $ngrokStatus;
-		if (s?.installed && s?.authenticated && !s?.running) {
-			$electronEmitter.emit('NgrokStart');
-		}
+		startNgrok();
 		$electronEmitter.emit('GetBingoLeaderboard');
 		$electronEmitter.emit('GetIronManLeaderboard');
 		$electronEmitter.emit('GetTwitchUsername');
@@ -877,6 +891,8 @@
 	$: localUrlForCopy = $urls?.local?.replace(/\/$/, '') ?? '';
 </script>
 
+<HostSetupModal bind:open={hostSetupOpen} {setup} />
+
 <main class="background-primary-color text-secondary-color flex justify-center">
 	<div class="w-full max-w-2xl flex flex-col gap-5">
 
@@ -1033,8 +1049,8 @@
 
 			{:else if connMode === 'host'}
 				<!-- Host: share code + game cards -->
-				<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" />
-				<HostInviteRow code={shareCode} bind:isPublic={invitePublic} />
+				<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
+				<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
 				<p class="conn-hint">Share the code with a friend, then pick a game below.</p>
 				<div class="game-grid">
 					<button class="game-card border-secondary" on:click={hostSelectBingo}>
@@ -1190,8 +1206,8 @@
 
 		<!-- Bingo: host share code -->
 		{#if selectedGame === 'bingo' && !isActive && connMode === 'host'}
-			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" />
-			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} />
+			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
+			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
 		{/if}
 
 		<!-- Bingo: OBS / device overlay row -->
@@ -1452,8 +1468,8 @@
 
 		<!-- Iron Man: host share code (before char picker) -->
 		{#if selectedGame === 'ironman' && connMode === 'host' && !imIsActive}
-			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" />
-			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} />
+			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
+			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
 		{/if}
 
 		<!-- Iron Man: OBS / device overlay — under rules -->

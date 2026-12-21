@@ -5,6 +5,10 @@
 	export let shareUrl: string = '';
 	export let label: string = 'Share with opponent';
 	export let copyLabel: string = 'Copy URL';
+	/** The address comes from ngrok: ↻ restarts it. False when it comes from Tailscale. */
+	export let ngrok = true;
+	/** Opens the setup popup from the empty state (Minigames). */
+	export let onSetup: (() => void) | undefined = undefined;
 
 	let copied = false;
 
@@ -21,11 +25,16 @@
 		{#if shareUrl}
 			<SecretUrl class="share-url" value={shareUrl} />
 		{:else}
-			<span class="share-empty">No ngrok URL — start ngrok in Settings → Remote Access</span>
+			<span class="share-empty">{onSetup ? 'Your code shows up here once hosting is set up' : 'No ngrok URL — start ngrok in Settings → Remote Access'}</span>
 		{/if}
 	</div>
 	<div class="share-actions">
-		<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={() => $electronEmitter.emit('NgrokRestart')}>↻</button>
+		{#if ngrok}
+			<button class="btn text-sm h-9 px-4 border-secondary rounded" title="Restart ngrok" on:click={() => $electronEmitter.emit('NgrokRestart')}>↻</button>
+		{/if}
+		{#if !shareUrl && onSetup}
+			<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={onSetup}>Set up</button>
+		{/if}
 		{#if shareUrl}
 			<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={copyUrl}>
 				{copied ? 'Copied!' : copyLabel}

@@ -2,13 +2,14 @@ import { z } from 'zod';
 import os from 'os';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { hostSetup } from '../../../../frontend/src/lib/utils/hostSetup';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 // How the user finds and uses the code — explained to the user; the assistant does not hand out or enter codes.
 const SHARE_STEPS =
-	'Host: in Froggi open Minigames → Host, pick Bingo or Iron Man and the settings — the lobby shows the Share Code with a "Copy Code" button; send it to the friend (e.g. on Discord). Guest: in Froggi open Minigames → Join and paste it into "Paste share code or URL…". The guest does not need ngrok. To show the game on stream, the Minigames page lists a "Game Preview" URL to add as an OBS browser source. Bingo and Iron Man can also be shown in-game: build an overlay with the Bingo Board or Iron Man Roster element and inject it into Dolphin (Windows).';
+	'Host: in Froggi open Minigames → Host, pick Bingo or Iron Man and the settings — the lobby shows the Share Code with a "Copy Code" button; send it to the friend (e.g. on Discord). Guest: in Froggi open Minigames → Join and paste it into "Paste share code or URL…". The guest needs neither ngrok nor Tailscale. To show the game on stream, the Minigames page lists a "Game Preview" URL to add as an OBS browser source. Bingo and Iron Man can also be shown in-game: build an overlay with the Bingo Board or Iron Man Roster element and inject it into Dolphin (Windows).';
 
 // Explain-first: each step names where it is in Froggi; the tool is the "do it for me" option.
 function nextStep(s: { installed: boolean; authenticated: boolean; running: boolean; url?: string }): string {
@@ -23,22 +24,29 @@ export function registerOnlinePlayReadTools(server: McpServer) {
 	server.registerTool(
 		'get_online_play_status',
 		{
-			description: 'Status for playing minigames (Bingo / Iron Man) online with a friend: ngrok (installed / signed in / tunnel running), the current lobbies, the next setup step, and how to share/enter the code. Only the HOST needs ngrok. Use it to EXPLAIN the steps to the user; the connect code is found and shared by the user in the Minigames page (you don\'t hand it out or join for them).',
+			description: 'Status for playing minigames (Bingo / Iron Man) online with a friend: ngrok (installed / signed in / tunnel running), Tailscale (installed / logged in / Funnel on), whether the user can host now (canHost, hostsVia), the current lobbies, the next setup step, and how to share/enter the code. Only the HOST needs a tunnel, and either one is enough: the Share Code uses ngrok when it runs, otherwise Tailscale with Funnel on (a permanent address: friends who got the code can open it again later, view only; public Discord posts use ngrok only). In Froggi, Minigames → Host shows the same next steps in a popup. Use it to EXPLAIN the steps to the user; the connect code is found and shared by the user in the Minigames page (you don\'t hand it out or join for them).',
 			inputSchema: {},
 		},
 		async () => {
 			const ngrok = mcpContext.ngrokService!.getStatus();
+			const tailscale = mcpContext.messageHandler!.getTailscaleStatus();
+			const setup = hostSetup(ngrok, tailscale, { ngrok: mcpContext.messageHandler!.getNgrokUrl(), tailscale: mcpContext.messageHandler!.getTailscaleUrl() });
 			const bingoLobby = mcpContext.bingoService?.getLobby?.() ?? null;
 			const ironmanLobby = mcpContext.ironmanService?.getLobby?.() ?? null;
 			return text({
 				platform: os.platform(),
+				canHost: setup.state === 'ready',
+				hostsVia: setup.state === 'ready' ? setup.via : undefined,
 				ngrok,
+				tailscale,
 				howToShareAndJoin: SHARE_STEPS,
 				lobby: {
 					bingo: bingoLobby && { opponentConnected: bingoLobby.opponentConnected, opponentName: bingoLobby.opponentName },
 					ironman: ironmanLobby && { opponentConnected: ironmanLobby.opponentConnected, opponentName: ironmanLobby.opponentName },
 				},
-				nextStep: nextStep(ngrok),
+				nextStep: setup.state === 'ready' && setup.via === 'tailscale'
+					? `Tailscale Funnel is on, the user can host. ${SHARE_STEPS}`
+					: `${nextStep(ngrok)}${setup.state === 'missing' ? ' Or use Tailscale instead: install it, log in and turn on Funnel in Froggi → Settings → Remote Access.' : ''}`,
 				tutorial: 'Froggi has a step-by-step page: Stream → Tutorial → Minigames online (/obs/tutorial/minigames-online).',
 			});
 		},

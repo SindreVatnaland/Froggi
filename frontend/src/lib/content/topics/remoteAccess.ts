@@ -77,7 +77,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'The Discord "Join" button and public lobby invites specifically use the ngrok-based connect code, kept consistent between the Share Code, the deep link, and Discord Rich Presence — even if Tailscale is also enabled.',
+				text: 'Hosting a minigame works with either: the Share Code and join link use ngrok when it runs, otherwise Tailscale (Funnel on). The Discord "Join" button and public lobby posts use ngrok only, because a Tailscale address is permanent and would stay reachable (view only) for everyone who saw it.',
 			},
 		],
 	},

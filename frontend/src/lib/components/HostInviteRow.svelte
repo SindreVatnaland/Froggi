@@ -11,6 +11,8 @@
 	export let code = '';
 	/** Bound by the host page so the toggle survives the game-pick remount. */
 	export let isPublic = false;
+	/** Public posts need ngrok's temporary address: a Tailscale address is permanent (user decision). */
+	export let canPublish = true;
 
 	$: inviteUrl = code ? `froggi://join/${code}` : '';
 
@@ -41,11 +43,13 @@
 
 		<label class="toggle-row">
 			<span class="toggle-label">Public game</span>
-			<input type="checkbox" class="toggle-check" checked={isPublic} on:change={togglePublic} />
+			<input type="checkbox" class="toggle-check" checked={isPublic && canPublish} disabled={!canPublish} on:change={togglePublic} />
 		</label>
 
 		<p class="hint">
-			{#if isPublic}
+			{#if !canPublish}
+				Public games use ngrok, because your Tailscale address stays the same. Start ngrok to post this lobby.
+			{:else if isPublic}
 				Posted to the Froggi Discord — anyone with the link can join. The post updates as
 				players join and is removed when the game starts.
 			{:else}

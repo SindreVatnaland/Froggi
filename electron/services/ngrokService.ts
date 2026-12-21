@@ -1,6 +1,6 @@
 import { inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
-import { exec, spawn, ChildProcess } from 'child_process';
+import { exec, execFile, spawn, ChildProcess } from 'child_process';
 import os from 'os';
 import http from 'http';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
@@ -164,9 +164,11 @@ export class NgrokService {
 		}
 
 		this.log.info('NgrokService: setting authtoken');
-		exec(`"${bin}" config add-authtoken ${token}`, { timeout: 10000 }, async (err) => {
+		// Not through a shell: the token is typed text (a remote device can send it too). The error repeats the whole
+		// command, so only its exit code is logged.
+		execFile(bin, ['config', 'add-authtoken', String(token)], { timeout: 10000 }, async (err) => {
 			if (err) {
-				this.log.error('NgrokService authtoken failed:', err.message);
+				this.log.error('NgrokService authtoken failed:', err.code);
 				this.clientEmitter.emit('Notification', 'Invalid authtoken', NotificationType.Danger, 3000);
 				return;
 			}
@@ -177,6 +179,7 @@ export class NgrokService {
 
 	private startTunnel() {
 		if (this.ngrokProcess) return;
+		if (process.env.FROGGI_PROFILE === 'site') return; // site screenshots open the Minigames page: no public tunnel for that
 		const bin = this.ngrokBin;
 		if (!bin) {
 			this.clientEmitter.emit('Notification', 'ngrok not installed', NotificationType.Danger, 3000);

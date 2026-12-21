@@ -7,7 +7,7 @@ import type { Tutorial } from './types';
 export const minigamesOnlineTutorial: Tutorial = {
 	id: 'minigames-online',
 	title: 'Play minigames online',
-	description: 'Play Bingo or Iron Man with a friend anywhere — only the host needs ngrok.',
+	description: 'Play Bingo or Iron Man with a friend anywhere. Only the host sets anything up.',
 	icon: 'Swords',
 	path: '/obs/tutorial/minigames-online',
 	pages: [
@@ -15,6 +15,7 @@ export const minigamesOnlineTutorial: Tutorial = {
 			title: 'Only the host sets this up',
 			blocks: [
 				{ type: 'text', text: 'Your friend (the guest) installs nothing extra: you share a short **connect code** and they paste it into Froggi. **ngrok** makes a secure, temporary tunnel so your friend can reach your Froggi from another network. The address changes every session, which keeps it private.' },
+				{ type: 'note', text: 'Already use **Tailscale** with **Funnel** on (Settings → Remote Access)? You are ready: the share code uses it when ngrok is off. That address is permanent, so a friend you invite can open it again later and watch.' },
 			],
 		},
 		{
@@ -26,7 +27,7 @@ export const minigamesOnlineTutorial: Tutorial = {
 		{
 			title: 'Share the code',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['Open **Minigames** in Froggi.', 'Pick **Bingo** or **Iron Man** and choose **Host**.', 'Copy the **share code** and send it to your friend (Discord, chat).', 'Your friend opens Froggi, picks the same game, chooses **Join** and pastes the code.'] },
+				{ type: 'list', ordered: true, items: ['Open **Minigames** in Froggi and choose **Host**. If something is missing, a popup shows the next step.', 'Copy the **share code** and send it to your friend (Discord, chat).', 'Pick **Bingo** or **Iron Man**.', 'Your friend opens Minigames in Froggi, chooses **Join** and pastes the code.'] },
 				{ type: 'note', text: 'The code changes whenever ngrok restarts — share a fresh one each session. The game shows on stream through the /obs/game-preview overlay (OBS browser source, 800×1100).' },
 			],
 		},

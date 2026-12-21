@@ -139,7 +139,7 @@
 						<div class="flex flex-col min-w-0 text-left">
 							<span class="font-semibold text-base leading-tight">Play Bingo or Iron Man with a friend</span>
 							<span class="text-sm opacity-55 mt-0.5 leading-snug">
-								Host a game your friend can join from anywhere on the internet. You will need <b>ngrok</b> — it's free and your friend needs nothing.
+								Host a game your friend can join from anywhere on the internet. This guide uses <b>ngrok</b>, which is free. Your friend only needs Froggi.
 							</span>
 						</div>
 						<span class="ml-auto opacity-30 text-lg shrink-0">→</span>
@@ -168,6 +168,9 @@
 					<p>
 						<b>ngrok</b> creates a secure temporary tunnel from your PC to the internet so your friend can reach Froggi even if you're on different networks.
 						The URL is temporary — it changes each session, which keeps it private.
+					</p>
+					<p>
+						Already use <b>Tailscale</b> with <b>Funnel</b> on? You're ready to host: the share code uses it when ngrok is off.
 					</p>
 					<div class="info-box">
 						<span class="info-label">What you'll set up</span>
