@@ -115,7 +115,7 @@
 
 <Modal bind:open on:close={() => (open = false)}>
 	<div
-		class="modal-box w-[800px] max-w-[85vw] max-h-[85vh] overflow-y-auto flex flex-col gap-3 border-secondary rounded-md p-4 background-primary-color text-secondary-color"
+		class="modal-box w-[800px] max-w-[85cqw] max-h-[85vh] overflow-y-auto flex flex-col gap-3 border-secondary rounded-md p-4 background-primary-color text-secondary-color"
 	>
 		<!-- Title / name editing -->
 		<div class="flex items-center justify-center min-h-[2rem]">

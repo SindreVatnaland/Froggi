@@ -12,6 +12,8 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import RightClick from '$lib/components/context/RightClick.svelte';
 	import LayerPreview from './LayerPreview.svelte';
+	import WarningList from '../WarningList.svelte';
+	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
 
 	export let curOverlay: Overlay;
 	export let layerIndex: number;
@@ -19,7 +21,7 @@
 	export let scrollToBottom: Function;
 	export let layer: Layer;
 	/** Warnings per item id in this scene (utils/overlayWarnings.ts). */
-	export let warnings: Record<string, string[]> = {};
+	export let warnings: Record<string, OverlayWarning[]> = {};
 	$: layerWarnings = (layer.items ?? []).flatMap((i) => warnings[i.id] ?? []);
 
 	$: isSelected = selectedLayerIndex === layerIndex;
@@ -137,7 +139,7 @@
 			</div>
 		</div>
 		{#if layerWarnings.length}
-			<p class="layer-warning" title={layerWarnings.join('\n')}>⚠ {layerWarnings.length} problem{layerWarnings.length > 1 ? 's' : ''} — hover to see</p>
+			<div class="layer-warning"><WarningList warnings={layerWarnings} /></div>
 		{/if}
 		<input
 			class="layer-title background-primary-color bg-opacity-30 text-secondary-color"
@@ -171,7 +173,6 @@
 		font-size: 0.68rem;
 		padding: 0.1rem 0.5rem;
 		color: #ef4444;
-		cursor: help;
 	}
 	.layer-title {
 		width: 100%;

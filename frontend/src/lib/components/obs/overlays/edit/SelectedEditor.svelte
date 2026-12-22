@@ -59,6 +59,8 @@
 		if (!selectedItem) return;
 		if (selectedItem[COL].x < 0) selectedItem[COL].x = 0;
 		if (selectedItem[COL].y < 0) selectedItem[COL].y = 0;
+		if (selectedItem[COL].w < MIN) selectedItem[COL].w = MIN;
+		if (selectedItem[COL].h < MIN) selectedItem[COL].h = MIN;
 		if (selectedItem[COL].x >= COL) selectedItem[COL].x = COL - MIN;
 		if (selectedItem[COL].y >= ROW) selectedItem[COL].y = ROW - MIN;
 		if (selectedItem[COL].x + selectedItem[COL].w > COL)
@@ -111,9 +113,17 @@
 		updateScene(overlay, statsScene);
 	}
 
+	/** A number typed in the row below the board. An empty field waits for the next digit. */
+	function setBox(field: 'x' | 'y' | 'h' | 'w', value: number | null) {
+		if (!selectedItem || isNil(value)) return;
+		selectedItem[COL][field] = value;
+		updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem);
+	}
+
 	function handleKeydown(e: KeyboardEvent) {
 		if (!overlayEditor.itemId || !selectedItem) return;
 		if ((e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable]')) return;
+		const box = JSON.stringify(selectedItem[COL]);
 		if (e.shiftKey) {
 			if (e.key === 'ArrowDown') {
 				selectedItem[COL].h += 1;
@@ -165,7 +175,9 @@
 			}
 		}
 
-		updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem);
+		// Any other key (a screenshot shortcut too) changes nothing, so nothing is saved.
+		if (selectedItem && JSON.stringify(selectedItem[COL]) !== box)
+			updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem);
 	}
 </script>
 
@@ -178,28 +190,28 @@
 			value={selectedItem[COL].x}
 			max={COL}
 			label="X pos"
-			on:change={() => updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem)}
+			on:change={(e) => setBox('x', e.detail)}
 		/>
 		<NumberInput
 			compact
 			value={selectedItem[COL].y}
 			max={ROW}
 			label="Y pos"
-			on:change={() => updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem)}
+			on:change={(e) => setBox('y', e.detail)}
 		/>
 		<NumberInput
 			compact
 			value={selectedItem[COL].h}
 			max={ROW}
 			label="Height"
-			on:change={() => updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem)}
+			on:change={(e) => setBox('h', e.detail)}
 		/>
 		<NumberInput
 			compact
 			value={selectedItem[COL].w}
 			max={COL}
 			label="Width"
-			on:change={() => updateSelectItem(curOverlay, $statsScene, overlayEditor?.layerIndex, selectedItem)}
+			on:change={(e) => setBox('w', e.detail)}
 		/>
 		<div class="flex items-end gap-1 shrink-0">
 			<button

@@ -26,9 +26,15 @@
 		}
 		value = tempValue;
 		valueConcat = String.format(stringFormat, value);
-		dispatch('change', value);
 	};
 	$: tempValue, fixValue();
+
+	// `change` = someone typed. Never for a value from outside: the overlay editor saves on it, every save comes
+	// back as a new value, and two saves on their way kept replacing each other forever (the element jumped around).
+	const typed = () => {
+		fixValue();
+		dispatch('change', value);
+	};
 </script>
 
 <div class="w-full">
@@ -44,6 +50,7 @@
 			{min}
 			{max}
 			bind:value={tempValue}
+			on:input={typed}
 		/>
 	</div>
 </div>

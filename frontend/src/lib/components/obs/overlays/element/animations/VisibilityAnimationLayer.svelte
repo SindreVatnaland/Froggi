@@ -176,9 +176,9 @@
 	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
 		const req = $previewTestAnimation;
 		lastTest = req.n;
-		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id);
-		const out = dataItem?.data?.visibility?.out;
-		if (matches && visible && out?.type !== 'none') {
+		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id) && (!req.itemIds || req.itemIds.includes(dataItem?.id));
+		const { in: appear, out } = dataItem?.data?.visibility ?? {};
+		if (matches && visible && [appear, out].some((a) => a && a.type !== 'none')) {
 			visible = false;
 			setTimeout(() => (visible = true), (Number(out?.options?.delay) || 0) + (Number(out?.options?.duration) || 0) + 300);
 		}

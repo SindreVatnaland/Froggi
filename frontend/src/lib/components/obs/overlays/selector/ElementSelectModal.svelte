@@ -8,7 +8,7 @@
 </script>
 
 <Modal bind:open on:close={() => (open = false)} class="">
-	<div class="w-[80vw] max-w-[860px] h-[70vh] border-secondary background-primary-color flex flex-col overflow-hidden" style="border-radius:0.35rem">
+	<div class="w-[80cqw] max-w-[860px] h-[70vh] border-secondary background-primary-color flex flex-col overflow-hidden" style="border-radius:0.35rem">
 		<ElementCategorySelect bind:selectedElementId bind:open />
 	</div>
 </Modal>

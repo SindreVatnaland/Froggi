@@ -237,7 +237,7 @@
 	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
 		const req = $previewTestAnimation;
 		lastTest = req.n;
-		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id);
+		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id) && (!req.itemIds || req.itemIds.includes(dataItem?.id));
 		if (matches) replay();
 	}
 </script>

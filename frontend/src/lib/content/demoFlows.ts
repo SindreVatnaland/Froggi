@@ -43,8 +43,8 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	},
 	{
 		id: 'demo-big-hit',
-		name: 'Big hit on the last stock',
-		description: 'When you take 30%+ in one hit while on your last stock, POST the damage and your new percent.',
+		name: 'Alert your smart home when you take a big hit',
+		description: 'On your last stock, a hit of 30% or more sends the damage and your percent to Homey or Home Assistant.',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'damageTaken', player: 'current', minDamage: 30 } },
@@ -58,8 +58,8 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	},
 	{
 		id: 'demo-singles-scene',
-		name: 'Game scene (singles)',
-		description: 'Switches OBS to your 1v1 game scene when a game starts. Pairs with the doubles version below (Game format is Doubles).',
+		name: 'Switch OBS to your singles scene',
+		description: 'When a 1v1 starts, OBS shows the scene "Game". Works together with the doubles version below.',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'sceneChange', scene: LiveStatsScene.InGame } },
@@ -70,8 +70,8 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	},
 	{
 		id: 'demo-doubles-scene',
-		name: 'Game scene (doubles)',
-		description: 'Switches OBS to a 4-camera scene when a teams game starts.',
+		name: 'Switch OBS to your doubles scene',
+		description: 'When a teams game starts, OBS shows the scene "Game (Doubles)", for example with four cameras.',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'sceneChange', scene: LiveStatsScene.InGame } },
@@ -82,8 +82,8 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	},
 	{
 		id: 'demo-strike-display',
-		name: 'Tell a display whose turn it is to strike',
-		description: 'Posts the full stage-striking state (who must ban/pick, stage states) to another screen or tool whenever it changes — offline/direct sets only.',
+		name: 'Send stage striking to your own website or app',
+		description: 'Every strike, ban and pick goes to a web address you choose. A starting point for your own scoreboard or bot.',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'strikeAction', event: 'all' } },

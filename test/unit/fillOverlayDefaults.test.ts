@@ -1,5 +1,7 @@
 import "reflect-metadata";
-import { fillOverlayDefaults } from '../../electron/utils/overlayHandler';
+import fs from 'fs';
+import path from 'path';
+import { fillOverlayDefaults, uniqueItemIds } from '../../electron/utils/overlayHandler';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
 
@@ -21,5 +23,19 @@ describe('fillOverlayDefaults (imported overlays)', () => {
 		expect(data.font.family).toBe('default');
 		expect(o.inGame.layers[0].items[0].id).toBe('a');
 		expect(o.aspectRatio).toEqual({ width: 16, height: 9 });
+	});
+
+	it('elements that share an id get their own; every demo already has them', () => {
+		const item = (id: string, string: string) => ({ id, elementId: 1000, data: { string } });
+		const layers = [[item('a', 'TIE'), item('b', 'x')], [item('a', 'TIME')]].map((items, index) => ({ index, items }));
+		const o = fillOverlayDefaults({ id: 'x', title: 'Old', [LiveStatsScene.InGame]: { layers } } as unknown as Overlay);
+		const items = o.inGame.layers.flatMap((l) => l.items);
+		expect(new Set(items.map((i) => i.id)).size).toBe(3);
+		expect(items.map((i) => [i.id === 'a', i.data.string])).toEqual([[true, 'TIE'], [false, 'x'], [false, 'TIME']]);
+		expect(uniqueItemIds(o)).toBe(false); // nothing left to do
+
+		const demos = path.join(process.cwd(), 'demo-overlays');
+		const doubled = fs.readdirSync(demos).filter((f) => f.endsWith('.json') && uniqueItemIds(JSON.parse(fs.readFileSync(path.join(demos, f), 'utf8'))));
+		expect(doubled).toEqual([]);
 	});
 });

@@ -65,10 +65,10 @@ export class ElectronHighlightStore {
 		const id = crypto.createHash('sha1').update(path.resolve(file)).digest('hex').slice(0, 12);
 		if (this.paths.get(id) === file) return id;
 		this.paths.set(id, file);
-		// One INSERT OR IGNORE, no transaction: a save() transaction started while a game is being stored
-		// (same better-sqlite3 connection) can stall every query after it.
+		// upsert = one INSERT … ON CONFLICT, no transaction: a save() transaction started while a game is being
+		// stored (same better-sqlite3 connection) can stall every query after it.
 		void this.repo()
-			.then((r) => r?.createQueryBuilder().insert().values({ id, path: file }).orIgnore().execute())
+			.then((r) => r?.upsert({ id, path: file }, ['id']))
 			.catch((err) => this.log.warn(`Could not save media file ${id}`, err));
 		return id;
 	}

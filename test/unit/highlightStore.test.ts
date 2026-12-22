@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { SqliteOrm } from '../../electron/services/sqlite/initiSqlite';
 import { ElectronHighlightStore } from '../../electron/services/store/storeHighlights';
 import { videoDuration } from '../../electron/utils/videoDuration';
 
@@ -40,6 +41,18 @@ describe('media files + keys (store)', () => {
 		expect(await store.path(id)).toBe(file);
 		expect(await store.path('000000000000')).toBeUndefined();
 		expect(await store.path('../../etc/passwd')).toBeUndefined();
+	});
+
+	it('a file is still found by its id after a restart', async () => {
+		const log = { info: jest.fn(), warn: jest.fn(), error: jest.fn() } as never;
+		const sqlite = new SqliteOrm(path.join(dir, 'db'), true, log);
+		const start = () => new ElectronHighlightStore(log, { sendMessage: jest.fn() } as never, sqlite);
+		const file = video('kept.mp4');
+		const id = start().register(file);
+		start().register(file); // the same file again is no error
+		await new Promise((done) => setTimeout(done, 100));
+		expect(await start().path(id)).toBe(file);
+		expect((log as { warn: jest.Mock }).warn).not.toHaveBeenCalled();
 	});
 
 	it('OBS: save replay gets the file of ITS save — when it ends, how long it is', async () => {

@@ -144,5 +144,8 @@ async function waitForUpdateConfirmation(log: ElectronLog, updateWindow: Browser
         done();
       }
     });
+
+    // Linux outside the AppImage: nothing is checked and no event comes, so Froggi would never open.
+    if (!autoUpdater.isUpdaterActive()) done();
   });
 }

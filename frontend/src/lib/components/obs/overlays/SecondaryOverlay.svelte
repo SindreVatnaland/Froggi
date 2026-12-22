@@ -5,6 +5,7 @@
 	import Board from '$lib/components/obs/overlays/Board.svelte';
 	import { page } from '$app/stores';
 	import type { LiveStatsScene } from '$lib/models/enum';
+	import type { Overlay } from '$lib/models/types/overlay';
 
 	export let layerIds: number[] | undefined = undefined;
 	export let preview: boolean = false;
@@ -12,9 +13,11 @@
 	export let designWidth: number | undefined = undefined;
 	export let designHeight: number | undefined = undefined;
 	export let sceneOverride: LiveStatsScene | undefined = undefined;
+	/** Shown instead of a saved one (a version to choose from). */
+	export let overlay: Overlay | undefined = undefined;
 
 	$: _overlayId = overlayId ?? $page.params.overlay;
-	$: curOverlay = $overlays[_overlayId];
+	$: curOverlay = overlay ?? $overlays[_overlayId];
 
 	// The live overlay page (OBS / injection) recovers from a crash by reloading; previews never
 	// reload — any error would otherwise reload the whole app page.

@@ -62,7 +62,7 @@
 </div>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div class="w-[80vw] h-[80vh] bg-cover bg-center p-4 overflow-auto flex flex-col gap-4 background-primary-color">
+	<div class="w-[80cqw] h-[80vh] bg-cover bg-center p-4 overflow-auto flex flex-col gap-4 background-primary-color">
 		<div class="flex flex-col gap-2">
 			<h1 class="text-lg font-medium text-secondary-color">Element triggers</h1>
 			<p class="text-secondary-color text-xs opacity-60">

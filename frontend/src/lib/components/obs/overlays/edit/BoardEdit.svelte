@@ -184,7 +184,7 @@
 												? 'outline-1 outline-secondary-color'
 												: 'outline-1 outline-dotted'
 									}`}
-									title={warnings[dataItem?.id]?.join('\n')}
+									title={warnings[dataItem?.id]?.map((w) => w.text).join('\n')}
 								>
 									<GridContent edit={true} {dataItem} designWidth={borderWidth} designHeight={borderHeight} />
 								</div>

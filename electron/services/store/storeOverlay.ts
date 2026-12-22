@@ -10,16 +10,18 @@ import { BrowserWindow, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/models/enum';
-import { cloneDeep, isNil, kebabCase, merge, mergeWith } from 'lodash';
+import { cloneDeep, isNil, kebabCase, merge } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
-import { COL, MIN } from '../../../frontend/src/lib/models/const';
+import { COL } from '../../../frontend/src/lib/models/const';
 import gridHelp from "../../utils/gridHelp.js"
+import { buildGridItem, clampGridPosition, mergePayload, type GridPosition } from '../../utils/overlayItems';
 import { ElectronFroggiStore } from './storeFroggi';
 import { SqliteOverlay } from './../sqlite/sqliteOverlay';
 import semver from 'semver'
 import { OverlayEntity } from 'services/sqlite/entities/overlay/overlayEntity';
-import { fillOverlayDefaults, getNewOverlay } from './../../utils/overlayHandler';
+import { fillOverlayDefaults, getNewOverlay, uniqueItemIds } from './../../utils/overlayHandler';
 import { migrateOverlayTriggers } from '../../../frontend/src/lib/utils/elementTriggers';
+import { extensionsOf, fileProblem } from '../../../frontend/src/lib/utils/overlayFiles';
 import { layerOverlaps } from '../../../frontend/src/lib/utils/overlayWarnings';
 import { buildFroggiZip, FROGGI_EXT, isZip, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../../utils/froggiFile';
 import { AssetPackService } from '../assetPackService';
@@ -28,43 +30,6 @@ import { applyChange, changeContext, currentChangeSource, diffScenes, invertChan
 
 /** A scene with its layers in drawing order (`index`) — the order history diffs and undo steps use. */
 const byIndex = (scene: Scene): Scene => ({ ...scene, layers: [...scene.layers].sort((a, b) => a.index - b.index) });
-
-/** Grid placement patch (grid is COL x COL units). Any omitted field keeps the item's current value. */
-export type GridPosition = { x?: number; y?: number; w?: number; h?: number };
-
-/** Clamps a placement patch to the grid so an element can't be positioned/sized off-canvas. */
-const clampGridPosition = (current: { x: number; y: number; w: number; h: number }, pos: GridPosition) => {
-	const w = Math.max(MIN, Math.min(COL, Math.round(pos.w ?? current.w)));
-	const h = Math.max(MIN, Math.min(COL, Math.round(pos.h ?? current.h)));
-	const x = Math.max(0, Math.min(COL - w, Math.round(pos.x ?? current.x)));
-	const y = Math.max(0, Math.min(COL - h, Math.round(pos.y ?? current.y)));
-	return { x, y, w, h };
-};
-
-/**
- * Builds a grid item. Uses `position` when given (clamped), otherwise auto-places in the first
- * free grid space relative to `existingItems`. Shared by single and batch element adds.
- */
-const buildGridItem = (
-	elementId: CustomElement,
-	payload: ElementPayload,
-	existingItems: GridContentItem[],
-	position?: GridPosition,
-	itemId: string = newId(),
-): GridContentItem => {
-	const item: GridContentItem = {
-		[COL]: gridHelp.item({ w: 24, h: 24, x: 0, y: 0, min: { w: MIN, h: MIN }, max: { y: COL - MIN, h: COL + 1 } }),
-		id: itemId,
-		elementId,
-		data: payload,
-	};
-	if (position) {
-		item[COL] = { ...item[COL], ...clampGridPosition(item[COL], position) };
-	} else {
-		item[COL] = { ...item[COL], ...gridHelp.findSpace(item, existingItems, COL) };
-	}
-	return item;
-};
 
 @singleton()
 export class ElectronOverlayStore {
@@ -231,7 +196,7 @@ export class ElectronOverlayStore {
 			'font/woff': '.woff', 'application/font-woff': '.woff',
 			'font/woff2': '.woff2', 'application/font-woff2': '.woff2',
 		};
-		const ALLOWED = ['.ttf', '.otf', '.woff', '.woff2'];
+		const ALLOWED = extensionsOf('font');
 		const urlExt = path.extname(u.pathname).toLowerCase();
 
 		let res: Response;
@@ -294,7 +259,7 @@ export class ElectronOverlayStore {
 	/** Copies a local font file (path, or chosen in a Froggi file dialog) into the overlay's font dir. */
 	async saveFontFile(overlayId: string, source: { filePath?: string; picker?: boolean }, fileName?: string): Promise<{ fileName: string } | { error: string } | { canceled: true }> {
 		if (!(await this.getOverlayById(overlayId))) return { error: `No overlay with id "${overlayId}"` };
-		const ALLOWED = ['.ttf', '.otf', '.woff', '.woff2'];
+		const ALLOWED = extensionsOf('font');
 		let filePath = source.filePath;
 		if (!filePath) {
 			this.mainWindow.show();
@@ -310,7 +275,8 @@ export class ElectronOverlayStore {
 		const ext = path.extname(filePath).toLowerCase();
 		if (!ALLOWED.includes(ext)) return { error: 'Not a font file — expected .ttf/.otf/.woff/.woff2' };
 		try {
-			if (fs.statSync(filePath).size > 5 * 1024 * 1024) return { error: 'Font too large (>5MB)' };
+			const problem = fileProblem(path.basename(filePath), fs.statSync(filePath).size);
+			if (problem) return { error: problem };
 			const base = (fileName ?? path.basename(filePath, ext)).replace(/[^a-zA-Z0-9_-]/g, '') || 'font';
 			const saveDir = path.join(this.appDir, 'public', 'custom', overlayId, 'font');
 			fs.mkdirSync(saveDir, { recursive: true });
@@ -323,10 +289,10 @@ export class ElectronOverlayStore {
 	}
 
 	/**
-	 * Stores an image for an overlay under public/custom/<overlayId>/image/ and returns the file name
+	 * Stores an image or video for an overlay under public/custom/<overlayId>/image/ and returns the file name
 	 * to reference (element `image.name`, or scene `background.customImage.name`). Exactly one source:
 	 * an http(s) URL, a local file path, base64 data, or `picker` (opens a file dialog in Froggi for
-	 * the user). Images only (png/jpg/jpeg/gif/webp/svg/avif), max 15MB. Used by MCP overlay-write tools.
+	 * the user). Which files, and how big: OVERLAY_FILES. Used by MCP overlay-write tools.
 	 */
 	async saveOverlayImage(
 		overlayId: string,
@@ -338,8 +304,7 @@ export class ElectronOverlayStore {
 			'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp',
 			'image/svg+xml': '.svg', 'image/avif': '.avif', 'video/mp4': '.mp4', 'video/webm': '.webm',
 		};
-		const ALLOWED = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.avif', '.mp4', '.webm'];
-		const MAX = 15 * 1024 * 1024;
+		const ALLOWED = extensionsOf('image', 'video');
 
 		let buf: Buffer;
 		let ext = '';
@@ -369,7 +334,8 @@ export class ElectronOverlayStore {
 					filePath = filePaths[0];
 				}
 				ext = path.extname(filePath).toLowerCase();
-				if (fs.statSync(filePath).size > MAX) return { error: 'Image too large (>15MB)' };
+				const problem = fileProblem(path.basename(filePath), fs.statSync(filePath).size); // before a huge one is read
+				if (problem) return { error: problem };
 				buf = fs.readFileSync(filePath);
 				baseName ||= path.basename(filePath, ext);
 			} else if (source.base64) {
@@ -384,10 +350,8 @@ export class ElectronOverlayStore {
 		}
 		if (ext === '.jpeg') ext = '.jpg';
 		if (!ALLOWED.includes(ext)) return { error: 'Not a supported image or video (png/jpg/gif/webp/svg/avif, mp4/webm) — check the extension or content type' };
-		if (!buf.length) return { error: 'Image is empty' };
-		const isVideo = ext === '.mp4' || ext === '.webm';
-		// Videos are bigger by nature; they are also embedded in .froggi exports, so keep them sensible.
-		if (buf.length > (isVideo ? 50 * 1024 * 1024 : MAX)) return { error: isVideo ? 'Video too large (>50MB) — trim or compress it' : 'Image too large (>15MB)' };
+		const problem = fileProblem(`${baseName || 'The file'}${ext}`, buf.length);
+		if (problem) return { error: problem };
 
 		const base = baseName.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'image';
 		const saveDir = path.join(this.appDir, 'public', 'custom', overlayId, 'image');
@@ -691,9 +655,7 @@ export class ElectronOverlayStore {
 		const item = layer?.items.find((item) => item.id === itemId);
 		if (isNil(overlay) || isNil(layer) || isNil(item)) return;
 
-		// Arrays in the patch REPLACE the old array (elementTriggers, extraAnimationTriggers, visibility conditions) —
-		// an index-wise merge could never remove an entry.
-		item.data = mergeWith({}, item.data, payloadPatch, (_old: unknown, next: unknown) => (Array.isArray(next) ? next : undefined));
+		item.data = mergePayload(item.data, payloadPatch);
 
 		return this.setScene(overlayId, statsScene, overlay[statsScene]);
 	}
@@ -1100,6 +1062,7 @@ export class ElectronOverlayStore {
 
 			// Legacy "value changed" triggers → element triggers (utils/elementTriggers.ts).
 			if (migrateOverlayTriggers(overlay)) needsSave = true;
+			if (uniqueItemIds(overlay)) needsSave = true;
 
 			if (overlay.froggiVersion !== froggiVersion) {
 				overlay.froggiVersion = froggiVersion;

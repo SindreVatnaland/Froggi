@@ -88,7 +88,28 @@ export function fillOverlayDefaults(overlay: Overlay): Overlay {
     (overlay as any)[scene] = { ...merge(sceneDefaults, { ...imported, layers: undefined }), layers };
   }
   overlay.aspectRatio ??= template.aspectRatio;
+  uniqueItemIds(overlay);
   return overlay;
+}
+
+/**
+ * Gives an element a new id when another one in its scene already has it (copies of the demo HUD came with two
+ * such pairs). The edit history and undo find an element by its id, so they mixed the two up on every save.
+ * Mutates; true = something changed.
+ */
+export function uniqueItemIds(overlay: Overlay): boolean {
+  let changed = false;
+  for (const scene of Object.values(LiveStatsScene)) {
+    const taken = new Set<string>();
+    for (const item of overlay[scene]?.layers?.flatMap((layer) => layer.items) ?? []) {
+      if (taken.has(item.id)) {
+        item.id = newId();
+        changed = true;
+      }
+      taken.add(item.id);
+    }
+  }
+  return changed;
 }
 
 function getFlyAutomatic(): AnimationSettings {

@@ -51,7 +51,7 @@
 
 <Modal bind:open on:close={() => (open = false)}>
 	<div
-		class="w-[80vw] h-[80vh] bg-cover bg-center p-4 gap-8 background-primary-color flex flex-col justify-between"
+		class="w-[80cqw] h-[80vh] bg-cover bg-center p-4 gap-8 background-primary-color flex flex-col justify-between"
 	>
 		<h1 class="text-secondary-color font-bold text-lg">Visibility Conditions</h1>
 		<div class="flex-1 flex-col max-h-full overflow-auto gap-2" bind:this={visibilitySelect}>

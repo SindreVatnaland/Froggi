@@ -71,7 +71,7 @@
 </script>
 
 <Modal bind:open class="rounded-lg" on:close={clear}>
-	<div class="w-[80vw] h-[80vh] min-w-72 border-secondary background-primary-color text-secondary-color flex">
+	<div class="w-[80cqw] h-[80vh] min-w-72 border-secondary background-primary-color text-secondary-color flex">
 		<div class="w-full h-full flex gap-4 p-4">
 
 			<!-- Left column: overlay + scene config -->
@@ -166,7 +166,7 @@
 							</div>
 
 							{#key curScene.background}
-								<div class="aspect-video w-[35vw] max-w-[500px] border-secondary bg-center" style={bgStyle} />
+								<div class="aspect-video w-[35cqw] max-w-[500px] border-secondary bg-center" style={bgStyle} />
 							{/key}
 
 							{#if curScene.background.type !== SceneBackground.None}

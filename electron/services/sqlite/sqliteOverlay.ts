@@ -90,7 +90,8 @@ export class SqliteOverlay {
 
   async isDemo(overlayId: string): Promise<boolean> {
     await this.sqlite.initializing;
-    const overlay = await this.overlayRepo.findOne({ where: { id: overlayId }, select: { id: true, isDemo: true } });
+    // Without loadEagerRelations: false it loads all seven scenes for this one flag: 400 ms on every save in the editor.
+    const overlay = await this.overlayRepo.findOne({ where: { id: overlayId }, select: { id: true, isDemo: true }, loadEagerRelations: false });
     return overlay?.isDemo ?? false;
   }
 

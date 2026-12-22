@@ -30,7 +30,7 @@
 </script>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div class="w-[80vw] max-w-[860px] background-primary-color text-secondary-color border-secondary rounded-lg overflow-hidden flex flex-col">
+	<div class="w-[80cqw] max-w-[860px] background-primary-color text-secondary-color border-secondary rounded-lg overflow-hidden flex flex-col">
 
 		<!-- Header -->
 		<div class="px-5 py-3 border-b border-secondary-color shrink-0">

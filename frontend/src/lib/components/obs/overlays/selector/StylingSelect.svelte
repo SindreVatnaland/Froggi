@@ -34,6 +34,7 @@
 	import { page } from '$app/stores';
 	import { flows, overlays } from '$lib/utils/store.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
+	import WarningList from '../WarningList.svelte';
 	import type { ElementTrigger, TriggerAnimation } from '$lib/models/types/overlay';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
 	import { getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
@@ -257,7 +258,7 @@
 		>
 			{#if itemWarnings.length}
 				<div class="element-warning">
-					{#each itemWarnings as w}<p>⚠ {w}</p>{/each}
+					<WarningList warnings={itemWarnings} />
 				</div>
 			{/if}
 			{#if savedStyle}

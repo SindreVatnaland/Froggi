@@ -153,7 +153,7 @@
 
 <Modal bind:open class="rounded-lg" on:close={() => (open = false)}>
 	<div
-		class="w-[90vw] h-[90vh] min-w-lg place-items-start bg-cover bg-center rounded-md border-secondary background-primary-color"
+		class="w-[90cqw] h-[90vh] min-w-lg place-items-start bg-cover bg-center rounded-md border-secondary background-primary-color"
 	>
 		<div class="w-full h-full p-4 px-8 grid grid-cols-7">
 			<div
@@ -183,7 +183,7 @@
 			<div class="w-full h-full col-span-3 grid justify-center content-center gap-12">
 				{#each [...Array(2).keys()] as i}
 					<div
-						class="w-[30vw] max-w-full max-h-[30vh] aspect-video border-secondary bg-cover bg-center border z-0 flex items-center justify-center relative"
+						class="w-[30cqw] max-w-full max-h-[30vh] aspect-video border-secondary bg-cover bg-center border z-0 flex items-center justify-center relative"
 						in:fade={{ delay: 50, duration: 150 }}
 						out:fade={{ duration: 300 }}
 					>
