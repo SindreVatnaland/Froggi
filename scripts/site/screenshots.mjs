@@ -23,6 +23,7 @@ const only = process.argv[2]; // optional: one feature id
 
 const save = (feature, shot, base64) => {
 	const file = path.join(ROOT, 'frontend/static', siteShotSrc(feature, shot));
+	if (base64.length < 15000) throw new Error('the picture is empty'); // one colour is about 5,000
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.writeFileSync(file, Buffer.from(base64, 'base64'));
 	console.log('  ✓', path.relative(ROOT, file));
@@ -117,7 +118,8 @@ for (const feature of SITE_FEATURES) {
 		try {
 			if (shot.overlay) {
 				const { id, scene, background, replay, atSeconds } = shot.overlay;
-				const content = await mcpTool('capture_overlay_screenshot', { overlayId: id, statsScene: scene, background, replay, atSeconds });
+				const take = () => mcpTool('capture_overlay_screenshot', { overlayId: id, statsScene: scene, background, replay, atSeconds });
+				const content = await take().catch(take); // the first one can come too early in dev
 				const image = content.find((c) => c.type === 'image');
 				if (!image) throw new Error(content.map((c) => c.text).join(' '));
 				save(feature, shot, image.data);
@@ -125,6 +127,8 @@ for (const feature of SITE_FEATURES) {
 				const { route, width = 1280, height = 800, mobile = false, waitMs = 2000 } = shot.page;
 				await win.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
 				await win.send('Page.navigate', { url: win.origin + route });
+				const shows = (text) => waitFor(text || route, async () => (await win.send('Runtime.evaluate', { expression: `!!document.body?.innerText.trim() && document.body.innerText.includes(${JSON.stringify(text)})`, returnByValue: true })).result?.value, 40);
+				await shows('');
 				await sleep(waitMs);
 				const { clicks = [], scrollTo } = shot.page;
 				const find = (text, selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.trim() === ${JSON.stringify(text)})`;
@@ -142,10 +146,13 @@ for (const feature of SITE_FEATURES) {
 							return !!e && same(e).length === 1;
 						});
 					})()`;
-					const { result } = await win.send('Runtime.evaluate', { expression: `(() => { const b = ${pick}; b?.click(); return !!b; })()`, returnByValue: true });
-					if (!result?.value) throw new Error(`no button "${click.text}"${click.near ? ` near "${click.near}"` : ''}`);
+					const press = async () => (await win.send('Runtime.evaluate', { expression: `(() => { const b = ${pick}; b?.click(); return !!b; })()`, returnByValue: true })).result?.value;
+					let pressed = await press();
+					for (let i = 0; i < 40 && !pressed; i++) { await sleep(500); pressed = await press(); } // a page's first load in dev is slow
+					if (!pressed) throw new Error(`no button "${click.text}"${click.near ? ` near "${click.near}"` : ''}`);
 					await sleep(3000);
 				}
+				if (shot.page.until) await shows(shot.page.until).then(() => sleep(1500));
 				if (shot.page.then) {
 					await win.send('Page.navigate', { url: win.origin + shot.page.then });
 					await sleep(waitMs + 1500);

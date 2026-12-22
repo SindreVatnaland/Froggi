@@ -25,7 +25,8 @@ async function capture(url: string, width: number, height: number): Promise<stri
 		await win.loadURL(url);
 		// The page flags __froggiReady once the overlay and state are in and animations have run.
 		const deadline = Date.now() + MAX_WAIT_MS;
-		while (Date.now() < deadline && !(await win.webContents.executeJavaScript('window.__froggiReady === true').catch(() => false))) {
+		while (!(await win.webContents.executeJavaScript('window.__froggiReady === true').catch(() => false))) {
+			if (Date.now() > deadline) throw new Error('The overlay was not drawn in time. Try again.'); // not an empty picture
 			await new Promise((resolve) => setTimeout(resolve, 200));
 		}
 		return (await win.webContents.capturePage()).toPNG().toString('base64');

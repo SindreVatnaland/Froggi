@@ -29,10 +29,10 @@ export type PageShot = {
 	id: string;
 	caption: string;
 	/**
-	 * `then` = a route to open after the clicks and capture instead (e.g. the stream view of the game just started);
+	 * `until` = a text to wait for after the clicks; `then` = a route to open after the clicks and capture instead (e.g. the stream view of the game just started);
 	 * `clipHeight` = keep only the top of the page (a phone layout needs a portrait size, the shot can be shorter).
 	 */
-	page: { route: string; width?: number; height?: number; mobile?: boolean; waitMs?: number; clicks?: ShotClick[]; then?: string; scrollTo?: string; clipHeight?: number };
+	page: { route: string; width?: number; height?: number; mobile?: boolean; waitMs?: number; clicks?: ShotClick[]; until?: string; then?: string; scrollTo?: string; clipHeight?: number };
 };
 export type SiteShot = OverlayShot | PageShot;
 
@@ -182,7 +182,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 					{
 						id: 'stock-lights',
 						caption: 'A flow is a few cards: when you lose a stock → send an HTTP request (here: your smart home flashes the lights).',
-						page: { route: '/obs/flows', width: 1280, height: 720, waitMs: 2000, clicks: [{ text: 'Use', near: 'Flash the lights when you lose a stock' }] },
+						page: { route: '/obs/flows', width: 1280, height: 720, waitMs: 2000, clicks: [{ text: 'Use', near: 'Flash the lights when you lose a stock' }], until: '+ When' },
 					},
 					{ id: 'flows', caption: 'Ready-made demo flows to start from.', page: { route: '/obs/flows', width: 1000, height: 720 } },
 				],
