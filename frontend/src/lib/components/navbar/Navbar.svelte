@@ -2,6 +2,8 @@
 	import NavButton from '$lib/components/navbar/NavButton.svelte';
 	import { fly } from 'svelte/transition';
 	import {
+		chatOpen,
+		chatStatus,
 		dolphinState,
 		electronEmitter,
 		isEditPage,
@@ -18,7 +20,8 @@
 	import ElectronVersionButton from './ElectronVersionButton.svelte';
 	import { tooltip } from 'svooltip';
 	import BuyMeACoffee from './BuyMeACoffee.svelte';
-	import { House, Smartphone, Settings, FlaskConical, Gamepad2 } from 'lucide-svelte';
+	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
+	import { House, Smartphone, Settings, FlaskConical, Gamepad2, MessageCircle } from 'lucide-svelte';
 
 	// Non-overlay pages: Electron always on, browser timer-based.
 	// Overlay pages: timer-based for both (auto-hide, reveal on activity).
@@ -90,6 +93,26 @@
 							<NavButton click={() => goto('/')}>
 								<House size={22} strokeWidth={1.5} />
 							</NavButton>
+						</div>
+					</div>
+					<div
+						class="h-12 w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl p-1"
+					>
+						<div
+							class="relative"
+							use:tooltip={{
+								content: `<p>AI chat</p>`,
+								html: true,
+								placement: 'right',
+								delay: [1000, 0],
+								offset: 25,
+							}}
+						>
+							<NavButton click={() => showChat(!$chatOpen)}>
+								<MessageCircle size={22} strokeWidth={1.5} fill={$chatOpen ? 'currentColor' : 'none'} />
+							</NavButton>
+							<!-- Still writing while the chat is closed. -->
+							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-accent-color" />{/if}
 						</div>
 					</div>
 					<div

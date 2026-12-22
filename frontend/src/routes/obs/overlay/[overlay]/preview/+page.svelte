@@ -4,17 +4,31 @@
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { overlays, currentMatch, recentGames, currentPlayers, gameFrame, gameScore, gameSettings, gameState, liveFightStats, postGame, previewFrozen, previewTestAnimation } from '$lib/utils/store.svelte';
 	import { InGameState } from '$lib/models/enum';
+	import type { PreviewOption } from '$lib/models/types/overlay';
 	import type { PreviewState } from '$lib/models/types/slippiData';
 	import { onMount } from 'svelte';
 	import { HUD_REFERENCES } from '$lib/content/hudReferences';
 
 	// ?scene=inGame pins a scene (MCP preview links), otherwise it follows the live game state.
 	$: scene = $page.url.searchParams.get('scene') as LiveStatsScene | null;
-	$: sceneOverride = scene && Object.values(LiveStatsScene).includes(scene) ? scene : undefined;
+	$: sceneOverride = option?.scene ?? (scene && Object.values(LiveStatsScene).includes(scene) ? scene : undefined);
 	// ?controls shows a button that replays every element's animations (used by the MCP preview).
 	$: showControls = $page.url.searchParams.has('controls');
 	// ?bg=<HUD reference id> draws that game screenshot behind the overlay (centered cover = center crop).
-	$: bgRef = HUD_REFERENCES.find((r) => r.id === $page.url.searchParams.get('bg'));
+	$: bgRef = HUD_REFERENCES.find((r) => r.id === (option?.background ?? $page.url.searchParams.get('bg')));
+
+	// ?option=<id>: a version that isn't saved (MCP preview_overlay_options), zoomed in on what differs.
+	const optionId = $page.url.searchParams.get('option');
+	let option: PreviewOption | undefined;
+	let innerWidth = 0;
+	let innerHeight = 0;
+	$: width = option ? innerWidth / option.focus.w : undefined;
+	$: height = option ? innerHeight / option.focus.h : undefined;
+	$: zoom = option && width && height ? `width: ${width}px; height: ${height}px; transform: translate(${-option.focus.x * width}px, ${-option.focus.y * height}px)` : '';
+	onMount(async () => {
+		const res = optionId && (await fetch(`/preview-option/${encodeURIComponent(optionId)}`));
+		if (res && res.ok) option = await res.json();
+	});
 
 	// ?state=<id>: a frozen replay moment for an overlay screenshot (MCP capture_overlay_screenshot).
 	// Screenshots (MCP capture_overlay_screenshot) wait for this: overlay loaded, state applied, entry animations done.
@@ -40,19 +54,32 @@
 		stateReady = true;
 	});
 
-	const testAnimations = () => previewTestAnimation.set({ overlayId: $page.params.overlay, n: Date.now() });
+	const testAnimations = () => previewTestAnimation.set({ overlayId: option?.overlay.id ?? $page.params.overlay, itemIds: option?.items, n: Date.now() });
 </script>
 
-{#if bgRef}
-	<div class="game-bg" style="background-image: url('/image/hud-references/{bgRef.image}');" />
+<svelte:window bind:innerWidth bind:innerHeight />
+
+{#if option || !optionId}
+	<!-- With a transform this box is what "fixed" things inside it are placed in. -->
+	<div class:zoom style={zoom}>
+		{#if bgRef}
+			<div class="game-bg" style="background-image: url('/image/hud-references/{bgRef.image}');" />
+		{/if}
+		<SecondaryOverlay preview={true} {sceneOverride} overlay={option?.overlay} designWidth={width} designHeight={height} />
+	</div>
 {/if}
-<SecondaryOverlay preview={true} {sceneOverride} />
 
 {#if showControls}
-	<button class="test-btn" on:click={testAnimations}>▶ Test animations</button>
+	<button class="test-btn" title="Test animations" on:click={testAnimations}>▶<span>&nbsp;Test animations</span></button>
 {/if}
 
 <style>
+	.zoom {
+		position: fixed;
+		top: 0;
+		left: 0;
+	}
+
 	.game-bg {
 		position: fixed;
 		inset: 0;
@@ -72,5 +99,9 @@
 		border: 1px solid rgba(255, 255, 255, 0.4);
 		border-radius: 0.25rem;
 		cursor: pointer;
+	}
+	/* The small views in Froggi's chat. */
+	@media (max-width: 480px) {
+		.test-btn span { display: none; }
 	}
 </style>

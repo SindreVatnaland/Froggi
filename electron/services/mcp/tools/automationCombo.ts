@@ -5,7 +5,7 @@ import { newId } from '../../../utils/functions';
 import type { ControllerButtons } from '../../../../frontend/src/lib/models/types/controller';
 import { commandSchema, toCommand } from './automationShared';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 const ALL_BUTTONS_FALSE: ControllerButtons = {
 	isAPressed: false, isBPressed: false,

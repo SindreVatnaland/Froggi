@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 
 contextBridge.exposeInMainWorld('electron', {
 	send: (channel: string, data: any) => {
@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('electron', {
 		ipcRenderer.on(channel, (_, ...args) => func(...args));
 	},
 	message: (topic: string, payload: any) => ipcRenderer.invoke('message', topic, payload),
+
+	/** Where a dropped or picked file is on this computer; '' for one without a place, like a copied picture. */
+	pathForFile: (file: File) => webUtils.getPathForFile(file),
 
 	// Dedicated channel for the MCP server's route-awareness — deliberately bypasses the
 	// generic 'message'/clientEmitter pipeline (see storeRoute.ts for why).

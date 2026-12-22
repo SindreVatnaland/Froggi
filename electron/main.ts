@@ -36,6 +36,7 @@ import { ElectronSettingsStore } from './services/store/storeSettings';
 import { ElectronSetService } from './services/setService';
 import { NgrokService } from './services/ngrokService';
 import { ElectronWebhookStore } from './services/store/storeWebhook';
+import { SecretService } from './services/secretService';
 import { WebhookService } from './services/webhookService';
 import { ActionStateService } from './services/actionStateService';
 import { ErrorReporter, reportStartupError } from './services/errorReporter';
@@ -46,6 +47,7 @@ import { FlowService } from './services/flowService';
 import { IronManService } from './services/ironmanService';
 import { LobbyService } from './services/lobbyService';
 import { HistoryService } from './services/history/historyService';
+import { ChatService } from './services/chat/chatService';
 import { TwitchChatService } from './services/twitchChatService';
 
 let mainLog: ElectronLog = log
@@ -393,6 +395,7 @@ try {
 			container.resolve(ElectronSetService);
 			container.resolve(NgrokService);
 			container.resolve(AssetPackService);
+			container.resolve(SecretService);
 			container.resolve(FlowService);
 			container.resolve(ElectronWebhookStore);
 			container.resolve(WebhookService);
@@ -402,6 +405,7 @@ try {
 			container.resolve(IronManService);
 			container.resolve(LobbyService);
 			container.resolve(HistoryService);
+			container.resolve(ChatService);
 
 			// Deep links can now be acted on; flush any that arrived during cold start.
 			servicesReady = true;

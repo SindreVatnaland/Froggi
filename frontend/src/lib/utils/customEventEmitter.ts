@@ -1,3 +1,4 @@
+import type { ChatAi, ChatFile, ChatMessage, ChatPart, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import {
 	Obs,
@@ -39,6 +40,7 @@ import localEmitter from 'eventemitter2';
 import { LogType } from 'vite';
 import { Froggi } from '../models/types/froggiConfigTypes';
 import type { WebhookProfile, RankChangeDiff, WebhookEvent } from '../models/types/webhook';
+import type { SecretAsk, SecretInfo } from './secrets';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoSoloWinPayload, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManGameResultPayload, IronManLeaderboard } from '../models/types/ironman';
@@ -68,6 +70,41 @@ export interface MessageEvents {
 	McpConnectionsRequest: () => void;
 	/** To Froggi's own window only. Never holds a token. */
 	McpConnections: (connections: McpConnection[]) => void;
+	/** The chat panel opened, or is waiting for its AI to be set up: answers with ChatMessages + ChatStatus. */
+	ChatRequest: () => void;
+	/** Makes the window wider for the chat, or gives the width back. */
+	ChatOpen: (open: boolean) => void;
+	/** `open` = what is open in Froggi (openPageLine), for the AI only. */
+	ChatSend: (text: string, open?: string, files?: ChatFile[]) => void;
+	ChatStop: () => void;
+	ChatNew: () => void;
+	/** The list behind the clock: answers with ChatHistory. */
+	ChatHistoryRequest: () => void;
+	ChatHistory: (chats: ChatSummary[]) => void;
+	/** Go on with an earlier chat. */
+	ChatShow: (id: string) => void;
+	ChatDelete: (id: string) => void;
+	/** Another AI starts a new chat, another model or effort goes on with this one. */
+	ChatPick: (ai: ChatAi, model?: string, effort?: string) => void;
+	/** API key of the picked AI; '' removes it. */
+	ChatKey: (key: string) => void;
+	ChatSignIn: () => void;
+	/** The MCP servers behind /mcp: connects what is ticked, answers with ChatServers. */
+	ChatServersRequest: () => void;
+	/** `place` = an address, a command, or the JSON other AI apps use. `key` = for an address that wants one. */
+	ChatServerAdd: (name: string, place: string, key: string) => void;
+	ChatServerTick: (id: string, on: boolean) => void;
+	/** In the person's browser. */
+	ChatServerSignIn: (id: string) => void;
+	ChatServerRemove: (id: string) => void;
+	/** A step that waits for the person (ChatPart 'ask'): may it run? */
+	ChatAllow: (id: string, yes: boolean) => void;
+	/** The next four go to Froggi's own window only. `problem` = why a server couldn't be added. */
+	ChatServers: (servers: ChatServer[], problem?: string) => void;
+	ChatStatus: (status: ChatStatus) => void;
+	ChatMessages: (messages: ChatMessage[]) => void;
+	/** One new or changed piece of an answer, while it is written. */
+	ChatPart: (message: number, index: number, part: ChatPart) => void;
 	SetAutoInjectEnabled: (enabled: boolean) => void;
 	/** The persisted set of overlays toggled for injection (auto-injected on Dolphin connect). */
 	AutoInjectOverlays: (overlayIds: string[]) => void;
@@ -302,6 +339,14 @@ export interface MessageEvents {
 	WebhooksEnabled: (enabled: boolean) => void;
 	SetWebhooksEnabled: (enabled: boolean) => void;
 	TestWebhookProfile: (profileId: string) => void;
+	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). */
+	Secrets: (secrets: SecretInfo[]) => void;
+	/** Froggi's own window only: the person typed a value, allowed another site, or deleted one. */
+	SecretSave: (name: string, value: string, sites: string[]) => void;
+	SecretAllow: (name: string, site: string) => void;
+	SecretDelete: (name: string) => void;
+	/** To Froggi's own window: an AI asks the person to add one. */
+	SecretAsk: (ask: SecretAsk) => void;
 	RankChange: (diff: RankChangeDiff) => void;
 
 	TechniqueDetected: (data: TechniqueDetectedPayload) => void;

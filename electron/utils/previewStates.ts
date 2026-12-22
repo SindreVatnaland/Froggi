@@ -1,5 +1,6 @@
 import { SlippiGame } from '@slippi/slippi-js/node';
 import crypto from 'crypto';
+import type { PreviewOption } from '../../frontend/src/lib/models/types/overlay';
 import type { GameStats, Player, PreviewState } from '../../frontend/src/lib/models/types/slippiData';
 import { assignKeys, withKeys } from '../../frontend/src/lib/utils/playerIdentity';
 import { orderTeams, slotOrder } from '../../frontend/src/lib/utils/teams';
@@ -22,6 +23,19 @@ export function storePreviewState(state: PreviewState): string {
 	const id = crypto.randomUUID();
 	states.set(id, state);
 	setTimeout(() => states.delete(id), TTL_MS);
+	return id;
+}
+
+/** Overlay versions the AI shows in the chat (GET /preview-option/:id). They stay while Froggi is open, like the chat. */
+const options = new Map<string, PreviewOption>();
+const MAX_OPTIONS = 40;
+
+export const getPreviewOption = (id: string) => options.get(id);
+
+export function storePreviewOption(option: PreviewOption): string {
+	const id = crypto.randomUUID();
+	options.set(id, option);
+	if (options.size > MAX_OPTIONS) options.delete([...options.keys()][0]);
 	return id;
 }
 

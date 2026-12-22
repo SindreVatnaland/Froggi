@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { ALL_TOPICS, getTopic, renderAsMarkdown } from '../../../../frontend/src/lib/content';
 import { TUTORIALS, getTutorial, tutorialAsMarkdown } from '../../../../frontend/src/lib/content/tutorials';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 export function registerExplainTools(server: McpServer) {

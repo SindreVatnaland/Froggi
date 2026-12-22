@@ -1,0 +1,268 @@
+import { randomUUID } from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { CHAT_EFFORTS, type ChatEffort, type ChatModel } from '../../../frontend/src/lib/models/types/chat';
+import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion, type ServerForAi } from './engine';
+import { askProgram, cleanEnvironment, findPrograms, output, run, type Program } from './program';
+
+/**
+ * OpenCode = the person's own OpenCode, started once per message. It brings the models they set up there: its free
+ * ones, keys and sign-ins they made with /connect, their own providers (Ollama and the like). Its settings folder is
+ * Froggi's own, so their plugins, MCP servers, agents and rules stay out; only their providers come along. Its own
+ * tools are denied, Froggi's allowed (test/unit/chat.test.ts). A Claude plan can't be used there (Anthropic's rule).
+ *
+ * Version 2 is used when it is on this computer, else version 1. They share the command, not their settings.
+ */
+type Version = 1 | 2;
+const own = (folder: string) => path.join(folder, 'opencode');
+const FROGGI_TOOL = 'froggi_';
+const ONLY_FROGGI = { '*': 'deny', [`${FROGGI_TOOL}*`]: 'allow' };
+const rule = (action: string, resource: string, effect: 'allow' | 'deny') => ({ action, resource, effect });
+const ONLY_FROGGI_2 = [rule('*', '*', 'deny'), rule(`${FROGGI_TOOL}*`, '*', 'allow')];
+
+/** With the wrong settings it could have its own tools again, so only versions whose settings are tested may answer:
+ *  1, and 2 from 2.5 (before that it kept a tool of its own). null = another one. */
+export function versionOf(text: string): Version | null {
+	const [, major = 0, minor = 0] = (text.trim().match(/^(?:opencode v)?(\d+)\.(\d+)\.\d+$/) ?? []).map(Number);
+	return major === 1 ? 1 : major === 2 && minor >= 5 ? 2 : null;
+}
+
+/** Their settings file may have comments (opencode.jsonc). */
+const withoutComments = (text: string) =>
+	text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string?: string) => string ?? '').replace(/,(\s*[}\]])/g, '$1');
+
+interface TheirSettings {
+	/** Version 2 reads these older names too. */
+	both: { provider?: object; model?: unknown; enabled_providers?: string[]; disabled_providers?: string[] };
+	/** Version 1 stops at a name it doesn't know, so these are only for version 2. */
+	two: { providers?: object; policies?: ReturnType<typeof rule>[] };
+}
+/** The person's own providers and default model from their settings file. Nothing else of it. */
+export function theirSettings(configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config')): TheirSettings {
+	for (const name of ['opencode.json', 'opencode.jsonc', 'config.json']) {
+		try {
+			const { provider, model, enabled_providers, disabled_providers, providers, policies } = JSON.parse(withoutComments(fs.readFileSync(path.join(configHome, 'opencode', name), 'utf8')));
+			return { both: { provider, model, enabled_providers, disabled_providers }, two: { providers, policies: Array.isArray(policies) ? policies.filter((p) => p?.action === 'provider.use') : undefined } };
+		} catch { /* not there, or not readable: OpenCode's own providers still work */ }
+	}
+	return { both: {}, two: {} };
+}
+
+export function openCodeSettings(version: Version, { both, two }: TheirSettings, servers?: ServerForAi[]): string {
+	const prompt = chatInstructions(false, servers); // it passes Froggi's MCP instructions on itself
+	const froggi = { type: 'remote', url: FROGGI_MCP_URL, oauth: false, headers: { Authorization: `Bearer {env:${TOKEN_VARIABLE}}` } };
+	const wait = TOOL_MINUTES * 60_000;
+	const always = { default_agent: 'froggi', share: 'disabled', lsp: false, formatter: false };
+	if (version === 1) return JSON.stringify({
+		...both, ...always,
+		agent: { froggi: { mode: 'primary', prompt, permission: ONLY_FROGGI } },
+		permission: ONLY_FROGGI,
+		mcp: { froggi: { ...froggi, timeout: wait, enabled: true } },
+		autoupdate: false, snapshot: false,
+	});
+	return JSON.stringify({
+		...both, ...two, ...always,
+		agents: { froggi: { mode: 'primary', system: prompt, permissions: ONLY_FROGGI_2 } },
+		permissions: ONLY_FROGGI_2,
+		// What is denied here isn't even loaded or started.
+		policies: [...(two.policies ?? []), ...['mcp.use', 'plugin.use', 'skill.use', 'websearch.use'].map((action) => rule(action, '*', 'deny')), rule('mcp.use', 'froggi', 'allow')],
+		mcp: { servers: { froggi: { ...froggi, codemode: false, protocol: 'legacy', timeout: { startup: 30_000, catalog: 30_000, execution: wait } } } },
+		automations: false, experimental: { home_memory: false }, // both would run or ask an AI on their own
+		update: 'disable', snapshots: false,
+	});
+}
+
+export const openCodeEnvironment = (version: Version, program: Program, folder: string, extra: Record<string, string> = {}, servers?: ServerForAi[]) =>
+	cleanEnvironment(program, {
+		XDG_CONFIG_HOME: path.join(own(folder), 'config'), // their sign-ins live elsewhere (XDG_DATA_HOME) and still work
+		OPENCODE_TEST_HOME: path.join(own(folder), 'home'), // it reads ~/.opencode too (MCP servers, plugins), whatever else is set
+		// Froggi keeps the chats itself. Version 2 has the sign-ins in there too, so there they go to its archive.
+		...(version === 1 ? { OPENCODE_DB: path.join(own(folder), 'opencode.db') } : {}),
+		OPENCODE_CONFIG_CONTENT: openCodeSettings(version, theirSettings(), servers),
+		OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
+		OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1', OPENCODE_DISABLE_SHARE: '1', OPENCODE_PURE: '1',
+		...extra,
+	});
+
+/** A new conversation gets a fixed title: otherwise OpenCode asks a model for one, a second request per message.
+ *  `server` = version 2's own server that answers (startServer). */
+export const openCodeArguments = ({ conversation, model, effort }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort'>, server?: string) => [
+	'run', '--format', 'json', ...(server ? ['--server', server] : ['--pure']), '--agent', 'froggi',
+	...(model ? ['--model', server && effort ? `${model}#${effort}` : model] : []),
+	...(!server && effort ? ['--variant', effort] : []),
+	...(conversation ? ['--session', conversation] : [...(server ? ['--archived'] : []), '--title', 'Froggi']),
+];
+
+const asModel = (id: string, name: string, provider: string, free: boolean, efforts: string[]): ChatModel => ({
+	id,
+	// Free models change often, and some keep or learn from what is written (opencode.ai/docs/zen).
+	name: free ? `${name.replace(/ free$/i, '')} (free, may keep what you write)` : `${name} (${provider})`,
+	efforts: efforts.filter((e): e is ChatEffort => Object.hasOwn(CHAT_EFFORTS, e)),
+});
+const theirsFirst = (models: ChatModel[], preferred?: string) => models.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+
+/** Version 1, `opencode models --verbose`: a "provider/model" line, then that model as JSON. Their default model comes first. */
+export function readModels(text: string, preferred?: string): ChatModel[] {
+	const models: ChatModel[] = [];
+	for (const [, id, json] of text.matchAll(/^(\S+\/\S+)\n(\{[\s\S]*?\n\})$/gm)) {
+		let model: any;
+		try {
+			model = JSON.parse(json);
+		} catch {
+			continue;
+		}
+		if (model.capabilities?.toolcall === false || model.status === 'deprecated') continue; // it can't use Froggi's tools
+		models.push(asModel(id, String(model.name ?? id), model.providerID, model.providerID === 'opencode' && !model.cost?.input && !model.cost?.output, Object.keys(model.variants ?? {})));
+	}
+	return theirsFirst(models, preferred);
+}
+
+/** Version 2, `/api/model` and `/api/model/default` of its own server. */
+export const readModels2 = (models: any[], preferred?: { providerID: string; id: string } | null): ChatModel[] =>
+	theirsFirst(
+		models
+			.filter((m) => (m.type ?? 'chat') === 'chat' && m.capabilities?.tools !== false && m.status !== 'deprecated')
+			.map((m) => asModel(`${m.providerID}/${m.id}`, String(m.name ?? m.id), m.providerID, m.providerID === 'opencode' && !m.cost?.some((c: any) => c.input || c.output), (m.variants ?? []).map((v: any) => v.id))),
+		preferred ? `${preferred.providerID}/${preferred.id}` : undefined,
+	);
+
+/** One line of its output (`opencode run --format json`), of both versions. A paragraph comes whole, a tool only when it is done. */
+export function readOpenCode(line: string): ChatEvent[] {
+	let message: any;
+	try {
+		message = JSON.parse(line);
+	} catch {
+		return []; // e.g. its note that it refused a permission
+	}
+	const part = message.part ?? {};
+	switch (message.type) {
+		case 'step_start':
+			return message.sessionID ? [{ type: 'conversation', id: message.sessionID }] : [];
+		case 'text':
+			return [{ type: 'start', kind: 'text' }, { type: 'words', text: String(part.text ?? '') }];
+		case 'tool_use': {
+			const { status, input, output, error, attachments, metadata } = part.state ?? {};
+			if (!String(part.tool).startsWith(FROGGI_TOOL)) return status === 'completed' ? [{ type: 'unsafe', what: String(part.tool) }] : []; // refused: it doesn't have it
+			const files: any[] = attachments ?? metadata?.content ?? [];
+			const images = files.flatMap((f) => (String(f?.mime).startsWith('image/') && String(f.url ?? f.uri).startsWith('data:') ? [f.url ?? f.uri] : []));
+			const id = String(part.callID ?? part.id);
+			return [
+				{ type: 'tool', id, name: part.tool.slice(FROGGI_TOOL.length), input: input ?? {} },
+				{ type: 'tool-done', id, failed: status === 'error', images, text: String(output ?? error ?? '') },
+			];
+		}
+		case 'step_finish':
+			return typeof part.cost === 'number' ? [{ type: 'cost', dollars: part.cost, step: true }] : [];
+		case 'retry': // version 2 tries again for a minute, without internet for an hour: the person sees why it takes long
+			return message.attempt === 2 ? [{ type: 'start', kind: 'note' }, { type: 'words', text: `Trying again: ${message.error?.message ?? 'no answer'}` }] : [];
+		case 'error':
+			return [{ type: 'error', text: String(message.error?.data?.message ?? message.error?.message ?? message.error?.name ?? 'OpenCode stopped with an error.') }];
+		default:
+			return [];
+	}
+}
+
+/** Version 2 wherever it is installed, else version 1. */
+async function findOpenCode(folder: string): Promise<(Program & { version: Version | null }) | null> {
+	fs.mkdirSync(path.join(own(folder), 'config'), { recursive: true });
+	let found: (Program & { version: Version | null }) | null = null;
+	for (const program of await findPrograms('opencode')) {
+		const version = versionOf((await output(program, ['--version'], { cwd: path.join(folder, 'empty'), env: openCodeEnvironment(1, program, folder) })).text);
+		if (version === 2) return { ...program, version };
+		if (!found?.version) found = { ...program, version };
+	}
+	return found;
+}
+
+async function listModels(program: Program, folder: string): Promise<ChatModel[]> {
+	const { text } = await output(program, ['models', '--verbose'], { cwd: path.join(folder, 'empty'), env: openCodeEnvironment(1, program, folder) });
+	return readModels(text, String(theirSettings().both.model));
+}
+
+/** Version 2 as a server for Froggi alone (any free port, a new password). It ends when its input closes, so with
+ *  Froggi at the latest. */
+function startServer(program: Program, folder: string, extra: Record<string, string> = {}, servers?: ServerForAi[]) {
+	const password = randomUUID();
+	let started = (_url: string) => {};
+	const { done, stop } = run(program, ['serve', '--stdio', '--port', '0'], {
+		cwd: path.join(folder, 'empty'), env: openCodeEnvironment(2, program, folder, { ...extra, OPENCODE_PASSWORD: password }, servers), input: null,
+		onLine: (line) => started(line.match(/"url":\s*"([^"]+)"/)?.[1] ?? ''),
+	});
+	const url = new Promise<string>((resolve, reject) => {
+		started = (found) => found && resolve(found);
+		void done.then(({ problem }) => reject(new Error(problem || 'OpenCode did not start.')));
+	});
+	// A new connection each time: on a kept one, the fetch of Node 26 waits half a second for its replies, now and then 30.
+	const headers = { Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`, Connection: 'close' };
+	const get = async (what: string) => (await (await fetch(`${await url}/api/${what}`, { headers })).json()).data;
+	return { url, password, get, stop };
+}
+type Server = ReturnType<typeof startServer>;
+const soon = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+/** Only its server tells what the models cost and which effort levels they have. */
+async function listModels2(program: Program, folder: string): Promise<ChatModel[]> {
+	const server = startServer(program, folder);
+	const slow = setTimeout(server.stop, 60_000);
+	try {
+		for (let i = 0; i < 200 && !(await server.get('plugin'))?.length; i++) await soon(); // its providers come a moment later
+		return readModels2(await server.get('model'), await server.get('model/default'));
+	} finally {
+		clearTimeout(slow);
+		server.stop();
+	}
+}
+
+/** It waits 2 seconds for an MCP server and then asks the AI without its tools. Froggi can be slower than that on a
+ *  busy computer, so the question waits here. */
+async function toolsConnected({ get }: Server) {
+	for (const end = Date.now() + 60_000; Date.now() < end; await soon()) {
+		const { status, error } = (await get('mcp'))?.find((s: any) => s.name === 'froggi')?.status ?? {};
+		if (status === 'connected') return;
+		if (status && status !== 'pending') throw new Error(`OpenCode can't reach Froggi's tools: ${error ?? status}`);
+	}
+	throw new Error("OpenCode can't reach Froggi's tools. Try again.");
+}
+
+/** Two that start at the same moment fail ("database is locked"), so one waits for the other. */
+let listing: Promise<unknown> = Promise.resolve();
+
+export const openCode: ChatEngine = {
+	async check({ folder }) {
+		const program = await findOpenCode(folder);
+		if (!program) return { setup: 'not-installed', models: [] };
+		if (!program.version) return { setup: 'unsupported', models: [] };
+		const listed = listing.then(() => (program.version === 2 ? listModels2 : listModels)(program, folder));
+		listing = listed.catch(() => {});
+		const models = await listed;
+		return { setup: models.length ? 'ready' : 'no-model', models };
+	},
+
+	ask(question, on) {
+		const { folder, servers, text: input } = question;
+		const token = { [TOKEN_VARIABLE]: question.token };
+		let server: Server | null = null;
+		let asked = false;
+		const prepare = async ({ version, ...program }: Program & { version: Version | null }) => {
+			if (!version) throw new Error('The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.');
+			await listing;
+			const cwd = path.join(folder, 'empty');
+			if (version === 1) return { args: openCodeArguments(question), options: { cwd, env: openCodeEnvironment(1, program, folder, token, servers), input } };
+			server = startServer(program, folder, token, servers);
+			// It would quietly start a new one: the person updated OpenCode or deleted the chat there.
+			if (question.conversation && !(await server.get(`session/${question.conversation}`))) throw new Error('OpenCode no longer has this chat. Type /resume and open it again to go on.');
+			await toolsConnected(server);
+			asked = true;
+			return { args: openCodeArguments(question, await server.url), options: { cwd, env: openCodeEnvironment(2, program, folder, { OPENCODE_PASSWORD: server.password }), input } };
+		};
+		const answer = askProgram(() => findOpenCode(folder), 'OpenCode', prepare, readOpenCode, on);
+		return {
+			done: answer.done.then(() => server?.stop()),
+			stop: () => {
+				answer.stop();
+				if (!asked) server?.stop(); // it still waits for Froggi's tools
+			},
+		};
+	},
+};

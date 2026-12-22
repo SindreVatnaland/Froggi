@@ -10,7 +10,7 @@ import { GAME_HUD_GUIDES, HUD_REFERENCES } from '../../../../frontend/src/lib/co
 import fs from 'fs';
 import path from 'path';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 const STATS_SCENES = Object.values(LiveStatsScene);
@@ -191,7 +191,7 @@ export function registerOverlayReadTools(server: McpServer) {
 	server.registerTool(
 		'get_overlay',
 		{
-			description: 'Get one overlay by id. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). Summarized by default (counts only); pass verbose:true for the full raw structure including every element\'s styling. `warnings` (scene → item id → messages) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, or an element trigger watching an element that is gone (e.g. after importing an overlay).',
+			description: 'Get one overlay by id. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). Summarized by default (counts only); pass verbose:true for the full raw structure including every element\'s styling. `warnings` (scene → item id → [{ text, flow }]) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, or an element trigger watching an element that is gone (e.g. after importing an overlay). `flow` = turning that flow on fixes it: offer it, the editor has a button for it too.',
 			inputSchema: { overlayId: z.string(), verbose: z.boolean().optional() },
 		},
 		async ({ overlayId, verbose }) => {

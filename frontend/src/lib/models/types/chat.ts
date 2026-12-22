@@ -1,0 +1,127 @@
+/** The AIs the chat can use; the person picks one inside the chat. */
+export type ChatAi = 'claude' | 'chatgpt' | 'opencode' | 'lm-studio';
+
+/** `program` = what has to be on this computer. `keyPage` = where an API key is made (LM Studio needs none), `costPage` =
+ *  what it cost, `usagePage` = how much of a plan is used. */
+export const CHAT_AIS: Record<ChatAi, { name: string; program: string; installPage: string; keyPage?: string; costPage?: string; usagePage?: string }> = {
+	claude: {
+		name: 'Claude', program: 'Claude Code', installPage: 'https://code.claude.com/docs/en/setup',
+		keyPage: 'https://platform.claude.com/settings/keys', costPage: 'https://platform.claude.com/cost', usagePage: 'https://claude.ai/settings/usage',
+	},
+	chatgpt: {
+		name: 'ChatGPT', program: 'Codex', installPage: 'https://developers.openai.com/codex/cli',
+		keyPage: 'https://platform.openai.com/api-keys', costPage: 'https://platform.openai.com/usage', usagePage: 'https://chatgpt.com/settings/usage',
+	},
+	opencode: { name: 'OpenCode', program: 'OpenCode', installPage: 'https://opencode.ai/docs' },
+	'lm-studio': { name: 'LM Studio', program: 'LM Studio', installPage: 'https://lmstudio.ai/download' },
+};
+
+/** What the person has to do before the picked AI can answer. `mcp-off` = AI access is off in Settings. `unsupported` = a version the chat can't keep to Froggi's tools. */
+export type ChatSetup = 'checking' | 'ready' | 'not-installed' | 'unsupported' | 'not-signed-in' | 'not-running' | 'no-model' | 'mcp-off';
+
+/** How much an AI thinks before it answers. */
+export const CHAT_EFFORTS = {
+	off: 'No thinking',
+	on: 'Thinking',
+	low: 'Low effort',
+	medium: 'Medium effort',
+	high: 'High effort',
+	xhigh: 'Extra high effort',
+	max: 'Max effort',
+};
+export type ChatEffort = keyof typeof CHAT_EFFORTS;
+
+export interface ChatModel {
+	id: string;
+	name: string;
+	/** What can be picked instead of the model's own standard. */
+	efforts: ChatEffort[];
+}
+
+export interface ChatStatus {
+	ai: ChatAi;
+	setup: ChatSetup;
+	models: ChatModel[];
+	model: string;
+	/** '' = the model's own standard. */
+	effort: ChatEffort | '';
+	/** An answer is being written. */
+	busy: boolean;
+	/** The browser is open for signing in. */
+	signingIn: boolean;
+	/** An API key is stored. The key itself never leaves Electron. */
+	hasKey: boolean;
+	/** The AI can be used with the person's own plan (sign in) instead of an API key. */
+	plan: boolean;
+	/** US dollars this chat has cost so far; null when it isn't paid per use, or the AI doesn't say. */
+	cost: number | null;
+	/** How much of the person's plan is used; null without a plan, or before its first answer. */
+	usage: ChatUsage | null;
+}
+
+/** A plan's limits, as the AI told them with its last answer. */
+export interface ChatUsage {
+	/** `used` in percent. `resetsAt` in ms: then it starts again at 0. */
+	limits: { name: string; used: number; resetsAt: number }[];
+	/** Ms. */
+	at: number;
+}
+
+/** One piece of an answer, in the order it happened. */
+export type ChatPart =
+	| { kind: 'text'; text: string }
+	/** A short progress note between two tool calls. */
+	| { kind: 'note'; text: string }
+	/** `about` = what it was given (an overlay's id, a topic, a question). `started` / `ended` in ms. */
+	| { kind: 'tool'; id: string; name: string; state: 'running' | 'done' | 'failed'; about?: string; started: number; ended?: number }
+	/** A screenshot the AI took (data URL). */
+	| { kind: 'image'; src: string }
+	/** A live view of an overlay. */
+	| { kind: 'preview'; overlayId: string; scene?: string; background?: string }
+	/** A file the person attached. `about` = its facts in words. `picture` = what it looks like (data URL). */
+	| { kind: 'file'; name: string; about: string; picture?: string }
+	/** A step of an added server that waits for the person. `input` = everything it will be given, not saved. */
+	| { kind: 'ask'; id: string; server: string; step: string; input: string; state: 'open' | 'yes' | 'no' }
+	/** Live versions to choose from, not saved. `shape` = width : height. */
+	| { kind: 'options'; shape: number; options: { id: string; title: string }[] }
+	| { kind: 'error'; text: string };
+
+/** A file on its way into the chat: `path` = where it is on this computer, or `data` = its content (base64) when it has no place, like a copied picture. */
+export interface ChatFile {
+	name: string;
+	about: string;
+	/** What it looks like, small (data URL). */
+	picture: string;
+	path?: string;
+	data?: string;
+}
+
+export interface ChatMessage {
+	from: 'user' | 'ai';
+	parts: ChatPart[];
+}
+
+/** An MCP server the person added to the chat (/mcp). Its address and keys never leave Electron. */
+export interface ChatServer {
+	id: string;
+	name: string;
+	/** Its host, or the program that runs it. */
+	where: string;
+	/** Ticked: the AI can use it. */
+	on: boolean;
+	state: 'off' | 'connecting' | 'ready' | 'sign-in' | 'signing-in' | 'failed';
+	tools: number;
+	/** Why it failed, in words. */
+	problem?: string;
+}
+
+/** An earlier chat in the list behind the clock. */
+export interface ChatSummary {
+	id: string;
+	/** The first question, cut short. */
+	title: string;
+	/** The AI that answered last. */
+	ai: ChatAi;
+	/** Ms. */
+	updatedAt: number;
+}

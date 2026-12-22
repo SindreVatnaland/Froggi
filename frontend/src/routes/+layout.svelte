@@ -10,6 +10,7 @@
 	import { pathOf, recordNavigation } from '$lib/utils/navHistory';
 	import Navbar from '$lib/components/navbar/Navbar.svelte';
 	import {
+		chatOpen,
 		electronEmitter,
 		isElectron,
 		isEditPage,
@@ -21,14 +22,16 @@
 	// Hide the navbar (and its padding) for overlay pages and for direct/popup URLs
 	// opened with ?nonav (e.g. the live-view popup window).
 	$: nonav = $page.url.searchParams.has('nonav');
-	// From the path itself (not only the store) so chrome never flashes in on these pages.
-	$: chromeless = $isOverlayPage || nonav || isOverlayPath($page.url.pathname);
+	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
+	$: chromeless = nonav || isOverlayPath($page.url.pathname);
 	// The .nav-pad class reserves room for the side navbars — but only in landscape,
 	// where they exist. Portrait/mobile uses a floating Home button (no side bars),
 	// so no horizontal padding there.
 	import GlobalModal from '$lib/components/global/GlobalModal.svelte';
 	import BuyMeACoffeeModal from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
 	import AuthPrompt from '$lib/components/auth/AuthPrompt.svelte';
+	import SecretDialog from '$lib/components/secrets/SecretDialog.svelte';
+	import ChatPanel from '$lib/components/chat/ChatPanel.svelte';
 	import Toast from '$lib/components/notification/Toast.svelte';
 	import { initClient } from '$lib/utils/init.svelte';
 	import { page } from '$app/stores';
@@ -93,8 +96,14 @@
 		requestWakeLock();
 		document.addEventListener('visibilitychange', requestWakeLock);
 	};
-	// Trail for the dynamic back button (components/navigation/BackButton.svelte).
-	afterNavigate(({ to }) => to && recordNavigation(pathOf(to.url)));
+	let pageArea: HTMLElement; // beside the chat the page scrolls in here instead of in the window
+	$: besideChat = !!$isElectron && $chatOpen;
+
+	afterNavigate(({ from, to }) => {
+		if (to) recordNavigation(pathOf(to.url)); // trail for the dynamic back button (components/navigation/BackButton.svelte)
+		// A link to a part of a page (#…) has already scrolled there. The first page has no "from" address.
+		if (!to?.url?.hash && from?.url?.pathname !== to?.url?.pathname) pageArea?.scrollTo(0, 0);
+	});
 </script>
 
 {#if $isElectron}
@@ -104,13 +113,19 @@
 {/if}
 
 {#if ready}
-	{#if !chromeless}<Navbar />{/if}
-	<GlobalModal />
-	<BuyMeACoffeeModal />
-	<AuthPrompt />
-	<Toast />
-	<div class:nav-pad={!chromeless}>
-		<slot />
+	<div class:beside={besideChat}>
+		{#if $isElectron}<ChatPanel />{/if}
+		<div class="app">
+			{#if !chromeless}<Navbar />{/if}
+			<GlobalModal />
+			<BuyMeACoffeeModal />
+			<AuthPrompt />
+			<SecretDialog />
+			<Toast />
+			<div class="page" class:nav-pad={!chromeless} bind:this={pageArea}>
+				<slot />
+			</div>
+		</div>
 	</div>
 {:else}
 	<!-- Initial connect (WS handshake / init data) — show progress instead of a blank screen. -->
@@ -134,6 +149,35 @@
 			padding-left: 5rem;
 			padding-right: 5rem;
 		}
+		/* The page's scrollbar beside the right bar, not under it. */
+		.beside .nav-pad {
+			margin-right: 4rem;
+			padding-right: 1rem;
+		}
+	}
+
+	/* The chat and the app side by side. "contain" keeps everything the app fixes to the window (bars, dialogs, the
+	   overlay editor) inside its own area, and cqw is that area's width. Without the chat none of this applies. */
+	.beside {
+		display: flex;
+		height: 100vh;
+	}
+	.beside .app {
+		flex: 1;
+		min-width: 0;
+		contain: layout;
+		container-type: inline-size;
+	}
+	.beside .page {
+		position: relative;
+		height: 100%;
+		overflow: auto;
+		/* In the middle of the window now, so as quiet as the chat's own. */
+		scrollbar-width: thin;
+		scrollbar-color: color-mix(in srgb, var(--secondary-color) 30%, transparent) transparent;
+	}
+	.beside .page > :global(*) {
+		scrollbar-color: auto;
 	}
 
 	.app-loading {

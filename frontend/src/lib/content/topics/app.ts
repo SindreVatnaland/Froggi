@@ -78,6 +78,7 @@ export const appTopics: ContentTopic[] = [
 					'Minigames — Bingo and Iron Man, playable solo, local co-op, or remote with a friend',
 					'Remote access — Tailscale or ngrok let you (or a friend) reach Froggi from outside your local network',
 					'Game history — your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game History)',
+					'AI chat: Claude, ChatGPT, OpenCode or LM Studio beside the app, or your own AI app connected to Froggi (ai-chat, connect-ai-app)',
 				],
 			},
 		],
@@ -95,6 +96,73 @@ export const appTopics: ContentTopic[] = [
 			{
 				type: 'note',
 				text: 'If injection reports "unavailable — failed to load native module," that is expected on macOS/Linux; on Windows it usually means the native module failed to load in the packaged build (check the "AI Assistant" logs tool, or main.log, for the underlying error) or antivirus is blocking the DLL.',
+			},
+		],
+	},
+	{
+		id: 'ai-chat',
+		title: 'The AI chat in Froggi',
+		category: 'app',
+		summary: 'Chat with Claude, ChatGPT, OpenCode or LM Studio right beside the app. It knows the page you have open, shows live previews and builds for you, also with your own images, videos and fonts.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'Open and use it:',
+				items: [
+					'The speech bubble in the left bar, the same button in the overlay editor, or Settings → AI Assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
+					'Pick the AI at the top of the chat, the model and the effort under the message field. Effort = how long it thinks before it answers: more for big builds, less for quick questions, and more uses more. "Standard effort" is the model\'s own',
+					'Enter sends, Shift + Enter makes a new line, the square button stops an answer',
+					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5',
+					'Type / for the commands: /mcp, /usage, /model, /effort, /clear (new chat) and /resume (earlier chats)',
+					'"New chat" starts over. The clock at the top holds your earlier chats: open one to go on with it, with any AI, or delete it. They stay on this computer',
+					'It answers short. Ask for more when you want the details',
+					'It looks into your other chats only when you ask about them ("what did we change yesterday?")',
+				],
+			},
+			{
+				type: 'list',
+				text: 'What each AI needs (the chat shows the next step by itself):',
+				items: [
+					'Claude: Claude Code on this computer, and an API key from platform.claude.com (the key button at the top). To use a Claude plan, connect Claude Desktop or Claude Code to Froggi instead (connect-ai-app)',
+					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser, or an API key',
+					'OpenCode: many models in one program. It starts with free ones (they may keep what you write), and /connect in OpenCode adds your own providers, like OpenRouter or Ollama. Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
+					'LM Studio: free models on this computer. Start its server under Developer, turn on "Allow per-request MCPs" in the Server Settings, and download a model with tool use',
+					'The AI Assistant switches in Settings decide what it may do: "Read & explain" and "Allow edits"',
+				],
+			},
+			{
+				type: 'list',
+				text: 'How much you have used (/usage, or the small number under the message field):',
+				items: [
+					'With a Claude or ChatGPT plan: how much of the 5-hour and weekly limit is used and when it starts again, as of the last answer in this chat',
+					'With an API key, and with OpenCode: what this chat has cost. OpenAI shows the cost of a key only on its own page, /usage links to it',
+					'LM Studio is free',
+				],
+			},
+			{
+				type: 'list',
+				text: 'Other MCP servers in the chat, like your smart home or notes (/mcp):',
+				items: [
+					'"Add a server" takes its address, its command, or the JSON from its guide. Some need a key. Others show "Sign in", which opens your browser',
+					'Tick the ones the chat may use. They work with every AI, in this chat only: an AI app you connect to Froggi doesn\'t get them',
+					'Looking something up runs by itself. A step that changes or sends something shows what it will do first, with "Allow" and "Don\'t allow". A server that doesn\'t say what a step does is asked about every time',
+					'Their addresses, commands and keys are stored locked on this computer',
+					'When one doesn\'t connect, the reason stands under its name. "npx" isn\'t on this computer: install Node.js from nodejs.org',
+				],
+			},
+			{
+				type: 'list',
+				text: 'What it knows and shows:',
+				items: [
+					'Every message tells it which page, overlay, scene and element is open, so "make this bigger" is enough',
+					'It can look at Froggi\'s window when that helps. The host password, links to this computer, QR codes, invite codes and webhook addresses are painted over first',
+					'It shows its steps, screenshots and live previews, and links to the pages it talks about',
+					'Choices come as live versions with a play button for the animation. "Use this" picks one; nothing changes before that',
+				],
+			},
+			{
+				type: 'note',
+				text: 'The chat gets Froggi\'s tools, the files you attach and the servers you add with /mcp, nothing else: no commands, files or web pages on this computer. When it needs a password or token, a small window opens where you paste it, so the AI only gets its name. An API key is stored locked on this computer and never shown again; with a key the chat shows what it has cost so far. The chat is only in the Froggi window, not on phones or other devices.',
 			},
 		],
 	},

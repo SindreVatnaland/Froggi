@@ -1,3 +1,4 @@
+import type { BrowserWindow } from 'electron';
 import type { ElectronOverlayStore } from '../store/storeOverlay';
 import type { SqliteOverlayHistory } from '../sqlite/sqliteOverlayHistory';
 import type { SqliteOrm } from '../sqlite/initiSqlite';
@@ -17,6 +18,8 @@ import type { BingoService } from '../bingoService';
 import type { AssetPackService } from '../assetPackService';
 import type { ElectronWebhookStore } from '../store/storeWebhook';
 import type { FlowService } from '../flowService';
+import type { SecretService } from '../secretService';
+import type { ChatService } from '../chat/chatService';
 import type { IronManService } from '../ironmanService';
 import type { StatsDisplay } from '../statsDisplay';
 import type { HistoryService } from '../history/historyService';
@@ -31,6 +34,7 @@ import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEm
  * visible on the very next call with no extra plumbing.
  */
 export const mcpContext: {
+	mainWindow?: BrowserWindow;
 	overlayStore?: ElectronOverlayStore;
 	overlayHistory?: SqliteOverlayHistory;
 	sqliteOrm?: SqliteOrm;
@@ -52,6 +56,8 @@ export const mcpContext: {
 	assetPackService?: AssetPackService;
 	webhookStore?: ElectronWebhookStore;
 	flowService?: FlowService;
+	secretService?: SecretService;
+	chatService?: ChatService;
 	statsDisplay?: StatsDisplay;
 	historyService?: HistoryService;
 } = {};

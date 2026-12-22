@@ -1,0 +1,478 @@
+import 'reflect-metadata';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { EventEmitter } from 'events';
+import type { ChatFile, ChatMessage, ChatServer, ChatStatus, ChatSummary } from '../../frontend/src/lib/models/types/chat';
+import type { ChatEvent, ChatQuestion } from '../../electron/services/chat/engine';
+import { mcpContext } from '../../electron/services/mcp/mcpContext';
+import { McpTokens } from '../../electron/services/mcp/mcpTokens';
+import { SqliteOrm } from '../../electron/services/sqlite/initiSqlite';
+import { SqliteChats } from '../../electron/services/sqlite/sqliteChats';
+
+const encryption = { on: true };
+jest.mock('electron', () => ({
+	screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1440, height: 900 } }) },
+	nativeImage: {},
+	safeStorage: { isEncryptionAvailable: () => encryption.on, encryptString: (s: string) => Buffer.from(`locked:${s}`), decryptString: (b: Buffer) => b.toString().replace('locked:', '') },
+}));
+jest.mock('../../electron/services/messageHandler', () => ({ MessageHandler: class {} }));
+jest.mock('../../electron/services/store/storeFroggi', () => ({ ElectronFroggiStore: class {} }));
+// An AI that does what the test says.
+const asked: { question: ChatQuestion; on: (event: ChatEvent) => void; finish: () => void; stopped: boolean }[] = [];
+const mockAi = {
+	check: async () => ({ setup: 'ready', models: [{ id: 'opus', name: 'Opus', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku', efforts: ['low'] }] }),
+	ask: (question: ChatQuestion, on: (event: ChatEvent) => void) => {
+		let finish = () => {};
+		const done = new Promise<void>((resolve) => (finish = resolve));
+		const run = { question, on, finish, stopped: false };
+		asked.push(run);
+		return { done, stop: () => { run.stopped = true; finish(); } };
+	},
+};
+jest.mock('../../electron/services/chat/claude', () => ({ claude: mockAi }));
+jest.mock('../../electron/services/chat/openCode', () => ({ openCode: mockAi }));
+import { ChatService } from '../../electron/services/chat/chatService';
+
+const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** `folder` = where an earlier Froggi kept its database. */
+async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-chat-'))) {
+	asked.length = 0;
+	const data: Record<string, unknown> = {};
+	const store = { get: (k: string) => data[k], set: (k: string, v: unknown) => void (data[k] = v), delete: (k: string) => void delete data[k] };
+	const client = new EventEmitter();
+	const app = new EventEmitter();
+	const window = Object.assign(new EventEmitter(), {
+		webContents: new EventEmitter(), bounds: { x: 500, y: 0, width: 800, height: 600 }, isDestroyed: () => false, isMaximized: () => false, isFullScreen: () => false,
+		getMinimumSize: () => [800, 600], setMinimumSize: () => {}, getBounds: () => window.bounds, setBounds: (bounds: typeof window.bounds) => void (window.bounds = bounds),
+	});
+	const log = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
+	// What Froggi's window has, built only from what it is sent.
+	const seen: { messages: ChatMessage[]; status?: ChatStatus; history?: ChatSummary[]; servers?: ChatServer[]; problem?: string } = { messages: [] };
+	const messageHandler = {
+		sendHostMessage: (topic: string, ...payload: unknown[]) => {
+			const [a, b, c] = JSON.parse(JSON.stringify(payload));
+			if (topic === 'ChatStatus') seen.status = a;
+			if (topic === 'ChatMessages') seen.messages = a;
+			if (topic === 'ChatHistory') seen.history = a;
+			if (topic === 'ChatPart') seen.messages[a].parts[b] = c;
+			if (topic === 'ChatServers') Object.assign(seen, { servers: a, problem: b ?? undefined });
+		},
+	};
+	const tokens = new McpTokens(store as never);
+	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
+	const mcp = { on: mcpOn };
+	new ChatService(folder, app as never, window as never, false, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats);
+	client.emit('ChatRequest');
+	await wait();
+	/** What the clock shows, once everything is stored. */
+	const history = async () => {
+		seen.history = undefined;
+		client.emit('ChatHistoryRequest');
+		while (!seen.history) await wait(5);
+		return seen.history as ChatSummary[];
+	};
+	/** A whole question and answer. */
+	const say = async (question: string, words: string, id = 'c1') => {
+		client.emit('ChatSend', question);
+		const run = asked.at(-1)!;
+		run.on({ type: 'conversation', id });
+		run.on({ type: 'words', text: words });
+		run.finish();
+		await wait();
+		return run.question;
+	};
+	const showChat = async (id: string) => {
+		client.emit('ChatShow', id);
+		for (let i = 0; i < 40 && !seen.messages.length; i++) await wait(5);
+	};
+	return { data, client, app, window, log, seen, tokens, folder, chats, mcp, history, say, showChat };
+}
+const answer = (seen: { messages: ChatMessage[] }) => seen.messages.at(-1)!.parts.map((p) => ('text' in p ? p.text : p.kind));
+
+describe('the chat', () => {
+	it('sends a question, shows the answer and goes on with the same conversation', async () => {
+		const { client, seen, tokens, log } = await start();
+		expect(seen.status).toMatchObject({ ai: 'claude', setup: 'ready', model: 'opus', busy: false, plan: false, cost: null });
+		client.emit('ChatSend', '  Hello  ');
+		const [first] = asked;
+		expect(first.question).toMatchObject({ text: 'Hello', conversation: null, model: 'opus', key: null });
+		expect(tokens.use(first.question.token)).toBe(true);
+		expect(seen.status!.busy).toBe(true);
+		client.emit('ChatSend', 'too early');
+		expect(asked).toHaveLength(1);
+		first.on({ type: 'conversation', id: 'c1' });
+		first.on({ type: 'start', kind: 'text' });
+		first.on({ type: 'words', text: 'Hi ' });
+		first.on({ type: 'words', text: 'there' });
+		await wait(80);
+		expect(answer(seen)).toEqual(['Hi there']); // already while it is written
+		first.finish();
+		await wait();
+		expect(seen.status!.busy).toBe(false);
+		expect(tokens.use(first.question.token)).toBe(false); // its access ends with the answer
+		expect(tokens.list()).toEqual([]);
+		client.emit('ChatPick', 'claude', 'haiku');
+		client.emit('ChatSend', 'And now?');
+		expect(asked[1].question).toMatchObject({ conversation: 'c1', model: 'haiku' });
+		expect(JSON.stringify(log.info.mock.calls)).not.toMatch(/Hello|Hi there/); // the log can be sent with a bug report
+	});
+
+	it('tells the AI what is open in Froggi, the person only sees their own words', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatSend', 'Make it bigger', '[Open in Froggi: Settings (/settings)]');
+		expect(asked[0].question.text).toBe('[Open in Froggi: Settings (/settings)]\n\nMake it bigger');
+		expect(seen.messages[0]).toEqual({ from: 'user', parts: [{ kind: 'text', text: 'Make it bigger' }] });
+	});
+
+	it('uses the picked effort, but only where the model has it', async () => {
+		const { client, seen } = await start();
+		const effort = () => seen.status!.effort;
+		expect(effort()).toBe('');
+		client.emit('ChatPick', 'claude', 'opus', 'high');
+		expect(effort()).toBe('high');
+		client.emit('ChatPick', 'claude', 'haiku');
+		expect(effort()).toBe('');
+		client.emit('ChatPick', 'claude', 'opus'); // still picked for this one
+		client.emit('ChatSend', 'Hello');
+		expect(asked[0].question).toMatchObject({ model: 'opus', effort: 'high' });
+		client.emit('ChatPick', 'claude', 'opus', '; rm -rf');
+		expect(effort()).toBe('');
+	});
+
+	it('stops at once when the AI has more than Froggi’s tools', async () => {
+		const { client, seen, log } = await start();
+		client.emit('ChatSend', 'Hello');
+		asked[0].on({ type: 'unsafe', what: 'Bash' });
+		await wait();
+		expect(asked[0].stopped).toBe(true);
+		expect(answer(seen)[0]).toContain('Bash');
+		expect(log.error).toHaveBeenCalled();
+	});
+
+	it('stop keeps what was written; a new chat forgets everything, also what still arrives', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatSend', 'Hello');
+		asked[0].on({ type: 'words', text: 'Half an' });
+		asked[0].on({ type: 'tool', id: '1', name: 'get_overlay', input: {} });
+		client.emit('ChatStop');
+		await wait();
+		expect(seen.messages.at(-1)!.parts).toEqual([{ kind: 'text', text: 'Half an' }, { kind: 'tool', id: '1', name: 'get_overlay', state: 'failed', started: expect.any(Number), ended: expect.any(Number) }, { kind: 'note', text: 'Stopped' }]);
+		client.emit('ChatSend', 'Again');
+		client.emit('ChatNew');
+		asked[1].on({ type: 'conversation', id: 'old' });
+		asked[1].on({ type: 'words', text: 'late' });
+		await wait(80);
+		expect(asked[1].stopped).toBe(true);
+		expect(seen).toMatchObject({ messages: [], status: { busy: false } });
+		client.emit('ChatSend', 'Fresh');
+		expect(asked[2].question.conversation).toBeNull();
+	});
+
+	it('keeps every chat: after a restart it is behind the clock and any AI goes on with it', async () => {
+		const before = await start();
+		expect(await before.history()).toEqual([]);
+		await before.say('Make a stock counter', 'Done, it pops.');
+		await before.say('Bigger', 'Bigger now.');
+		before.client.emit('ChatNew');
+		await before.say('Is OBS connected?', 'Yes.', 'c2');
+		expect((await before.history()).map((c) => c.title)).toEqual(['Is OBS connected?', 'Make a stock counter']); // newest first, one row per chat
+
+		const after = await start(true, before.folder);
+		expect(after.seen.messages).toEqual([]); // starts empty
+		const [, old] = await after.history();
+		expect(old).toEqual({ id: expect.any(String), title: 'Make a stock counter', ai: 'claude', updatedAt: expect.any(Number) });
+		await after.showChat(old.id);
+		expect(after.seen.messages.map((m) => m.parts.map((p) => 'text' in p && p.text).join())).toEqual(['Make a stock counter', 'Done, it pops.', 'Bigger', 'Bigger now.']);
+		const first = await after.say('And red', 'Red.', 'c9');
+		expect(first.conversation).toBeNull();
+		expect(first.text).toBe('[Earlier in this chat:\n\nPerson: Make a stock counter\n\nAI: Done, it pops.\n\nPerson: Bigger\n\nAI: Bigger now.]\n\nAnd red');
+		expect(await after.say('Thanks', 'Any time.', 'c9')).toMatchObject({ conversation: 'c9', text: 'Thanks' }); // told once
+		expect((await after.history()).map((c) => c.title)).toEqual(['Make a stock counter', 'Is OBS connected?']);
+	});
+
+	it('the AI can look into other chats, not the open one, and only Froggi’s own chat can', async () => {
+		const { say, client, tokens } = await start();
+		await say('Make a stock counter', 'Done, it pops.');
+		client.emit('ChatNew');
+		const { token } = await say('What did we do yesterday?', 'Let me look.', 'c2');
+		const chat = mcpContext.chatService!;
+		expect((await chat.otherChats()).map((c) => c.title)).toEqual(['Make a stock counter']);
+		expect(await chat.otherChats('POPS counter')).toHaveLength(1);
+		expect(await chat.otherChats('banana')).toEqual([]);
+		expect(await chat.readChat((await chat.otherChats())[0].id)).toBe('Person: Make a stock counter\n\nAI: Done, it pops.');
+		expect(await chat.readChat('nope')).toBeNull();
+		expect(tokens.isTemporary(token)).toBe(false); // its answer is done
+		expect(tokens.isTemporary(tokens.temporary().token)).toBe(true);
+		expect(tokens.isTemporary(tokens.create('cursor'))).toBe(false);
+	});
+
+	it('an answer that is cut off by another chat keeps what was written; a deleted chat is gone', async () => {
+		const { client, seen, history, showChat, chats } = await start();
+		client.emit('ChatSend', 'Hello');
+		asked[0].on({ type: 'words', text: 'Half an' });
+		client.emit('ChatNew');
+		const [half] = await history();
+		await showChat(half.id);
+		expect(answer(seen)).toEqual(['Half an']);
+		client.emit('ChatDelete', half.id);
+		await wait(50);
+		expect(seen).toMatchObject({ messages: [], history: [] });
+		expect(await chats.all()).toEqual([]);
+	});
+
+	it('says so when nothing came back', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatSend', 'Hello');
+		asked[0].on({ type: 'start', kind: 'text' });
+		asked[0].finish();
+		await wait();
+		expect(answer(seen).at(-1)).toContain('No answer from Claude');
+	});
+
+	it('keeps an API key locked, never tells the window, and shows the cost only with one', async () => {
+		const { client, seen, data } = await start();
+		client.emit('ChatKey', ' sk-secret ');
+		await wait();
+		expect(JSON.stringify(data)).not.toContain('sk-secret');
+		expect(JSON.stringify(seen)).not.toContain('sk-secret');
+		expect(seen.status!.hasKey).toBe(true);
+		client.emit('ChatSend', 'Hello');
+		expect(asked[0].question.key).toBe('sk-secret');
+		asked[0].on({ type: 'cost', dollars: 0.04 });
+		asked[0].finish();
+		await wait();
+		expect(seen.status!.cost).toBe(0.04);
+		client.emit('ChatKey', '');
+		await wait();
+		expect(seen.status).toMatchObject({ hasKey: false, cost: null });
+	});
+
+	it('shows how much of the plan is used until that starts again, also after a restart', async () => {
+		const { client, seen, data } = await start();
+		expect(seen.status!.usage).toBeNull();
+		client.emit('ChatSend', 'Hello');
+		const later = Date.now() + 60_000;
+		asked[0].on({ type: 'usage', limits: [{ name: '5 hours', used: 42, resetsAt: later }, { name: 'Week', used: 18, resetsAt: Date.now() - 1 }] });
+		asked[0].on({ type: 'cost', dollars: 0.5 }); // a price it names with a plan too: nobody pays that
+		asked[0].finish();
+		await wait();
+		expect(seen.status).toMatchObject({ cost: null, usage: { limits: [{ name: '5 hours', used: 42, resetsAt: later }], at: expect.any(Number) } });
+		expect(data['chat.usage.claude']).toBeDefined();
+		client.emit('ChatPick', 'opencode');
+		await wait();
+		expect(seen.status!.usage).toBeNull(); // each AI has its own
+		client.emit('ChatPick', 'claude');
+		client.emit('ChatKey', 'sk-secret');
+		await wait();
+		expect(seen.status!.usage).toBeNull(); // with a key it is about money
+	});
+
+	it('adds up what OpenCode’s steps cost, also without a key here', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatPick', 'opencode');
+		await wait();
+		for (const dollars of [0.01, 0.02]) {
+			client.emit('ChatSend', 'Hello');
+			asked.at(-1)!.on({ type: 'cost', dollars, step: true });
+			asked.at(-1)!.on({ type: 'cost', dollars, step: true });
+			asked.at(-1)!.finish();
+			await wait();
+		}
+		expect(seen.status!.cost).toBeCloseTo(0.06);
+		client.emit('ChatNew');
+		await wait();
+		expect(seen.status!.cost).toBeNull();
+	});
+
+	describe('attached files', () => {
+		const picture = 'data:image/png;base64,AAAA';
+		const logo: ChatFile = { name: 'My logo.png', about: 'image, 64×64', picture, data: Buffer.from('the original').toString('base64') };
+
+		it('are kept whole on this computer, and the AI only hears their names', async () => {
+			const { client, seen, folder } = await start();
+			const font = path.join(folder, 'Title.ttf');
+			fs.writeFileSync(font, 'letters');
+			client.emit('ChatSend', 'Put it top left', '[Open in Froggi: Settings (/settings)]', [logo, logo, { name: 'Title.ttf', about: 'font', picture, path: font }]);
+			fs.rmSync(font); // moved away by the person: Froggi has its own copy
+			const names = seen.messages[0].parts.flatMap((p) => (p.kind === 'file' ? [p.name] : []));
+			expect(new Set(names).size).toBe(3);
+			expect(names[2]).toBe('Title.ttf');
+			expect(asked[0].question.text).toBe(`[Open in Froggi: Settings (/settings)]\n\n[Attached: "${names[0]}" (image, 64×64); "${names[1]}" (image, 64×64); "Title.ttf" (font). Look at one with get_attached_file. To use the original, give its name as filePath.]\n\nPut it top left`);
+			const chat = mcpContext.chatService!;
+			const found = chat.attachedFile(names[0])!;
+			expect([fs.readFileSync(found.file, 'utf8'), found.picture]).toEqual(['the original', picture]);
+			expect(fs.readFileSync(chat.attachedFile('Title.ttf')!.file, 'utf8')).toBe('letters');
+			for (const elsewhere of ['../../../froggi.sqlite', found.file, 'look', '', 'nope.png']) expect(chat.attachedFile(elsewhere)).toBeNull();
+		});
+
+		it('can come without words, have their picture again later, and go with the chat', async () => {
+			const { client, seen, folder, history, showChat, chats } = await start();
+			client.emit('ChatSend', '  ', undefined, [logo]);
+			expect(asked).toHaveLength(1);
+			asked[0].finish();
+			await wait();
+			const [{ id, title }] = await history();
+			expect(title).toBe((seen.messages[0].parts[0] as { name: string }).name);
+			expect(JSON.stringify(await chats.all())).not.toContain('AAAA');
+			client.emit('ChatNew');
+			expect(mcpContext.chatService!.attachedFile(title)).toBeNull(); // another chat's files stay there
+			await showChat(id);
+			expect(seen.messages[0].parts[0]).toMatchObject({ kind: 'file', picture });
+			for (const odd of ['', '.', '..', '../..', '/']) client.emit('ChatDelete', odd);
+			await wait(50);
+			expect(fs.readdirSync(path.join(folder, 'chat', 'files'))).toHaveLength(1);
+			client.emit('ChatDelete', id);
+			await wait(50);
+			expect(fs.readdirSync(path.join(folder, 'chat', 'files'))).toEqual([]);
+		});
+
+		it('that Froggi can’t use are refused in words, and nothing is asked', async () => {
+			const { client, seen } = await start();
+			for (const [file, problem] of [[{ ...logo, name: 'a.zip' }, 'can\'t be used'], [{ ...logo, data: '' }, 'is empty'], [{ ...logo, data: undefined, path: '/gone/logo.png' }, 'Attach it again']] as const) {
+				client.emit('ChatSend', 'Hello', undefined, [file]);
+				expect(answer(seen)[0]).toContain(problem);
+			}
+			expect(asked).toHaveLength(0);
+			expect(seen.status!.busy).toBe(false);
+		});
+	});
+
+	describe('a step of an added server', () => {
+		type Ask = (step: { server: string; step: string; input: object }, signal: AbortSignal) => Promise<boolean>;
+		const step = { server: 'Home', step: 'Turn on', input: { lamp: 'desk', options: { bright: 10 } } };
+		const askFor = (signal = new AbortController().signal) => (mcpContext.chatService as unknown as { askPerson: Ask }).askPerson(step, signal);
+		const card = (seen: { messages: ChatMessage[] }) => seen.messages.at(-1)!.parts.find((p) => p.kind === 'ask') as Extract<ChatMessage['parts'][number], { kind: 'ask' }>;
+
+		it.each([true, false])('waits for the person, who sees everything it will do (allowed: %s)', async (yes) => {
+			const { client, seen } = await start();
+			client.emit('ChatSend', 'Lamp on');
+			const allowed = askFor();
+			await wait(80);
+			expect(card(seen)).toMatchObject({ server: 'Home', step: 'Turn on', input: 'lamp: desk\noptions: {\n  "bright": 10\n}', state: 'open' });
+			client.emit('ChatAllow', 'another', true);
+			client.emit('ChatAllow', card(seen).id, yes);
+			expect(await allowed).toBe(yes);
+			await wait(80);
+			expect(card(seen).state).toBe(yes ? 'yes' : 'no');
+			client.emit('ChatAllow', card(seen).id, !yes); // decided is decided
+			await wait(80);
+			expect(card(seen).state).toBe(yes ? 'yes' : 'no');
+		});
+
+		it('is refused by Stop, a new chat, a program that gave up, and when nothing is being answered', async () => {
+			const { client, seen } = await start();
+			expect(await askFor()).toBe(false);
+			client.emit('ChatSend', 'Lamp on');
+			const stopped = askFor();
+			client.emit('ChatStop');
+			expect(await stopped).toBe(false);
+			await wait();
+			expect(card(seen).state).toBe('no');
+			client.emit('ChatSend', 'Again');
+			const forgotten = askFor();
+			client.emit('ChatNew');
+			expect(await forgotten).toBe(false);
+			expect(await askFor()).toBe(false);
+			client.emit('ChatSend', 'And again');
+			const gaveUp = new AbortController();
+			const late = askFor(gaveUp.signal);
+			gaveUp.abort();
+			expect(await late).toBe(false);
+			expect(await askFor(gaveUp.signal)).toBe(false);
+		});
+	});
+
+	describe('the list of added servers', () => {
+		it('says what is wrong with a new one, and hides what is private', async () => {
+			const { client, seen, data, log } = await start();
+			client.emit('ChatServerAdd', '', 'https://', '');
+			expect(seen).toMatchObject({ servers: [], problem: "That address isn't complete." });
+			client.emit('ChatServerAdd', 'Home', 'HOME_KEY=s3cret no-such-program-anywhere', '');
+			expect(seen).toMatchObject({ servers: [{ id: 'home', name: 'Home', where: 'no-such-program-anywhere', on: true }], problem: undefined });
+			for (let i = 0; i < 100 && seen.servers![0].state !== 'failed'; i++) await wait(10);
+			expect(seen.servers![0]).toMatchObject({ state: 'failed', problem: '"no-such-program-anywhere" isn\'t on this computer.' });
+			expect(JSON.stringify([seen, data, log.info.mock.calls, log.warn.mock.calls])).not.toContain('s3cret');
+			client.emit('ChatServerTick', 'home', false);
+			expect(seen.servers![0]).toMatchObject({ on: false, state: 'off' });
+			client.emit('ChatServerRemove', 'home');
+			expect(seen.servers).toEqual([]);
+		});
+
+		it('is connected before the AI is asked; Stop works meanwhile', async () => {
+			const { client, seen } = await start();
+			const { servers } = mcpContext.chatService!;
+			let connected = () => {};
+			Object.defineProperty(servers, 'used', { get: () => true });
+			servers.ready = () => new Promise((resolve) => (connected = resolve));
+			servers.forAi = () => [{ name: 'Home', prefix: 'home__', size: 10 }];
+			client.emit('ChatSend', 'Lamp on');
+			expect(seen.status!.busy).toBe(true);
+			expect(asked).toHaveLength(0);
+			connected();
+			await wait();
+			expect(asked[0].question.servers).toEqual([{ name: 'Home', prefix: 'home__', size: 10 }]);
+			asked[0].finish();
+			await wait();
+			client.emit('ChatSend', 'And off');
+			client.emit('ChatStop');
+			await wait();
+			expect(asked).toHaveLength(1); // the AI was never started
+			expect(answer(seen)).toEqual(['Stopped']);
+			expect(seen.status!.busy).toBe(false);
+		});
+	});
+
+	it('a computer without safe storage keeps the key only while Froggi is open', async () => {
+		encryption.on = false;
+		const { client, seen, data } = await start();
+		client.emit('ChatKey', 'sk-secret');
+		await wait();
+		encryption.on = true;
+		expect(data).toEqual({});
+		expect(seen.status!.hasKey).toBe(true);
+		client.emit('ChatSend', 'Hello');
+		expect(asked[0].question.key).toBe('sk-secret');
+	});
+
+	it('makes the window wider while it is open, not for the next start', async () => {
+		const { client, app, window } = await start();
+		client.emit('ChatOpen', true);
+		expect(window.bounds.width).toBeGreaterThan(800);
+		app.emit('before-quit');
+		expect(window.bounds).toEqual({ x: 500, y: 0, width: 800, height: 600 });
+	});
+
+	it('waits for a slow check while the panel keeps asking, and "Turn on" counts at once', async () => {
+		const { client, seen, mcp } = await start(false);
+		const { check } = mockAi;
+		let finish = () => {};
+		const slow = jest.fn(async () => (await new Promise<void>((resolve) => (finish = resolve)), check()));
+		mockAi.check = slow;
+		client.emit('ChatPick', 'opencode');
+		for (let i = 0; i < 3; i++) client.emit('ChatRequest');
+		await wait();
+		expect(slow).toHaveBeenCalledTimes(1);
+		expect(seen.status!.setup).toBe('checking');
+		finish();
+		await wait();
+		expect(seen.status!.setup).toBe('mcp-off');
+		mcp.on = true;
+		client.emit('SetMcpReadEnabled', true);
+		expect(seen.status!.setup).toBe('ready');
+		expect(slow).toHaveBeenCalledTimes(1);
+		mockAi.check = check;
+	});
+
+	it('doesn’t answer while AI access is off, and ends its program when Froggi closes', async () => {
+		const off = await start(false);
+		expect(off.seen.status!.setup).toBe('mcp-off');
+		off.client.emit('ChatSend', 'Hello');
+		expect(asked).toHaveLength(0);
+		const on = await start();
+		on.client.emit('ChatSend', 'Hello');
+		on.app.emit('before-quit');
+		expect(asked[0].stopped).toBe(true);
+	});
+});

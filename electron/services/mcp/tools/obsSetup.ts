@@ -4,7 +4,7 @@ import { mcpContext } from '../mcpContext';
 import { ConnectionState } from '../../../../frontend/src/lib/models/enum';
 import { enableObsWebsocket, getObsWebsocketConfig } from '../../../utils/obsProcess';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 /** searchForObs()/connectToObs() swallow their own errors and always resolve — poll real state instead of trusting the await. */

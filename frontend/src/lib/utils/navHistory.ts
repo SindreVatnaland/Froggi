@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store';
+import { pageParent, pageTitle } from './pages';
 
 /**
  * In-app trail of visited pages (paths, no query) for the dynamic back button: revisiting a page
@@ -14,33 +15,6 @@ export function recordNavigation(path: string) {
 		return at >= 0 ? trail.slice(0, at + 1) : [...trail, path].slice(-30);
 	});
 }
-
-/** Page titles (back-button labels) and each page's parent when there is no trail. */
-const PAGES: { match: RegExp; title: string; parent?: string }[] = [
-	{ match: /^\/$/, title: 'Home' },
-	{ match: /^\/obs$/, title: 'Stream', parent: '/' },
-	{ match: /^\/obs\/overlay$/, title: 'Overlays', parent: '/obs' },
-	{ match: /^\/obs\/overlay\/assets$/, title: 'Asset packs', parent: '/obs/overlay' },
-	{ match: /^\/obs\/overlay\/deleted$/, title: 'Deleted overlays', parent: '/obs/overlay' },
-	{ match: /^\/obs\/dashboard$/, title: 'Tournament Dashboard', parent: '/obs' },
-	{ match: /^\/obs\/setup$/, title: 'OBS Connection', parent: '/obs' },
-	{ match: /^\/obs\/automation$/, title: 'Automation', parent: '/obs' },
-	{ match: /^\/obs\/settings\/scene$/, title: 'Scene Commands', parent: '/obs/automation' },
-	{ match: /^\/obs\/settings\/controller$/, title: 'Controller Commands', parent: '/obs/automation' },
-	{ match: /^\/obs\/flows$/, title: 'Flows', parent: '/obs/automation' },
-	{ match: /^\/obs\/flows\/problems$/, title: 'Flow problems', parent: '/obs/flows' },
-	{ match: /^\/obs\/flows\/[^/]+$/, title: 'Flow', parent: '/obs/flows' },
-	{ match: /^\/obs\/webhook$/, title: 'Webhooks', parent: '/obs/automation' },
-	{ match: /^\/obs\/tutorial$/, title: 'Tutorials', parent: '/obs' },
-	{ match: /^\/obs\/tutorial\/[^/]+$/, title: 'Tutorial', parent: '/obs/tutorial' },
-	{ match: /^\/set$/, title: 'Stage striking' },
-	{ match: /^\/set\/tutorial$/, title: 'Run a tournament', parent: '/obs/tutorial' },
-	{ match: /^\/settings$/, title: 'Settings' },
-	{ match: /^\/minigames$/, title: 'Minigames' },
-];
-
-export const pageTitle = (path: string) => PAGES.find((p) => p.match.test(path))?.title;
-export const pageParent = (path: string) => PAGES.find((p) => p.match.test(path))?.parent;
 
 /** Where "back" goes from `current`: the previous page of the trail, else the parent. */
 export function backTarget(trail: string[], current: string): { href: string; label: string } | undefined {

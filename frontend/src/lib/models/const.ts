@@ -10,6 +10,9 @@ export const MCP_SERVER_PORT = 3300;
 // MCP servers on the same port. Legacy "/mcp" is still served as an alias.
 export const MCP_SERVER_PATH = '/froggi/mcp';
 
+/** The chat beside the app (px). Froggi's window gets this much wider while it is open (chatWindow.ts). */
+export const CHAT_WIDTH = 380;
+
 /** Wait this long after closing a Modal before changing data it displays (its fade is 200ms). */
 export const MODAL_CLOSE_MS = 400;
 

@@ -10,7 +10,7 @@ export const aiAssistantTutorial: Tutorial = {
 		{
 			title: 'What it does',
 			blocks: [
-				{ type: 'text', text: 'Connect an AI app like **Claude** to Froggi and it sees your running app: overlays, OBS, flows and logs. Then ask in plain words:' },
+				{ type: 'text', text: 'Connect an AI like **Claude** to Froggi and it sees your running app: overlays, OBS, flows and logs. Then ask in plain words:' },
 				{ type: 'list', items: ['*"Build me an Ultimate-style HUD for a 4:3 game window."*', '*"Make a flow that flashes my lights when I lose my last stock."*', '*"Set up stage striking for a doubles set."*', '*"Add my overlay to OBS."*'] },
 				{ type: 'text', text: 'It explains first and changes things when you ask.' },
 			],
@@ -24,9 +24,20 @@ export const aiAssistantTutorial: Tutorial = {
 			],
 		},
 		{
+			title: 'Chat in Froggi',
+			blocks: [
+				{ type: 'text', text: 'Press the **speech bubble** in the left bar or in the overlay editor. The chat opens beside the app, and every change shows up right there.' },
+				{ type: 'image', src: '/image/tutorial/ai/chat.jpg', caption: 'Choices come as live versions: press play to see the animation, and "Use this" to pick one.' },
+				{ type: 'list', items: ['**Claude** and **ChatGPT**: the chat shows what to install and where to sign in or add an API key.', '**OpenCode**: many models in one program, some of them free.', '**LM Studio**: free models that run on your own computer.', '**Effort**: how long it thinks. More for big builds, less for quick questions.'] },
+				{ type: 'text', text: 'It knows the page you have open, so *"make this bigger"* is enough. The **clock** at the top holds your earlier chats.' },
+				{ type: 'text', text: 'Hand it your own images, videos and fonts with **+**, or drag them in: *"put this logo top left"*.' },
+				{ type: 'text', text: 'Type `/` for more. `/usage` shows how much you have used. `/mcp` adds other MCP servers, like your smart home or notes, and asks you before a step that changes something there.' },
+			],
+		},
+		{
 			title: 'Connect your AI app',
 			blocks: [
-				{ type: 'text', text: 'Under **Connect an AI app**, pick your app and press its button. Every app gets its own access:' },
+				{ type: 'text', text: 'Rather use the AI app you already have? Under **Connect an AI app**, pick your app and press its button. Every app gets its own access:' },
 				{ type: 'list', items: ['**Claude Desktop**: **Add to Claude Desktop** hands Claude the **Froggi extension**, a `.mcpb` file. Click **Install** in Claude.', '**Claude Code**: copies a command. Run it in a terminal, then type `/mcp` in Claude Code.', '**Cursor** / **VS Code**: opens the app and asks to add Froggi.', '**Other app**: copies a config for any app that supports MCP.', '**Link**: copies just the address.'] },
 				{ type: 'text', text: '**Connected apps** lists them all. **Revoke** one and it is locked out right away.' },
 				{ type: 'note', text: 'A copied command, config or link opens Froggi for the app you give it to, so treat it like a password.' },

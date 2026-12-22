@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { attachedPath } from './chats';
 import { BUILTIN_ASSET_PACKS } from '../../../../frontend/src/lib/models/types/assetPack';
 import { MELEE_CHARACTER_SKINS } from '../../../../frontend/src/lib/models/constants/meleeCharacterSkins';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 const TOTAL_SLOTS = MELEE_CHARACTER_SKINS.reduce((n, c) => n + c.skins.length, 0);
@@ -91,7 +92,7 @@ export function registerAssetPackWriteTools(server: McpServer) {
 		async ({ packId, characterId, skinId, url, filePath, base64, picker }) => {
 			const sources = [url, filePath, base64, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of url, filePath, base64, picker:true.');
-			const r = await mcpContext.assetPackService!.setSlot(packId, characterId, skinId, { url, filePath, base64, picker });
+			const r = await mcpContext.assetPackService!.setSlot(packId, characterId, skinId, { url, filePath: attachedPath(filePath), base64, picker });
 			if ('error' in r) return error(r.error);
 			if ('canceled' in r) return text('The user closed the file picker.');
 			return text({ ok: true, fileName: r.fileName });

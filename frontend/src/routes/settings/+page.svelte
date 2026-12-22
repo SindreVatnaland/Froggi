@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CopyAssistantInstructions from '$lib/components/CopyAssistantInstructions.svelte';
+	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import GameHistorySettings from '$lib/components/settings/GameHistorySettings.svelte';
 	import McpConnections from '$lib/components/settings/McpConnections.svelte';
@@ -7,6 +8,7 @@
 	import { BACKEND_PORT } from '$lib/models/const';
 	import {
 		authorizationKey,
+		chatOpen,
 		electronEmitter,
 		froggiSettings,
 		isAuthorized,
@@ -176,6 +178,7 @@
 				<input
 					class="flex-1 text-xs h-8 px-3 background-primary-color text-secondary-color border-secondary rounded"
 					type="text"
+					data-secret
 					placeholder={$isElectron ? 'Create a key…' : 'Enter host key…'}
 					bind:value={authKey}
 					on:input={() => (authKeyEdited = true)}
@@ -437,6 +440,7 @@
 								<input
 									class="flex-1 text-xs h-7 px-2 background-primary-color text-secondary-color border-secondary rounded"
 									type="text"
+									data-secret
 									placeholder="Paste authtoken from ngrok.com/authtokens"
 									bind:value={ngrokAuthtoken}
 								/>
@@ -484,8 +488,15 @@
 			</p>
 			<div class="flex items-start justify-between gap-4">
 				<div>
+					<span class="text-sm text-secondary-color">Chat in Froggi</span>
+					<p class="text-xs opacity-40 mt-0.5">Claude, ChatGPT, OpenCode or LM Studio, right beside the app</p>
+				</div>
+				<button class="btn text-xs h-7 px-3 border-secondary rounded shrink-0" on:click={() => showChat(!$chatOpen)}>{$chatOpen ? 'Close' : 'Open'}</button>
+			</div>
+			<div class="flex items-start justify-between gap-4 mt-1">
+				<div>
 					<span class="text-sm text-secondary-color">Read &amp; explain</span>
-					<p class="text-xs opacity-40 mt-0.5">Logs, app/OBS status, and setup guidance</p>
+					<p class="text-xs opacity-40 mt-0.5">Logs, app/OBS status, setup guidance and what Froggi's window shows</p>
 				</div>
 				<button
 					class="btn text-xs h-7 px-3 border-secondary rounded shrink-0"
@@ -610,6 +621,7 @@
 
 <style>
 	.section-label {
+		scroll-margin-top: 1rem; /* links to a part (#…) leave some air above it */
 		font-size: 0.7rem;
 		font-weight: 600;
 		letter-spacing: 0.08em;

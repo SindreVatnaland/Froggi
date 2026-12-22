@@ -15,6 +15,7 @@ const ENTITY_MAP = new Map<string, EntityTarget<ObjectLiteral>>(ENTITIES.map((e)
 type Req =
 	| { id: number; kind: 'init'; dbPath: string }
 	| { id: number; kind: 'repo'; entity: string; method: string; args: unknown[] }
+	| { id: number; kind: 'vacuum' }
 	| { id: number; kind: 'clear' };
 
 let dataSource: DataSource | null = null;
@@ -35,6 +36,11 @@ async function handle(msg: Req): Promise<unknown> {
 			const fn = repo[msg.method];
 			if (typeof fn !== 'function') throw new Error(`Unknown repo method "${msg.method}"`);
 			return await fn.apply(repo, msg.args);
+		}
+		case 'vacuum': {
+			if (!dataSource) throw new Error('DB not initialized');
+			await dataSource.query('VACUUM');
+			return { done: true };
 		}
 		case 'clear': {
 			if (!dataSource) throw new Error('DB not initialized');

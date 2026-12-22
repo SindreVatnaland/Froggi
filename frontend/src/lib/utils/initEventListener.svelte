@@ -55,8 +55,14 @@
 		continueSetAcrossSessions,
 		historyStatus,
 		mcpConnections,
+		chatStatus,
+		chatHistory,
+		chatServers,
+		chatMessages,
 		previewFrozen,
 		recentReplays,
+		secretAsk,
+		secrets,
 		webhookProfiles,
 		webhooksEnabled,
 		techniqueEvents,
@@ -400,6 +406,30 @@
 			case 'McpConnections':
 				mcpConnections.set((payload[0] as Parameters<MessageEvents['McpConnections']>[0]) ?? []);
 				break;
+			case 'ChatStatus':
+				chatStatus.set(payload[0] as Parameters<MessageEvents['ChatStatus']>[0]);
+				break;
+			case 'ChatMessages':
+				chatMessages.set(payload[0] as Parameters<MessageEvents['ChatMessages']>[0]);
+				break;
+			case 'ChatHistory':
+				chatHistory.set(payload[0] as Parameters<MessageEvents['ChatHistory']>[0]);
+				break;
+			case 'ChatServers':
+				(() => {
+					const [servers, problem] = payload as Parameters<MessageEvents['ChatServers']>;
+					chatServers.set({ servers, problem });
+				})();
+				break;
+			case 'ChatPart':
+				(() => {
+					const [message, index, part] = payload as Parameters<MessageEvents['ChatPart']>;
+					chatMessages.update((messages) => {
+						if (messages[message]) messages[message].parts[index] = part;
+						return messages;
+					});
+				})();
+				break;
 			case 'NgrokStatus':
 				ngrokStatus.set(payload[0] as Parameters<MessageEvents['NgrokStatus']>[0]);
 				break;
@@ -457,6 +487,12 @@
 				break;
 			case 'WebhookProfiles':
 				webhookProfiles.set(payload[0] as Parameters<MessageEvents['WebhookProfiles']>[0]);
+				break;
+			case 'Secrets':
+				secrets.set(payload[0] as Parameters<MessageEvents['Secrets']>[0]);
+				break;
+			case 'SecretAsk':
+				secretAsk.set(payload[0] as Parameters<MessageEvents['SecretAsk']>[0]);
 				break;
 			case 'WebhooksEnabled':
 				webhooksEnabled.set(payload[0] as Parameters<MessageEvents['WebhooksEnabled']>[0]);

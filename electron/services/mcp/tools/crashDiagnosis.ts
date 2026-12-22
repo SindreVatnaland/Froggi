@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 type Verdict = 'local' | 'dev' | 'benign';
 
@@ -133,7 +133,7 @@ export function registerCrashDiagnosisReadTools(server: McpServer) {
 		'diagnose_errors',
 		{
 			description:
-				'Errors already reported carry flag.status "reported"; ones the user marked solved ("resolved") are hidden unless showResolved:true — never suggest reporting a flagged error again. Reads Froggi\'s log (personal data scrubbed) for the last few app sessions — including the session before a crash/restart — and returns each distinct error with how often/when it happened and the log lines leading up to it. Errors matching a known issue come with a verdict: "local" (the user can fix it — walk them through `known.fix`), "benign" (ignore), or "dev" (a bug — offer to report it). For "unclassified" errors, judge from the message and context: a missing file/folder, a disabled setting, a closed/blocked app, or a port/permission problem is usually local; a TypeError, unhandled rejection in Froggi code, or a crash in a native module usually needs the developer. If it needs the developer, ASK the user whether to send a crash report; only call submit_crash_report after they agree.',
+				'Errors already reported carry flag.status "reported"; ones the user marked solved ("resolved") are hidden unless showResolved:true — never suggest reporting a flagged error again. Reads Froggi\'s log (personal data scrubbed) for the last few app sessions — including the session before a crash/restart — and returns each distinct error with how often/when it happened and the log lines leading up to it. Errors matching a known issue come with a verdict: "local" (the user can fix it — walk them through `known.fix`), "benign" (ignore), or "dev" (a bug — offer to report it). For "unclassified" errors, judge from the message and context: a missing file/folder, a disabled setting, a closed/blocked app, or a port/permission problem is usually local; a TypeError, unhandled rejection in Froggi code, or a crash in a native module usually needs the developer. If it needs the developer, ASK the user whether to send a crash report; only call submit_crash_report after they agree (no such tool = no edit access: point them to Settings → Feedback → Bug report).',
 			inputSchema: {
 				sessions: z.number().int().min(1).max(10).default(4).describe('How many recent app sessions to read (current = 1).'),
 				includeWarnings: z.boolean().default(false),

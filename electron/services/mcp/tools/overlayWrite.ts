@@ -2,13 +2,19 @@ import { z } from 'zod';
 import { merge } from 'lodash';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { attachedPath } from './chats';
 import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
+import { BACKEND_PORT } from '../../../../frontend/src/lib/models/const';
+import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
+import { getNewOverlay } from '../../../utils/overlayHandler';
+import { overlayOptions } from '../../../utils/overlayItems';
+import { storePreviewOption } from '../../../utils/previewStates';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 // Why the store refused the last scene write (overlap on one layer, demo overlay), else the log hint.
 const refused = () => mcpContext.overlayStore?.sceneRejection ?? 'see logs';
@@ -48,7 +54,63 @@ const gridPositionSchema = z.object({
 	h: z.number().min(1).max(288).optional(),
 });
 
+const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
+/** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
+ *  `in`) can't leave the editor with an undefined animation slot. */
+const newPayload = (payload: unknown, elementId: number, itemId: string): ElementPayload => {
+	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
+	merged.font = withCustomFontFamily(merged.font, itemId);
+	return merged;
+};
+
 export function registerOverlayWriteTools(server: McpServer) {
+	server.registerTool(
+		'preview_overlay_options',
+		{
+			description: 'Let the user choose: shows 2 to 4 live versions under each other, and changes NOTHING. Use it when there is more than one good way (which animation, look or place) or when they ask what is possible. Every version starts from the overlay as it is now, plus its own `changes` (payload patches like update_overlay_element, and/or a new position) and `add` (new elements like add_overlay_elements). Without overlayId it starts from an empty overlay, for examples on their own. The view zooms in on the elements that differ and has a button that plays their animations (set an animationTrigger or visibility animation for that). In Froggi\'s own chat the versions appear with a "Use this" button; in other apps give the user the links. Then stop and wait: their pick comes as the next message, and you build it with the normal tools.',
+			inputSchema: {
+				overlayId: z.string().optional(),
+				statsScene: z.enum(STATS_SCENES as [string, ...string[]]).default(LiveStatsScene.InGame),
+				background: z.string().optional().describe('HUD reference id to draw behind the overlay (get_game_hud_reference)'),
+				options: z.array(z.object({
+					title: z.string().min(1).max(40).describe('Short and plain, e.g. "Pop" or "Slide in"'),
+					changes: z.array(z.object({ itemId: z.string(), payload: partialPayloadSchema, position: gridPositionSchema.optional() })).optional(),
+					add: z.array(z.object({ elementId: elementIdSchema, payload: partialPayloadSchema, position: gridPositionSchema, layerIndex: z.number().int().min(0).optional() })).optional(),
+				}).refine((o) => o.changes?.length || o.add?.length, 'Give each option `changes` or `add`')).min(2).max(4),
+			},
+		},
+		async ({ overlayId, statsScene, background, options }) => {
+			const overlay = overlayId ? await mcpContext.overlayStore!.getOverlayById(overlayId) : getNewOverlay();
+			if (!overlay) return error(`No overlay with id "${overlayId}"`);
+			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
+			const versions = options.map(({ changes = [], add = [] }) => ({
+				changes: changes.map(({ itemId, position, payload }) => {
+					const patch = { ...payload } as Partial<ElementPayload>;
+					if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
+					return { itemId, position, payload: patch };
+				}),
+				add: add.map((e) => {
+					const id = newId();
+					return { ...e, id, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id) };
+				}),
+			}));
+			try {
+				const made = overlayOptions(overlay, statsScene as LiveStatsScene, versions);
+				const { w, h } = made[0].focus;
+				return text({
+					shown: made.map((option, i) => {
+						const id = storePreviewOption({ ...option, background });
+						return { title: options[i].title, id, link: `http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${overlay.id}/preview?controls&option=${id}` };
+					}),
+					shape: (w * overlay.aspectRatio.width) / (h * overlay.aspectRatio.height),
+					next: 'Nothing is changed yet. Ask which one they like, then stop: their pick is the next message.',
+				});
+			} catch (err) {
+				return error((err as Error).message);
+			}
+		},
+	);
+
 	server.registerTool(
 		'create_overlay',
 		{
@@ -229,7 +291,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 		async ({ overlayId, url, filePath, base64, picker, fileName }) => {
 			const sources = [url, filePath, base64, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of url, filePath, base64, picker:true.');
-			const result = await mcpContext.overlayStore!.saveOverlayImage(overlayId, { url, filePath, base64, picker }, fileName);
+			const result = await mcpContext.overlayStore!.saveOverlayImage(overlayId, { url, filePath: attachedPath(filePath), base64, picker }, fileName);
 			if ('error' in result) return error(result.error);
 			if ('canceled' in result) return text('The user closed the file picker without choosing an image.');
 			return text({ ok: true, fileName: result.fileName });
@@ -277,7 +339,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				layerIndex: z.number().int().min(0),
-				elementId: z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum'),
+				elementId: elementIdSchema,
 				payload: partialPayloadSchema,
 				position: gridPositionSchema.optional(),
 			},
@@ -288,12 +350,8 @@ export function registerOverlayWriteTools(server: McpServer) {
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
 
-			// Deep-merge over defaults so a partial nested payload (e.g. animationTrigger with only
-			// `in`) can't clobber the rest of the structure and leave the editor with an undefined
-			// animation slot. Matches updateItemInLayer's merge semantics.
-			const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
 			const itemId = newId();
-			merged.font = withCustomFontFamily(merged.font, itemId);
+			const merged = newPayload(payload, elementId, itemId);
 			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, layerIndex, elementId as CustomElement, merged, itemId, position);
 			if (!afterScene) return error(`Failed to add element — ${refused()}`);
 
@@ -309,7 +367,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				elements: z.array(z.object({
-					elementId: z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum'),
+					elementId: elementIdSchema,
 					payload: partialPayloadSchema,
 					position: gridPositionSchema.optional(),
 					layerIndex: z.number().int().min(0).optional(),
@@ -323,9 +381,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 
 			const items = elements.map((e) => {
 				const id = newId();
-				const payload: ElementPayload = merge(newPayloadBase(e.payload, e.elementId), e.payload as Partial<ElementPayload> | undefined);
-				payload.font = withCustomFontFamily(payload.font, id);
-				return { id, layerIndex: e.layerIndex ?? 0, elementId: e.elementId as CustomElement, payload, position: e.position };
+				return { id, layerIndex: e.layerIndex ?? 0, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id), position: e.position };
 			});
 			const missing = items.find((it) => !sceneBefore.layers[it.layerIndex]);
 			if (missing) return error(`No layer at index ${missing.layerIndex} in "${statsScene}"`);
@@ -442,7 +498,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			} else if (url) {
 				result = await store.downloadFont(overlayId, url, fileName);
 			} else {
-				result = await store.saveFontFile(overlayId, { filePath, picker }, fileName);
+				result = await store.saveFontFile(overlayId, { filePath: attachedPath(filePath), picker }, fileName);
 			}
 			if ('error' in result) return error(result.error);
 			if ('canceled' in result) return text('The user closed the file picker without choosing a font.');

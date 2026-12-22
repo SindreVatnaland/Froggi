@@ -17,8 +17,8 @@ import { createDataSource } from "./dataSource";
  */
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void };
 
-// The repo methods our sqlite services actually use. Kept in sync with the call sites.
-const REPO_METHODS = ['find', 'findOne', 'findOneBy', 'save', 'remove', 'update', 'delete', 'count'] as const;
+// The repo methods our sqlite services actually use (the tests get the same ones). Kept in sync with the call sites.
+const REPO_METHODS = ['find', 'findOne', 'findOneBy', 'save', 'upsert', 'remove', 'update', 'delete', 'count'] as const;
 
 @singleton()
 export class SqliteOrm {
@@ -162,7 +162,11 @@ export class SqliteOrm {
    * column defaults. `create` passes the object through; `merge` assigns the sources onto the target.
    */
   getRepository<T extends ObjectLiteral>(entityClass: EntityTarget<T>): Repository<T> {
-    if (this.localDs) return this.localDs.getRepository(entityClass);
+    if (this.localDs) {
+      // Only what the app's own bridge below has, so a test fails on a method that would fail in the app.
+      const repo = this.localDs.getRepository(entityClass) as unknown as Record<string, (...args: unknown[]) => unknown>;
+      return Object.fromEntries(['create', 'merge', ...REPO_METHODS].map((method) => [method, repo[method].bind(repo)])) as unknown as Repository<T>;
+    }
 
     const entity = typeof entityClass === 'function' ? entityClass.name : String((entityClass as { name?: string }).name ?? entityClass);
     const proxy: Record<string, unknown> = {
@@ -173,6 +177,24 @@ export class SqliteOrm {
       proxy[method] = (...args: unknown[]) => this.request({ kind: 'repo', entity, method, args });
     }
     return proxy as unknown as Repository<T>;
+  }
+
+  /**
+   * SQLite leaves overwritten text in the file until its place is used again. Called once, after tokens that were typed into
+   * flows and webhooks became secrets: rewriting the file (about a second per 100 MB) leaves nothing of them.
+   */
+  async forgetOldText(): Promise<void> {
+    await this.initializing;
+    for (let tries = 1; ; tries++) {
+      try {
+        await (this.localDs ? this.localDs.query('VACUUM') : this.request({ kind: 'vacuum' }));
+        return;
+      } catch (err) {
+        // SQLite refuses it in the middle of a save.
+        if (tries === 5) return this.log.warn('Could not tidy up the database:', err);
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
+    }
   }
 
   /** Dev/test only — wipe every table. Used by the test harness between runs. */

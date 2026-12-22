@@ -17,6 +17,7 @@ import { CurrentPlayerEntity } from './entities/currentPlayer/currentPlayerEntit
 import { CurrentPlayerRankEntity } from './entities/currentPlayer/currentPlayerRankEntity';
 import { GameInfoTypeEntity } from './entities/game/gameInfoBlockEntity';
 import { FlowEntity } from './entities/flow/flowEntity';
+import { ChatEntity } from './entities/chat/chatEntity';
 import { MediaFileEntity } from './entities/media/mediaFileEntity';
 import { ControllerCommandEntity, SceneCommandEntity, WebhookProfileEntity } from './entities/automation/automationEntities';
 
@@ -30,7 +31,7 @@ export const ENTITIES = [
 	GameStatsEntity, GameSettingsEntity, GameEndTypeEntity, MatchInfoEntity,
 	PostGameStatsEntity, FrameEntryTypeEntity, FrameStartTypeEntity, GameInfoTypeEntity,
 	FlowEntity, WebhookProfileEntity, ControllerCommandEntity, SceneCommandEntity,
-	MediaFileEntity,
+	MediaFileEntity, ChatEntity,
 ];
 
 export const createDataSource = (dbPath: string): DataSource =>

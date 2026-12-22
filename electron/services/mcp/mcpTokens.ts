@@ -19,6 +19,7 @@ const isTokenList = (value: unknown): value is StoredToken[] => Array.isArray(va
 
 @singleton()
 export class McpTokens {
+	private temporaryHashes = new Set<string>();
 	/** Told when the list changed (a new / revoked / newly used connection). */
 	onChange: () => void = () => {};
 
@@ -45,6 +46,19 @@ export class McpTokens {
 		return token;
 	}
 
+	/** For one answer of Froggi's own chat: only in memory, never stored or listed, gone after `end`. */
+	temporary(): { token: string; end: () => void } {
+		const token = `frg_${randomBytes(32).toString('base64url')}`;
+		const hash = hashToken(token);
+		this.temporaryHashes.add(hash);
+		return { token, end: () => void this.temporaryHashes.delete(hash) };
+	}
+
+	/** Is it Froggi's own chat? */
+	isTemporary(token: string): boolean {
+		return this.temporaryHashes.has(hashToken(token));
+	}
+
 	/** Works from the app's next request: every request is checked. */
 	revoke(id: string) {
 		this.write(this.read().filter((t) => t.id !== id));
@@ -52,8 +66,9 @@ export class McpTokens {
 
 	/** Is this token valid? Notes when it was used and what the app calls itself. */
 	use(token: string, client?: string): boolean {
-		const tokens = this.read();
+		if (this.isTemporary(token)) return true;
 		const hash = hashToken(token);
+		const tokens = this.read();
 		const found = tokens.find((t) => t.hash === hash);
 		if (!found) return false;
 		const stale = !found.lastUsedAt || Date.now() - Date.parse(found.lastUsedAt) >= USED_EVERY_MS;
@@ -81,12 +96,15 @@ const clientName = (body: unknown): string | undefined => {
  * Lets a request through only with a valid token: in the address (/froggi/mcp/<token>, works in every app) or as
  * `Authorization: Bearer <token>`. A refusal is a normal JSON-RPC error answering the request's own id, so every app
  * shows its text. As a 401 / 403 it would send people to a login Froggi doesn't have (Claude Code: "Needs
- * authentication").
+ * authentication"). `res.locals.ownChat` = it is Froggi's own chat, not a connected app.
  */
 export const requireToken = (tokens: McpTokens) => (req: Request, res: Response, next: NextFunction) => {
 	const inAddress: unknown = req.params.token;
 	const token = typeof inAddress === 'string' ? inAddress : /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
-	if (token && tokens.use(token, clientName(req.body))) return next();
+	if (token && tokens.use(token, clientName(req.body))) {
+		res.locals.ownChat = tokens.isTemporary(token);
+		return next();
+	}
 	const id = (req.body as { id?: unknown } | undefined)?.id;
 	res.json({ jsonrpc: '2.0', id: typeof id === 'string' || typeof id === 'number' ? id : null, error: { code: NO_ACCESS_CODE, message: NO_ACCESS } });
 };

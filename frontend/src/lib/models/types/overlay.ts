@@ -210,6 +210,18 @@ export interface Overlay {
 	[LiveStatsScene.StrikePhase]: Scene;
 }
 
+/** A version of an overlay that is shown to choose from and never saved (MCP preview_overlay_options). */
+export interface PreviewOption {
+	overlay: Overlay;
+	scene: LiveStatsScene;
+	/** HUD reference id drawn behind it. */
+	background?: string;
+	/** The elements that differ: only their animations are played. */
+	items: string[];
+	/** The part of the overlay that is shown, as fractions of it. */
+	focus: { x: number; y: number; w: number; h: number };
+}
+
 export interface Percent {
 	startColor: string;
 	endColor: string;

@@ -3,8 +3,9 @@ import { obsStatus } from '../../../../frontend/src/lib/utils/obsStatus';
 import { isObsRunning } from '../../../utils/obsProcess';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { windowPicture } from '../windowPicture';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
@@ -89,7 +90,16 @@ export function registerDiagnosticsTools(server: McpServer) {
 
 	server.registerTool(
 		'get_current_screen',
-		{ description: 'The route/page currently shown in the Froggi desktop window — use this to know what the user is looking at before assuming which overlay they mean.', inputSchema: {} },
-		async () => text({ route: mcpContext.routeStore!.getCurrentRoute() }),
+		{
+			description: 'The page the user has open in Froggi\'s window. Use it before you assume which overlay they mean. picture: true also shows you the page as they see it (buttons, settings, warnings, open dialogs): for "why is this…" and "where do I…". Passwords, links to this computer and invite codes are painted over. To look at an overlay use capture_overlay_screenshot instead.',
+			inputSchema: { picture: z.boolean().optional() },
+		},
+		async ({ picture }) => {
+			const route = text({ route: mcpContext.routeStore!.getCurrentRoute() });
+			if (!picture) return route;
+			const taken = await windowPicture(mcpContext.mainWindow!);
+			if ('error' in taken) return { content: [...route.content, ...text(taken.error).content] };
+			return { content: [...route.content, { type: 'image' as const, data: taken.png, mimeType: 'image/png' }] };
+		},
 	);
 }

@@ -48,6 +48,9 @@
 
 		if (browser.h - pos.y < menu.h) pos.y = pos.y - menu.h;
 		if (browser.w - pos.x < menu.w) pos.x = pos.x - menu.w;
+		// The menu is placed inside this area, which doesn't start at the window's edge while the chat is open.
+		const area = document.getElementById(elementId)?.offsetParent?.getBoundingClientRect();
+		pos = { x: pos.x - (area?.left ?? 0), y: pos.y - (area?.top ?? 0) };
 	}
 	function onPageClick(e: MouseEvent) {
 		showMenu = false;

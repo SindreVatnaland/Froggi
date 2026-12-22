@@ -6,10 +6,10 @@ import { ConnectionState } from '../../../../frontend/src/lib/models/enum';
 import { obsStatus } from '../../../../frontend/src/lib/utils/obsStatus';
 import { isObsRunning } from '../../../utils/obsProcess';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
-/** Why there is no connection: OBS closed (set up before), open but not connected, or never set up. */
+/** Why there is no connection: OBS closed (set up before), open but not connected, or never set up. A normal answer: a closed OBS is no failure. */
 const notConnected = async () => {
 	const status = obsStatus(mcpContext.storeObs?.getConnection(), await isObsRunning());
 	if (status === 'closed') return 'OBS is closed. Froggi has connected to it before, so it is set up — ask the user to open OBS; Froggi reconnects by itself.';
@@ -52,7 +52,7 @@ export function registerObsReadTools(server: McpServer) {
 			inputSchema: { scene: z.string().optional().describe('Only this scene (default: all scenes).') },
 		},
 		async ({ scene }) => {
-			if (!connected()) return error(await notConnected());
+			if (!connected()) return text(await notConnected());
 			const obs = mcpContext.obsWebSocket!.obs;
 			const list = await obs.call('GetSceneList');
 			const names = (list.scenes as { sceneName: string }[]).map((s) => s.sceneName).filter((n) => !scene || n === scene);
@@ -123,7 +123,7 @@ export function registerObsReadTools(server: McpServer) {
 			},
 		},
 		async ({ source, width }) => {
-			if (!connected()) return error(await notConnected());
+			if (!connected()) return text(await notConnected());
 			const obs = mcpContext.obsWebSocket!.obs;
 			const sourceName = source ?? (await obs.call('GetCurrentProgramScene')).currentProgramSceneName;
 			try {

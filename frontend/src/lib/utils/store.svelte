@@ -113,7 +113,7 @@
 	export const assetPacks = writable<AssetPack[]>([]);
 	/** Latest "replay animations" request for preview renders (MCP test_overlay_animation / preview
 	 *  button). A store, not emitter listeners — one listener per previewed element blew past the limit. */
-	export const previewTestAnimation = writable<{ overlayId?: string; itemId?: string; n: number } | null>(null);
+	export const previewTestAnimation = writable<{ overlayId?: string; itemId?: string; itemIds?: string[]; n: number } | null>(null);
 
 	export const obs = writable<Obs>();
 	export const obsPreviewFrame = writable<string>('');
@@ -121,6 +121,12 @@
 	export const remoteAccess = writable<{ tailscale?: string; ngrok?: string }>({});
 	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
 	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
+	/** The chat inside Froggi (components/chat). Electron holds the conversation, these mirror it. */
+	export const chatOpen = writable(false);
+	export const chatStatus = writable<import('$lib/models/types/chat').ChatStatus | undefined>(undefined);
+	export const chatMessages = writable<import('$lib/models/types/chat').ChatMessage[]>([]);
+	export const chatServers = writable<{ servers: import('$lib/models/types/chat').ChatServer[]; problem?: string }>({ servers: [] });
+	export const chatHistory = writable<import('$lib/models/types/chat').ChatSummary[]>([]);
 	export const autoInjectOverlays = writable<string[]>([]);
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
@@ -150,6 +156,10 @@
 	export const liveFightStats = writable<import('$lib/utils/fightStats').LiveFightStats>({ game: {}, match: {} });
 	export const webhookProfiles = writable<WebhookProfile[]>([]);
 	export const webhooksEnabled = writable<boolean>(true);
+	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). undefined = this device doesn't get them. */
+	export const secrets = writable<import('$lib/utils/secrets').SecretInfo[] | undefined>(undefined);
+	/** The open secrets dialog. `pick` = the field that waits for a name. */
+	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void }) | null>(null);
 
 	export const techniqueEvents = writable<Record<number, TechniqueDetectedPayload | null>>({});
 	export const actionStateHistories = writable<Record<number, ActionStateHistoryEntry[]>>({});

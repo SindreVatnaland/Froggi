@@ -12,7 +12,7 @@ import { getDefaultElementPayload } from '../../../../frontend/src/lib/utils/ove
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
 
-const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }] });
+const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 // Numeric-range → human label for the element catalog. Ranges come from CustomElement.
 const RANGE_LABELS: Array<{ min: number; max: number; label: string }> = [
@@ -154,6 +154,9 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
   once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (named label or
   source+when) belongs to ONE animation of an element — never repeat it across its animations.
 - An animation whose in and out are both "none" never replays.
+- **Ask once** for elements whose value changes during play (score, percent, stocks, rank, set count): would they like a
+  short animation when it changes? Recommend a quick fade or a small fly-in. (New overlays already switch scenes with
+  "fly automatic".) For a themed or esports look also ask once for a font: add_overlay_font suggests some.
 - \`in.type = "count"\` (trigger animations only): instead of replaying, the element's number COUNTS from
   its old value to the new one over \`in.options.duration\` with \`in.options.easing\` (30 ticks/s, keeps
   the new value's format). Only when old and new are both pure numbers (minus, digits, 1,500 grouping,

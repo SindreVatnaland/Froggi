@@ -2,6 +2,7 @@
 	import { page } from '$app/stores';
 	import { fade } from 'svelte/transition';
 	import {
+		chatOpen,
 		currentOverlayEditor,
 		electronEmitter,
 		isElectron,
@@ -32,7 +33,8 @@
 	import { onMount, onDestroy } from 'svelte';
 	import ExternalPreviewSettings from '../preview/ExternalPreviewSettings.svelte';
 	import { goto } from '$app/navigation';
-	import { House, Redo2, Undo2 } from 'lucide-svelte';
+	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
+	import { House, MessageCircle, Redo2, Undo2 } from 'lucide-svelte';
 
 	const overlayId = $page.params.overlay;
 
@@ -118,9 +120,9 @@
 		if (showDemo) $electronEmitter.emit('SimulateGameEnd');
 	});
 
-	let innerWidth: number;
-	let innerHeight: number;
-	$: displayPreview = innerWidth > 1024;
+	// The editor's own width: the chat can be beside it.
+	let editorWidth = 0;
+	$: displayPreview = editorWidth > 1024;
 
 	$: boardAspectW = overlay?.aspectRatio?.width ?? 16;
 	$: boardAspectH = overlay?.aspectRatio?.height ?? 9;
@@ -143,11 +145,12 @@
 
 </script>
 
-<svelte:window bind:innerWidth bind:innerHeight on:keydown={onKeydown} />
+<svelte:window on:keydown={onKeydown} />
 
 <main
-	class="fixed top-0 left-0 w-screen h-screen background-primary-color text-secondary-color overflow-hidden"
+	class="fixed top-0 left-0 w-full h-screen background-primary-color text-secondary-color overflow-hidden"
 	style="padding: 0;"
+	bind:clientWidth={editorWidth}
 	in:fade={{ delay: 50, duration: 150 }}
 >
 	{#if overlay}
@@ -206,13 +209,18 @@
 			<div class="flex-1 flex flex-col min-w-0 overflow-hidden">
 
 				<!-- Top bar: title + actions -->
-				<div class="editor-bar flex items-center gap-2 px-3 border-b border-secondary-color shrink-0 overflow-hidden">
+				<div class="editor-bar flex items-center gap-2 px-3 py-1 border-b border-secondary-color shrink-0 flex-wrap">
 					<button
 						class="toolbar-btn shrink-0"
 						on:click={() => goto('/')}
 					>
 						<House size={16} strokeWidth={1.5} />
 					</button>
+					{#if $isElectron}
+						<button class="toolbar-btn shrink-0" title="AI chat" aria-label="AI chat" class:active-toggle={$chatOpen} on:click={() => showChat(!$chatOpen)}>
+							<MessageCircle size={16} strokeWidth={1.5} />
+						</button>
+					{/if}
 					<span class="font-semibold text-sm truncate flex-1 min-w-0">{overlay.title}</span>
 					{#if !displayPreview && selectedLayer}
 						<LayerEdit {overlay} bind:selectedLayer />
