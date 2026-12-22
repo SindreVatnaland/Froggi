@@ -9,8 +9,24 @@ import type { MessageEvents } from './customEventEmitter';
 const unauthorized: (keyof MessageEvents)[] = ["InitData", "InitElectron", "InitAuthentication", "Ping", "HighlightReelShown", "ReplayListRequest", "HighlightFramesRequest"];
 
 /** Only from Froggi's own window, never from another device (host password or not): they give out or take back access
- *  for AI apps. */
-export const HOST_ONLY_TOPICS: string[] = ["McpConnect", "McpConnectionRevoke", "McpConnectionsRequest"] satisfies (keyof MessageEvents)[];
+ *  for AI apps, use the AI of the person at this computer, or decide what a secret is and where it may go. */
+export const HOST_ONLY_TOPICS: string[] = [
+    "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest",
+    "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatSignIn",
+    "ChatHistoryRequest", "ChatShow", "ChatDelete",
+    "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
+    "SecretSave", "SecretAllow", "SecretDelete",
+] satisfies (keyof MessageEvents)[];
+
+/** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
+ *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
+export const HOST_DATA_TOPICS: string[] = [
+    "Flows", "FlowFailures", "FlowTestResult", "FlowState", "WebhookProfiles", "Secrets",
+] satisfies (keyof MessageEvents)[];
+
+/** A message as another device gets it. The OBS password never leaves this computer, not even with the host password. */
+export const forDevices = (topic: string, payload: unknown[], socketId?: string): string =>
+    JSON.stringify({ [topic]: payload, socketId }, topic.startsWith('Obs') ? (key, value) => (key === 'password' ? undefined : value) : undefined);
 
 /** Stage-striking actions a player's phone may send without the host password — but only with the
  *  player's link token as the last argument; setService checks the token against the player/turn. */

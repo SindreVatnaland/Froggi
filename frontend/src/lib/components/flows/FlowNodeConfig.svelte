@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
-	import { obsConnection, froggiSettings } from '$lib/utils/store.svelte';
+	import { obsConnection, froggiSettings, secretAsk, secrets } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
 	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, templateKeys } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
@@ -13,6 +13,8 @@
 	import type { FlowTrigger } from '$lib/models/types/flow';
 	import KeyField, { activeKeyField } from './KeyField.svelte';
 	import StateKeysModal from './StateKeysModal.svelte';
+	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
+	import { siteOf } from '$lib/utils/secrets';
 
 	// Edit one node's settings. The node object is edited in place, then `change` re-renders the canvas.
 	export let node: FlowNode;
@@ -32,7 +34,15 @@
 	// Chips: what this card receives from the cards before it (nested players.1.name … are in the picker tree).
 	$: keys = available.filter((k) => !k.includes('.') || k.endsWith('.count') || k.startsWith('item.'));
 	let stateOpen = false;
-	const insertKey = (key: string) => $activeKeyField?.(key);
+	const insertKey = (key: string) => $activeKeyField?.insert(key);
+	/** Web requests may hold {{secret.name}}: in the address, a header or the body, wherever the cursor was. */
+	$: isKnownHere = (key: string) => isKnown(key) || (d.type === 'httpPost' && key.startsWith('secret.'));
+	$: site = d.type === 'httpPost' ? siteOf(d.url, $secrets) : null;
+	let urlField: KeyField;
+	const pickSecret = () => {
+		const field = $activeKeyField ?? urlField.field;
+		secretAsk.set({ sites: site ? [site] : [], value: field.selected(), pick: (name) => field.insert(`secret.${name}`) });
+	};
 	// Node types with {{key}} fields show the key chips.
 	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'calculate', 'obsReplayBufferSettings', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
 	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, templateKeys(d.formula)) : null;
@@ -386,7 +396,7 @@
 			{/if}
 		</div>
 		<label>URL</label>
-		<KeyField bind:value={d.url} {isKnown} placeholder="https://…" on:change={changed} />
+		<KeyField bind:this={urlField} secret bind:value={d.url} isKnown={isKnownHere} placeholder="https://…" on:change={changed} />
 		<label>Authentication
 			<select class="field" value={auth} on:change={(e) => setAuth(e.currentTarget.value)}>
 				<option value="none">None</option>
@@ -395,11 +405,11 @@
 			</select>
 		</label>
 		{#if auth === 'bearer'}
-			<label>Token<input class="field" type="password" bind:value={d.bearerToken} on:change={changed} /></label>
+			<label>Token<SecretInput bind:value={d.bearerToken} sites={[site]} on:change={changed} /></label>
 		{:else if auth === 'oauth'}
 			<label>Token URL<input class="field" bind:value={d.oauth.tokenUrl} on:change={changed} placeholder="https://…/oauth2/token" /></label>
 			<label>Client ID<input class="field" bind:value={d.oauth.clientId} on:change={changed} /></label>
-			<label>Client secret<input class="field" type="password" bind:value={d.oauth.clientSecret} on:change={changed} /></label>
+			<label>Client secret<SecretInput bind:value={d.oauth.clientSecret} sites={[siteOf(d.oauth.tokenUrl, $secrets), site]} on:change={changed} /></label>
 			<label>Scope (optional)<input class="field" bind:value={d.oauth.scope} on:change={changed} /></label>
 			<label>Send client ID + secret
 				<select class="field" bind:value={d.oauth.credentials} on:change={changed}>
@@ -421,7 +431,7 @@
 			{#each d.headers ?? [] as h, i}
 				<div class="header-row">
 					<input class="field" placeholder="Name" bind:value={h.name} on:change={changed} />
-					<KeyField bind:value={h.value} {isKnown} placeholder="Value" on:change={changed} />
+					<KeyField secret bind:value={h.value} isKnown={isKnownHere} placeholder="Value" on:change={changed} />
 					<button class="x" title="Remove header" on:click={() => removeHeader(i)}>✕</button>
 				</div>
 			{/each}
@@ -435,7 +445,7 @@
 			</label>
 			{#if d.body === 'custom'}
 				<label>Body template</label>
-				<KeyField bind:value={d.template} {isKnown} multiline rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
+				<KeyField bind:value={d.template} isKnown={isKnownHere} multiline rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
 				<p class="hint">
 					{#if pretty !== null}
 						JSON — sent as application/json · <button class="link" disabled={pretty === d.template} on:click={() => { d.template = pretty; changed(); }}>Prettify</button>
@@ -462,6 +472,7 @@
 				>
 			{/each}
 			<button class="chip" on:click={() => (stateOpen = true)}>All keys & game state…</button>
+			{#if d.type === 'httpPost'}<button class="chip" title="A password, token or private address" on:click={pickSecret}>Secret…</button>{/if}
 		</div>
 	{/if}
 	{#if d.type === 'obsReplayBuffer'}

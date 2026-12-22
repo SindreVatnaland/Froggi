@@ -7,11 +7,12 @@
 	import '@xyflow/svelte/dist/style.css';
 	import { electronEmitter, flows, flowTestResult } from '$lib/utils/store.svelte';
 	import type { Flow, FlowNode } from '$lib/models/types/flow';
-	import { keyOrigins, keysBefore, knownKeyCheck, listFields, validateFlow } from '$lib/utils/flowEngine';
+	import { keyOrigins, keysBefore, knownKeyCheck, listFields, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
+	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 
 	onMount(() => $electronEmitter.emit('FlowsRequest'));
@@ -125,6 +126,7 @@
 		const issues = validateFlow(f);
 		if (issues.length) return notifications.warning(issues.join(' · '), 4000);
 		$electronEmitter.emit('FlowSave', f);
+		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
 	};
 	let testing = false;
@@ -198,6 +200,7 @@
 					{#if problems.length}
 						<p class="problems">{problems.join(' · ')}</p>
 					{/if}
+					{#if draft}<div class="needs"><SecretLines requests={webRequests(draft)} /></div>{/if}
 					{#if testResult}
 						<div class="test-result">
 							<p class="result-label">Test result</p>
@@ -233,7 +236,12 @@
 	@media (max-width: 900px) {
 		.editor { grid-template-columns: 1fr; grid-template-rows: 60vh auto; height: auto; }
 	}
+	/* The same beside the chat, where the app is narrower than the window. */
+	@container (max-width: 900px) {
+		.editor { grid-template-columns: 1fr; grid-template-rows: 60vh auto; height: auto; }
+	}
 	.canvas { border-radius: 0.5rem; overflow: hidden; }
 	.side { border-radius: 0.5rem; padding: 0.8rem; overflow-y: auto; }
+	.needs { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; }
 	.problems { margin-top: 0.8rem; font-size: 0.7rem; color: #f59e0b; }
 </style>

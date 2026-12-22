@@ -412,7 +412,7 @@
 			<!-- Guest: join URL input replaces char picker until connected -->
 			<div class="dash-card border-secondary flex flex-col gap-4">
 				<p class="dash-label">Join Iron Man</p>
-				<input type="text" class="url-input border-secondary" placeholder="Host URL (e.g. https://…)" bind:value={guestUrl} />
+				<input type="text" class="url-input border-secondary" data-secret placeholder="Host URL (e.g. https://…)" bind:value={guestUrl} />
 				<div class="flex gap-2">
 					<button class="btn border-secondary rounded px-4 h-9 text-sm" disabled={connecting || !guestUrl.trim()} on:click={joinAsGuest}>{connecting ? 'Connecting…' : 'Join'}</button>
 				</div>

@@ -2,6 +2,8 @@ import { flattenState, isStateKey, SAMPLE_GAME_STATE, type FlowGameState } from 
 import { formulaKeys, formulaProblem } from './formula';
 import { resolveIndexKey } from './flowList';
 import { RUN_KEY_INFO } from './flowKeys';
+import type { WebhookProfile } from '../models/types/webhook';
+import { hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
 import { CALC_KEY, SAVE_KEYS, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
 
 const playerMatches = (wanted: FlowPlayer | undefined, player: 1 | 2, isCurrentPlayer: boolean) =>
@@ -174,10 +176,11 @@ export function validateFlow(flow: Flow): string[] {
 	if (ids.size < flow.nodes.length) problems.push(`Two cards share an id: ${[...new Set(flow.nodes.map((n) => n.id).filter((id, i, all) => all.indexOf(id) !== i))].join(', ')}`);
 	const isKnown = knownKeyCheck(flow);
 	for (const n of flow.nodes) {
-		if (n.kind === 'action' && n.data.type === 'httpPost' && !/^https?:\/\//.test(n.data.url ?? '')) problems.push('HTTP request needs a http(s) URL');
+		if (n.kind === 'action' && n.data.type === 'httpPost' && !isAddress(n.data.url)) problems.push('HTTP request needs a http(s) URL');
 		// A time: a number over 0, or a formula (checked when it runs) — e.g. {{clips.first.seconds}}.
 		if (n.kind === 'action' && n.data.type === 'timer' && (!n.data.key?.trim() || (typeof n.data.seconds === 'number' ? !(n.data.seconds > 0) : !String(n.data.seconds ?? '').trim()))) problems.push('Timer needs a key and a time over 0 seconds');
 		if (n.kind === 'action' && n.data.type === 'cancelTimer' && !n.data.key?.trim()) problems.push('Cancel timer needs the key of the timer to cancel');
+		if (n.kind === 'action' && (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key?.trim() === 'secret') problems.push('"secret" is taken: {{secret.name}} is a stored password or token');
 		if (n.kind === 'action' && n.data.type === 'calculate' && !CALC_KEY.test(n.data.key ?? '')) problems.push(`Calculate needs a key name (letters, digits, _): "${n.data.key ?? ''}"`);
 		if (n.kind === 'action' && n.data.type === 'calculate' && !n.data.formula?.trim()) problems.push(`Calculate ${n.data.key || ''} needs a formula`);
 		if (n.kind === 'action' && n.data.type === 'list') {
@@ -206,13 +209,16 @@ export function validateFlow(flow: Flow): string[] {
 		if (n.kind === 'action' && (n.data.type === 'notify' || n.data.type === 'log') && !n.data.message?.trim()) problems.push(`${n.data.type === 'log' ? 'Log' : 'Notification'} needs a message`);
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.method && !/^[A-Za-z]+$/.test(n.data.method)) problems.push('Request method may only use letters (e.g. PUT, PATCH, DELETE)');
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.oauth) {
-			if (!/^https?:\/\//.test(n.data.oauth.tokenUrl ?? '')) problems.push('OAuth needs a http(s) token URL');
+			if (!isAddress(n.data.oauth.tokenUrl)) problems.push('OAuth needs a http(s) token URL');
 			if (!n.data.oauth.clientId?.trim()) problems.push('OAuth needs a client ID');
 		}
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.headers?.some((h) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h.name ?? ''))) problems.push('Header names may only use letters, numbers and - _ .');
 		// Formulas may also name keys JavaScript-style (total, item.score) — check those too.
 		const formulas = n.kind !== 'action' ? [] : n.data.type === 'calculate' ? [n.data.formula] : n.data.type === 'list' ? [n.data.formula, typeof n.data.count === 'string' ? n.data.count : ''] : n.data.type === 'timer' && typeof n.data.seconds === 'string' ? [n.data.seconds] : n.data.type === 'setHighlightVideo' ? [String(n.data.start ?? ''), String(n.data.end ?? '')] : [];
-		const unknown = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f?.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
+		const missing = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f?.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
+		const isSecret = (k: string) => k.startsWith('secret.') && SECRET_NAME.test(k.slice(7));
+		const unknown = missing.filter((k) => !isSecret(k));
+		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Send web request"');
 		if (unknown.length) problems.push(`Unknown key${unknown.length > 1 ? 's' : ''}: ${[...new Set(unknown)].map((k) => `{{${k}}}`).join(', ')}`);
 	}
 	return problems;
@@ -257,9 +263,12 @@ export const hasNoBody = (method: string | undefined) => /^(GET|HEAD)$/i.test(me
 const KEY_RE = /\{\{\s*([\w.]+(?:\[(?:-?\d+|[A-Za-z_]\w*)\][\w.]*)?)\s*\}\}/g;
 
 /** Fill {{key}} placeholders. Strings are inserted as-is (put quotes in the template for JSON strings).
- *  `missing` = what an unknown/empty key becomes (null for JSON bodies). */
-export function fillTemplate(template: string, tokens: FlowTokens = {}, missing = 'null', encode?: (v: string) => string): string {
-	return template.replace(KEY_RE, (_, key: string) => {
+ *  `missing` = what an unknown/empty key becomes (null for JSON bodies). `secret` = the value of a {{secret.name}}, only
+ *  given for web requests: anywhere else the key stays as text. One pass, so a key inside a value is never filled: a value
+ *  can come from outside (a chat message, a player's tag) and must not get a secret. */
+export function fillTemplate(template: string, tokens: FlowTokens = {}, missing = 'null', encode?: (v: string) => string, secret?: (name: string) => string): string {
+	return template.replace(KEY_RE, (whole, key: string) => {
+		if (key.startsWith('secret.')) return secret?.(key.slice(7)) ?? whole;
 		const value = tokens[resolveIndexKey(key, tokens)];
 		const text = value === undefined || value === null ? missing : String(value);
 		return encode ? encode(text) : text;
@@ -533,24 +542,38 @@ export function migrateFlow(input: Flow): Flow {
 	return { ...flow, format: undefined, nodes, edges };
 }
 
-/** Header names whose values are secrets — left out when sharing. */
-export const SECRET_HEADER = /auth|token|key|secret|cookie|session|password/i;
+/** The web requests a flow sends, as secrets see them (utils/secrets.ts). */
+export const webRequests = (flow: Pick<Flow, 'nodes'>): WebRequest[] =>
+	flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? [{ ...n.data, template: n.data.body === 'custom' && !hasNoBody(n.data.method) ? n.data.template : undefined }] : []));
 
-/** A flow made safe to share: secrets (bearer tokens, OAuth client secrets, secret-looking header values) removed. */
+/** Everything that sends web requests, for the Secrets page and the AI: who uses which secret. */
+export const webSenders = (flows: Flow[], webhooks: WebhookProfile[]) => [
+	...flows.map((f) => ({ name: f.name, path: `/obs/flows/${f.id}`, requests: webRequests(f) })),
+	...webhooks.map((w) => ({ name: w.name, path: '/obs/webhook', requests: [webhookRequest(w)] })),
+];
+
+const eachRequest = (flow: Flow, change: <T extends WebRequest>(request: T) => T): Flow => ({
+	...flow,
+	nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? { ...n, data: change(n.data) } : n)),
+});
+
+/** The flow with its passwords, tokens and private parts of addresses as {{secret.name}}. */
+export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[]): Flow => eachRequest(flow, (request) => hideSecrets(request, putAway, secrets));
+
+/** A flow made safe to share: secrets go along as names only, also those that are still typed out. */
 export function flowForSharing(flow: Flow): Flow {
-	return {
-		...flow,
-		updatedAt: undefined,
-		nodes: flow.nodes.map((n) =>
-			n.kind === 'action' && n.data.type === 'httpPost'
-				? { ...n, data: { ...n.data, bearerToken: undefined, oauth: n.data.oauth && { ...n.data.oauth, clientSecret: '' }, headers: n.data.headers?.map((h) => (SECRET_HEADER.test(h.name) ? { ...h, value: '' } : h)) } }
-				: n,
-		),
+	const names = new Map<string, string>();
+	const named: PutAway = (value, [site]) => {
+		if (!names.has(value)) names.set(value, nameFor(site, [...secretsIn(webRequests(flow)), ...names.values()]));
+		return names.get(value)!;
 	};
+	return { ...eachRequest(hideFlow(flow, named), withoutValues), updatedAt: undefined };
 }
 
 /** An imported/copied flow: fresh id when it would clash, and disabled until the user turns it on
- *  (it may POST your game data somewhere — check it first). */
-export function flowForImport(flow: Flow, existingIds: string[], newId: () => string): Flow {
-	return { ...migrateFlow(flow), id: existingIds.includes(flow.id) ? newId() : flow.id, enabled: false, updatedAt: undefined };
+ *  (it may POST your game data somewhere — check it first). It never gets a secret that is already here:
+ *  its own get names that aren't in `takenSecrets`. */
+export function flowForImport(flow: Flow, existingIds: string[], newId: () => string, takenSecrets: string[] = []): Flow {
+	const nodes = JSON.parse(withFreeNames(JSON.stringify(flow.nodes), takenSecrets)) as FlowNode[];
+	return { ...migrateFlow({ ...flow, nodes }), id: existingIds.includes(flow.id) ? newId() : flow.id, enabled: false, updatedAt: undefined };
 }

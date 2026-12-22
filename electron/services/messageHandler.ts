@@ -6,7 +6,7 @@ import { container, delay, inject, singleton } from 'tsyringe';
 import { ElectronHighlightStore } from './store/storeHighlights';
 import WebSocket, { WebSocketServer } from 'ws';
 import { ElectronGamesStore } from './store/storeGames';
-import { getPreviewState } from '../utils/previewStates';
+import { getPreviewOption, getPreviewState } from '../utils/previewStates';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronSettingsStore } from './store/storeSettings';
 import { ElectronObsStore } from './store/storeObs';
@@ -21,7 +21,7 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { Worker } from 'worker_threads';
-import { HOST_ONLY_TOPICS, isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { HOST_DATA_TOPICS, HOST_ONLY_TOPICS, forDevices, isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
@@ -36,9 +36,11 @@ import { OverlayInjector } from './injectOverlay';
 import { ElectronStrikeStore } from './store/storeStrike';
 import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
+import { SecretService } from './secretService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
-import { oldMcpPaths } from './mcp/tailscaleServe';
+import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
+import { mayFetch } from '../utils/devFiles';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
 
@@ -57,6 +59,8 @@ export class MessageHandler {
 	// a lot over the wire, so remote viewers at 60fps cost far less bandwidth.
 	private expressWss: WebSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true });
 	private expressWsConnections: Map<string, WebSocket> = new Map();
+	/** Devices that sent the host password, with the password they sent: a new one shuts them out at once. */
+	private hostKeys: Map<string, string> = new Map();
 	readonly bingoPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
 	readonly ironManPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
 	readonly lobbyPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
@@ -91,6 +95,7 @@ export class MessageHandler {
 		@inject(delay(() => ElectronWebhookStore)) private storeWebhook: ElectronWebhookStore,
 		@inject(delay(() => BingoService)) private bingoService: BingoService,
 		@inject(delay(() => IronManService)) private ironManService: IronManService,
+		@inject(delay(() => SecretService)) private secrets: SecretService,
 	) {
 		this.log = scopedLog(this.log, 'MessageHandler');
 		this.log.info('Initializing Message Handler');
@@ -119,6 +124,12 @@ export class MessageHandler {
 				const state = getPreviewState(String(req.params.id));
 				if (!state) return void res.status(404).end();
 				res.json(state);
+			});
+
+			this.app.get('/preview-option/:id', (req: express.Request, res: express.Response) => {
+				const option = getPreviewOption(String(req.params.id));
+				if (!option) return void res.status(404).end();
+				res.json(option);
 			});
 
 			// Files flows registered (OBS clips, Set media) — only those, by id; Range requests, so an overlay
@@ -152,6 +163,7 @@ export class MessageHandler {
 				// Dev: proxy page requests to Vite so port 3200 can serve the frontend
 				// (allows Tailscale funnel on 3200 to reach both Express WS and Vite UI)
 				this.app.use('/', (req: express.Request, res: express.Response) => {
+					if (!mayFetch(req.path, this.rootDir)) return void res.status(403).end();
 					const proxy = http.request(
 						{ hostname: 'localhost', port: VITE_PORT, path: req.url, method: req.method, headers: { ...req.headers, host: `localhost:${VITE_PORT}` } },
 						(proxyRes) => { res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers); proxyRes.pipe(res); },
@@ -213,6 +225,7 @@ export class MessageHandler {
 					const data = JSON.parse(raw.toString());
 					const authKey = data['AuthorizationKey'] ?? '';
 					const isAuthorized = this.isKeyAuthorized(authKey);
+					this.rememberHost(socketId, authKey);
 
 					for (const [key, value] of Object.entries(data)) {
 						if (['AuthorizationKey', 'MatchId'].includes(key) || HOST_ONLY_TOPICS.includes(key)) continue;
@@ -236,6 +249,7 @@ export class MessageHandler {
 
 			socket.on('close', () => {
 				this.expressWsConnections.delete(socketId);
+				this.hostKeys.delete(socketId);
 				this.log.info('Express WS disconnected:', socketId);
 			});
 
@@ -288,10 +302,12 @@ export class MessageHandler {
 
 	private initWebSocket() {
 		try {
-			this.webSocketWorker.on('message', (value: string) => {
-				const parse = JSON.parse(value);
+			this.webSocketWorker.on('message', (value: string | { closed: string }) => {
+				if (typeof value === 'object' && 'closed' in value) return void this.hostKeys.delete(value.closed);
+				const parse = JSON.parse(value as string);
 				const socketId = parse['socketId'];
 				if (!socketId) return;
+				this.rememberHost(socketId, parse['AuthorizationKey']);
 				for (const [key, value] of Object.entries(parse) as [
 					key: keyof MessageEvents,
 					value: Parameters<MessageEvents[keyof MessageEvents]>,
@@ -331,6 +347,26 @@ export class MessageHandler {
 		return Boolean(serverKey) && authKey === serverKey;
 	}
 
+	/** A message without a password says nothing about the device (keep-alives have none). */
+	private rememberHost(socketId: string, authKey: unknown) {
+		if (typeof authKey !== 'string' || !this.isKeyAuthorized(authKey) || this.hostKeys.get(socketId) === authKey) return;
+		this.hostKeys.set(socketId, authKey);
+		this.sendHostData(socketId);
+		// A page that was opened directly asked for its flows before it was connected.
+		this.clientEmitter.emit('FlowsRequest');
+	}
+
+	/** Has this device sent the host password that counts now? */
+	private isHost(socketId: string): boolean {
+		return this.isKeyAuthorized(this.hostKeys.get(socketId) ?? '');
+	}
+
+	/** What a host needs from the start, besides what everyone gets. */
+	private sendHostData(socketId?: string) {
+		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
+		this.sendInitMessage(socketId, 'Secrets', this.secrets.list());
+	}
+
 	/**
 	 * Host-only data asked for by an AUTHORIZED remote client (the TO's phone/laptop with the host
 	 * password) goes back to that socket alone — never broadcast to overlays, phones or viewers.
@@ -346,8 +382,12 @@ export class MessageHandler {
 	}
 
 	private sendWebsocketMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
+		if (HOST_DATA_TOPICS.includes(topic)) {
+			for (const socketId of this.hostKeys.keys()) this.sendInitMessage(socketId, topic, ...payload);
+			return;
+		}
 		// Serialize once and reuse for the worker (3100) and every express (3200) client.
-		const msg = JSON.stringify({ [topic]: payload });
+		const msg = forDevices(topic, payload);
 		this.webSocketWorker.postMessage(msg);
 		this.expressWsConnections.forEach((socket) => {
 			if (socket.readyState === WebSocket.OPEN) socket.send(msg);
@@ -374,13 +414,14 @@ export class MessageHandler {
 			this.sendElectronMessage(topic, ...payload);
 			return;
 		}
+		if (HOST_DATA_TOPICS.includes(topic) && !this.isHost(socketId)) return;
 		const expressClient = this.expressWsConnections.get(socketId);
 		if (expressClient) {
 			if (expressClient.readyState === WebSocket.OPEN) {
-				expressClient.send(JSON.stringify({ [topic]: payload }));
+				expressClient.send(forDevices(topic, payload));
 			}
 		} else {
-			this.webSocketWorker.postMessage(JSON.stringify({ [topic]: payload, socketId }));
+			this.webSocketWorker.postMessage(forDevices(topic, payload, socketId));
 		}
 	}
 
@@ -437,7 +478,7 @@ export class MessageHandler {
 			this.detectRemoteAccess();
 		}
 		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
-		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
+		this.sendHostData(socketId);
 		this.sendInitMessage(socketId, 'WebhooksEnabled', this.storeWebhook.getEnabled());
 		this.sendInitMessage(socketId, 'BingoLobbyState', this.bingoService.getLobby());
 		this.sendInitMessage(socketId, 'BingoState', { session: this.bingoService.getSession() });
@@ -575,15 +616,14 @@ export class MessageHandler {
 			});
 		});
 		this.removeOldMcpEntries(bin, serveStatus);
-		const allowFunnel = serveStatus?.AllowFunnel as Record<string, unknown> | undefined;
-		const funnelActive = Boolean(allowFunnel && Object.keys(allowFunnel).length > 0);
+		const funnelActive = isFroggiPublic(serveStatus);
 
 		const next = { installed: true, authenticated, funnelActive };
 		const last = this.tailscaleLastStatus;
 		const changed = !last || last.installed !== next.installed || last.authenticated !== next.authenticated || last.funnelActive !== next.funnelActive;
 
 		if (changed) {
-			this.log.info('detectTailscaleStatus: BackendState=', status?.BackendState, 'authenticated=', authenticated, 'AllowFunnel=', allowFunnel, 'funnelActive=', funnelActive);
+			this.log.info('detectTailscaleStatus: BackendState=', status?.BackendState, 'authenticated=', authenticated, 'funnelActive=', funnelActive);
 			this.tailscaleLastStatus = next;
 			this.sendMessage('TailscaleStatus', next);
 		}
@@ -701,7 +741,7 @@ export class MessageHandler {
 				return;
 			}
 			const port = BACKEND_PORT;
-			const args = enable ? `funnel --bg ${port}` : `funnel reset`;
+			const args = enable ? `funnel --bg ${port}` : FUNNEL_OFF;
 			const cmd = `"${bin}" ${args}`;
 			this.log.info('TailscaleFunnel exec:', cmd);
 			exec(cmd, { timeout: 8000 }, async (err, stdout, stderr) => {
@@ -712,8 +752,6 @@ export class MessageHandler {
 					this.sendMessage('Notification', msg.split('\n')[0].slice(0, 80), 'danger' as any);
 					return;
 				}
-				// "reset" clears everything Tailscale serves, the MCP's own entry too.
-				if (!enable) this.applyMcpTailscaleServe();
 				await this.detectRemoteAccess();
 				await this.detectTailscaleStatus();
 			});

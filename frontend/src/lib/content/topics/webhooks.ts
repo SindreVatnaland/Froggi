@@ -9,7 +9,7 @@ export const webhookTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'A webhook profile is an outbound HTTP target: Settings → Webhooks, give it a name and a URL, tick which events it should receive, and enable it. From then on Froggi POSTs a JSON body to that URL every time one of those events fires. Multiple profiles can run at once (e.g. one for a stream bot, one for smart-home).',
+				text: 'A webhook profile is an outbound HTTP target: Stream → Automation → Webhooks → New Profile, give it a name and a URL, tick which events it should receive, and enable it. The AI can make and change them too (save_webhook). From then on Froggi POSTs a JSON body to that URL every time one of those events fires. Multiple profiles can run at once (e.g. one for a stream bot, one for smart-home).',
 			},
 			{
 				type: 'list',
@@ -36,7 +36,7 @@ export const webhookTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Auth per profile: none, bearer token, or OAuth2 (client id/secret/login URL). High-frequency events are throttled leading+trailing so you get the latest value without being flooded — PercentChange ~300ms, StockChange/GameStart/GameEnd/RankChange fire instantly.',
+				text: 'Auth per profile: none, bearer token, or OAuth2 (client id/secret/login URL). Tokens and private addresses are secrets: only their name is shown (see the topic "secrets"). Test says whether the address took it. High-frequency events are throttled leading+trailing so you get the latest value without being flooded — PercentChange ~300ms, StockChange/GameStart/GameEnd/RankChange fire instantly.',
 			},
 		],
 	},
@@ -126,7 +126,7 @@ export const webhookTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'PercentChange is throttled ~300ms, so lights update smoothly without a request per frame. Test without playing: the Webhooks settings page can send a dummy payload for each event so you can build the hub-side mapping first.',
+				text: 'PercentChange is throttled ~300ms, so lights update smoothly without a request per frame. Test without playing: the Webhooks page can send a dummy payload for each event so you can build the hub-side mapping first.',
 			},
 		],
 	},

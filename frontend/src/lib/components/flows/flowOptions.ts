@@ -1,6 +1,8 @@
-import { LiveStatsScene } from '$lib/models/enum';
-import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '$lib/models/types/flow';
-import { WebhookEvent } from '$lib/models/types/webhook';
+// Relative imports: the MCP server uses `describe` too.
+import { LiveStatsScene } from '../../models/enum';
+import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '../../models/types/flow';
+import { WebhookEvent } from '../../models/types/webhook';
+import { secretNames } from '../../utils/secrets';
 
 /** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
 export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string; make: () => FlowTrigger }[] = [
@@ -145,8 +147,8 @@ export function describe(node: FlowNode): string {
 		case 'strikePhase': return `Striking phase is ${d.phase}`;
 		case 'obsScene': return node.kind === 'condition' ? `OBS scene is "${d.sceneName || '…'}"` : `Switch to "${d.sceneName || '…'}"`;
 		case 'obsReplayBuffer': return `Replay buffer is ${d.active ? 'on' : 'off'}`;
-		// Host only — webhook URLs often carry a secret in the path (and the canvas may be on stream).
-		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/([^/?#]+)/)?.[1] || '…'}`;
+		// Host only: an address often has a private part (and the canvas may be on stream). One that is a secret: its name.
+		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/([^/?#]+)/)?.[1] || secretNames(d.url as string)[0] || '…'}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save replay buffer → {{file}}';

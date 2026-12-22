@@ -53,7 +53,7 @@
 			{#if tailscaleUrl}
 				<div class="link-row">
 					{#if showTailscale}
-						<button class="link-url link-url--btn" on:click={() => open(tailscaleUrl)}>{tailscaleUrl}</button>
+						<button class="link-url link-url--btn" data-secret on:click={() => open(tailscaleUrl)}>{tailscaleUrl}</button>
 					{:else}
 						<span class="link-url link-url--hidden">Hidden</span>
 					{/if}
@@ -87,7 +87,7 @@
 		{#if ngrokUrl}
 			<div class="link-row">
 				{#if showNgrok}
-					<button class="link-url link-url--btn" on:click={() => open(ngrokUrl)}>{ngrokUrl}</button>
+					<button class="link-url link-url--btn" data-secret on:click={() => open(ngrokUrl)}>{ngrokUrl}</button>
 				{:else}
 					<span class="link-url link-url--hidden">Hidden</span>
 				{/if}

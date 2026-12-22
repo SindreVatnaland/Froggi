@@ -1018,6 +1018,7 @@
 						<div class="join-row">
 							<input
 								class="url-input border-secondary background-primary-color text-secondary-color join-input"
+								data-secret
 								placeholder="Paste share code or URL…"
 								bind:value={joinHash}
 								on:keydown={(e) => e.key === 'Enter' && joinGame()}

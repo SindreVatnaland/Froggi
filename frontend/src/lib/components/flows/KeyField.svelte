@@ -1,7 +1,7 @@
 <script context="module" lang="ts">
 	import { writable } from 'svelte/store';
-	/** The key field that had focus last — the key chips / state picker insert into it. */
-	export const activeKeyField = writable<((key: string) => void) | null>(null);
+	/** The key field that had focus last: the key chips, the state picker and secrets insert into it. */
+	export const activeKeyField = writable<{ insert: (key: string) => void; selected: () => string } | null>(null);
 </script>
 
 <script lang="ts">
@@ -15,6 +15,8 @@
 	export let multiline = false;
 	export let rows = 6;
 	export let placeholder = '';
+	/** An address or a key: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts). */
+	export let secret = false;
 
 	const dispatch = createEventDispatcher<{ change: void }>();
 	let area: HTMLTextAreaElement;
@@ -27,8 +29,10 @@
 	$: unknown = [...new Set(parts.filter((p) => p.unknown).map((p) => p.key))];
 
 	const insert = (key: string) => {
-		const at = area?.selectionStart ?? value.length;
-		const end = area?.selectionEnd ?? at;
+		// A secret can be the whole address: it takes the place of a lone "https://".
+		const isEmpty = key.startsWith('secret.') && /^https?:\/\/$/.test(value ?? '');
+		const at = isEmpty ? 0 : area?.selectionStart ?? value.length;
+		const end = isEmpty ? value.length : area?.selectionEnd ?? at;
 		value = `${value.slice(0, at)}{{${key}}}${value.slice(end)}`;
 		dispatch('change');
 		requestAnimationFrame(() => {
@@ -42,10 +46,11 @@
 			mirror.scrollLeft = area.scrollLeft;
 		}
 	};
-	onDestroy(() => activeKeyField.update((f) => (f === insert ? null : f)));
+	export const field = { insert, selected: () => value.slice(area?.selectionStart, area?.selectionEnd) };
+	onDestroy(() => activeKeyField.update((f) => (f === field ? null : f)));
 </script>
 
-<div class="key-field" class:multi={multiline}>
+<div class="key-field" class:multi={multiline} data-secret={secret || undefined}>
 	<div class="mirror" bind:this={mirror} aria-hidden="true">
 		{#each parts as p}{#if p.key}<mark class:bad={p.unknown}>{p.text}</mark>{:else}{p.text}{/if}{/each}{' '}
 	</div>
@@ -55,7 +60,7 @@
 		rows={multiline ? rows : 1}
 		{placeholder}
 		spellcheck="false"
-		on:focus={() => activeKeyField.set(insert)}
+		on:focus={() => activeKeyField.set(field)}
 		on:scroll={sync}
 		on:input={sync}
 		on:change={() => dispatch('change')}

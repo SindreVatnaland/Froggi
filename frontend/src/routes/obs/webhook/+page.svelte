@@ -1,6 +1,10 @@
 <script lang="ts">
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
-	import { electronEmitter, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
+	import KeyField from '$lib/components/flows/KeyField.svelte';
+	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
+	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
+	import { electronEmitter, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
+	import { siteOf, webhookProblems, webhookRequest } from '$lib/utils/secrets';
 	import { WebhookEvent, type WebhookAuthType, type WebhookProfile } from '$lib/models/types/webhook';
 	import { fly } from 'svelte/transition';
 
@@ -222,7 +226,7 @@
 	const closeModal = () => { showModal = false; };
 
 	const save = () => {
-		if (!formValid) return;
+		if (problems.length) return;
 		if (!editingProfile.id) editingProfile.id = crypto.randomUUID();
 		$electronEmitter.emit('SetWebhookProfile', editingProfile);
 		showModal = false;
@@ -259,17 +263,11 @@
 		testingId = null;
 	};
 
-	$: formValid =
-		editingProfile.name.trim().length > 0 &&
-		editingProfile.url.trim().length > 0 &&
-		editingProfile.events.length > 0 &&
-		(editingProfile.authType === 'none'
-			? true
-			: editingProfile.authType === 'bearer'
-			? editingProfile.bearerToken.trim().length > 0
-			: editingProfile.clientId.trim().length > 0 &&
-			  editingProfile.clientSecret.trim().length > 0 &&
-			  editingProfile.loginUrl.trim().length > 0);
+	$: problems = webhookProblems(editingProfile);
+	$: site = siteOf(editingProfile.url, $secrets);
+	/** A private address, or the private part that is selected in it. */
+	let urlField: KeyField;
+	const pickSecret = () => secretAsk.set({ sites: site ? [site] : [], value: urlField.field.selected(), pick: (name) => urlField.field.insert(`secret.${name}`) });
 </script>
 
 <main class="flex justify-center">
@@ -304,12 +302,13 @@
 					<div class="profile-main">
 						<div class="profile-info">
 							<span class="profile-name">{profile.name}</span>
-							<span class="profile-url">{profile.url}</span>
+							<span class="profile-url" data-secret>{profile.url}</span>
 							<div class="profile-tags">
 								{#each profile.events as event}
 									<span class="tag">{EVENT_LABELS[event]}</span>
 								{/each}
 							</div>
+							<SecretLines requests={[webhookRequest(profile)]} />
 						</div>
 						<div class="profile-actions">
 							<label class="toggle-row" style="margin: 0;" title={profile.enabled ? 'Disable' : 'Enable'}>
@@ -378,12 +377,8 @@
 
 				<div class="field">
 					<p class="field-label">URL</p>
-					<input
-						class="field-input border-secondary"
-						type="url"
-						placeholder="https://example.com/webhook"
-						bind:value={editingProfile.url}
-					/>
+					<KeyField bind:this={urlField} secret bind:value={editingProfile.url} isKnown={(key) => key.startsWith('secret.')} placeholder="https://example.com/webhook" />
+					<button class="secret-link" on:click={pickSecret}>Use a secret…</button>
 				</div>
 
 				<div class="field">
@@ -398,7 +393,7 @@
 				{#if editingProfile.authType === 'bearer'}
 					<div class="field" in:fly={{ duration: 150, x: 20 }}>
 						<p class="field-label">Bearer Token</p>
-						<input class="field-input border-secondary" type="password" placeholder="eyJ…" bind:value={editingProfile.bearerToken} />
+						<SecretInput placeholder="eyJ…" bind:value={editingProfile.bearerToken} sites={[site]} />
 					</div>
 				{:else if editingProfile.authType === 'oauth2'}
 					<div class="field" in:fly={{ duration: 150, x: 20 }}>
@@ -411,7 +406,7 @@
 					</div>
 					<div class="field">
 						<p class="field-label">Client Secret</p>
-						<input class="field-input border-secondary" type="password" placeholder="client_secret" bind:value={editingProfile.clientSecret} />
+						<SecretInput placeholder="client_secret" bind:value={editingProfile.clientSecret} sites={[siteOf(editingProfile.loginUrl, $secrets), site]} />
 					</div>
 				{/if}
 
@@ -428,9 +423,11 @@
 				</div>
 			</div>
 
+			<SecretLines requests={[webhookRequest(editingProfile)]} />
 			<div class="modal-footer">
+				{#if problems.length}<p class="still">Needs {problems.join(', ')}</p>{/if}
 				<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={closeModal}>Cancel</button>
-				<button class="btn confirm-ok text-xs h-8 px-4 rounded disabled:opacity-40" disabled={!formValid} on:click={save}>Save</button>
+				<button class="btn confirm-ok text-xs h-8 px-4 rounded disabled:opacity-40" disabled={problems.length > 0} on:click={save}>Save</button>
 			</div>
 		</div>
 	</div>
@@ -681,7 +678,7 @@
 		opacity: 1;
 	}
 
-	.event-checkboxes { display: flex; flex-direction: column; gap: 0.5rem; }
+	.event-checkboxes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
 
 	.event-check-row {
 		display: flex;
@@ -691,8 +688,13 @@
 		cursor: pointer;
 	}
 
+	.confirm-ok { background-color: var(--secondary-color); color: var(--primary-color); }
+	.secret-link { align-self: flex-start; background: none; color: inherit; font-size: 0.72rem; text-decoration: underline; opacity: 0.7; }
+	.still { flex: 1; font-size: 0.72rem; opacity: 0.5; }
+
 	.modal-footer {
 		display: flex;
+		align-items: center;
 		justify-content: flex-end;
 		gap: 0.5rem;
 		padding-top: 0.25rem;

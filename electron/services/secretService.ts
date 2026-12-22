@@ -1,0 +1,274 @@
+import { delay, inject, singleton } from 'tsyringe';
+import { safeStorage } from 'electron';
+import type Store from 'electron-store';
+import type { ElectronLog } from 'electron-log';
+import { debounce, escape, escapeRegExp } from 'lodash';
+import { scopedLog } from '../utils/logger';
+import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { NotificationType } from '../../frontend/src/lib/models/enum';
+import type { FlowOAuth } from '../../frontend/src/lib/models/types/flow';
+import { fillSecrets, looksRandom, nameFor, needWords, secretKey, secretProblem, siteOf, type PutAway, type SecretInfo } from '../../frontend/src/lib/utils/secrets';
+import { MessageHandler } from './messageHandler';
+
+const KEY = 'secrets';
+
+interface Secret {
+	value: string;
+	sites: string[];
+}
+interface Login {
+	token: string;
+	until: number;
+}
+
+/**
+ * The secrets of flows and webhooks ({{secret.name}}, utils/secrets.ts). Values are encrypted with the computer's own
+ * password store and never leave this process, except in the request itself (SecretRequest): everybody else, also Froggi's
+ * own window, only gets names and sites.
+ */
+@singleton()
+export class SecretService {
+	/** By name. `value` is encrypted (base64), '' = this computer can't encrypt it (see `unsaved`). */
+	private stored: Map<string, Secret>;
+	/** What this computer can't encrypt: until Froggi closes, never written down. */
+	private unsaved = new Map<string, string>();
+	/** Couldn't be decrypted: another computer or user, or the person said no. Kept, the next start tries again. */
+	private unreadable = new Set<string>();
+	private logins = new Map<string, Login>();
+	/** The names flows and webhooks use, also of secrets that aren't added yet. A new secret never gets one of those by itself. */
+	readonly usedNames: (() => string[])[] = [];
+
+	constructor(
+		@inject('ElectronLog') private log: ElectronLog,
+		@inject('ElectronStore') private store: Store,
+		@inject('ClientEmitter') clientEmitter: TypedEmitter,
+		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
+	) {
+		this.log = scopedLog(this.log, 'Secrets');
+		this.stored = new Map(Object.entries((this.store.get(KEY) ?? {}) as Record<string, Secret>));
+		// All three only from Froggi's own window (HOST_ONLY_TOPICS).
+		clientEmitter.on('SecretSave', (name, value, sites) => {
+			const problem = secretProblem(name, value, sites, this.list());
+			if (problem) this.messageHandler.sendHostMessage('Notification', problem, NotificationType.Warning, 5000);
+			else {
+				this.save(name, value, sites);
+				if (this.unsaved.has(name)) this.messageHandler.sendHostMessage('Notification', `This computer can't store "${name}" safely, so Froggi keeps it until you close it.`, NotificationType.Warning, 8000);
+			}
+		});
+		clientEmitter.on('SecretAllow', (name, site) => this.allow(name, site));
+		clientEmitter.on('SecretDelete', (name) => this.remove(name));
+	}
+
+	list(): SecretInfo[] {
+		return [...this.stored]
+			.map(([name, { value, sites }]) => ({ name, sites, added: this.unsaved.has(name) || (!!value && !this.unreadable.has(name)) }))
+			.sort((a, b) => a.name.localeCompare(b.name));
+	}
+
+	/** Names that are taken, also by a flow or webhook that still waits for its secret. */
+	takenNames(): string[] {
+		return [...this.stored.keys(), ...this.usedNames.flatMap((names) => names())];
+	}
+
+	/** null = no password store on this computer, or the person said no when it asked. */
+	private encrypt(text: string): string | null {
+		try {
+			return safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text).toString('base64') : null;
+		} catch (err) {
+			this.log.warn('This computer did not encrypt a secret:', err);
+			return null;
+		}
+	}
+
+	save(name: string, value: string, sites: string[], locked = this.encrypt(value.trim())) {
+		const text = value.trim();
+		const given = sites.map((s) => siteOf(s)).filter((s): s is string => !!s);
+		const own = siteOf(text); // a whole address is only for its own site
+		const all = new Set([...(this.stored.get(name)?.sites ?? []), ...(given.length || !own ? given : [own])]);
+		this.unsaved.delete(name);
+		this.unreadable.delete(name);
+		if (!locked) this.unsaved.set(name, text);
+		this.stored.set(name, { value: locked ?? '', sites: [...all] });
+		this.changed();
+	}
+
+	allow(name: string, site: string) {
+		const secret = this.stored.get(name);
+		const origin = siteOf(site);
+		if (!secret || !origin || secret.sites.includes(origin)) return;
+		secret.sites = [...secret.sites, origin];
+		this.changed();
+	}
+
+	remove(name: string) {
+		this.unsaved.delete(name);
+		this.unreadable.delete(name);
+		if (this.stored.delete(name)) this.changed();
+	}
+
+	private changed() {
+		this.store.set(KEY, Object.fromEntries(this.stored));
+		this.messageHandler.sendMessage('Secrets', this.list());
+	}
+
+	private valueOf(name: string): string | null {
+		const unsaved = this.unsaved.get(name);
+		const stored = this.stored.get(name)?.value;
+		if (unsaved || !stored) return unsaved ?? null;
+		try {
+			return safeStorage.decryptString(Buffer.from(stored, 'base64'));
+		} catch {
+			if (!this.unreadable.has(name)) {
+				this.unreadable.add(name);
+				this.log.warn(`"${name}" can't be decrypted on this computer`);
+				this.messageHandler.sendMessage('Secrets', this.list());
+			}
+			return null;
+		}
+	}
+
+	private open = (name: string): Secret => {
+		const value = this.valueOf(name);
+		if (!value) throw new Error(needWords({ name, added: false, sites: [] }));
+		return { value, sites: this.stored.get(name)!.sites };
+	};
+
+	/** For hideFlow / hideWebhook: a typed value becomes a secret, or gets the name of the one that holds it already. */
+	readonly putAway: PutAway = (value, sites) => {
+		if (/[\x00-\x1f\x7f]/.test(value)) return null;
+		const same = [...this.stored].find(([name, secret]) => sites.every((s) => secret.sites.includes(s)) && this.valueOf(name) === value);
+		if (same) return same[0];
+		// Not encrypted it would be gone after a restart, so it stays in the flow, as before.
+		const locked = this.encrypt(value);
+		if (!locked) return null;
+		const name = nameFor(sites[0], this.takenNames());
+		this.save(name, value, sites, locked);
+		this.fresh.push(name);
+		this.tell();
+		return name;
+	};
+
+	private fresh: string[] = [];
+	private tell = debounce(() => {
+		const names = this.fresh.splice(0).join(', ');
+		this.messageHandler.sendHostMessage('Notification', `Stored safely: ${names}. From now on only the name is shown.`, NotificationType.Success, 8000, '/obs/secrets');
+	}, 500);
+
+	/** A web request that may hold secrets. */
+	request(): SecretRequest {
+		return new SecretRequest(this.open, this.logins);
+	}
+}
+
+/**
+ * One web request of a flow or webhook, and the only place that uses the values of secrets. The caller fills them in with
+ * `inAddress` and `inContent`. `send` refuses a site that one of them wasn't added for, and what comes back has their
+ * names where it repeats their values.
+ */
+export class SecretRequest {
+	private used = new Map<string, Secret>();
+	/** Made from a secret: an access token, a Basic sign-in. */
+	private made: string[] = [];
+	private follow = true;
+
+	constructor(
+		private open: (name: string) => Secret,
+		private logins: Map<string, Login>,
+	) {}
+
+	readonly inAddress = (name: string): string => {
+		const secret = this.open(name);
+		this.used.set(name, secret);
+		return secret.value;
+	};
+
+	/** In the body or a header. When a site sends the request on, those would go along to the next one: it isn't sent on. */
+	readonly inContent = (name: string): string => {
+		this.follow = false;
+		return this.inAddress(name);
+	};
+
+	/** Returns the answer in short. Throws when it isn't a good one. */
+	async send(
+		address: string,
+		{ method, headers = {}, body, bearerToken, oauth, seconds = 5 }: { method: string; headers?: Record<string, string>; body?: string; bearerToken?: string; oauth?: FlowOAuth; seconds?: number },
+	): Promise<string> {
+		let signal: AbortSignal | undefined;
+		const call = async (newLogin: boolean) => {
+			signal = AbortSignal.timeout(seconds * 1000);
+			const bearer = oauth ? '' : fillSecrets(bearerToken, this.inAddress);
+			this.check(address);
+			const token = oauth ? await this.login(oauth, address, newLogin, signal) : bearer;
+			return fetch(address, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers }, body, signal, redirect: this.follow ? 'follow' : 'manual' });
+		};
+		try {
+			let res = await call(false);
+			// The access token ran out or was taken back: a new one, and once more.
+			if (res.status === 401 && oauth) res = await call(true);
+			if (!this.follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
+			const text = this.clean(await res.text().catch(() => '')).slice(0, 500);
+			const answer = `${res.status} ${res.statusText}${text ? ` — ${text}` : ''}`;
+			if (!res.ok) throw new Error(answer);
+			return answer;
+		} catch (err) {
+			// "fetch failed" says nothing by itself: with what the computer says (ECONNREFUSED = nothing there answers).
+			const { message = String(err), cause } = err as { message?: string; cause?: { code?: string } };
+			throw new Error(signal?.aborted ? `No answer within ${seconds}s` : this.clean(cause?.code ? `${message} (${cause.code})` : message));
+		}
+	}
+
+	/** Nothing of the address in the words: it can hold a value. */
+	private check(address: string) {
+		const site = siteOf(address);
+		if (!site) throw new Error('That is no web address. It has to start with http:// or https://');
+		for (const [name, { sites }] of this.used) if (!sites.includes(site)) throw new Error(`The secret "${name}" may only go to ${sites.join(' and ')}`);
+	}
+
+	/** An OAuth 2 access token (client credentials), kept until shortly before it runs out. */
+	private async login(oauth: FlowOAuth, address: string, again: boolean, signal: AbortSignal): Promise<string> {
+		const own = new SecretRequest(this.open, this.logins);
+		const [tokenUrl, clientId, clientSecret, scope] = [oauth.tokenUrl, oauth.clientId, oauth.clientSecret, oauth.scope?.trim()].map((text) => fillSecrets(text, own.inContent));
+		// Checked with a token at hand too: it opens what the secret opens, so it only goes where the secret may go.
+		own.check(tokenUrl);
+		own.check(address);
+		const key = JSON.stringify([tokenUrl, clientId, clientSecret, scope, oauth.credentials]);
+		const known = this.logins.get(key);
+		if (!again && known && known.until > Date.now()) {
+			this.made.push(known.token);
+			return known.token;
+		}
+		const basic = oauth.credentials === 'basic' && Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString('base64');
+		if (basic) own.made.push(basic);
+		try {
+			const res = await fetch(tokenUrl, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', ...(basic && { Authorization: `Basic ${basic}` }) },
+				body: new URLSearchParams({ grant_type: 'client_credentials', ...(scope && { scope }), ...(!basic && { client_id: clientId, client_secret: clientSecret }) }).toString(),
+				signal,
+				redirect: own.follow ? 'follow' : 'manual',
+			});
+			const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
+			if (!res.ok || !data.access_token) throw new Error(`OAuth token request failed: ${res.status} ${data.error_description || data.error || res.statusText}`);
+			this.logins.set(key, { token: data.access_token, until: Date.now() + Math.max(0, (data.expires_in ?? 3600) - 30) * 1000 });
+			this.made.push(data.access_token);
+			return data.access_token;
+		} catch (err) {
+			throw new Error(own.clean(err instanceof Error ? err.message : String(err)));
+		}
+	}
+
+	private clean(text: string): string {
+		const values = [...this.used].flatMap(([name, { value }]) => [value, ...partsOf(value)].map((v) => [v, secretKey(name)]));
+		values.push(...this.made.map((v) => [v, '•••']));
+		for (const [value, name] of values.sort((a, b) => b[0].length - a[0].length))
+			for (const form of [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1), escape(value)]) text = text.replace(new RegExp(escapeRegExp(form), 'gi'), () => name);
+		return text;
+	}
+}
+
+/** What a site may repeat of a secret that is a whole address: the way without the site, and its private parts. */
+function partsOf(value: string): string[] {
+	if (!siteOf(value)) return [];
+	const { pathname, search } = new URL(value);
+	return [pathname + search, pathname, ...`${pathname}${search}`.split(/[/?&=]/).filter(looksRandom)].filter((part) => part.length > 1);
+}

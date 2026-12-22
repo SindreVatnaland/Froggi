@@ -1,6 +1,7 @@
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { NotificationType } from '../../frontend/src/lib/models/enum';
 export const CHARACTER_NAMES_BY_ID = [
 	'Captain Falcon', 'Donkey Kong', 'Fox', 'Mr. Game & Watch', 'Kirby', 'Bowser', 'Link', 'Luigi',
 	'Mario', 'Marth', 'Mewtwo', 'Ness', 'Peach', 'Pikachu', 'Ice Climbers', 'Jigglypuff', 'Samus',
@@ -16,6 +17,9 @@ export const STAGE_NAMES_BY_ID: string[] = [
 	'Battlefield', 'Final Destination',
 ];
 import { ElectronWebhookStore } from './store/storeWebhook';
+import { SecretService } from './secretService';
+import { MessageHandler } from './messageHandler';
+import { fillSecrets, webhookRequest } from '../../frontend/src/lib/utils/secrets';
 import { ElectronPlayersStore } from './store/storePlayers';
 import {
 	WebhookEvent,
@@ -51,11 +55,6 @@ import type {
 	Player,
 	RankedNetplayProfile,
 } from '../../frontend/src/lib/models/types/slippiData';
-
-interface OAuthTokenCache {
-	token: string;
-	expiresAt: number;
-}
 
 interface FrameState {
 	percent: number;
@@ -212,7 +211,6 @@ interface ThrottleState {
 
 @singleton()
 export class WebhookService {
-	private oauthCache = new Map<string, OAuthTokenCache>();
 	private throttleStates = new Map<string, ThrottleState>();
 	private lastGameSettingsId: string | null = null;
 	private prevFrameState = new Map<number, FrameState>();
@@ -225,6 +223,8 @@ export class WebhookService {
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
 		@inject(delay(() => ElectronWebhookStore)) private webhookStore: ElectronWebhookStore,
 		@inject(delay(() => ElectronPlayersStore)) private storePlayers: ElectronPlayersStore,
+		@inject(delay(() => SecretService)) private secrets: SecretService,
+		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 	) {
 		this.log.info('Initializing Webhook Service');
 		this.initEventListeners();
@@ -573,11 +573,15 @@ export class WebhookService {
 	private async testProfile(profileId: string) {
 		const profile = this.webhookStore.getProfiles().find((p) => p.id === profileId);
 		if (!profile) return;
+		const failed: string[] = [];
 		for (const event of profile.events) {
 			await this.send(profile, event, DUMMY_PAYLOADS[event]).catch((err: Error) => {
+				failed.push(err.message);
 				this.log.error(`Webhook test "${profile.name}" (${event}) failed: ${err.message}`);
 			});
 		}
+		if (failed.length) this.messageHandler.sendHostMessage('Notification', `"${profile.name}" didn't work: ${failed[0]}`, NotificationType.Warning, 8000);
+		else this.messageHandler.sendHostMessage('Notification', `"${profile.name}" works`, NotificationType.Success, 3000);
 	}
 
 	/** Latest payload per event — flows can POST these ("send the current X payload"). */
@@ -639,36 +643,8 @@ export class WebhookService {
 			timestamp: new Date().toISOString(),
 			payload,
 		};
-		const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-		if (profile.authType !== 'none') {
-			const token = await this.getToken(profile);
-			headers['Authorization'] = `Bearer ${token}`;
-		}
-		const res = await fetch(profile.url, {
-			method: 'POST',
-			headers,
-			body: JSON.stringify(body),
-		});
-		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-	}
-
-	private async getToken(profile: WebhookProfile): Promise<string> {
-		if (profile.authType === 'bearer') return profile.bearerToken;
-		const cached = this.oauthCache.get(profile.id);
-		if (cached && Date.now() < cached.expiresAt) return cached.token;
-		const res = await fetch(profile.loginUrl, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-			body: new URLSearchParams({
-				grant_type: 'client_credentials',
-				client_id: profile.clientId,
-				client_secret: profile.clientSecret,
-			}),
-		});
-		if (!res.ok) throw new Error(`OAuth token fetch failed: HTTP ${res.status}`);
-		const data = (await res.json()) as { access_token: string; expires_in?: number };
-		const expiresAt = Date.now() + ((data.expires_in ?? 3600) - 60) * 1000;
-		this.oauthCache.set(profile.id, { token: data.access_token, expiresAt });
-		return data.access_token;
+		const { url, bearerToken, oauth } = webhookRequest(profile);
+		const request = this.secrets.request();
+		await request.send(fillSecrets(url, request.inAddress).trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), bearerToken, oauth, seconds: 30 });
 	}
 }

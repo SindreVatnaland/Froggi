@@ -26,6 +26,7 @@ export const webhooksTutorial: Tutorial = {
 			title: 'Authentication',
 			blocks: [
 				{ type: 'list', items: ['**None** — no Authorization header (fine for webhook.site or a smart home URL that is secret itself).', '**Bearer token** — a fixed secret sent as `Authorization: Bearer <token>` on every request.', '**OAuth2 · client credentials** — Froggi gets a short-lived token from your login URL (client id + secret) and renews it before it expires. For Keycloak, Auth0 and similar.'] },
+				{ type: 'note', text: 'Tokens and private addresses are stored encrypted when you save. From then on you only see their name. Find them under **Automation** → **Secrets**.' },
 			],
 		},
 		{
@@ -39,7 +40,7 @@ export const webhooksTutorial: Tutorial = {
 		{
 			title: 'Test it',
 			blocks: [
-				{ type: 'text', text: 'Each profile has a **Test** button: it sends one example request per subscribed event — the same shape as the real thing, no game needed.' },
+				{ type: 'text', text: 'Each profile has a **Test** button: it sends one example request per subscribed event, the same shape as the real thing, and says whether it worked. No game needed.' },
 				{ type: 'list', items: ['**webhook.site** — open it, paste its URL into a profile, press Test and watch requests arrive.', 'Your server must answer with a 2xx status. Failed requests are logged in Froggi but not retried.'] },
 			],
 		},

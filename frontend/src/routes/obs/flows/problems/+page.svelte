@@ -2,7 +2,7 @@
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { electronEmitter, flowFailures, flows } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowFailures, flows, secrets } from '$lib/utils/store.svelte';
 	import { flowProblems } from '$lib/utils/flowProblems';
 
 	// Flows → Problems: scenes nothing switches to, enabled flows that don't validate, recent action failures.
@@ -11,7 +11,7 @@
 		$electronEmitter.emit('FlowFailuresRequest');
 	});
 
-	$: problems = flowProblems($flows, $flowFailures);
+	$: problems = flowProblems($flows, $flowFailures, $secrets);
 	$: errors = problems.filter((p) => p.kind !== 'scene');
 	$: scenes = problems.filter((p) => p.kind === 'scene');
 	const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() : '');

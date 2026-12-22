@@ -358,7 +358,9 @@ export class ObsWebSocket {
 				this.pauseProcessSearchInterval(60000);
 				return;
 			};
-			this.log.info('OBS WebSocket Config: ', obsWebsocketConfig);
+			// Without the password: the log can be sent with a bug report.
+			const { server_password: _password, ...setup } = obsWebsocketConfig;
+			this.log.info('OBS WebSocket Config: ', setup);
 
 			const effectivePassword = obsWebsocketConfig.auth_required ? (obsWebsocketConfig.server_password ?? '') : '';
 			this.messageHandler.sendMessage('ObsProcessStatus', {
@@ -502,7 +504,9 @@ export class ObsWebSocket {
 			await this.searchForObs();
 		});
 		this.clientEmitter.on("ObsManualConnect", (auth: ObsAuth) => {
-			this.connectToObs(auth.ipAddress, auth.port, auth.password);
+			// Another device never gets this computer's OBS password, so its empty field means the one Froggi has.
+			const own = /^(localhost|127\.0\.0\.1)$/.test(auth.ipAddress);
+			this.connectToObs(auth.ipAddress, auth.port, auth.password || (own ? (this.storeObs.getPassword() ?? '') : ''));
 		})
 		this.clientEmitter.on("ObsCreateBrowserSource", (url: string, inputName: string, aspectRatio: AspectRatio) => {
 			this.addBrowserSource(url, inputName, aspectRatio);

@@ -61,6 +61,7 @@
 				<input
 					class="url-input border-secondary background-primary-color text-secondary-color flex-1"
 					style="min-width: 10rem"
+					data-secret
 					placeholder="Paste share code…"
 					bind:value={joinCode}
 					on:keydown={(e) => e.key === 'Enter' && join()}
@@ -98,7 +99,7 @@
 			{#if inviteLink}
 				<div class="invite-row border-secondary">
 					<span class="settings-label">Invite link</span>
-					<span class="invite-link" title={inviteLink}>{inviteLink}</span>
+					<span class="invite-link" title={inviteLink} data-secret>{inviteLink}</span>
 					<button class="btn text-xs h-7 px-3 border-secondary rounded shrink-0" on:click={copyInvite}>{copied ? 'Copied' : 'Copy'}</button>
 				</div>
 				<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" />

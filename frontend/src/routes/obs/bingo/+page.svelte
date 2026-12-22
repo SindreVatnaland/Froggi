@@ -411,6 +411,7 @@
 				<p class="text-sm opacity-60">Enter your opponent's share code to join their bingo session.</p>
 				<input
 					class="url-input border-secondary background-primary-color text-secondary-color"
+					data-secret
 					placeholder="Paste share code or URL…"
 					bind:value={guestUrl}
 				/>

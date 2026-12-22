@@ -15,7 +15,7 @@
 	$: resetFor(value);
 </script>
 
-<div class="qr" style:width="{size}px" style:height="{size}px">
+<div class="qr" style:width="{size}px" style:height="{size}px" data-secret={revealed || undefined}>
 	{#if revealed}
 		<QrCode {value} size={String(Math.max(320, size * 4))} padding={16} color="#000000" background="#ffffff" />
 	{:else}

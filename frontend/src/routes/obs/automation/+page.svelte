@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { goto } from '$app/navigation';
-	import { Clapperboard, Gamepad2, Workflow, Send } from 'lucide-svelte';
+	import { Clapperboard, Gamepad2, KeyRound, Workflow, Send } from 'lucide-svelte';
 
 	const navItems = [
 		{
@@ -27,6 +27,12 @@
 			description: 'Send real-time game events to external HTTP endpoints.',
 			path: '/obs/webhook',
 			icon: Send,
+		},
+		{
+			label: 'Secrets',
+			description: 'Passwords and tokens for your flows and webhooks, stored safely.',
+			path: '/obs/secrets',
+			icon: KeyRound,
 		},
 	].sort((a, b) => a.label.localeCompare(b.label));
 </script>

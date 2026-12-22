@@ -9,7 +9,8 @@
 	<!-- svelte-ignore a11y-click-events-have-key-events -->
 	<span class="hidden-url {$$props.class ?? ''}" role="button" tabindex="0" title="Show link" on:click|stopPropagation={() => (shown = true)}>Hidden · Show</span>
 {:else}
-	<span class={$$props.class ?? ''}>{value}</span>
+	<!-- data-secret: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts) -->
+	<span class={$$props.class ?? ''} data-secret>{value}</span>
 {/if}
 
 <style>

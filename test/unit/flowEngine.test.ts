@@ -136,9 +136,9 @@ describe('flow engine', () => {
 
 	it('sharing strips bearer tokens; imports get a fresh id when it clashes and start disabled', () => {
 		const f = flow();
-		(f.nodes[2].data as any).bearerToken = 'secret';
+		(f.nodes[2].data as any).bearerToken = 'hunter2';
 		const shared = flowForSharing(f);
-		expect(JSON.stringify(shared)).not.toContain('secret');
+		expect(JSON.stringify(shared)).not.toContain('hunter2');
 		expect(flowForImport(shared, ['f1'], () => 'f2')).toMatchObject({ id: 'f2', enabled: false });
 		expect(flowForImport(shared, [], () => 'f2')).toMatchObject({ id: 'f1', enabled: false });
 	});
@@ -160,11 +160,11 @@ describe('flow engine', () => {
 		expect(validateFlow(f).join()).toContain('Request method may only use letters');
 	});
 
-	it('headers: names validated, {{keys}} in values checked, secret values stripped when sharing', () => {
+	it('headers: names validated, {{keys}} in values checked, only the names of secrets are shared', () => {
 		const f = flow();
 		(f.nodes[2].data as any).headers = [{ name: 'X-Api-Key', value: 'abc' }, { name: 'X-Who', value: '{{playerName}}' }];
 		expect(validateFlow(f)).toEqual([]);
-		expect((flowForSharing(f).nodes[2].data as any).headers).toEqual([{ name: 'X-Api-Key', value: '' }, { name: 'X-Who', value: '{{playerName}}' }]);
+		expect((flowForSharing(f).nodes[2].data as any).headers).toEqual([{ name: 'X-Api-Key', value: '{{secret.homey}}' }, { name: 'X-Who', value: '{{playerName}}' }]);
 		(f.nodes[2].data as any).headers = [{ name: 'Bad Name', value: '{{nope}}' }];
 		expect(validateFlow(f).join()).toMatch(/Header names.*Unknown key: \{\{nope\}\}/);
 	});

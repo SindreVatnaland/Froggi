@@ -35,7 +35,7 @@
 	<div class="invite-card border-secondary">
 		<div class="invite-row">
 			<span class="invite-label">Invite link</span>
-			<span class="invite-url" title={inviteUrl}>{inviteUrl}</span>
+			<span class="invite-url" title={inviteUrl} data-secret>{inviteUrl}</span>
 			<button class="btn text-xs h-7 px-3 border-secondary rounded shrink-0" on:click={copyUrl}>
 				{copied ? 'Copied' : 'Copy'}
 			</button>

@@ -42,6 +42,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 					'On the host PC: Froggi → Settings → Authorization. Type a password or press Generate, then Save. The password is shown there. Without one, no other device can control Froggi.',
 					'On the other device: the first time you try to control something (switch a scene, use the Tournament Dashboard, edit an overlay), Froggi asks for the host password and checks it right away — "Connected" or "Wrong password". It is remembered on that device. You can also enter it in that device\'s Settings → Authorization.',
 					'Without the password a device can still watch: overlays, the live game, OBS browser sources. Players\' stage-striking phone links work without it (they carry their own token).',
+					'Your flows and webhooks only go to devices with the host password, and their secrets by name only. The OBS password never leaves the host PC.',
 					'Changing the password on the host locks out every device until they enter the new one.',
 				],
 			},
@@ -64,6 +65,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 					'Gives a stable URL that never changes — set it up once',
 					'Best for: controlling OBS remotely, watching your own overlay from your phone, stage-striking for tournaments',
 					'Needs the Tailscale app installed and logged in; Froggi can detect and enable its "Funnel" (public exposure) automatically',
+					'Settings → Remote Access turns the public link on and off. It only touches Froggi\'s own link, other apps you share with Tailscale stay as they are',
 				],
 			},
 			{
@@ -73,6 +75,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 					'Generates a temporary public URL, good for a single session',
 					'Best for: inviting a friend into a Bingo/Iron Man lobby without either of you setting up a persistent account/network',
 					'Froggi auto-detects the ngrok URL once you run it locally (ngrok http 3200)',
+					'When Froggi started ngrok, the link closes together with Froggi',
 				],
 			},
 			{

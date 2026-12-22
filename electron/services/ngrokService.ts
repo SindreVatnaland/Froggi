@@ -1,4 +1,5 @@
 import { inject, singleton } from 'tsyringe';
+import { app } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import { exec, execFile, spawn, ChildProcess } from 'child_process';
 import os from 'os';
@@ -47,6 +48,9 @@ export class NgrokService {
 		this.initListeners();
 		this.detect();
 		this.startContinuousMonitor();
+		// The tunnel Froggi started ends with Froggi (Electron fires will-quit for Quit, Ctrl+C and SIGTERM too).
+		// Without this ngrok kept the public link open, and the next start picked it up without a click.
+		app.on('will-quit', () => this.ngrokProcess?.kill());
 	}
 
 	private send(status: NgrokStatus) {

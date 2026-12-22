@@ -10,6 +10,7 @@ import { BUILD_CRASH_WEBHOOK, BUILD_FEATURE_WEBHOOK } from './reportWebhooks';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from './messageHandler';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
+import { looksRandom } from '../../frontend/src/lib/utils/secrets';
 
 /**
  * Sends unhandled errors and process crashes (plus recent logs) to a Discord channel.
@@ -257,9 +258,17 @@ export class ErrorReporter {
 		out = out.replace(/\b[A-Z][A-Z0-9]{0,6}#\d{1,5}\b/g, '<code>');
 		// IPv4 addresses (keep loopback for context)
 		out = out.replace(/\b(?!127\.0\.0\.1)\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>');
-		return out;
+		return withoutAccess(out);
 	}
 }
+
+/** Takes passwords (older versions logged OBS's), links to this computer and private parts of addresses (older versions logged
+ *  Discord's when it said no) out of a log. */
+export const withoutAccess = (text: string): string =>
+	text
+		.replace(/(password['"]?\s*[:=]\s*)(?:'[^'\n]*'|"[^"\n]*"|[^\s,}]+)/gi, '$1<password>')
+		.replace(/[\w.-]+\.(?:ts\.net|ngrok(?:-free)?\.(?:app|dev|io))\b/gi, '<link>')
+		.replace(/https?:\/\/[^\s"'<>]+/g, (address) => address.replace(/[^/?&=#]+/g, (part) => (looksRandom(part) ? '<private>' : part)));
 
 /**
  * Filters out benign/expected frontend errors so they're logged but not reported.

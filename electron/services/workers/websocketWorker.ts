@@ -63,6 +63,7 @@ const initSocket = (socket: WebSocket) => {
         const index = connections.indexOf(connection)
         if (index > -1) {
             connections.splice(index, 1);
+            parentPort?.postMessage({ closed: connection.id });
             console.log('Connection removed');
             console.log("Websocket connections:", connections.length);
         }

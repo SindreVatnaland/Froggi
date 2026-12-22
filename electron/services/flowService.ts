@@ -18,6 +18,7 @@ import { ElectronGamesStore } from './store/storeGames';
 import { ElectronHighlightStore } from './store/storeHighlights';
 import { ElectronObsStore } from './store/storeObs';
 import { ObsWebSocket } from './obs';
+import { SecretService } from './secretService';
 import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
@@ -32,9 +33,10 @@ import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
-import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowOAuth, FlowTokens } from '../../frontend/src/lib/models/types/flow';
-import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
+import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
+import { secretsIn } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import { buildFroggiZip, FROGGI_EXT, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../utils/froggiFile';
 import { app, BrowserWindow, dialog } from 'electron';
@@ -43,8 +45,6 @@ import path from 'path';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ComboHold, comboKey } from '../utils/comboHold';
 import type { PlayerController } from '../../frontend/src/lib/models/types/controller';
-
-const oauthKey = (o: FlowOAuth) => `${o.tokenUrl}|${o.clientId}|${o.clientSecret}|${o.scope ?? ''}|${o.credentials ?? 'body'}`;
 
 /** electron-store flag: the default Scene switching flow was installed once. */
 const SCENE_FLOW_SEEDED = 'migrations.sceneFlowInstalled';
@@ -56,7 +56,6 @@ const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV6';
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
 const COMBO_COOLDOWN_MS = 1000;
-const POST_TIMEOUT_MS = 5000;
 
 /**
  * Runs automation flows (see models/types/flow.ts). Events come from the backend — scene changes,
@@ -69,8 +68,6 @@ export class FlowService {
 	private flows: Flow[] = [];
 	private lastRun = new Map<string, number>();
 	private prevStocks: (number | undefined)[] = [];
-	/** OAuth access tokens by token URL + client + scope (memory only; refetched after a restart). */
-	private oauthTokens = new Map<string, { token: string; expiresAt: number }>();
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -89,10 +86,12 @@ export class FlowService {
 		@inject(delay(() => ElectronGamesStore)) private storeGames: ElectronGamesStore,
 		@inject(delay(() => ElectronHighlightStore)) private storeHighlights: ElectronHighlightStore,
 		@inject(delay(() => ObsWebSocket)) private obs: ObsWebSocket,
+		@inject(delay(() => SecretService)) private secrets: SecretService,
 	) {
 		this.log = scopedLog(this.log, 'Flows');
 		this.log.info('Initializing Flow Service');
 		this.loadValues();
+		this.secrets.usedNames.push(() => this.flows.flatMap((f) => secretsIn(webRequests(f))));
 		void this.load();
 		this.initListeners();
 	}
@@ -106,9 +105,29 @@ export class FlowService {
 		this.flows = rows.map((r) => migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined }));
 		// Flow-level singles/doubles → "Game format is" condition (one-time, saved back).
 		for (const flow of this.flows.filter((f) => f.format && f.format !== 'any')) await this.saveFlow(flow);
+		await this.hideOldSecrets();
 		this.emitFlows();
 		await this.seedSceneFlow();
 		await this.seedHighlightsFlow();
+	}
+
+	/** Flows from before secrets (or from a computer that couldn't encrypt) still hold tokens as text. */
+	private async hideOldSecrets() {
+		const old = this.flows.map((flow) => ({ flow, hidden: this.hide(flow) })).filter(({ flow, hidden }) => JSON.stringify(flow) !== JSON.stringify(hidden));
+		for (const { hidden } of old) await this.store(hidden);
+		if (old.length) void this.sqlite.forgetOldText();
+	}
+
+	private hide(flow: Flow): Flow {
+		return hideFlow(flow, this.secrets.putAway, this.secrets.list());
+	}
+
+	private async store(flow: Flow): Promise<Flow> {
+		const repo = this.repo ?? this.sqlite.getRepository(FlowEntity);
+		await repo.save(repo.create({ id: flow.id, name: flow.name.trim(), enabled: flow.enabled, format: 'any', nodes: flow.nodes, edges: flow.edges, aiNote: flow.aiNote ?? null }));
+		const saved = { ...flow, name: flow.name.trim(), updatedAt: new Date().toISOString() };
+		this.flows = [...this.flows.filter((f) => f.id !== flow.id), saved];
+		return saved;
 	}
 
 	/** Scenes are switched by flows only. The default "Scene switching" flow is installed (enabled) once;
@@ -150,16 +169,14 @@ export class FlowService {
 		return this.flows.find((f) => f.id === id);
 	}
 
-	/** Save (create or update). Returns validation problems instead of saving when there are any. */
+	/** Save (create or update). Returns validation problems instead of saving when there are any. Typed tokens and private
+	 *  addresses become secrets on the way, whoever saves it: the editor, a phone or an AI. */
 	async saveFlow(input: Flow): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
 		const flow = migrateFlow(input);
 		const problems = validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
 		await this.sqlite.initializing;
-		const repo = this.repo ?? this.sqlite.getRepository(FlowEntity);
-		await repo.save(repo.create({ id: flow.id, name: flow.name.trim(), enabled: flow.enabled, format: 'any', nodes: flow.nodes, edges: flow.edges, aiNote: flow.aiNote ?? null }));
-		const saved = { ...flow, name: flow.name.trim(), updatedAt: new Date().toISOString() };
-		this.flows = [...this.flows.filter((f) => f.id !== flow.id), saved];
+		const saved = await this.store(this.hide(flow));
 		this.emitFlows();
 		return { ok: true, flow: saved };
 	}
@@ -187,7 +204,7 @@ export class FlowService {
 			{ [`flows/${flow.id}.json`]: Buffer.from(JSON.stringify(flowForSharing(flow), null, 2)) },
 		);
 		fs.writeFileSync(filePath, zip);
-		this.notify(`Exported "${flow.name}" (bearer tokens are not included)`, NotificationType.Success);
+		this.notify(`Exported "${flow.name}" (passwords and tokens stay here, only their names go along)`, NotificationType.Success);
 	}
 
 	async importFlowFile() {
@@ -203,7 +220,7 @@ export class FlowService {
 			for (const name of Object.keys(files).filter((f) => f.startsWith('flows/') && f.endsWith('.json'))) {
 				const raw = readJsonEntry<Flow>(files, name);
 				if (!raw) continue;
-				const flow = flowForImport(raw, this.flows.map((f) => f.id), () => `flow-${Date.now().toString(36)}${imported}`);
+				const flow = flowForImport(raw, this.flows.map((f) => f.id), () => `flow-${Date.now().toString(36)}${imported}`, this.secrets.takenNames());
 				const result = await this.saveFlow(flow);
 				if (result.ok) imported++;
 				else this.log.warn(`Skipped imported flow "${raw.name}": ${result.problems.join('; ')}`);
@@ -771,77 +788,30 @@ export class FlowService {
 		return this.webhookService.getLatestPayload(action.body);
 	}
 
-	private async request(flow: Flow, action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens, retried = false): Promise<string> {
+	private async request(flow: Flow, action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens): Promise<string> {
 		const method = (action.method || 'POST').toUpperCase();
-		const url = fillTemplate(action.url, event.tokens, '', encodeURIComponent);
+		const request = this.secrets.request();
+		const url = fillTemplate(action.url, event.tokens, '', encodeURIComponent, request.inAddress);
 		// Custom body: the user's template with {{key}} filled — JSON when it parses, else plain text.
-		// Otherwise Froggi's envelope.
+		// Otherwise Froggi's envelope (never filled: it holds texts from outside).
 		const body =
 			hasNoBody(method)
 				? undefined
 				: action.body === 'custom'
-					? fillTemplate(action.template ?? '', event.tokens)
+					? fillTemplate(action.template ?? '', event.tokens, 'null', undefined, request.inContent)
 					: JSON.stringify({ flow: flow.name, trigger: event.type, timestamp: new Date().toISOString(), tokens: event.tokens ?? {}, payload: this.bodyFor(action, event) });
 		const isJson = body !== undefined && (() => { try { JSON.parse(body); return true; } catch { return false; } })();
-		const controller = new AbortController();
-		const timer = setTimeout(() => controller.abort(), POST_TIMEOUT_MS);
-		try {
-			const res = await fetch(url, {
-				method,
-				// Custom headers last, so they can override Content-Type / Authorization.
-				headers: {
-					...(body !== undefined ? { 'Content-Type': isJson ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
-					...(action.oauth ? { Authorization: `Bearer ${await this.oauthToken(action.oauth)}` } : action.bearerToken ? { Authorization: `Bearer ${action.bearerToken}` } : {}),
-					...Object.fromEntries((action.headers ?? []).filter((h) => h.name?.trim()).map((h) => [h.name.trim(), fillTemplate(h.value ?? '', event.tokens, '')])),
-				},
-				body,
-				signal: controller.signal,
-			});
-			// Expired/revoked OAuth token: get a fresh one and try once more.
-			if (res.status === 401 && action.oauth && !retried) {
-				this.oauthTokens.delete(oauthKey(action.oauth));
-				return this.request(flow, action, event, true);
-			}
-			const text = (await res.text().catch(() => '')).slice(0, 500);
-			const summary = `${res.status} ${res.statusText}${text ? ` — ${text}` : ''}`;
-			if (!res.ok) throw new Error(summary);
-			return summary;
-		} catch (err) {
-			if (controller.signal.aborted) throw new Error(`No answer within ${POST_TIMEOUT_MS / 1000}s`);
-			throw err;
-		} finally {
-			clearTimeout(timer);
-		}
-	}
-
-	/** OAuth 2 client-credentials access token (cached until 30s before it expires). */
-	private async oauthToken(oauth: FlowOAuth): Promise<string> {
-		const key = oauthKey(oauth);
-		const cached = this.oauthTokens.get(key);
-		if (cached && cached.expiresAt > Date.now()) return cached.token;
-		const form = new URLSearchParams({ grant_type: 'client_credentials' });
-		if (oauth.scope?.trim()) form.set('scope', oauth.scope.trim());
-		const basic = oauth.credentials === 'basic';
-		if (!basic) {
-			form.set('client_id', oauth.clientId);
-			form.set('client_secret', oauth.clientSecret ?? '');
-		}
-		const res = await fetch(oauth.tokenUrl, {
-			method: 'POST',
+		return request.send(url, {
+			method,
+			// Custom headers last, so they can override Content-Type / Authorization.
 			headers: {
-				'Content-Type': 'application/x-www-form-urlencoded',
-				Accept: 'application/json',
-				...(basic ? { Authorization: `Basic ${Buffer.from(`${encodeURIComponent(oauth.clientId)}:${encodeURIComponent(oauth.clientSecret ?? '')}`).toString('base64')}` } : {}),
+				...(body !== undefined ? { 'Content-Type': isJson ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
+				...Object.fromEntries((action.headers ?? []).filter((h) => h.name?.trim()).map((h) => [h.name.trim(), fillTemplate(h.value ?? '', event.tokens, '', undefined, request.inContent)])),
 			},
-			body: form.toString(),
-			signal: AbortSignal.timeout(POST_TIMEOUT_MS),
+			body,
+			bearerToken: action.bearerToken,
+			oauth: action.oauth,
 		});
-		const data = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: string; error_description?: string };
-		if (!res.ok || !data.access_token) {
-			throw new Error(`OAuth token request failed: ${res.status} ${data.error_description || data.error || res.statusText}`);
-		}
-		this.oauthTokens.set(key, { token: data.access_token, expiresAt: Date.now() + Math.max(0, (data.expires_in ?? 3600) - 30) * 1000 });
-		return data.access_token;
 	}
 
 	/** Everything Froggi knows about the game right now (see utils/flowState.ts). */

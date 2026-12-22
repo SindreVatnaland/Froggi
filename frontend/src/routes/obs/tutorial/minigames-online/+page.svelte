@@ -96,7 +96,7 @@
 	};
 </script>
 
-<main class="fixed h-screen w-screen background-primary-color text-secondary-color flex justify-center">
+<main class="fixed inset-0 h-screen background-primary-color text-secondary-color flex justify-center">
 	<div class="w-full max-w-2xl h-full flex flex-col p-6 gap-0">
 
 		<!-- Header -->
@@ -234,6 +234,7 @@
 									class="flex-1 min-w-0 text-sm h-9 px-3 background-primary-color text-secondary-color border-secondary rounded"
 									style="min-width:8rem"
 									type="text"
+									data-secret
 									placeholder="Paste your authtoken here…"
 									bind:value={ngrokAuthtoken}
 									on:keydown={(e) => e.key === 'Enter' && applyAuthtoken()}

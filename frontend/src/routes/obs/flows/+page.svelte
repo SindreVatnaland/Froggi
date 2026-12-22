@@ -2,7 +2,7 @@
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { electronEmitter, flowFailures, flows } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowFailures, flows, secrets } from '$lib/utils/store.svelte';
 	import { flowProblems } from '$lib/utils/flowProblems';
 	import type { Flow } from '$lib/models/types/flow';
 	import { describe } from '$lib/components/flows/flowOptions';
@@ -65,7 +65,7 @@
 	};
 	$: sorted = [...$flows].sort((a, b) => a.name.localeCompare(b.name));
 	// Flows → Problems (generic checks: scenes nothing switches to, invalid flows, failures).
-	$: problemCount = flowProblems($flows, $flowFailures).length;
+	$: problemCount = flowProblems($flows, $flowFailures, $secrets).length;
 </script>
 
 <main class="flex justify-center">

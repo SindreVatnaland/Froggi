@@ -1,9 +1,11 @@
 import Store from 'electron-store';
 import type { WebhookProfile } from '../../../frontend/src/lib/models/types/webhook';
+import { hideWebhook, secretsIn, webhookRequest } from '../../../frontend/src/lib/utils/secrets';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from '../messageHandler';
+import { SecretService } from '../secretService';
 import { SqliteOrm } from '../sqlite/initiSqlite';
 import { WebhookProfileEntity } from '../sqlite/entities/automation/automationEntities';
 
@@ -14,7 +16,7 @@ const MIGRATED_KEY = 'migrations.webhookProfilesSqlite';
 /**
  * Webhook profiles live in SQLite (WebhookProfileEntity); kept in memory for the synchronous callers
  * (webhookService dispatch). The global on/off switch stays in electron-store. Profiles saved by
- * older versions in electron-store are copied over once (the old key is left as a backup).
+ * older versions in electron-store are copied over once. Tokens and private addresses in them become secrets.
  */
 @singleton()
 export class ElectronWebhookStore {
@@ -26,8 +28,10 @@ export class ElectronWebhookStore {
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(SqliteOrm) private sqlite: SqliteOrm,
+		@inject(delay(() => SecretService)) private secrets: SecretService,
 	) {
 		this.log.info('Initializing Webhook Store');
+		this.secrets.usedNames.push(() => secretsIn(this.profiles.map(webhookRequest)));
 		this.initEventListeners();
 		void this.load();
 	}
@@ -46,6 +50,7 @@ export class ElectronWebhookStore {
 				if (legacy.length) this.log.info(`Moved ${legacy.length} webhook profile(s) to SQLite`);
 			}
 			this.profiles = ((await this.repo().find()) ?? []) as WebhookProfile[];
+			await this.hideOldSecrets();
 		} catch (err) {
 			this.log.error('Could not load webhook profiles:', err);
 			this.profiles = (this.store.get(LEGACY_PROFILES_KEY) ?? []) as WebhookProfile[];
@@ -53,16 +58,31 @@ export class ElectronWebhookStore {
 		this.messageHandler.sendMessage('WebhookProfiles', this.profiles);
 	}
 
+	/** Profiles from before secrets still hold tokens as text, and so does the copy an older version left behind. */
+	private async hideOldSecrets() {
+		const hidden = this.profiles.map((p) => this.hide(p));
+		const old = hidden.filter((p, i) => JSON.stringify(p) !== JSON.stringify(this.profiles[i]));
+		for (const p of old) await this.repo().save(this.repo().create(p));
+		this.profiles = hidden;
+		if (old.length) void this.sqlite.forgetOldText();
+		this.store.delete(LEGACY_PROFILES_KEY as never);
+	}
+
+	private hide(profile: WebhookProfile): WebhookProfile {
+		return hideWebhook(profile, this.secrets.putAway, this.secrets.list());
+	}
+
 	getProfiles(): WebhookProfile[] {
 		return this.profiles;
 	}
 
-	setProfile(profile: WebhookProfile) {
-		const saved = { ...profile, id: profile.id || crypto.randomUUID() };
+	setProfile(profile: WebhookProfile): WebhookProfile {
+		const saved = this.hide({ ...profile, id: profile.id || crypto.randomUUID() });
 		const idx = this.profiles.findIndex((p) => p.id === saved.id);
 		this.profiles = idx >= 0 ? this.profiles.map((p, i) => (i === idx ? saved : p)) : [...this.profiles, saved];
 		void this.repo().save(this.repo().create(saved)).catch((err) => this.log.error('Saving webhook profile failed:', err));
 		this.messageHandler.sendMessage('WebhookProfiles', this.profiles);
+		return saved;
 	}
 
 	deleteProfile(id: string) {
