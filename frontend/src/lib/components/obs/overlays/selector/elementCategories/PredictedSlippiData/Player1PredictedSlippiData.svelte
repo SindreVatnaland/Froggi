@@ -11,60 +11,12 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Predicted Win Slippi Rank Icon"
-		value={CustomElement.SlippiRankPlayer1PredictedWinRankIcon}
-		on:select={select}
-	>
-		Rank Icon - Win
-	</SelectOption>
-	<SelectOption
-		description="Predicted Win Slippi Rank - Text"
-		value={CustomElement.SlippiRankPlayer1PredictedWinRankText}
-		on:select={select}
-	>
-		Rank Text - Win
-	</SelectOption>
-	<SelectOption
-		description="Predicted Win Slippi Rating"
-		value={CustomElement.SlippiRankPlayer1PredictedWinRating}
-		on:select={select}
-	>
-		Rating - Win
-	</SelectOption>
-	<SelectOption
-		description="Predicted Loss Slippi Rank Icon"
-		value={CustomElement.SlippiRankPlayer1PredictedLossRankIcon}
-		on:select={select}
-	>
-		Rank Icon - Loss
-	</SelectOption>
-	<SelectOption
-		description="Predicted Loss Slippi Rank - Text"
-		value={CustomElement.SlippiRankPlayer1PredictedLossRankText}
-		on:select={select}
-	>
-		Rank Text - Loss
-	</SelectOption>
-	<SelectOption
-		description="Predicted Loss Slippi Rating"
-		value={CustomElement.SlippiRankPlayer1PredictedLossRating}
-		on:select={select}
-	>
-		Rating - Loss
-	</SelectOption>
-	<SelectOption
-		description="Player Potential Slippi Rating Loss After Match"
-		value={CustomElement.SlippiPlayer1RankChangePredictedLossRatingDifference}
-		on:select={select}
-	>
-		Predicted Loss Rating Difference
-	</SelectOption>
-	<SelectOption
-		description="Player Potential Slippi Rating Gained After Match"
-		value={CustomElement.SlippiPlayer1RankChangePredictedWinRatingDifference}
-		on:select={select}
-	>
-		Predicted Win Rating Difference
-	</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedWinRankIcon} on:select={select}>Rank icon after a win</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedWinRankText} on:select={select}>Rank after a win</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedWinRating} on:select={select}>Rating after a win</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedLossRankIcon} on:select={select}>Rank icon after a loss</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedLossRankText} on:select={select}>Rank after a loss</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankPlayer1PredictedLossRating} on:select={select}>Rating after a loss</SelectOption>
+	<SelectOption value={CustomElement.SlippiPlayer1RankChangePredictedLossRatingDifference} on:select={select}>Rating lost with a loss</SelectOption>
+	<SelectOption value={CustomElement.SlippiPlayer1RankChangePredictedWinRatingDifference} on:select={select}>Rating gained with a win</SelectOption>
 </div>

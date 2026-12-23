@@ -85,7 +85,6 @@
 
 	const handleError = (e: ErrorEvent) => {
 		console.error(e);
-		$electronEmitter.emit('CleanupCustomResources');
 		$electronEmitter.emit('RemoveDuplicateItems');
 		setTimeout(refreshExternal, 2000);
 	};
@@ -123,6 +122,7 @@
 	>
 		<BoardContainer
 			{overlayId}
+			{preview}
 			scene={curScene}
 			bind:boardHeight={innerHeight}
 			bind:boardWidth={innerWidth}

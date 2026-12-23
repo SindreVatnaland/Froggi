@@ -30,7 +30,7 @@
 
 {#if live}
 	<div class="live">
-		<span class="timer">{timer}{$gameState === InGameState.Paused ? ' · paused' : ''}</span>
+		<span class="timer">{timer}{$gameState === InGameState.Paused ? ', paused' : ''}</span>
 		<div class="players">
 			{#each [{ name: p1Name, ...p1 }, { name: p2Name, ...p2 }] as p}
 				<div class="player">
@@ -55,13 +55,13 @@
 		gap: 0.6rem;
 		margin-top: 1rem;
 		padding: 0.8rem;
-		border-radius: 0.6rem;
-		background: color-mix(in srgb, var(--fg) 5%, transparent);
+		border-radius: 0.375rem;
+		border: 1px solid var(--line-color);
 	}
 	.timer {
 		font-size: 1rem;
 		font-variant-numeric: tabular-nums;
-		opacity: 0.7;
+		color: var(--muted-color);
 	}
 	.players {
 		display: flex;
@@ -75,12 +75,12 @@
 		gap: 0.25rem;
 	}
 	.name {
-		font-size: 0.75rem;
-		opacity: 0.6;
+		font-size: 0.8125rem;
+		color: var(--muted-color);
 	}
 	.percent {
 		font-size: 2rem;
-		font-weight: 800;
+		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
 	.stocks {

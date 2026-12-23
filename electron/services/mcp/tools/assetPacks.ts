@@ -14,7 +14,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 	server.registerTool(
 		'list_asset_packs',
 		{
-			description: 'Character asset packs: sets of character images (one per Melee character per skin/costume) used by the "Character" overlay elements (InGamePlayer1Character 6225, InGamePlayer2Character 6235, InGameCurrentPlayerCharacter 6215 — set payload.assetPack to a pack id). Built-in packs: stock icons (default), portraits, renders left/right. Custom packs are made on Froggi → Overlays → Assets. Returns each pack with how many of the ' + TOTAL_SLOTS + ' character/skin slots are filled.',
+			description: 'Character asset packs: sets of character images (one per Melee character per skin/costume) used by the "Character" overlay elements (InGamePlayer1Character 6225, InGamePlayer2Character 6235, InGameCurrentPlayerCharacter 6215 — set payload.assetPack to a pack id). Built-in packs: stock icons (default), portraits, renders left/right. Custom packs are made on Froggi → Stream → Overlays → Asset packs. Returns each pack with how many of the ' + TOTAL_SLOTS + ' character/skin slots are filled.',
 			inputSchema: {},
 		},
 		async () => {
@@ -36,7 +36,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 	server.registerTool(
 		'get_asset_pack',
 		{
-			description: 'One asset pack in detail: for every Melee character (id, name) each skin slot with its skin id and costume name (e.g. Fox 0 Default, 1 Red, 2 Blue, 3 Green — the in-game characterColor) and whether it has an image. Skin 0 is required; missing skins fall back to that character\'s skin 0, missing characters to the pack\'s built-in fallback. Use it to tell the user exactly which slots are still empty and which costume each slot is ("Marth — Blue is skin 2"), and guide them through Froggi → Overlays → Assets → the pack → click the slot to upload (or "Import folder" with <characterId>/<skinId>.png files).',
+			description: 'One asset pack in detail: for every Melee character (id, name) each skin slot with its skin id and costume name (e.g. Fox 0 Default, 1 Red, 2 Blue, 3 Green — the in-game characterColor) and whether it has an image. Skin 0 is required; missing skins fall back to that character\'s skin 0, missing characters to the pack\'s built-in fallback. Use it to tell the user exactly which slots are still empty and which costume each slot is ("Marth — Blue is skin 2"), and guide them through Froggi → Stream → Overlays → Asset packs → the pack → click the slot to upload (or "Import folder" with <characterId>/<skinId>.png files).',
 			inputSchema: { packId: z.string(), onlyMissing: z.boolean().optional().describe('Only list characters with empty slots') },
 		},
 		async ({ packId, onlyMissing }) => {
@@ -55,7 +55,7 @@ export function registerAssetPackWriteTools(server: McpServer) {
 	server.registerTool(
 		'create_asset_pack',
 		{
-			description: 'Create an empty custom asset pack (or duplicate an existing/built-in pack with fromPackId, which copies all its images). Adding images is mostly a human job on Froggi → Overlays → Assets; you can add single images with set_asset_pack_slot.',
+			description: 'Create an empty custom asset pack (or duplicate an existing/built-in pack with fromPackId, which copies all its images). Adding images is mostly a human job on Froggi → Stream → Overlays → Asset packs; you can add single images with set_asset_pack_slot.',
 			inputSchema: {
 				title: z.string().min(1).max(80).optional(),
 				fromPackId: z.string().optional().describe('Duplicate this pack instead of starting empty'),

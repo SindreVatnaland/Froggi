@@ -13,9 +13,9 @@ const error = (message: string) => ({ content: [{ type: 'text' as const, text: m
 const notConnected = async () => {
 	const status = obsStatus(mcpContext.storeObs?.getConnection(), await isObsRunning());
 	if (status === 'closed') return 'OBS is closed. Froggi has connected to it before, so it is set up — ask the user to open OBS; Froggi reconnects by itself.';
-	if (status === 'openNotConnected') return 'OBS is open but Froggi is not connected (WebSocket server off, or a different port/password). Point the user to Stream → OBS Connection — with write access, obs_enable_and_connect can fix it.';
+	if (status === 'openNotConnected') return 'OBS is open but Froggi is not connected (WebSocket server off, or a different port/password). Point the user to Stream → OBS connection — with write access, obs_enable_and_connect can fix it.';
 	if (status === 'connecting') return 'Froggi is connecting to OBS right now — try again in a few seconds.';
-	return 'OBS has not been set up with Froggi yet. Explain Stream → OBS Connection ("Set up OBS automatically" with OBS open) — with write access, obs_enable_and_connect does it.';
+	return 'OBS has not been set up with Froggi yet. Explain Stream → OBS connection ("Set up OBS" with OBS open) — with write access, obs_enable_and_connect does it.';
 };
 
 /** OBS calls that fail when a feature is off (no studio mode, no replay buffer, a non-audio input) → null. */

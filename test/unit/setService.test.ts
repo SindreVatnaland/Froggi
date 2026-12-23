@@ -3,8 +3,8 @@ import { EventEmitter } from 'events';
 import { ElectronSetService, DEFAULT_COUNTERPICKS, DEFAULT_STARTERS } from '../../electron/services/setService';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
-import { stageStatus } from '../../frontend/src/lib/utils/strikeStageStatus';
-import { isAllowedUnauthenticated } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { setWinnerOf, stageStatus } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { isAllowedUnauthenticated } from '../../frontend/src/lib/utils/authTopics';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
 
@@ -24,10 +24,10 @@ function setup(persisted?: StrikeState, recentGames: GameStats[] = [], gameSetti
 	const storeGames = { getRecentGames: async () => recentGames, clearRecentGames: async () => undefined };
 	let scene = LiveStatsScene.Menu;
 	const setStatsScene = jest.fn((x) => { scene = x; });
-	const storeLiveStats = { setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings };
-	const messageHandler = { sendHostMessage: jest.fn() };
+	const storeLiveStats = { setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
+	const messageHandler = { sendMessage: jest.fn() };
 	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never);
-	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, messageHandler, tokens: () => tokens! };
+	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, messageHandler, tokens: () => tokens! };
 }
 
 /** Play game 1 through to 'playing': chars → RPS (P1 wins) → P1 strikes first. */
@@ -244,7 +244,60 @@ describe('Stage striking — phone tokens', () => {
 		const before = tokens()[1];
 		clientEmitter.emit('ResetSet');
 		expect(tokens()[1]).not.toBe(before);
-		expect(messageHandler.sendHostMessage).toHaveBeenCalledWith('StrikePlayerTokens', tokens());
+		expect(messageHandler.sendMessage).toHaveBeenCalledWith('StrikePlayerTokens', tokens());
+	});
+
+	it('the next pair gets new links, a rematch and a set that starts over keep theirs', () => {
+		const { clientEmitter, service, state, tokens } = setup();
+		const before = tokens()[1];
+		service.playerConnect(1); // scanned before the set starts
+		clientEmitter.emit('StartSet', 'A', 'B', 3);
+		clientEmitter.emit('StartSet', 'A', 'C', 3); // a wrong name: the phones are in already
+		service.endMatch(1);
+		clientEmitter.emit('StartSet', 'A', 'C', 3);
+		expect([tokens()[1], state().connectedPlayers]).toEqual([before, [1]]);
+		service.endMatch(2);
+		clientEmitter.emit('StartSet', 'D', 'E', 3);
+		expect(tokens()[1]).not.toBe(before);
+		expect([state().p1Name, state().connectedPlayers]).toEqual(['D', []]);
+	});
+
+	it('a phone without the host password gets through a whole set-up, and never passes for the host', () => {
+		const { clientEmitter, state, service } = setup();
+		/** The way a phone's message arrives: as JSON, past the rule for devices without the password. */
+		const phone = (topic: string, ...args: unknown[]) => {
+			const sent = JSON.parse(JSON.stringify(args));
+			if (isAllowedUnauthenticated(topic, sent)) clientEmitter.emit(topic, ...sent);
+		};
+		service.startSet('A', 'B', 3);
+		const long = 'x'.repeat(24);
+		phone('StrikeSetName', 1, long);
+		phone('StrikeSetName', 2, 'Bo', P2);
+		phone('SelectCharacter', 1, 2, null, long);
+		expect([state().p1Name, state().p2Name, state().characters.p1]).toEqual(['A', 'Bo', null]);
+		phone('SelectCharacter', 1, 2, P1, undefined); // singles: no partner, null in the message
+		phone('SelectCharacter', 2, 20, P2, undefined);
+		expect(state().phase).toBe('rps');
+		phone('RpsChoice', 1, long);
+		expect(state().rps.p1).toBeNull();
+		phone('RpsChoice', 1, 'rock', P1);
+		phone('RpsChoice', 2, 'scissors', P2);
+		phone('RpsWinnerOrder', long);
+		expect(state().phase).toBe('rpsResult');
+		phone('RpsWinnerOrder', 1, P1);
+		phone('StrikeStage', DEFAULT_STARTERS[0], P1);
+		expect(state().strikes).toEqual([DEFAULT_STARTERS[0]]);
+		// Doubles: the partner's character comes after the token.
+		service.startSet('A', 'B', 3, true, 'doubles');
+		phone('SelectCharacter', 1, 2, P1, 9);
+		expect([state().characters.p1, state().partnerCharacters?.p1]).toEqual([2, 9]);
+	});
+
+	it('the winner the host names counts, whatever the games say', () => {
+		const { service, state } = setup();
+		service.startSet('A', 'B', 3);
+		service.endMatch(1);
+		expect([state().score, setWinnerOf(state())]).toEqual([{ p1: 0, p2: 0 }, 1]);
 	});
 });
 
@@ -601,6 +654,29 @@ describe('Stage striking — loading previous games', () => {
 		const g = state().games[0];
 		expect([g.p1Char, g.p2Char, g.p1PartnerChar, g.p2PartnerChar].every((c) => c !== null)).toBe(true);
 		expect(state().teamMembers).not.toBeNull();
+	});
+});
+
+describe('Best of', () => {
+	it('what was chosen at Start set reaches the overlays, also after a restart in the middle of the set', async () => {
+		const { clientEmitter, setBestOf, state } = setup();
+		clientEmitter.emit('StartSet', 'Mango', 'Zain', 5, true, 'singles');
+		expect(setBestOf.mock.calls).toEqual([[5]]);
+		const again = setup(state());
+		await new Promise((done) => setImmediate(done));
+		expect(again.setBestOf.mock.calls).toEqual([[5]]);
+		const idle = setup();
+		await new Promise((done) => setImmediate(done));
+		expect(idle.setBestOf).not.toHaveBeenCalled();
+	});
+
+	it('goes back to 3 when the set is closed or cancelled: later games are no best of 5', () => {
+		for (const end of [['ResetSet'], ['StrikeEndMatch', null]] as [string, null?][]) {
+			const { clientEmitter, setBestOf } = setup();
+			clientEmitter.emit('StartSet', 'Mango', 'Zain', 5, true, 'singles');
+			clientEmitter.emit(...(end as [never]));
+			expect(setBestOf.mock.calls).toEqual([[5], [3]]);
+		}
 	});
 });
 

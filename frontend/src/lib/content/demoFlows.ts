@@ -5,7 +5,7 @@ import { SCENE_SWITCHING_FLOW } from './sceneFlow';
 import { HIGHLIGHTS_FLOW } from './highlightsFlow';
 
 /**
- * Ready-made flows shown under "Demo flows" — "Use" copies one into your flows (disabled) so you can
+ * Ready-made flows shown under "Examples" on the Flows page: "Use" copies one into your flows (disabled) so you can
  * set your own URL / OBS scene names and turn it on. URLs and scene names are placeholders.
  */
 export const DEMO_FLOWS: (Flow & { description: string })[] = [
@@ -13,13 +13,13 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		...SCENE_SWITCHING_FLOW,
 		id: 'demo-scene-switching',
 		name: 'Scene switching',
-		description: 'The default scene rules (game start/end, Post Game → Stage Striking, rank change, Dolphin). Use it to get a copy to work from.',
+		description: 'The rules Froggi changes scenes by',
 		enabled: false,
 	},
 	{
 		id: 'demo-replay-combo',
 		name: 'Save a replay with L + R + D↓',
-		description: 'Hold L + R + D-pad down for half a second to save the OBS replay buffer.',
+		description: 'Hold L, R and D-pad down, and OBS saves the last moments',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true, isDPadDownPressed: true } } },
@@ -30,7 +30,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		id: 'demo-stock-lights',
 		name: 'Flash the lights when you lose a stock',
-		description: 'Sends your stocks left to a smart-home webhook (Homey, Home Assistant…) when you lose a stock in a game.',
+		description: 'Your lights react when you lose a stock',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'stockLost', player: 'current' } },
@@ -44,7 +44,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		id: 'demo-big-hit',
 		name: 'Alert your smart home when you take a big hit',
-		description: 'On your last stock, a hit of 30% or more sends the damage and your percent to Homey or Home Assistant.',
+		description: 'Your lights react to a big hit on your last stock',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'damageTaken', player: 'current', minDamage: 30 } },
@@ -59,7 +59,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		id: 'demo-singles-scene',
 		name: 'Switch OBS to your singles scene',
-		description: 'When a 1v1 starts, OBS shows the scene "Game". Works together with the doubles version below.',
+		description: 'OBS shows the scene "Game" when a 1v1 starts',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'sceneChange', scene: LiveStatsScene.InGame } },
@@ -71,7 +71,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		id: 'demo-doubles-scene',
 		name: 'Switch OBS to your doubles scene',
-		description: 'When a teams game starts, OBS shows the scene "Game (Doubles)", for example with four cameras.',
+		description: 'OBS shows the scene "Game (Doubles)" when a teams game starts',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'sceneChange', scene: LiveStatsScene.InGame } },
@@ -83,7 +83,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		id: 'demo-strike-display',
 		name: 'Send stage striking to your own website or app',
-		description: 'Every strike, ban and pick goes to a web address you choose. A starting point for your own scoreboard or bot.',
+		description: 'Sends every strike, ban and pick to your own scoreboard or bot',
 		enabled: false,
 		nodes: [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'strikeAction', event: 'all' } },
@@ -95,6 +95,6 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 	{
 		...HIGHLIGHTS_FLOW,
 		id: 'demo-highlights',
-		description: 'Scores every punish and keeps the best of the game, the set and the day. Show them with a Media element (key game / set / daily — OBS replay buffer) or a Highlight Replay element (list slippiReplayGame / slippiReplaySet / slippiReplayDaily — no OBS needed).',
+		description: 'Finds the best moments and plays them on stream',
 	},
 ];

@@ -1,138 +1,64 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import type { SelectedVisibilityCondition } from '$lib/models/types/animationOption';
-	import VisibilityCategorySelect from './visibilityCategories/VisibilityCategorySelect.svelte';
+	import { VisibilityToggle, type SelectedVisibilityCondition } from '$lib/models/types/animationOption';
+	import { optionLabel } from '$lib/utils/optionLabel';
+	import { cloneDeep } from 'lodash';
 	import { createEventDispatcher } from 'svelte';
-	import { fly } from 'svelte/transition';
+	import VisibilityCategorySelect from './visibilityCategories/VisibilityCategorySelect.svelte';
 
-	export let selectedVisibilityOptions: SelectedVisibilityCondition[] = [];
-	let tempSelectedOptions: SelectedVisibilityCondition[] = selectedVisibilityOptions;
-	let open: boolean = false;
+	/** When an element shows: every condition must hold. A condition can have several answers, one of them is enough. */
+	export let conditions: SelectedVisibilityCondition[] = [];
 
-	const addNewCondition = () => {
-		tempSelectedOptions = [...tempSelectedOptions, {} as SelectedVisibilityCondition];
-		setTimeout(scrollDown);
+	const dispatch = createEventDispatcher<{ update: SelectedVisibilityCondition[] }>();
+	let open = false;
+	let draft: SelectedVisibilityCondition[] = [];
+	let at = 0;
+
+	const answers = (condition: SelectedVisibilityCondition) =>
+		Object.entries(condition ?? {}).filter(([, state]) => state).map(([name, state]) => (state === VisibilityToggle.False ? `not: ${optionLabel(name)}` : optionLabel(name)));
+	const start = () => {
+		draft = conditions.length ? cloneDeep(conditions) : [{} as SelectedVisibilityCondition];
+		at = 0;
+		open = true;
 	};
-
-	const removeOption = (index: number) => {
-		tempSelectedOptions = tempSelectedOptions.filter((_, i: number) => i !== index);
+	const add = () => {
+		draft = [...draft, {} as SelectedVisibilityCondition];
+		at = draft.length - 1;
 	};
-
-	const dispatch = createEventDispatcher();
-
-	function handleUpdate() {
-		dispatch('update', tempSelectedOptions);
+	const remove = () => {
+		draft = draft.filter((_, i) => i !== at);
+		at = Math.max(0, at - 1);
+	};
+	const save = () => {
+		dispatch('update', draft.filter((condition) => answers(condition).length));
 		open = false;
-	}
-
-	$: tempActiveConditions = Object.entries(tempSelectedOptions).map(([_, value]) => {
-		return Object.entries(value)
-			.filter(([_, value]) => value > 0)
-			.map(([key, value]) => {
-				return { title: key, value: value };
-			});
-	});
-
-	const scrollDown = () => {
-		visibilitySelect.scroll({ top: visibilitySelect.scrollHeight, behavior: 'smooth' });
 	};
-
-	let visibilitySelect: HTMLElement;
 </script>
 
-<div class="grid grid-flow-col gap-2 items-center">
-	<button
-		class="btn text-md whitespace-nowrap w-full h-10 px-2 xl:text-xl border-secondary"
-		on:click={() => (open = true)}
-	>
-		Apply Visibility Conditions
-	</button>
-</div>
+<ul>
+	{#each conditions as condition, i}<li>{i ? 'and ' : ''}{answers(condition).join(' or ')}</li>{:else}<li>Always</li>{/each}
+</ul>
+<button class="btn" on:click={start}>{conditions.length ? 'Change' : 'Add a condition'}</button>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div
-		class="w-[80cqw] h-[80vh] bg-cover bg-center p-4 gap-8 background-primary-color flex flex-col justify-between"
-	>
-		<h1 class="text-secondary-color font-bold text-lg">Visibility Conditions</h1>
-		<div class="flex-1 flex-col max-h-full overflow-auto gap-2" bind:this={visibilitySelect}>
-			{#each tempSelectedOptions as option, i (i)}
-				<div
-					transition:fly={{ duration: 250, x: 150 }}
-					class="border-t border-b border-secondary-color flex-1 flex flex-col gap-4"
-				>
-					<div class="flex flex-col gap-2">
-						<div>
-							<VisibilityCategorySelect bind:selectedVisibilityOption={option} />
-						</div>
-
-						{#if tempActiveConditions[i].length}
-							<div
-								in:fly={{ duration: 250, x: 100, delay: 250 }}
-								out:fly={{ duration: 250, x: 100 }}
-							>
-								<h1 class="text-secondary-color text-sm font-bold">Condition:</h1>
-								{#each tempActiveConditions[i] as activeCondition, j}
-									<h1 class="text-secondary-color text-sm">{activeCondition.title}</h1>
-									{#if tempActiveConditions[i].length != j + 1}
-										<h1 class="text-secondary-color text-sm">or</h1>
-									{/if}
-								{/each}
-							</div>
-						{/if}
-					</div>
-
-					{#if tempSelectedOptions.length}
-						<div class="w-48 flex items-end">
-							<button
-								class="w-full btn text-md whitespace-nowrap h-12 px-2 xl:text-xl border-secondary"
-								on:click={() => removeOption(i)}
-							>
-								Delete
-							</button>
-						</div>
-					{/if}
-					<br />
-				</div>
+	<div class="dialog" style="width: min(94vw, 54rem); height: 80vh">
+		<p class="dialog-title">Shown when</p>
+		<div class="choices">
+			{#each draft as _, i}
+				<button class="choice" aria-pressed={at === i} on:click={() => (at = i)}>{i ? 'and condition' : 'Condition'} {i + 1}</button>
 			{/each}
+			<button class="choice" on:click={add}>Add</button>
+			{#if draft.length > 1}<button class="choice" on:click={remove}>Remove condition {at + 1}</button>{/if}
 		</div>
-		<div class="w-48 flex items-end">
-			<button
-				class="w-full btn text-md whitespace-nowrap h-12 px-2 xl:text-xl border-secondary"
-				on:click={addNewCondition}
-			>
-				New Condition
-			</button>
-		</div>
-
-		<div>
-			{#if tempActiveConditions.length}
-				<h1 class="text-secondary-color font-bold">Combined conditions:</h1>
-			{/if}
-			<div class="max-h-28 overflow-auto">
-				{#each tempActiveConditions as activeConditions, i}
-					<h1 class="text-secondary-color text-sm">
-						{#each activeConditions as activeCondition, j}
-							<span>{activeCondition.value === 2 ? ' Not' : ''}</span>
-							{activeCondition.title}
-							{#if activeConditions.length != j + 1}
-								<span class="text-secondary-color text-sm">or</span>
-							{/if}
-						{/each}
-					</h1>
-					{#if tempActiveConditions.length != i + 1 && tempActiveConditions?.[i + 1]?.length}
-						<h1 class="text-secondary-color text-sm">and</h1>
-					{/if}
-				{/each}
-			</div>
-		</div>
-
-		<div class="w-48 flex items-end">
-			<button
-				class="w-full btn text-md whitespace-nowrap h-12 px-2 xl:text-xl border-secondary"
-				on:click={handleUpdate}
-			>
-				Update
-			</button>
+		{#key at}{#if draft[at]}<VisibilityCategorySelect bind:selectedVisibilityOption={draft[at]} />{/if}{/key}
+		<p class="note">{answers(draft[at]).join(' or ') || 'Click once for yes, twice for no. With several in one condition, any of them is enough.'}</p>
+		<div class="dialog-actions">
+			<button class="btn" on:click={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" on:click={save}>Save</button>
 		</div>
 	</div>
 </Modal>
+
+<style>
+	ul { font-size: 0.8125rem; line-height: 1.45; overflow-wrap: anywhere; }
+</style>

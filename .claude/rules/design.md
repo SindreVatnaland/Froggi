@@ -1,0 +1,74 @@
+---
+paths:
+  - "frontend/src/**/*.svelte"
+  - "frontend/src/app.css"
+  - "frontend/src/lib/styles/**"
+  - "frontend/src/lib/utils/pages.ts"
+  - "test/unit/design.test.ts"
+---
+# Design system
+
+One look for every page (user decision, 2026-12-22): paper, ink and thin lines. `test/unit/design.test.ts` fails on what breaks the rules it can see. Before a big visual change: show the user example pictures and ask.
+
+## Colours (tokens in `frontend/src/app.css`, light + dark)
+
+| Token | For |
+|---|---|
+| `--primary-color` | paper: every background |
+| `--secondary-color` | ink: text, frames, the main button |
+| `--accent-color` | mine: your Bingo tiles, your Iron Man characters, the selected element in the editor. Nothing else |
+| `--muted-color` | notes, counts, what is not active |
+| `--line-color` | thin lines, control borders, "theirs" |
+| `--tint-color` | hover, the area around the editor's canvas |
+| `--success-color` `--warning-color` `--danger-color` | dots only, words stay ink (an error message may be `--danger-color`) |
+
+Never a hand-written colour, `opacity` as a text colour, a shadow or a gradient. Exceptions: brand marks (Discord, Buy Me a Coffee), flow card kinds, the game drawing, overlay elements (their colours belong to the overlay). No `color-mix()` or `:has()` in anything that shows on stream: OBS 30 is Chromium 103.
+
+## Words
+
+The app explains itself (user, 2026-12-22: "i want it to be intuitive and not have a lot of text to explain functionality and features … if someone needs to learn anything, ask the LLM").
+
+- Say it with the control: a name that needs no explanation, an example as placeholder, the unit beside the field, a preview of the result, only the fields this choice uses.
+- No text that explains how something works, what it is good for or where to find something else. That lives in the topics and tutorials (`lib/content/`), and the chat reads them and sees the open page. Before you take a text away, check that a topic has it.
+- A `.note` is for one of these, in one line of at most 14 words: a warning before something that is lost, public or costs money; a state ("Waiting for Player 2"); what is missing and what to do now; a value.
+- `title` is for buttons with only an icon. Never hide a paragraph in it.
+- Something bigger to learn or to set up: a small button with `ChatIcon` that asks the AI, `askChat('Put the Bingo board inside my game')` (`chat/ChatPanel.svelte`; it fills the message field, the person sends it). Only in Froggi's window (`$isElectron`).
+- What this computer can't do stays visible with a `.tag` that says why ("Windows only").
+- What this device may not do without the host password is dimmed with a lock (`remote-access.md`).
+
+## Text
+
+- Title 1.375rem / 700, body .875rem, controls and notes .8125rem, tags .75rem (the smallest). One big number per page at most (the set's score).
+- Sentence case everywhere: titles, buttons, scene names. No capitals-only labels, no letter-spacing, no middle dots between facts, no em or en dashes, no "→" after a link.
+- Names: `utils/pages.ts` for pages, `SCENE_NAMES` in `utils/flowProblems.ts` for scenes, `utils/optionLabel.ts` for conditions and triggers. Buttons say what happens ("Save", "Connect OBS"), the same word through the whole flow.
+- Lines stay under about 62 characters (`max-width: 62ch`).
+
+## Page
+
+`components/Page.svelte` is the frame of every page: way back, title with the page's buttons on the right, the content. `lead` = one line under the title, only for a warning or a state. 45rem, `wide` (70rem) for galleries and dashboards, `fill` for a page that is exactly as tall as the window (the overlay editor). No page transitions.
+
+- `.heading` = a section's name, outside the frame. `.note` = quiet text.
+- `.frame` with `.row`s = every list, form and status. A row: icon or dot, `<span class="grow"><b>Name</b></span>` (a `.note` under the name only for a state or a value), then its control on the right. `a.row`, `button.row`, `label.row` react to the pointer. A frame never stands inside a frame. `.row.wrap` when a long value (an address) stands beside buttons: on a phone the buttons go below.
+- `navigation/LinkRows.svelte` = a hub page's list. `.gallery` = pictures to choose from.
+- Empty: one row that says what to do, not "No data".
+
+## Controls
+
+- `.btn`; `.btn-main` for the one thing to do here (one per view); `.btn-icon` (with `aria-label` + `title`); `.btn-quiet` for small actions in a row.
+- On / off = `<input type="checkbox" class="switch">`. One of a few = `.choices` + `.choice[aria-pressed]`. One of many = `<select class="field">`.
+- `.field` for text, numbers, lists. The label stands above as `.note`, or left in a `.prop` row (editor panels).
+- `.tag` = a short state or kind. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
+- Icons: lucide-svelte, 16 px in buttons, 18 to 20 px in rows, stroke 1.5 to 2.
+- Corners .25rem on controls, .375rem on frames. Focus is visible (ink outline), disabled is 45 %.
+
+## Dialogs
+
+`modal/Modal.svelte` + `<div class="dialog">` (25rem, wider through `style`): `.dialog-title`, content, `.dialog-actions` (Cancel, then the main button). A question only: `ConfirmModal.svelte`. Settings that change what is beside them belong in a panel, not in a dialog.
+
+## Overlay editor (`components/obs/overlays/edit/`)
+
+Panels on the sides (user decision), as in Figma: layers with their elements left, the canvas in the middle with the scenes as tabs, settings right: the selected element's, or the scene's when nothing is selected. Froggi's menus stay visible, nothing covers the canvas, each panel folds away. In a panel: `.prop` = label left, control right (`.inset` / `.insets` = the unit inside or in front of a number); `edit/Part.svelte` = one group of settings that folds, its value in short on the right of the name. Changes are saved as they are made, no Save button.
+
+## Phones and the stream
+
+Everything works at 375 px. The players' striking page and `/live` use the same tokens (the live game itself is dark). `/obs/game-preview`, Bingo and Iron Man show on stream: same look, transparent outside the board.

@@ -1,141 +1,84 @@
+<script lang="ts" context="module">
+	import { Animation } from '$lib/models/enum';
+	export const ANIMATION_NAMES: Partial<Record<Animation, string>> = {
+		[Animation.None]: 'None',
+		[Animation.Blur]: 'Blur',
+		[Animation.Fade]: 'Fade',
+		[Animation.Fly]: 'Fly',
+		[Animation.Scale]: 'Scale',
+		[Animation.FlyRandom]: 'Damage',
+		[Animation.FlyAutomatic]: 'Fly automatic',
+		[Animation.Slide]: 'Slide',
+		[Animation.Count]: 'Count (numbers)',
+	};
+</script>
+
 <script lang="ts">
 	import type { AnimationSettings } from '$lib/models/types/overlay';
-	import { Animation } from '$lib/models/enum';
-	import Select from './Select.svelte';
 	import { SCENE_TRANSITION_DELAY } from '$lib/models/const';
-	import { notifications } from '../notification/Notifications.svelte';
+	import { startCase } from 'lodash';
 	import * as easingFunctions from 'svelte/easing';
+	import NumberInput from './NumberInput.svelte';
 
-	export let max: number = SCENE_TRANSITION_DELAY;
+	/** How something comes in or goes out. */
 	export let animation: AnimationSettings;
-	export let label: string | undefined = undefined;
-	export let isSceneElementAnimation: boolean = false;
-	/** Trigger "In" animations can count numbers (Count) instead of replaying the element. */
-	export let allowCount: boolean = false;
+	export let label: string;
+	/** The longest it may take, waiting included, in ms. */
+	export let max: number = SCENE_TRANSITION_DELAY;
+	export let isSceneElementAnimation = false;
+	/** "In" of a trigger animation can count its number instead of replaying the element. */
+	export let allowCount = false;
 
-	const fixAnimationInputDelay = () => {
-		if (!animation?.options) return;
-		if (animation?.options.duration > max) {
-			animation.options.duration = max;
-			notifications.warning(`Duration cannot exceed ${max}ms`, 3000);
+	$: kinds = Object.entries(ANIMATION_NAMES).filter(
+		([kind]) => (kind !== Animation.FlyAutomatic || isSceneElementAnimation) && (kind !== Animation.Count || allowCount),
+	);
+	$: moves = [Animation.Fly, Animation.FlyRandom, Animation.Slide].includes(animation?.type);
+
+	const pickKind = () => {
+		const { options } = animation;
+		if (animation.type === Animation.None) options.delay = options.duration = 0;
+		else if (!options.duration) {
+			options.duration = 250;
+			options.delay = 0;
 		}
-		if (animation?.options.duration < 0) {
-			animation.options.duration = 0;
-			notifications.warning(`Duration cannot be negative`, 3000);
-		}
-		if (animation?.options.duration + animation?.options.delay > max) {
-			animation.options.delay = max - animation?.options.duration;
-			notifications.warning(`Duration + delay cannot exceed ${max}ms`, 3000);
-		}
-		if (animation.type === Animation.None) {
-			animation.options.delay = 0;
-			animation.options.duration = 0;
-		}
+		animation = animation;
 	};
-
-	$: animation, fixAnimationInputDelay();
+	const fitWait = () => (animation.options.delay = Math.min(Number(animation.options.delay) || 0, max - animation.options.duration));
 </script>
 
 {#if animation}
-	<div class="w-full">
-		{#if label}
-			<h1 class="text-secondary-color text-md font-medium">{label}</h1>
-		{/if}
-		<div class="w-full">
-			<h1 class="text-secondary-color text-sm font-medium">Type</h1>
-			<div class="relative w-full background-primary-color rounded-md">
-				<Select bind:selected={animation.type}>
-					<option selected value={Animation.None}>None</option>
-					<option value={Animation.Blur}>Blur</option>
-					<option value={Animation.Fade}>Fade</option>
-					<option value={Animation.Fly}>Fly</option>
-					<option value={Animation.Scale}>Scale</option>
-					<option value={Animation.FlyRandom}>Damage</option>
-					{#if isSceneElementAnimation}
-						<option value={Animation.FlyAutomatic}>Fly Automatic</option>
-					{/if}
-					<option value={Animation.Slide}>Slide</option>
-					{#if allowCount}
-						<option value={Animation.Count}>Count (numbers)</option>
-					{/if}
-				</Select>
+	<label class="prop">
+		<span>{label}</span>
+		<select class="field" bind:value={animation.type} on:change={pickKind}>
+			{#each kinds as [kind, name] (kind)}<option value={kind}>{name}</option>{/each}
+		</select>
+	</label>
+	{#if animation.type !== Animation.None}
+		<div class="prop">
+			<span class="note">ms</span>
+			<div class="insets">
+				<NumberInput inset label="Time" step={max / 100} {max} bind:value={animation.options.duration} on:change={fitWait} />
+				<NumberInput inset label="Wait" step={max / 100} max={max - (Number(animation.options.duration) || 0)} bind:value={animation.options.delay} />
 			</div>
-
-			{#if animation?.type !== Animation.None}
-				{#if [Animation.Fly, Animation.FlyRandom, Animation.Slide].includes(animation.type)}
-					<h1 class="text-secondary-color text-sm font-medium">X-distance - px</h1>
-					<div class="relative w-full h-11 rounded-md">
-						<input
-							type="number"
-							class="peer border-secondary block w-full h-full rounded border-0 background-primary-color px-3 py-[0.32rem] leading-[1.6] outline-none transition-all duration-200 ease-linear focus:placeholder:opacity-100 peer-focus:text-primary data-[te-input-state-active]:placeholder:opacity-100 motion-reduce:transition-none [&:not([data-te-input-placeholder-active])]:placeholder:opacity-0"
-							id="numberInput"
-							step={1}
-							min={-max}
-							{max}
-							bind:value={animation.options.x}
-						/>
-					</div>
-
-					<h1 class="text-secondary-color text-sm font-medium">Y-distance - px</h1>
-					<div class="relative w-full h-11 rounded-md">
-						<input
-							type="number"
-							class="peer block border-secondary w-full h-full rounded border-0 background-primary-color px-3 py-[0.32rem] leading-[1.6] outline-none transition-all duration-200 ease-linear focus:placeholder:opacity-100 peer-focus:text-primary data-[te-input-state-active]:placeholder:opacity-100 motion-reduce:transition-none [&:not([data-te-input-placeholder-active])]:placeholder:opacity-0"
-							id="numberInput"
-							step={max / 100}
-							min={-max}
-							{max}
-							bind:value={animation.options.y}
-						/>
-					</div>
-				{/if}
-
-				{#if animation.type === Animation.Scale}
-					<h1 class="text-secondary-color text-sm font-medium">Scale</h1>
-					<div class="relative w-full h-11 rounded-md">
-						<input
-							type="number"
-							class="peer block w-full h-full border-secondary rounded border-0 background-primary-color px-3 py-[0.32rem] leading-[1.6] outline-none transition-all duration-200 ease-linear focus:placeholder:opacity-100 peer-focus:text-primary data-[te-input-state-active]:placeholder:opacity-100 motion-reduce:transition-none [&:not([data-te-input-placeholder-active])]:placeholder:opacity-0"
-							id="numberInput"
-							step={0.01}
-							min={0}
-							max={5}
-							bind:value={animation.options.start}
-						/>
-					</div>
-				{/if}
-				<h1 class="text-secondary-color text-sm font-medium">Duration - ms</h1>
-				<div class="relative w-full h-11 rounded-md">
-					<input
-						type="number"
-						class="peer block w-full h-full border-secondary rounded border-0 background-primary-color px-3 py-[0.32rem] leading-[1.6] outline-none transition-all duration-200 ease-linear focus:placeholder:opacity-100 peer-focus:text-primary data-[te-input-state-active]:placeholder:opacity-100 motion-reduce:transition-none [&:not([data-te-input-placeholder-active])]:placeholder:opacity-0"
-						id="numberInput"
-						step={max / 100}
-						min={0}
-						{max}
-						bind:value={animation.options.duration}
-					/>
-				</div>
-				<h1 class="text-secondary-color text-sm font-medium">Delay - ms</h1>
-				<div class="relative w-full h-11 rounded-md">
-					<input
-						type="number"
-						class="peer block w-full h-full rounded border-secondary border-0 background-primary-color px-3 py-[0.32rem] leading-[1.6] outline-none transition-all duration-200 ease-linear focus:placeholder:opacity-100 peer-focus:text-primary data-[te-input-state-active]:placeholder:opacity-100 motion-reduce:transition-none [&:not([data-te-input-placeholder-active])]:placeholder:opacity-0"
-						id="numberInput"
-						step={max / 100}
-						min={0}
-						{max}
-						bind:value={animation.options.delay}
-					/>
-				</div>
-				<h1 class="text-secondary-color text-sm font-medium">Easing</h1>
-				<Select bind:selected={animation.options.easing}>
-					<option selected value={undefined}>None</option>
-					{#each Object.keys(easingFunctions) as easingName}
-						<option value={easingName}>{easingName}</option>
-					{/each}
-				</Select>
-			{/if}
 		</div>
-	</div>
+		{#if moves}
+			<div class="prop">
+				<span class="note">From, px</span>
+				<div class="insets">
+					<NumberInput inset label="X" min={-5000} max={5000} bind:value={animation.options.x} />
+					<NumberInput inset label="Y" min={-5000} max={5000} bind:value={animation.options.y} />
+				</div>
+			</div>
+		{:else if animation.type === Animation.Scale}
+			<NumberInput label="Start size" max={5} step={0.01} bind:value={animation.options.start} />
+		{/if}
+		<label class="prop">
+			<span class="note">Speed curve</span>
+			<select class="field" bind:value={animation.options.easing}>
+				<option value={undefined}>Default</option>
+				{#if animation.options.easing === ''}<option value="">Default</option>{/if}
+				{#each Object.keys(easingFunctions) as name (name)}<option value={name}>{startCase(name)}</option>{/each}
+			</select>
+		</label>
+	{/if}
 {/if}

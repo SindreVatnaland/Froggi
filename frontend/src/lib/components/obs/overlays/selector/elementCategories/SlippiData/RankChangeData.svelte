@@ -11,11 +11,5 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Current Player Slippi Rating Gained/Lost After Match"
-		value={CustomElement.SlippiRankChangeRatingDifference}
-		on:select={select}
-	>
-		Rating Difference
-	</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankChangeRatingDifference} description="What the match did to your rating" on:select={select}>Rating change</SelectOption>
 </div>

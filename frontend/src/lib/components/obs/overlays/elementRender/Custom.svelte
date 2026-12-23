@@ -2,6 +2,7 @@
 	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import { page } from '$app/stores';
 	import { CustomElement } from '$lib/models/constants/customElement';
+	import { COL } from '$lib/models/const';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { isElectron, urls } from '$lib/utils/store.svelte';
 	import TextElement from '../element/TextElement.svelte';
@@ -67,5 +68,7 @@
 		class={style.classValue}
 		src={dataItem.data.url ?? ''}
 		isElement={true}
+		box={dataItem[COL]}
+		zoom={dataItem.data.zoom}
 	/>
 {/if}

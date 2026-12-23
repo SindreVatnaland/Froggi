@@ -9,34 +9,34 @@ export const webhookTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'A webhook profile is an outbound HTTP target: Stream → Automation → Webhooks → New Profile, give it a name and a URL, tick which events it should receive, and enable it. The AI can make and change them too (save_webhook). From then on Froggi POSTs a JSON body to that URL every time one of those events fires. Multiple profiles can run at once (e.g. one for a stream bot, one for smart-home).',
+				text: 'A webhook profile is an outbound HTTP target: Stream → Automation → Webhooks → "New profile", give it a name and a URL, tick which events it should receive, and turn it on with its switch. The "Send webhooks" switch on top turns all of them on or off. The AI can make and change them too (save_webhook). From then on Froggi POSTs a JSON body to that URL every time one of those events fires. Multiple profiles can run at once (e.g. one for a stream bot, one for smart-home).',
 			},
 			{
 				type: 'list',
 				text: 'Events you can subscribe to:',
 				items: [
-					'GameStart / GameEnd — a match begins/ends (players, characters, stage, mode, score)',
-					'GameScore — set score changed',
-					'PercentChange — a player\'s damage % changed (throttled to ~300ms)',
-					'StockChange — a player lost/started a stock (includes death direction)',
-					'RankChange — ranked rank went up/down',
-					'PlayerInfo — resolved player info (characters, connect codes, rank)',
-					'StrikeState — stage-striking state',
-					'BingoUpdate / BingoBoardState / IronManUpdate — minigame progress',
+					'GameStart / GameEnd: a match begins/ends (players, characters, stage, mode, score)',
+					'GameScore: set score changed',
+					'PercentChange: a player\'s damage % changed (throttled to ~300ms)',
+					'StockChange: a player lost/started a stock (includes death direction)',
+					'RankChange: ranked rank went up/down',
+					'PlayerInfo: resolved player info (characters, connect codes, rank)',
+					'StrikeState: stage-striking state',
+					'BingoUpdate / BingoBoardState / IronManUpdate: minigame progress',
 				],
 			},
 			{
 				type: 'list',
 				text: 'Every POST body has the same envelope:',
 				items: [
-					'eventName — the event id (e.g. "PercentChange")',
-					'timestamp — ISO time the event fired',
-					'payload — event-specific data (see the per-event shape below)',
+					'eventName: the event id (e.g. "PercentChange")',
+					'timestamp: ISO time the event fired',
+					'payload: event-specific data (see the per-event shape below)',
 				],
 			},
 			{
 				type: 'note',
-				text: 'Auth per profile: none, bearer token, or OAuth2 (client id/secret/login URL). Tokens and private addresses are secrets: only their name is shown (see the topic "secrets"). Test says whether the address took it. High-frequency events are throttled leading+trailing so you get the latest value without being flooded — PercentChange ~300ms, StockChange/GameStart/GameEnd/RankChange fire instantly.',
+				text: 'Auth per profile: none, bearer token, or OAuth2 (client id/secret/login URL). Tokens and private addresses are secrets: only their name is shown (see the topic "secrets"). "Test" says whether the address took it. "What each event sends" on the same page shows the exact body per event. High-frequency events are throttled leading+trailing so you get the latest value without being flooded: PercentChange ~300ms, StockChange/GameStart/GameEnd/RankChange fire instantly.',
 			},
 		],
 	},
@@ -44,7 +44,7 @@ export const webhookTopics: ContentTopic[] = [
 		id: 'webhooks-percent-payload',
 		title: 'PercentChange payload shape',
 		category: 'automation',
-		summary: 'What Froggi sends when a player\'s damage percent changes — the fields you map onto lights, sounds, or overlays.',
+		summary: 'What Froggi sends when a player\'s damage percent changes: the fields you map onto lights, sounds, or overlays.',
 		blocks: [
 			{
 				type: 'paragraph',
@@ -66,24 +66,24 @@ export const webhookTopics: ContentTopic[] = [
 		id: 'game-state-websocket',
 		title: 'Consume game state over WebSocket (live event stream)',
 		category: 'automation',
-		summary: 'Besides outbound webhooks, Froggi broadcasts every event over WebSocket. A client (e.g. a Home Assistant bridge) connects once and receives all game state live — including PercentChange — with no auth for read-only listeners.',
+		summary: 'Besides outbound webhooks, Froggi broadcasts every event over WebSocket. A client (e.g. a Home Assistant bridge) connects once and receives all game state live, including PercentChange, with no auth for read-only listeners.',
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'Two ways to get game state out of Froggi: (1) outbound webhooks — Froggi POSTs the events you pick to a URL; (2) the WebSocket stream — a client connects and receives EVERY event Froggi emits, live. Webhooks are best for an HA-native webhook trigger with no extra process; the WebSocket is best for a persistent homelab bridge that maps many events at once.',
+				text: 'Two ways to get game state out of Froggi: (1) outbound webhooks: Froggi POSTs the events you pick to a URL; (2) the WebSocket stream: a client connects and receives EVERY event Froggi emits, live. Webhooks are best for an HA-native webhook trigger with no extra process; the WebSocket is best for a persistent homelab bridge that maps many events at once.',
 			},
 			{
 				type: 'list',
 				text: 'Connecting:',
 				items: [
-					'Local network: ws://<froggi-host>:3100 (the external-client port — same one OBS browser sources use)',
+					'Local network: ws://<froggi-host>:3100 (the external-client port, same one OBS browser sources use)',
 					'Remote / over Tailscale: wss://<magicdns>.ts.net (Express upgrades WebSocket on port 3200; Tailscale terminates TLS)',
-					'Read-only listeners need NO authentication — you only send an AuthorizationKey if the client wants to send commands back',
+					'Read-only listeners need NO authentication. You only send an AuthorizationKey if the client wants to send commands back',
 				],
 			},
 			{
 				type: 'list',
-				text: 'Message format — each message is a JSON object keyed by event name, value is the payload array:',
+				text: 'Message format: each message is a JSON object keyed by event name, value is the payload array:',
 				items: [
 					'{ "PercentChange": [ { "p1": {…}, "p2": {…}, "currentPlayer": { "current": 67.8, … } } ] }',
 					'{ "StockChange": [ { "currentPlayer": { "current": 3, "deathDirection": "left" }, … } ] }',
@@ -108,9 +108,9 @@ export const webhookTopics: ContentTopic[] = [
 			},
 			{
 				type: 'list',
-				text: 'Example — room lights follow YOUR damage percent:',
+				text: 'Example: room lights follow YOUR damage percent:',
 				items: [
-					'Home Assistant: add a Webhook trigger automation → copy its URL (…/api/webhook/<id>). In Froggi, make a profile with that URL and the PercentChange event enabled. In the automation, read trigger.json.payload.currentPlayer.current (0–200ish) and map it to a light: e.g. light.turn_on with brightness/color scaled from green (low %) to red (high %).',
+					'Home Assistant: add a Webhook trigger automation → copy its URL (…/api/webhook/<id>). In Froggi, make a profile with that URL and the PercentChange event enabled. In the automation, read trigger.json.payload.currentPlayer.current (0 to 200ish) and map it to a light: e.g. light.turn_on with brightness/color scaled from green (low %) to red (high %).',
 					'Homey: use the "Logic"/HomeyScript or a Webhook flow card to receive the POST, parse payload.currentPlayer.current, then a Flow sets the bulb hue/dim from that number.',
 					'Rule of thumb for percent→color: hue = 120 - (percent/200)*120 (120=green at 0%, 0=red at high %); brightness = 30% + (percent/200)*70%.',
 				],
@@ -126,7 +126,7 @@ export const webhookTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'PercentChange is throttled ~300ms, so lights update smoothly without a request per frame. Test without playing: the Webhooks page can send a dummy payload for each event so you can build the hub-side mapping first.',
+				text: 'PercentChange is throttled ~300ms, so lights update smoothly without a request per frame. Test without playing: "Test" on the Webhooks page sends an example so you can build the hub-side mapping first.',
 			},
 		],
 	},

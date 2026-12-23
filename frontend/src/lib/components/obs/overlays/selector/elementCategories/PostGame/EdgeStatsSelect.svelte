@@ -7,15 +7,15 @@
 	const select = (e: CustomEvent<CustomElement>) => dispatch('select', e.detail);
 
 	const METRICS = [
-		{ key: 'EdgeCancels', label: 'Edge Cancels', tip: 'Aerials landed on a ledge/platform edge that skipped landing lag' },
-		{ key: 'EdgeCancelsSlow', label: 'Slow Edge Cancels', tip: 'Edge cancels done late (some landing lag)' },
-		{ key: 'Edgeguards', label: 'Edgeguards', tip: 'Times the opponent was knocked off stage and lost the stock before getting back' },
-		{ key: 'EdgeguardAttempts', label: 'Edgeguard Attempts', tip: 'Times the opponent was off stage and in hitstun' },
-		{ key: 'EdgeguardPercent', label: 'Edgeguard %', tip: 'Edgeguards ÷ attempts' },
+		{ key: 'EdgeCancels', label: 'edge cancels', tip: 'Aerials that slid off an edge without landing lag' },
+		{ key: 'EdgeCancelsSlow', label: 'slow edge cancels', tip: 'With some landing lag' },
+		{ key: 'Edgeguards', label: 'edgeguards', tip: 'The opponent went off stage and never came back' },
+		{ key: 'EdgeguardAttempts', label: 'edgeguard chances', tip: 'The opponent was hit off stage' },
+		{ key: 'EdgeguardPercent', label: 'edgeguards, %', tip: undefined },
 	] as const;
 
 	const groups = ([false, true] as const).map((match) => ({
-		title: match ? 'Whole set' : 'This game',
+		title: match ? 'The whole set' : 'This game',
 		items: (['Player1', 'Player2'] as const).flatMap((who) =>
 			METRICS.map((m) => ({
 				value: CustomElement[`${match ? 'PostGameMatch' : 'PostGame'}${who}${m.key}`],
@@ -27,9 +27,8 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<p class="text-xs opacity-50">Edgeguards are counted on the opponent (in doubles: the first opponent). Values update when a game ends.</p>
 	{#each groups as g (g.title)}
-		<p class="section-label">{g.title}</p>
+		<p class="heading">{g.title}</p>
 		{#each g.items as item (item.value)}
 			<SelectOption description={item.tip} value={item.value} on:select={select}>{item.label}</SelectOption>
 		{/each}

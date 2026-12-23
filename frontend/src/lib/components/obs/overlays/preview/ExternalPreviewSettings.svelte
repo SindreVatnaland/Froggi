@@ -28,7 +28,7 @@
 			/>
 		</div>
 		<button
-			class="btn text-xs whitespace-nowrap h-7 px-3 border-secondary rounded"
+			class="btn"
 			on:click={() => reset()}
 		>
 			Reset

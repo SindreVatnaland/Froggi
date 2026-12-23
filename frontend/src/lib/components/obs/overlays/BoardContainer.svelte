@@ -7,12 +7,10 @@
 	import { createAnimation } from './element/animations/Animations.svelte';
 	import { fly } from 'svelte/transition';
 	import { page } from '$app/stores';
-	import { Element } from 'svelte/types/compiler/interfaces';
 	import { Stage } from '$lib/models/constants/stageData';
 
 	export let boardHeight: number | undefined = undefined;
 	export let boardWidth: number | undefined = undefined;
-	export let edit: boolean = false;
 	export let preview: boolean = false;
 	export let scene: Scene;
 
@@ -25,7 +23,7 @@
 
 	const animateIn = (node: Element, args: { scene: Scene | undefined }): AnimationConfig => {
 		const { scene } = args;
-		if (preview || edit || !scene) return fly(node, { duration: 0 });
+		if (!scene) return fly(node, { duration: 0 });
 		return createAnimation(
 			node,
 			scene.background.animation.in,
@@ -36,7 +34,7 @@
 	};
 	const animateOut = (node: Element, args: { scene: Scene | undefined }): AnimationConfig => {
 		const { scene } = args;
-		if (preview || edit || !scene) return fly(node, { duration: 0 });
+		if (!scene) return fly(node, { duration: 0 });
 		return createAnimation(
 			node,
 			scene.background.animation.out,
@@ -44,16 +42,8 @@
 			boardWidth ?? innerWidth,
 		);
 	};
-</script>
 
-<svelte:window bind:innerHeight bind:innerWidth />
-
-{#key scene.background}
-	<div
-		in:animateIn|global={{ scene }}
-		out:animateOut|global={{ scene }}
-		class={`w-full h-full bg-center absolute z-0`}
-		style={`
+	$: style = `
 				${scene?.background.type === SceneBackground.Color ? `background: ${scene.background.color};` : ''};
 				${
 					scene?.background.type === SceneBackground.Image
@@ -88,8 +78,16 @@
 						: ''
 				}
 				${scene?.background.opacity !== undefined ? `opacity: ${scene.background.opacity / 100};` : ''}
-				background-repeat: no-repeat;`}
-	>
-		<slot />
-	</div>
-{/key}
+				background-repeat: no-repeat;`;
+</script>
+
+<svelte:window bind:innerHeight bind:innerWidth />
+
+<!-- No exit animation in previews and the editor: see GridContent.svelte. -->
+{#if preview}
+	<div class="w-full h-full bg-center absolute z-0" {style}><slot /></div>
+{:else}
+	{#key scene.background}
+		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}><slot /></div>
+	{/key}
+{/if}

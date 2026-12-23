@@ -1,111 +1,97 @@
+<script lang="ts" context="module">
+	import type { BingoTile } from '$lib/models/types/bingo';
+
+	// What the editor and previews show while no game runs: one tile away from a line.
+	const LABELS = [
+		'3 Fair stocks', 'Win 2 in a row', 'Screen KO', '2 wall techs', 'Win: no grabs',
+		'Zero-death', 'Win a game in <90s', '3 star KOs', '60%+ combo in one game', '2 Up-Smash stocks',
+		'Falcon Punch kill', 'Win: no shield', 'Finish with a spike', '4-stock opponent', '2 Nair stocks',
+		'Win 3 games', '3 stocks off left side', 'Win: aerials only', 'Deal 300% in one game', '2 Side-B stocks',
+		'Take a stock with a throw', '80% L-cancel rate ×2', '3 Dair stocks', 'Win: no smash attacks', 'All 4 blast zones in 1 game',
+	];
+	const DONE = [1, 6, 10, 11, 13, 14, 17, 21];
+	const SAMPLE = LABELS.map((label, i): BingoTile => {
+		const mine = DONE.includes(i);
+		return { instanceId: `sample-${i}`, challengeId: 'kill_nair', label, description: '', params: { difficulty: 'medium', target: 1 }, progress: +mine, target: 1, completed: mine, completedBy: mine ? 'local' : null, hasProgress: false };
+	});
+</script>
+
 <script lang="ts">
 	import { onDestroy } from 'svelte';
+	import { scale } from 'svelte/transition';
+	import { backOut } from 'svelte/easing';
+	import { shuffle } from 'lodash';
 	import type { GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { BingoSession } from '$lib/models/types/bingo';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
 
-	export let defaultPreview: boolean;
+	/** The board of the game that runs. Without one it shows nothing, in the editor and previews a sample. */
+	export let preview: boolean;
 	export let style: GridContentItemStyle;
 	export let session: BingoSession | null;
 
-	const PREVIEW_BOXES = Array.from({ length: 9 }, (_, i) => ({
-		instanceId: `preview-${i}`,
-		challengeId: 'kill_nair' as const,
-		label: i === 4 ? 'Bingo' : 'Challenge',
-		description: '',
-		params: { difficulty: 'medium' as const, target: 1 },
-		progress: i % 3 === 0 ? 1 : 0,
-		target: 1,
-		completed: i % 3 === 0,
-		completedBy: i % 3 === 0 ? ('local' as const) : null,
-		hasProgress: false,
-	}));
+	// A win: the tiles leave one by one, then the winner stands in their place until the next game.
+	let leaving = new Set<number>();
+	let over = false;
+	let boardId: string | undefined;
+	let timers: ReturnType<typeof setTimeout>[] = [];
+	const reset = (id: string | undefined) => {
+		boardId = id;
+		timers.forEach(clearTimeout);
+		timers = [];
+		leaving = new Set();
+		over = false;
+	};
+	$: if (session?.board.id !== boardId) reset(session?.board.id);
+	$: win = session?.winState;
+	$: if (win?.hasWon && !preview && !timers.length) sweep(session?.board.tiles.length ?? 0);
+	const sweep = (count: number) => {
+		timers = shuffle([...Array(count).keys()]).map((tile, step) => setTimeout(() => (leaving = leaving.add(tile)), (step / count) * 900));
+		timers.push(setTimeout(() => (over = true), 1300));
+	};
+	onDestroy(() => timers.forEach(clearTimeout));
 
-	// ── Win tile-exit sweep ─────────────────────────────────────────────
-	// The full-page overlays own a richer win-screen state machine; the board
-	// element just needs the staggered tile exit so a win reads on-overlay.
-	let exitingBoxIndices = new Set<number>();
-	let isLocalWinner = false;
-	let winTriggered = false;
-	let prevBoardId: string | null = null;
-	let exitTimers: ReturnType<typeof setTimeout>[] = [];
+	$: winner = !win?.localWinner ? `${session?.opponentName ?? 'Opponent'} wins` : session?.localName === 'You' ? 'You win' : `${session?.localName} wins`;
 
-	function clearExitTimers() {
-		exitTimers.forEach(clearTimeout);
-		exitTimers = [];
-	}
-
-	function shuffleIndices(n: number): number[] {
-		const arr = Array.from({ length: n }, (_, i) => i);
-		for (let i = n - 1; i > 0; i--) {
-			const j = Math.floor(Math.random() * (i + 1));
-			[arr[i], arr[j]] = [arr[j], arr[i]];
-		}
-		return arr;
-	}
-
-	function triggerWinExit(count: number) {
-		const order = shuffleIndices(count);
-		order.forEach((idx, step) => {
-			exitTimers.push(
-				setTimeout(() => {
-					exitingBoxIndices = new Set([...exitingBoxIndices, idx]);
-				}, Math.floor((step / count) * 900)),
-			);
-		});
-	}
-
-	// Reset the sweep whenever the board changes (new game / restart / cleared).
-	$: {
-		const boardId = session?.board?.id ?? null;
-		if (boardId !== prevBoardId) {
-			prevBoardId = boardId;
-			clearExitTimers();
-			winTriggered = false;
-			exitingBoxIndices = new Set();
-		}
-	}
-
-	// Fire the exit sweep on win.
-	$: if (!defaultPreview && session?.board && !winTriggered && session.winState?.hasWon) {
-		winTriggered = true;
-		isLocalWinner = session.winState.localWinner;
-		triggerWinExit(session.board.tiles.length);
-	}
-
-	onDestroy(clearExitTimers);
+	let width = 0;
+	let height = 0;
 </script>
 
-<div class="bingo-wrap" style={style.cssValue}>
-	{#if defaultPreview}
-		<BingoBoardGrid tiles={PREVIEW_BOXES} size={3} role="solo" />
-	{:else if session}
-		<BingoBoardGrid
-			tiles={session.board.tiles}
-			size={session.board.size}
-			role={session.role}
-			{exitingBoxIndices}
-			{isLocalWinner}
-		/>
-	{:else}
-		<div class="bingo-idle">No active bingo session</div>
-	{/if}
-</div>
+{#if session || preview}
+	<div class="wrap" style={style.cssValue}>
+		<div class="paper" bind:clientWidth={width} bind:clientHeight={height}>
+			{#if over}
+				<div class="stamp" class:mine={win?.localWinner} style="--stamp:{Math.min(width, height) * 0.86}px" in:scale={{ duration: 400, start: 1.6, easing: backOut }}>
+					<b>Bingo!</b>
+					<span>{winner}</span>
+				</div>
+			{:else if session}
+				<BingoBoardGrid
+					tiles={session.board.tiles}
+					size={session.board.size}
+					role={session.role}
+					localWinTiles={new Set(win?.localWinTileIndices ?? [])}
+					oppWinTiles={new Set(win?.oppWinTileIndices ?? [])}
+					localControlledLines={win?.localControlledLines ?? []}
+					oppControlledLines={win?.oppControlledLines ?? []}
+					exitingBoxIndices={leaving}
+					isLocalWinner={win?.localWinner}
+				/>
+			{:else}
+				<BingoBoardGrid tiles={SAMPLE} size={5} />
+			{/if}
+		</div>
+	</div>
+{/if}
 
 <style>
-	.bingo-wrap {
-		width: 100%;
-		height: 100%;
+	.wrap, .paper { width: 100%; height: 100%; }
+	.paper { display: grid; place-items: center; border-radius: 0.375rem; background: var(--primary-color); color: var(--secondary-color); -webkit-text-stroke: 0; } /* on paper, no outline */
+	.stamp {
+		display: flex; flex-direction: column; align-items: center; justify-content: center;
+		width: var(--stamp); height: var(--stamp); padding: 0 8%; border-radius: 50%; background: var(--line-color);
+		font-size: calc(var(--stamp) * 0.09); line-height: 1.15; text-align: center; overflow-wrap: anywhere;
 	}
-
-	.bingo-idle {
-		width: 100%;
-		height: 100%;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		font-size: 0.75rem;
-		opacity: 0.5;
-		color: #fff;
-	}
+	.stamp.mine { background: var(--accent-color); }
+	b { font-size: 2em; font-weight: 800; }
 </style>

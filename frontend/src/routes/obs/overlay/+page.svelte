@@ -1,10 +1,9 @@
 <script lang="ts">
-	import BackButton from '$lib/components/navigation/BackButton.svelte';
-	import { isElectron, isMobile, overlays } from '$lib/utils/store.svelte';
-	import { fly } from 'svelte/transition';
+	import Page from '$lib/components/Page.svelte';
+	import OverlayCard from '$lib/components/obs/overlays/OverlayCard.svelte';
+	import { isAuthorized, isElectron, overlays } from '$lib/utils/store.svelte';
 	import OverlayModal from '$lib/components/obs/overlays/OverlayModal.svelte';
 	import OverlayPreviewModal from '$lib/components/obs/overlays/OverlayPreviewModal.svelte';
-	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
 	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import { getOverlayById } from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
@@ -58,104 +57,40 @@
 
 	$: customGroups = groupByAspectRatio(customOverlays);
 	$: demoGroups = groupByAspectRatio(demoOverlays);
+	$: sections = [
+		{ name: 'Custom', overlays: customOverlays, groups: customGroups },
+		{ name: 'Demo', overlays: demoOverlays, groups: demoGroups },
+	].filter((section) => section.overlays.length);
 </script>
 
 <svelte:window on:error={handleError} />
 
-<main class={`overlays-main background-primary-color ${$isMobile ? 'pb-32' : 'pb-20'}`}>
-	<BackButton />
-	<!-- Page header -->
-	<div class="flex items-center gap-3 mb-5">
-		<h1 class="text-xl font-semibold text-secondary-color">Overlays</h1>
-		<input
-			class="flex-1 max-w-[220px] text-xs h-8 px-3 background-primary-color text-secondary-color border-secondary rounded"
-			type="text"
-			placeholder="Search…"
-			bind:value={search}
-		/>
-		<a class="btn text-sm h-8 px-4 border-secondary rounded flex items-center ml-auto" href="/obs/overlay/assets">
-			Assets
-		</a>
-		{#if deletedCount}
-			<a
-				class="btn text-sm h-8 px-4 border-secondary rounded flex items-center"
-				href="/obs/overlay/deleted"
-			>
-				Deleted ({deletedCount})
-			</a>
-		{/if}
-		{#if $isElectron}
-			<button
-				class="btn text-sm h-8 px-4 border-secondary rounded"
-				on:click={() => (newOverlayModalOpen = true)}
-			>
-				+ New overlay
-			</button>
-		{/if}
-	</div>
+<Page wide>
+	<svelte:fragment slot="actions">
+		<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={search} />
+		<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
+		{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
+		{#if $isElectron}<button class="btn btn-main" on:click={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
+	</svelte:fragment>
 
-	<!-- Custom overlays -->
-	{#if customOverlays.length}
-		<section class="mb-8" style:display={anyVisible(customOverlays) ? null : 'none'}>
-			<p class="section-label">Custom</p>
-			{#each customGroups as [ratio, groupOverlays] (ratio)}
-				<div class="ratio-section" style:display={anyVisible(groupOverlays) ? null : 'none'}>
-					<p class="ratio-label">{ratio}</p>
-					<div class="card-grid mt-2 mb-6">
-						{#each groupOverlays as overlay, i (overlay.id)}
-							<button
-								data-overlay-id={overlay.id}
-								style:display={overlay.deletedAt ? 'none' : null}
-								class="overlay-card"
-								in:fly={{ duration: 200, y: 24, delay: i * 40 }}
-								on:click={() => openPreview(overlay.id)}
-							>
-								<div
-									class="preview-frame border-secondary"
-									style="aspect-ratio: {overlay.aspectRatio?.width ?? 16} / {overlay.aspectRatio?.height ?? 9};"
-								>
-									<OverlayPreviewScaled overlayId={overlay.id} />
-								</div>
-								<p class="card-title text-secondary-color">{overlay.title}</p>
-							</button>
+	{#each sections as section (section.name)}
+		<section style:display={anyVisible(section.overlays) ? null : 'none'}>
+			<h2 class="heading">{section.name}</h2>
+			{#each section.groups as [ratio, overlays] (ratio)}
+				<div style:display={anyVisible(overlays) ? null : 'none'}>
+					{#if section.groups.length > 1}<p class="note ratio">{ratio}</p>{/if}
+					<div class="gallery">
+						{#each overlays as overlay (overlay.id)}
+							<div style:display={overlay.deletedAt ? 'none' : null}>
+								<OverlayCard {overlay} on:click={() => openPreview(overlay.id)} />
+							</div>
 						{/each}
 					</div>
 				</div>
 			{/each}
 		</section>
-	{/if}
-
-	<!-- Demo overlays -->
-	{#if demoOverlays.length}
-		<section style:display={anyVisible(demoOverlays) ? null : 'none'}>
-			<p class="section-label">Demo</p>
-			{#each demoGroups as [ratio, groupOverlays] (ratio)}
-				<div class="ratio-section" style:display={anyVisible(groupOverlays) ? null : 'none'}>
-					<p class="ratio-label">{ratio}</p>
-					<div class="card-grid mt-2 mb-6">
-						{#each groupOverlays as overlay, i (overlay.id)}
-							<button
-								data-overlay-id={overlay.id}
-								style:display={overlay.deletedAt ? 'none' : null}
-								class="overlay-card"
-								in:fly={{ duration: 200, y: 24, delay: i * 40 }}
-								on:click={() => openPreview(overlay.id)}
-							>
-								<div
-									class="preview-frame border-secondary"
-									style="aspect-ratio: {overlay.aspectRatio?.width ?? 16} / {overlay.aspectRatio?.height ?? 9};"
-								>
-									<OverlayPreviewScaled overlayId={overlay.id} />
-								</div>
-								<p class="card-title text-secondary-color">{overlay.title}</p>
-							</button>
-						{/each}
-					</div>
-				</div>
-			{/each}
-		</section>
-	{/if}
-</main>
+	{/each}
+</Page>
 
 <SceneBar />
 
@@ -166,74 +101,6 @@
 <OverlayModal bind:open={newOverlayModalOpen} />
 
 <style>
-	.section-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.4;
-		margin-bottom: 0.75rem;
-	}
-
-	.ratio-section {
-		margin-top: 0.75rem;
-	}
-
-	.ratio-label {
-		font-size: 0.65rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		opacity: 0.3;
-		color: var(--secondary-color);
-		font-family: monospace;
-	}
-
-	.card-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-		gap: 1rem;
-	}
-
-	.overlay-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		background: transparent;
-		border: none;
-		padding: 0;
-		cursor: pointer;
-		text-align: left;
-		transition: transform 0.15s;
-	}
-
-	.overlay-card:hover {
-		transform: scale(1.02);
-	}
-
-	.overlay-card:active {
-		opacity: 0.6;
-	}
-
-	.preview-frame {
-		width: 100%;
-		overflow: hidden;
-		border-radius: 0.125rem;
-		background: rgba(0, 0, 0, 0.08);
-	}
-
-	.card-title {
-		font-size: 0.8rem;
-		font-weight: 500;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		padding: 0 0.125rem;
-	}
-
-	/* Readable width on big screens — the grid otherwise turns tall (9:16) cards into towers. */
-	.overlays-main {
-		max-width: 72rem;
-		margin-inline: auto;
-	}
+	section + section { margin-top: 2rem; }
+	.ratio { margin: 1rem 0 0.375rem; }
 </style>

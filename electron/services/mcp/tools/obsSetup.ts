@@ -37,7 +37,7 @@ export function registerObsSetupTools(server: McpServer) {
 	server.registerTool(
 		'obs_enable_and_connect',
 		{
-			description: 'One-click OBS pairing: reads OBS\'s own config to find/enable its WebSocket server, then connects. This is the flow behind the "Configure OBS automatically" button — requires OBS to already be running.',
+			description: 'One-click OBS pairing: reads OBS\'s own config to find/enable its WebSocket server, then connects. This is the flow behind the "Set up OBS" button on Stream → OBS connection — requires OBS to already be running.',
 			inputSchema: {},
 		},
 		async () => {

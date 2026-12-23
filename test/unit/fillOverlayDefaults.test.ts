@@ -4,6 +4,7 @@ import path from 'path';
 import { fillOverlayDefaults, uniqueItemIds } from '../../electron/utils/overlayHandler';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
+import { newElementSize } from '../../frontend/src/lib/utils/overlayElementDefaults';
 
 describe('fillOverlayDefaults (imported overlays)', () => {
 	it('adds missing scenes, scene settings and element payload fields, keeps imported values', () => {
@@ -38,4 +39,18 @@ describe('fillOverlayDefaults (imported overlays)', () => {
 		const doubled = fs.readdirSync(demos).filter((f) => f.endsWith('.json') && uniqueItemIds(JSON.parse(fs.readFileSync(path.join(demos, f), 'utf8'))));
 		expect(doubled).toEqual([]);
 	});
+});
+
+it('a new element starts with the same shape in every overlay: words wide, pictures square', () => {
+	const shape = (elementId: number, width: number, height: number) => {
+		const { w, h } = newElementSize(elementId, { width, height });
+		expect(w).toBeLessThanOrEqual(512);
+		expect(h).toBeLessThanOrEqual(288);
+		return ((w / 512) * width) / ((h / 288) * height);
+	};
+	for (const [width, height] of [[16, 9], [9, 16], [1, 1], [4, 3]]) {
+		expect(shape(1001, width, height)).toBeCloseTo(4.4, 0); // a percent
+		expect(shape(6001, width, height)).toBeCloseTo(1, 1); // a character icon
+		expect(shape(9000, width, height)).toBeCloseTo(1, 1); // the Bingo board
+	}
 });

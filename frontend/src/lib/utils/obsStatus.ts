@@ -14,7 +14,7 @@ export function obsStatus(connection: Partial<ObsConnection> | undefined, obsRun
 export const OBS_STATUS_TEXT: Record<ObsStatus, string> = {
 	connected: 'Connected',
 	connecting: 'Connecting…',
-	openNotConnected: 'OBS is open — not connected',
+	openNotConnected: 'OBS is open, not connected',
 	closed: 'OBS is closed',
 	notSetUp: 'Not set up',
 };

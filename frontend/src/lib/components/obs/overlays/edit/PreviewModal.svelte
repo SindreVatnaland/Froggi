@@ -6,7 +6,6 @@
 	import { urls } from '$lib/utils/store.svelte';
 	//@ts-ignore
 	import Clipboard from 'svelte-clipboard';
-	//@ts-ignore
 
 	const overlayId = $page.params.overlay;
 	$: localUrl = `${$urls?.local}/obs/overlay/${overlayId}/layers/external`;
@@ -16,44 +15,20 @@
 </script>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div
-		class="w-[80cqw] h-80 max-h-[80vh] max-w-[800px] flex rounded-lg bg-transparent m-0 bg-cover bg-center p-4 background-primary-color"
-	>
-		<div class="flex-1 flex flex-col justify-between items-center w-[80%]">
-			<h1 class="text-xl font-medium text-secondary-color">Open Preview In New Window</h1>
-			<a target="popup" href={`${localUrl}`} on:click={() => (open = false)}>
-				<button
-					class="btn text-md whitespace-nowrap w-24 h-10 px-2 xl:text-xl border-secondary"
-				>
-					Popup
-				</button>
-			</a>
-		</div>
-		<div class="flex-1 flex flex-col justify-between items-center rounded-md">
-			<h1 class="text-xl font-medium text-secondary-color">Open on external device</h1>
-			<div class="border-secondary" style="border-width: 0.125em">
-				<QrReveal value={`${externalUrl}`} size={200} />
+	<div class="dialog" style="width: min(90cqw, 30rem); overflow-y: auto;">
+		<p class="dialog-title">Open on another screen</p>
+		<div class="frame">
+			<div class="row">
+				<span class="grow"><b>A window of its own</b><span class="note">On this computer, for a second screen.</span></span>
+				<a class="btn btn-main" target="popup" href={localUrl} on:click={() => (open = false)}>Open window</a>
 			</div>
-			<Clipboard
-				text={`${externalUrl}`}
-				let:copy
-				on:copy={() => {
-					notifications.success('Copied to clipboard!', 2000);
-				}}
-			>
-				<button
-					on:click={copy}
-					class="btn text-md whitespace-nowrap h-10 px-2 xl:text-xl border-secondary"
-				>
-					Copy external URL
-				</button>
-			</Clipboard>
+			<div class="row flex-wrap">
+				<QrReveal value={externalUrl} size={140} />
+				<span class="grow" style="min-width: 9rem;"><b>A phone or another computer</b><span class="note">On the same network. Scan the code, or copy the address.</span></span>
+				<Clipboard text={externalUrl} let:copy on:copy={() => notifications.success('Copied', 2000)}>
+					<button on:click={copy} class="btn">Copy</button>
+				</Clipboard>
+			</div>
 		</div>
 	</div>
 </Modal>
-
-<style>
-	h1 {
-		text-align: center;
-	}
-</style>

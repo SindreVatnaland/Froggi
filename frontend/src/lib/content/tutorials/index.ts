@@ -32,13 +32,13 @@ const blockMarkdown = (b: TutorialBlock): string => {
 		case 'list':
 			return b.items.map((item, i) => (b.ordered ? `${i + 1}. ${item}` : `- ${item}`)).join('\n');
 		case 'image':
-			return `[Screenshot: ${b.caption} — ${b.src}]`;
+			return `[Screenshot: ${b.caption} (${b.src})]`;
 		case 'video':
-			return `[Video: ${b.caption} — ${b.src}]`;
+			return `[Video: ${b.caption} (${b.src})]`;
 		case 'note':
 			return `> ${b.text}`;
 		case 'copyInstructions':
-			return `[Button "Copy AI instructions" — copies:]\n${ASSISTANT_INSTRUCTIONS}`;
+			return `[Button "Copy AI instructions", copies:]\n${ASSISTANT_INSTRUCTIONS}`;
 	}
 };
 

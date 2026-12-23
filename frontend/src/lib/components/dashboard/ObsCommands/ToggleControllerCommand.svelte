@@ -5,7 +5,7 @@
 	const toggleControllerCommandState = () => {
 		$electronEmitter.emit('ControllerCommandStateToggle');
 		notifications.success(
-			`Controller Command ${isControllerCommandEnabled ? 'Disabled' : 'Enabled'}`,
+			`Controller commands ${isControllerCommandEnabled ? 'turned off' : 'turned on'}`,
 			1500,
 		);
 	};
@@ -13,12 +13,7 @@
 	$: isControllerCommandEnabled = $controller.enabled;
 </script>
 
-<div class="flex justify-left items-center gap-2">
-	<input
-		type="checkbox"
-		class="w-12 h-12"
-		checked={isControllerCommandEnabled}
-		on:change={toggleControllerCommandState}
-	/>
-	<h1 class="text-xl font-semibold text-secondary-color">Enable Controller Commands</h1>
-</div>
+<label class="row">
+	<span class="grow"><b>Controller commands</b></span>
+	<input type="checkbox" class="switch" checked={isControllerCommandEnabled} on:change={toggleControllerCommandState} />
+</label>

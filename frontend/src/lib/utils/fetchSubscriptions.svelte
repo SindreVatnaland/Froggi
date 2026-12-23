@@ -22,7 +22,6 @@
 		sessionStats,
 		gameScore,
 		overlays,
-		authorizationKey,
 		isIframe,
 		urls,
 		isElectron,
@@ -31,15 +30,6 @@
 	import type { Page } from '@sveltejs/kit';
 	import type { TypedEmitter } from './customEventEmitter';
 	import type { Obs } from '$lib/models/types/obsTypes';
-
-	export async function getAuthorizationKey(): Promise<string | undefined> {
-		return await new Promise<string | undefined>((resolve) => {
-			const unsubscribe = authorizationKey.subscribe((key) => {
-				resolve(key);
-			});
-			unsubscribe();
-		});
-	}
 
 	export async function getCurrentPlayer(): Promise<CurrentPlayer | undefined> {
 		return await new Promise<CurrentPlayer | undefined>((resolve) => {

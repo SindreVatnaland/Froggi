@@ -39,7 +39,7 @@ export function registerGameHistoryReadTools(server: McpServer) {
 					hint: status.state === 'importing' || status.state === 'paused'
 						? `Import running (${status.done}/${status.total}) — answers cover only the replays imported so far.`
 						: status.pending
-							? `${status.pending} replays are not imported yet — answers miss them. Offer to import (import_replays, or Settings → Game History → Import replays); it runs in the background and can be cancelled.`
+							? `${status.pending} replays are not imported yet — answers miss them. Offer to import (import_replays, or Settings → Game history → Import replays); it runs in the background and can be stopped.`
 							: undefined,
 				},
 				views: {
@@ -99,7 +99,7 @@ export function registerGameHistoryWriteTools(server: McpServer) {
 		'import_replays',
 		{
 			description:
-				'Import the replays not in the game history yet (get_game_history_schema → status.pending), newest first, in the background (paused while a game runs; ~0.5 s per replay). Ask the user first — it uses CPU for a while. action "cancel" stops it; what was imported stays and the next "start" picks up the rest. Progress: Settings → Game History (progress bar) and get_game_history_schema.',
+				'Import the replays not in the game history yet (get_game_history_schema → status.pending), newest first, in the background (paused while a game runs; ~0.5 s per replay). Ask the user first — it uses CPU for a while. action "cancel" stops it; what was imported stays and the next "start" picks up the rest. Progress: Settings → Game history (progress bar) and get_game_history_schema.',
 			inputSchema: { action: z.enum(['start', 'cancel']).optional().describe('start (default) or cancel') },
 		},
 		async ({ action }) => {

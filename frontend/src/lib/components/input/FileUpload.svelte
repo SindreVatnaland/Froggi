@@ -10,6 +10,7 @@
 	export let fileName: string;
 
 	const dispatch = createEventDispatcher();
+	let button: HTMLElement;
 
 	const overlayId = $page.params.overlay;
 
@@ -27,6 +28,7 @@
 		if (!acceptedExtensions.some((extension) => reportedFileName.includes(extension))) return;
 		// Several uploaders can be on screen (e.g. one per RPS hand) — only take our own file.
 		if (reportedFileName.replace(/\.[^.]+$/, '') !== kebabCase(fileName)) return;
+		button.dispatchEvent(new Event('change', { bubbles: true })); // someone chose it: the editor's panels save it
 		dispatch('change', reportedFileName);
 	};
 
@@ -38,16 +40,7 @@
 	});
 </script>
 
-<div class="grid">
-	{#if label}
-		<h1 class="text-secondary-color text-sm font-medium">{label}</h1>
-	{/if}
-	<div class="flex flex-col items-center">
-		<button
-			class={`btn text-md whitespace-nowrap h-10 w-full px-2 xl:text-xl border-secondary`}
-			on:click={uploadFile}
-		>
-			Upload
-		</button>
-	</div>
+<div class={label ? 'prop' : ''}>
+	{#if label}<span>{label}</span>{/if}
+	<button class="btn w-full" bind:this={button} on:click={uploadFile}>Choose file</button>
 </div>

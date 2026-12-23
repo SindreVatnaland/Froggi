@@ -4,20 +4,17 @@
 	import type { SelectedVisibilityCondition, VisibilityOption } from '$lib/models/types/animationOption';
 	import { DOUBLES_CONDITION_GROUPS } from '$lib/utils/doublesConditions';
 
-	// Doubles conditions. "Player 1 / Player 2" conditions already mean Team 1 · P1 / Team 2 · P1.
+	// The conditions of "Player 1" and "Player 2" are the first player of team 1 and team 2.
 	export let selectedVisibilityOption: SelectedVisibilityCondition;
 	const dispatch = createEventDispatcher();
 	const select = (event: CustomEvent<VisibilityOption>) => dispatch('select', event.detail);
 </script>
 
 <div class="flex flex-col gap-2">
-	<p class="text-xs opacity-50">Player 1 / Player 2 conditions are Team 1 · Player 1 and Team 2 · Player 1. These add each team's second player, team totals and the format.</p>
-	{#each DOUBLES_CONDITION_GROUPS as group (group.title)}
-		<p class="section-label">{group.title}</p>
-		{#each group.options as option (option.value)}
-			<SelectOption description={option.label} value={option.value} bind:selected={selectedVisibilityOption[option.value]} on:select={select}>
-				{option.label}
-			</SelectOption>
+	{#each DOUBLES_CONDITION_GROUPS as { title, options } (title)}
+		<p class="heading">{title}</p>
+		{#each options as value (value)}
+			<SelectOption {value} bind:selected={selectedVisibilityOption[value]} on:select={select} />
 		{/each}
 	{/each}
 </div>

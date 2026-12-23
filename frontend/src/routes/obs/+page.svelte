@@ -1,118 +1,18 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { isAuthorized } from '$lib/utils/store.svelte';
+	import Page from '$lib/components/Page.svelte';
+	import LinkRows from '$lib/components/navigation/LinkRows.svelte';
+	import { obsConnection, obsProcessStatus } from '$lib/utils/store.svelte';
+	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { Layers, Trophy, BookOpen, PlugZap, Workflow } from 'lucide-svelte';
 
 	// URLs stay under /obs (OBS browser sources and bookmarks point here); only the labels say "Stream".
-	const navItems = [
-		{
-			label: 'Overlays',
-			description: 'Manage and preview stream overlays.',
-			path: '/obs/overlay',
-			icon: Layers,
-			requiresAuth: false,
-		},
-		{
-			label: 'Tournament Dashboard',
-			description: 'Live control — scores, scenes, replay buffer.',
-			path: '/obs/dashboard',
-			icon: Trophy,
-			requiresAuth: true,
-		},
-		{
-			label: 'OBS Connection',
-			description: 'Status, one-click setup and the WebSocket address.',
-			path: '/obs/setup',
-			icon: PlugZap,
-			requiresAuth: false,
-		},
-		{
-			label: 'Automation',
-			description: 'Scene and controller commands, flows, webhooks.',
-			path: '/obs/automation',
-			icon: Workflow,
-			requiresAuth: true,
-		},
-		{
-			label: 'Tutorial',
-			description: 'Step-by-step setup guide.',
-			path: '/obs/tutorial',
-			icon: BookOpen,
-			requiresAuth: false,
-		},
+	$: items = [
+		{ label: 'Overlays', path: '/obs/overlay', icon: Layers },
+		{ label: 'Tournament dashboard', path: '/obs/dashboard', icon: Trophy },
+		{ label: 'OBS connection', path: '/obs/setup', icon: PlugZap, state: OBS_STATUS_TEXT[obsStatus($obsConnection, $obsProcessStatus?.running)] },
+		{ label: 'Automation', path: '/obs/automation', icon: Workflow },
+		{ label: 'Tutorials', path: '/obs/tutorial', icon: BookOpen },
 	];
 </script>
 
-<main class="background-primary-color text-secondary-color flex justify-center">
-	<div class="w-full max-w-lg flex flex-col gap-6">
-		<div>
-			<h1 class="font-bold text-3xl">Stream</h1>
-			<p class="text-sm opacity-50 mt-1">Overlays, dashboard, OBS connection and automation.</p>
-		</div>
-
-		<div class="flex flex-col gap-3">
-			{#each navItems as item}
-				{@const disabled = item.requiresAuth && !$isAuthorized}
-				<button
-					class="nav-card w-full text-left"
-					class:nav-card--disabled={disabled}
-					on:click={() => !disabled && goto(item.path)}
-					{disabled}
-				>
-					<span class="nav-card-icon">
-						<svelte:component this={item.icon} size={22} strokeWidth={1.5} />
-					</span>
-					<div class="flex flex-col min-w-0">
-						<span class="font-semibold text-base leading-tight">{item.label}</span>
-						<span class="text-sm opacity-55 mt-0.5 leading-snug">{item.description}</span>
-						{#if disabled}
-							<span class="nav-card-lock">Not authorized</span>
-						{/if}
-					</div>
-					<span class="ml-auto opacity-30 text-lg shrink-0">→</span>
-				</button>
-			{/each}
-		</div>
-	</div>
-</main>
-
-<style>
-	.nav-card {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		padding: 1rem 1.25rem;
-		border: 1px solid var(--secondary-color);
-		border-radius: 0.375rem;
-		background-color: var(--primary-color);
-		color: var(--secondary-color);
-		transition: opacity 0.15s, transform 0.15s;
-		cursor: pointer;
-	}
-
-	.nav-card:hover:not(:disabled) {
-		transform: scale(1.01);
-	}
-
-	.nav-card--disabled {
-		opacity: 0.35;
-		cursor: not-allowed;
-	}
-
-	.nav-card-icon {
-		flex-shrink: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: 1.5rem;
-	}
-
-	.nav-card-lock {
-		font-size: 0.65rem;
-		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		opacity: 0.4;
-		margin-top: 0.25rem;
-	}
-</style>
+<Page><LinkRows {items} /></Page>

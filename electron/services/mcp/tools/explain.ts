@@ -25,7 +25,7 @@ export function registerExplainTools(server: McpServer) {
 
 	server.registerTool(
 		'list_tutorials',
-		{ description: 'List Froggi\'s step-by-step tutorials — the same ones the user sees under Stream → Tutorial (build an overlay, OBS, remote control, running a tournament, minigames online, flows, the AI assistant, webhooks). Use them to guide the user step by step with the same wording and screenshots they see in the app.', inputSchema: {} },
+		{ description: 'List Froggi\'s step-by-step tutorials — the same ones the user sees under Stream → Tutorial, or Tutorials on Home (build an overlay, OBS, remote control, running a tournament, minigames online, flows, the AI assistant, webhooks). Use them to guide the user step by step with the same wording and screenshots they see in the app.', inputSchema: {} },
 		async () => text(TUTORIALS.map((t) => ({ id: t.id, title: t.title, description: t.description, path: t.path, pages: t.pages.map((p) => p.title) }))),
 	);
 

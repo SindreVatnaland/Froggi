@@ -1,7 +1,7 @@
 <script context="module" lang="ts">
 	import { tick } from 'svelte';
 	import { get } from 'svelte/store';
-	import { chatOpen, electronEmitter } from '$lib/utils/store.svelte';
+	import { chatOpen, chatQuestion, electronEmitter } from '$lib/utils/store.svelte';
 
 	/**
 	 * Opens or closes the chat. Froggi's window gets wider first (chatWindow.ts) and the chat follows in the same moment,
@@ -21,6 +21,12 @@
 		const waiting = setTimeout(follow, 100);
 		window.addEventListener('resize', follow);
 		get(electronEmitter).emit('ChatOpen', open);
+	}
+
+	/** Opens the chat with a question ready to send: the app's way to explain something without a paragraph on the page. */
+	export function askChat(question: string) {
+		chatQuestion.set(question);
+		if (!get(chatOpen)) showChat(true);
 	}
 </script>
 
@@ -68,6 +74,11 @@
 	let effortPicker: HTMLSelectElement;
 
 	$: if ($chatOpen) open();
+	$: if ($chatOpen && $chatQuestion) {
+		text = text.trim() ? `${text}\n${$chatQuestion}` : $chatQuestion;
+		chatQuestion.set('');
+		tick().then(() => input?.focus());
+	}
 	async function open() {
 		$electronEmitter.emit('ChatRequest');
 		await tick();
@@ -264,40 +275,40 @@
 			</span>
 			<span class="flex-1" />
 			{#if ready && ai.keyPage}
-				<button class="icon" title="API key" aria-label="API key" aria-expanded={box === 'key'} on:click={() => toggle('key')}><KeyRound size={15} strokeWidth={1.75} /></button>
+				<button class="btn btn-icon border-transparent" title="API key" aria-label="API key" aria-expanded={box === 'key'} on:click={() => toggle('key')}><KeyRound size={15} strokeWidth={1.75} /></button>
 			{/if}
-			<button class="icon" title="Earlier chats" aria-label="Earlier chats" aria-expanded={box === 'history'} on:click={() => toggle('history')}><History size={16} strokeWidth={1.75} /></button>
-			<button class="icon" title="New chat" aria-label="New chat" disabled={!$chatMessages.length} on:click={newChat}><SquarePen size={16} strokeWidth={1.75} /></button>
-			<button class="icon" title="Close" aria-label="Close chat" on:click={() => showChat(false)}><X size={18} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="Earlier chats" aria-label="Earlier chats" aria-expanded={box === 'history'} on:click={() => toggle('history')}><History size={16} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="New chat" aria-label="New chat" disabled={!$chatMessages.length} on:click={newChat}><SquarePen size={16} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="Close" aria-label="Close chat" on:click={() => showChat(false)}><X size={18} strokeWidth={1.75} /></button>
 		</header>
 
 		{#if box === 'history'}
 			<ul class="history">
 				{#each $chatHistory as { id, title, ai, updatedAt } (id)}
-					<li>
+					<li class="row">
 						{#if deleting === id}
-							<span>Delete this chat?</span>
-							<button class="link" on:click={() => $electronEmitter.emit('ChatDelete', id)}>Delete</button>
-							<button class="link" on:click={() => (deleting = null)}>Keep</button>
+							<span class="grow">Delete this chat?</span>
+							<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatDelete', id)}>Delete</button>
+							<button class="btn-quiet" on:click={() => (deleting = null)}>Keep</button>
 						{:else}
-							<button class="old" on:click={() => showOld(id)}><span>{title}</span><small>{CHAT_AIS[ai].name}, {when(updatedAt)}</small></button>
-							<button class="icon" title="Delete" aria-label="Delete this chat" on:click={() => (deleting = id)}><Trash2 size={14} strokeWidth={1.75} /></button>
+							<button class="grow text-left" on:click={() => showOld(id)}><span class="block truncate">{title}</span><span class="note">{CHAT_AIS[ai].name}, {when(updatedAt)}</span></button>
+							<button class="btn btn-icon border-transparent" title="Delete" aria-label="Delete this chat" on:click={() => (deleting = id)}><Trash2 size={14} strokeWidth={1.75} /></button>
 						{/if}
 					</li>
 				{:else}
-					<li><span>Your chats show up here</span></li>
+					<li class="row note">Your chats show up here</li>
 				{/each}
 			</ul>
 		{:else if box === 'key' && ready && status}
 			<div class="access">
 				{#if status.hasKey}
 					<p>{ai.name} uses your API key.</p>
-					<button class="btn action" on:click={() => saveKey('')}>Remove key</button>
+					<button class="btn" on:click={() => saveKey('')}>Remove key</button>
 				{:else}
 					<p>{ai.name} uses your own plan. You can use an API key instead.</p>
-					<form class="key" on:submit|preventDefault={() => saveKey(key)}>
-						<input type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
-						<button class="btn action" disabled={!key.trim()}>Save</button>
+					<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
+						<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
+						<button class="btn" disabled={!key.trim()}>Save</button>
 					</form>
 				{/if}
 			</div>
@@ -308,7 +319,7 @@
 				{#if message.from === 'user'}
 					<div class="mine">
 						{#each message.parts as part}
-							{#if part.kind === 'file'}<figure title={part.about}>{#if part.picture}<img src={part.picture} alt="" on:load={toEnd} />{/if}<figcaption>{part.name}</figcaption></figure>{:else if 'text' in part}<p>{part.text}</p>{/if}
+							{#if part.kind === 'file'}<figure title={part.about}>{#if part.picture}<img src={part.picture} alt="" on:load={toEnd} />{/if}<figcaption class="note">{part.name}</figcaption></figure>{:else if 'text' in part}<p>{part.text}</p>{/if}
 						{/each}
 					</div>
 				{:else}
@@ -320,38 +331,38 @@
 						{:else if part.kind === 'note'}
 							<p class="note">{part.text}</p>
 						{:else if part.kind === 'error'}
-							<div class="error border-danger"><ChatText text={part.text} /></div>
+							<div class="frame error"><span class="dot dot-danger" /><div class="min-w-0"><ChatText text={part.text} /></div></div>
 						{:else if part.kind === 'ask'}
 							{#if part.state === 'open'}
-								<div class="card ask" role="alert">
+								<div class="frame ask" role="alert">
 									<p>{part.server}: <b>{stepName({ name: part.step })}</b></p>
 									{#if part.input}<pre>{part.input}</pre>{/if}
 									<div>
-										<button class="btn action" on:click={() => $electronEmitter.emit('ChatAllow', part.id, true)}>Allow</button>
-										<button class="link" on:click={() => $electronEmitter.emit('ChatAllow', part.id, false)}>Don't allow</button>
+										<button class="btn btn-main" on:click={() => $electronEmitter.emit('ChatAllow', part.id, true)}>Allow</button>
+										<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatAllow', part.id, false)}>Don't allow</button>
 									</div>
 								</div>
 							{:else}
 								<p class="note">{part.server}: {stepName({ name: part.step })}, {part.state === 'yes' ? 'allowed' : 'not allowed'}</p>
 							{/if}
 						{:else if part.kind === 'image'}
-							<img class="card picture" src={part.src} alt="Screenshot the AI took" on:load={toEnd} />
+							<img class="frame picture" src={part.src} alt="Screenshot the AI took" on:load={toEnd} />
 						{:else if part.kind === 'preview'}
 							{@const overlay = $overlays[part.overlayId]}
-							<div class="card">
+							<div class="frame card">
 								<iframe title="Overlay preview" loading="lazy" src={previewUrl(part)} style="aspect-ratio: {shape(part.overlayId)}; width: min(100%, {26 * shape(part.overlayId)}rem)" />
 								<div class="under">
 									<span>{overlay?.title ?? 'Preview'}</span>
-									{#if overlay && $page.params.overlay !== part.overlayId}<button class="link" on:click={() => goto(`/obs/overlay/${overlay.id}`)}>Open in the editor</button>{/if}
+									{#if overlay && $page.params.overlay !== part.overlayId}<button class="btn-quiet" on:click={() => goto(`/obs/overlay/${overlay.id}`)}>Open in the editor</button>{/if}
 								</div>
 							</div>
 						{:else if part.kind === 'options'}
 							{#each part.options as { id, title } (id)}
-								<div class="card">
+								<div class="frame card">
 									<iframe {title} loading="lazy" src={optionUrl(id)} style="aspect-ratio: {part.shape}; width: min(100%, {26 * part.shape}rem)" />
 									<div class="under">
 										<span>{title}</span>
-										<button class="btn action" disabled={!ready || status?.busy} on:click={() => say(`Use "${title}".`)}>Use this</button>
+										<button class="btn" disabled={!ready || status?.busy} on:click={() => say(`Use "${title}".`)}>Use this</button>
 									</div>
 								</div>
 							{/each}
@@ -359,7 +370,7 @@
 							<!-- Open while it happens, one line when it is done. -->
 							<details class="steps" open={writing && p === shown.length - 1}>
 								<summary class:busy={part.tools.some((t) => t.state === 'running')}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
-								<ul class="card">
+								<ul class="frame">
 									{#each part.tools as tool (tool.id)}
 										{@const about = $overlays[tool.about ?? '']?.title ?? tool.about ?? ''}
 										<li>
@@ -380,49 +391,51 @@
 			{#if !status || status.setup === 'checking'}
 				<p class="note">One moment</p>
 			{:else if !ready}
-				<div class="card setup">
+				<div class="frame setup">
 					{#if status.setup === 'mcp-off'}
-						<p class="title">Let {ai.name} into Froggi</p>
+						<p class="font-bold">Let {ai.name} into Froggi</p>
 						<p>It can look at your overlays, flows, stats and Froggi's window, and change things when you ask.</p>
-						<button class="btn action" on:click={turnOn}>Turn on</button>
+						<button class="btn btn-main" on:click={turnOn}>Turn on</button>
 					{:else if status.setup === 'not-installed'}
-						<p class="title">Install {ai.program}</p>
+						<p class="font-bold">Install {ai.program}</p>
 						<p>{ai.name === ai.program ? '' : `${ai.name} answers through ${ai.program} on this computer. `}The chat starts by itself when it is installed.</p>
-						<button class="btn action" on:click={() => openPage(ai.installPage)}>Install page</button>
+						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Install page</button>
 					{:else if status.setup === 'unsupported'}
-						<p class="title">Update {ai.program}</p>
+						<p class="font-bold">Update {ai.program}</p>
 						<p>The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.</p>
-						<button class="btn action" on:click={() => openPage(ai.installPage)}>Install page</button>
+						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Install page</button>
 					{:else if status.setup === 'not-running'}
-						<p class="title">Start LM Studio</p>
+						<p class="font-bold">Start LM Studio</p>
 						<p>In LM Studio, open <b>Developer</b> and start the server. In its <b>Server Settings</b>, turn on <b>Allow per-request MCPs</b>.</p>
-						<button class="btn action" on:click={() => openPage(ai.installPage)}>Get LM Studio</button>
+						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Get LM Studio</button>
 					{:else if status.setup === 'no-model'}
-						<p class="title">Get a model</p>
+						<p class="font-bold">Get a model</p>
 						{#if status.ai === 'opencode'}
 							<p>In OpenCode, connect a provider with <b>/connect</b>. Its models show up here.</p>
 						{:else}
 							<p>Download a model with tool use in LM Studio. The bigger it is, the better it builds.</p>
 						{/if}
 					{:else}
-						<p class="title">Connect {ai.name}</p>
+						<p class="font-bold">Connect {ai.name}</p>
 						{#if status.ai === 'chatgpt'}
-							<button class="btn action" disabled={status.signingIn} on:click={() => $electronEmitter.emit('ChatSignIn')}>{status.signingIn ? 'Finish in your browser' : 'Sign in with ChatGPT'}</button>
+							<button class="btn btn-main" disabled={status.signingIn} on:click={() => $electronEmitter.emit('ChatSignIn')}>{status.signingIn ? 'Finish in your browser' : 'Sign in with ChatGPT'}</button>
 							<p class="note">or use an API key</p>
 						{:else if status.plan}
 							<p>Sign in once with <code>claude</code> in a terminal, or use an API key.</p>
 						{/if}
-						<form class="key" on:submit|preventDefault={() => saveKey(key)}>
-							<input type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
-							<button class="btn action" disabled={!key.trim()}>Save</button>
+						<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
+							<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
+							<button class="btn" disabled={!key.trim()}>Save</button>
 						</form>
-						{#if ai.keyPage}<button class="link" on:click={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
+						{#if ai.keyPage}<button class="btn-quiet" on:click={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
 					{/if}
 				</div>
 			{:else if !$chatMessages.length}
 				<div class="start">
-					<p class="title">Ask {ai.name}, or let it build</p>
-					{#each examples as example}<button class="card example" on:click={() => fill(example)}>{example}</button>{/each}
+					<p class="font-bold">Ask {ai.name}, or let it build</p>
+					<div class="frame">
+						{#each examples as example}<button class="row" on:click={() => fill(example)}>{example}</button>{/each}
+					</div>
 				</div>
 			{/if}
 		</div>
@@ -431,14 +444,14 @@
 			<ul class="commands" id="chat-commands" role="listbox" aria-label="Commands">
 				{#each commands as command, i (command.name)}
 					<!-- svelte-ignore a11y-click-events-have-key-events (the message field has the keys) -->
-					<li id="chat-{command.name}" role="option" aria-selected={i === marked} on:mouseenter={() => (marked = i)} on:mousedown|preventDefault={() => run(command)}><b>/{command.name}</b><span>{command.about}</span></li>
+					<li id="chat-{command.name}" role="option" aria-selected={i === marked} on:mouseenter={() => (marked = i)} on:mousedown|preventDefault={() => run(command)}><b>/{command.name}</b><span class="note">{command.about}</span></li>
 				{/each}
 			</ul>
 		{:else if sheet && status}
 			<section class="sheet" aria-label={sheet === 'usage' ? 'Usage' : 'MCP servers'}>
 				<div class="sheet-top">
-					<p class="title">{sheet === 'usage' ? 'Usage' : 'MCP servers'}</p>
-					<button class="icon" title="Close" aria-label="Close" on:click={() => (sheet = null)}><X size={16} strokeWidth={1.75} /></button>
+					<p class="font-bold">{sheet === 'usage' ? 'Usage' : 'MCP servers'}</p>
+					<button class="btn btn-icon border-transparent" title="Close" aria-label="Close" on:click={() => (sheet = null)}><X size={16} strokeWidth={1.75} /></button>
 				</div>
 				{#if sheet === 'usage'}<ChatUsage {status} />{:else}<ChatServers />{/if}
 			</section>
@@ -451,11 +464,11 @@
 						<div class="attached" title={file.about}>
 							<img src={file.picture} alt="" />
 							<span>{file.name}</span>
-							<button type="button" title="Take away" aria-label="Take {file.name} away" on:click={() => (files = files.filter((_, n) => n !== i))}><X size={13} /></button>
+							<button class="btn-quiet" type="button" title="Take away" aria-label="Take {file.name} away" on:click={() => (files = files.filter((_, n) => n !== i))}><X size={13} /></button>
 						</div>
 					{/each}
 					{#if reading}<LoaderCircle size={16} class="running" aria-label="Reading the file" />{/if}
-					{#if fileNote}<p class="wrong">{fileNote}</p>{/if}
+					{#if fileNote}<p class="note wrong">{fileNote}</p>{/if}
 				</div>
 			{/if}
 			<textarea
@@ -464,9 +477,10 @@
 			/>
 			<div class="tools">
 				<input type="file" hidden multiple accept={extensionsOf('image', 'video', 'font').join()} bind:this={picker} on:change={pickFiles} />
-				<button class="icon" type="button" title="Attach images, videos or fonts" aria-label="Attach files" on:click={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
+				<button class="btn btn-icon border-transparent" type="button" title="Attach images, videos or fonts" aria-label="Attach files" on:click={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
 				{#if used}
-					<button class="used" class:nearly={(limit?.used ?? 0) >= 90} type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} on:click={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>
+					{#if (limit?.used ?? 0) >= 90}<span class="dot dot-danger" />{/if}
+					<button class="btn-quiet tabular-nums" type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} on:click={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>
 				{/if}
 				<span class="flex-1" />
 				{#if status && status.models.length > 1}
@@ -487,9 +501,9 @@
 					</span>
 				{/if}
 				{#if status?.busy}
-					<button class="send" title="Stop" aria-label="Stop" type="button" on:click={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
+					<button class="btn btn-main btn-icon" title="Stop" aria-label="Stop" type="button" on:click={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
 				{:else}
-					<button class="send" title="Send" aria-label="Send" disabled={!ready || !!reading || !(text.trim() || files.length)}><ArrowUp size={16} strokeWidth={2} /></button>
+					<button class="btn btn-main btn-icon" title="Send" aria-label="Send" disabled={!ready || !!reading || !(text.trim() || files.length)}><ArrowUp size={16} strokeWidth={2} /></button>
 				{/if}
 			</div>
 		</form>
@@ -498,91 +512,66 @@
 
 <style>
 	.chat {
-		--line: color-mix(in srgb, var(--secondary-color) 22%, transparent);
-		--soft: color-mix(in srgb, var(--secondary-color) 6%, transparent);
 		/* Behind a picture, so one with a see-through background can be seen. */
-		--checks: repeating-conic-gradient(#8885 0 25%, #8882 0 50%) 0 0 / 0.75rem 0.75rem;
+		--checks: repeating-conic-gradient(var(--line-color) 0 25%, var(--primary-color) 0 50%) 0 0 / 0.75rem 0.75rem;
 		display: flex;
 		flex-direction: column;
 		flex-shrink: 0;
 		height: 100%;
-		border-right: 1px solid var(--line);
-		font-size: 0.85rem;
+		border-right: 1px solid var(--line-color);
+		font-size: 0.875rem;
 		line-height: 1.5;
 	}
-	.card { border: 1px solid var(--line); border-radius: 0.6rem; background: var(--soft); overflow: hidden; }
-	.title { font-size: 0.95rem; font-weight: 600; }
-	.note { margin: 0.35rem 0; font-size: 0.78rem; opacity: 0.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-	.link, .sheet :global(.link) { opacity: 0.65; text-decoration: underline; text-underline-offset: 2px; }
-	.link:hover, .sheet :global(.link:hover) { opacity: 1; }
-	.dropping { box-shadow: inset 0 0 0 2px var(--secondary-color); }
+	.dropping { outline: 2px solid var(--secondary-color); outline-offset: -2px; }
 
-	header { display: flex; align-items: center; gap: 0.25rem; min-height: 42px; padding: 0 0.5rem 0 0.9rem; border-bottom: 1px solid var(--line); }
-	.icon, .sheet :global(.icon) { display: flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; flex-shrink: 0; border-radius: 0.4rem; opacity: 0.65; }
-	.icon:hover, .icon[aria-expanded='true'], .sheet :global(.icon:hover) { opacity: 1; background: var(--soft); }
-	.icon:disabled { opacity: 0.25; background: none; }
+	header { display: flex; align-items: center; gap: 0.25rem; min-height: 42px; padding: 0 0.5rem 0 0.9rem; border-bottom: 1px solid var(--line-color); }
+	header button[aria-expanded='true'] { background: var(--tint-color); }
 	/* A picker that looks like its own text. */
-	.pick { position: relative; min-width: 0; opacity: 0.75; }
-	.pick:hover, .pick:focus-within { opacity: 1; }
-	.pick select { appearance: none; field-sizing: content; max-width: 100%; padding-right: 1.15rem; background: transparent; outline: none; cursor: pointer; text-overflow: ellipsis; }
+	.pick { position: relative; min-width: 0; color: var(--muted-color); }
+	.pick:hover, .pick:focus-within, .ai { color: var(--secondary-color); }
+	.pick select { appearance: none; field-sizing: content; max-width: 100%; padding-right: 1.15rem; background: transparent; cursor: pointer; text-overflow: ellipsis; }
 	.pick :global(svg) { position: absolute; right: 0; top: calc(50% - 7px); pointer-events: none; }
 	.pick option { background: var(--primary-color); color: var(--secondary-color); }
-	.ai { font-size: 0.9rem; font-weight: 600; opacity: 1; }
-	.history { max-height: 60%; padding: 0.3rem 0; overflow-y: auto; flex-shrink: 0; border-bottom: 1px solid var(--line); background: var(--soft); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-	.history li { display: flex; align-items: center; gap: 0.75rem; min-height: 2.9rem; padding: 0 0.5rem 0 0.9rem; }
-	.history li:hover { background: var(--soft); }
-	.history li > span { flex: 1; opacity: 0.65; }
-	.history li > .link { padding: 0.35rem; }
-	.old { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 0.35rem 0; text-align: left; }
-	.old span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.old small { font-size: 0.72rem; opacity: 0.55; }
-	.access { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--line); background: var(--soft); }
+	.ai { font-weight: 600; }
+	.history { max-height: 60%; overflow-y: auto; flex-shrink: 0; border-bottom: 1px solid var(--line-color); scrollbar-width: thin; }
+	.access { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--line-color); }
 
-	.messages {
-		flex: 1;
-		min-height: 0;
-		overflow-y: auto;
-		padding: 0.9rem;
-		scrollbar-width: thin;
-		scrollbar-color: var(--line) transparent;
-	}
+	.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 0.9rem; scrollbar-width: thin; }
 	.messages :global(*:not(.view-autobar)) { -webkit-user-select: text; user-select: text; }
+	.messages > .note { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 	.mine {
 		width: fit-content;
 		max-width: 88%;
 		margin: 1.1rem 0 1.1rem auto;
 		padding: 0.55rem 0.8rem;
-		border-radius: 0.75rem;
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
+		border-radius: 0.375rem;
+		background: var(--tint-color);
 		overflow-wrap: anywhere;
 	}
 	.mine p { white-space: pre-wrap; }
 	.mine:first-child { margin-top: 0; }
 	figure { display: inline-block; max-width: 100%; margin: 0 0.5rem 0.35rem 0; vertical-align: bottom; }
-	figure img { max-width: 100%; max-height: 6.5rem; border-radius: 0.4rem; background: var(--checks); }
-	figcaption { font-size: 0.72rem; opacity: 0.6; }
-	.ask { display: flex; flex-direction: column; gap: 0.6rem; padding: 0.75rem 0.8rem; border-color: var(--secondary-color); }
-	.ask pre { max-height: 14rem; overflow-y: auto; font: 0.75rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; opacity: 0.8; }
+	figure img { max-width: 100%; max-height: 6.5rem; border-radius: 0.25rem; background: var(--checks); }
+	.ask { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.6rem 0; padding: 0.75rem 0.8rem; }
+	.ask pre { max-height: 14rem; overflow-y: auto; font: 0.75rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 	.ask div { display: flex; align-items: center; gap: 0.9rem; }
-	.error { margin: 0.5rem 0; padding: 0.35rem 0.7rem; border-radius: 0.6rem; }
+	.error { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.5rem 0; padding: 0.35rem 0.8rem; }
 	.picture { display: block; width: 100%; margin: 0.6rem 0; }
-	div.card { margin: 0.6rem 0; }
+	.card { margin: 0.6rem 0; overflow: hidden; }
 	iframe { display: block; margin: 0 auto; }
-	.under { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.7rem; border-top: 1px solid var(--line); font-size: 0.78rem; }
+	.under { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.7rem; border-top: 1px solid var(--line-color); font-size: 0.8125rem; }
 	.under span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.under button { flex-shrink: 0; }
 
 	.steps { margin: 0.5rem 0; }
-	.steps summary { display: flex; align-items: center; gap: 0.3rem; width: fit-content; margin-left: -0.15rem; cursor: pointer; opacity: 0.65; list-style: none; }
-	.steps summary:hover { opacity: 1; }
+	.steps summary { display: flex; align-items: center; gap: 0.3rem; width: fit-content; margin-left: -0.15rem; cursor: pointer; color: var(--muted-color); list-style: none; }
+	.steps summary:hover { color: var(--secondary-color); }
 	.steps[open] summary :global(svg) { transform: rotate(90deg); }
 	.steps ul { margin-top: 0.4rem; padding: 0.3rem 0; }
-	.steps li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.28rem 0.7rem; font-size: 0.8rem; }
-	.steps li > :global(svg:first-child) { opacity: 0.55; }
-	.steps code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.72rem ui-monospace, Menlo, Consolas, monospace; opacity: 0.55; }
-	.steps :global(.done) { color: color-mix(in srgb, var(--success-color) 65%, var(--secondary-color)); }
-	.steps :global(.failed) { color: var(--danger-color); }
-	.chat :global(.running) { opacity: 0.6; animation: turn 1s linear infinite; }
+	.steps li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.28rem 0.7rem; font-size: 0.8125rem; }
+	.steps li > :global(svg), .steps code { color: var(--muted-color); }
+	.steps code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem ui-monospace, Menlo, Consolas, monospace; }
+	.steps li > :global(.failed) { color: var(--danger-color); }
+	.chat :global(.running) { animation: turn 1s linear infinite; }
 	.steps .busy { animation: pulse 1.4s ease-in-out infinite; }
 	@keyframes turn { to { transform: rotate(360deg); } }
 
@@ -594,37 +583,23 @@
 
 	.start, .setup { display: flex; flex-direction: column; gap: 0.55rem; }
 	.setup { align-items: flex-start; padding: 0.9rem; }
-	.example { padding: 0.55rem 0.75rem; text-align: left; opacity: 0.8; }
-	.example:hover { opacity: 1; }
-	.action, .sheet :global(.action) { height: 2rem; padding: 0 0.8rem; font-size: 0.8rem; border: 1px solid var(--secondary-color); border-radius: 0.4rem; flex-shrink: 0; }
-	.action:disabled, .sheet :global(.action:disabled) { opacity: 0.4; }
-	.key { display: flex; gap: 0.4rem; width: 100%; }
-	.key input { flex: 1; min-width: 0; height: 2rem; padding: 0 0.6rem; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 0.4rem; background: transparent; }
 
-	.sheet { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; max-height: 65%; flex-shrink: 0; overflow-y: auto; padding: 0.5rem 0.9rem 0.9rem; border-top: 1px solid var(--line); background: var(--soft); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-	.sheet :global(.icon) { margin-right: -0.4rem; }
+	.sheet { display: flex; flex-direction: column; align-items: flex-start; gap: 0.6rem; max-height: 65%; flex-shrink: 0; overflow-y: auto; padding: 0.5rem 0.9rem 0.9rem; border-top: 1px solid var(--line-color); scrollbar-width: thin; }
 	.sheet-top { display: flex; align-items: center; justify-content: space-between; width: 100%; }
-	.commands { flex-shrink: 0; padding: 0.3rem 0; border-top: 1px solid var(--line); background: var(--soft); }
-	.commands li { display: flex; gap: 0.75rem; padding: 0.4rem 0.9rem; cursor: pointer; }
-	.commands li[aria-selected='true'] { background: color-mix(in srgb, var(--secondary-color) 10%, transparent); }
+	.sheet-top button { margin-right: -0.4rem; }
+	.commands { flex-shrink: 0; padding: 0.3rem 0; border-top: 1px solid var(--line-color); }
+	.commands li { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.4rem 0.9rem; cursor: pointer; }
+	.commands li[aria-selected='true'] { background: var(--tint-color); }
 	.commands b { width: 4.2rem; font-weight: 600; }
-	.commands span { opacity: 0.65; }
 
-	.write { margin: 0.6rem; border: 1px solid color-mix(in srgb, var(--secondary-color) 40%, transparent); border-radius: 0.75rem; }
+	.write { margin: 0.6rem; border: 1px solid var(--line-color); border-radius: 0.375rem; }
 	.write:focus-within { border-color: var(--secondary-color); }
 	textarea { display: block; width: 100%; max-height: 11rem; padding: 0.65rem 0.8rem 0.3rem; resize: none; background: transparent; outline: none; field-sizing: content; }
-	.tools { display: flex; align-items: center; gap: 0.6rem; padding: 0 0.45rem 0.45rem 0.8rem; font-size: 0.8rem; }
-	.tools .icon { margin: 0 -0.35rem 0 -0.4rem; }
-	.used { opacity: 0.6; font-variant-numeric: tabular-nums; }
-	.used:hover { opacity: 1; }
-	.used.nearly { color: var(--danger-color); opacity: 1; }
+	textarea::placeholder { color: var(--muted-color); }
+	.tools { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.4rem 0.4rem; font-size: 0.8125rem; }
 	.files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; max-height: 9.5rem; overflow-y: auto; padding: 0.6rem 0.6rem 0; }
-	.attached { display: flex; align-items: center; gap: 0.45rem; max-width: 100%; padding: 0.25rem 0.35rem 0.25rem 0.25rem; border: 1px solid var(--line); border-radius: 0.5rem; font-size: 0.75rem; }
-	.attached img { width: 2rem; height: 2rem; border-radius: 0.3rem; object-fit: contain; background: var(--checks); }
+	.attached { display: flex; align-items: center; gap: 0.45rem; max-width: 100%; padding: 0.25rem 0.35rem 0.25rem 0.25rem; border: 1px solid var(--line-color); border-radius: 0.25rem; font-size: 0.8125rem; }
+	.attached img { width: 2rem; height: 2rem; object-fit: contain; background: var(--checks); }
 	.attached span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.attached button { opacity: 0.6; }
-	.attached button:hover { opacity: 1; }
-	.wrong { width: 100%; font-size: 0.75rem; color: var(--danger-color); }
-	.send { display: flex; align-items: center; justify-content: center; width: 1.9rem; height: 1.9rem; flex-shrink: 0; border-radius: 0.5rem; background: var(--secondary-color); color: var(--primary-color); }
-	.send:disabled { background: color-mix(in srgb, var(--secondary-color) 10%, transparent); color: var(--secondary-color); opacity: 0.6; }
+	.wrong { width: 100%; color: var(--danger-color); }
 </style>

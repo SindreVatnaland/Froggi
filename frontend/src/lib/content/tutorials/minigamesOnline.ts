@@ -1,34 +1,33 @@
 import type { Tutorial } from './types';
 
-/**
- * The app shows this tutorial as its own interactive page (routes/obs/tutorial/minigames-online:
- * live ngrok / Tailscale status and buttons). These pages are the text version for the AI.
- */
 export const minigamesOnlineTutorial: Tutorial = {
 	id: 'minigames-online',
 	title: 'Play minigames online',
-	description: 'Play Bingo or Iron Man with a friend anywhere. Only the host sets anything up.',
+	description: 'Play Bingo or Iron Man with a friend anywhere. All you need is a short code.',
 	icon: 'Swords',
 	path: '/obs/tutorial/minigames-online',
 	pages: [
 		{
-			title: 'Only the host sets this up',
+			title: 'Host a game',
 			blocks: [
-				{ type: 'text', text: 'Your friend (the guest) installs nothing extra: you share a short **connect code** and they paste it into Froggi. **ngrok** makes a secure, temporary tunnel so your friend can reach your Froggi from another network. The address changes every session, which keeps it private.' },
-				{ type: 'note', text: 'Already use **Tailscale** with **Funnel** on (Settings → Remote Access)? You are ready: the share code uses it when ngrok is off. That address is permanent, so a friend you invite can open it again later and watch.' },
+				{ type: 'text', text: 'Froggi connects the two computers directly, as Slippi does.' },
+				{ type: 'list', ordered: true, items: ['Open [Minigames](/minigames) and choose **Host a game**.', 'Send your friend the **code** or the link. Friends on Discord can also press **Join** on your profile.', 'Choose **Bingo** or **Iron Man**, and press **Start** when your friend is there.'] },
+				{ type: 'note', text: 'You both need the same version of Froggi. Play your Melee games as usual, against each other or anybody else.' },
 			],
 		},
 		{
-			title: 'Install ngrok and add your auth token',
+			title: 'Join a friend',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['**Install ngrok** from the tutorial page (or Settings → Remote Access) — Froggi detects it.', 'Create a free ngrok account, copy your **authtoken** from the ngrok dashboard, and paste it in Froggi (tutorial page or Settings → Remote Access). Never paste it in a chat.', '**Start the tunnel** — Froggi turns the address into a share code for you.'] },
+				{ type: 'list', ordered: true, items: ['Open [Minigames](/minigames).', 'Type the code at **Join a game**, or open the link from your friend.', 'Your friend chooses the game, and it opens for you too.'] },
+				{ type: 'note', text: 'To show the game on stream, press **Connect OBS** beside **Game preview** on the Minigames page.' },
 			],
 		},
 		{
-			title: 'Share the code',
+			title: 'If you find no connection',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['Open **Minigames** in Froggi and choose **Host**. If something is missing, a popup shows the next step.', 'Copy the **share code** and send it to your friend (Discord, chat).', 'Pick **Bingo** or **Iron Man**.', 'Your friend opens Minigames in Froggi, chooses **Join** and pastes the code.'] },
-				{ type: 'note', text: 'The code changes whenever ngrok restarts — share a fresh one each session. The game shows on stream through the /obs/game-preview overlay (OBS browser source, 800×1100).' },
+				{ type: 'text', text: 'Some networks block direct connections. Then the host can use **ngrok** or **Tailscale**, both free. Your friend only needs Froggi.' },
+				{ type: 'list', ordered: true, items: ["Under your code, press **Get a long code** at **Your friend can't connect?**", 'Follow the next step for ngrok or Tailscale. Paste an ngrok authtoken only in Froggi, never in a chat.', 'Press **Copy long code** and send it. Your friend types it in the same place.'] },
+				{ type: 'note', text: 'An ngrok code is new every session. A Tailscale code stays the same, so a friend can open it again later and watch.' },
 			],
 		},
 	],

@@ -21,19 +21,12 @@
 	$: updateConcatValue(value);
 </script>
 
-<div class="w-full">
-	{#if label}
-		<h1 class="text-secondary-color text-sm font-medium">{label}</h1>
-	{/if}
-	<div class="h-10 flex items-center">
-		<input
-			type="range"
-			class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer background-secondary-color"
-			{step}
-			{min}
-			{max}
-			bind:value
-			on:change={() => handleChange(value)}
-		/>
-	</div>
-</div>
+<label>
+	{#if label}{label}{/if}
+	<input type="range" {step} {min} {max} bind:value on:change={() => handleChange(value)} />
+</label>
+
+<style>
+	label { display: block; width: 100%; font-size: 0.8125rem; font-weight: 600; }
+	input { display: block; width: 100%; height: 2rem; accent-color: var(--secondary-color); cursor: pointer; }
+</style>

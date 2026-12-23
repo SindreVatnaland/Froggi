@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
-	import { obsConnection, froggiSettings, secretAsk, secrets } from '$lib/utils/store.svelte';
-	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
+	import { obsConnection, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
+	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
 	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, templateKeys } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
@@ -14,6 +14,8 @@
 	import KeyField, { activeKeyField } from './KeyField.svelte';
 	import StateKeysModal from './StateKeysModal.svelte';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
+	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
+	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { siteOf } from '$lib/utils/secrets';
 
 	// Edit one node's settings. The node object is edited in place, then `change` re-renders the canvas.
@@ -53,7 +55,7 @@
 	$: output = node.kind === 'trigger' ? triggerSchema(node.data.type, SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : [];
 	$: outputSections = [
 		{ title: node.kind === 'trigger' ? 'Keys it hands on' : 'Keys for the cards after it', rows: output },
-		...(node.kind === 'trigger' && node.data.type === 'strikeAction' ? [{ title: 'The whole striking state — {{state.strike…}}', rows: strikeStateSchema(flattenState(SAMPLE_GAME_STATE, 'state')), strip: 'state.strike.' }] : []),
+		...(node.kind === 'trigger' && node.data.type === 'strikeAction' ? [{ title: 'The whole striking state: {{state.strike…}}', rows: strikeStateSchema(flattenState(SAMPLE_GAME_STATE, 'state')), strip: 'state.strike.' }] : []),
 	];
 
 	/** Chip tooltip: what the key means (+ an example value). */
@@ -133,13 +135,12 @@
 		{ value: 'p2', label: 'Player 2' },
 	];
 	const modes: { value: string; label: string; tip: string }[] = [
-		{ value: 'local', label: 'Local', tip: 'Offline — consoles, LAN, tournament setups.' },
+		{ value: 'local', label: 'Local', tip: 'Offline: consoles, LAN, tournament setups.' },
 		{ value: 'direct', label: 'Direct', tip: 'Slippi online, direct connect code.' },
 		{ value: 'teams', label: 'Teams (online)', tip: "Slippi's online Teams mode. For any doubles game (offline too) use Game format is Doubles." },
 		{ value: 'unranked', label: 'Unranked', tip: 'Slippi online unranked.' },
 		{ value: 'ranked', label: 'Ranked', tip: 'Slippi online ranked.' },
 	];
-	const compares: string[] = ['<=', '>=', '=='];
 	$: obsScenes = ($obsConnection?.scenes?.scenes ?? []).map((s) => s.sceneName);
 
 	const toggleMode = (mode: string) => {
@@ -153,10 +154,14 @@
 </script>
 
 <div class="config">
-	<p class="dash-label">{node.kind === 'trigger' ? 'When' : node.kind === 'condition' ? 'And' : node.kind === 'note' ? 'Note' : 'Then'}</p>
+	<div class="flex items-center justify-between">
+		<p class="heading mb-0">{node.kind === 'trigger' ? 'When' : node.kind === 'condition' ? 'And' : node.kind === 'note' ? 'Note' : 'Then'}</p>
+		{#if $isElectron && node.kind !== 'note'}
+			<button class="btn-quiet inline-flex items-center gap-1" on:click={() => askChat(`How do I use the "${choices.find((c) => c.type === d.type)?.label}" card here?`)}><ChatIcon size={16} /> Ask</button>
+		{/if}
+	</div>
 	{#if node.kind === 'note'}
-		<textarea class="field area" rows="6" bind:value={d.text} on:input={changed} placeholder="Write a note for this flow…" />
-		<p class="hint">Notes are not connected and never run.</p>
+		<textarea class="field" rows="6" bind:value={d.text} on:input={changed} placeholder="Write a note for this flow…" />
 	{:else}
 	<select class="field" value={d.type} on:change={(e) => setType(e.currentTarget.value)}>
 		{#each grouped(choices) as g (g.group)}
@@ -171,11 +176,8 @@
 	</select>
 	{/if}
 
-	{#if node.kind === 'trigger'}
-		<p class="hint fires">{FIRES_WHEN[node.data.type] ?? ''}</p>
-	{/if}
 	{#if output.length || node.kind === 'trigger'}
-		<button class="link-btn" on:click={() => (outputOpen = true)}>Output schema</button>
+		<button class="btn-quiet self-start" on:click={() => (outputOpen = true)}>What it hands on</button>
 	{/if}
 
 	{#if d.type === 'sceneChange' || d.type === 'scene'}
@@ -200,37 +202,31 @@
 				{#each SCENES as scene}<option value={scene}>{SCENE_LABEL[scene]}</option>{/each}
 			</select>
 		</label>
-		<p class="hint">Switches the scene overlays show — Froggi changes scenes only through flows.</p>
 	{/if}
 	{#if d.type === 'timer'}
-		<label>Wait (seconds — a number or a formula)</label>
-		<KeyField bind:value={d.seconds} {isKnown} placeholder={'10 or {{list[i].seconds}}'} on:change={changed} />
-		<label>Key</label>
-		<KeyField bind:value={d.key} {isKnown} placeholder={'scene, or save-{{startFrame}}'} on:change={changed} />
-		<p class="hint">The cards after this one run when the time is up — their And conditions are checked then. Starting a timer with a key that is already running restarts it. Keys are shared by all flows; a key with {'{{keys}}'} (save-{'{{startFrame}}'}) gives each run its own timer.</p>
+		<KeyField label="Seconds to wait" bind:value={d.seconds} {isKnown} placeholder="10" on:change={changed} />
+		<KeyField label="Name of the timer" bind:value={d.key} {isKnown} placeholder="scene" on:change={changed} />
 	{/if}
 	{#if d.type === 'cancelTimer'}
-		<label>Key of the timer to cancel</label>
-		<KeyField bind:value={d.key} {isKnown} placeholder="e.g. scene" on:change={changed} />
+		<KeyField label="Name of the timer" bind:value={d.key} {isKnown} placeholder="scene" on:change={changed} />
 	{/if}
 
 	{#if d.type === 'controllerCombo'}
-		<p class="hint">Hold these buttons together:</p>
-		<div class="chips">
+		<p class="note">Held together</p>
+		<div class="choices">
 			{#each BUTTONS as b (b.key)}
-				<button class="chip" class:chip--on={d.buttons?.[b.key]} on:click={() => toggleButton(b.key)}>{b.label}</button>
+				<button class="choice" aria-pressed={!!d.buttons?.[b.key]} on:click={() => toggleButton(b.key)}>{b.label}</button>
 			{/each}
 		</div>
 	{/if}
 
 	{#if d.type === 'sequence'}
-		<label>Kind
+		<label>Ends when
 			<select class="field" bind:value={d.kind} on:change={changed}>
-				<option value="punish">Punish — every hit until the opponent escapes (incl. edgeguards, kills)</option>
-				<option value="combo">Combo — hits while the opponent is in hitstun</option>
+				<option value="punish">the opponent escapes (punish)</option>
+				<option value="combo">hitstun ends (combo)</option>
 			</select>
 		</label>
-		<p class="hint">Punish = every hit until the opponent escapes (incl. edgeguards and kills); combo = hits while the opponent is in hitstun — Slippi's own definitions.</p>
 	{/if}
 	{#if d.type === 'damageTaken' || d.type === 'stockLost' || d.type === 'sequence' || d.type === 'playerStocks' || d.type === 'playerPercent'}
 		<label>Player
@@ -242,14 +238,15 @@
 		</label>
 	{/if}
 	{#if d.type === 'damageTaken'}
-		<label>At least (%)<input class="field" type="number" min="0" bind:value={d.minDamage} on:change={changed} /></label>
+		<label>At least<span class="inset pr-2"><input type="number" min="0" bind:value={d.minDamage} on:change={changed} />%</span></label>
 	{/if}
 	{#if d.type === 'playerStocks' || d.type === 'playerPercent'}
-		<div class="row">
+		<div class="pair">
 			<select class="field" bind:value={d.compare} on:change={changed}>
-				{#each compares as c}<option value={c}>{c}</option>{/each}
+				{#each NUMBER_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 			</select>
-			<input class="field" type="number" min="0" bind:value={d.value} on:change={changed} />
+			<input class="field flex-1" type="number" min="0" aria-label={d.type === 'playerPercent' ? 'Percent' : 'Stocks'} bind:value={d.value} on:change={changed} />
+			{#if d.type === 'playerPercent'}%{/if}
 		</div>
 	{/if}
 
@@ -257,25 +254,24 @@
 		<select class="field" bind:value={d.event} on:change={changed}>
 			{#each STRIKE_EVENTS as e (e.value)}<option value={e.value}>{e.label}</option>{/each}
 		</select>
-		<p class="hint">"Any player choice" = a choice on a phone (or by the host for a player); "Any change" = also a game reported, a set starting…</p>
 	{/if}
 	{#if d.type === 'strikePhase'}
 		<label>Phase
 			<select class="field" bind:value={d.phase} on:change={changed}>
-				{#each STRIKE_PHASES as p}<option value={p}>{p}</option>{/each}
+				{#each Object.entries(STRIKE_PHASES) as [value, label] (value)}<option {value}>{label}</option>{/each}
 			</select>
 		</label>
 	{/if}
 	{#if d.type === 'gameFormat'}
 		<select class="field" bind:value={d.format} on:change={changed}>
-			<option value="singles">Singles (1v1)</option>
-			<option value="doubles">Doubles (teams)</option>
+			<option value="singles">Singles</option>
+			<option value="doubles">Doubles</option>
 		</select>
 	{/if}
 	{#if d.type === 'gameMode'}
-		<div class="chips">
+		<div class="choices">
 			{#each modes as m (m.value)}
-				<button class="chip" class:chip--on={d.modes.includes(m.value)} title={m.tip} on:click={() => toggleMode(m.value)}>{m.label}</button>
+				<button class="choice" aria-pressed={d.modes.includes(m.value)} title={m.tip} on:click={() => toggleMode(m.value)}>{m.label}</button>
 			{/each}
 		</div>
 	{/if}
@@ -286,41 +282,32 @@
 			{#each COMPARE_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 		</select>
 		<KeyField bind:value={d.right} {isKnown} placeholder="100" on:change={changed} />
-		<p class="hint">Numbers compare as numbers, anything else as text (case doesn't matter).</p>
 	{/if}
 
 	{#if d.type === 'setHighlightVideo'}
-		<label>Media key<input class="field" bind:value={d.key} on:change={changed} placeholder="game" /></label>
-		<label>Show (a file id, a file path or a web link)</label>
-		<KeyField bind:value={d.path} {isKnown} placeholder={'{{file}} or {{videoList[i].file}}'} on:change={changed} />
-		<div class="row">
-			<label>From (s)</label>
-			<KeyField bind:value={d.start} {isKnown} placeholder="start" on:change={changed} />
-			<label>To (s)</label>
-			<KeyField bind:value={d.end} {isKnown} placeholder="end" on:change={changed} />
+		<label>On the Media elements named<input class="field" bind:value={d.key} on:change={changed} placeholder="game" /></label>
+		<KeyField label="Show" bind:value={d.path} {isKnown} placeholder={'{{file}}, a path or a link'} on:change={changed} />
+		<div class="pair">
+			<div>
+				<KeyField label="From second" bind:value={d.start} {isKnown} placeholder="start" on:change={changed} />
+			</div>
+			<div>
+				<KeyField label="To second" bind:value={d.end} {isKnown} placeholder="end" on:change={changed} />
+			</div>
 		</div>
-		<p class="hint">Every Media element with this key shows this one thing: a video or image ({'{{file}}'} from OBS: save replay, a path) or a web link. From / To are seconds into the video (empty = the whole video). An empty source clears the key. To play a list one by one, count i up: Set media {'{{list[i].file}}'} → Timer → Calculate i = i + 1 → back. Error runs when the file can't be used.</p>
 	{/if}
 	{#if d.type === 'calculate'}
-		<label>Key<input class="field" bind:value={d.key} on:change={changed} placeholder="total" /></label>
-		<label>Description<input class="field" bind:value={d.description} on:change={changed} placeholder="What the value means (shown on hover)" /></label>
-		<label>Formula</label>
-		<KeyField bind:value={d.formula} {isKnown} placeholder={'didKill * 50 + Math.min(damage, 60)'} on:change={changed} />
-		{#if formulaError}<p class="hint hint--error">{formulaError}</p>{/if}
-	{/if}
-	{#if d.type === 'obsSaveReplay'}
-		<p class="hint">Saves OBS's replay buffer, waits for the file and gives the cards after it {'{{file}}'} (its id — store it in a list, Set media shows it), {'{{path}}'}, {'{{fileSeconds}}'} (its length) and {'{{savedAt}}'} (when it ends, ms). A moment that started at {'{{startTime}}'} begins at {'{{fileSeconds}} - ({{savedAt}} - {{startTime}}) / 1000'} seconds into the file.</p>
+		<label>Name<input class="field" bind:value={d.key} on:change={changed} placeholder="total" /></label>
+		<KeyField label="Formula" bind:value={d.formula} {isKnown} placeholder="didKill * 50 + damage" on:change={changed} />
+		{#if formulaError}<p class="note error">{formulaError}</p>{/if}
+		<label>What it means<input class="field" bind:value={d.description} on:change={changed} placeholder="Optional" /></label>
 	{/if}
 	{#if d.type === 'setVideoVolume'}
-		<div class="row">
-			<label>Media key<input class="field" bind:value={d.key} on:change={changed} placeholder="game" /></label>
-			<label>Volume (0–100)<input class="field" type="number" min="0" max="100" step="5" bind:value={d.volume} on:change={changed} /></label>
-		</div>
-		<p class="hint">Every Media element with this key plays at this volume (instead of its own) until a flow sets it again. 0 = muted.</p>
+		<label>Of the Media elements named<input class="field" bind:value={d.key} on:change={changed} placeholder="game" /></label>
+		<label>Volume ({d.volume ?? 0}%)<input type="range" min="0" max="100" step="5" bind:value={d.volume} on:change={changed} /></label>
 	{/if}
 	{#if d.type === 'list'}
 		<label>List<input class="field" bind:value={d.key} on:change={changed} placeholder="gameList" /></label>
-		<label>Description<input class="field" bind:value={d.description} on:change={changed} placeholder="What the list holds (shown on hover)" /></label>
 		<label>Do
 			<select class="field" bind:value={d.op} on:change={changed}>
 				{#each LIST_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
@@ -328,63 +315,59 @@
 		</label>
 		{#if d.op === 'add'}
 			{#each d.fields ?? [] as f, i (i)}
-				<div class="row">
+				<div class="pair">
 					<input class="field field-name" bind:value={f.name} on:change={changed} placeholder="score" />
-					<KeyField bind:value={f.value} {isKnown} placeholder={'{{total}}'} on:change={changed} />
-					<button class="x" title="Remove field" on:click={() => removeField(i)}>✕</button>
+					<div><KeyField bind:value={f.value} {isKnown} placeholder={'{{total}}'} on:change={changed} /></div>
+					<button class="btn-quiet px-1" title="Remove field" on:click={() => removeField(i)}>✕</button>
 				</div>
 			{/each}
-			<button class="link-btn" on:click={addField}>+ Field</button>
+			<button class="btn-quiet self-start" on:click={addField}>+ Field</button>
 		{:else if d.op === 'addList'}
-			<label>From list<input class="field" bind:value={d.from} on:change={changed} placeholder="gameList" /></label>
+			<label>The other list<input class="field" bind:value={d.from} on:change={changed} placeholder="gameList" /></label>
 		{:else if d.op === 'sort' || d.op === 'filter' || d.op === 'map'}
 			{#if d.op === 'map'}
-				<label>Field to set<input class="field" bind:value={d.field} on:change={changed} placeholder="rank" /></label>
+				<label>Field<input class="field" bind:value={d.field} on:change={changed} placeholder="rank" /></label>
 			{/if}
-			<label>{d.op === 'sort' ? 'Sort by (formula per item)' : d.op === 'filter' ? 'Keep items where (formula per item)' : 'Value (formula per item)'}</label>
-			<KeyField bind:value={d.formula} {isKnown} placeholder={d.op === 'filter' ? 'item => item.score >= 40' : d.op === 'map' ? 'item => item.score * 2' : 'item => item.score'} on:change={changed} />
+			<KeyField label={d.op === 'sort' ? 'Sort by' : d.op === 'filter' ? 'Keep items where' : 'Value'} bind:value={d.formula} {isKnown} placeholder={d.op === 'filter' ? 'item => item.score >= 40' : d.op === 'map' ? 'item => item.score * 2' : 'item => item.score'} on:change={changed} />
 			{#if d.op === 'sort'}
 				<label>Order
 					<select class="field" bind:value={d.order} on:change={changed}>
-						<option value="high">high → low</option>
-						<option value="low">low → high</option>
+						<option value="high">Highest first</option>
+						<option value="low">Lowest first</option>
 					</select>
 				</label>
 			{/if}
-			{#if listFormulaError}<p class="hint hint--error">{listFormulaError}</p>{/if}
+			{#if listFormulaError}<p class="note error">{listFormulaError}</p>{/if}
 		{:else if d.op === 'limit' || d.op === 'limitPer'}
 			{#if d.op === 'limitPer'}
-				<label>Per field<input class="field" bind:value={d.field} on:change={changed} placeholder="game" /></label>
+				<label>For each<input class="field" bind:value={d.field} on:change={changed} placeholder="game" /></label>
 			{/if}
-			<label>How many (a number or a formula)</label>
-			<KeyField bind:value={d.count} {isKnown} placeholder={'5 or max(10, min(30, gameList.count * 0.05))'} on:change={changed} />
+			<KeyField label="How many" bind:value={d.count} {isKnown} placeholder="5" on:change={changed} />
 		{/if}
+		<label>What it holds<input class="field" bind:value={d.description} on:change={changed} placeholder="Optional" /></label>
 	{/if}
 	{#if d.type === 'clearValues'}
-		<label>Values to clear<input class="field" bind:value={d.keys} on:change={changed} placeholder="gameList, total" /></label>
+		<label>Names<input class="field" bind:value={d.keys} on:change={changed} placeholder="gameList, total" /></label>
 	{/if}
 	{#if d.type === 'obsReplayBufferSettings'}
-		<div class="row">
-			<label>Length (seconds)<input class="field" type="number" min="5" step="5" bind:value={d.seconds} on:change={changed} /></label>
+		<div class="pair">
+			<label>Seconds<input class="field" type="number" min="5" step="5" bind:value={d.seconds} on:change={changed} /></label>
 			<label>Format
 				<select class="field" bind:value={d.format} on:change={changed}>
-					<option value={undefined}>keep</option>
+					<option value={undefined}>No change</option>
 					{#each Object.entries(REPLAY_FORMATS) as [value, label] (value)}<option {value}>{label}</option>{/each}
 				</select>
 			</label>
 		</div>
-		<label>File name (prefix)</label>
-		<KeyField bind:value={d.fileName} {isKnown} placeholder={'Froggi {{state.match.id}} game {{state.match.gameNumber}}'} on:change={changed} />
-		<p class="hint">Sets OBS's replay buffer in the active output mode. File name: the start of each replay file's name ({'{{keys}}'} filled when the card runs; folders come from OBS's own Filename Formatting). Nothing happens when it already matches; otherwise the buffer restarts to apply it (what it held so far is lost). Up to 8 minutes covers a whole game — OBS keeps it in memory (about 45 MB per minute at 6 Mbit/s).</p>
+		<KeyField label="File name starts with" bind:value={d.fileName} {isKnown} placeholder={'Froggi {{state.match.id}} game {{state.match.gameNumber}}'} on:change={changed} />
+		<p class="note">A change restarts the buffer, and what it held is lost.</p>
 	{/if}
 	{#if d.type === 'notify' || d.type === 'log'}
-		<label>Message</label>
-		<KeyField bind:value={d.message} {isKnown} on:change={changed} />
-		<p class="hint">{d.type === 'notify' ? 'Pops up in Froggi.' : "Written to Froggi's log file (main.log)."}</p>
+		<KeyField label="Message" bind:value={d.message} {isKnown} on:change={changed} />
 	{/if}
 
 	{#if d.type === 'httpPost'}
-		<div class="row">
+		<div class="pair">
 			<select class="field method" value={methodChoice} on:change={(e) => setMethod(e.currentTarget.value)}>
 				<option value="POST">POST</option>
 				<option value="GET">GET</option>
@@ -395,29 +378,29 @@
 				<datalist id="flow-methods"><option value="PUT" /><option value="PATCH" /><option value="DELETE" /><option value="HEAD" /><option value="OPTIONS" /></datalist>
 			{/if}
 		</div>
-		<label>URL</label>
-		<KeyField bind:this={urlField} secret bind:value={d.url} isKnown={isKnownHere} placeholder="https://…" on:change={changed} />
+		<KeyField bind:this={urlField} label="URL" secret bind:value={d.url} isKnown={isKnownHere} placeholder="https://…" on:change={changed} />
 		<label>Authentication
 			<select class="field" value={auth} on:change={(e) => setAuth(e.currentTarget.value)}>
 				<option value="none">None</option>
 				<option value="bearer">Bearer token</option>
-				<option value="oauth">OAuth 2 (client credentials)</option>
+				<option value="oauth">OAuth 2 client credentials</option>
 			</select>
 		</label>
 		{#if auth === 'bearer'}
+			<!-- svelte-ignore a11y-label-has-associated-control -->
 			<label>Token<SecretInput bind:value={d.bearerToken} sites={[site]} on:change={changed} /></label>
 		{:else if auth === 'oauth'}
 			<label>Token URL<input class="field" bind:value={d.oauth.tokenUrl} on:change={changed} placeholder="https://…/oauth2/token" /></label>
 			<label>Client ID<input class="field" bind:value={d.oauth.clientId} on:change={changed} /></label>
+			<!-- svelte-ignore a11y-label-has-associated-control -->
 			<label>Client secret<SecretInput bind:value={d.oauth.clientSecret} sites={[siteOf(d.oauth.tokenUrl, $secrets), site]} on:change={changed} /></label>
-			<label>Scope (optional)<input class="field" bind:value={d.oauth.scope} on:change={changed} /></label>
-			<label>Send client ID + secret
+			<label>Scope<input class="field" bind:value={d.oauth.scope} on:change={changed} placeholder="Optional" /></label>
+			<label>Send ID and secret
 				<select class="field" bind:value={d.oauth.credentials} on:change={changed}>
 					<option value="body">In the request body</option>
 					<option value="basic">As Basic auth</option>
 				</select>
 			</label>
-			<p class="hint">Froggi gets an access token, reuses it until it expires and sends it as a Bearer token. Check your provider's docs for how it wants the client ID and secret.</p>
 		{/if}
 		<details class="headers" open={!!d.headers?.length}>
 			<summary>Headers ({defaultHeaders.length + (d.headers?.length ?? 0)})</summary>
@@ -425,17 +408,17 @@
 				<div class="header-row header-row--auto">
 					<span class="h-name">{h.name}</span>
 					<span class="h-value">{h.value}</span>
-					{#if !(h.name === 'Authorization' && d.oauth)}<button class="link" title="Override this header" on:click={() => editDefault(h)}>Edit</button>{:else}<span />{/if}
+					{#if !(h.name === 'Authorization' && d.oauth)}<button class="btn-quiet" on:click={() => editDefault(h)}>Edit</button>{:else}<span />{/if}
 				</div>
 			{/each}
 			{#each d.headers ?? [] as h, i}
 				<div class="header-row">
 					<input class="field" placeholder="Name" bind:value={h.name} on:change={changed} />
-					<KeyField secret bind:value={h.value} isKnown={isKnownHere} placeholder="Value" on:change={changed} />
-					<button class="x" title="Remove header" on:click={() => removeHeader(i)}>✕</button>
+					<div><KeyField secret bind:value={h.value} isKnown={isKnownHere} placeholder="Value" on:change={changed} /></div>
+					<button class="btn-quiet px-1" title="Remove header" on:click={() => removeHeader(i)}>✕</button>
 				</div>
 			{/each}
-			<button class="link add" on:click={() => addHeader()}>+ Add header</button>
+			<button class="btn-quiet" on:click={() => addHeader()}>+ Header</button>
 		</details>
 		{#if !hasNoBody(d.method)}
 			<label>Body
@@ -444,35 +427,28 @@
 				</select>
 			</label>
 			{#if d.body === 'custom'}
-				<label>Body template</label>
 				<KeyField bind:value={d.template} isKnown={isKnownHere} multiline rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
-				<p class="hint">
-					{#if pretty !== null}
-						JSON — sent as application/json · <button class="link" disabled={pretty === d.template} on:click={() => { d.template = pretty; changed(); }}>Prettify</button>
-					{:else}
-						Not JSON — sent as plain text. Put text keys in quotes in JSON: "{'{{playerName}}'}".
-					{/if}
-				</p>
-			{:else}
-				<p class="hint">Sent as {'{ flow, trigger, timestamp, tokens, payload }'} — tokens are the trigger's keys{keys.length ? ` (${keys.join(', ')})` : ''}; payload shapes match the webhooks.</p>
+				{#if pretty !== null}
+					<button class="btn-quiet self-start" disabled={pretty === d.template} on:click={() => { d.template = pretty; changed(); }}>Tidy up</button>
+				{:else if /^\s*[{[]/.test(d.template ?? '')}
+					<p class="note error">Not valid JSON yet. Text needs quotes: "{'{{playerName}}'}"</p>
+				{/if}
 			{/if}
-		{:else}
-			<p class="hint">{(d.method || 'GET').toUpperCase()} sends no body — put {'{{keys}}'} in the URL (they are URL-encoded).</p>
 		{/if}
 	{/if}
 
 	{#if hasKeys}
-		<p class="hint">Click a key to insert it where your cursor was:</p>
-		<div class="chips">
+		<p class="note">Insert</p>
+		<div class="choices">
 			{#each keys as key}
 				<button
-					class="chip chip--on"
+					class="choice"
 					use:tooltip={{ content: chipTip(key), placement: 'top', delay: [300, 0] }}
 					on:click={() => insertKey(key)}>{key}</button
 				>
 			{/each}
-			<button class="chip" on:click={() => (stateOpen = true)}>All keys & game state…</button>
-			{#if d.type === 'httpPost'}<button class="chip" title="A password, token or private address" on:click={pickSecret}>Secret…</button>{/if}
+			<button class="choice" on:click={() => (stateOpen = true)}>More…</button>
+			{#if d.type === 'httpPost'}<button class="choice" on:click={pickSecret}>Secret…</button>{/if}
 		</div>
 	{/if}
 	{#if d.type === 'obsReplayBuffer'}
@@ -498,7 +474,7 @@
 	{/if}
 
 	{#if canRemove}
-		<button class="delete" on:click={() => dispatch('delete')}>Remove node</button>
+		<button class="btn-quiet mt-2 self-start" on:click={() => dispatch('delete')}>Delete card</button>
 	{/if}
 </div>
 
@@ -506,39 +482,19 @@
 <FlowOutputModal bind:open={outputOpen} title={describe(node)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} sections={outputSections} />
 
 <style>
-	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8rem; }
-	label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.7rem; opacity: 0.85; }
-	.field {
-		height: 2rem; padding: 0 0.5rem; font-size: 0.8rem; border-radius: 0.3rem;
-		background: transparent; color: var(--secondary-color);
-		border: 1px solid color-mix(in srgb, var(--secondary-color) 30%, transparent);
-	}
-	select.field option { color: #000; }
-	.row { display: flex; gap: 0.4rem; }
-	.row > label { flex: 1; min-width: 0; }
-	.row > label > .field { min-width: 0; width: 100%; }
-	label.check { flex-direction: row; align-items: center; gap: 0.4rem; }
-	.area { height: auto; padding: 0.4rem 0.5rem; font-family: monospace; font-size: 0.72rem; resize: vertical; }
-	.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
-	.chip { font-size: 0.72rem; padding: 0.15rem 0.55rem; border-radius: 1rem; border: 1px solid var(--secondary-color); opacity: 0.4; color: var(--secondary-color); background: transparent; }
-	.chip--on { opacity: 1; background: color-mix(in srgb, var(--secondary-color) 15%, transparent); }
-	.hint { font-size: 0.68rem; opacity: 0.5; }
-	.hint--error { color: #f87171; opacity: 1; }
+	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }
+	label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted-color); }
+	.pair { display: flex; align-items: center; gap: 0.4rem; }
+	.pair > label, .pair > div { flex: 1; min-width: 0; }
+	input[type='range'] { accent-color: var(--secondary-color); }
+	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+	.error { color: var(--danger-color); }
 	.field-name { width: 6.5rem; flex: none; }
-	.link-btn { align-self: flex-start; background: none; color: inherit; font-size: 0.72rem; text-decoration: underline; opacity: 0.75; }
 	.method { width: 7rem; }
-	.method-custom { width: 6rem; text-transform: uppercase; }
-	.link { background: none; text-decoration: underline; color: inherit; padding: 0; font-size: inherit; }
-	.link:disabled { opacity: 0.4; text-decoration: none; }
-	.header-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 0.3rem; align-items: start; }
-	.x { background: none; color: inherit; opacity: 0.5; font-size: 0.7rem; padding: 0.4rem 0.2rem; }
-	.x:hover { opacity: 1; }
-	.add { align-self: flex-start; font-size: 0.7rem; }
-	.headers { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.7rem; }
-	.headers[open] { display: flex; }
-	.headers summary { cursor: pointer; opacity: 0.85; margin-bottom: 0.3rem; }
-	.header-row--auto { align-items: center; opacity: 0.6; font-family: monospace; font-size: 0.68rem; }
+	.method-custom { width: 6rem; }
+	.headers summary { cursor: pointer; color: var(--muted-color); }
+	.headers[open] summary { margin-bottom: 0.3rem; }
+	.header-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 0.3rem; align-items: start; margin-bottom: 0.3rem; }
+	.header-row--auto { align-items: center; color: var(--muted-color); font-family: monospace; font-size: 0.75rem; }
 	.h-name, .h-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.headers .header-row { margin-bottom: 0.3rem; }
-	.delete { margin-top: 0.4rem; font-size: 0.72rem; color: #ef4444; text-align: left; background: none; }
 </style>

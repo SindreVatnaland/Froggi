@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import { IronManService } from '../../electron/services/ironmanService';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { FakeSocket } from './helpers/peers';
 import type {
 	IronManSession,
 	IronManSettings,
@@ -100,16 +101,7 @@ function makeGameSettings(localCharId: number, oppCharId?: number): any {
 
 // ── Test setup ────────────────────────────────────────────────────────────────
 
-/** One end of a connection between two services: what one sends, the other gets. */
-class FakeSocket extends EventEmitter {
-	static OPEN = 1;
-	readyState = 1;
-	other: FakeSocket | null = null;
-	send(text: string) { this.other?.emit('message', text); }
-	close() { if (this.readyState !== 1) return; this.readyState = 3; this.emit('close'); const other = this.other; this.other = null; other?.close(); }
-}
-let mockDial: ((url: string) => FakeSocket) | null = null;
-jest.mock('ws', () => Object.assign(function (url: string) { return mockDial!(url); }, { OPEN: 1 }));
+jest.mock('ws', () => require('./helpers/peers').FakeSocket);
 
 describe('IronManService', () => {
 	let localEmitter: TypedEmitter;
@@ -133,7 +125,6 @@ describe('IronManService', () => {
 			{
 				sendMessage,
 				ironManPeerWss: { on: jest.fn() },
-				lobbyGame: null,
 			} as any,
 			{
 				getCurrentPlayerConnectCode: () => connectCode,
@@ -144,6 +135,7 @@ describe('IronManService', () => {
 				getIronManStandardLeaderboard: jest.fn().mockReturnValue([]),
 				setIronManStandardLeaderboard: saveLeaderboard,
 			} as any,
+			{ game: null } as any,
 		);
 	});
 
@@ -613,8 +605,9 @@ describe('IronManService', () => {
 			void new IronManService(
 				{ info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
 				{ getVersion: () => '1.0.0' } as any, local, client,
-				{ sendMessage: sent, ironManPeerWss: wss, lobbyGame: null } as any,
+				{ sendMessage: sent, ironManPeerWss: wss } as any,
 				{ getCurrentPlayerConnectCode: () => code, getIronManLeaderboard: () => [], setIronManLeaderboard: jest.fn(), getIronManFullRosterLeaderboard: () => [], setIronManFullRosterLeaderboard: jest.fn(), getIronManStandardLeaderboard: () => [], setIronManStandardLeaderboard: jest.fn() } as any,
+				{ game: null, socketTo: () => new FakeSocket('friend') } as any,
 			);
 			local.emit('CurrentPlayer', { playerIndex: 0, displayName: name } as any);
 			const last = (topic: string) => sent.mock.calls.filter((c: any[]) => c[0] === topic).at(-1)?.[1];
@@ -622,11 +615,7 @@ describe('IronManService', () => {
 		}
 		function join(settings: IronManSettings) {
 			const host = side('Frog', 'FROG#1'), guest = side('Toad', 'TOAD#2');
-			mockDial = () => {
-				const [a, b] = [new FakeSocket(), new FakeSocket()]; a.other = b; b.other = a;
-				setImmediate(() => { host.wss.emit('connection', b); a.emit('open'); });
-				return a;
-			};
+			FakeSocket.host = host.wss;
 			host.client.emit('IronManStartLobby', settings);
 			guest.client.emit('IronManPeerConnect', 'http://host');
 			return new Promise<{ host: typeof host; guest: typeof guest }>((done) => setTimeout(() => done({ host, guest }), 10));
@@ -661,6 +650,36 @@ describe('IronManService', () => {
 			expect(host.session().opponentRoster!.slots.map((s) => s.characterId)).toEqual([7, 8, 9]);
 		});
 
+		it('only the host starts a shared random roster', async () => {
+			const settings = { ...makeSettings(), rosterSize: 3, charSelection: 'random' as const, randomSync: 'shared' as const };
+			const { host, guest } = await join(settings);
+			guest.client.emit('StartIronMan', start('guest', settings, [2]));
+			expect([host.session() ?? null, host.lobby()?.role]).toEqual([null, 'host']);
+			host.client.emit('StartIronMan', start('host', settings, [7, 8, 9]));
+			expect([host.session().role, host.session().localRoster.slots.length]).toEqual(['host', 3]);
+		});
+
+		it('the host goes back from the lobby: the friend hears it and does not keep knocking', async () => {
+			const { host, guest } = await join(makeSettings()), knocks = jest.fn();
+			host.wss.on('connection', knocks);
+			jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+			host.client.emit('StopIronMan');
+			expect(guest.lobby()).toBeNull();
+			jest.advanceTimersByTime(60000);
+			await new Promise((done) => setImmediate(done));
+			jest.useRealTimers();
+			expect(knocks).not.toHaveBeenCalled();
+		});
+
+		it('rules that miss something are not taken', async () => {
+			const guest = side('Toad', 'TOAD#2'), theirs = new EventEmitter();
+			theirs.on('connection', (ws) => setImmediate(() => ws.other.emit('message', JSON.stringify({ type: 'IronManWelcome', version: '1.0.0', settings: { variant: 'standard' }, roster: makeRoster([1]), yours: makeRoster([2]) }))));
+			FakeSocket.host = theirs;
+			guest.client.emit('IronManPeerConnect', 'http://host');
+			await new Promise((done) => setTimeout(done, 10));
+			expect([guest.session() ?? null, guest.lobby().settings ?? null]).toEqual([null, null]);
+		});
+
 		it('the host changes the rules after the guest was ready: the guest chooses again', async () => {
 			const settings = makeSettings(), { host, guest } = await join(settings);
 			guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
@@ -680,6 +699,24 @@ describe('IronManService', () => {
 				if (variant === 'standard') for (const char of [4, 5, 6]) game([host, guest], [1, char], 0);
 				else for (const char of [1, 2, 3]) game([host, guest], [char, 4], 0);
 				expect([host.session().winner, guest.session().winner]).toEqual(['local', 'opponent']);
+			}
+		});
+
+		it('a friend who closed Froggi and joins again goes on with the characters that are left', async () => {
+			for (const variant of ['standard', 'full_roster'] as const) {
+				const settings = makeSettings(variant), { host, guest } = await join(settings);
+				host.client.emit('StartIronMan', start('host', settings, [1, 2, 3]));
+				guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
+				game([host, guest], [1, 4], variant === 'standard' ? 0 : 1);
+				const left = (roster: any) => roster.slots.filter((slot: any) => !slot.depleted && !slot.completed).map((slot: any) => slot.characterId);
+				expect(left(host.session().opponentRoster)).toEqual([5, 6]);
+				guest.client.emit('StopIronMan');
+				await new Promise((done) => setTimeout(done, 10));
+				const back = side('Toad', 'TOAD#2');
+				back.client.emit('IronManPeerConnect', 'http://host');
+				await new Promise((done) => setTimeout(done, 10));
+				expect([left(back.session().localRoster), left(back.session().opponentRoster), back.session().localRoster.currentIndex]).toEqual([[5, 6], left(host.session().localRoster), 1]);
+				expect([left(host.session().opponentRoster), host.session().opponentConnected, back.session().startedAt - host.session().startedAt < 50]).toEqual([[5, 6], true, true]);
 			}
 		});
 

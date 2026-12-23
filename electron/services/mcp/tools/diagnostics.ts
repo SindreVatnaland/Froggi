@@ -4,28 +4,31 @@ import { isObsRunning } from '../../../utils/obsProcess';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { windowPicture } from '../windowPicture';
+import { computerName, inGameHelp } from '../computer';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: Dolphin/OBS connection, game state, injected overlays, ngrok/Tailscale remote access, whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, ngrok/Tailscale remote access, whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
+				computer: computerName(),
 				dolphinConnection: mcpContext.storeDolphin!.getDolphinConnectionState(),
 				obsConnection: mcpContext.storeObs!.getConnectionState(),
 				// connected / connecting / openNotConnected / closed (set up before) / notSetUp (never connected)
 				obsStatus: obsStatus(mcpContext.storeObs!.getConnection(), await isObsRunning()),
 				gameState: mcpContext.storeLiveStats!.getGameState(),
 				statsScene: mcpContext.storeLiveStats!.getStatsScene(),
-				// Scenes change only through flows — false = no enabled flow switches scenes (Restore default on the Flows page)
+				// Scenes change only through flows — false = no enabled flow switches scenes (Flow problems → Restore Froggi's own scene flow)
 				sceneSwitchingFlowEnabled: mcpContext.flowService!.getFlows().some((f) => f.enabled && f.nodes.some((n) => n.kind === 'action' && n.data.type === 'setScene')),
 				injectedOverlayIds: mcpContext.overlayInjector!.injectedOverlayIds,
 				ngrok: mcpContext.ngrokService!.getStatus(),
 				tailscale: mcpContext.messageHandler!.getTailscaleStatus(),
 				// Whether remote devices can control Froggi at all (never the password itself). See explain_topic host-password.
 				hostPasswordSet: Boolean(mcpContext.storeSettings!.getAuthorizationKey()),
+				twitchName: mcpContext.storeSettings!.getTwitchUsername() || 'not set (Minigames → Bingo → Twitch chat votes)',
 				currentScreen: mcpContext.routeStore!.getCurrentRoute(),
 			});
 		},
@@ -71,14 +74,14 @@ export function registerDiagnosticsTools(server: McpServer) {
 
 	server.registerTool(
 		'get_injection_status',
-		{ description: 'Overlay-injection state: whether injection is supported (Windows only), if Dolphin is connected, whether auto-inject-on-connect is enabled, the overlays currently injected, and the persisted set toggled to auto-inject.', inputSchema: {} },
+		{ description: 'Showing things INSIDE the game window (Bingo board, Twitch chat, alerts, any overlay): whether this computer can do it (Windows only), the steps, and what to offer when it can\'t. Also: is Dolphin connected, which overlays are switched on for the game, which are in it now, and whether they come back every time.', inputSchema: {} },
 		async () => text({
-			supported: process.platform === 'win32',
-			platform: process.platform,
+			...inGameHelp(),
+			computer: computerName(),
 			dolphinConnected: mcpContext.storeDolphin!.getDolphinConnectionState(),
-			autoInjectEnabled: mcpContext.froggiStore!.getAutoInjectEnabled(),
-			injectedOverlayIds: mcpContext.overlayInjector!.injectedOverlayIds,
-			autoInjectOverlayIds: mcpContext.froggiStore!.getAutoInjectOverlayIds(),
+			switchedOn: mcpContext.froggiStore!.getAutoInjectOverlayIds(),
+			inTheGameNow: mcpContext.overlayInjector!.injectedOverlayIds,
+			comeBackEveryTime: mcpContext.froggiStore!.getAutoInjectEnabled(), // false: only for the one game (set_auto_inject)
 		}),
 	);
 

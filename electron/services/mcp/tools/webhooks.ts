@@ -19,7 +19,7 @@ export function registerWebhookReadTools(server: McpServer) {
 	server.registerTool(
 		'get_webhook_reference',
 		{
-			description: 'Outbound webhooks: the exact JSON Froggi POSTs (envelope + a real sample payload for every event, the same body the "Send test" button sends), per-event throttling, and the user\'s webhooks (id, name, enabled, events, auth type, site, names of their secrets; never a full address). Use it to help integrate Homey / Home Assistant / Node-RED / Streamer.bot (lights that follow game state or percent, tournament lighting, triggering things on another device), and pair it with explain_topic "webhooks-smart-home". save_webhook adds or changes one; the user finds them in Froggi → Stream → Automation → Webhooks.',
+			description: 'Outbound webhooks: the exact JSON Froggi POSTs (envelope + a real sample payload for every event, the same body "Test" sends), per-event throttling, and the user\'s webhooks (id, name, enabled, events, auth type, site, names of their secrets; never a full address). Use it to help integrate Homey / Home Assistant / Node-RED / Streamer.bot (lights that follow game state or percent, tournament lighting, triggering things on another device), and pair it with explain_topic "webhooks-smart-home". save_webhook adds or changes one; the user finds them in Froggi → Stream → Automation → Webhooks.',
 			inputSchema: {},
 		},
 		async () => {

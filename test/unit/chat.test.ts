@@ -507,10 +507,11 @@ describe('what is open in Froggi', () => {
 		expect(PAGES.map((p) => p.path).filter((p) => !real.includes(p))).toEqual([]);
 		expect(PAGES.map((p) => p.parent).filter((p) => p && !real.includes(p))).toEqual([]);
 		expect(['/obs/overlay/x', '/obs/overlay/assets', '/obs/flows/x', '/nope'].map(pageTitle)).toEqual(['Overlay editor', 'Asset packs', 'Flow', undefined]);
-		expect(chatInstructions(false)).toContain('[OBS Connection](/obs/setup)');
+		expect(chatInstructions(false)).toContain('[OBS connection](/obs/setup)');
 		const parts = [...chatInstructions(false).matchAll(/\(\/settings#([\w-]+)\)/g)].map(([, id]) => id);
 		const settings = fs.readFileSync('frontend/src/routes/settings/+page.svelte', 'utf8');
-		expect(parts.map((id) => settings.includes(`id="${id}"`))).toEqual([true, true]);
+		expect(parts.length).toBeGreaterThan(1);
+		expect(parts.filter((id) => !settings.includes(`id="${id}"`))).toEqual([]);
 	});
 });
 

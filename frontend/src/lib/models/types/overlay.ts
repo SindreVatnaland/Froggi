@@ -94,6 +94,8 @@ export interface ElementPayload {
 	shadow: Shadow;
 	string: string | undefined;
 	url: string | undefined;
+	/** Web page element, in percent: 100 = the page as in an OBS source of that size (utils/pageZoom.ts). Missing in older ones. */
+	zoom?: number;
 	textStroke: Stroke;
 	transform: CssTransform;
 	visibility: VisibilityAnimations;

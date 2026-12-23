@@ -109,11 +109,11 @@ export class ElectronOverlayStore {
 			if (stored) this.messageHandler.sendMessage('SceneUpdate', overlayId, statsScene, stored);
 			return { entryIds: [] };
 		};
-		if (await this.sqliteOverlay.isDemo(overlayId)) return refuse('demo overlays are read-only — duplicate it first');
+		if (await this.sqliteOverlay.isDemo(overlayId)) return refuse('demo overlays are read-only, duplicate it first');
 		// Only NEW overlaps are refused, so older overlays that already have some stay editable.
 		const before = layerOverlaps(stored);
 		const added = [...layerOverlaps(scene)].filter((p) => !before.has(p));
-		if (added.length) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer — put one of them on another layer`);
+		if (added.length) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
 
 		for (const [index, layer] of scene.layers.entries()) {
 			layer.index = index;
@@ -205,7 +205,7 @@ export class ElectronOverlayStore {
 
 		const ct = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
 		const ext = ALLOWED.includes(urlExt) ? urlExt : FONT_EXT_BY_CT[ct];
-		if (!ext) return { error: 'Not a font file — expected .ttf/.otf/.woff/.woff2 (by URL extension or content-type)' };
+		if (!ext) return { error: 'Not a font file. Expected .ttf/.otf/.woff/.woff2 (by URL extension or content-type)' };
 
 		const buf = Buffer.from(await res.arrayBuffer());
 		if (buf.length > 5 * 1024 * 1024) return { error: 'Font too large (>5MB)' };
@@ -246,7 +246,7 @@ export class ElectronOverlayStore {
 		let css: string;
 		try {
 			const res = await fetch(cssUrl);
-			if (res.status === 400) return { error: `Google Fonts has no font named "${family}"${weight ? ` in weight ${weight}` : ''} — check the spelling on fonts.google.com` };
+			if (res.status === 400) return { error: `Google Fonts has no font named "${family}"${weight ? ` in weight ${weight}` : ''}. Check the spelling on fonts.google.com` };
 			if (!res.ok) return { error: `Google Fonts lookup failed: HTTP ${res.status}` };
 			css = await res.text();
 		} catch (e) {
@@ -273,7 +273,7 @@ export class ElectronOverlayStore {
 			filePath = filePaths[0];
 		}
 		const ext = path.extname(filePath).toLowerCase();
-		if (!ALLOWED.includes(ext)) return { error: 'Not a font file — expected .ttf/.otf/.woff/.woff2' };
+		if (!ALLOWED.includes(ext)) return { error: 'Not a font file. Use .ttf, .otf, .woff or .woff2' };
 		try {
 			const problem = fileProblem(path.basename(filePath), fs.statSync(filePath).size);
 			if (problem) return { error: problem };
@@ -349,7 +349,7 @@ export class ElectronOverlayStore {
 			return { error: `Could not read image: ${(e as Error).message}` };
 		}
 		if (ext === '.jpeg') ext = '.jpg';
-		if (!ALLOWED.includes(ext)) return { error: 'Not a supported image or video (png/jpg/gif/webp/svg/avif, mp4/webm) — check the extension or content type' };
+		if (!ALLOWED.includes(ext)) return { error: 'Not a supported image or video (png/jpg/gif/webp/svg/avif, mp4/webm). Check the extension or content type' };
 		const problem = fileProblem(`${baseName || 'The file'}${ext}`, buf.length);
 		if (problem) return { error: problem };
 
@@ -425,42 +425,9 @@ export class ElectronOverlayStore {
 		return overlay;
 	}
 
-	async cleanupCustomResources() {
-		const overlays = await this.getOverlays()
-		Object.values(overlays).forEach((overlay) => this.cleanupCustomResourceByOverlayId(overlay.id))
-	}
-
-	async cleanupCustomResourceByOverlayId(overlayId: string) {
-		const overlay = await this.getOverlayById(overlayId)
-		if (isNil(overlay)) return;
-		const itemsKebabId = Object.values(LiveStatsScene).map(statsScene => {
-			return overlay[statsScene]?.layers?.map((layer: Layer) => layer.items).flat() ?? []
-		}).flat()
-			.map(item => kebabCase(item.id))
-		const customFileEntry = path.join(this.appDir, "public", "custom", overlay.id)
-		if (!fs.existsSync(customFileEntry)) {
-			this.log.verbose("Path:", customFileEntry, "does not exist")
-			return;
-		}
-		const storedCustomTypes = fs.readdirSync(customFileEntry, { withFileTypes: true })
-			.filter(dirent => dirent.isDirectory())
-			.map(dirent => dirent.name);
-		storedCustomTypes.forEach(type => {
-			const fileTypeDir = path.join(customFileEntry, type)
-			const existingFiles = fs.readdirSync(fileTypeDir, { withFileTypes: true })
-				.map(dirent => dirent.name)
-			existingFiles.forEach(file => {
-				// Deletes all files with name different from any item id's
-				if (itemsKebabId.some(id => file.includes(id))) return;
-				const filePath = path.join(fileTypeDir, file)
-				fs.rmSync(filePath)
-			})
-		})
-	}
-
-	updateOverlay(overlay: Overlay): void {
+	async updateOverlay(overlay: Overlay): Promise<void> {
 		if (!overlay || overlay.isDemo) return;
-		this.setOverlay(overlay)
+		await this.setOverlay(overlay)
 	}
 
 	/** Duplicates an overlay (scenes, layers, elements, custom files). Returns the new id. */
@@ -537,7 +504,7 @@ export class ElectronOverlayStore {
 		const prevItem = layer.items.find(item => item.id === itemId);
 
 		if (isNil(prevItem)) return
-		let newItem = cloneDeep({ ...prevItem, id: newId() }) as GridContentItem
+		let newItem = this.copyItem(overlayId, prevItem)
 
 		const findPosition = gridHelp.findSpace(newItem, layer.items, COL);
 
@@ -549,25 +516,20 @@ export class ElectronOverlayStore {
 			},
 		};
 
-		const customFileDir = path.join(this.appDir, "public", "custom", overlayId)
-		const prevFileName = kebabCase(prevItem?.id)
-		const newFileName = kebabCase(newItem?.id)
-
-		const files = findFilesStartingWith(customFileDir, prevFileName)
-		files.forEach(file => {
-			const source = file;
-			const target = file.replace(prevFileName, newFileName)
-			if (!fs.existsSync(source)) return;
-			fs.copyFileSync(source, target)
-		})
-		// Currently not a flexible solution
-		newItem.data.font.src = prevItem.data.font.src?.replace(prevFileName, newFileName)
-		newItem.data.image.name = prevItem.data.image.name?.replace(prevFileName, newFileName)
-		if (prevItem.data.rpsIcons) newItem.data.rpsIcons = Object.fromEntries(Object.entries(prevItem.data.rpsIcons).map(([hand, name]) => [hand, name?.replace(prevFileName, newFileName)]));
-
 		layer.items.push(newItem);
 
-		this.setOverlay(overlay)
+		await this.setOverlay(overlay)
+	}
+
+	/** A copy with its own id and its own files: they are named after the element. */
+	private copyItem(overlayId: string, item: GridContentItem): GridContentItem {
+		const id = newId();
+		const [from, to] = [item.id, id].map(kebabCase);
+		for (const file of findFilesStartingWith(path.join(this.appDir, "public", "custom", overlayId), from)) {
+			fs.copyFileSync(file, path.join(path.dirname(file), path.basename(file).replace(from, to)));
+		}
+		const data = JSON.stringify(item.data).split(from).join(to).split(item.id).join(id);
+		return { ...cloneDeep(item), id, data: JSON.parse(data) };
 	}
 
 	/**
@@ -683,24 +645,7 @@ export class ElectronOverlayStore {
 		const duplicatedLayer: Layer = cloneDeep(overlay[statsScene].layers[layerIndex]);
 		delete duplicatedLayer.id;
 
-		const customFileDir = path.join(this.appDir, "public", "custom", overlayId)
-
-		duplicatedLayer.items.forEach(item => {
-			const prevId = `${item.id}`
-			const prevFileName = kebabCase(prevId)
-			item.id = newId()
-			const newFileName = kebabCase(item.id)
-			const files = findFilesStartingWith(customFileDir, prevFileName)
-			files.forEach(file => {
-				const source = file;
-				const target = file.replace(prevFileName, newFileName)
-				fs.copyFileSync(source, target)
-			})
-			// Currently not a flexible solution
-			item.data.font.src = item.data.font.src?.replace(prevFileName, newFileName)
-			item.data.image.name = item.data.image.name?.replace(prevFileName, newFileName)
-			if (item.data.rpsIcons) item.data.rpsIcons = Object.fromEntries(Object.entries(item.data.rpsIcons).map(([hand, name]) => [hand, name?.replace(prevFileName, newFileName)]));
-		})
+		duplicatedLayer.items = duplicatedLayer.items.map((item) => this.copyItem(overlayId, item))
 
 		const layers: Layer[] = [...overlay[statsScene].layers];
 		overlay[statsScene].layers = [
@@ -745,7 +690,7 @@ export class ElectronOverlayStore {
 			...scene.layers.slice(layerIndex),
 		];
 
-		this.setScene(overlayId, statsScene, scene)
+		await this.setScene(overlayId, statsScene, scene)
 	}
 
 	/** Move a layer from one index to another (others shift). Returns the saved scene. */
@@ -790,7 +735,7 @@ export class ElectronOverlayStore {
 	async deleteLayer(overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerId: number) {
 		this.log.info("Delete layer", overlayId, statsScene)
 		const scene = await this.sqliteOverlay.getScene(sceneId) as Scene
-		if (!scene) return;
+		if (!scene || scene.layers.length < 2) return; // a scene without layers shows nothing, not even its background
 
 		scene.layers = scene.layers.filter((layer) => layer.id !== layerId);
 
@@ -823,28 +768,32 @@ export class ElectronOverlayStore {
 		});
 	}
 
+	/** The editor's changes one after the other: each reads what the one before it saved. */
+	private inOrder<A extends unknown[]>(change: (...args: A) => unknown) {
+		return (...args: A): void => {
+			this.changes = this.changes.then(() => change.apply(this, args)).catch((e) => this.log.error('Overlay change failed:', e));
+		};
+	}
+	private changes: Promise<unknown> = Promise.resolve();
+
 	private initSvelteListeners() {
-		this.clientEmitter.on('CleanupCustomResources', this.cleanupCustomResources.bind(this));
-
 		this.clientEmitter.on("RemoveDuplicateItems", this.removeDuplicateItems.bind(this));
-
-		this.clientEmitter.on('CleanupCustomResourcesByOverlayId', this.cleanupCustomResourceByOverlayId.bind(this));
 
 		this.clientEmitter.on("RemoveDuplicateItemsByOverlayId", this.removeDuplicateItemsByOverlayId.bind(this));
 
-		this.clientEmitter.on('OverlayUpdate', async (overlay) => {
-			this.updateOverlay(overlay);
-		});
+		this.clientEmitter.on('OverlayUpdate', this.inOrder(this.updateOverlay));
 
-		this.clientEmitter.on('SceneUpdate', async (overlayId, statsScene, scene) => {
-			this.setScene(overlayId, statsScene, scene)
-		})
+		this.clientEmitter.on('SceneUpdate', this.inOrder(async (overlayId: string, statsScene: LiveStatsScene, scene: Scene) => {
+			await this.setScene(overlayId, statsScene, scene);
+			// The element goes back to where it was: say why.
+			if (this.sceneRejection) this.messageHandler.sendMessage('Notification', 'Elements can only overlap when they are on different layers.', NotificationType.Info, 5000);
+		}));
 
 		// Editor Ctrl+Z / Ctrl+Shift+Z: the frontend never sees the history — the result is a normal SceneUpdate.
-		this.clientEmitter.on('OverlayUndo', (overlayId, statsScene) => void this.undoRedo(overlayId, statsScene).then((r) => 'error' in r && this.log.info('Undo:', r.error)));
-		this.clientEmitter.on('OverlayRedo', (overlayId, statsScene) => void this.undoRedo(overlayId, statsScene, { redo: true }).then((r) => 'error' in r && this.log.info('Redo:', r.error)));
+		this.clientEmitter.on('OverlayUndo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene).then((r) => 'error' in r && this.log.info('Undo:', r.error))));
+		this.clientEmitter.on('OverlayRedo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene, { redo: true }).then((r) => 'error' in r && this.log.info('Redo:', r.error))));
 
-		this.clientEmitter.on('OverlayDuplicate', (overlayId: string) => void this.copyOverlay(overlayId));
+		this.clientEmitter.on('OverlayDuplicate', this.inOrder((overlayId: string) => this.copyOverlay(overlayId)));
 
 		this.clientEmitter.on('OverlayDelete', this.deleteOverlay.bind(this));
 
@@ -854,21 +803,21 @@ export class ElectronOverlayStore {
 
 		this.clientEmitter.on('OverlayCreate', this.createOverlay.bind(this));
 
-		this.clientEmitter.on('SceneItemDuplicate', this.copySceneLayerItem.bind(this))
+		this.clientEmitter.on('SceneItemDuplicate', this.inOrder(this.copySceneLayerItem))
 
-		this.clientEmitter.on('LayerDelete', this.deleteLayer.bind(this))
+		this.clientEmitter.on('LayerDelete', this.inOrder(this.deleteLayer))
 
-		this.clientEmitter.on('LayerNew', this.addLayer.bind(this))
+		this.clientEmitter.on('LayerNew', this.inOrder(this.addLayer))
 
-		this.clientEmitter.on('LayerDuplicate', this.duplicateSceneLayer.bind(this))
+		this.clientEmitter.on('LayerDuplicate', this.inOrder(this.duplicateSceneLayer))
 
-		this.clientEmitter.on('LayerMove', this.moveLayer.bind(this))
+		this.clientEmitter.on('LayerMove', this.inOrder(this.moveLayer))
 
 		this.clientEmitter.on('SelectedItemChange', this.setCurrentItemId.bind(this));
 
 		this.clientEmitter.on('CurrentOverlayEditor', this.setCurrentOverlayEditor.bind(this));
 
-		this.clientEmitter.on('OverlayDownload', (overlayId) => void this.exportOverlay(overlayId));
+		this.clientEmitter.on('OverlayDownload', (overlayId) => void this.changes.then(() => this.exportOverlay(overlayId)));
 		this.clientEmitter.on('OverlayUpload', () => void this.importOverlayFile());
 	}
 
@@ -897,11 +846,12 @@ export class ElectronOverlayStore {
 		if (canceled || !filePath) return;
 		const files: Record<string, Uint8Array> = { 'overlay.json': Buffer.from(JSON.stringify(overlay)) };
 		const customDir = path.join(this.appDir, 'public', 'custom', overlayId);
+		const named = files['overlay.json'].toString(); // the folder also has the pictures of deleted elements, for undo
 		if (fs.existsSync(customDir)) {
 			for (const sub of fs.readdirSync(customDir, { withFileTypes: true })) {
 				if (!sub.isDirectory()) continue;
 				for (const file of fs.readdirSync(path.join(customDir, sub.name), { withFileTypes: true })) {
-					if (file.isFile()) files[`custom/${sub.name}/${file.name}`] = fs.readFileSync(path.join(customDir, sub.name, file.name));
+					if (file.isFile() && named.includes(file.name)) files[`custom/${sub.name}/${file.name}`] = fs.readFileSync(path.join(customDir, sub.name, file.name));
 				}
 			}
 		}
@@ -969,7 +919,7 @@ export class ElectronOverlayStore {
 			this.messageHandler.sendMessage('Notification', `Imported "${overlay.title}"`, NotificationType.Success);
 		} catch (e) {
 			this.log.error('Overlay import failed:', e);
-			this.messageHandler.sendMessage('Notification', 'Overlay import failed — not a valid Froggi overlay file', NotificationType.Danger);
+			this.messageHandler.sendMessage('Notification', 'Import failed. This file is no Froggi overlay.', NotificationType.Danger);
 		}
 	}
 

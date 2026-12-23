@@ -11,18 +11,6 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Ongoing Set Game Mode - Local/Direct/Unranked/Ranked"
-		value={CustomElement.MatchGameMode}
-		on:select={select}
-	>
-		Game Mode
-	</SelectOption>
-	<SelectOption
-		description="Ongoing Set Best Of - 3/5"
-		value={CustomElement.MatchBestOf}
-		on:select={select}
-	>
-		Best Of
-	</SelectOption>
+	<SelectOption value={CustomElement.MatchGameMode} description="Local, Direct, Unranked or Ranked" on:select={select}>Game mode</SelectOption>
+	<SelectOption value={CustomElement.MatchBestOf} description="3 or 5" on:select={select}>Best of</SelectOption>
 </div>

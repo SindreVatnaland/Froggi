@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { electronEmitter, strikeState } from '$lib/utils/store.svelte';
-	import { STRIKE_STAGES, stageStatus, strikeTurn } from '$lib/utils/strikeStageStatus';
-	import type { StageStatus } from '$lib/models/types/stageStriking';
+	import { STRIKE_STAGES, setWinnerOf, stageStatus, strikeTurn } from '$lib/utils/strikeStageStatus';
+	import type { StageStatus, StrikeState } from '$lib/models/types/stageStriking';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
 	import AddGameModal from './Modals/AddGameModal.svelte';
 	import { currentPlayers, gameFrame, recentGames } from '$lib/utils/store.svelte';
@@ -15,11 +15,17 @@
 	$: connected = s?.connectedPlayers ?? [];
 	$: firstGame = (s?.gameNum ?? 1) === 1 && !s?.lastWinner;
 
+	/** With the games only when the winner has more of them: somebody may have given up early. */
+	const setResult = (set: StrikeState) => {
+		const [won, lost] = setWinnerOf(set) === 1 ? [set.score.p1, set.score.p2] : [set.score.p2, set.score.p1];
+		return `${nameOf(setWinnerOf(set))} wins${won > lost ? ` ${won}–${lost}` : ''}`;
+	};
+
 	const PHASE_TEXT: Record<string, string> = {
 		charSelect: 'Picking characters (double blind)',
-		rps: 'Rock · paper · scissors',
-		rpsResult: 'RPS winner chooses strike order',
-		striking: 'Striking stages 1 · 2 · 1',
+		rps: 'Rock, paper, scissors',
+		rpsResult: 'The winner chooses who strikes first',
+		striking: 'Striking stages: 1, then 2, then 1',
 		stageBan: 'Winner bans a stage',
 		stagePick: 'Loser picks the stage',
 		charLock: 'Winner picks a character',
@@ -78,35 +84,30 @@
 </script>
 
 {#if active && s}
-	<div class="dash-card border-secondary strike-card">
+	<h2 class="heading">Stage striking</h2>
+	<div class="frame strike">
 		<div class="head">
-			<span class="dash-label">Stage striking · Game {s.gameNum} · Bo{s.bestOf}</span>
-			{#if s.paused}<span class="paused">Paused</span>{/if}
+			<span class="grow">
+				<b>{PHASE_TEXT[s.phase] ?? s.phase}</b>
+				{#if turnText}<span class="note">{turnText}</span>{/if}
+			</span>
+			{#if s.paused}<span class="tag">Paused</span>{/if}
+			<span class="tag">Game {s.gameNum}, best of {s.bestOf}</span>
 		</div>
-
-		<div class="devices">
-			{#each [1, 2] as n}
-				{@const p = n === 1 ? 1 : 2}
-				<span class="device"><span class="dot" class:dot--on={connected.includes(p)} />{nameOf(p)} · {connected.includes(p) ? 'connected' : 'not connected'}</span>
-			{/each}
-		</div>
-
-		<p class="phase">{PHASE_TEXT[s.phase] ?? s.phase}</p>
-		{#if turnText}<p class="turn">{turnText}</p>{/if}
 
 		{#if s.agreement}
-			<div class="banner">
+			<div class="ask">
 				<span>{nameOf(s.agreement.requestedBy)} asks to play a stage they already won on (DSR).</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), true)}>Allow</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), false)}>Decline</button>
+				<button class="btn" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), false)}>Decline</button>
+				<button class="btn btn-main" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), true)}>Allow</button>
 			</div>
 		{/if}
 
 		{#if s.phase === 'rpsResult' && s.rps.winner}
-			<div class="banner">
-				<span>{nameOf(s.rps.winner)} won RPS:</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>Strikes first</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Strikes second</button>
+			<div class="ask">
+				<span>{nameOf(s.rps.winner)} won. They strike</span>
+				<button class="btn" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>First</button>
+				<button class="btn" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Second</button>
 			</div>
 		{/if}
 
@@ -122,107 +123,95 @@
 					title={canClick && status === 'available' ? `${s.phase === 'stagePick' ? 'Pick' : 'Strike'} for ${nameOf(s.currentStriker)}` : stage.name}
 					on:click={() => clickStage(stage.stageId, status)}
 				>
-					<img src="/image/stages/{stage.stageId}.png" alt={stage.name} />
-					{#if label}<span class="tag">{label}</span>{/if}
+					<img src="/image/stages/{stage.stageId}.png" alt="" />
+					{#if label}<span class="why">{label}</span>{/if}
 					<span>{stage.name}</span>
 				</button>
 			{/each}
 		</div>
+		{#if canClick}<p class="note">Click a stage to act for {nameOf(s.currentStriker)}.</p>{/if}
 
-		{#if picking || s.characters.p1 != null || s.characters.p2 != null || s.phase === 'rps' || s.phase === 'rpsResult'}
 		<div class="players">
 			{#each [1, 2] as n}
+				{@const p = n === 1 ? 1 : 2}
 				{@const key = n === 1 ? 'p1' : 'p2'}
 				<span class="player" class:player--right={n === 2}>
-					<span class="pname">{nameOf(n === 1 ? 1 : 2)}</span>
+					<span class="dot" class:dot-ok={connected.includes(p)} class:dot-danger={!connected.includes(p)} />
+					<span>{nameOf(p)}<span class="note">{connected.includes(p) ? ' is connected' : ' is not connected'}</span></span>
 					{#each [s.characters[key], s.partnerCharacters?.[key]] as c, i}
-						{#if c != null}<img class="char" src="/image/characters/css/{c}.png" alt="" />{:else if i === 0 && picking}<span class="pending">picking…</span>{/if}
+						{#if c != null}<img class="char" src="/image/characters/css/{c}.png" alt="" />{:else if i === 0 && picking}<span class="note">picking…</span>{/if}
 					{/each}
 					{#if s.phase === 'rps' || s.phase === 'rpsResult'}<span>{rpsShown(s.rps[key])}</span>{/if}
 				</span>
 			{/each}
 		</div>
-		{/if}
 
 		{#if s.phase === 'playing'}
-			<div class="banner">
-				<span>Results come in from Slippi. Not recorded, or decided off the screen?</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={openReport} title="Add this game's result (characters, stage, winner, stocks left)">Report result…</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" title="Doesn't count — play this game again" on:click={() => $electronEmitter.emit('MarkWarmup')}>Cancel game</button>
+			<div class="ask">
+				<span class="note">Results come in by themselves</span>
+				<button class="btn" on:click={() => $electronEmitter.emit('MarkWarmup')}>Cancel game</button>
+				<button class="btn" on:click={openReport}>Report result…</button>
 			</div>
 		{/if}
 
 		{#if s.phase === 'setComplete'}
-			<div class="banner banner--done">
-				<span>🏆 {s.score.p1 > s.score.p2 ? s.p1Name : s.p2Name} wins {Math.max(s.score.p1, s.score.p2)}–{Math.min(s.score.p1, s.score.p2)}</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => $electronEmitter.emit('ResetSet')}>Close set</button>
+			<div class="ask">
+				<b>{setResult(s)}</b>
+				<button class="btn btn-main" on:click={() => $electronEmitter.emit('ResetSet')}>Close set</button>
 			</div>
 		{/if}
-
-
-		<div class="controls">
-			<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => $electronEmitter.emit('StrikeUndoAction')} title="Step back one action (strike, ban, pick, character, RPS, result)">↩ Undo</button>
-			<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => $electronEmitter.emit('StrikeRestartStep')} title="Start this step over">↻ Restart step</button>
-			<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => $electronEmitter.emit('StrikePause', !s?.paused)} title="While paused nobody can strike from their device — you still can here">{s.paused ? '▶ Resume striking' : '⏸ Pause striking'}</button>
-			{#if s.phase !== 'setComplete'}
-				<button class="btn text-xs h-7 px-3 border-secondary rounded ml-auto" on:click={() => (endOpen = true)}>End match</button>
-			{/if}
-		</div>
-		{#if canClick}<p class="hint">Click a stage to act for {nameOf(s.currentStriker)}.</p>{/if}
 
 		{#if endOpen}
-			<div class="banner banner--end">
-				<span>End the match — who won?</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => endMatch(1)}>{s.p1Name}</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => endMatch(2)}>{s.p2Name}</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => endMatch(null)}>No result</button>
-				<button class="btn text-xs h-7 px-3 rounded" on:click={() => (endOpen = false)}>Cancel</button>
+			<div class="ask">
+				<span>End the match. Who won?</span>
+				<button class="btn" on:click={() => (endOpen = false)}>Cancel</button>
+				<button class="btn" on:click={() => endMatch(null)}>No result</button>
+				<button class="btn" on:click={() => endMatch(1)}>{s.p1Name}</button>
+				<button class="btn" on:click={() => endMatch(2)}>{s.p2Name}</button>
 			</div>
 		{/if}
+
+		<div class="controls">
+			<button class="btn" on:click={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
+			<button class="btn" on:click={() => $electronEmitter.emit('StrikeRestartStep')}>Restart step</button>
+			<button class="btn" on:click={() => $electronEmitter.emit('StrikePause', !s?.paused)}>{s.paused ? 'Resume striking' : 'Pause striking'}</button>
+			{#if s.phase !== 'setComplete'}<button class="btn end" on:click={() => (endOpen = true)}>End match</button>{/if}
+		</div>
 	</div>
 {/if}
 
 <AddGameModal bind:open={reportOpen} bind:selectedGameIndex={reportIndex} preset={reportPreset} />
 
 <style>
-	.strike-card { display: flex; flex-direction: column; gap: 0.55rem; padding: 1rem 1.25rem; border-radius: 0.25rem; }
-	.dash-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.4; }
-	.head { display: flex; align-items: center; gap: 0.6rem; }
-	.paused { font-size: 0.65rem; font-weight: 700; color: #f59e0b; text-transform: uppercase; }
-	.devices { display: flex; gap: 1rem; font-size: 0.7rem; opacity: 0.7; }
-	.device { display: flex; align-items: center; gap: 0.35rem; }
-	.dot { width: 0.5rem; height: 0.5rem; border-radius: 50%; background: #f87171; }
-	.dot--on { background: #4ade80; }
-	.phase { font-size: 0.95rem; font-weight: 700; }
-	.turn { font-size: 0.8rem; color: #facc15; }
-	.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.75rem; padding: 0.5rem 0.6rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--secondary-color) 7%, transparent); }
-	.banner span { margin-right: auto; }
-	.banner--done { font-weight: 700; }
-	.banner--end { border: 1px solid #ef4444; }
-	.stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.4rem; }
-	.stage { position: relative; display: flex; flex-direction: column; gap: 0.15rem; background: none; color: var(--secondary-color); text-align: center; font-size: 0.6rem; border-radius: 0.3rem; padding: 0; }
-	.stage img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 0.3rem; border: 2px solid transparent; }
+	.strike { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.875rem; }
+	.head { display: flex; align-items: flex-start; gap: 0.5rem; }
+	.head .grow { flex: 1; }
+	.head b { display: block; }
+	.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border-radius: 0.25rem; background: var(--tint-color); }
+	.ask > :first-child { margin-right: auto; }
+	.stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+	.stage { position: relative; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; line-height: 1.25; text-align: center; }
+	.stage img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border: 2px solid transparent; border-radius: 0.25rem; }
 	.stage--locked img, .stage--struck img, .stage--dsr img { filter: grayscale(1) brightness(0.55); }
 	.stage--struck::after {
 		content: '✕'; position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9;
 		display: flex; align-items: center; justify-content: center;
-		font-size: 1.6rem; font-weight: 800; color: #ef4444;
+		font-size: 1.375rem; font-weight: 700; color: #fff;
 	}
 	/* Why a stage can't be chosen (Counterpick in game 1, DSR, Not legal, Played). */
-	.tag { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; }
-	.stage--dsr .tag { color: #fca5a5; }
-	.stage--dsr img { border-color: #ef4444; }
-	.stage--picked img { border-color: #22c55e; }
-	.stage--picked .tag { display: none; }
-	.stage--clickable img { cursor: pointer; }
+	.why { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; }
+	.stage--picked img { border-color: var(--success-color); }
+	.stage--picked .why { display: none; }
+	.stage--clickable { cursor: pointer; }
 	.stage--clickable:hover img { border-color: var(--secondary-color); }
-	.players { display: flex; justify-content: space-between; font-size: 0.72rem; }
-	.player { display: flex; align-items: center; gap: 0.35rem; }
+	.players { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
+	.player { display: flex; align-items: center; gap: 0.5rem; }
 	.player--right { flex-direction: row-reverse; }
-	.pname { opacity: 0.7; }
-	.pending { opacity: 0.45; font-style: italic; }
-	.char { width: 28px; height: 28px; object-fit: contain; }
-	.controls { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-	.hint { font-size: 0.68rem; opacity: 0.45; }
-	@media (max-width: 640px) { .stages { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	.char { width: 1.75rem; height: 1.75rem; object-fit: contain; }
+	.controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.end { margin-left: auto; }
+	@media (max-width: 640px) {
+		.stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+		.player--right { flex-direction: row; }
+	}
 </style>

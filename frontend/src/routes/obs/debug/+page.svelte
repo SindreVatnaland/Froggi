@@ -55,16 +55,16 @@
 <main class="flex justify-center">
 	<div class="w-full max-w-3xl p-4 flex flex-col gap-4">
 		<div class="flex items-center justify-between gap-4">
-			<p class="section-label">Debug</p>
-			<div class="pill-group">
+			<p class="heading">Debug</p>
+			<div class="choices">
 				{#each sections as s}
-					<button class="pill" class:pill--active={section === s.value} on:click={() => (section = s.value)}>{s.label}</button>
+					<button class="choice" aria-pressed={section === s.value} on:click={() => (section = s.value)}>{s.label}</button>
 				{/each}
 			</div>
 		</div>
 
 		{#if section === 'events'}
-			<p class="section-label">Action State</p>
+			<p class="heading">Action State</p>
 			<div class="flex gap-4">
 				<!-- Player 1 -->
 				<div class="flex-1 flex flex-col gap-3">
@@ -138,16 +138,16 @@
 			</div>
 		{:else if section === 'viewer'}
 			<div class="flex items-center justify-between gap-4 flex-wrap">
-				<p class="section-label">Game-state render (no HUD)</p>
+				<p class="heading">Game-state render (no HUD)</p>
 				<div class="flex gap-3 flex-wrap">
-					<div class="pill-group">
+					<div class="choices">
 						{#each sources as s}
-							<button class="pill" class:pill--active={source === s.value} on:click={() => (source = s.value)}>{s.label}</button>
+							<button class="choice" aria-pressed={source === s.value} on:click={() => (source = s.value)}>{s.label}</button>
 						{/each}
 					</div>
-					<div class="pill-group">
+					<div class="choices">
 						{#each renders as r}
-							<button class="pill" class:pill--active={render === r.value} on:click={() => (render = r.value)}>{r.label}</button>
+							<button class="choice" aria-pressed={render === r.value} on:click={() => (render = r.value)}>{r.label}</button>
 						{/each}
 					</div>
 				</div>
@@ -164,7 +164,7 @@
 								fallbackStageId={Stage.BATTLEFIELD}
 							/>
 						{:else}
-							<div class="flex items-center justify-center w-full h-full opacity-50 text-sm">
+							<div class="note flex items-center justify-center w-full h-full">
 								Dots radar needs a live game.
 							</div>
 						{/if}
@@ -173,7 +173,7 @@
 					{:else if hasGame}
 						<GameStateRender {settings} {frame} camera={render === 'camera' ? 'live' : 'static'} />
 					{:else}
-						<div class="flex items-center justify-center w-full h-full opacity-50 text-sm">
+						<div class="note flex items-center justify-center w-full h-full">
 							Waiting for a game frame… (or switch source to Demo)
 						</div>
 					{/if}
@@ -181,30 +181,17 @@
 			</div>
 
 			{#if source === 'live' && hasGame}
-				<p class="text-center text-xs opacity-50">frame {frame?.frame} · stage {settings?.stageId}</p>
+				<p class="note text-center">frame {frame?.frame} · stage {settings?.stageId}</p>
 			{/if}
 		{/if}
 	</div>
 </main>
 
 <style>
-	.section-label {
-		font-size: 0.7rem;
-		opacity: 0.4;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-	.pill-group { display: flex; gap: 0.3rem; }
-	.pill {
-		padding: 0.25rem 0.75rem; border-radius: 1rem; font-size: 0.8rem;
-		border: 1px solid var(--secondary-color); background: transparent;
-		color: var(--secondary-color); opacity: 0.4; cursor: pointer; transition: opacity 0.12s;
-	}
-	.pill--active, .pill:hover { opacity: 1; background: color-mix(in srgb, var(--secondary-color) 12%, transparent); }
 	.viewer-square {
 		width: min(80vw, 70vh);
 		height: min(80vw, 70vh);
-		border-radius: 0.5rem;
+		border-radius: 0.375rem;
 		overflow: hidden;
 		padding: 0.5rem;
 	}

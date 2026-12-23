@@ -2,9 +2,10 @@
 	import { isIframe, isMobile } from '$lib/utils/store.svelte';
 	import { createEventDispatcher } from 'svelte';
 	import { fly, fade } from 'svelte/transition';
+	import { X } from 'lucide-svelte';
 	export let open: boolean;
 	export { _class as class };
-	let _class: string;
+	let _class = '';
 	const dispatch = createEventDispatcher();
 
 	function handleCloseClick() {
@@ -77,10 +78,11 @@
 					>
 						<slot />
 						<button
-							class="top-2 right-2 w-6 h-6 absolute text-secondary-color text-xl transition delay-100 duration-200 hover:text-secondary-color"
+							class="btn-quiet absolute top-2 right-2 w-6 h-6 grid place-items-center"
+							aria-label="Close"
 							on:click={handleCloseClick}
 						>
-							X
+							<X size={16} />
 						</button>
 					</div>
 				</aside>
@@ -101,9 +103,4 @@
 	div {
 		background-color: rgba(0, 0, 0, 0.5);
 	}
-
-	/* .container {
-		max-height: 80vh;
-		max-width: 80vw;
-	} */
 </style>

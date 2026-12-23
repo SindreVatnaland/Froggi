@@ -19,21 +19,17 @@
 	{#if revealed}
 		<QrCode {value} size={String(Math.max(320, size * 4))} padding={16} color="#000000" background="#ffffff" />
 	{:else}
-		<!-- svelte-ignore a11y-click-events-have-key-events -->
-		<div class="qr-hidden" role="button" tabindex="0" title="Show QR code" on:click|stopPropagation={() => (revealed = true)}>
-			<span>Show QR</span>
-		</div>
+		<button type="button" class="qr-hidden" on:click|stopPropagation={() => (revealed = true)}>Show QR</button>
 	{/if}
 </div>
 
 <style>
 	.qr { position: relative; flex-shrink: 0; }
-	.qr :global(img) { width: 100%; height: 100%; display: block; border-radius: 0.3rem; image-rendering: pixelated; }
+	.qr :global(img) { width: 100%; height: 100%; display: block; border-radius: 0.25rem; image-rendering: pixelated; }
 	.qr-hidden {
 		width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-		border: 1px dashed var(--secondary-color); border-radius: 0.3rem; cursor: pointer;
-		font-size: 0.7rem; font-weight: 600; opacity: 0.55; color: var(--secondary-color);
-		background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--secondary-color) 8%, transparent) 6px 12px);
+		border: 1px dashed var(--line-color); border-radius: 0.25rem; cursor: pointer;
+		font-size: 0.75rem; font-weight: 600; color: var(--muted-color);
 	}
-	.qr-hidden:hover { opacity: 0.9; }
+	.qr-hidden:hover { background: var(--tint-color); color: var(--secondary-color); }
 </style>

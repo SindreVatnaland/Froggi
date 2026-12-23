@@ -3,35 +3,85 @@ import path from 'path';
 import { withoutAccess } from '../../electron/services/errorReporter';
 import { FUNNEL_OFF, isFroggiPublic } from '../../electron/services/mcp/tailscaleServe';
 import { mayFetch } from '../../electron/utils/devFiles';
-import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { DeviceAccess } from '../../electron/utils/deviceAccess';
+import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { DevicePassword } from '../../frontend/src/lib/utils/devicePassword';
 
 jest.mock('electron', () => ({ app: {} }));
 
 // Anyone with a public link (Tailscale Funnel / ngrok) can connect, so this decides who controls Froggi.
 describe('what another device may do', () => {
-	const run = (key: string, hostPassword: string, topic: string, value: unknown[]) => {
-		const emit = jest.fn();
-		sendAuthenticatedMessage('socket', key, hostPassword, { emit } as never, {} as never, topic as never, value as never);
-		return emit.mock.calls;
-	};
+	const goesThrough = (key: string, password: string, topic: string, value: unknown[] = []) => isAllowed(topic, value, new DeviceAccess(() => password).isRight(key));
 
 	it('commands need the host password, and one must be set', () => {
-		for (const [key, host] of [['', ''], ['', 'secret'], ['wrong', 'secret'], ['anything', '']]) {
-			expect(run(key, host, 'AuthorizationKeyUpdate', ['taken-over'])).toEqual([]);
-			expect(run(key, host, 'BestOfUpdate', [5])).toEqual([]);
+		for (const [key, password] of [['', ''], ['', 'secret'], ['wrong', 'secret'], ['anything', '']]) {
+			expect(goesThrough(key, password, 'AuthorizationKeyUpdate', ['taken-over'])).toBe(false);
+			expect(goesThrough(key, password, 'BestOfUpdate', [5])).toBe(false);
 		}
-		expect(run('secret', 'secret', 'BestOfUpdate', [5])).toEqual([['BestOfUpdate', 5]]);
+		expect(goesThrough('secret', 'secret', 'BestOfUpdate', [5])).toBe(true);
+		expect(goesThrough(' secret ', 'secret', 'BestOfUpdate', [5])).toBe(true); // a phone keyboard adds a space
 	});
 
 	it('watching and striking with the own phone link work without it', () => {
-		expect(run('', 'secret', 'Ping', [])).toHaveLength(1);
-		expect(run('', 'secret', 'StrikeStage', [1, 'a-long-player-link-token'])).toHaveLength(1);
-		expect(run('', 'secret', 'StrikeStage', [1])).toEqual([]);
+		expect(goesThrough('', 'secret', 'Ping')).toBe(true);
+		expect(goesThrough('', 'secret', 'StrikeStage', [1, 'a-long-player-link-token'])).toBe(true);
+		expect(goesThrough('', 'secret', 'StrikeStage', [1])).toBe(false);
+	});
+
+	it('without it a device cannot make the computer work: starting up again looks for Tailscale each time', () => {
+		for (const topic of ['InitElectron', 'InitData', 'RemoteAccessRefresh']) expect(goesThrough('', 'secret', topic)).toBe(false);
 	});
 
 	it('nothing gives out or takes back AI access, uses the chat or changes a secret, not even with the password', () => {
 		expect(HOST_ONLY_TOPICS).toEqual(expect.arrayContaining(['McpConnect', 'McpConnectionRevoke', 'McpConnectionsRequest', 'ChatRequest', 'ChatOpen', 'ChatSend', 'ChatStop', 'ChatNew', 'ChatPick', 'ChatKey', 'ChatSignIn', 'ChatHistoryRequest', 'ChatShow', 'ChatDelete', 'ChatServersRequest', 'ChatServerAdd', 'ChatServerTick', 'ChatServerSignIn', 'ChatServerRemove', 'ChatAllow', 'SecretSave', 'SecretAllow', 'SecretDelete']));
-		for (const topic of HOST_ONLY_TOPICS) expect(run('secret', 'secret', topic, ['link'])).toEqual([]);
+		for (const topic of HOST_ONLY_TOPICS) expect(goesThrough('secret', 'secret', topic, ['link'])).toBe(false);
+	});
+});
+
+describe('a device keeps its access', () => {
+	/** A host and its devices, the way messageHandler and the pages use them. */
+	const host = (password: string) => ({ access: new DeviceAccess(() => password), setPassword: (key: string) => (password = key) });
+	const browser = () => {
+		const kept = new Map<string, string>();
+		return () => new DevicePassword({ getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => void kept.set(name, value) });
+	};
+	/** Asks like the page does: after a no it tries the other password it knows. */
+	const asks = (device: DevicePassword, right: string) => {
+		for (let tries = 1; device.now !== right; tries++) {
+			expect(tries).toBeLessThan(4);
+			if (!device.another()) return false;
+		}
+		device.startOver();
+		return true;
+	};
+
+	it('a keep-alive without a password takes nothing away', () => {
+		const { access } = host('first');
+		expect(access.note('phone', 'first')).toBe(true);
+		expect([access.note('phone', undefined), access.note('phone', ''), access.has('phone')]).toEqual([false, false, true]);
+		access.note('phone', 'wrong');
+		expect(access.has('phone')).toBe(false);
+	});
+
+	it('the one that changes the password, and only that one', () => {
+		const { access, setPassword } = host('first');
+		access.note('phone', 'first');
+		access.note('tablet', 'first');
+		setPassword('second');
+		access.note('phone', 'second');
+		expect([access.has('phone'), access.has('tablet'), access.devices()]).toEqual([true, false, ['phone', 'tablet']]);
+		access.forget('phone');
+		expect(access.has('phone')).toBe(false);
+	});
+
+	it('when the change never arrived, and in another tab', () => {
+		const open = browser(), phone = open();
+		phone.use('first');
+		const tab = open();
+		phone.use('second');
+		expect(asks(open(), 'first')).toBe(true); // the host never heard of the second one
+		expect(asks(tab, 'second')).toBe(true); // it did, and the other tab finds it
+		expect(asks(phone, 'elsewhere')).toBe(false); // changed by someone else: ask the person
 	});
 });
 

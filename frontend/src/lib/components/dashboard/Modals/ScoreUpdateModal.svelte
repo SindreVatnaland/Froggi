@@ -8,6 +8,7 @@
 	import GameStage from './GameStage.svelte';
 	import { STAGE_DATA } from '$lib/models/constants/stageData';
 	import { flip } from 'svelte/animate';
+	import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-svelte';
 
 	export let open: boolean;
 	let addGameModalOpen = false;
@@ -63,18 +64,16 @@
 	const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 </script>
 
-<Modal bind:open on:close={() => (open = false)} class="w-[95vw] max-w-[480px] max-h-[80vh]">
-	<div class="modal-box background-primary-color border-secondary">
-		<div class="modal-header">
-			<p class="modal-title text-secondary-color">Games</p>
-			<div class="header-names text-secondary-color">
-				<span>{getName(p1Idx)}</span>
-				<span class="vs-sep">vs</span>
-				<span>{getName(p2Idx)}</span>
-			</div>
-		</div>
+<Modal bind:open on:close={() => (open = false)}>
+	<div class="dialog" style="width: min(90cqw, 34rem); overflow-y: auto;">
+		<p class="dialog-title">Games</p>
 
-		<div class="game-list">
+		<div class="frame">
+			<div class="row names">
+				<b>{getName(p1Idx)}</b>
+				<span class="note">vs</span>
+				<b>{getName(p2Idx)}</b>
+			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
 				{@const p1c = findSettingsPlayer(game.settings?.players, p1Idx)?.characterId ?? 0}
 				{@const p1col = findSettingsPlayer(game.settings?.players, p1Idx)?.characterColor ?? 0}
@@ -82,240 +81,95 @@
 				{@const p2col = findSettingsPlayer(game.settings?.players, p2Idx)?.characterColor ?? 0}
 				{@const p1stocks = game.lastFrame?.players?.[p1Idx]?.post.stocksRemaining ?? 0}
 				{@const p2stocks = game.lastFrame?.players?.[p2Idx]?.post.stocksRemaining ?? 0}
-				{@const stageName = STAGE_DATA[game.settings?.stageId ?? -1]?.name ?? '—'}
-				<div class="game-wrap" animate:flip={{ duration: 220 }}>
-				<div class="game-row border-secondary" class:game-mock={game.isMock}>
-					<span class="game-num text-secondary-color">G{i + 1}{game.isMock ? '*' : ''}</span>
-
-					<div class="char-stocks">
-						{#each [3, 2, 1, 0] as s}
-							<img
-								class="stock-icon" class:stock-dead={p1stocks <= s}
-								src="/image/characters/{p1c}/{p1col}/stock.png" alt=""
-							/>
-						{/each}
+				{@const stageName = STAGE_DATA[game.settings?.stageId ?? -1]?.name ?? 'Unknown stage'}
+				<div class="game" animate:flip={{ duration: 220 }}>
+					<div class="line">
+						<span class="note">{i + 1}</span>
+						<span class="stocks">
+							{#each [3, 2, 1, 0] as s}
+								<img class:dead={p1stocks <= s} src="/image/characters/{p1c}/{p1col}/stock.png" alt="" />
+							{/each}
+						</span>
+						<span class="stage">
+							<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
+							<span class="note">{stageName}</span>
+						</span>
+						<span class="stocks right">
+							{#each [0, 1, 2, 3] as s}
+								<img class:dead={p2stocks <= s} src="/image/characters/{p2c}/{p2col}/stock.png" alt="" />
+							{/each}
+						</span>
+						<span class="actions">
+							<button class="btn-quiet" disabled={i === 0} on:click={() => moveUp(i)} title="Move up" aria-label="Move up"><ArrowUp size={16} /></button>
+							<button class="btn-quiet" disabled={i === games.length - 1} on:click={() => moveDown(i)} title="Move down" aria-label="Move down"><ArrowDown size={16} /></button>
+							<button class="btn-quiet" on:click={() => openOverride(i)} title="Change the winner" aria-label="Change the winner"><Pencil size={16} /></button>
+							<button class="btn-quiet" on:click={() => deleteGame(i)} title="Delete" aria-label="Delete"><Trash2 size={16} /></button>
+						</span>
 					</div>
-
-					<div class="stage-thumb">
-						<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
-						<span class="stage-name">{stageName}</span>
-					</div>
-
-					<div class="char-stocks char-stocks--right">
-						{#each [0, 1, 2, 3] as s}
-							<img
-								class="stock-icon" class:stock-dead={p2stocks <= s}
-								src="/image/characters/{p2c}/{p2col}/stock.png" alt=""
-							/>
-						{/each}
-					</div>
-
-					<div class="row-actions">
-						<button class="action-btn" disabled={i === 0} on:click={() => moveUp(i)} title="Move up">↑</button>
-						<button class="action-btn" disabled={i === games.length - 1} on:click={() => moveDown(i)} title="Move down">↓</button>
-						<button class="action-btn" on:click={() => openOverride(i)} title="Change the winner (with a note)">✎</button>
-						<button class="action-btn action-btn--del" on:click={() => deleteGame(i)} title="Delete">✕</button>
-					</div>
-				</div>
-				{#if game.resultOverride}
-					<p class="override-note text-secondary-color">
-						✎ {game.resultOverride.winnerSlot === null ? "Doesn't count" : `${getName(game.resultOverride.winnerSlot === 0 ? p1Idx : p2Idx)} won`} — {game.resultOverride.note}
-						<button class="clear-override" on:click={() => clearOverride(i)}>Use the game's result</button>
-					</p>
-				{/if}
-				{#if overrideIndex === i}
-					<div class="override-form border-secondary text-secondary-color">
-						<div class="flex gap-3 text-xs">
-							<label><input type="radio" bind:group={overrideWinner} value="0" /> {getName(p1Idx)} won</label>
-							<label><input type="radio" bind:group={overrideWinner} value="1" /> {getName(p2Idx)} won</label>
-							<label><input type="radio" bind:group={overrideWinner} value="none" /> Doesn't count</label>
+					{#if game.isMock}<p class="note">Added by hand</p>{/if}
+					{#if game.resultOverride}
+						<p class="note">
+							{game.resultOverride.winnerSlot === null ? "Doesn't count" : `${getName(game.resultOverride.winnerSlot === 0 ? p1Idx : p2Idx)} won`}: {game.resultOverride.note}
+							<button class="underline" on:click={() => clearOverride(i)}>Use the game's result</button>
+						</p>
+					{/if}
+					{#if overrideIndex === i}
+						<div class="choices">
+							<button class="choice" aria-pressed={overrideWinner === '0'} on:click={() => (overrideWinner = '0')}>{getName(p1Idx)} won</button>
+							<button class="choice" aria-pressed={overrideWinner === '1'} on:click={() => (overrideWinner = '1')}>{getName(p2Idx)} won</button>
+							<button class="choice" aria-pressed={overrideWinner === 'none'} on:click={() => (overrideWinner = 'none')}>Doesn't count</button>
 						</div>
-						<input class="note-input border-secondary" placeholder="Why? e.g. LRAS by mistake, DQ: illegal controller (required)" bind:value={overrideNote} />
-						<div class="flex gap-2 justify-end">
-							<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (overrideIndex = null)}>Cancel</button>
-							<button class="btn text-xs h-7 px-3 border-secondary rounded disabled:opacity-40" disabled={!overrideNote.trim()} on:click={saveOverride}>Save</button>
+						<input class="field" aria-label="Why" placeholder="Why? For example: quit by mistake" bind:value={overrideNote} />
+						<div class="dialog-actions">
+							<button class="btn" on:click={() => (overrideIndex = null)}>Cancel</button>
+							<button class="btn btn-main" disabled={!overrideNote.trim()} on:click={saveOverride}>Save</button>
 						</div>
-					</div>
-				{/if}
+					{/if}
 				</div>
 			{:else}
-				<p class="empty-hint text-secondary-color">No games yet.</p>
+				<p class="row note">No games yet</p>
 			{/each}
 		</div>
 
-		<div class="modal-footer">
-			<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={() => addGame(games.length)} title="Characters, stage, winner and stocks left — for a game that wasn't recorded">
-				+ Add game
-			</button>
-			<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={listReplays}>+ From replay</button>
+		<div class="dialog-actions">
+			<button class="btn" on:click={() => addGame(games.length)}>Add game</button>
+			<button class="btn" aria-expanded={showReplays} on:click={listReplays}>From replay</button>
 		</div>
 		{#if showReplays}
-			<div class="replays text-secondary-color">
+			<div class="frame">
 				{#each $recentReplays as r (r.path)}
-					<button class="replay border-secondary" on:click={() => addReplay(r.path)}>
-						<span class="r-time">{time(r.startAt)}</span>
-						<span class="r-stage">{STAGE_DATA[r.stageId ?? -1]?.name ?? 'Stage'}</span>
-						<span class="r-players">{r.players.map((p) => `${p.tag}${p.won ? ' ✓' : ''}`).join(' vs ')}</span>
+					<button class="row" on:click={() => addReplay(r.path)}>
+						<span class="note">{time(r.startAt)}</span>
+						<span class="grow">
+							<b>{STAGE_DATA[r.stageId ?? -1]?.name ?? 'Stage'}</b>
+							<span class="note">{r.players.map((p) => `${p.tag}${p.won ? ' (won)' : ''}`).join(' vs ')}</span>
+						</span>
 					</button>
 				{:else}
-					<p class="empty-hint">No replays found — check the replay folder in Slippi Launcher.</p>
+					<p class="row note">No replays found. Check the replay folder in the Slippi Launcher.</p>
 				{/each}
 			</div>
 		{/if}
 	</div>
 
-	<ConfirmModal bind:open={deleteGameModalOpen} on:confirm={handleDelete}>Delete game?</ConfirmModal>
+	<ConfirmModal bind:open={deleteGameModalOpen} on:confirm={handleDelete}>Delete this game?</ConfirmModal>
 	<AddGameModal bind:open={addGameModalOpen} bind:selectedGameIndex />
 </Modal>
 
 <style>
-	.override-note { font-size: 0.7rem; opacity: 0.75; margin: -0.2rem 0 0.2rem 2rem; }
-	.clear-override { font-size: 0.65rem; opacity: 0.6; text-decoration: underline; margin-left: 0.4rem; background: none; color: inherit; }
-	.override-form { display: flex; flex-direction: column; gap: 0.45rem; padding: 0.6rem; border-radius: 0.3rem; margin-bottom: 0.3rem; }
-	.note-input { height: 1.9rem; padding: 0 0.5rem; font-size: 0.75rem; background: transparent; color: var(--secondary-color); border-radius: 0.25rem; }
-	.replays { display: flex; flex-direction: column; gap: 0.3rem; max-height: 14rem; overflow-y: auto; margin-top: 0.5rem; }
-	.replay { display: flex; gap: 0.6rem; align-items: center; padding: 0.35rem 0.6rem; border-radius: 0.3rem; font-size: 0.75rem; text-align: left; background: transparent; color: var(--secondary-color); }
-	.r-time { opacity: 0.55; width: 2.8rem; }
-	.r-stage { width: 7.5rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.r-players { opacity: 0.8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-	.modal-box {
-		padding: 1.25rem;
-		border-radius: 0.35rem;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		max-height: 78vh;
-	}
-
-	.modal-header {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-
-	.modal-title {
-		font-size: 0.7rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		opacity: 0.4;
-	}
-
-	.header-names {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.9rem;
-		font-weight: 600;
-		justify-content: space-between;
-	}
-
-	.vs-sep {
-		font-size: 0.65rem;
-		opacity: 0.3;
-	}
-
-	.game-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		overflow-y: auto;
-	}
-
-	.game-row {
-		display: grid;
-		grid-template-columns: 2rem 1fr auto 1fr 5rem;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.45rem 0.6rem;
-		border-radius: 0.25rem;
-	}
-
-	.game-mock { opacity: 0.65; }
-
-	.game-num {
-		font-size: 0.65rem;
-		font-weight: 700;
-		opacity: 0.4;
-		white-space: nowrap;
-	}
-
-	.char-stocks {
-		display: flex;
-		gap: 2px;
-		align-items: center;
-	}
-
-	.char-stocks--right {
-		justify-content: flex-end;
-	}
-
-	.stock-icon {
-		width: 1rem;
-		height: 1rem;
-		object-fit: contain;
-	}
-
-	.stock-dead { opacity: 0.12; }
-
-	.stage-thumb {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.2rem;
-	}
-
-	.stage-thumb :global(.stage-img) {
-		width: 56px;
-		height: auto;
-		border-radius: 0.2rem;
-	}
-
-	.stage-name {
-		font-size: 0.55rem;
-		opacity: 0.35;
-		color: var(--secondary-color);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		max-width: 64px;
-	}
-
-	.row-actions {
-		display: flex;
-		gap: 0.2rem;
-		justify-content: flex-end;
-	}
-
-	.action-btn {
-		background: transparent;
-		border: none;
-		cursor: pointer;
-		font-size: 0.75rem;
-		padding: 0.2rem 0.35rem;
-		border-radius: 0.2rem;
-		opacity: 0.5;
-		color: var(--secondary-color);
-		transition: opacity 0.1s;
-	}
-
-	.action-btn:hover:not(:disabled) { opacity: 1; }
-	.action-btn:disabled { opacity: 0.15; cursor: default; }
-
-	.action-btn--del:hover:not(:disabled) {
-		opacity: 1;
-		color: rgb(239, 68, 68);
-	}
-
-	.empty-hint {
-		font-size: 0.75rem;
-		opacity: 0.3;
-		text-align: center;
-		padding: 1rem 0;
-	}
-
-	.modal-footer {
-		display: flex;
-		justify-content: flex-end;
+	.names { justify-content: space-between; }
+	.game { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.625rem 0.875rem; border-top: 1px solid var(--line-color); }
+	.line { display: grid; grid-template-columns: 1rem 1fr 7rem 1fr auto; align-items: center; gap: 0.5rem; }
+	.stocks { display: flex; gap: 0.125rem; }
+	.stocks img { width: 1rem; height: 1rem; object-fit: contain; }
+	.right { justify-content: flex-end; }
+	.dead { opacity: 0.15; }
+	.stage { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; text-align: center; }
+	.stage :global(.stage-img) { width: 3.5rem; height: auto; border-radius: 0.25rem; }
+	.actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
+	/* On a phone the buttons get a line of their own. */
+	@media (max-width: 640px) {
+		.line { grid-template-columns: 1rem 1fr 5rem 1fr; }
+		.actions { grid-column: 1 / -1; gap: 1.25rem; }
 	}
 </style>

@@ -207,7 +207,7 @@ export class SecretRequest {
 			if (res.status === 401 && oauth) res = await call(true);
 			if (!this.follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
 			const text = this.clean(await res.text().catch(() => '')).slice(0, 500);
-			const answer = `${res.status} ${res.statusText}${text ? ` — ${text}` : ''}`;
+			const answer = `${res.status} ${res.statusText}${text ? `: ${text}` : ''}`;
 			if (!res.ok) throw new Error(answer);
 			return answer;
 		} catch (err) {

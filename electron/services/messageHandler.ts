@@ -21,7 +21,7 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { Worker } from 'worker_threads';
-import { HOST_DATA_TOPICS, HOST_ONLY_TOPICS, forDevices, isAllowedUnauthenticated, sendAuthenticatedMessage } from '../../frontend/src/lib/utils/websocketAuthentication';
+import { HOST_DATA_TOPICS, forDevices, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
@@ -37,9 +37,11 @@ import { ElectronStrikeStore } from './store/storeStrike';
 import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
 import { SecretService } from './secretService';
+import { DirectService } from './directService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
 import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
+import { DeviceAccess } from '../utils/deviceAccess';
 import { mayFetch } from '../utils/devFiles';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
@@ -59,12 +61,9 @@ export class MessageHandler {
 	// a lot over the wire, so remote viewers at 60fps cost far less bandwidth.
 	private expressWss: WebSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true });
 	private expressWsConnections: Map<string, WebSocket> = new Map();
-	/** Devices that sent the host password, with the password they sent: a new one shuts them out at once. */
-	private hostKeys: Map<string, string> = new Map();
+	private access = new DeviceAccess(() => this.storeSettings.getAuthorizationKey());
 	readonly bingoPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
 	readonly ironManPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
-	readonly lobbyPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
-	lobbyGame: 'bingo' | 'ironman' | null = null;
 
 	constructor(
 		@inject('AppDir') private appDir: string,
@@ -96,6 +95,7 @@ export class MessageHandler {
 		@inject(delay(() => BingoService)) private bingoService: BingoService,
 		@inject(delay(() => IronManService)) private ironManService: IronManService,
 		@inject(delay(() => SecretService)) private secrets: SecretService,
+		@inject(delay(() => DirectService)) private direct: DirectService,
 	) {
 		this.log = scopedLog(this.log, 'MessageHandler');
 		this.log.info('Initializing Message Handler');
@@ -143,7 +143,7 @@ export class MessageHandler {
 
 			this.app.get('/lobby-info', (_req: express.Request, res: express.Response) => {
 				res.setHeader('Access-Control-Allow-Origin', '*');
-				res.json({ game: this.lobbyGame });
+				res.json({ game: this.direct.game });
 			});
 
 			if (!this.dev) {
@@ -174,11 +174,7 @@ export class MessageHandler {
 			}
 
 			this.server.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
-				if (req.url?.startsWith('/peer')) {
-					this.lobbyPeerWss.handleUpgrade(req, socket, head, (ws) => {
-						this.lobbyPeerWss.emit('connection', ws);
-					});
-				} else if (req.url?.startsWith('/bingo-peer')) {
+				if (req.url?.startsWith('/bingo-peer')) {
 					this.bingoPeerWss.handleUpgrade(req, socket, head, (ws) => {
 						this.bingoPeerWss.emit('connection', ws);
 					});
@@ -206,6 +202,8 @@ export class MessageHandler {
 		// connections can't degrade the host's own experience. Local OBS uses port 3100.
 		const MAX_REMOTE_CLIENTS = 5;
 		this.expressWss.on('connection', (socket: WebSocket) => {
+			// A broken message is an error of the socket, and without a listener the end of Froggi.
+			socket.on('error', (err) => this.log.warn('Express WS error:', err.message));
 			if (this.expressWsConnections.size >= MAX_REMOTE_CLIENTS) {
 				this.log.info('Express WS rejected — viewer limit reached');
 				try {
@@ -223,25 +221,11 @@ export class MessageHandler {
 			socket.on('message', (raw) => {
 				try {
 					const data = JSON.parse(raw.toString());
-					const authKey = data['AuthorizationKey'] ?? '';
-					const isAuthorized = this.isKeyAuthorized(authKey);
-					this.rememberHost(socketId, authKey);
-
-					for (const [key, value] of Object.entries(data)) {
-						if (['AuthorizationKey', 'MatchId'].includes(key) || HOST_ONLY_TOPICS.includes(key)) continue;
-						if (isAuthorized || isAllowedUnauthenticated(key, value)) {
-							this.clientEmitter.emit(key as keyof MessageEvents, ...(value as any));
-						}
-						if (isAuthorized) this.replyToHost(socketId, key);
-						// Unauthorized commands are dropped silently — clients get a passive
-						// "unauthorized" UI state (Settings → Authorization explains it). No popup
-						// on connect; active command feedback is handled client-side.
-					}
+					this.fromDevice(socketId, data);
 					// Keep-alives and an overlay's media requests change nothing for this client — no full state
 					// re-send (it made every Highlight Replay request reload the whole overlay data).
 					const passive = Object.keys(data).every((k) => PASSIVE_TOPICS.has(k));
 					if (!passive) this.initData(socketId);
-					this.sendAuthorizedMessage(socketId, authKey);
 				} catch (err) {
 					this.log.error('Express WS message error:', err);
 				}
@@ -249,12 +233,11 @@ export class MessageHandler {
 
 			socket.on('close', () => {
 				this.expressWsConnections.delete(socketId);
-				this.hostKeys.delete(socketId);
+				this.access.forget(socketId);
 				this.log.info('Express WS disconnected:', socketId);
 			});
 
 			this.initData(socketId);
-			this.sendAuthorizedMessage(socketId, '');
 		});
 
 		// Heartbeat: mobile backgrounding / Tailscale Funnel drops often kill the socket
@@ -301,35 +284,17 @@ export class MessageHandler {
 	}
 
 	private initWebSocket() {
-		try {
-			this.webSocketWorker.on('message', (value: string | { closed: string }) => {
-				if (typeof value === 'object' && 'closed' in value) return void this.hostKeys.delete(value.closed);
-				const parse = JSON.parse(value as string);
-				const socketId = parse['socketId'];
+		this.webSocketWorker.on('message', (value: string | { closed: string }) => {
+			try {
+				if (typeof value === 'object' && 'closed' in value) return void this.access.forget(value.closed);
+				const { socketId, ...data } = JSON.parse(value as string);
 				if (!socketId) return;
-				this.rememberHost(socketId, parse['AuthorizationKey']);
-				for (const [key, value] of Object.entries(parse) as [
-					key: keyof MessageEvents,
-					value: Parameters<MessageEvents[keyof MessageEvents]>,
-				]) {
-					if (["socketId", "AuthorizationKey"].includes(key as string)) continue;
-					if (this.isKeyAuthorized(parse['AuthorizationKey'] ?? '')) this.replyToHost(socketId, key as string);
-					sendAuthenticatedMessage(
-						parse['socketId'],
-						parse['AuthorizationKey'],
-						this.storeSettings.getAuthorizationKey(),
-						this.clientEmitter,
-						this.webSocketWorker,
-						key as keyof MessageEvents,
-						value as any,
-					);
-					this.initData(parse['socketId']);
-					this.sendAuthorizedMessage(parse['socketId'], parse['AuthorizationKey']);
-				}
-			});
-		} catch (err) {
-			this.log.error(err);
-		}
+				this.fromDevice(socketId, data);
+				this.initData(socketId);
+			} catch (err) {
+				this.log.error('WebSocket message error:', err);
+			}
+		});
 	}
 
 	sendMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
@@ -338,42 +303,45 @@ export class MessageHandler {
 		this.localEmitter.emit(topic, ...payload);
 	}
 
+	/** A message from another device, over the Wi-Fi port (3100) or the public link (3200). */
+	private fromDevice(socketId: string, { AuthorizationKey: key, ...message }: Record<string, unknown>) {
+		const hasPassword = this.access.isRight(key);
+		if (this.access.note(socketId, key)) {
+			this.sendHostData(socketId);
+			// A page that was opened directly asked for its flows before it was connected.
+			this.clientEmitter.emit('FlowsRequest');
+		}
+		for (const [topic, value] of Object.entries(message)) {
+			// Dropped without a word: the device asks for the password by itself when the person tapped something.
+			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
+			const args = value as unknown[];
+			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
+			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
+		}
+		this.sendAuthorizedMessage(socketId);
+	}
+
 	/**
-	 * Only the host password lets a remote device control Froggi, and it MUST be set (no password = nobody can). Never
-	 * accept anything Froggi itself sends out (match ids, codes…): every viewer of a public link gets that.
+	 * From the window, or from a device that has the password: that device keeps its access, all others have to enter the new
+	 * one. A device can't take the password away, because that would lock it out too.
 	 */
-	private isKeyAuthorized(authKey: string): boolean {
-		const serverKey = this.storeSettings.getAuthorizationKey();
-		return Boolean(serverKey) && authKey === serverKey;
-	}
-
-	/** A message without a password says nothing about the device (keep-alives have none). */
-	private rememberHost(socketId: string, authKey: unknown) {
-		if (typeof authKey !== 'string' || !this.isKeyAuthorized(authKey) || this.hostKeys.get(socketId) === authKey) return;
-		this.hostKeys.set(socketId, authKey);
-		this.sendHostData(socketId);
-		// A page that was opened directly asked for its flows before it was connected.
-		this.clientEmitter.emit('FlowsRequest');
-	}
-
-	/** Has this device sent the host password that counts now? */
-	private isHost(socketId: string): boolean {
-		return this.isKeyAuthorized(this.hostKeys.get(socketId) ?? '');
+	private changePassword(key: unknown, socketId?: string) {
+		const password = typeof key === 'string' ? key.trim() : '';
+		if (socketId && !password) return;
+		this.storeSettings.setAuthorizationKey(password);
+		if (socketId) this.access.note(socketId, password);
+		this.sendAuthKey();
+		for (const id of this.access.devices()) {
+			this.sendAuthorizedMessage(id);
+			if (this.access.has(id)) this.sendHostData(id);
+		}
 	}
 
 	/** What a host needs from the start, besides what everyone gets. */
 	private sendHostData(socketId?: string) {
 		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
 		this.sendInitMessage(socketId, 'Secrets', this.secrets.list());
-	}
-
-	/**
-	 * Host-only data asked for by an AUTHORIZED remote client (the TO's phone/laptop with the host
-	 * password) goes back to that socket alone — never broadcast to overlays, phones or viewers.
-	 */
-	private replyToHost(socketId: string, topic: string) {
-		const tokens = topic === 'StrikePlayerTokensRequest' ? this.storeStrike.getPlayerTokens() : undefined;
-		if (tokens) this.sendInitMessage(socketId, 'StrikePlayerTokens', tokens);
+		this.sendInitMessage(socketId, 'DirectState', this.direct.state);
 	}
 
 	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */
@@ -383,7 +351,7 @@ export class MessageHandler {
 
 	private sendWebsocketMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
 		if (HOST_DATA_TOPICS.includes(topic)) {
-			for (const socketId of this.hostKeys.keys()) this.sendInitMessage(socketId, topic, ...payload);
+			for (const socketId of this.access.devices()) this.sendInitMessage(socketId, topic, ...payload);
 			return;
 		}
 		// Serialize once and reuse for the worker (3100) and every express (3200) client.
@@ -414,7 +382,7 @@ export class MessageHandler {
 			this.sendElectronMessage(topic, ...payload);
 			return;
 		}
-		if (HOST_DATA_TOPICS.includes(topic) && !this.isHost(socketId)) return;
+		if (HOST_DATA_TOPICS.includes(topic) && !this.access.has(socketId)) return;
 		const expressClient = this.expressWsConnections.get(socketId);
 		if (expressClient) {
 			if (expressClient.readyState === WebSocket.OPEN) {
@@ -488,8 +456,8 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'TwitchUsername', this.storeSettings.getTwitchUsername());
 	}
 
-	private sendAuthorizedMessage(socketId: string, clientKey: string) {
-		this.sendInitMessage(socketId, 'Authorize', this.isKeyAuthorized(clientKey));
+	private sendAuthorizedMessage(socketId: string) {
+		this.sendInitMessage(socketId, 'Authorize', this.access.has(socketId));
 	}
 
 	private sendAuthKey() {
@@ -701,9 +669,7 @@ export class MessageHandler {
 		this.clientEmitter.on('InitData', (socketId: string) => {
 			this.initData(socketId);
 		});
-		this.clientEmitter.on('InitAuthentication', (socketId, authKey) => {
-			this.sendAuthorizedMessage(socketId, authKey ?? '');
-		});
+		this.clientEmitter.on('AuthorizationKeyUpdate', (key) => this.changePassword(key));
 		this.clientEmitter.on('Notification', (message: string, type: NotificationType) => {
 			this.sendMessage('Notification', message, type);
 		});
@@ -750,6 +716,8 @@ export class MessageHandler {
 					const msg = stderr?.trim() || err.message || 'Tailscale funnel failed';
 					this.log.error('TailscaleFunnel error:', msg);
 					this.sendMessage('Notification', msg.split('\n')[0].slice(0, 80), 'danger' as any);
+					// Nothing changed, so nobody would hear of it: the switch goes back.
+					if (this.tailscaleLastStatus) this.sendMessage('TailscaleStatus', this.tailscaleLastStatus);
 					return;
 				}
 				await this.detectRemoteAccess();

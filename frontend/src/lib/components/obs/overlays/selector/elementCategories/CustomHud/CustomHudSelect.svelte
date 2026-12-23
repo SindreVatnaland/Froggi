@@ -11,67 +11,13 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Player Radar Hud (From Ultimate)"
-		value={CustomElement.InGamePlayerRadar}
-		on:select={select}
-	>
-		Player Radar
-	</SelectOption>
-	<SelectOption
-		description="Player Radar with live character animations (SlippiLab-style)"
-		value={CustomElement.InGamePlayerRadarAnimated}
-		on:select={select}
-	>
-		Player Radar (Animated)
-	</SelectOption>
-	<SelectOption
-		description="Image of the current stage"
-		value={CustomElement.InGameStage}
-		on:select={select}
-	>
-		Stage
-	</SelectOption>
-	<SelectOption
-		description="In Game Timer Minutes - 08:"
-		value={CustomElement.InGameTimerMinutes}
-		on:select={select}
-	>
-		Timer Minutes
-	</SelectOption>
-	<SelectOption
-		description="In Game Timer Seconds - :00."
-		value={CustomElement.InGameTimerSeconds}
-		on:select={select}
-	>
-		Timer Seconds
-	</SelectOption>
-	<SelectOption
-		description="In Game Timer Milliseconds 3 Decimals - .000"
-		value={CustomElement.InGameTimerMilliseconds3}
-		on:select={select}
-	>
-		Timer Milliseconds 3
-	</SelectOption>
-	<SelectOption
-		description="In Game Timer Milliseconds 2 Decimals - .00"
-		value={CustomElement.InGameTimerMilliseconds2}
-		on:select={select}
-	>
-		Timer Milliseconds 2
-	</SelectOption>
-	<SelectOption
-		description="In Game Timer Milliseconds 1 Decimal - .0"
-		value={CustomElement.InGameTimerMilliseconds1}
-		on:select={select}
-	>
-		Timer Milliseconds 1
-	</SelectOption>
-	<SelectOption
-		description="In Game Time Second Count Down - 480 - 0"
-		value={CustomElement.InGameTimerSecondsCountdown}
-		on:select={select}
-	>
-		Timer Countdown
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayerRadar} description="As in Ultimate" on:select={select}>Player radar</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayerRadarAnimated} description="With the characters as they move" on:select={select}>Player radar, animated</SelectOption>
+	<SelectOption value={CustomElement.InGameStage} description="A picture of the stage being played" on:select={select}>Stage</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerMinutes} description="08:" on:select={select}>Timer, minutes</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerSeconds} description=":00." on:select={select}>Timer, seconds</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerMilliseconds3} description=".000" on:select={select}>Timer, 3 decimals</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerMilliseconds2} description=".00" on:select={select}>Timer, 2 decimals</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerMilliseconds1} description=".0" on:select={select}>Timer, 1 decimal</SelectOption>
+	<SelectOption value={CustomElement.InGameTimerSecondsCountdown} description="From 480 down to 0" on:select={select}>Timer, seconds only</SelectOption>
 </div>

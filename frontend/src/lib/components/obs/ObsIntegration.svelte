@@ -8,7 +8,7 @@
 	export let width: number = 1920;
 	export let height: number = 1080;
 	/** Button CSS classes */
-	export let cls: string = 'btn text-sm h-9 px-4 border-secondary rounded';
+	export let cls: string = 'btn';
 
 	$: isConnected = $obsConnection?.state === ConnectionState.Connected;
 	$: websocketDisabled = $obsProcessStatus?.running && $obsProcessStatus?.websocketEnabled === false;

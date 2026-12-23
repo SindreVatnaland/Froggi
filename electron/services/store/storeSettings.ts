@@ -29,13 +29,12 @@ export class ElectronSettingsStore {
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
 	) {
 		this.log.info('Initializing Settings Store');
-		this.initEventListeners();
 		this.updateSlippiSettings();
 		this.updateDolphinSettings();
 	}
 
 	getAuthorizationKey(): string {
-		return (this.store.get('settings.authorization.key') as string) ?? '';
+		return ((this.store.get('settings.authorization.key') as string) ?? '').trim();
 	}
 
 	setAuthorizationKey(key: string) {
@@ -197,11 +196,5 @@ export class ElectronSettingsStore {
 
 	setIronManStandardLeaderboard(records: IronManLeaderboardEntry[]) {
 		this.store.set('ironman.standardLeaderboard', records);
-	}
-
-	private initEventListeners() {
-		this.clientEmitter.on('AuthorizationKeyUpdate', (key: string) => {
-			this.setAuthorizationKey(key);
-		});
 	}
 }

@@ -1,5 +1,6 @@
 import {
 	CHALLENGE_DEFINITIONS,
+	CHALLENGE_MAP,
 	KILL_METHOD_CHALLENGES,
 	CHARACTER_CHALLENGES,
 	resolveTarget,
@@ -15,15 +16,18 @@ const CHALLENGE_CATEGORY: Partial<Record<BingoChallengeId, string>> = {
 	win_games_total:         'win',
 	win_low_damage:          'win',
 	combo_damage:            'damage',
-	airborne_win:            'execution',
 	same_move_kills:         'kill_method',
 	no_smash_win:            'execution',
-	win_low_apm:             'execution',
-	win_high_apm:            'execution',
-	edgeguard_rate:          'execution',
-	win_low_damage_dealt:    'win',
+	win_no_shield:           'execution',
+	win_no_grab:             'execution',
+	win_aerials_only:        'execution',
+	win_no_jump:             'execution',
+	finish_spike:            'kill_method',
+	finish_falcon_punch:     'kill_method',
+	finish_warlock_punch:    'kill_method',
 	rest_kill:               'kill_method',
 	falcon_punch_kill:       'kill_method',
+	warlock_punch_kill:      'kill_method',
 	gwm_judge_kill:          'kill_method',
 	peach_turnip_hold:       'execution',
 	yoshi_egg_lay:           'execution',
@@ -33,7 +37,6 @@ const CHALLENGE_CATEGORY: Partial<Record<BingoChallengeId, string>> = {
 	lcancel_rate:            'execution',
 	wall_tech:               'execution',
 	deal_damage_game:        'damage',
-	opponent_reach_percent:  'damage',
 	stocks_under_percent:    'damage',
 	blast_zone_direction:    'blast_zone',
 	star_ko:                 'blast_zone',
@@ -87,88 +90,68 @@ function buildPool(difficulty: BingoDifficulty): ChallengeDefinition[] {
 
 function pickChallenges(count: number, difficulty: BingoDifficulty): BingoTile[] {
 	const pool = buildPool(difficulty);
-	// Max ~40% of board as kill-method tiles to preserve variety
-	const maxKillMethod = Math.ceil(count * 0.4);
-	const maxCharacter = Math.min(6, count);
-	const minCharacter = Math.min(4, count);
-
-	// Prioritise character tiles so we reliably hit the minimum of 4.
-	// Within each group the shuffle order from buildPool is preserved.
-	const charPool = pool.filter(d => CHARACTER_CHALLENGES.has(d.id));
-	const otherPool = pool.filter(d => !CHARACTER_CHALLENGES.has(d.id));
-	const orderedPool = [...charPool, ...otherPool];
-
+	// The characters first, so that every board has them.
+	const isCharacter = (def: ChallengeDefinition) => CHARACTER_CHALLENGES.has(def.id);
 	const selected: BingoTile[] = [];
-	const usedIds = new Set<BingoChallengeId>();
-	let killMethodCount = 0;
-	let characterCount = 0;
-
-	for (const def of orderedPool) {
+	for (const def of [...pool.filter(isCharacter), ...pool.filter((def) => !isCharacter(def))]) {
 		if (selected.length >= count) break;
+		if (fits(def, selected, count)) selected.push(createTile(def, difficulty, selected));
+	}
+	return spreadByCategory(selected);
+}
 
-		// Exclusion constraints
-		if (def.excludeWith?.some((excId) => usedIds.has(excId))) continue;
-		if (usedIds.has(def.id) && !def.maxPerBoard) continue;
+/** A new challenge for the place of `replaced`, by the same rules as a whole board. */
+export function generateReplacementTile({ tiles, difficulty }: BingoBoard, replaced: BingoTile): BingoTile | undefined {
+	const others = tiles.filter((tile) => tile !== replaced);
+	const def = buildPool(difficulty).find((def) => def.id !== replaced.challengeId && fits(def, others, tiles.length));
+	return def && createTile(def, difficulty, others);
+}
 
-		// Per-type limits
-		if (KILL_METHOD_CHALLENGES.has(def.id) && killMethodCount >= maxKillMethod) continue;
-		if (CHARACTER_CHALLENGES.has(def.id) && characterCount >= maxCharacter) continue;
+/** May this challenge join these tiles, on a board of `count`? */
+function fits(def: ChallengeDefinition, tiles: BingoTile[], count: number): boolean {
+	const ids = tiles.map((tile) => tile.challengeId);
+	if (ids.filter((id) => id === def.id).length >= (def.maxPerBoard ?? 1)) return false;
+	if (ids.some((id) => def.excludeWith?.includes(id) || CHALLENGE_MAP.get(id)?.excludeWith?.includes(def.id))) return false;
+	// Max ~40% of the board as kill-method tiles to preserve variety
+	return !KILL_METHOD_CHALLENGES.has(def.id) || ids.filter((id) => KILL_METHOD_CHALLENGES.has(id)).length < Math.ceil(count * 0.4);
+}
 
-		// maxPerBoard count (how many instances of same id allowed)
-		const existingCount = selected.filter((b) => b.challengeId === def.id).length;
-		if (def.maxPerBoard != null && existingCount >= def.maxPerBoard) continue;
+function createTile(def: ChallengeDefinition, difficulty: BingoDifficulty, others: BingoTile[]): BingoTile {
+	let { target, percent } = resolveTarget(def, difficulty);
 
-		let { target, percent } = resolveTarget(def, difficulty);
+	// 90%+ L-cancel rate is already hard — only require 1 game
+	if (def.id === 'lcancel_rate' && (percent ?? 0) >= 90) target = 1;
 
-		// 90%+ L-cancel rate is already hard — only require 1 game
-		if (def.id === 'lcancel_rate' && (percent ?? 0) >= 90) target = 1;
+	const params: BingoTile['params'] = {
+		difficulty,
+		target,
+		...(percent !== undefined ? { percent } : {}),
+	};
+	const same = others.filter((tile) => tile.challengeId === def.id).map((tile) => tile.params);
 
-		const params: BingoTile['params'] = {
-			difficulty,
-			target,
-			...(percent !== undefined ? { percent } : {}),
-		};
+	// Direction for blast_zone_direction — alternate left/right
+	if (def.id === 'blast_zone_direction') params.direction = same.some(({ direction }) => direction === 'left') ? 'right' : 'left';
 
-		// Direction for blast_zone_direction — alternate left/right
-		if (def.id === 'blast_zone_direction') {
-			const leftCount = selected.filter((b) => b.challengeId === 'blast_zone_direction' && b.params.direction === 'left').length;
-			const rightCount = selected.filter((b) => b.challengeId === 'blast_zone_direction' && b.params.direction === 'right').length;
-			params.direction = leftCount <= rightCount ? 'left' : 'right';
-		}
-
-		// Character for win_with_character — pick a random unused character
-		if (def.id === 'win_with_character') {
-			const usedCharIds = selected
-				.filter((b) => b.challengeId === 'win_with_character')
-				.map((b) => b.params.characterId);
-			const available = PLAYABLE_CHARACTER_IDS.filter((id) => !usedCharIds.includes(id));
-			if (available.length === 0) continue;
-			const charId = available[Math.floor(Math.random() * available.length)];
-			params.characterId = charId;
-			params.characterName = CHARACTER_NAMES[charId] ?? `Character ${charId}`;
-		}
-
-		const labelParams = { target, percent, direction: params.direction, characterName: params.characterName };
-
-		selected.push({
-			instanceId: uid(),
-			challengeId: def.id,
-			label: def.label(labelParams),
-			description: def.description(labelParams),
-			params,
-			progress: 0,
-			target,
-			completed: false,
-			completedBy: null,
-			hasProgress: def.hasProgress,
-		});
-
-		usedIds.add(def.id);
-		if (KILL_METHOD_CHALLENGES.has(def.id)) killMethodCount++;
-		if (CHARACTER_CHALLENGES.has(def.id)) characterCount++;
+	// Character for win_with_character — pick a random unused character
+	if (def.id === 'win_with_character') {
+		const available = PLAYABLE_CHARACTER_IDS.filter((id) => !same.some(({ characterId }) => characterId === id));
+		params.characterId = available[Math.floor(Math.random() * available.length)];
+		params.characterName = CHARACTER_NAMES[params.characterId];
 	}
 
-	return spreadByCategory(selected);
+	const labelParams = { target, percent, direction: params.direction, characterName: params.characterName };
+	return {
+		instanceId: uid(),
+		challengeId: def.id,
+		label: def.label(labelParams),
+		description: def.description(labelParams),
+		params,
+		progress: 0,
+		target,
+		completed: false,
+		completedBy: null,
+		hasProgress: def.hasProgress,
+	};
 }
 
 function spreadByCategory(tiles: BingoTile[]): BingoTile[] {

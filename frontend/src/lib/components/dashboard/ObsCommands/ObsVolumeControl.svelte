@@ -22,18 +22,12 @@
 
 <div class="flex flex-col gap-2">
 	{#each inputs ?? [] as input (input.inputName)}
-		<div
-			class="flex gap-2 justify-start items-center"
-			animate:flip={{ duration: 250 }}
-			id={input.inputName}
-		>
-			<h1 class="text-secondary-color text-xl font-semibold flex-1">{input.inputName}</h1>
-			<div class="flex-1">
-				<SliderInput
-					bind:value={input.volume.inputVolumeMul}
-					on:change={(event) => updateVolume(input.inputName, event.detail)}
-				/>
-			</div>
+		<div animate:flip={{ duration: 250 }} id={input.inputName}>
+			<SliderInput
+				label={input.inputName}
+				bind:value={input.volume.inputVolumeMul}
+				on:change={(event) => updateVolume(input.inputName, event.detail)}
+			/>
 		</div>
 	{/each}
 </div>

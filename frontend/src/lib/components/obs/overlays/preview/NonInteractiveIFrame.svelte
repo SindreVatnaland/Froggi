@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { urls } from '$lib/utils/store.svelte';
+	import { pageScale } from '$lib/utils/pageZoom';
 
 	let _class: string = '';
 	let _style: string = '';
@@ -8,6 +9,9 @@
 	export let src: string;
 	export let title: string;
 	export let isElement: boolean = false;
+	/** Web page element: its place on the grid and its zoom in percent. */
+	export let box = { w: 1, h: 1 };
+	export let zoom: number | undefined = undefined;
 
 	$: isSameOrigin = !!$urls && (
 		src.includes($urls.local.split('://')[1]) ||
@@ -17,17 +21,7 @@
 	let itemWidth = 0;
 	let itemHeight = 0;
 
-	const getScale = (itemWidth: number) => {
-		if (!itemWidth) return null;
-		return (itemWidth / 1080 / 16) * 9;
-	};
-
-	$: scale = getScale(itemWidth);
-
-	$: if (src) {
-		const blocked = src.startsWith('undefined');
-		console.log('[NonInteractiveIFrame]', { src, scale, blocked, location: window.location.pathname });
-	}
+	$: scale = pageScale(itemWidth, itemHeight, box, zoom);
 </script>
 
 {#if isSameOrigin}

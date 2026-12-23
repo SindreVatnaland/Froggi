@@ -11,74 +11,14 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Character image from an asset pack — stock icons by default; pick portraits, renders or your own pack under Styling → Asset pack"
-		value={CustomElement.InGamePlayer1Character}
-		on:select={select}
-	>
-		Character
-	</SelectOption>
-	<SelectOption
-		description="Remaining Stocks"
-		value={CustomElement.InGamePlayer1StocksRemaining}
-		on:select={select}
-	>
-		Stocks Remaining
-	</SelectOption>
-	<SelectOption
-		description="Character Series Symbols From N64/Melee"
-		value={CustomElement.InGamePlayer1CharacterSeriesSymbol}
-		on:select={select}
-	>
-		Series Symbol Melee
-	</SelectOption>
-	<SelectOption
-		description="Character Series Symbol From Brawl/Sm4sh/Ultimate"
-		value={CustomElement.InGamePlayer1CharacterSeriesSymbolUltimate}
-		on:select={select}
-	>
-		Series Symbol Ultimate
-	</SelectOption>
-	<SelectOption
-		description="Percent - 24%"
-		value={CustomElement.InGamePlayer1Percent}
-		on:select={select}
-	>
-		Percent
-	</SelectOption>
-	<SelectOption
-		description="Percent With Decimals - 24.6% "
-		value={CustomElement.InGamePlayer1PercentDecimal}
-		on:select={select}
-	>
-		Percent Decimal
-	</SelectOption>
-	<SelectOption
-		description="Percent as a plain number — 24 (no %), e.g. for a Count animation"
-		value={CustomElement.InGamePlayer1PercentRaw}
-		on:select={select}
-	>
-		Percent Number
-	</SelectOption>
-	<SelectOption
-		description="Percent - 24% - Pre Animated"
-		value={CustomElement.InGamePlayer1PercentCustom}
-		on:select={select}
-	>
-		Percent - Pre Animated
-	</SelectOption>
-	<SelectOption
-		description="Percent With Decimals - Pre Animated"
-		value={CustomElement.InGamePlayer1PercentDecimalCustom}
-		on:select={select}
-	>
-		Percent Decimal - Pre Animated
-	</SelectOption>
-	<SelectOption
-		description="Combo Counter"
-		value={CustomElement.InGamePlayer1ComboCounter}
-		on:select={select}
-	>
-		Combo Counter
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1Character} description="Stock icons to start with. Under Content you can choose portraits, renders or your own asset pack." on:select={select}>Character</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1StocksRemaining} on:select={select}>Stocks left</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1CharacterSeriesSymbol} description="As in 64 and Melee" on:select={select}>Series symbol, Melee</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1CharacterSeriesSymbolUltimate} description="As in Brawl, Smash 4 and Ultimate" on:select={select}>Series symbol, Ultimate</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1Percent} description="24%" on:select={select}>Percent</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1PercentDecimal} description="24.6%" on:select={select}>Percent with decimals</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1PercentRaw} description="24, for a Count animation for example" on:select={select}>Percent as a number</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1PercentCustom} description="24%, and it shakes when it changes" on:select={select}>Percent that shakes</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1PercentDecimalCustom} description="24.6%, and it shakes when it changes" on:select={select}>Percent with decimals that shakes</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ComboCounter} on:select={select}>Combo counter</SelectOption>
 </div>

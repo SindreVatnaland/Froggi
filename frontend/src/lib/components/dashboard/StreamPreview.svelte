@@ -32,67 +32,31 @@
 	$: draft = typeof location === 'undefined' ? undefined : streamEmbedUrl(input, location.hostname);
 </script>
 
-<div class="dash-card border-secondary stream-card">
-	<div class="flex items-center justify-between mb-2">
-		<p class="dash-label">Stream preview</p>
-		<span class="flex gap-3">
-			{#if saved && !editing && !hidden}
-				<button class="text-xs opacity-50 hover:opacity-100" on:click={() => (editing = true)}>Change</button>
-			{/if}
-			<button class="text-xs opacity-50 hover:opacity-100" on:click={toggleHidden}>{hidden ? 'Show' : 'Hide'}</button>
-		</span>
-	</div>
-
-	{#if hidden}
-		<!-- hidden: nothing loads (the stream doesn't play in the background) -->
-	{:else if editing}
-		<div class="flex gap-2">
-			<input
-				class="stream-input border-secondary"
-				placeholder="twitch.tv/you, kick:you, a YouTube live link, or any player URL"
-				bind:value={input}
-				on:keydown={(e) => e.key === 'Enter' && save()}
-			/>
-			<button class="btn text-xs h-8 px-3 border-secondary rounded shrink-0" on:click={save}>{input.trim() ? 'Show' : 'Clear'}</button>
-		</div>
-		{#if input.trim()}
-			<p class="text-xs opacity-40 mt-1">{draft ? `Detected: ${draft.platform === 'url' ? 'web page' : draft.platform}` : 'Not a valid link'}</p>
-		{/if}
-	{/if}
-
-	{#if embed && !editing && !hidden}
-		<div class="frame">
-			<iframe src={embed.url} title="Stream preview" allow="autoplay; fullscreen; encrypted-media" allowfullscreen />
-		</div>
-	{/if}
+<div class="head">
+	<h2 class="heading">Stream preview</h2>
+	{#if saved && !editing && !hidden}<button class="btn-quiet" on:click={() => (editing = true)}>Change</button>{/if}
+	<button class="btn-quiet" on:click={toggleHidden}>{hidden ? 'Show' : 'Hide'}</button>
 </div>
 
+<!-- hidden: nothing loads (the stream doesn't play in the background) -->
+{#if !hidden}
+	{#if editing}
+		<form class="link" on:submit|preventDefault={save}>
+			<input class="field" aria-label="Your stream" placeholder="twitch.tv/you or a YouTube link" bind:value={input} />
+			<button class="btn">{input.trim() || !saved ? 'Show' : 'Clear'}</button>
+		</form>
+		{#if input.trim()}
+			<p class="note mt-1">{draft ? `This is ${draft.platform === 'url' ? 'a web page' : draft.platform}` : 'This is not a link Froggi can show'}</p>
+		{/if}
+	{:else if embed}
+		<iframe src={embed.url} title="Stream preview" allow="autoplay; fullscreen; encrypted-media" allowfullscreen />
+	{/if}
+{/if}
+
 <style>
-	.stream-card { padding: 1rem 1.25rem; border-radius: 0.25rem; }
-	.dash-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.4; }
-	.stream-input {
-		flex: 1;
-		height: 2rem;
-		padding: 0 0.6rem;
-		font-size: 0.8rem;
-		background: transparent;
-		color: var(--secondary-color);
-		border-radius: 0.25rem;
-		min-width: 0;
-	}
-	.frame {
-		position: relative;
-		width: 100%;
-		aspect-ratio: 16 / 9;
-		border-radius: 0.375rem;
-		overflow: hidden;
-		background: #000;
-	}
-	.frame iframe {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		border: 0;
-	}
+	.head { display: flex; align-items: baseline; gap: 0.875rem; margin-top: 1.5rem; }
+	.head .heading { margin: 0 auto 0.5rem 0; }
+	.link { display: flex; gap: 0.5rem; }
+	.link .field { flex: 1; }
+	iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 0.375rem; background: #000; }
 </style>

@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { GridContentItem } from '$lib/models/types/overlay';
 	import {
-		localEmitter,
 		previewTestAnimation,
 		previewFrozen,
 		gameFrame,
@@ -17,7 +16,6 @@
 		ironManSession,
 		memoryReadController,
 	} from '$lib/utils/store.svelte';
-	import { onMount } from 'svelte';
 	import { inGameVisibilityOption } from './visibilityConditions/InGameVisibilityOptions.svelte';
 	import { inGamePlayer1VisibilityOption } from './visibilityConditions/InGamePlayer1VisibilityOptions.svelte';
 	import { inGamePlayer2VisibilityOption } from './visibilityConditions/InGamePlayer2VisibilityOptions.svelte';
@@ -51,8 +49,6 @@
 	export let animationOut: Function;
 	export let dataItem: GridContentItem;
 	export let preview: boolean;
-	export let edit: boolean = false;
-	export let isDemo: boolean = false;
 	export let overlayId: string | undefined = undefined;
 
 	let visible = true;
@@ -72,7 +68,7 @@
 		memory: PlayerController | undefined,
 	) => {
 		// Previews show everything — except a screenshot of a frozen replay moment, which applies the conditions.
-		if (edit || (preview && !$previewFrozen)) return true;
+		if (preview && !$previewFrozen) return true;
 
 		const options = dataItem.data.visibility.selectedOptions;
 
@@ -160,17 +156,6 @@
 		);
 	}
 
-	const toggleVisibility = () => {
-		visible = !visible;
-	};
-
-	onMount(() => {
-		if (isDemo) {
-			$localEmitter.on('TestVisibilityTrigger', toggleVisibility);
-			return () => $localEmitter.off('TestVisibilityTrigger', toggleVisibility);
-		}
-	});
-
 	// Preview test (see previewTestAnimation in store.svelte): hide then show so out + in both play.
 	let lastTest = $previewTestAnimation?.n ?? 0;
 	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
@@ -178,18 +163,14 @@
 		lastTest = req.n;
 		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id) && (!req.itemIds || req.itemIds.includes(dataItem?.id));
 		const { in: appear, out } = dataItem?.data?.visibility ?? {};
-		if (matches && visible && [appear, out].some((a) => a && a.type !== 'none')) {
+		if (matches && req.only !== 'trigger' && visible && [appear, out].some((a) => a && a.type !== 'none')) {
 			visible = false;
 			setTimeout(() => (visible = true), (Number(out?.options?.delay) || 0) + (Number(out?.options?.duration) || 0) + 300);
 		}
 	}
 </script>
 
-{#if edit}
-	<div class="w-full h-full absolute top-0 left-0">
-		<slot />
-	</div>
-{:else if Boolean(visible)}
+{#if Boolean(visible)}
 	<div class="w-full h-full" in:animationIn|local out:animationOut|local>
 		<slot />
 	</div>

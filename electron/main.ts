@@ -45,6 +45,7 @@ import { BingoService } from './services/bingoService';
 import { AssetPackService } from './services/assetPackService';
 import { FlowService } from './services/flowService';
 import { IronManService } from './services/ironmanService';
+import { DirectService } from './services/directService';
 import { LobbyService } from './services/lobbyService';
 import { HistoryService } from './services/history/historyService';
 import { ChatService } from './services/chat/chatService';
@@ -245,7 +246,7 @@ try {
 	/** Handle a froggi:// deep link. Currently only `froggi://join/<code>` (join a public lobby). */
 	function handleDeepLink(rawUrl: string | undefined) {
 		if (!rawUrl || !rawUrl.startsWith('froggi://')) return;
-		mainLog.info('Deep link received:', rawUrl);
+		mainLog.info('Deep link received'); // not the link: whoever has the code can join
 		let action: string;
 		let code: string;
 		try {
@@ -257,7 +258,7 @@ try {
 			return;
 		}
 		if (action !== 'join' || !code) {
-			mainLog.warn('Unsupported deep link:', rawUrl);
+			mainLog.warn('Unsupported deep link:', action);
 			return;
 		}
 		// Services (LobbyService) may not be wired yet on a cold start — queue and flush later.
@@ -265,9 +266,8 @@ try {
 			pendingDeepLink = rawUrl;
 			return;
 		}
-		// Route through the normal connect-code join so it lands in the right game
-		// (bingo/ironman, detected via /lobby-info) — same path as pasting the code.
-		container.resolve(MessageHandler).sendMessage('JoinWithCode', code);
+		// As if the person had typed the code on the minigames page.
+		container.resolve(MessageHandler).sendHostMessage('JoinWithCode', code);
 		if (mainWindow) {
 			if (mainWindow.isMinimized()) mainWindow.restore();
 			mainWindow.show();
@@ -403,6 +403,7 @@ try {
 			container.resolve(TwitchChatService);
 			container.resolve(BingoService);
 			container.resolve(IronManService);
+			container.resolve(DirectService);
 			container.resolve(LobbyService);
 			container.resolve(HistoryService);
 			container.resolve(ChatService);
@@ -536,9 +537,13 @@ try {
 		mainWindow?.show();
 	});
 
-	app.on('before-quit', () => {
+	app.on('before-quit', (event) => {
 		mainLog.info('Quitting app');
 		isQuitting = true;
+		const lobby = servicesReady ? container.resolve(LobbyService) : null;
+		if (!lobby?.isPublic) return;
+		event.preventDefault();
+		void Promise.race([lobby.takeDown(), new Promise((done) => setTimeout(done, 3000))]).finally(() => app.quit());
 	});
 
 	process.on('uncaughtException', (error) => {

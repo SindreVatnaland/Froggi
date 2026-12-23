@@ -101,14 +101,12 @@ describe('a picture of Froggi’s window', () => {
 	it('every place with a password, a link to this computer, an invite code or a webhook address is marked', () => {
 		const source = (file: string) => fs.readFileSync(path.join(process.cwd(), 'frontend/src', file), 'utf8');
 		const places: [string, string][] = [
-			['lib/components/SecretUrl.svelte', '>{value}'], ['lib/components/QrReveal.svelte', 'class="qr"'], ['lib/components/HostInviteRow.svelte', '>{inviteUrl}'],
-			['lib/components/LiveShareCard.svelte', '>{tailscaleUrl}'], ['lib/components/LiveShareCard.svelte', '>{ngrokUrl}'],
-			['lib/components/lobby/LobbyPanel.svelte', '>{inviteLink}'], ['lib/components/lobby/LobbyPanel.svelte', 'bind:value={joinCode}'],
-			['routes/settings/+page.svelte', 'bind:value={authKey}'], ['routes/settings/+page.svelte', 'bind:value={ngrokAuthtoken}'], ['routes/obs/tutorial/minigames-online/+page.svelte', 'bind:value={ngrokAuthtoken}'],
+			['lib/components/SecretUrl.svelte', '>{value}'], ['lib/components/QrReveal.svelte', 'class="qr"'], ['lib/components/HostCode.svelte', '>{code}'],
+			['routes/settings/+page.svelte', 'bind:value={authKey}'], ['routes/settings/+page.svelte', 'bind:value={ngrokAuthtoken}'],
 			['routes/obs/webhook/+page.svelte', '>{profile.url}'], ['routes/obs/webhook/+page.svelte', 'bind:value={editingProfile.url}'],
-			['routes/minigames/+page.svelte', 'bind:value={joinHash}'], ['routes/obs/bingo/+page.svelte', 'bind:value={guestUrl}'], ['routes/obs/ironman/+page.svelte', 'bind:value={guestUrl}'],
+			['routes/minigames/+page.svelte', 'bind:value={joinHash}'],
 			['lib/components/flows/KeyField.svelte', 'class="key-field"'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={d.url}'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={h.value}'],
-			['lib/components/secrets/SecretDialog.svelte', 'placeholder="Paste it here" bind:value'], ['lib/components/secrets/SecretInput.svelte', '{placeholder} bind:value'],
+			['lib/components/secrets/SecretDialog.svelte', 'placeholder="A password, token or private address" bind:value'], ['lib/components/secrets/SecretInput.svelte', '{placeholder} bind:value'],
 		];
 		const open = places.filter(([file, words]) => {
 			const text = source(file);
@@ -116,5 +114,7 @@ describe('a picture of Froggi’s window', () => {
 			return at < 0 || !text.slice(text.slice(0, at + words.length).search(/<\w[^<]*$/), text.indexOf('\n', at)).match(/\s(data-)?secret\b/);
 		});
 		expect(open).toEqual([]);
+		// Its links go through SecretUrl, which is marked.
+		expect(source('lib/components/LiveShareCard.svelte')).toContain('<SecretUrl class="note" value={link.url} />');
 	});
 });

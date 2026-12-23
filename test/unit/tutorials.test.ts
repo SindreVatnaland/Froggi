@@ -23,7 +23,7 @@ describe('tutorials (shared by the app and the AI assistant)', () => {
 	it('renders as markdown for the AI, with captions instead of pictures', () => {
 		const md = tutorialAsMarkdown(TUTORIALS.find((t) => t.id === 'tournament')!);
 		expect(md).toContain('# Run a tournament');
-		expect(md).toMatch(/\[Screenshot: .+ — \/image\/tutorial\/tournament\/phone-striking\.jpg\]/);
+		expect(md).toMatch(/\[Screenshot: .+ \(\/image\/tutorial\/tournament\/phone-striking\.jpg\)\]/);
 		expect(tutorialAsMarkdown(TUTORIALS.find((t) => t.id === 'ai-assistant')!)).toContain('Copy AI instructions');
 	});
 });

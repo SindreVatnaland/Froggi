@@ -130,7 +130,7 @@ export class ElectronLiveStatsStore {
 	}
 
 	setBestOf(bestOf: BestOf | undefined) {
-		if (isNil(bestOf)) return;
+		if (isNil(bestOf) || bestOf === this.getBestOf()) return;
 		const prev = this.gameSettings?.matchInfo;
 		this.gameSettings = {
 			...(this.gameSettings ?? {} as GameStartTypeExtended),

@@ -1,6 +1,8 @@
 import { CustomElement } from "$lib/models/constants/customElement";
 import { AnimationTrigger } from "$lib/models/types/animationOption";
 import type { GridContentItem } from "$lib/models/types/overlay";
+import { Animation } from "$lib/models/enum";
+import { triggerAnimations } from "$lib/utils/elementTriggers";
 import { cloneDeep } from "lodash";
 
 export function fixTransition(item: GridContentItem) {
@@ -16,6 +18,10 @@ const forceApplyTransitions = (item: GridContentItem): GridContentItem => {
     newItem = fixMatchTransition(newItem)
     newItem = fixSlippiSessionTransition(newItem)
     newItem = fixSlippiStatsTransition(newItem)
+    // No animation = no waiting either (a new element has a wait ready for when one is chosen).
+    for (const { in: appear, out } of triggerAnimations(newItem.data))
+        for (const animation of [appear, out])
+            if (animation?.type === Animation.None) animation.options.delay = animation.options.duration = 0;
     return newItem;
 }
 

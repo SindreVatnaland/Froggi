@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { statsScene } from '$lib/utils/store.svelte';
-	import { fly } from 'svelte/transition';
+	import Picker from '../Picker.svelte';
 	import GameStateAnimationTriggerSelect from './GameStateAnimationTriggerSelect.svelte';
 	import MatchStateAnimationTriggerSelect from './MatchStateAnimationTriggerSelect.svelte';
 	import CurrentPlayerStateAnimationTriggerSelect from './CurrentPlayerStateAnimationTriggerSelect.svelte';
@@ -101,76 +101,41 @@
 			visible: [LiveStatsScene.StrikePhase].includes($statsScene),
 		},
 	];
-	const shown = buttons.filter((b) => b.visible && hasOptions(b.category));
-	let selectedCategory: AnimationTriggerCategory = shown[0]?.category ?? AnimationTriggerCategory.GameState;
+	const groups = buttons.filter((b) => b.visible && hasOptions(b.category)).map((b) => b.category);
+	let selectedCategory: string = groups[0];
 </script>
 
-<div class="w-full h-full flex flex-col gap-4">
-	<h1 class="text-lg font-medium text-secondary-color">Category</h1>
-	<div class="w-lg 3xl:w-full flex flex-wrap gap-2">
-		{#each shown as button}
-			<div class="grid gap-2 justify-start items-start">
-				<button
-					class={`btn text-md whitespace-nowrap h-10 px-2 xl:text-xl border rounded ${
-						selectedCategory === button.category
-							? 'border-secondary bg-opacity-50'
-							: 'border-accent'
-					}`}
-					on:click={() => {
-						selectedCategory = button.category;
-					}}
-				>
-					{button.category}
-				</button>
-			</div>
-		{/each}
-	</div>
-	<h1 class="text-secondary-color text-lg font-medium">Options</h1>
-	<!-- The leaving and the arriving options share one grid cell (no stacking); the new ones wait for the old to leave. -->
-	<div class="grid" style="align-content: start">
-	{#key selectedCategory}
-		<div
-			style="grid-area: 1 / 1"
-			in:fly={{ duration: 150, x: 16, delay: 100 }}
-			out:fly={{ duration: 100, x: -16 }}
-			class="overflow-y-auto flex flex-col gap-2"
-		>
-			<!-- TODO: Implement -->
-			<!-- {#if selectedCategory === AnimationTriggerCategory.DolphinState}
-				<GameStateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if} -->
-			{#if selectedCategory === AnimationTriggerCategory.GameState}
-				<GameStateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.MatchState}
-				<MatchStateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.CurrentPlayerState}
-				<CurrentPlayerStateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.Player1State}
-				<Player1StateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.Player2State}
-				<Player2StateAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.Player1Data}
-				<Player1DataAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.Player2Data}
-				<Player2DataAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.RankStats}
-				<RankStatsAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.SessionStats}
-				<SessionStatsAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-			{#if selectedCategory === AnimationTriggerCategory.StageStriking}
-				<StrikeAnimationTriggerSelect on:select={select} {selectedOption} />
-			{/if}
-		</div>
-		<br />
-	{/key}
-	</div>
-</div>
+{#if groups.length}
+<Picker {groups} bind:group={selectedCategory} let:shown>
+	{#if shown === AnimationTriggerCategory.GameState}
+		<GameStateAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.MatchState}
+		<MatchStateAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.CurrentPlayerState}
+		<CurrentPlayerStateAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.Player1State}
+		<Player1StateAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.Player2State}
+		<Player2StateAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.Player1Data}
+		<Player1DataAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.Player2Data}
+		<Player2DataAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.RankStats}
+		<RankStatsAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.SessionStats}
+		<SessionStatsAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+	{#if shown === AnimationTriggerCategory.StageStriking}
+		<StrikeAnimationTriggerSelect on:select={select} {selectedOption} />
+	{/if}
+</Picker>
+{/if}

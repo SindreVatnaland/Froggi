@@ -76,6 +76,7 @@ describe('BingoService', () => {
 			{ sendMessage, bingoPeerWss: { on: jest.fn() } } as any,
 			{ getBingoLeaderboard: jest.fn().mockReturnValue({}), setBingoLeaderboard: jest.fn(), getCurrentPlayerConnectCode: () => connectCode } as any,
 			{ connect: jest.fn(), connectSecond: jest.fn(), disconnect: jest.fn(), disconnectSecond: jest.fn() } as any,
+			{ game: null } as any,
 		);
 	});
 
@@ -366,6 +367,16 @@ describe('BingoService', () => {
 
 	// ── Death directions ──────────────────────────────────────────────────────
 	describe('death directions', () => {
+		it('off the top is one side: a star KO and a screen KO together', () => {
+			startSession([makeTile('same_blast_zone_game', { target: 2, params: { difficulty: 'easy', target: 2 } })]);
+			setupGame();
+			emitKill(0, 4);
+			expect(lastChallengeUpdate()?.completed).toBeFalsy();
+			localEmitter.emit('GameFrame', frame(3, 0, 2));
+			localEmitter.emit('GameFrame', frame(4, 0, 1, { oppActionState: 6 }));
+			expect(lastChallengeUpdate()?.completed).toBe(true);
+		});
+
 		it('star_ko: action state 4 (DEAD_UP_STAR) completes star_ko', () => {
 			startSession([makeTile('star_ko')]);
 			setupGame();
@@ -1213,50 +1224,6 @@ describe('BingoService', () => {
 		});
 	});
 
-	// ── airborne_win ──────────────────────────────────────────────────────────
-	describe('airborne_win', () => {
-		function emitFrameWithAirborne(frameNum: number, isAirborne: boolean) {
-			localEmitter.emit('GameFrame', {
-				frame: frameNum,
-				players: {
-					[MY_IDX]: { post: { stocksRemaining: 4, percent: 0, lastAttackLanded: 0, lastHitBy: -1, isAirborne } },
-					[OPP_IDX]: { post: { stocksRemaining: 3, percent: 80, lastAttackLanded: 0, lastHitBy: MY_IDX, actionStateId: 2, positionX: 0 } },
-				},
-			} as any);
-		}
-
-		it('completes when airborne ratio meets threshold on win', () => {
-			startSession([makeTile('airborne_win', { params: { difficulty: 'easy', target: 1, percent: 50 } })]);
-			setupGame();
-			// 3 airborne frames, 1 grounded = 75% airborne
-			emitFrameWithAirborne(1, true);
-			emitFrameWithAirborne(2, true);
-			emitFrameWithAirborne(3, true);
-			emitFrameWithAirborne(4, false);
-			emitGame(true);
-			expect(lastChallengeUpdate()?.completed).toBe(true);
-		});
-
-		it('does NOT complete when airborne ratio is below threshold', () => {
-			startSession([makeTile('airborne_win', { params: { difficulty: 'hard', target: 1, percent: 70 } })]);
-			setupGame();
-			emitFrameWithAirborne(1, true);
-			emitFrameWithAirborne(2, false);
-			emitFrameWithAirborne(3, false);
-			emitGame(true);
-			expect(lastChallengeUpdate()?.completed).toBeFalsy();
-		});
-
-		it('does NOT complete on a loss even with enough airborne time', () => {
-			startSession([makeTile('airborne_win', { params: { difficulty: 'easy', target: 1, percent: 50 } })]);
-			setupGame();
-			emitFrameWithAirborne(1, true);
-			emitFrameWithAirborne(2, true);
-			emitGame(false);
-			expect(lastChallengeUpdate()?.completed).toBeFalsy();
-		});
-	});
-
 	// ── same_move_kills ───────────────────────────────────────────────────────
 	describe('same_move_kills', () => {
 		it('completes when 3 stocks taken with same move on win', () => {
@@ -1344,104 +1311,165 @@ describe('BingoService', () => {
 		});
 	});
 
-	// ── edgeguard_rate ────────────────────────────────────────────────────────
-	// Edgeguard stats are computed by enrichPostGameStats (frame analysis) and
-	// embedded in postGameStats.overall[playerIdx].edgeGuard. Tests mock this directly.
-	describe('edgeguard_rate', () => {
-		function emitGameWithEdgeguard(attempts: number, successes: number, didWin = true) {
-			const unsuccessful = attempts - successes;
-			const edgeGuard = {
-				totalAttempts: attempts,
-				successfulAttempts: successes,
-				unsuccessfulAttempts: unsuccessful,
-				successfulAttemptsPercent: attempts > 0 ? (successes / attempts) * 100 : 0,
-				unsuccessfulAttemptsPercent: attempts > 0 ? (unsuccessful / attempts) * 100 : 0,
-			};
-			localEmitter.emit('PostGameStats', {
-				postGameStats: {
-					overall: [
-						{ playerIndex: MY_IDX, totalDamage: 200, edgeGuard },
-						{ playerIndex: OPP_IDX, totalDamage: 100 },
-					],
-					stocks: [],
-					actionCounts: [],
-				},
-				lastFrame: {
-					players: {
-						[MY_IDX]: { post: { stocksRemaining: didWin ? 3 : 0 } },
-						[OPP_IDX]: { post: { stocksRemaining: didWin ? 0 : 2 } },
-					},
-				},
-				settings: {
-					players: [
-						{ playerIndex: MY_IDX, characterId: 20 },
-						{ playerIndex: OPP_IDX, characterId: 2 },
-					],
-					matchInfo: {},
-				},
-			} as any);
+	// ── Win without … ─────────────────────────────────────────────────────────
+	describe('win without', () => {
+		type Mine = { state?: number; attack?: number; air?: boolean; trigger?: number; stickY?: number };
+		/** One frame per entry, from the first frame of a game on. */
+		function play(mine: Mine[], from = -123) {
+			mine.forEach(({ state = 14, attack = 0, air = false, trigger = 0, stickY = 0 }, i) => {
+				const next = frame(from + i, attack, 4);
+				Object.assign(next.players[MY_IDX].post, { actionStateId: state, isAirborne: air });
+				next.players[MY_IDX].pre = { trigger, joystickY: stickY };
+				localEmitter.emit('GameFrame', next);
+			});
+		}
+		/** Does a won game with these frames complete the tile? */
+		function wins(challengeId: BingoChallengeId, mine: Mine[], { char = 20, didWin = true, from = -123 } = {}) {
+			startSession([makeTile(challengeId)]);
+			setupGame(char);
+			play(mine, from);
+			emitGame(didWin, char);
+			return !!lastChallengeUpdate()?.completed;
+		}
+		const states = (...ids: number[]) => ids.map((state) => ({ state }));
+		const NAIR = { attack: 13 };
+
+		it.each([
+			['win_no_shield', 20, 'held', [178, 179, 180]],
+			['win_no_shield', 20, 'hit right away', [178, 181]],
+			['win_no_shield', 20, 'a tap', [182, 178, 180]],
+			['win_no_shield', 17, 'Yoshi, a tap', [341, 343]],
+			['win_no_shield', 17, 'Yoshi', [341, 342, 343]],
+			['win_no_grab', 20, 'standing', [212, 218]],
+			['win_no_grab', 20, 'dash grab', [214]],
+			['win_no_grab', 20, 'throw', [219]],
+			['win_no_jump', 20, 'from the ground', [24, 25, 29]],
+			['win_no_jump', 20, 'in the air', [29, 27]],
+			['win_no_jump', 20, 'wavedash', [24, 236, 43]],
+			['win_no_jump', 20, 'aerial right out of the jump squat', [24, 68]],
+			['win_no_jump', 20, 'from the ledge', [253, 262]],
+			['win_no_jump', 4, 'Kirby in the air', [29, 341]],
+			['win_no_jump', 15, 'Jigglypuff in the air', [29, 345]],
+		] as [BingoChallengeId, number, string, number[]][])('%s (character %i): broken by %s', (challengeId, char, _what, ids) => {
+			expect(wins(challengeId, states(14, ...ids, 14), { char })).toBe(false);
+		});
+
+		it.each([
+			['win_no_shield', 20, 'roll and spot dodge', [178, 233, 182, 235]],
+			['win_no_shield', 2, 'the special moves of others than Yoshi', [342, 344]],
+			['win_no_grab', 20, 'being grabbed', [223, 224, 229]],
+			['win_no_jump', 20, 'a fall, a hit, the ledge and a drop from it', [29, 38, 75, 88, 252, 253, 29]],
+			['win_no_jump', 20, 'jump squat into up smash, grab, a hit', [24, 63, 24, 212, 24, 88]],
+			['win_no_jump', 2, 'an up B', [354, 356, 35, 43]],
+		] as [BingoChallengeId, number, string, number[]][])('%s (character %i): not broken by %s', (challengeId, char, _what, ids) => {
+			expect(wins(challengeId, states(14, ...ids, 14), { char })).toBe(true);
+		});
+
+		it.each([
+			['L-cancel', { state: 65, air: true }, 70],
+			['roll', { state: 233 }, 14],
+		] as [string, Mine, number][])('no shield: a trigger still down after a %s is forgiven, a shield held on or hit is not', (_what, busy, after) => {
+			const down = { trigger: 1 };
+			const shield = (held: number, end: Mine[] = [{ state: 180 }], landing: Mine = down) => wins('win_no_shield', [
+				{ ...busy, ...down }, { state: after, ...landing }, { state: 178, ...down }, ...Array(held).fill({ state: 179, ...down }), ...end, {},
+			]);
+			expect(shield(0)).toBe(true);
+			expect(shield(10)).toBe(true);
+			expect(shield(11)).toBe(false);
+			expect(shield(0, [{ state: 181, ...down }])).toBe(false);
+			expect(shield(1, [], { trigger: 0 })).toBe(false); // let go and pressed again
+		});
+
+		it('no jump: a special in the air right out of the jump squat is a jump, an up B is not', () => {
+			const special = (mine: Mine) => wins('win_no_jump', [{ state: 24 }, mine, {}], { char: 2 });
+			expect(special({ state: 365, air: true, stickY: -0.7 })).toBe(false);
+			expect(special({ state: 354, air: true, stickY: 1 })).toBe(true);
+			expect(special({ state: 353, stickY: 0.7 })).toBe(true);
+		});
+
+		it('aerials only: every hit is an aerial, and there is one', () => {
+			const hits = (...attacks: number[]) => wins('win_aerials_only', attacks.map((attack) => ({ attack })));
+			expect(hits(0, 13, 14, 15, 16, 17, 0, 13)).toBe(true);
+			expect(hits(0, 0)).toBe(false);
+			for (const other of [1, 2, 10, 18, 21, 50, 52, 55]) expect(hits(13, other, 13)).toBe(false);
+		});
+
+		it.each(['win_no_shield', 'win_no_grab', 'win_no_jump', 'win_aerials_only'] as BingoChallengeId[])('%s: only a win, only a game seen from the start, each game on its own', (challengeId) => {
+			expect(wins(challengeId, [NAIR])).toBe(true);
+			expect(wins(challengeId, [NAIR], { didWin: false })).toBe(false);
+			expect(wins(challengeId, [NAIR], { from: 60 })).toBe(false); // Slippi came back in the middle of a game
+			expect(wins(challengeId, [])).toBe(false);
+
+			// The board starts in the middle of a game: that game is not on it, the next one is.
+			startSession([makeTile('win_games_total')]);
+			setupGame();
+			startSession([makeTile(challengeId)]);
+			play([NAIR], 3000);
+			emitGame(true);
+			expect(lastChallengeUpdate()).toBeNull();
+			setupGame();
+			play([{ state: 179 }, { state: 212 }, { state: 25 }, { attack: 10 }]);
+			emitGame(true);
+			expect(lastChallengeUpdate()).toBeNull();
+			setupGame();
+			play([NAIR]);
+			emitGame(true);
+			expect(lastChallengeUpdate()?.completed).toBe(true);
+		});
+	});
+
+	// ── The last stock ────────────────────────────────────────────────────────
+	describe('finish the game with', () => {
+		/** The opponent goes from `stocks` to one less. */
+		function finishes(challengeId: BingoChallengeId, char: number, attack: number, opts: { oppActionState?: number; lastHitBy?: number; stocks?: number; mine?: number; launchY?: number } = {}) {
+			startSession([makeTile(challengeId)]);
+			setupGame(char);
+			const stocks = opts.stocks ?? 1;
+			const [before, hit, out] = [frame(99, attack, stocks, opts), frame(100, attack, stocks, opts), frame(101, attack, stocks - 1, opts)];
+			Object.assign(before.players[OPP_IDX].post, { percent: 10 });
+			Object.assign(hit.players[OPP_IDX].post, { percent: 24, selfInducedSpeeds: { attackY: opts.launchY ?? -3 } });
+			Object.assign(out.players[OPP_IDX].post, { percent: 24 });
+			for (const next of [before, hit, out]) {
+				next.players[MY_IDX].post.stocksRemaining = opts.mine ?? 1;
+				localEmitter.emit('GameFrame', next);
+			}
+			return !!lastChallengeUpdate()?.completed;
 		}
 
-		it('does not complete with fewer than 3 attempts', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'easy', target: 1, percent: 20 } })]);
-			setupGame();
-			emitGameWithEdgeguard(2, 1); // only 2 attempts — min 3 required
-			expect(lastChallengeUpdate()?.completed).toBeFalsy();
+		it.each([
+			['finish_spike', 20, 17, 0],
+			['finish_falcon_punch', 0, 18, 2],
+			['finish_warlock_punch', 25, 18, 4],
+		] as [BingoChallengeId, number, number, number][])('%s', (challengeId, char, attack, oppActionState) => {
+			expect(finishes(challengeId, char, attack, { oppActionState })).toBe(true);
+			expect(finishes(challengeId, char, attack, { oppActionState, stocks: 2 })).toBe(false); // not the last stock
+			expect(finishes(challengeId, char, attack, { oppActionState, lastHitBy: 6 })).toBe(false); // fell on their own
+			expect(finishes(challengeId, char, attack, { oppActionState, mine: 0 })).toBe(false); // both out: a tie
+
+			// The board starts in the middle of a game
+			startSession([makeTile(challengeId)]);
+			setupGame(char);
+			startSession([makeTile(challengeId)]);
+			localEmitter.emit('GameFrame', frame(5000, attack, 1, { oppActionState }));
+			localEmitter.emit('GameFrame', frame(5001, attack, 0, { oppActionState }));
+			expect(lastChallengeUpdate()).toBeNull();
 		});
 
-		it('completes at easy (20%) with 1 success out of 3', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'easy', target: 1, percent: 20 } })]);
-			setupGame();
-			emitGameWithEdgeguard(3, 1); // 1/3 = 33% ≥ 20%
-			expect(lastChallengeUpdate()?.completed).toBe(true);
+		it('another side, move or character does not count', () => {
+			expect(finishes('finish_spike', 20, 17, { oppActionState: 1 })).toBe(false);
+			expect(finishes('finish_spike', 20, 16, { oppActionState: 0, launchY: 2.5 })).toBe(false); // launched up, and did not make it back
+			expect(finishes('finish_falcon_punch', 0, 14)).toBe(false);
+			expect(finishes('finish_falcon_punch', 25, 18)).toBe(false);
+			expect(finishes('finish_warlock_punch', 0, 18)).toBe(false);
 		});
 
-		it('completes at medium (50%) with 2 successes out of 3', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'medium', target: 1, percent: 50 } })]);
-			setupGame();
-			emitGameWithEdgeguard(3, 2); // 2/3 = 66% ≥ 50%
-			expect(lastChallengeUpdate()?.completed).toBe(true);
-		});
-
-		it('does NOT complete at hard (80%) with 2 out of 3 successes', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'hard', target: 1, percent: 80 } })]);
-			setupGame();
-			emitGameWithEdgeguard(3, 2); // 2/3 = 66% < 80%
-			expect(lastChallengeUpdate()?.completed).toBeFalsy();
-		});
-
-		it('accumulates attempts across games', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'hard', target: 1, percent: 80 } })]);
-			setupGame();
-			emitGameWithEdgeguard(2, 2); // session: 2/2 so far (below min-3)
-			setupGame();
-			emitGameWithEdgeguard(1, 1); // session: 3/3 = 100% ≥ 80%
-			expect(lastChallengeUpdate()?.completed).toBe(true);
-		});
-
-		it('LRAS on game 2 does not undo completion earned in game 1', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'easy', target: 1, percent: 100 } })]);
-			setupGame();
-			emitGameWithEdgeguard(3, 3); // game 1: complete tile
-			expect(lastChallengeUpdate()?.completed).toBe(true);
-			// Game 2: snapshot captures completed tile state
-			setupGame();
-			emitLras(true); // quit — no edgeguard accumulated this game, snapshot = completed
-			// No revert update with completed=false should be sent
-			expect(allUpdates().some((u: any) => u?.completed === false)).toBe(false);
-		});
-
-		it('LRAS on game that would complete tile reverts it', () => {
-			startSession([makeTile('edgeguard_rate', { params: { difficulty: 'easy', target: 1, percent: 100 } })]);
-			// Game 1: only 2 attempts — no completion
-			setupGame();
-			emitGameWithEdgeguard(2, 2);
-			// Game 2 starts — snapshot: { attempts: 2, tile: not completed }
-			setupGame();
-			// LRAS — PostGameStats never processed, so no additional attempts
+		it.each([
+			['falcon_punch_kill', 0, 18], ['warlock_punch_kill', 25, 18], ['rest_kill', 15, 21], ['gwm_judge_kill', 3, 19],
+		] as [BingoChallengeId, number, number][])('%s: any stock, taken back when I quit', (challengeId, char, attack) => {
+			expect(finishes(challengeId, char, attack, { stocks: 3 })).toBe(true);
 			emitLras(true);
-			// Session stays at 2 attempts (below min-3) → still not completed
-			expect(lastChallengeUpdate()?.completed).toBeFalsy();
+			expect(lastChallengeUpdate()?.completed).toBe(false);
+			expect(finishes(challengeId, 20, attack, { stocks: 3 })).toBe(false);
 		});
 	});
 

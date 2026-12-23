@@ -7,7 +7,6 @@
 	import { startCount, type CountRun } from './elementCount';
 	import { elementValues } from '$lib/utils/store.svelte';
 	import {
-		localEmitter,
 		previewTestAnimation,
 		gameFrame,
 		gameSettings,
@@ -18,7 +17,6 @@
 		isIframe,
 		isElectron,
 	} from '$lib/utils/store.svelte';
-	import { onMount } from 'svelte';
 	import {
 		currentPlayerInGameTrigger,
 		inGameStateTrigger,
@@ -49,8 +47,6 @@
 	export let animationIn: Function;
 	export let animationOut: Function;
 	export let dataItem: GridContentItem;
-	export let edit: boolean = false;
-	export let isDemo: boolean = false;
 	export let preview: boolean = false;
 	export let overlayId: string | undefined = undefined;
 	/** The animation this layer plays (animation 1 = data.animationTrigger, see AnimationStack). */
@@ -225,36 +221,23 @@
 		});
 	};
 
-	onMount(() => {
-		if (isDemo) {
-			$localEmitter.on('TestAnimationTrigger', replay);
-			return () => $localEmitter.off('TestAnimationTrigger', replay);
-		}
-	});
-
 	// Preview renders replay on request (see previewTestAnimation in store.svelte).
 	let lastTest = $previewTestAnimation?.n ?? 0;
 	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
 		const req = $previewTestAnimation;
 		lastTest = req.n;
 		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id) && (!req.itemIds || req.itemIds.includes(dataItem?.id));
-		if (matches) replay();
+		if (matches && req.only !== 'shown') replay();
 	}
 </script>
 
-{#if edit}
-	<div class="w-full h-full absolute top-0 left-0">
+{#key key}
+	<div
+		bind:this={contentEl}
+		class="w-full h-full absolute top-0 left-0"
+		in:animationIn|local
+		out:animationOut|local
+	>
 		<slot />
 	</div>
-{:else}
-	{#key key}
-		<div
-			bind:this={contentEl}
-			class="w-full h-full absolute top-0 left-0"
-			in:animationIn|local
-			out:animationOut|local
-		>
-			<slot />
-		</div>
-	{/key}
-{/if}
+{/key}

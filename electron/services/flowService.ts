@@ -225,7 +225,7 @@ export class FlowService {
 				if (result.ok) imported++;
 				else this.log.warn(`Skipped imported flow "${raw.name}": ${result.problems.join('; ')}`);
 			}
-			this.notify(imported ? `Imported ${imported} flow${imported === 1 ? '' : 's'} — turned off until you check and enable them` : 'No valid flows in that file', imported ? NotificationType.Success : NotificationType.Warning);
+			this.notify(imported ? `Imported ${imported} flow${imported === 1 ? '' : 's'}. Off until you turn ${imported === 1 ? 'it' : 'them'} on.` : 'No valid flows in that file', imported ? NotificationType.Success : NotificationType.Warning);
 		} catch (err) {
 			this.log.error('Flow import failed:', err);
 			this.notify('Could not read that file', NotificationType.Danger);
@@ -713,7 +713,7 @@ export class FlowService {
 				this.storeLiveStats.setStatsScene(action.scene);
 				return `Scene → ${action.scene}`;
 			case 'timer':
-				return `Timer "${action.key}" (${action.seconds}s) — runs when the flow runs`;
+				return `Timer "${action.key}" (${action.seconds} s): runs when the flow runs`;
 			case 'cancelTimer':
 			{
 				const key = fillTemplate(action.key, event.tokens, '').trim();
@@ -740,7 +740,7 @@ export class FlowService {
 				const since = Date.now();
 				this.obsResult(await this.storeCommands.executeCommand(CommandType.Obs, 'SaveReplayBuffer', undefined), 'Replay saved');
 				const saved = await this.storeHighlights.savedFile(since);
-				if (!saved) throw new Error('OBS did not write a replay file — is its replay buffer running?');
+				if (!saved) throw new Error('OBS did not write a replay file. Is its replay buffer running?');
 				event.tokens = { ...event.tokens, file: saved.file, path: saved.path, fileSeconds: saved.fileSeconds, savedAt: saved.savedAt };
 				return `Replay saved: ${path.basename(saved.path)} (${saved.fileSeconds ?? '?'} s)`;
 			}
@@ -751,7 +751,7 @@ export class FlowService {
 
 	/** OBS said no (or is not connected) → a failed action (the ✕ output). */
 	private obsResult(ok: boolean | undefined, done: string): string {
-		if (ok === false) throw new Error('OBS did not accept the command — is OBS connected?');
+		if (ok === false) throw new Error('OBS did not accept the command. Is OBS connected?');
 		return done;
 	}
 

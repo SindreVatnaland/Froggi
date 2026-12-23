@@ -16,7 +16,7 @@
 	// (nothing in solo). The roster shows only the characters and which are out — names, counts and the
 	// progress bar are their own elements.
 	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
+	export let preview: boolean;
 	export let style: GridContentItemStyle;
 	export let session: IronManSession | null;
 	export let currentChar: { localCharId: number | null; oppCharId: number | null };
@@ -32,9 +32,11 @@
 	].includes(id)
 		? 1
 		: 2;
-	$: settings = defaultPreview ? PREVIEW_IRONMAN_SETTINGS : session?.settings;
+	/** The editor and previews show a sample while no game runs. */
+	$: sample = preview && !session;
+	$: settings = sample ? PREVIEW_IRONMAN_SETTINGS : session?.settings;
 	$: variant = settings?.variant ?? 'standard';
-	$: roster = defaultPreview
+	$: roster = sample
 		? previewIronManRoster(player === 1 ? 3 : 5)
 		: player === 1
 			? session?.localRoster ?? null
@@ -59,9 +61,9 @@
 					{roster}
 					{settings}
 					isLocal={player === 1}
-					obscured={!defaultPreview && player === 2 && settings.hideOpponent}
+					obscured={!sample && player === 2 && settings.hideOpponent}
 					{variant}
-					activeGameCharId={defaultPreview ? null : player === 1 ? currentChar.localCharId : currentChar.oppCharId}
+					activeGameCharId={sample ? null : player === 1 ? currentChar.localCharId : currentChar.oppCharId}
 					iconSizeOverride={`${fit.size}px`}
 					cols={fit.cols}
 					showActiveMarker={settings.charOrder !== 'free'}
@@ -91,23 +93,25 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		-webkit-text-stroke: 0; /* the icons bring their own paper */
 	}
 
 	.im-pb {
 		width: 100%;
 		height: 100%;
-		background: rgba(255, 255, 255, 0.15);
-		border-radius: 999px;
 		overflow: hidden;
+		border: 1px solid var(--secondary-color);
+		border-radius: 999px;
+		background: var(--primary-color);
 	}
 
 	.im-pb-fill {
 		height: 100%;
-		background: rgba(74, 222, 128, 0.85);
+		background: var(--accent-color);
 		transition: width 0.4s ease;
 	}
 
 	.im-pb-fill--opp {
-		background: rgba(248, 113, 113, 0.85);
+		background: var(--line-color);
 	}
 </style>

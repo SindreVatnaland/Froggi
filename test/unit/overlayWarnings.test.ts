@@ -52,8 +52,8 @@ describe('layer overlaps', () => {
 		// A saved element comes back as a new value. Saving on that too kept old and new places replacing each other forever.
 		const field = fs.readFileSync(path.join(process.cwd(), 'frontend/src/lib/components/input/NumberInput.svelte'), 'utf8');
 		expect(field.split('dispatch(').length - 1).toBe(1);
-		expect(field).toMatch(/const typed = \(\) => \{\s+fixValue\(\);\s+dispatch\('change', value\);/);
-		expect(field).toContain('on:input={typed}');
+		expect(field).toMatch(/on:input=\{\(e\) => typed\(/);
+		expect(field).not.toContain('$:'); // nothing that runs when the value comes from outside
 	});
 
 	it('demo overlays: overlapping elements are on separate layers', () => {

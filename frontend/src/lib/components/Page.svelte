@@ -1,0 +1,49 @@
+<script lang="ts">
+	import { page } from '$app/stores';
+	import BackButton from '$lib/components/navigation/BackButton.svelte';
+	import { pathOf } from '$lib/utils/navHistory';
+	import { needsPassword, pageTitle } from '$lib/utils/pages';
+	import { accessAnswers, isAuthorized } from '$lib/utils/store.svelte';
+	import Unlock from '$lib/components/auth/Unlock.svelte';
+
+	// The frame of every page: the way back, the title with the page's buttons, one line about it, then the content.
+	/** The page's name in utils/pages.ts, unless it changes (a flow's name, the game that is open). */
+	export let title = pageTitle(pathOf($page.url)) ?? '';
+	export let lead = '';
+	/** Galleries and dashboards. */
+	export let wide = false;
+	/** Exactly as tall as the window (the overlay editor); the content scrolls inside itself. */
+	export let fill = false;
+
+	/** Another device without the host password: the page asks for it, and opens by itself once it is right. */
+	$: locked = needsPassword(pathOf($page.url)) && !$isAuthorized;
+</script>
+
+<main class:wide class:fill>
+	<slot name="back"><BackButton /></slot>
+	<header>
+		<h1>{title}</h1>
+		{#if $$slots.actions && !locked}<div class="actions"><slot name="actions" /></div>{/if}
+	</header>
+	{#if !locked}
+		{#if lead}<p class="lead">{lead}</p>{/if}
+		<div class="content"><slot /></div>
+	{:else if $accessAnswers}
+		<!-- Not before Froggi has answered: a device that has the password would see this for a moment. -->
+		<div class="content unlock"><Unlock /></div>
+	{/if}
+</main>
+
+<style>
+	main { max-width: 45rem; margin: 0 auto; padding: 1.25rem 0.75rem 2.5rem; font-size: 0.875rem; line-height: 1.45; }
+	main.wide { max-width: 70rem; }
+	main.fill { display: flex; flex-direction: column; max-width: none; height: 100vh; padding-bottom: 1rem; }
+	.fill .content { display: flex; flex: 1; flex-direction: column; gap: 0.75rem; min-height: 0; margin-top: 0.75rem; }
+	header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.25rem; }
+	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+	h1 { margin-right: auto; font-size: 1.375rem; font-weight: 700; line-height: 1.2; }
+	.lead { max-width: 62ch; margin-top: 0.25rem; color: var(--muted-color); }
+	.content { margin-top: 1rem; }
+	.unlock { max-width: 25rem; }
+	@media (orientation: portrait) { main, main.fill { padding-bottom: 5.5rem; } } /* the floating Home button */
+</style>

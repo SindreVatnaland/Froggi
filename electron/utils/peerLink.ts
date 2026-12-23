@@ -4,12 +4,23 @@ import WebSocket from 'ws';
 
 const PING_MS = 5000;
 const RETRY_MS = 3000;
-const RETRIES = 40;
+/** After two minutes: the friend may be back much later. */
+const SLOW_RETRY_MS = 15000;
+
+/** What the other Froggi says about itself is shown and used later: text only, and not endless. */
+const checked = (message: Record<string, unknown>) => {
+	for (const key of ['version', 'playerName', 'connectCode', 'twitchUsername']) {
+		const value = message[key];
+		if (typeof value === 'string') message[key] = value.slice(0, 40);
+		else delete message[key];
+	}
+	return message;
+};
 
 /**
  * The connection to the one friend in an online minigame: they come to us (host) or we go to them (guest).
  * Both say hello first; the games must match, so both need the same version of Froggi.
- * A guest who loses the connection keeps trying for two minutes.
+ * A guest who loses the connection keeps trying until they leave.
  */
 export class PeerLink<Message extends { type: string; version?: string }> {
 	private socket: WebSocket | null = null;
@@ -46,6 +57,7 @@ export class PeerLink<Message extends { type: string; version?: string }> {
 	/** Host: one friend may come in while `isOpen()`. */
 	host(server: Pick<EventEmitter, 'on'>, isOpen: () => boolean) {
 		server.on('connection', (ws: WebSocket) => {
+			ws.on('error', (err) => this.log.error('Peer connection error:', err));
 			const mayJoin = () => !this.open && isOpen();
 			if (!mayJoin()) return ws.close(1008, 'No open place');
 			this.listen(ws, (message) => {
@@ -63,10 +75,11 @@ export class PeerLink<Message extends { type: string; version?: string }> {
 		});
 	}
 
-	/** Guest: go to a friend and say `hello`. */
-	connect(url: string, hello: Message, retriesLeft = 0) {
+	/** Guest: go to a friend and say `hello`. `tries`: how often since the connection was lost. */
+	connect(open: () => WebSocket, hello: Message, tries?: number) {
 		this.close();
-		const ws = new WebSocket(url);
+		const ws = open();
+		ws.on('error', (err) => this.log.error('Peer connection error:', err));
 		this.socket = ws;
 		let isIn = false;
 		ws.on('open', () => ws.send(JSON.stringify({ ...hello, version: this.version })));
@@ -79,17 +92,19 @@ export class PeerLink<Message extends { type: string; version?: string }> {
 			isIn = true;
 			this.on.fromHost(message);
 		}, () => {
-			const tries = isIn ? RETRIES : retriesLeft - 1;
-			if (!isIn && !retriesLeft) this.on.failed('Could not connect. Ask your friend to check that they are still hosting.');
-			this.on.gone();
-			if (tries > 0) this.retry = setTimeout(() => this.connect(url, hello, tries), RETRY_MS);
+			const isFirst = !isIn && tries === undefined;
+			if (isFirst) this.on.failed('Could not connect. Ask your friend to check that they are still hosting.');
+			if (isIn || isFirst) this.on.gone();
+			if (isFirst) return;
+			const next = isIn ? 0 : tries! + 1;
+			this.retry = setTimeout(() => this.connect(open, hello, next), next < 40 ? RETRY_MS : SLOW_RETRY_MS);
 		});
 	}
 
 	private listen(ws: WebSocket, onMessage: (message: Message) => void, onGone: () => void) {
 		ws.on('message', (raw) => {
 			try {
-				onMessage(JSON.parse(raw.toString()));
+				onMessage(checked(JSON.parse(raw.toString())) as Message);
 			} catch (err) {
 				this.log.error('Peer message error:', err);
 			}
@@ -104,7 +119,6 @@ export class PeerLink<Message extends { type: string; version?: string }> {
 			ws.ping();
 		}, PING_MS);
 		beat.unref?.();
-		ws.on('error', (err) => this.log.error('Peer connection error:', err));
 		ws.on('close', () => {
 			clearInterval(beat);
 			if (this.socket !== ws) return;

@@ -5,6 +5,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { BACKEND_PORT } from '../../../../frontend/src/lib/models/const';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
+import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { previewStateFromReplay, storePreviewState } from '../../../utils/previewStates';
 
@@ -12,7 +13,7 @@ const STATS_SCENES = Object.values(LiveStatsScene) as [string, ...string[]];
 const MAX_WAIT_MS = 15000; // a cold dev server can take a while; normally ~2 s
 
 /** Render a URL in a hidden window and return a PNG (base64). Never shown, never touches live overlays. */
-async function capture(url: string, width: number, height: number): Promise<string> {
+async function capture(url: string, width: number, height: number, extraMs = 0): Promise<{ png: string; failed: string[] }> {
 	const win = new BrowserWindow({
 		show: false,
 		width,
@@ -20,6 +21,10 @@ async function capture(url: string, width: number, height: number): Promise<stri
 		useContentSize: true,
 		frame: false,
 		webPreferences: { offscreen: true, backgroundThrottling: false },
+	});
+	const failed: string[] = []; // web pages in the overlay that did not load
+	win.webContents.on('did-fail-load', (_event, _code, why, page, isMainFrame) => {
+		if (!isMainFrame) failed.push(`${page} (${why})`);
 	});
 	try {
 		await win.loadURL(url);
@@ -29,7 +34,8 @@ async function capture(url: string, width: number, height: number): Promise<stri
 			if (Date.now() > deadline) throw new Error('The overlay was not drawn in time. Try again.'); // not an empty picture
 			await new Promise((resolve) => setTimeout(resolve, 200));
 		}
-		return (await win.webContents.capturePage()).toPNG().toString('base64');
+		await new Promise((resolve) => setTimeout(resolve, extraMs));
+		return { png: (await win.webContents.capturePage()).toPNG().toString('base64'), failed };
 	} finally {
 		win.destroy();
 	}
@@ -75,12 +81,16 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 				note = `replay ${path.basename(file)} (${who}${state.gameSettings.isTeams ? ', doubles' : ''}) at ${atSeconds ?? 30}s`;
 			}
 
-			const scene = statsScene ?? LiveStatsScene.InGame;
+			const asked = (statsScene as LiveStatsScene | undefined) ?? LiveStatsScene.InGame;
+			const scene = overlay[asked]?.active === false ? overlay[asked].fallback ?? LiveStatsScene.Menu : asked; // as on stream
+			if (scene !== asked) note += `; ${asked} is off, so Froggi shows ${scene}`;
 			const params = new URLSearchParams({ scene });
 			if (background) params.set('bg', background);
 			if (stateId) params.set('state', stateId);
 			const { width, height } = sizeFor(overlay.aspectRatio);
-			const png = await capture(`http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${overlayId}/preview?${params}`, width, height);
+			const webPage = overlay[scene]?.layers.some((layer) => layer.items?.some((item) => item.elementId === CustomElement.CustomBoxIframe));
+			const { png, failed } = await capture(`http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${overlayId}/preview?${params}`, width, height, webPage ? 4000 : 0);
+			if (webPage) note += failed.length ? `; did not load: ${failed.join(', ')}` : '; its web pages loaded (a chat stays empty until somebody writes)';
 			return {
 				content: [
 					{ type: 'image' as const, data: png, mimeType: 'image/png' },

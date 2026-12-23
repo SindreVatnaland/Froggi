@@ -15,46 +15,33 @@
 </script>
 
 <SelectAnimationTriggerOption
-	description="When Player2 Takes Damage"
 	value={AnimationTrigger.InGamePlayer2Percent}
 	bind:selected={selectedOption[AnimationTrigger.InGamePlayer2Percent]}
 	on:select={select}
->
-	Damage Increase
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Player2 Loses A Stock"
 	value={AnimationTrigger.InGamePlayer2StockLost}
 	bind:selected={selectedOption[AnimationTrigger.InGamePlayer2StockLost]}
 	on:select={select}
->
-	Stock Lost
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Player 2 Changes Character (Zelda-Sheik)"
+	description="Zelda and Sheik, for example"
 	value={AnimationTrigger.InGamePlayer2CharacterChange}
 	bind:selected={selectedOption[AnimationTrigger.InGamePlayer2CharacterChange]}
 	on:select={select}
->
-	Character Change
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Player 2's action state changes"
 	value={AnimationTrigger.InGamePlayer2StateChange}
 	bind:selected={selectedOption[AnimationTrigger.InGamePlayer2StateChange]}
 	on:select={select}
->
-	State Change
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Player 2 performs a new technique"
+	description="A wavedash or a tech, for example"
 	value={AnimationTrigger.InGamePlayer2TechniqueChange}
 	bind:selected={selectedOption[AnimationTrigger.InGamePlayer2TechniqueChange]}
 	on:select={select}
->
-	Technique Change
-</SelectAnimationTriggerOption>
+/>

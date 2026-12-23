@@ -67,21 +67,15 @@ export function doublesVisibilityOption(
 	return false;
 }
 
-/** Picker entries (label, option) for the Doubles condition category. */
-export const DOUBLES_CONDITION_GROUPS: { title: string; options: { value: VisibilityOption; label: string }[] }[] = [
-	{ title: 'Format', options: [{ value: VisibilityOption.DoublesGame, label: 'Doubles game (Slippi teams)' }] },
+/** The Doubles conditions as the picker lists them. */
+export const DOUBLES_CONDITION_GROUPS: { title: string; options: VisibilityOption[] }[] = [
+	{ title: 'Format', options: [VisibilityOption.DoublesGame] },
 	...([1, 2] as const).map((t) => ({
-		title: `Team ${t} · Player 2`,
-		options: ['Alive', 'Stock 1', 'Stock 2', 'Stock 3', 'Stock 4', 'Combo', 'Off Stage', 'Off Stage Left', 'Off Stage Right'].map((label) => ({
-			value: `Team ${t} Player 2 ${label}` as VisibilityOption,
-			label: `Team ${t} · P2 ${label}`,
-		})),
+		title: `Team ${t}, second player`,
+		options: ['Alive', 'Stock 1', 'Stock 2', 'Stock 3', 'Stock 4', 'Combo', 'Off Stage', 'Off Stage Left', 'Off Stage Right'].map((state) => `Team ${t} Player 2 ${state}` as VisibilityOption),
 	})),
 	...([1, 2] as const).map((t) => ({
-		title: `Team ${t} totals`,
-		options: [
-			{ value: `Team ${t} Alive` as VisibilityOption, label: `Team ${t} has a player alive` },
-			...[8, 7, 6, 5, 4, 3, 2, 1].map((v) => ({ value: `Team ${t} Stocks <= ${v}` as VisibilityOption, label: `Team ${t} stocks ≤ ${v}` })),
-		],
+		title: `Team ${t} together`,
+		options: [`Team ${t} Alive` as VisibilityOption, ...[8, 7, 6, 5, 4, 3, 2, 1].map((v) => `Team ${t} Stocks <= ${v}` as VisibilityOption)],
 	})),
 ];

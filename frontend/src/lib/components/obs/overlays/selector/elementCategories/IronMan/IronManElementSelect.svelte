@@ -13,74 +13,14 @@
 <!-- The old combined Iron Man Roster (9010) still renders in existing overlays but is no longer offered. -->
 <div class="flex flex-col gap-2">
 	<!-- Names reuse the Match tag elements (same element, offered here too). -->
-	<SelectOption
-		description="The player's name from the game — the same element as Match → Player 1 Tag"
-		value={CustomElement.MatchPlayer1Tag}
-		on:select={select}
-	>
-		Player 1 Name
-	</SelectOption>
-	<SelectOption
-		description="The player's name from the game — the same element as Match → Player 2 Tag"
-		value={CustomElement.MatchPlayer2Tag}
-		on:select={select}
-	>
-		Player 2 Name
-	</SelectOption>
-	<SelectOption
-		description="Your Iron Man characters and which are out — resize the box, the icons fit it"
-		value={CustomElement.IronManPlayer1Roster}
-		on:select={select}
-	>
-		Player 1 Roster
-	</SelectOption>
-	<SelectOption
-		description="The opponent's Iron Man characters and which are out (empty in solo)"
-		value={CustomElement.IronManPlayer2Roster}
-		on:select={select}
-	>
-		Player 2 Roster
-	</SelectOption>
-	<SelectOption
-		description="Characters done: depleted in Standard, completed in Full Roster / Challenge"
-		value={CustomElement.IronManPlayer1ProgressBar}
-		on:select={select}
-	>
-		Player 1 Progress Bar
-	</SelectOption>
-	<SelectOption
-		description="The opponent's progress bar"
-		value={CustomElement.IronManPlayer2ProgressBar}
-		on:select={select}
-	>
-		Player 2 Progress Bar
-	</SelectOption>
-	<SelectOption
-		description="Number of characters in your roster"
-		value={CustomElement.IronManPlayer1CharacterTotal}
-		on:select={select}
-	>
-		Player 1 Character Total
-	</SelectOption>
-	<SelectOption
-		description="Number of characters in the opponent's roster"
-		value={CustomElement.IronManPlayer2CharacterTotal}
-		on:select={select}
-	>
-		Player 2 Character Total
-	</SelectOption>
-	<SelectOption
-		description="Characters still to go: not depleted (Standard) / not completed (Full Roster, Challenge)"
-		value={CustomElement.IronManPlayer1CharactersRemaining}
-		on:select={select}
-	>
-		Player 1 Characters Remaining
-	</SelectOption>
-	<SelectOption
-		description="The opponent's characters still to go"
-		value={CustomElement.IronManPlayer2CharactersRemaining}
-		on:select={select}
-	>
-		Player 2 Characters Remaining
-	</SelectOption>
+	<SelectOption value={CustomElement.MatchPlayer1Tag} description="The name from the game" on:select={select}>Player 1 name</SelectOption>
+	<SelectOption value={CustomElement.MatchPlayer2Tag} description="The name from the game" on:select={select}>Player 2 name</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer1Roster} description="Your characters and which are out. The icons fit the box." on:select={select}>Player 1 roster</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer2Roster} description="The opponent's characters. Empty when you play alone." on:select={select}>Player 2 roster</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer1ProgressBar} description="Characters done: out in Standard, completed in Full roster and Challenge" on:select={select}>Player 1 progress bar</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer2ProgressBar} on:select={select}>Player 2 progress bar</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer1CharacterTotal} description="How many are in the roster" on:select={select}>Player 1 characters, all</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer2CharacterTotal} description="How many are in the roster" on:select={select}>Player 2 characters, all</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer1CharactersRemaining} description="How many are still to go" on:select={select}>Player 1 characters left</SelectOption>
+	<SelectOption value={CustomElement.IronManPlayer2CharactersRemaining} description="How many are still to go" on:select={select}>Player 2 characters left</SelectOption>
 </div>

@@ -23,7 +23,7 @@ const GAME_END_DELAY_MS = 3_000;
 /**
  * Game history for the AI: every replay in the Slippi replay folder imported into history.sqlite
  * (historyWorker), queried with read-only SQL (MCP get_game_history_schema / query_game_history).
- * The full import is started by the user (Settings → Game History "Import replays", or the AI's import_replays):
+ * The full import is started by the user (Settings → Game history "Import replays", or the AI's import_replays):
  * progress bar, Cancel keeps what was imported and the next import picks up the rest. Pauses while a game runs.
  * Each finished game is added right after it ends (toggle). Startup only counts the replays not imported yet.
  */
@@ -66,7 +66,7 @@ export class HistoryService {
 	/** Import every replay not imported yet (newest first). Picks up where a cancelled import stopped. */
 	importAll(): { started: boolean; reason?: string } {
 		const root = this.root();
-		if (!root) return { started: false, reason: 'No Slippi replay folder found — set it in Slippi Launcher → Settings → Replays.' };
+		if (!root) return { started: false, reason: "No replay folder. Set it in the Slippi Launcher's settings." };
 		this.post({ type: 'import', root });
 		return { started: true };
 	}

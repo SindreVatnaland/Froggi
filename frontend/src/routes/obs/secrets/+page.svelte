@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import Page from '$lib/components/Page.svelte';
 	import { onMount } from 'svelte';
 	import { KeyRound } from 'lucide-svelte';
-	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { electronEmitter, flows, isElectron, secretAsk, secrets, webhookProfiles } from '$lib/utils/store.svelte';
 	import { webSenders } from '$lib/utils/flowEngine';
@@ -20,53 +19,42 @@
 	};
 </script>
 
-<main class="flex justify-center">
-	<div class="w-full max-w-2xl">
-		<BackButton />
-		<div class="flex items-center gap-3 mb-1">
-			<h1 class="text-xl font-semibold text-secondary-color">Secrets</h1>
-			{#if $isElectron}<button class="btn text-sm h-8 px-4 border-secondary rounded ml-auto" on:click={() => secretAsk.set({ sites: [] })}>+ Add</button>{/if}
-		</div>
-		<p class="text-xs opacity-50 mb-5">Passwords, tokens and private addresses for your flows and webhooks. Froggi keeps them encrypted and only sends them to the sites below. You, your AI and the files you share only see the name.</p>
+<Page lead="Encrypted. You and your AI only see the names.">
+	<svelte:fragment slot="actions">
+		{#if $isElectron}<button class="btn btn-main" on:click={() => secretAsk.set({ sites: [] })}>Add a secret</button>{/if}
+	</svelte:fragment>
 
-		<div class="list">
-			<SecretLines requests={senders.flatMap((s) => s.requests)} />
-			{#each $secrets ?? [] as s (s.name)}
-				<div class="card border-secondary">
+	<SecretLines requests={senders.flatMap((s) => s.requests)} />
+	{#if $secrets?.length}
+		<div class="frame mt-3">
+			{#each $secrets as s (s.name)}
+				<div class="row">
 					<KeyRound size={16} />
-					<div class="about">
-						<p class="name">{s.name}</p>
-						<p class="sites">{s.sites.join(', ')}</p>
-						<p class="users">
-							{#each users(senders, s.name) as user, i}{i ? ', ' : 'Used by '}<button on:click={() => goto(user.path)}>{user.name}</button>{:else}Not used yet{/each}
-						</p>
-					</div>
+					<span class="grow">
+						<b>{s.name}</b>
+						<span class="note sites">{s.sites.join(', ')}</span>
+						<span class="note block">
+							{#each users(senders, s.name) as user, i}{i ? ', ' : 'Used by '}<a class="underline" href={user.path}>{user.name}</a>{:else}Not used yet{/each}
+						</span>
+					</span>
 					{#if $isElectron}
 						{#if deleting === s.name}
-							<button class="action action--danger" on:click={() => remove(s.name)}>Confirm</button>
-							<button class="action" on:click={() => (deleting = '')}>Cancel</button>
+							<button class="btn" on:click={() => (deleting = '')}>Cancel</button>
+							<button class="btn btn-main" on:click={() => remove(s.name)}>Delete</button>
 						{:else}
-							<button class="action" on:click={() => secretAsk.set({ name: s.name, sites: [] })}>{s.added ? 'Replace' : 'Add'}</button>
-							<button class="action" on:click={() => (deleting = s.name)}>Delete</button>
+							<button class="btn-quiet" on:click={() => secretAsk.set({ name: s.name, sites: [] })}>{s.added ? 'Replace' : 'Add'}</button>
+							<button class="btn-quiet" on:click={() => (deleting = s.name)}>Delete</button>
 						{/if}
 					{/if}
 				</div>
-			{:else}
-				<p class="text-sm opacity-60">{$secrets ? 'None yet. A token you type into a flow or webhook lands here when you save.' : 'Enter the host password to see them on this device.'}</p>
 			{/each}
 		</div>
-		{#if $secrets && !$isElectron}<p class="text-xs opacity-50 mt-4">Secrets are added and changed on the computer Froggi runs on.</p>{/if}
-	</div>
-</main>
+	{:else if $secrets}
+		<p class="note">None yet. Tokens you type in a flow or webhook land here.</p>
+	{/if}
+	{#if $secrets && !$isElectron}<p class="note mt-4">Add and change them on the computer Froggi runs on.</p>{/if}
+</Page>
 
 <style>
-	.list { display: flex; flex-direction: column; gap: 0.75rem; }
-	.card { display: flex; align-items: center; gap: 0.9rem; padding: 0.8rem 1rem; border-radius: 0.375rem; }
-	.about { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
-	.name { font-size: 0.9rem; font-weight: 600; }
-	.sites, .users { font-size: 0.72rem; opacity: 0.6; overflow-wrap: anywhere; }
-	.users button { background: none; color: inherit; text-decoration: underline; }
-	.action { flex: none; font-size: 0.72rem; font-weight: 600; opacity: 0.6; background: none; color: inherit; }
-	.action:hover { opacity: 1; }
-	.action--danger { color: #ef4444; opacity: 0.9; }
+	.sites { overflow-wrap: anywhere; }
 </style>

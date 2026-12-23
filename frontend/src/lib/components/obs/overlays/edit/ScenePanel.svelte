@@ -1,0 +1,123 @@
+<script lang="ts" context="module">
+	const images = Object.keys(import.meta.glob('../../../../../../static/image/backgrounds/**.png')).map((path) => path.split('/').pop() ?? '');
+</script>
+
+<script lang="ts">
+	import { LiveStatsScene, SceneBackground } from '$lib/models/enum';
+	import type { Scene } from '$lib/models/types/overlay';
+	import { electronEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
+	import Select from '$lib/components/input/Select.svelte';
+	import ColorInput from '$lib/components/input/ColorInput.svelte';
+	import NumberInput from '$lib/components/input/NumberInput.svelte';
+	import FileUpload from '$lib/components/input/FileUpload.svelte';
+	import AnimationInput from '$lib/components/input/AnimationInput.svelte';
+	import { SCENE_NAMES } from '$lib/utils/flowProblems';
+	import { SCENE_TRANSITION_DELAY } from '$lib/models/const';
+	import FontSelect from '../selector/FontSelect.svelte';
+	import { cloneDeep, pick } from 'lodash';
+	import { onDestroy } from 'svelte';
+	import Part from './Part.svelte';
+	import { panelDraft, saveNow } from './panelDraft';
+
+	/** The scene's own settings, shown while no element is selected. Made anew for every scene. */
+	export let overlayId: string;
+
+	const live = $statsScene;
+	const own = (scene: Scene) => pick(scene, ['active', 'fallback', 'font', 'background', 'animation']);
+	$: overlay = $overlays[overlayId];
+	let scene = cloneDeep(own($overlays[overlayId][live]));
+
+	const put = () => {
+		Object.assign($overlays[overlayId][live], cloneDeep(scene));
+		$overlays = $overlays;
+		return scene;
+	};
+	const send = () => $electronEmitter.emit('SceneUpdate', overlayId, live, $overlays[overlayId][live]);
+	const load = () => {
+		scene = cloneDeep(own($overlays[overlayId][live]));
+	};
+	const draft = panelDraft(put, send, load);
+	$: draft.incoming(own(overlay[live]));
+	$: draft.changed(scene);
+	onDestroy(saveNow);
+
+	$: others = Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active);
+	$: background = scene.background;
+	const BACKGROUNDS = [
+		{ value: SceneBackground.None, label: 'None' },
+		{ value: SceneBackground.Color, label: 'Colour' },
+		{ value: SceneBackground.Image, label: 'Picture' },
+		{ value: SceneBackground.ImageCustom, label: 'Your own picture' },
+		...(live === LiveStatsScene.InGame ? [{ value: SceneBackground.InGameImageStage, label: 'The stage' }] : []),
+		...([LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes(live) ? [{ value: SceneBackground.PostGameImageStage, label: 'The stage' }] : []),
+	];
+
+	const rename = (title: string) => {
+		const name = title.trim();
+		if (name && name !== overlay.title) $electronEmitter.emit('OverlayUpdate', { ...overlay, title: name });
+	};
+</script>
+
+<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+<div class="settings" on:input|capture={draft.touch} on:change|capture={draft.touch} on:click|capture={draft.touch}>
+		<header>{SCENE_NAMES[live]}</header>
+		<div class="top">
+			<label class="show"><span>Show this scene</span><input type="checkbox" class="switch" bind:checked={scene.active} /></label>
+			{#if !scene.active}
+				<label class="prop">
+					<span>Show instead</span>
+					<select class="field" bind:value={scene.fallback}>
+						{#each others as other}<option value={other}>{SCENE_NAMES[other]}</option>{/each}
+					</select>
+				</label>
+			{/if}
+			<p class="note">Select an element to change it, or add one from the layers.</p>
+		</div>
+		<Part name="Font" value={scene.font?.family === live ? 'Your own' : scene.font?.family ?? ''} open>
+			<FontSelect bind:font={scene.font} fontId={live} standard="Default" />
+		</Part>
+		<Part name="Background" value={BACKGROUNDS.find((b) => b.value === background.type)?.label ?? ''} open>
+			<Select bind:selected={scene.background.type} label="Kind">
+				{#each BACKGROUNDS as { value, label } (value)}<option {value}>{label}</option>{/each}
+			</Select>
+			{#if background.type === SceneBackground.Image}
+				<Select bind:selected={scene.background.image.src} label="Picture">
+					{#each images as image}<option value={image}>{image.split('.')[0]}</option>{/each}
+				</Select>
+			{:else if background.type === SceneBackground.ImageCustom}
+				<FileUpload
+					fileName={live}
+					directory="image"
+					label="Picture"
+					acceptedExtensions={['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp']}
+					on:change={(event) => (scene.background.customImage.name = event.detail)}
+				/>
+				<Select bind:selected={scene.background.customImage.objectFit} label="Fit">
+					<option value="cover">Fill, crop the rest</option>
+					<option value="contain">Whole picture</option>
+				</Select>
+			{:else if background.type === SceneBackground.Color}
+				<ColorInput bind:value={scene.background.color} label="Colour" />
+			{/if}
+			{#if background.type !== SceneBackground.None}
+				<NumberInput bind:value={scene.background.opacity} label="Opacity, %" />
+				<AnimationInput bind:animation={scene.background.animation.in} label="Comes in" />
+				<AnimationInput bind:animation={scene.background.animation.out} label="Goes out" />
+			{/if}
+		</Part>
+		<Part name="Animations" value="When the scene changes">
+			<AnimationInput bind:animation={scene.animation.in} isSceneElementAnimation={true} label="Comes in" />
+			<AnimationInput bind:animation={scene.animation.out} isSceneElementAnimation={true} label="Goes out" />
+			<NumberInput bind:value={scene.animation.layerRenderDelay} max={SCENE_TRANSITION_DELAY} label="Between layers, ms" />
+		</Part>
+	<Part name="Overlay" value={overlay.title}>
+		<label class="prop"><span>Name</span><input class="field" value={overlay.title} maxlength="80" on:change={(e) => rename(e.currentTarget.value)} /></label>
+	</Part>
+</div>
+
+<style>
+	.settings { flex: 1; min-height: 0; overflow-y: auto; }
+	header { padding: 0.875rem 0.75rem 0.625rem; font-weight: 700; line-height: 1.25; }
+	.show { display: flex; align-items: center; justify-content: space-between; font-size: 0.8125rem; }
+	.top { display: flex; flex-direction: column; gap: 0.5rem; padding: 0 0.75rem 0.75rem; }
+</style>

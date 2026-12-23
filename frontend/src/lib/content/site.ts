@@ -18,7 +18,7 @@ export type OverlayShot = {
 };
 /**
  * A button to press before a page shot: its text (`partial` = the button only starts with it, e.g. a card with a
- * description), `near` = text next to it when several buttons share the label (e.g. a demo flow's "Use").
+ * description), `near` = text next to it when several buttons share the label (e.g. "Use" on an example flow).
  */
 export type ShotClick = { text: string; near?: string; partial?: boolean };
 /**
@@ -73,7 +73,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				shots: [
 					{ id: 'hud', caption: 'The HUD demo at a moment of a real game.', overlay: { id: 'hud', scene: 'inGame', replay: 'latest', atSeconds: 40 } },
 					{ id: 'game-stats', caption: 'Game & set stats after a game.', overlay: { id: 'game-stats', scene: 'postGame', replay: 'latest', atSeconds: 60 } },
-					{ id: 'editor', caption: 'The overlay editor: scenes, layers and elements on a grid.', page: { route: '/obs/overlay/player1-controller?edit', width: 1440, height: 900, waitMs: 5000, clicks: [{ text: 'In Game' }] } },
+					{ id: 'editor', caption: 'The overlay editor: layers, scenes and settings around your overlay.', page: { route: '/obs/overlay/player1-controller?edit', width: 1440, height: 900, waitMs: 5000, clicks: [{ text: 'In game' }] } },
 				],
 				intro: [{ tutorial: 'new-overlay', pages: ['What you can build'] }],
 			},
@@ -82,7 +82,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'OBS in one click',
 				card: 'Adds your overlay and switches scenes by itself.',
 				shots: [
-					{ id: 'setup', caption: 'Stream → OBS Connection: status and one-click setup.', page: { route: '/obs/setup', width: 1000, height: 620 } },
+					{ id: 'setup', caption: 'Stream → OBS connection: status and one-click setup.', page: { route: '/obs/setup', width: 1000, height: 620 } },
 					{ id: 'overlays', caption: 'Your overlays, ready to add to OBS.', page: { route: '/obs/overlay', width: 1100, height: 700 } },
 				],
 				intro: [{ tutorial: 'integrate-obs', pages: ['What it gives you'] }],
@@ -130,7 +130,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'mcp-server',
 				title: 'Built-in MCP server',
 				card: 'Connect Claude, Cursor or VS Code and build overlays, flows and your OBS setup by chatting.',
-				shots: [{ id: 'settings', caption: 'Settings → AI Assistant: turn it on and connect your AI app.', page: { route: '/settings', width: 1000, height: 760, scrollTo: 'AI Assistant (MCP)' } }],
+				shots: [{ id: 'settings', caption: 'Settings → AI assistant: turn it on and connect your AI app.', page: { route: '/settings', width: 1000, height: 760, scrollTo: 'AI assistant' } }],
 				intro: [{ tutorial: 'ai-assistant', pages: ['What it does'] }],
 			},
 			{
@@ -158,7 +158,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'Tournament dashboard',
 				card: 'Set score and names, with wins reported from the replays.',
 				shots: [
-					{ id: 'dashboard', caption: 'The Tournament Dashboard.', page: { route: '/obs/dashboard', width: 1000, height: 780 } },
+					{ id: 'dashboard', caption: 'The Tournament dashboard.', page: { route: '/obs/dashboard', width: 1000, height: 780 } },
 				],
 				intro: [{ tutorial: 'tournament', pages: ['You stay in control'] }],
 			},
@@ -166,7 +166,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'remote-control',
 				title: 'Remote tournament control',
 				card: 'Run your sets from your phone, at the venue or from anywhere.',
-				shots: [{ id: 'dashboard-phone', caption: 'The Tournament Dashboard on your phone.', page: { route: '/obs/dashboard', width: 390, height: 844, mobile: true, clipHeight: 335 } }],
+				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { route: '/obs/dashboard', width: 390, height: 844, mobile: true, clipHeight: 335 } }],
 				intro: [{ topic: 'remote-tournament-control' }],
 			},
 		],
@@ -184,7 +184,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 						caption: 'A flow is a few cards: when you lose a stock → send an HTTP request (here: your smart home flashes the lights).',
 						page: { route: '/obs/flows', width: 1280, height: 720, waitMs: 2000, clicks: [{ text: 'Use', near: 'Flash the lights when you lose a stock' }], until: '+ When' },
 					},
-					{ id: 'flows', caption: 'Ready-made demo flows to start from.', page: { route: '/obs/flows', width: 1000, height: 720 } },
+					{ id: 'flows', caption: 'Ready-made flows to start from.', page: { route: '/obs/flows', width: 1000, height: 720 } },
 				],
 				intro: [{ tutorial: 'flows', pages: ['What are flows?'] }],
 			},
@@ -203,7 +203,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 							width: 900,
 							height: 520,
 							// The Bingo game from the shot before is still running: end it, then start Iron Man with a random roster.
-							clicks: [{ text: 'End' }, { text: 'Confirm' }, { text: '← Back' }, { text: 'Iron Man', partial: true }, { text: 'Random', near: 'Characters' }, { text: 'Start' }],
+							clicks: [{ text: 'End' }, { text: 'End' }, { text: 'Iron Man', partial: true }, { text: 'Random', near: 'Chosen by' }, { text: 'Start' }],
 						},
 					},
 				],

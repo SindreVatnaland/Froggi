@@ -1,9 +1,10 @@
 <script lang="ts">
-	import BackButton from '$lib/components/navigation/BackButton.svelte';
+	import Page from '$lib/components/Page.svelte';
+	import OverlayCard from '$lib/components/obs/overlays/OverlayCard.svelte';
+	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
 	import { electronEmitter, isElectron, overlays } from '$lib/utils/store.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import { MODAL_CLOSE_MS } from '$lib/models/const';
 	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
@@ -40,54 +41,33 @@
 	};
 </script>
 
-<main class="flex justify-center background-primary-color pb-20">
-	<div class="w-full" style="max-width: 72rem;">
-		<BackButton />
-		<div class="flex items-center gap-3 mb-5">
-			<h1 class="text-xl font-semibold text-secondary-color">Deleted overlays</h1>
-		</div>
-
-		<div class="card-grid" style:display={deletedCount ? null : 'none'}>
-			{#each all as overlay (overlay.id)}
-				<button
-					class="overlay-card"
-					style:display={overlay.deletedAt ? null : 'none'}
-					on:click={() => (selected = overlay)}
-				>
-						<div
-							class="preview-frame border-secondary"
-							style="aspect-ratio: {overlay.aspectRatio?.width ?? 16} / {overlay.aspectRatio?.height ?? 9};"
-						>
-							<OverlayPreviewScaled overlayId={overlay.id} />
-						</div>
-						<p class="card-title text-secondary-color">{overlay.title}</p>
-						<p class="card-date text-secondary-color">Deleted {formatDate(overlay.deletedAt)}</p>
-				</button>
-			{/each}
-		</div>
-		{#if !deletedCount}
-			<p class="text-secondary-color text-sm" style="opacity: 0.5">No deleted overlays.</p>
-		{/if}
+<Page wide lead={deletedCount ? '' : 'Nothing here'}>
+	<div class="gallery">
+		{#each all as overlay (overlay.id)}
+			<div style:display={overlay.deletedAt ? null : 'none'}>
+				<OverlayCard {overlay} note="Deleted {formatDate(overlay.deletedAt)}" on:click={() => (selected = overlay)} />
+			</div>
+		{/each}
 	</div>
-</main>
+</Page>
 
 <Modal open={!!selected} on:close={() => (selected = undefined)}>
 	{#if selected}
-		<div class="confirm-box background-primary-color border-secondary text-secondary-color">
-			<p class="confirm-title">{selected.title}</p>
-			<p class="card-date">Deleted {formatDate(selected.deletedAt)}</p>
+		<div class="dialog" style="overflow-y: auto;">
+			<p class="dialog-title">{selected.title}</p>
+			<p class="note">Deleted {formatDate(selected.deletedAt)}</p>
 			<div
-				class="preview-frame border-secondary"
+				class="preview"
 				style="aspect-ratio: {selected.aspectRatio?.width ?? 16} / {selected.aspectRatio?.height ?? 9};"
 			>
 				<OverlayPreviewScaled overlayId={selected.id} />
 			</div>
 			{#if $isElectron}
-				<div class="confirm-actions">
-					<button class="btn text-sm h-9 px-5 border-secondary rounded" on:click={askDeletePermanently}>
+				<div class="dialog-actions">
+					<button class="btn" on:click={askDeletePermanently}>
 						Delete permanently
 					</button>
-					<button class="btn text-sm h-9 px-5 border-secondary rounded confirm-ok" on:click={restore}>
+					<button class="btn btn-main" on:click={restore}>
 						Restore
 					</button>
 				</div>
@@ -104,71 +84,5 @@
 </ConfirmModal>
 
 <style>
-	.card-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-		gap: 1rem;
-	}
-
-	.overlay-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		background: transparent;
-		border: none;
-		padding: 0;
-		cursor: pointer;
-		text-align: left;
-		transition: transform 0.15s;
-	}
-
-	.overlay-card:hover {
-		transform: scale(1.02);
-	}
-
-	.preview-frame {
-		width: 100%;
-		overflow: hidden;
-		border-radius: 0.125rem;
-		background: rgba(0, 0, 0, 0.08);
-	}
-
-	.card-title {
-		font-size: 0.8rem;
-		font-weight: 500;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.card-date {
-		font-size: 0.7rem;
-		opacity: 0.4;
-	}
-
-	.confirm-box {
-		padding: 1.25rem 1.5rem;
-		width: 400px;
-		max-width: 90vw;
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		border-radius: 0.25rem;
-	}
-
-	.confirm-title {
-		font-size: 1rem;
-		font-weight: 600;
-	}
-
-	.confirm-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-	}
-
-	.confirm-ok {
-		background: var(--secondary-color);
-		color: var(--primary-color);
-	}
+	.preview { flex: none; width: 100%; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.375rem; }
 </style>

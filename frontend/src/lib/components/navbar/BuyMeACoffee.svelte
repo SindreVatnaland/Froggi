@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { bmcOpen } from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
 
-	// Small yellow Buy Me a Coffee button for the sidebar — opens the shared modal.
+	// Small yellow Buy Me a Coffee button for the sidebar: opens the shared modal.
 </script>
 
 <button class="bmc bmc-nav" on:click={() => bmcOpen.set(true)} aria-label="Buy me a coffee">
@@ -10,7 +10,7 @@
 
 <style>
 	.bmc-nav {
-		width: 2.5rem; height: 2.5rem; border-radius: 1rem; cursor: pointer;
+		width: 2.5rem; height: 2.5rem; border-radius: 0.375rem;
 		display: flex; align-items: center; justify-content: center;
 	}
 	.bmc-nav img { height: 1.35rem; }

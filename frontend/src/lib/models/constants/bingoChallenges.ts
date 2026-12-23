@@ -18,6 +18,7 @@ export interface ChallengeDefinition {
 	description: (params: Record<string, unknown>) => string;
 	hasProgress: boolean;
 	maxPerBoard?: number;
+	/** Never on one board with these. One side is enough. */
 	excludeWith?: BingoChallengeId[];
 	difficulties: Record<BingoDifficulty, ChallengeDifficultyConfig>;
 	/** If set, challenge only appears for these difficulties */
@@ -79,6 +80,7 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 		label: ({ target }) => `4-stock opponent${Number(target) > 1 ? ` ×${target}` : ''}`,
 		description: ({ target }) => `4-stock your opponent ${target} time${Number(target) > 1 ? 's' : ''}`,
 		hasProgress: true,
+		availableDifficulties: ['hard'],
 		difficulties: {
 			easy:   { target: 1 },
 			medium: { target: 2 },
@@ -119,17 +121,6 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 		},
 	},
 	{
-		id: 'opponent_reach_percent',
-		label: ({ percent }) => `Get opponent to ${percent}%`,
-		description: ({ percent }) => `Have your opponent reach ${percent}% in a single game`,
-		hasProgress: false,
-		difficulties: {
-			easy:   { target: 1, percent: 150 },
-			medium: { target: 1, percent: 175 },
-			hard:   { target: 1, percent: 200 },
-		},
-	},
-	{
 		id: 'stocks_under_percent',
 		label: ({ target, percent }) => `Take ${target} stocks under ${percent}%`,
 		description: ({ target, percent }) => `Take ${target} stocks while your opponent is under ${percent}%`,
@@ -142,8 +133,8 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 	},
 	{
 		id: 'spike_meteor_total',
-		label: ({ target }) => `${target} spike/meteor stock${Number(target) > 1 ? 's' : ''}`,
-		description: ({ target }) => `Take ${target} stocks with a spike or meteor smash (session total)`,
+		label: ({ target }) => `${target} stock${Number(target) > 1 ? 's' : ''} off the bottom`,
+		description: ({ target }) => `Take ${target} stocks off the bottom blast zone (session total)`,
 		hasProgress: true,
 		excludeWith: ['kill_dair'],
 		difficulties: {
@@ -154,8 +145,8 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 	},
 	{
 		id: 'spike_meteor_single_game',
-		label: ({ target }) => `${target} spike/meteor stocks in one game`,
-		description: ({ target }) => `Take ${target} stocks with a spike or meteor in a single game`,
+		label: ({ target }) => `${target} stock${Number(target) > 1 ? 's' : ''} off the bottom in 1 game`,
+		description: ({ target }) => `Take ${target} stock${Number(target) > 1 ? 's' : ''} off the bottom blast zone in a single game`,
 		hasProgress: true,
 		excludeWith: ['kill_dair'],
 		difficulties: {
@@ -177,8 +168,8 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 	},
 	{
 		id: 'spike_diverse_moves',
-		label: ({ target }) => `Spike with ${target} different moves`,
-		description: ({ target }) => `Take stocks with spike/meteor using ${target} different moves (session total)`,
+		label: ({ target }) => `Off the bottom with ${target} different moves`,
+		description: ({ target }) => `Take stocks off the bottom blast zone with ${target} different moves (session total)`,
 		hasProgress: true,
 		excludeWith: ['spike_meteor_total', 'spike_meteor_single_game'],
 		difficulties: {
@@ -421,20 +412,9 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 		},
 	},
 	{
-		id: 'airborne_win',
-		label: ({ percent }) => `Win spending ${percent}%+ time airborne`,
-		description: ({ percent }) => `Win a game while spending at least ${percent}% of frames in the air`,
-		hasProgress: false,
-		difficulties: {
-			easy:   { target: 1, percent: 50 },
-			medium: { target: 1, percent: 60 },
-			hard:   { target: 1, percent: 70 },
-		},
-	},
-	{
 		id: 'same_move_kills',
-		label: () => 'Win: take all stocks w/ same move',
-		description: () => 'Win a game where all of the opponent\'s stocks are taken using the same move category (e.g., all fair kills)',
+		label: ({ target }) => `Win: ${target} stocks w/ same move`,
+		description: ({ target }) => `Win a game and take ${target} of the opponent's stocks with the same move`,
 		hasProgress: true,
 		availableDifficulties: ['hard'],
 		difficulties: {
@@ -455,49 +435,65 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 		},
 	},
 	{
-		id: 'win_low_apm',
-		label: ({ percent }) => `Win with <${percent} APM`,
-		description: ({ percent }) => `Win a game with fewer than ${percent} actions per minute`,
+		id: 'win_no_shield',
+		label: () => 'Win: no shield',
+		description: () => 'Win a game without shielding (rolls and dodges are fine)',
 		hasProgress: false,
+		availableDifficulties: ['medium', 'hard'],
 		difficulties: {
-			easy:   { target: 1, percent: 150 },
-			medium: { target: 1, percent: 150 },
-			hard:   { target: 1, percent: 150 },
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
 		},
 	},
 	{
-		id: 'edgeguard_rate',
-		label: ({ percent }) => `${percent}% edgeguard success rate`,
-		description: ({ percent }) => `Achieve ${percent}% edgeguard success rate (min 3 attempts). Starts when opponent is off-stage in hitstun — success if they lose a stock, fail if they return to stage`,
+		id: 'win_no_grab',
+		label: () => 'Win: no grabs',
+		description: () => 'Win a game without grabbing',
 		hasProgress: false,
+		availableDifficulties: ['medium', 'hard'],
 		difficulties: {
-			easy:   { target: 1, percent: 20 },
-			medium: { target: 1, percent: 50 },
-			hard:   { target: 1, percent: 80 },
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
 		},
 	},
 	{
-		id: 'win_high_apm',
-		label: ({ percent }) => `Win with >${percent} APM`,
-		description: ({ percent }) => `Win a game with more than ${percent} actions per minute`,
+		id: 'win_aerials_only',
+		label: () => 'Win: aerials only',
+		description: () => 'Win a game where every hit you land is a neutral, forward, back, up or down air',
+		hasProgress: false,
+		excludeWith: ['no_smash_win', 'win_no_grab'],
+		availableDifficulties: ['hard'],
+		difficulties: {
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
+		},
+	},
+	{
+		id: 'win_no_jump',
+		label: () => 'Win: no jumps',
+		description: () => 'Win a game without jumping from the ground, the air or the ledge',
 		hasProgress: false,
 		availableDifficulties: ['hard'],
 		difficulties: {
-			easy:   { target: 1, percent: 350 },
-			medium: { target: 1, percent: 350 },
-			hard:   { target: 1, percent: 350 },
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
 		},
 	},
 	{
-		id: 'win_low_damage_dealt',
-		label: ({ percent }) => `Win dealing <${percent}% total damage`,
-		description: ({ percent }) => `Win a game while dealing less than ${percent}% total damage to your opponent`,
+		id: 'finish_spike',
+		label: () => 'Finish with a spike',
+		description: () => 'Take the last stock with a spike or meteor: the hit launches them down and out through the bottom',
 		hasProgress: false,
-		availableDifficulties: ['hard'],
+		excludeWith: ['spike_meteor_total', 'spike_meteor_single_game', 'spike_diverse_moves'],
+		availableDifficulties: ['medium', 'hard'],
 		difficulties: {
-			easy:   { target: 1, percent: 150 },
-			medium: { target: 1, percent: 150 },
-			hard:   { target: 1, percent: 150 },
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
 		},
 	},
 	{
@@ -516,6 +512,44 @@ export const CHALLENGE_DEFINITIONS: ChallengeDefinition[] = [
 		label: () => 'Falcon Punch kill',
 		description: () => 'Take a stock using Falcon Punch (Neutral-B) as Captain Falcon',
 		hasProgress: false,
+		excludeWith: ['warlock_punch_kill', 'finish_falcon_punch', 'finish_warlock_punch'],
+		difficulties: {
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
+		},
+	},
+	{
+		id: 'warlock_punch_kill',
+		label: () => 'Warlock Punch kill',
+		description: () => 'Take a stock using Warlock Punch (Neutral-B) as Ganondorf',
+		hasProgress: false,
+		excludeWith: ['finish_falcon_punch', 'finish_warlock_punch'],
+		difficulties: {
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
+		},
+	},
+	{
+		id: 'finish_falcon_punch',
+		label: () => 'Finish: Falcon Punch',
+		description: () => 'Take the last stock with Falcon Punch (Neutral-B) as Captain Falcon',
+		hasProgress: false,
+		excludeWith: ['finish_warlock_punch'],
+		availableDifficulties: ['medium', 'hard'],
+		difficulties: {
+			easy:   { target: 1 },
+			medium: { target: 1 },
+			hard:   { target: 1 },
+		},
+	},
+	{
+		id: 'finish_warlock_punch',
+		label: () => 'Finish: Warlock Punch',
+		description: () => 'Take the last stock with Warlock Punch (Neutral-B) as Ganondorf',
+		hasProgress: false,
+		availableDifficulties: ['medium', 'hard'],
 		difficulties: {
 			easy:   { target: 1 },
 			medium: { target: 1 },
@@ -561,7 +595,7 @@ export const CHALLENGE_MAP = new Map(CHALLENGE_DEFINITIONS.map((c) => [c.id, c])
 
 /** Kill method challenge IDs — limited on board */
 export const KILL_METHOD_CHALLENGES = new Set<BingoChallengeId>([
-	'spike_meteor_total', 'spike_meteor_single_game',
+	'spike_meteor_total', 'spike_meteor_single_game', 'finish_spike',
 	'kill_fsmash', 'kill_usmash', 'kill_nair', 'kill_fair',
 	'kill_bair', 'kill_uair', 'kill_dair', 'kill_neutral_b',
 	'kill_side_b', 'kill_up_b', 'kill_throw',

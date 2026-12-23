@@ -1,5 +1,6 @@
 <script lang="ts">
-	import BackButton from '$lib/components/navigation/BackButton.svelte';
+	import { ChevronDown, ChevronUp } from 'lucide-svelte';
+	import Page from '$lib/components/Page.svelte';
 	import KeyField from '$lib/components/flows/KeyField.svelte';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
@@ -9,17 +10,17 @@
 	import { fly } from 'svelte/transition';
 
 	const EVENT_LABELS: Record<WebhookEvent, string> = {
-		[WebhookEvent.GameStart]: 'Game Start',
-		[WebhookEvent.GameEnd]: 'Game End',
-		[WebhookEvent.GameScore]: 'Game Score',
-		[WebhookEvent.StrikeState]: 'Strike State',
-		[WebhookEvent.RankChange]: 'Rank Change',
-		[WebhookEvent.PercentChange]: 'Percent Change',
-		[WebhookEvent.StockChange]: 'Stock Change',
-		[WebhookEvent.PlayerInfo]: 'Player Info',
-		[WebhookEvent.BingoUpdate]: 'Bingo Update',
-		[WebhookEvent.BingoBoardState]: 'Bingo Board State',
-		[WebhookEvent.IronManUpdate]: 'Iron Man Update',
+		[WebhookEvent.GameStart]: 'Game start',
+		[WebhookEvent.GameEnd]: 'Game end',
+		[WebhookEvent.GameScore]: 'Game score',
+		[WebhookEvent.StrikeState]: 'Strike state',
+		[WebhookEvent.RankChange]: 'Rank change',
+		[WebhookEvent.PercentChange]: 'Percent change',
+		[WebhookEvent.StockChange]: 'Stock change',
+		[WebhookEvent.PlayerInfo]: 'Player info',
+		[WebhookEvent.BingoUpdate]: 'Bingo update',
+		[WebhookEvent.BingoBoardState]: 'Bingo board state',
+		[WebhookEvent.IronManUpdate]: 'Iron Man update',
 	};
 
 	const RANK_PROFILE_OBJ = {
@@ -270,433 +271,129 @@
 	const pickSecret = () => secretAsk.set({ sites: site ? [site] : [], value: urlField.field.selected(), pick: (name) => urlField.field.insert(`secret.${name}`) });
 </script>
 
-<main class="flex justify-center">
-	<div class="w-full max-w-2xl">
-<BackButton />
-<h1 class="text-xl font-semibold text-secondary-color mb-6">Webhooks</h1>
+<Page>
+	<svelte:fragment slot="actions"><button class="btn btn-main" on:click={openCreate}>New profile</button></svelte:fragment>
 
-<div class="webhook-page">
-	<div class="global-row border-secondary">
-		<div>
-			<p class="global-label">Webhooks Active</p>
-			<p class="global-hint">Master switch — disables all outbound webhook calls.</p>
-		</div>
-		<label class="toggle-row" style="margin: 0;">
-			<input type="checkbox" class="toggle-check" checked={$webhooksEnabled} on:change={toggleGlobal} />
+	<div class="frame">
+		<label class="row">
+			<b class="grow">Send webhooks</b>
+			<input type="checkbox" class="switch" checked={$webhooksEnabled} on:change={toggleGlobal} />
 		</label>
-	</div>
-
-	<div class="header-row">
-		<p class="section-label">Profiles</p>
-		<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={openCreate}>
-			New Profile
-		</button>
-	</div>
-
-	{#if $webhookProfiles.length === 0}
-		<p class="empty-hint">No webhook profiles. Create one to start sending events.</p>
-	{:else}
-		<div class="profile-list">
-			{#each $webhookProfiles as profile (profile.id)}
-				<div class="profile-card border-secondary" class:profile-card--disabled={!profile.enabled} in:fly={{ duration: 200, y: -8 }}>
-					<div class="profile-main">
-						<div class="profile-info">
-							<span class="profile-name">{profile.name}</span>
-							<span class="profile-url" data-secret>{profile.url}</span>
-							<div class="profile-tags">
-								{#each profile.events as event}
-									<span class="tag">{EVENT_LABELS[event]}</span>
-								{/each}
-							</div>
-							<SecretLines requests={[webhookRequest(profile)]} />
-						</div>
-						<div class="profile-actions">
-							<label class="toggle-row" style="margin: 0;" title={profile.enabled ? 'Disable' : 'Enable'}>
-								<input
-									type="checkbox"
-									class="toggle-check"
-									checked={profile.enabled}
-									on:change={() => toggleEnabled(profile)}
-								/>
-							</label>
-							<button
-								class="action-btn"
-								disabled={testingId === profile.id}
-								on:click={() => testProfile(profile.id)}
-							>
-								{testingId === profile.id ? 'Sending…' : 'Test'}
-							</button>
-							<button class="action-btn" on:click={() => openEdit(profile)}>Edit</button>
-							{#if deleteConfirmId === profile.id}
-								<button class="action-btn action-btn--danger" on:click={() => remove(profile.id)}>Confirm</button>
-								<button class="action-btn" on:click={() => (deleteConfirmId = null)}>Cancel</button>
-							{:else}
-								<button class="action-btn" on:click={() => (deleteConfirmId = profile.id)}>Delete</button>
-							{/if}
-						</div>
+		{#each $webhookProfiles as profile (profile.id)}
+			<div class="row" in:fly={{ duration: 200, y: -8 }}>
+				<div class="grow" class:off={!profile.enabled}>
+					<b>{profile.name}</b>
+					<span class="note address" data-secret>{profile.url}</span>
+					<div class="tags">
+						{#each profile.events as event}
+							<span class="tag">{EVENT_LABELS[event]}</span>
+						{/each}
 					</div>
+					<SecretLines requests={[webhookRequest(profile)]} />
 				</div>
-			{/each}
-		</div>
-	{/if}
-
-	<div class="schemas-section">
-		<p class="section-label">Event Schemas</p>
-		<p class="schemas-hint">All webhooks POST JSON with this wrapper structure.</p>
-		{#each Object.values(WebhookEvent) as event}
-			<div class="schema-item border-secondary">
-				<button class="schema-header" on:click={() => toggleSchema(event)}>
-					<span class="schema-name">{EVENT_LABELS[event]}</span>
-					<span class="schema-toggle">{expandedSchema === event ? '▲' : '▼'}</span>
-				</button>
-				{#if expandedSchema === event}
-					<pre class="schema-body" in:fly={{ duration: 150, y: -5 }}>{SCHEMAS[event]}</pre>
+				{#if deleteConfirmId === profile.id}
+					<button class="btn" on:click={() => (deleteConfirmId = null)}>Cancel</button>
+					<button class="btn btn-main" on:click={() => remove(profile.id)}>Delete</button>
+				{:else}
+					<button class="btn-quiet" disabled={testingId === profile.id} on:click={() => testProfile(profile.id)}>{testingId === profile.id ? 'Sending…' : 'Test'}</button>
+					<button class="btn-quiet" on:click={() => openEdit(profile)}>Edit</button>
+					<button class="btn-quiet" on:click={() => (deleteConfirmId = profile.id)}>Delete</button>
 				{/if}
+				<input type="checkbox" class="switch" checked={profile.enabled} on:change={() => toggleEnabled(profile)} aria-label="Enabled" />
 			</div>
+		{:else}
+			<p class="row note">No profiles yet</p>
 		{/each}
 	</div>
-</div>
+
+	<h2 class="heading">What each event sends</h2>
+	<div class="frame">
+		{#each Object.values(WebhookEvent) as event}
+			<button class="row" aria-expanded={expandedSchema === event} on:click={() => toggleSchema(event)}>
+				<span class="grow"><b>{EVENT_LABELS[event]}</b></span>
+				<svelte:component this={expandedSchema === event ? ChevronUp : ChevronDown} size={16} />
+			</button>
+			{#if expandedSchema === event}
+				<pre class="schema" in:fly={{ duration: 150, y: -5 }}>{SCHEMAS[event]}</pre>
+			{/if}
+		{/each}
 	</div>
-</main>
+</Page>
 
 {#if showModal}
 	<div class="modal-backdrop" on:click|self={closeModal} role="presentation">
-		<div class="confirm-box background-primary-color border-secondary" in:fly={{ duration: 200, y: 20 }}>
-			<p class="modal-title">{editingProfile.id ? 'Edit Profile' : 'New Profile'}</p>
+		<div class="dialog" style="overflow-y: auto;" in:fly={{ duration: 200, y: 20 }}>
+			<p class="dialog-title">{editingProfile.id ? 'Edit profile' : 'New profile'}</p>
 
-			<div class="form-fields">
-				<div class="field">
-					<p class="field-label">Name</p>
-					<input
-						class="field-input border-secondary"
-						type="text"
-						placeholder="My Webhook"
-						bind:value={editingProfile.name}
-					/>
+			<label class="part">
+				<span class="note">Name</span>
+				<input class="field" type="text" placeholder="My webhook" bind:value={editingProfile.name} />
+			</label>
+
+			<div class="part">
+				<span class="note">URL</span>
+				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} isKnown={(key) => key.startsWith('secret.')} placeholder="https://example.com/webhook" />
+				<button class="btn-quiet self-start" on:click={pickSecret}>Use a secret…</button>
+			</div>
+
+			<div class="part">
+				<span class="note">Auth</span>
+				<div class="choices">
+					<button class="choice" aria-pressed={editingProfile.authType === 'none'} on:click={() => (editingProfile.authType = 'none')}>None</button>
+					<button class="choice" aria-pressed={editingProfile.authType === 'bearer'} on:click={() => (editingProfile.authType = 'bearer')}>Bearer token</button>
+					<button class="choice" aria-pressed={editingProfile.authType === 'oauth2'} on:click={() => (editingProfile.authType = 'oauth2')}>OAuth2</button>
 				</div>
+			</div>
 
-				<div class="field">
-					<p class="field-label">URL</p>
-					<KeyField bind:this={urlField} secret bind:value={editingProfile.url} isKnown={(key) => key.startsWith('secret.')} placeholder="https://example.com/webhook" />
-					<button class="secret-link" on:click={pickSecret}>Use a secret…</button>
+			{#if editingProfile.authType === 'bearer'}
+				<div class="part" in:fly={{ duration: 150, x: 20 }}>
+					<span class="note">Bearer token</span>
+					<SecretInput placeholder="eyJ…" bind:value={editingProfile.bearerToken} sites={[site]} />
 				</div>
-
-				<div class="field">
-					<p class="field-label">Auth</p>
-					<div class="tab-row">
-						<button class="tab-btn" class:tab-btn--active={editingProfile.authType === 'none'} on:click={() => (editingProfile.authType = 'none')}>None</button>
-						<button class="tab-btn" class:tab-btn--active={editingProfile.authType === 'bearer'} on:click={() => (editingProfile.authType = 'bearer')}>Bearer Token</button>
-						<button class="tab-btn" class:tab-btn--active={editingProfile.authType === 'oauth2'} on:click={() => (editingProfile.authType = 'oauth2')}>OAuth2</button>
-					</div>
+			{:else if editingProfile.authType === 'oauth2'}
+				<label class="part" in:fly={{ duration: 150, x: 20 }}>
+					<span class="note">Login URL</span>
+					<input class="field" type="url" placeholder="https://auth.example.com/oauth/token" bind:value={editingProfile.loginUrl} />
+				</label>
+				<label class="part">
+					<span class="note">Client ID</span>
+					<input class="field" type="text" placeholder="client_id" bind:value={editingProfile.clientId} />
+				</label>
+				<div class="part">
+					<span class="note">Client secret</span>
+					<SecretInput placeholder="client_secret" bind:value={editingProfile.clientSecret} sites={[siteOf(editingProfile.loginUrl, $secrets), site]} />
 				</div>
+			{/if}
 
-				{#if editingProfile.authType === 'bearer'}
-					<div class="field" in:fly={{ duration: 150, x: 20 }}>
-						<p class="field-label">Bearer Token</p>
-						<SecretInput placeholder="eyJ…" bind:value={editingProfile.bearerToken} sites={[site]} />
-					</div>
-				{:else if editingProfile.authType === 'oauth2'}
-					<div class="field" in:fly={{ duration: 150, x: 20 }}>
-						<p class="field-label">Login URL</p>
-						<input class="field-input border-secondary" type="url" placeholder="https://auth.example.com/oauth/token" bind:value={editingProfile.loginUrl} />
-					</div>
-					<div class="field">
-						<p class="field-label">Client ID</p>
-						<input class="field-input border-secondary" type="text" placeholder="client_id" bind:value={editingProfile.clientId} />
-					</div>
-					<div class="field">
-						<p class="field-label">Client Secret</p>
-						<SecretInput placeholder="client_secret" bind:value={editingProfile.clientSecret} sites={[siteOf(editingProfile.loginUrl, $secrets), site]} />
-					</div>
-				{/if}
-
-				<div class="field">
-					<p class="field-label">Events</p>
-					<div class="event-checkboxes">
-						{#each Object.values(WebhookEvent) as event}
-							<label class="event-check-row">
-								<input type="checkbox" checked={editingProfile.events.includes(event)} on:change={() => toggleEvent(event)} />
-								<span>{EVENT_LABELS[event]}</span>
-							</label>
-						{/each}
-					</div>
+			<div class="part">
+				<span class="note">Events</span>
+				<div class="events">
+					{#each Object.values(WebhookEvent) as event}
+						<label>
+							<input type="checkbox" class="switch" checked={editingProfile.events.includes(event)} on:change={() => toggleEvent(event)} />
+							<span>{EVENT_LABELS[event]}</span>
+						</label>
+					{/each}
 				</div>
 			</div>
 
 			<SecretLines requests={[webhookRequest(editingProfile)]} />
-			<div class="modal-footer">
-				{#if problems.length}<p class="still">Needs {problems.join(', ')}</p>{/if}
-				<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={closeModal}>Cancel</button>
-				<button class="btn confirm-ok text-xs h-8 px-4 rounded disabled:opacity-40" disabled={problems.length > 0} on:click={save}>Save</button>
+			<div class="dialog-actions items-center">
+				{#if problems.length}<p class="note mr-auto">Needs {problems.join(', ')}</p>{/if}
+				<button class="btn" on:click={closeModal}>Cancel</button>
+				<button class="btn btn-main" disabled={problems.length > 0} on:click={save}>Save</button>
 			</div>
 		</div>
 	</div>
 {/if}
 
 <style>
-	.webhook-page {
-		display: flex;
-		flex-direction: column;
-		gap: 1.5rem;
-	}
-
-	.global-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0.875rem 1rem;
-		border-radius: 0.375rem;
-	}
-
-	.global-label {
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-
-	.global-hint {
-		font-size: 0.72rem;
-		opacity: 0.4;
-		margin-top: 0.15rem;
-	}
-
-	.header-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-	}
-
-	.section-label {
-		font-size: 0.7rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.4;
-	}
-
-	.empty-hint {
-		font-size: 0.8rem;
-		opacity: 0.4;
-	}
-
-	.profile-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-
-	.profile-card {
-		border-radius: 0.375rem;
-		padding: 0.875rem 1rem;
-		transition: opacity 0.2s;
-	}
-
-	.profile-card--disabled { opacity: 0.45; }
-
-	.profile-main {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-	}
-
-	.profile-info {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		min-width: 0;
-	}
-
-	.profile-name { font-size: 0.9rem; font-weight: 600; }
-
-	.profile-url {
-		font-size: 0.72rem;
-		opacity: 0.4;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		max-width: 260px;
-	}
-
-	.profile-tags {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		margin-top: 0.25rem;
-	}
-
-	.tag {
-		font-size: 0.62rem;
-		font-weight: 600;
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-		opacity: 0.5;
-		border: 1px solid currentColor;
-		border-radius: 0.2rem;
-		padding: 0.1rem 0.35rem;
-	}
-
-	.profile-actions {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex-shrink: 0;
-	}
-
-	.action-btn {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.04em;
-		opacity: 0.55;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--secondary-color);
-		padding: 0.2rem 0.4rem;
-		border-radius: 0.2rem;
-		transition: opacity 0.15s;
-	}
-
-	.action-btn:hover:not(:disabled) { opacity: 1; }
-	.action-btn:disabled { opacity: 0.25; cursor: default; }
-	.action-btn--danger { color: rgb(239, 68, 68); opacity: 0.8; }
-	.action-btn--danger:hover { opacity: 1; }
-
-	.schemas-section { margin-top: 0.25rem; }
-
-	.schemas-hint {
-		font-size: 0.72rem;
-		opacity: 0.35;
-		margin-top: 0.3rem;
-		margin-bottom: 0.75rem;
-	}
-
-	.schema-item {
-		border-radius: 0.25rem;
-		margin-bottom: 0.5rem;
-		overflow: hidden;
-	}
-
-	.schema-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		width: 100%;
-		padding: 0.6rem 0.875rem;
-		background: none;
-		border: none;
-		cursor: pointer;
-		color: var(--secondary-color);
-		text-align: left;
-		transform: none !important;
-	}
-
-	.schema-name { font-size: 0.8rem; font-weight: 600; }
-	.schema-toggle { font-size: 0.6rem; opacity: 0.4; }
-
-	.schema-body {
-		font-size: 0.7rem;
-		line-height: 1.5;
-		opacity: 0.65;
-		padding: 0.75rem 0.875rem 1rem;
-		border-top: 1px solid rgba(128, 128, 128, 0.2);
-		overflow-x: auto;
-		white-space: pre;
-		margin: 0;
-	}
-
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.6);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 100;
-	}
-
-	.confirm-box {
-		border-radius: 0.5rem;
-		padding: 1.5rem;
-		width: 100%;
-		max-width: 420px;
-		max-height: 90vh;
-		overflow-y: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-	}
-
-	.modal-title { font-size: 1rem; font-weight: 700; }
-
-	.form-fields { display: flex; flex-direction: column; gap: 1rem; }
-
-	.field { display: flex; flex-direction: column; gap: 0.35rem; }
-
-	.field-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.4;
-	}
-
-	.field-input {
-		height: 2rem;
-		padding: 0 0.75rem;
-		font-size: 0.8rem;
-		background: transparent;
-		color: var(--secondary-color);
-		border-radius: 0.125rem;
-		outline: none;
-		width: 100%;
-	}
-
-	.tab-row {
-		display: flex;
-		gap: 0.25rem;
-		background: rgba(128, 128, 128, 0.08);
-		border-radius: 0.3rem;
-		padding: 0.15rem;
-		align-self: flex-start;
-	}
-
-	.tab-btn {
-		font-size: 0.7rem;
-		font-weight: 600;
-		padding: 0.2rem 0.6rem;
-		border-radius: 0.2rem;
-		border: none;
-		background: transparent;
-		color: var(--secondary-color);
-		opacity: 0.45;
-		cursor: pointer;
-		transition: opacity 0.1s, background 0.1s;
-	}
-
-	.tab-btn--active {
-		background: rgba(128, 128, 128, 0.15);
-		opacity: 1;
-	}
-
-	.event-checkboxes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-
-	.event-check-row {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		font-size: 0.8rem;
-		cursor: pointer;
-	}
-
-	.confirm-ok { background-color: var(--secondary-color); color: var(--primary-color); }
-	.secret-link { align-self: flex-start; background: none; color: inherit; font-size: 0.72rem; text-decoration: underline; opacity: 0.7; }
-	.still { flex: 1; font-size: 0.72rem; opacity: 0.5; }
-
-	.modal-footer {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		padding-top: 0.25rem;
-	}
+	.off { opacity: 0.45; }
+	.address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.375rem; }
+	.schema { padding: 0.75rem 0.875rem; overflow-x: auto; border-top: 1px solid var(--line-color); font-size: 0.75rem; user-select: text; }
+	.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
+	.part { display: flex; flex-direction: column; gap: 0.25rem; }
+	.events { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; font-size: 0.8125rem; }
+	.events label { display: flex; align-items: center; gap: 0.5rem; }
 </style>

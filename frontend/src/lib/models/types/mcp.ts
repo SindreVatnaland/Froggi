@@ -11,7 +11,7 @@ export const MCP_APP_LABELS: Record<McpApp, string> = {
 	tailscale: 'Another device',
 };
 
-/** One AI app that may use Froggi's MCP (Settings → AI Assistant). Never carries the token or its hash. */
+/** One AI app that may use Froggi's MCP (Settings → AI assistant). Never carries the token or its hash. */
 export interface McpConnection {
 	id: string;
 	app: McpApp;

@@ -31,7 +31,7 @@
 	import type { TechniqueDetectedPayload, ActionStateHistoryEntry } from '$lib/models/types/actionState';
 	import type { BingoSession, BingoLobbyPayload, BingoLeaderboard, BingoVoteState, BingoVoteStates, BingoVoteActionType } from '$lib/models/types/bingo';
 	import type { IronManSession, IronManLobbyPayload, IronManLeaderboard } from '$lib/models/types/ironman';
-	import type { LobbyState } from '$lib/models/types/lobby';
+	import type { DirectState } from '$lib/models/types/direct';
 	import type { ViewerFrame, ViewerSettings } from '$lib/utils/viewer/renderData';
 
 	export const localEmitter = writable<TypedEmitter>(new TypedEmitter());
@@ -48,8 +48,10 @@
 	export const isAuthorized = writable<boolean>(Boolean(window.electron));
 	/** Host-password prompt (components/auth/AuthPrompt.svelte): opened when a remote device's command is blocked. */
 	export const authPromptOpen = writable<boolean>(false);
-	/** Time of the host's last Authorize reply — the prompt waits for a NEW one after submitting. */
-	export const authorizeReplyAt = writable<number>(0);
+	/** Counts Froggi's answers about access: whoever asked waits for the next one (components/auth/access.ts). */
+	export const accessAnswers = writable<number>(0);
+	/** Counts the times the person unlocked this device: the open page starts over, so it gets what it was refused before. */
+	export const unlocks = writable<number>(0);
 	export const isBrowser = writable<boolean>(!window.electron && browser);
 	export const isDesktop = writable<boolean>(
 		!window.electron && browser && !Device.isMobile && !Device.isTablet,
@@ -113,16 +115,22 @@
 	export const assetPacks = writable<AssetPack[]>([]);
 	/** Latest "replay animations" request for preview renders (MCP test_overlay_animation / preview
 	 *  button). A store, not emitter listeners — one listener per previewed element blew past the limit. */
-	export const previewTestAnimation = writable<{ overlayId?: string; itemId?: string; itemIds?: string[]; n: number } | null>(null);
+	export const previewTestAnimation = writable<{ overlayId?: string; itemId?: string; itemIds?: string[]; only?: 'shown' | 'trigger'; n: number } | null>(null);
 
 	export const obs = writable<Obs>();
 	export const obsPreviewFrame = writable<string>('');
 	export const urls = writable<Url>();
-	export const remoteAccess = writable<{ tailscale?: string; ngrok?: string }>({});
+	export const remoteAddresses = writable<{ tailscale?: string; ngrok?: string }>({});
 	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
+	/** The addresses that open Froggi from outside. Tailscale always has one, but it answers only while its public link is on. */
+	export const remoteAccess = derived([remoteAddresses, tailscaleStatus], ([$addresses, $tailscale]) => ({
+		...$addresses, tailscale: $tailscale?.funnelActive ? $addresses.tailscale : undefined,
+	}));
 	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
 	/** The chat inside Froggi (components/chat). Electron holds the conversation, these mirror it. */
 	export const chatOpen = writable(false);
+	/** A question another part of the app puts in the chat's message field (askChat). */
+	export const chatQuestion = writable('');
 	export const chatStatus = writable<import('$lib/models/types/chat').ChatStatus | undefined>(undefined);
 	export const chatMessages = writable<import('$lib/models/types/chat').ChatMessage[]>([]);
 	export const chatServers = writable<{ servers: import('$lib/models/types/chat').ChatServer[]; problem?: string }>({ servers: [] });
@@ -167,7 +175,6 @@
 	export const bingoSession = writable<BingoSession | null>(null);
 	export const bingoLobby = writable<BingoLobbyPayload | null>(null);
 	export const bingoRevertMessage = writable<string | null>(null);
-	export const bingoShuffleDelays = writable<Record<string, number>>({});
 	export const bingoLeaderboard = writable<BingoLeaderboard>({ currentVersion: '', records: {} });
 	export const bingoVoteStates = writable<BingoVoteStates | null>(null);
 	/** Compat: host's vote state (for dashboard/control views where local player = host) */
@@ -180,7 +187,8 @@
 	export const ironManLeaderboard = writable<IronManLeaderboard>({ currentVersion: '', records: [], fullRosterRecords: [], standardRecords: [] });
 	export const ironManCurrentChar = writable<{ localCharId: number | null; oppCharId: number | null }>({ localCharId: null, oppCharId: null });
 
-	export const lobbyState = writable<LobbyState | null>(null);
+	/** The connection to a friend by short code (hosting or joined). */
+	export const directState = writable<DirectState | null>(null);
 
 	// A froggi://join/<code> deep link or Discord "Join" arrived — the minigames page
 	// consumes this, routes it through the normal connect-code join, then clears it.

@@ -15,10 +15,8 @@
 </script>
 
 <SelectAnimationTriggerOption
-	description="Every second counting down from 5"
+	description="Once every second"
 	value={AnimationTrigger.InGameGameCountdown}
 	bind:selected={selectedOption[AnimationTrigger.InGameGameCountdown]}
 	on:select={select}
->
-	Game Countdown
-</SelectAnimationTriggerOption>
+/>

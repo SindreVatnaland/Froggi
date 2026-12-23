@@ -1,21 +1,21 @@
 import { LiveStatsScene } from '../models/enum';
 import type { Flow, FlowAction, FlowCondition, FlowNode, FlowTrigger } from '../models/types/flow';
 
-/** Id of the shipped scene flow (installed enabled once; Flows page → Restore default brings it back). */
+/** Id of the shipped scene flow (installed enabled once; Flow problems → "Restore Froggi's own scene flow" brings it back). */
 export const SCENE_FLOW_ID = 'scene-switching';
 
 /**
  * Froggi's scene rules — scenes are switched by flows only, and this is the default one. Edit it to change
  * the rules. All timers use the key "scene", so a new game or a new set cancels a pending switch.
  *
- * Dolphin connects → Menu · disconnects → Waiting for Dolphin
- * Game starts → In Game
+ * Dolphin connects → Menu · disconnects → Waiting
+ * Game starts → In game
  * Game ends:
- *   set decided + ranked      → Rank Change (Rank changes → Rank Change → 8 s → Post Set → 150 s → Menu)
- *   set decided, not ranked   → Post Set → 150 s → Menu
- *   during a striking set     → Post Game → 15 s → Stage Striking (if Post Game is still showing)
- *   otherwise                 → Post Game → 150 s → Menu
- * A set starts → Stage Striking · A player makes a stage striking choice on their phone → Stage Striking (never over In Game)
+ *   set decided + ranked      → Rank change (Rank changes → Rank change → 8 s → Post set → 150 s → Menu)
+ *   set decided, not ranked   → Post set → 150 s → Menu
+ *   during a striking set     → Post game → 15 s → Stage striking (if Post game is still showing)
+ *   otherwise                 → Post game → 150 s → Menu
+ * A set starts → Stage striking · A player makes a stage striking choice on their phone → Stage striking (never over In game)
  */
 const col = (c: number) => 40 + c * 250;
 let row = 0;
@@ -54,7 +54,7 @@ otherwise(ranked, then('post-set', scene(LiveStatsScene.PostSet), 3, gameEndY + 
 otherwise(setOver, striking, then('post-game-set', scene(LiveStatsScene.PostGame), 3, gameEndY + 270), then('strike-wait', timer(15), 4, gameEndY + 270), and('still-post-game', is('scene', LiveStatsScene.PostGame), 5, gameEndY + 270), then('to-strike', scene(LiveStatsScene.StrikePhase), 6, gameEndY + 270));
 otherwise(striking, then('post-game', scene(LiveStatsScene.PostGame), 3, gameEndY + 400), then('post-game-wait', timer(150), 4, gameEndY + 400), then('menu-after-game', scene(LiveStatsScene.Menu), 5, gameEndY + 400));
 
-// Rank change (ranked set decided): show it, then Post Set
+// Rank change (ranked set decided): show it, then Post set
 const rankY = gameEndY + 520;
 link(when('rank', { type: 'rankChange' }, rankY), then('rank-scene', scene(LiveStatsScene.RankChange), 1, rankY), then('rank-wait', timer(8), 2, rankY), then('post-set-after-rank', scene(LiveStatsScene.PostSet), 3, rankY), then('menu-after-rank-wait', timer(150), 4, rankY), then('menu-after-rank', scene(LiveStatsScene.Menu), 5, rankY));
 
@@ -73,7 +73,7 @@ nodes.unshift({
 	position: { x: col(0), y: -150 },
 	data: {
 		type: 'note',
-		text: 'This flow decides which scene the overlays show. It must be enabled for scenes to change automatically. Edit the cards to change timings or scenes — if you delete it, use Restore default on the Flows page, or "Use" the demo "Scene switching" for a copy.',
+		text: 'This flow decides which scene the overlays show. It must be on for scenes to change by themselves. Edit the cards to change timings or scenes. Deleted it? Flows → problems → "Restore Froggi\'s own scene flow".',
 	},
 });
 

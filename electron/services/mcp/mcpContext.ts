@@ -20,6 +20,7 @@ import type { ElectronWebhookStore } from '../store/storeWebhook';
 import type { FlowService } from '../flowService';
 import type { SecretService } from '../secretService';
 import type { ChatService } from '../chat/chatService';
+import type { DirectService } from '../directService';
 import type { IronManService } from '../ironmanService';
 import type { StatsDisplay } from '../statsDisplay';
 import type { HistoryService } from '../history/historyService';
@@ -52,6 +53,7 @@ export const mcpContext: {
 	errorReporter?: ErrorReporter;
 	bingoService?: BingoService;
 	ironmanService?: IronManService;
+	directService?: DirectService;
 	clientEmitter?: TypedEmitter;
 	assetPackService?: AssetPackService;
 	webhookStore?: ElectronWebhookStore;

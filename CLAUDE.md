@@ -61,11 +61,12 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 
 | File | What is in it |
 |---|---|
+| `design.md` | the look of every page: colours, text, the shared classes, `Page.svelte`, dialogs, the editor's panels (read it before you touch a page) |
 | `overlays.md` | editor, saving, layers, warnings, edit history + undo, the AI's notes and screenshots, asset packs, .froggi files, fonts, HUD references, demo overlays |
 | `overlay-elements.md` | animation triggers, count animation, controller graphics + conditions, the Player dropdown, remounting |
 | `flows.md` | the WHEN / AND / THEN cards, scenes, timers, lists, formulas, highlights from the replay buffer, Media elements, webhooks, secrets (`{{secret.name}}`), where automation is stored |
 | `sets-and-striking.md` | ports vs player slots, ties, who won, doubles teams, set identity, fight stats, the striking steps and phone links |
-| `minigames.md` | Bingo + Iron Man rules and looks, hosting with ngrok or Tailscale, join codes, invites, Discord presence |
+| `minigames.md` | Bingo + Iron Man rules and looks, playing with a friend by a short code (ngrok or Tailscale as backup), invites, Discord presence |
 | `mcp.md` | tokens, how each AI app connects, OBS reads, crash diagnosis, text limits, topics and tutorials |
 | `chat.md` | the AI chat beside the app: Claude / ChatGPT / OpenCode / LM Studio, how it answers, what it may do and see, added MCP servers (`/mcp`), usage, attached files, earlier chats, `data-secret`, versions to choose from, the layout |
 | `remote-access.md` | Tailscale / ngrok, the host password, which events a remote device may send or get (read it before adding an event) |
@@ -128,38 +129,11 @@ All Electron services use tsyringe `@singleton()` + `@inject()`. Services are re
 
 ### Frontend styling conventions
 
-Custom CSS classes are defined in `frontend/src/app.css`. Use them — do not inline equivalent Tailwind chains.
+`.claude/rules/design.md` is the design system: read it before you change a page. In short:
 
-| Class | Purpose |
-|---|---|
-| `.btn` | Base button style (background, color, font-weight, transition). Add sizing/border on top. |
-| `.background-primary-color` | Primary background (`--primary-color`) |
-| `.background-secondary-color` | Secondary background |
-| `.text-secondary-color` | Text in secondary color |
-| `.border-secondary` | 1px border + secondary color + slight radius |
-| `.border-secondary-color` | Border color only (no width/radius) |
-
-`background-color-primary` and `color-secondary` are removed aliases — do not use them.
-
-#### Dashboard / settings page conventions
-
-Pages use `<main class="flex justify-center"><div class="w-full max-w-{N}">` for centered content. Max widths: `xl` for settings, `2xl` for nav/list pages, `3xl` for the dashboard.
-
-Dashboard cards use `.dash-card border-secondary` with `.dash-label` (0.7rem, uppercase, 0.4 opacity) for section headers. Section labels in settings use `.section-label` (same style, defined per-page).
-
-Compact toggle rows: `label.toggle-row.border-secondary` with `span.toggle-label` + `input[type=checkbox].toggle-check` (0.9rem). Used in both SceneCommands and the OBS dashboard.
-
-Modals follow the ConfirmModal pattern: `.confirm-box.background-primary-color.border-secondary`, title paragraph, body, footer with Cancel + action button where action button uses `.confirm-ok` (inverted colors). Max-width ~400px.
-
-Do not use `h1`/`h2` for section labels inside cards — use `.dash-label` or a small `<p>` with `font-size: 0.7rem; opacity: 0.4`.
-
-#### Third-party components
-
-`svelte-qrcode`: renders as JPEG via qrious. Props: `value`, `size` (string px), `color` (hex), `background` (hex). No CSS variable support — use hex values. Import with `// @ts-ignore`.
-
-#### Page transitions
-
-No page-level transitions (`in:fade`, `out:fade`, `in:fly`, `out:fly` on `<main>`). Step-navigation animations within a page (e.g. TutorialPages.svelte) are acceptable.
+- Every page is a `components/Page.svelte`; its lists, forms and status are a `.frame` with `.row`s. The shared classes (`.btn`, `.switch`, `.choices`, `.field`, `.tag`, `.dot`, `.dialog`…) are in `frontend/src/app.css`: use them, don't write the same style again in a component.
+- The older classes `.dash-card`, `.dash-label`, `.section-label`, `.toggle-row`, `.toggle-check`, `.confirm-box` and `.confirm-ok` are gone (only the debug pages still have their own). Don't bring them back.
+- QR codes: `svelte-qrcode` (through `QrReveal.svelte`) draws a JPEG, so it takes hex colours, no CSS variables. Import it with `// @ts-ignore`.
 
 ### slippi-js 9 — the null boundary
 
@@ -167,7 +141,7 @@ No page-level transitions (`in:fade`, `out:fade`, `in:fly`, `out:fly` on `<main>
 
 ### Navigation
 
-**Navigation:** the OBS hub is labelled **Stream** (URLs stay `/obs/...` — OBS browser sources depend on them). Stream → Overlays, Tournament Dashboard, OBS Connection (`/obs/setup`: status, one-click setup, WebSocket address — the old `/obs/settings/websocket` route is gone), Automation (`/obs/automation`: Scene/Controller Commands, Flows, Webhooks, Secrets), Tutorial. Back buttons are `components/navigation/BackButton.svelte` (in-app trail from `utils/navHistory.ts`, else the page's parent — add new pages to `PAGES`). QR codes of links to this machine use `QrReveal.svelte` (hidden until clicked, black-on-white); Tailscale (`*.ts.net`) and ngrok URLs render through `SecretUrl.svelte` (hidden until clicked; Copy buttons still copy).
+**Navigation:** the OBS hub is labelled **Stream** (URLs stay `/obs/...` — OBS browser sources depend on them). Stream → Overlays, Tournament dashboard, OBS connection (`/obs/setup`: status, one-click setup, WebSocket address — the old `/obs/settings/websocket` route is gone), Automation (`/obs/automation`: Scene commands, Controller commands, Flows, Webhooks, Secrets), Tutorial. Back buttons are `components/navigation/BackButton.svelte` (in-app trail from `utils/navHistory.ts`, else the page's parent — add new pages to `PAGES`). QR codes of links to this machine use `QrReveal.svelte` (hidden until clicked, black-on-white); Tailscale (`*.ts.net`) and ngrok URLs render through `SecretUrl.svelte` (hidden until clicked; Copy buttons still copy).
 
 ### Keep the MCP server truthful
 
@@ -180,7 +154,7 @@ No page-level transitions (`in:fade`, `out:fade`, `in:fly`, `out:fly` on `<main>
 | Change to… | Update… |
 |---|---|
 | A user-facing feature / workflow / use case | the matching explainer topic in `content/topics/`, and any tool that reads/writes it |
-| The **settings page** (a toggle, field, or its meaning) | `content/topics/app.ts` (settings explainer) + the read tool that reports settings |
+| The **settings page** (a switch, field, or its meaning) | `content/topics/app.ts` (settings explainer) + the read tool that reports settings |
 | OBS setup / overlay building steps | `content/topics/obsIntegration.ts` + `obsSetup.ts` / `obsAddSource.ts` / `overlay*.ts` |
 | Remote access (Tailscale / ngrok) behavior | `content/topics/remoteAccess.ts` + `diagnostics.ts` status snapshot |
 | Automation (controller / scene commands) | `content/topics/automation.ts` + `automation*.ts` |

@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { AceEditor } from 'svelte-ace';
-	import 'brace/mode/json';
-	import 'brace/theme/chrome';
-	export let label: string | undefined = undefined;
+	export let label: string;
 	export let value: string | undefined;
 </script>
 
-{#if label}
-	<h1 class="text-secondary-color text-sm font-medium text-shadow">{label}</h1>
-{/if}
-<AceEditor width={'100%'} height={'100px'} lang="css" theme="chrome" bind:value />
+<label class="block">
+	<span class="note">{label}</span>
+	<textarea class="field w-full" rows="3" spellcheck="false" bind:value />
+</label>
+
+<style>
+	textarea { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 0.75rem; }
+</style>

@@ -18,9 +18,9 @@ export type FroggiKind = 'overlay' | 'asset-pack' | 'flow';
 
 /** Each importer only accepts its own kind (nothing is written otherwise) — this says where it goes. */
 export const wrongKindMessage = (kind: string): string =>
-	kind === 'overlay' ? 'That is an overlay — import it on the Overlays page.'
-	: kind === 'asset-pack' ? 'That is an asset pack — import it on Overlays → Assets.'
-	: kind === 'flow' ? 'That is a flow — import it on OBS → Flows.'
+	kind === 'overlay' ? 'That is an overlay. Import it on the Overlays page.'
+	: kind === 'asset-pack' ? 'That is an asset pack. Import it on Stream → Overlays → Asset packs.'
+	: kind === 'flow' ? 'That is a flow. Import it on Stream → Automation → Flows.'
 	: 'That is not a Froggi file this version understands.';
 export interface FroggiManifest {
 	format: 'froggi';
@@ -73,7 +73,7 @@ export const IMAGE_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
  */
 export const normalizeImage = (buf: Buffer, ext: string): { data: Buffer; ext: string } | { error: string } => {
 	ext = ext.toLowerCase() === '.jpeg' ? '.jpg' : ext.toLowerCase();
-	if (!IMAGE_EXTS.includes(ext)) return { error: `Unsupported image type ${ext} — use PNG, JPG, GIF or WebP` };
+	if (!IMAGE_EXTS.includes(ext)) return { error: `Unsupported image type ${ext}. Use PNG, JPG, GIF or WebP.` };
 	if (!buf.length) return { error: 'Image is empty' };
 	if (buf.length > MAX_IMAGE_BYTES) return { error: 'Image too large (>15MB)' };
 	if (ext === '.gif' || ext === '.webp') return { data: buf, ext };

@@ -34,157 +34,57 @@
 </script>
 
 <div class="picker">
-	<p class="dash-label">{title}: {all ? `all ${size}` : `${chars.length} of ${size}`}</p>
-	<div class="char-rows">
+	<p><b>{title}</b> <span class="note">{all ? `all ${size}` : `${chars.length} of ${size} chosen`}</span></p>
+	<div class="screen">
 		{#each rows as row}
-			<div class="char-row">
+			<div class="screen-row">
 				{#each row as id}
 					<button
-						class="char-btn"
-						class:char-btn--selected={chars.includes(id)}
-						class:char-btn--full={full && !chars.includes(id)}
+						class="char"
+						class:char--full={full && !chars.includes(id)}
 						aria-pressed={chars.includes(id)}
 						title={IRONMAN_CHAR_NAMES[id]}
 						on:click={() => toggle(id)}
 					>
-						<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} class="char-btn-img" />
+						<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} />
 					</button>
 				{/each}
 			</div>
 		{/each}
 	</div>
 	{#if ordered && chars.length}
-		<div class="order-strip-wrap">
-			<span class="order-strip-label">Play order (drag to change)</span>
-			<div class="order-strip">
-				{#each chars as id, i (id)}
-					<!-- svelte-ignore a11y-no-static-element-interactions -->
-					<div
-						class="order-slot"
-						class:order-slot--first={i === 0}
-						draggable="true"
-						on:dragstart={() => (dragged = i)}
-						on:dragover|preventDefault
-						on:drop={() => drop(i)}
-						on:dragend={() => (dragged = null)}
-						title={IRONMAN_CHAR_NAMES[id]}
-					>
-						<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} class="order-icon" />
-						{#if i === 0}<span class="order-badge">1st</span>{/if}
-					</div>
-				{/each}
-			</div>
+		<p><b>Play order</b> <span class="note">drag to change</span></p>
+		<div class="order">
+			{#each chars as id, i (id)}
+				<!-- svelte-ignore a11y-no-static-element-interactions -->
+				<div
+					class="char char--order"
+					class:char--first={i === 0}
+					draggable="true"
+					on:dragstart={() => (dragged = i)}
+					on:dragover|preventDefault
+					on:drop={() => drop(i)}
+					on:dragend={() => (dragged = null)}
+					title={IRONMAN_CHAR_NAMES[id]}
+				>
+					<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} />
+				</div>
+			{/each}
 		</div>
 	{/if}
 </div>
 
 <style>
-	.picker {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-	}
-
-	.char-rows {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 1rem 0.75rem;
-	}
-
-	.char-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		justify-content: center;
-	}
-
-	.char-btn {
-		border-radius: 6px;
-		padding: 2px;
-		opacity: 0.4;
-		transition: opacity 0.15s, box-shadow 0.15s, background 0.15s;
-		background: transparent;
-		border: none;
-	}
-
-	.char-btn:hover:not(.char-btn--full) {
-		opacity: 0.75;
-	}
-
-	.char-btn--selected {
-		opacity: 1;
-		box-shadow: 0 0 0 2px var(--secondary-color);
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
-	}
-
-	.char-btn--full {
-		opacity: 0.15;
-		cursor: not-allowed;
-	}
-
-	.order-strip-wrap {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-
-	.order-strip-label {
-		font-size: 0.65rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		opacity: 0.4;
-	}
-
-	.order-strip {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		padding: 0.4rem 0.25rem;
-		border-radius: 0.375rem;
-		background: color-mix(in srgb, var(--secondary-color) 4%, transparent);
-		border: 1px solid color-mix(in srgb, var(--secondary-color) 15%, transparent);
-	}
-
-	.order-slot {
-		position: relative;
-		border-radius: 6px;
-		padding: 3px;
-		cursor: grab;
-		transition: opacity 0.12s, box-shadow 0.12s;
-		user-select: none;
-	}
-
-	.order-slot:hover {
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
-	}
-
-	.order-slot--first {
-		box-shadow: 0 0 0 2px #fbbf24;
-	}
-
-	.order-icon {
-		width: 32px;
-		height: 32px;
-		object-fit: contain;
-		display: block;
-	}
-
-	.order-badge {
-		position: absolute;
-		bottom: 1px;
-		right: 2px;
-		font-size: 0.5rem;
-		font-weight: 700;
-		color: #fbbf24;
-		text-shadow: 0 0 3px #000;
-		line-height: 1;
-	}
-
-	.char-btn-img {
-		width: 40px;
-		height: 40px;
-		object-fit: contain;
-		display: block;
-	}
+	.picker { display: flex; flex-direction: column; gap: 0.75rem; }
+	b { font-weight: 600; }
+	.screen { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem 0; }
+	.screen-row { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+	.char { padding: 3px; border-radius: 0.25rem; }
+	.char:hover:not(.char--full) { background: var(--tint-color); }
+	.char[aria-pressed='true'], .char--first, .char--first:hover:not(.char--full) { background: var(--accent-color); box-shadow: 0 0 0 2px var(--secondary-color); }
+	.char--full { opacity: 0.3; filter: grayscale(1); cursor: default; }
+	.char img { display: block; width: 40px; height: 40px; object-fit: contain; }
+	.order { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem; border: 1px solid var(--line-color); border-radius: 0.25rem; }
+	.char--order { cursor: grab; }
+	.char--order img { width: 32px; height: 32px; }
 </style>

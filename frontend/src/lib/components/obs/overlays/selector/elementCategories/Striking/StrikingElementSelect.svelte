@@ -20,174 +20,40 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<p class="section-label">RPS</p>
-	<SelectOption
-		description="Player 1's Rock/Paper/Scissors choice"
-		value={CustomElement.StrikeRpsPlayer1Choice}
-		on:select={select}
-	>
-		P1 RPS Choice
-	</SelectOption>
-	<SelectOption
-		description="Player 2's Rock/Paper/Scissors choice"
-		value={CustomElement.StrikeRpsPlayer2Choice}
-		on:select={select}
-	>
-		P2 RPS Choice
-	</SelectOption>
-	<SelectOption
-		description="Player 1's pick as an icon — shuffles when both have picked (your own icons: Styling)"
-		value={CustomElement.StrikeRpsPlayer1Icon}
-		on:select={select}
-	>
-		P1 RPS Icon
-	</SelectOption>
-	<SelectOption
-		description="Player 2's pick as an icon — shuffles when both have picked (your own icons: Styling)"
-		value={CustomElement.StrikeRpsPlayer2Icon}
-		on:select={select}
-	>
-		P2 RPS Icon
-	</SelectOption>
-	<SelectOption
-		description="Name of the player who won RPS"
-		value={CustomElement.StrikeRpsWinner}
-		on:select={select}
-	>
-		RPS Winner
-	</SelectOption>
+	<p class="heading">Rock paper scissors</p>
+	<SelectOption value={CustomElement.StrikeRpsPlayer1Choice} description="Rock, paper or scissors" on:select={select}>Player 1 pick, in words</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsPlayer2Choice} description="Rock, paper or scissors" on:select={select}>Player 2 pick, in words</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsPlayer1Icon} description="It shuffles when both have picked" on:select={select}>Player 1 pick, as an icon</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsPlayer2Icon} description="It shuffles when both have picked" on:select={select}>Player 2 pick, as an icon</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsWinner} on:select={select}>RPS winner</SelectOption>
 
-	<p class="section-label">Striking</p>
-	<SelectOption
-		description="Name of the player whose turn it is to strike a stage"
-		value={CustomElement.StrikeCurrentStriker}
-		on:select={select}
-	>
-		Current Striker
-	</SelectOption>
-	<SelectOption
-		description="Name of the final selected stage"
-		value={CustomElement.StrikeFinalStageName}
-		on:select={select}
-	>
-		Final Stage Name
-	</SelectOption>
-	<SelectOption
-		description="Image of the final selected stage"
-		value={CustomElement.StrikeFinalStageImage}
-		on:select={select}
-	>
-		Final Stage Image
-	</SelectOption>
+	<p class="heading">Striking</p>
+	<SelectOption value={CustomElement.StrikeCurrentStriker} description="Whose turn it is" on:select={select}>Current striker</SelectOption>
+	<SelectOption value={CustomElement.StrikeFinalStageName} on:select={select}>Chosen stage, name</SelectOption>
+	<SelectOption value={CustomElement.StrikeFinalStageImage} on:select={select}>Chosen stage, picture</SelectOption>
 
-	<p class="section-label">Stage Slots</p>
+	<p class="heading">Your stage list</p>
 	{#each Array(6) as _, i}
-		<SelectOption
-			description="Stage slot {i + 1} from your configured list — shows image, name, and strike state"
-			value={CustomElement.StrikeStageSlot1 + i * 10}
-			on:select={select}
-		>
-			Stage Slot {i + 1}
-		</SelectOption>
+		<SelectOption value={CustomElement.StrikeStageSlot1 + i * 10} description={`Stage ${i + 1} of your list: picture, name and if it is struck`} on:select={select}>Stage slot {i + 1}</SelectOption>
 	{/each}
 
-	<p class="section-label">Set Info</p>
-	<SelectOption
-		description="Full strike order text (e.g. P2 bans 1 → P1 bans 2 → P2 bans 1)"
-		value={CustomElement.StrikeOrderDisplay}
-		on:select={select}
-	>
-		Strike Order
-	</SelectOption>
-	<SelectOption
-		description="Number of bans remaining for the current striker this turn"
-		value={CustomElement.StrikeBansRemaining}
-		on:select={select}
-	>
-		Bans Remaining
-	</SelectOption>
-	<SelectOption
-		description="Countdown timer seconds for the current phase"
-		value={CustomElement.StrikeTimerSeconds}
-		on:select={select}
-	>
-		Timer
-	</SelectOption>
+	<p class="heading">The set</p>
+	<SelectOption value={CustomElement.StrikeOrderDisplay} description="For example: P2 bans 1, P1 bans 2, P2 bans 1" on:select={select}>Strike order</SelectOption>
+	<SelectOption value={CustomElement.StrikeBansRemaining} description="For the player whose turn it is" on:select={select}>Bans left</SelectOption>
+	<SelectOption value={CustomElement.StrikeTimerSeconds} description="Seconds left in this phase" on:select={select}>Timer</SelectOption>
 
-	<p class="section-label">Characters</p>
-	<SelectOption
-		description="Player 1's name for the set — their tag when Froggi knows it"
-		value={CustomElement.StrikePlayer1Name}
-		on:select={select}
-	>
-		P1 Name
-	</SelectOption>
-	<SelectOption
-		description="Player 2's name for the set — their tag when Froggi knows it"
-		value={CustomElement.StrikePlayer2Name}
-		on:select={select}
-	>
-		P2 Name
-	</SelectOption>
-	<SelectOption
-		description="Games Player 1 has won in the set (Slippi games and games reported by hand)"
-		value={CustomElement.StrikePlayer1Score}
-		on:select={select}
-	>
-		P1 Set Score
-	</SelectOption>
-	<SelectOption
-		description="Games Player 2 has won in the set (Slippi games and games reported by hand)"
-		value={CustomElement.StrikePlayer2Score}
-		on:select={select}
-	>
-		P2 Set Score
-	</SelectOption>
-	<SelectOption
-		description="Player 1's selected character icon"
-		value={CustomElement.StrikePlayer1Character}
-		on:select={select}
-	>
-		P1 Character
-	</SelectOption>
-	<SelectOption
-		description="Player 2's selected character icon"
-		value={CustomElement.StrikePlayer2Character}
-		on:select={select}
-	>
-		P2 Character
-	</SelectOption>
-	<SelectOption
-		description="Doubles: Team 1's second player's character (P1 Character = the team's first player)"
-		value={CustomElement.StrikePlayer1PartnerCharacter}
-		on:select={select}
-	>
-		Team 1 · 2nd Character
-	</SelectOption>
-	<SelectOption
-		description="Doubles: Team 2's second player's character (P2 Character = the team's first player)"
-		value={CustomElement.StrikePlayer2PartnerCharacter}
-		on:select={select}
-	>
-		Team 2 · 2nd Character
-	</SelectOption>
+	<p class="heading">Characters</p>
+	<SelectOption value={CustomElement.StrikePlayer1Name} description="Their tag when Froggi knows it" on:select={select}>Player 1 name</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer2Name} description="Their tag when Froggi knows it" on:select={select}>Player 2 name</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer1Score} description="Games won in the set, also those you added by hand" on:select={select}>Player 1 set score</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer2Score} description="Games won in the set, also those you added by hand" on:select={select}>Player 2 set score</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer1Character} description="An icon of the character they picked" on:select={select}>Player 1 character</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer2Character} description="An icon of the character they picked" on:select={select}>Player 2 character</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer1PartnerCharacter} description="Doubles" on:select={select}>Team 1, second player's character</SelectOption>
+	<SelectOption value={CustomElement.StrikePlayer2PartnerCharacter} description="Doubles" on:select={select}>Team 2, second player's character</SelectOption>
 
-	<p class="section-label">Stage images</p>
-	<p class="text-xs opacity-50">Just the stage picture. Colour it per state with boxes on a layer above, shown by the "Stage state" conditions (Available / Locked / Struck / DSR / Picked).</p>
+	<p class="heading">Stage pictures</p>
 	{#each plainStages as stage (stage.value)}
-		<SelectOption description="Plain stage image — {stage.label}" value={stage.value} on:select={select}>
-			{stage.label}
-		</SelectOption>
+		<SelectOption value={stage.value} on:select={select}>{stage.label}</SelectOption>
 	{/each}
 </div>
-
-<style>
-	.section-label {
-		font-size: 0.7rem;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		opacity: 0.4;
-		margin-top: 0.25rem;
-	}
-</style>

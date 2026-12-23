@@ -4,8 +4,8 @@
 
 	// Who struck / banned / picked which stage, in order — a progress bar for the stage choice.
 	export let state: StrikeState | undefined;
-	/** Colour of finished steps (phones use their green; the dashboard its theme colour). */
-	export let accent = '#40dca5';
+	/** Colour of finished steps (ink unless a page says otherwise). */
+	export let accent = 'var(--secondary-color)';
 
 	$: steps = strikeTimeline(state);
 	const nameOf = (s: StrikeState | undefined, step: TimelineStep) =>
@@ -35,20 +35,20 @@
 
 <style>
 	.timeline { display: flex; gap: 0.3rem; width: 100%; }
-	.step { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; opacity: 0.45; }
-	.step--done, .step--current { opacity: 1; }
-	.bar { width: 100%; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.25; }
-	.step--done .bar { background: var(--tl-accent); opacity: 1; }
-	.step--current .bar { background: var(--tl-accent); opacity: 1; animation: pulse 1.2s ease-in-out infinite; }
+	.step { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; color: var(--muted-color); }
+	.step--done, .step--current { color: var(--secondary-color); }
+	.bar { width: 100%; height: 4px; border-radius: 2px; background: var(--line-color); }
+	.step--done .bar { background: var(--tl-accent); }
+	.step--current .bar { background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
 	/* Capped so the timeline never pushes the stages off a landscape phone. */
-	.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 3.6rem; border-radius: 0.25rem; overflow: hidden; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); display: flex; align-items: center; justify-content: center; }
+	.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 3.6rem; border-radius: 0.25rem; overflow: hidden; border: 1px solid var(--line-color); display: flex; align-items: center; justify-content: center; }
 	.thumb img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(0.55); }
-	.step--final.step--done .thumb { border: 2px solid #22c55e; }
+	.step--final.step--done .thumb { border: 2px solid var(--success-color); }
 	.step--final.step--done .thumb img { filter: none; }
-	.x { position: absolute; color: #ef4444; font-weight: 800; font-size: 0.9rem; }
-	.q { opacity: 0.4; font-weight: 700; font-size: 0.8rem; }
-	.who { font-size: 0.62rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.what { font-size: 0.55rem; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.6; }
+	.x { position: absolute; color: var(--danger-color); font-weight: 700; font-size: 0.875rem; }
+	.q { color: var(--muted-color); font-weight: 700; font-size: 0.8125rem; }
+	.who { font-size: 0.75rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.what { font-size: 0.75rem; color: var(--muted-color); }
 	@media (orientation: landscape) and (max-height: 500px) { .thumb { max-height: 2.2rem; } }
 	@keyframes pulse { 50% { opacity: 0.35; } }
 </style>

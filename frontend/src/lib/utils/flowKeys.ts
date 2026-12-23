@@ -5,7 +5,7 @@ import type { FlowTrigger } from '../models/types/flow';
  * (test/unit/flowKeys.test.ts fails when a trigger key has no description). Per trigger, because the same
  * name can mean something slightly different (e.g. `player`).
  */
-const PLAYER_SIDE = 'Player 1 or 2 — whose side (doubles: Player 1 = team 1).';
+const PLAYER_SIDE = 'Player 1 or 2: whose side (doubles: Player 1 = team 1).';
 const PLAYER_NAME = 'Display name, else connect code, else "Port N".';
 const CURRENT = 'true when it is the player using this computer (Settings → current player).';
 
@@ -16,7 +16,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		stage: 'Stage name, e.g. "Battlefield".',
 		mode: 'Slippi mode: local (offline), direct, teams, unranked or ranked.',
 		isTeams: 'true in a doubles (teams) game.',
-		bestOf: 'Best of 3 or 5 — from the set.',
+		bestOf: 'Best of 3 or 5, from the set.',
 		gameNumber: 'Game number in the set (1, 2, 3…).',
 		newSet: 'true when this game starts a new set (different match or players, or the last set ended).',
 		...Object.fromEntries(
@@ -24,7 +24,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 				[`players.${n}.name`, `Player in slot ${n}: ${PLAYER_NAME}`],
 				[`players.${n}.character`, `Slot ${n}'s character name, e.g. "Fox".`],
 				[`players.${n}.connectCode`, `Slot ${n}'s connect code (online), e.g. "MANGO#123".`],
-				[`players.${n}.port`, `Slot ${n}'s controller port (1–4).`],
+				[`players.${n}.port`, `Slot ${n}'s controller port (1 to 4).`],
 				[`players.${n}.team`, `Slot ${n}'s team colour in doubles (red, blue, green).`],
 			]),
 		),
@@ -38,25 +38,25 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		score: 'The set score after this game, e.g. "1-0".',
 	},
 	damageTaken: {
-		player: PLAYER_SIDE + ' — who took the damage.',
+		player: PLAYER_SIDE + ' Who took the damage.',
 		playerName: 'Who took the damage: ' + PLAYER_NAME,
 		isCurrentPlayer: CURRENT,
 		damage: 'Percent taken in this hit, e.g. 14.2.',
 		percent: 'Their percent after the hit.',
 	},
 	stockLost: {
-		player: PLAYER_SIDE + ' — who lost the stock.',
+		player: PLAYER_SIDE + ' Who lost the stock.',
 		playerName: 'Who lost the stock: ' + PLAYER_NAME,
 		isCurrentPlayer: CURRENT,
 		stocksLeft: 'Stocks they have left.',
 	},
 	sequence: {
 		kind: '"punish" (every hit until the opponent escapes) or "combo" (hits while in hitstun).',
-		player: 'The attacker\'s slot (1–4; doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
+		player: 'The attacker\'s slot (1 to 4; doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
 		playerName: 'The attacker: ' + PLAYER_NAME,
 		character: 'The attacker\'s character name, e.g. "Fox".',
 		isCurrentPlayer: 'true when the attacker is the player using this computer.',
-		victim: 'The victim\'s slot (1–4).',
+		victim: 'The victim\'s slot (1 to 4).',
 		victimName: 'The victim: ' + PLAYER_NAME,
 		victimCharacter: 'The victim\'s character name, e.g. "Marth".',
 		hits: 'Number of hits (moves) in the sequence.',
@@ -64,7 +64,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		startPercent: 'The victim\'s percent when it started.',
 		endPercent: 'The victim\'s percent at the end (their percent at death if it killed).',
 		seconds: 'Length from the first hit to the end (the kill or the last hit).',
-		hitsPerSecond: 'Hits per second — how fast it was.',
+		hitsPerSecond: 'Hits per second: how fast it was.',
 		didKill: 'true when the sequence took a stock.',
 		gameEnding: 'true when it took the last stock (won the game).',
 		teamKills: 'KOs by the attacker\'s team in the last 5 s, this one included (2+ = a doubles multi-kill).',
@@ -75,14 +75,14 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		lastMove: 'The last move, e.g. "Uair".',
 		offstage: 'true when the victim was off stage at the last hit (an edgeguard).',
 		victimStocksLeft: 'The victim\'s stocks after the sequence.',
-		gameStocksLeft: 'Every player\'s stocks left after the sequence, added up — with gameStocksTotal: how deep into the game it is.',
+		gameStocksLeft: 'Every player\'s stocks left after the sequence, added up. With gameStocksTotal: how deep into the game it is.',
 		gameStocksTotal: 'Every player\'s stocks at the start of the game, added up (2 players × 4 = 8).',
 		winChanceBefore: 'The attacker side\'s chance to win the game before it, in percent.',
 		winChanceAfter: 'The attacker side\'s chance to win the game after it, in percent.',
 		winChanceSwing: 'winChanceAfter − winChanceBefore (percent points).',
 		setChanceSwing: 'How much the attacker side\'s chance to win the set changed (percent points).',
-		startTime: 'When it started — wall clock, ms (where the moment is in a replay-buffer file).',
-		endTime: 'When it ended — wall clock, ms.',
+		startTime: 'When it started: wall clock, ms (where the moment is in a replay-buffer file).',
+		endTime: 'When it ended: wall clock, ms.',
 		startFrame: 'Game frame of the first hit (60 per second; saved with highlights).',
 		endFrame: 'Game frame of the end.',
 	},
@@ -111,8 +111,8 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 	},
 	dolphinConnection: { connected: 'true when Dolphin connected, false when it disconnected.' },
 	strikeAction: {
-		event: 'What happened: rps, order, strike, ban, pick, character, agreement — or change (anything else: a game reported, a set starting…).',
-		player: 'Who acted: p1 or p2 (for "change": whose turn it is, if anyone) — the same names as {{state.strike…}}.',
+		event: 'What happened: rps, order, strike, ban, pick, character, agreement, or change (anything else: a game reported, a set starting…).',
+		player: 'Who acted: p1 or p2 (for "change": whose turn it is, if anyone), the same names as {{state.strike…}}.',
 		playerName: 'Who acted, by name.',
 		phase: 'The striking phase now: charSelect, rps, rpsResult, striking, stageBan, stagePick, charPick, playing, setComplete…',
 		stage: 'The stage struck, banned or picked (name), else empty.',
@@ -128,10 +128,10 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 /** Keys every flow can have besides trigger keys. */
 export const RUN_KEY_INFO: Record<string, string> = {
 	error: 'Why the card before failed (only behind an Error output).',
-	file: 'The id of the file OBS: save replay saved — store it in a list; Set media shows it (never a path).',
+	file: 'The id of the file OBS: save replay saved. Store it in a list; Set media shows it (never a path).',
 	path: 'Where that file is on this computer.',
-	fileSeconds: 'How long the saved file is (seconds) — the buffer length, shorter early in a game.',
-	savedAt: 'When the saved file ends (wall clock, ms — the moment Froggi asked OBS to save).',
+	fileSeconds: 'How long the saved file is (seconds): the buffer length, shorter early in a game.',
+	savedAt: 'When the saved file ends (wall clock, ms: the moment Froggi asked OBS to save).',
 };
 
 /** What a key means where it is used: from the flow's triggers, a run key, a list item field, a list count. */
@@ -157,11 +157,11 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	gameEnd: 'A game ends.',
 	damageTaken: 'A player takes damage (at least the amount you set).',
 	stockLost: 'A player loses a stock (self-destructs included).',
-	sequence: 'A punish or combo ends — live, during the game.',
+	sequence: 'A punish or combo ends, live, during the game.',
 	rankChange: 'A ranked player\'s new rank arrives after a ranked game.',
 	setStart: 'A set is started on the Dashboard.',
 	dolphinConnection: 'Dolphin connects or disconnects.',
-	strikeAction: 'Something happens in stage striking — a player\'s choice, or any change (game reported, set start…).',
+	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
 	obsReplaySaved: 'OBS saves its replay buffer to a file.',
 };
 
@@ -193,7 +193,7 @@ export function actionSchema(action: { type: string; key?: string }, itemFields:
 			{ key: 'fileSeconds', type: 'number', meaning: RUN_KEY_INFO.fileSeconds, example: 30 },
 			{ key: 'savedAt', type: 'number', meaning: RUN_KEY_INFO.savedAt, example: 1791753170000 },
 		];
-	if (action.type === 'calculate' && action.key) return [{ key: action.key, type: 'number', meaning: 'The formula\'s result — stays until a Clear values card clears it.', example: 42 }];
+	if (action.type === 'calculate' && action.key) return [{ key: action.key, type: 'number', meaning: 'The formula\'s result. Stays until a Clear values card clears it.', example: 42 }];
 	if (action.type === 'list' && action.key) {
 		const k = action.key;
 		const field = itemFields.find((f) => f !== 'added') ?? 'score';

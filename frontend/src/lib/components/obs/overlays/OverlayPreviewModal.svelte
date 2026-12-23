@@ -5,7 +5,6 @@
 		isElectron,
 		statsScene,
 		electronEmitter,
-		dolphinState,
 		injectedOverlays,
 		autoInjectOverlays,
 		froggiSettings,
@@ -20,8 +19,6 @@
 	import { goto } from '$app/navigation';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import EmbedModal from './edit/EmbedModal.svelte';
-	import { tooltip } from 'svooltip';
-	import { ConnectionState } from '$lib/models/enum';
 	import { tick } from 'svelte';
 	import { MODAL_CLOSE_MS } from '$lib/models/const';
 
@@ -107,234 +104,91 @@
 		if (e.key === 'Escape') { draftName = overlay?.title ?? ''; editingName = false; }
 	};
 
-	const availableClass =
-		'btn text-sm px-5 h-9 border rounded border-secondary disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100';
-	const unavailableInfo =
-		'Cannot perform this action on a demo overlay, try duplicating it first.';
+	$: inGame = $froggiSettings?.platform === 'win32';
 </script>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div
-		class="modal-box w-[800px] max-w-[85cqw] max-h-[85vh] overflow-y-auto flex flex-col gap-3 border-secondary rounded-md p-4 background-primary-color text-secondary-color"
-	>
-		<!-- Title / name editing -->
-		<div class="flex items-center justify-center min-h-[2rem]">
-			{#if editingName}
-				<input
-					bind:this={nameInput}
-					class="name-input font-semibold text-lg text-center"
-					bind:value={draftName}
-					on:blur={commitName}
-					on:keydown={onNameKeydown}
-				/>
-			{:else}
-				<button
-					class="name-btn font-semibold text-lg"
-					class:name-btn--editable={$isElectron && !overlay?.isDemo}
-					on:click={startEditName}
-					title={$isElectron && !overlay?.isDemo ? 'Click to rename' : undefined}
-				>
-					{overlay?.title}
-				</button>
-			{/if}
-		</div>
-
-		<!-- Preview -->
-		<div class="preview-wrap">
-			<div
-				class="preview-frame border-secondary"
-				style="aspect-ratio: {arW}/{arH}; {isVertical ? 'height: 55vh' : 'width: 100%'};"
+	<div class="dialog" style="width: min(90cqw, 46rem); overflow-y: auto;">
+		<!-- A click on the name renames it. -->
+		{#if editingName}
+			<input bind:this={nameInput} class="field title" aria-label="Name" bind:value={draftName} on:blur={commitName} on:keydown={onNameKeydown} />
+		{:else}
+			<button
+				class="dialog-title title"
+				class:editable={$isElectron && !overlay?.isDemo}
+				on:click={startEditName}
+				title={$isElectron && !overlay?.isDemo ? 'Click to rename' : undefined}
 			>
-				{#if overlay?.id}
-					<OverlayPreviewScaled overlayId={overlay.id} />
-				{/if}
-			</div>
+				{overlay?.title}
+			</button>
+		{/if}
+
+		<div class="preview" style="aspect-ratio: {arW}/{arH}; {isVertical ? 'height: 50vh' : 'width: 100%'};">
+			{#if overlay?.id}
+				<OverlayPreviewScaled overlayId={overlay.id} />
+			{/if}
 		</div>
+		<div class="self-center"><SceneSelect /></div>
 
-		<!-- Scene select -->
-		<div class="shrink-0 flex justify-center"><SceneSelect /></div>
+		{#if $isElectron}
+			<div class="frame">
+				<div class="row">
+					<b class="grow">Show in OBS or on another device</b>
+					<button class="btn" on:click={() => (isEmbedModalOpen = true)}>Add to OBS</button>
+				</div>
+				<label class="row">
+					<span class="grow">
+						<b>Show inside the game</b>
+						{#if inGame && isInjectToggled && !isInjected}<span class="note">Waiting for Dolphin</span>{/if}
+					</span>
+					{#if inGame}
+						<!-- The switch follows what Froggi says: the first time a question comes before it. -->
+						<input type="checkbox" class="switch" checked={isInjectToggled} on:click|preventDefault={() => injectOverlay(overlay?.id)} />
+					{:else}
+						<span class="tag">Windows only</span>
+					{/if}
+				</label>
+			</div>
+		{/if}
+		{#if overlay?.isDemo}<p class="note">An example from Froggi. Duplicate it to change it.</p>{/if}
 
-		<!-- Action buttons -->
-		<div class="flex flex-wrap gap-2 max-w-full justify-center shrink-0">
+		<div class="dialog-actions flex-wrap">
 			{#if $isElectron}
-				<button
-					class={availableClass}
-					disabled={overlay?.isDemo}
-					use:tooltip={overlay?.isDemo
-						? { content: `<p>${unavailableInfo}</p>`, html: true, placement: 'top', delay: [250, 0], offset: 25 }
-						: {}}
-					on:click={() => goto(`/obs/overlay/${overlay?.id}`)}
-				>
-					Edit
-				</button>
-			{/if}
-			{#if !$isElectron}
-				<button class={availableClass} on:click={() => goto(`/obs/overlay/${overlay?.id}`)}>
-					View
-				</button>
-			{/if}
-			{#if $isElectron}
-				<button class={availableClass} on:click={createDuplicateOverlay}>Duplicate</button>
-			{/if}
-			{#if $isElectron}
-				<button class={availableClass} on:click={() => (isEmbedModalOpen = true)}>Embed</button>
-			{/if}
-			{#if $isElectron}
-				<button
-					class={availableClass}
-					style={isInjectToggled ? 'border: 2px solid green' : ''}
-					on:click={() => injectOverlay(overlay?.id)}
-					use:tooltip={{
-						content: isInjectToggled
-							? `<p>Toggled to inject — click to turn off</p>`
-							: $dolphinState === ConnectionState.Connected
-								? `<p>Inject overlay to Dolphin</p>`
-								: `<p>Toggle to inject — auto-injects when Dolphin connects</p>`,
-						html: true,
-						placement: 'top',
-						delay: [250, 0],
-						offset: 25,
-					}}
-				>
-					Inject
-				</button>
-			{/if}
-			{#if $isElectron}
-				<button
-					class={availableClass}
-					disabled={overlay?.isDemo}
-					use:tooltip={overlay?.isDemo
-						? { content: `<p>${unavailableInfo}</p>`, html: true, placement: 'top', delay: [250, 0], offset: 25 }
-						: {}}
-					on:click={downloadOverlay}
-				>
-					Save
-				</button>
-			{/if}
-			{#if !$isElectron}
-				<button
-					class={availableClass}
-					disabled={overlay?.isDemo}
-					use:tooltip={overlay?.isDemo
-						? { content: `<p>${unavailableInfo}</p>`, html: true, placement: 'top', delay: [250, 0], offset: 25 }
-						: {}}
-					on:click={() => goto(`/obs/overlay/${overlay?.id}/layers/external`)}
-				>
-					Edit Preview
-				</button>
-			{/if}
-			{#if $isElectron}
-				<button
-					disabled={overlay?.isDemo}
-					class={availableClass}
-					use:tooltip={overlay?.isDemo
-						? { content: `<p>${unavailableInfo}</p>`, html: true, placement: 'top', delay: [250, 0], offset: 25 }
-						: {}}
-					on:click={() => (deleteOverlayModalOpen = true)}
-				>
-					Delete
-				</button>
+				<button class="btn mr-auto" disabled={overlay?.isDemo} on:click={() => (deleteOverlayModalOpen = true)}>Delete</button>
+				<button class="btn" disabled={overlay?.isDemo} title="Save it as a .froggi file" on:click={downloadOverlay}>Export</button>
+				<button class="btn" on:click={createDuplicateOverlay}>Duplicate</button>
+				<button class="btn btn-main" disabled={overlay?.isDemo} on:click={() => goto(`/obs/overlay/${overlay?.id}`)}>Edit</button>
+			{:else}
+				<button class="btn" disabled={overlay?.isDemo} on:click={() => goto(`/obs/overlay/${overlay?.id}/layers/external`)}>Edit preview</button>
+				<button class="btn btn-main" on:click={() => goto(`/obs/overlay/${overlay?.id}`)}>View</button>
 			{/if}
 		</div>
 	</div>
 	<Modal bind:open={autoInjectPromptOpen} on:close={() => (autoInjectPromptOpen = false)}>
-		<div class="confirm-box background-primary-color border-secondary text-secondary-color">
-			<p class="confirm-title">Auto-inject overlays?</p>
-			<p class="confirm-body">
-				Automatically inject your toggled overlays into Dolphin whenever it connects, so you don't
-				have to inject them each session. You can turn this off any time in
-				<strong>Settings → Overlay injection</strong>.
-			</p>
-			<div class="confirm-actions">
-				<button class="btn text-sm h-9 px-5 border-secondary rounded" on:click={() => resolveAutoInjectPrompt(false)}>
-					No, just this time
+		<div class="dialog">
+			<p class="dialog-title">Show it every time Dolphin starts?</p>
+			<div class="dialog-actions">
+				<button class="btn" on:click={() => resolveAutoInjectPrompt(false)}>
+					Just this time
 				</button>
-				<button class="btn text-sm h-9 px-5 border-secondary rounded confirm-ok" on:click={() => resolveAutoInjectPrompt(true)}>
-					Yes, auto-inject
+				<button class="btn btn-main" on:click={() => resolveAutoInjectPrompt(true)}>
+					Every time
 				</button>
 			</div>
 		</div>
 	</Modal>
 
 	<ConfirmModal bind:open={deleteOverlayModalOpen} on:confirm={handleDelete}>
-		Move overlay to Deleted? You can restore it from Overlays → Deleted.
+		Delete this overlay? You can bring it back under Deleted overlays.
 	</ConfirmModal>
 	<EmbedModal overlayId={overlay?.id} bind:open={isEmbedModalOpen} />
 </Modal>
 
 <style>
-	.modal-box {
-		background-color: var(--primary-color);
-	}
-
-	.confirm-box {
-		padding: 1.25rem 1.5rem;
-		min-width: 260px;
-		max-width: 400px;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		border-radius: 0.25rem;
-	}
-	.confirm-title {
-		font-size: 1rem;
-		font-weight: 600;
-	}
-	.confirm-body {
-		font-size: 0.85rem;
-		line-height: 1.5;
-		opacity: 0.85;
-	}
-	.confirm-actions {
-		display: flex;
-		gap: 0.5rem;
-		justify-content: flex-end;
-	}
-	.confirm-ok {
-		background-color: var(--secondary-color);
-		color: var(--primary-color);
-	}
-
-	.preview-wrap {
-		width: 100%;
-		display: flex;
-		justify-content: center;
-		align-items: flex-start;
-		overflow: hidden;
-	}
-
-	.preview-frame {
-		max-width: 100%;
-		max-height: 55vh;
-		overflow: hidden;
-	}
-
-	.name-btn {
-		background: transparent;
-		border: none;
-		color: var(--secondary-color);
-		cursor: default;
-		padding: 0.25rem 0.5rem;
-		border-radius: 0.25rem;
-	}
-
-	.name-btn--editable {
-		cursor: pointer;
-	}
-
-	.name-btn--editable:hover {
-		background: rgba(128, 128, 128, 0.1);
-	}
-
-	.name-input {
-		background: transparent;
-		border: none;
-		border-bottom: 1px solid var(--secondary-color);
-		color: var(--secondary-color);
-		outline: none;
-		padding: 0.25rem 0.5rem;
-		width: 100%;
-		max-width: 400px;
-		text-align: center;
-	}
+	.title { align-self: flex-start; max-width: calc(100% - 1.5rem); text-align: left; overflow-wrap: anywhere; }
+	input.title { width: 24rem; font-weight: 700; }
+	button.title { cursor: default; }
+	.editable.title { cursor: pointer; }
+	.editable:hover { text-decoration: underline; }
+	.preview { flex: none; align-self: center; max-width: 100%; max-height: 50vh; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.375rem; }
 </style>

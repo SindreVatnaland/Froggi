@@ -1,17 +1,4 @@
-*::-webkit-autobar :not(.view-autobar) {
-	display: none;
-}
-
 * :not(.view-autobar) {
 	-webkit-user-select: none; /* Safari */
-	-ms-user-select: none; /* IE 10 and IE 11 */
-	user-select: none; /* Standard syntax */
-}
-
-::-webkit-autobar-track {
-	display: none;
-}
-
-::-webkit-autobar-thumb {
-	background-color: transparent;
+	user-select: none;
 }

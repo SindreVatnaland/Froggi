@@ -37,24 +37,23 @@
 	const start = (element: HTMLElement) => element.focus();
 </script>
 
-<ul>
-	<li>
-		<label><input type="checkbox" checked disabled /><span class="name">Froggi<small>Always on</small></span></label>
+<ul class="frame w-full">
+	<li class="row">
+		<label class="grow" for="server-froggi"><b>Froggi</b><span class="note">Always on</span></label>
+		<input id="server-froggi" type="checkbox" class="switch" checked disabled />
 	</li>
 	{#each servers as server (server.id)}
-		<li>
+		<li class="row">
 			{#if removing === server.id}
-				<span class="name">Remove {server.name}?</span>
-				<button class="link" on:click={() => $electronEmitter.emit('ChatServerRemove', server.id)}>Remove</button>
-				<button class="link" on:click={() => (removing = null)}>Keep</button>
+				<span class="grow">Remove {server.name}?</span>
+				<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatServerRemove', server.id)}>Remove</button>
+				<button class="btn-quiet" on:click={() => (removing = null)}>Keep</button>
 			{:else}
-				<label>
-					<input type="checkbox" checked={server.on} on:change={(e) => $electronEmitter.emit('ChatServerTick', server.id, e.currentTarget.checked)} />
-					<span class="name">{server.name}<small>{words(server)}</small>{#if server.problem}<small class="problem">{server.problem}</small>{/if}</span>
-				</label>
-				{#if server.state === 'sign-in'}<button class="btn action" on:click={() => $electronEmitter.emit('ChatServerSignIn', server.id)}>Sign in</button>
-				{:else if server.state === 'failed'}<button class="link" on:click={() => $electronEmitter.emit('ChatServersRequest')}>Try again</button>{/if}
-				<button class="icon" title="Remove" aria-label="Remove {server.name}" on:click={() => (removing = server.id)}><Trash2 size={14} strokeWidth={1.75} /></button>
+				<label class="grow" for="server-{server.id}"><b>{server.name}</b><span class="note">{words(server)}</span>{#if server.problem}<span class="note problem">{server.problem}</span>{/if}</label>
+				{#if server.state === 'sign-in'}<button class="btn" on:click={() => $electronEmitter.emit('ChatServerSignIn', server.id)}>Sign in</button>
+				{:else if server.state === 'failed'}<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatServersRequest')}>Try again</button>{/if}
+				<button class="btn-quiet" title="Remove" aria-label="Remove {server.name}" on:click={() => (removing = server.id)}><Trash2 size={16} strokeWidth={1.75} /></button>
+				<input id="server-{server.id}" type="checkbox" class="switch" checked={server.on} on:change={(e) => $electronEmitter.emit('ChatServerTick', server.id, e.currentTarget.checked)} />
 			{/if}
 		</li>
 	{/each}
@@ -66,30 +65,20 @@
 		<textarea class="field" rows="2" placeholder="Address, command, or the JSON from its guide" aria-label="Address, command or JSON" data-secret spellcheck="false" bind:value={place} use:start />
 		{#if takesKey}<input class="field" type="password" data-secret autocomplete="off" placeholder="Key, if it needs one" aria-label="Key" bind:value={key} />{/if}
 		{#if !place.trim().startsWith('{')}<input class="field" placeholder="Name (optional)" aria-label="Name" bind:value={name} />{/if}
-		{#if problem}<p class="problem">{problem}</p>{/if}
-		<div class="buttons">
-			<button class="btn action" disabled={!place.trim()}>Add</button>
-			<button class="link" type="button" on:click={close}>Cancel</button>
+		{#if problem}<p class="note problem">{problem}</p>{/if}
+		<div class="flex gap-2">
+			<button class="btn btn-main" disabled={!place.trim()}>Add</button>
+			<button class="btn" type="button" on:click={close}>Cancel</button>
 		</div>
 	</form>
 {:else}
-	<button class="btn action" on:click={open}>Add a server</button>
-	{#if servers.length}<p class="hint">You are asked first when a step changes or sends something.</p>{/if}
+	<button class="btn" on:click={open}>Add a server</button>
+	{#if servers.length}<p class="note">You are asked first when a step changes or sends something.</p>{/if}
 {/if}
 
 <style>
-	ul { width: 100%; }
-	li { display: flex; align-items: center; gap: 0.6rem; min-height: 2.6rem; }
-	label { display: flex; flex: 1; align-items: center; gap: 0.65rem; min-width: 0; cursor: pointer; }
-	input[type='checkbox'] { width: 0.9rem; height: 0.9rem; flex-shrink: 0; cursor: inherit; }
-	input:disabled { opacity: 0.5; cursor: default; }
-	.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	small { display: block; font-size: 0.72rem; opacity: 0.6; }
-	.problem { color: var(--danger-color); opacity: 1; font-size: 0.75rem; }
-	form { display: flex; flex-direction: column; gap: 0.45rem; width: 100%; }
-	.field { width: 100%; padding: 0.4rem 0.6rem; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 0.4rem; background: transparent; outline: none; }
-	.field:focus { border-color: var(--secondary-color); }
-	textarea { max-height: 9rem; resize: none; field-sizing: content; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.75rem; }
-	.buttons { display: flex; align-items: center; gap: 0.9rem; }
-	.hint { font-size: 0.75rem; opacity: 0.6; }
+	label { overflow-wrap: anywhere; cursor: pointer; }
+	.problem { display: block; color: var(--danger-color); }
+	form { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; }
+	textarea { max-height: 9rem; resize: none; field-sizing: content; font-family: ui-monospace, Menlo, Consolas, monospace; }
 </style>

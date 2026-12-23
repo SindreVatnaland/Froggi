@@ -150,7 +150,7 @@
 	<!-- Game history -->
 	{#if $recentGames.length > 0}
 	<div class="history-section">
-		<p class="section-label">Games</p>
+		<p class="heading">Games</p>
 		<div class="history-list">
 			{#each $recentGames as game, i}
 				{@const wi = getWinnerIndex(game)}
@@ -206,7 +206,7 @@
 		gap: 0.5rem;
 		padding: 0.6rem 0.75rem;
 		border-radius: 0.25rem;
-		border: 1px solid rgba(128, 128, 128, 0.2);
+		border: 1px solid var(--line-color);
 	}
 
 	.score-side {
@@ -220,9 +220,9 @@
 	}
 
 	.score-name {
-		font-size: 0.8rem;
+		font-size: 0.8125rem;
 		font-weight: 600;
-		opacity: 0.75;
+		color: var(--muted-color);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -241,14 +241,14 @@
 
 	.score-sep {
 		font-size: 1rem;
-		opacity: 0.3;
+		color: var(--muted-color);
 		text-align: center;
 	}
 
 	/* Live section */
 	.live-section {
 		border-radius: 0.25rem;
-		border: 1px solid rgba(34, 197, 94, 0.3);
+		border: 1px solid var(--success-color);
 		padding: 0.75rem;
 		background: rgba(34, 197, 94, 0.04);
 		display: flex;
@@ -257,11 +257,9 @@
 	}
 
 	.live-badge {
-		font-size: 0.65rem;
+		font-size: 0.75rem;
 		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: rgb(34, 197, 94);
+		color: var(--success-color);
 	}
 
 	.vs-row {
@@ -323,15 +321,15 @@
 	}
 
 	.pct {
-		font-size: 1.4rem;
+		font-size: 1.375rem;
 		font-weight: 800;
 		line-height: 1;
 		font-family: monospace;
 		color: var(--secondary-color);
 	}
 
-	.pct--high { color: rgb(234, 179, 8); }
-	.pct--danger { color: rgb(239, 68, 68); }
+	.pct--high { color: var(--warning-color); }
+	.pct--danger { color: var(--danger-color); }
 
 	.stage-col {
 		display: flex;
@@ -343,14 +341,14 @@
 	.stage-img {
 		width: 70px;
 		height: auto;
-		border-radius: 0.2rem;
+		border-radius: 0.25rem;
 		opacity: 0.8;
 		object-fit: cover;
 	}
 
 	.stage-name {
-		font-size: 0.6rem;
-		opacity: 0.4;
+		font-size: 0.75rem;
+		color: var(--muted-color);
 		text-align: center;
 		white-space: nowrap;
 	}
@@ -360,29 +358,20 @@
 		padding: 1.5rem;
 		text-align: center;
 		border-radius: 0.25rem;
-		border: 1px solid rgba(128, 128, 128, 0.15);
+		border: 1px solid var(--line-color);
 	}
 
 	.waiting-label {
-		font-size: 0.8rem;
-		opacity: 0.3;
+		font-size: 0.8125rem;
+		color: var(--muted-color);
 		font-weight: 500;
 	}
 
 	/* History */
 	.history-section {
 		border-radius: 0.25rem;
-		border: 1px solid rgba(128, 128, 128, 0.2);
+		border: 1px solid var(--line-color);
 		padding: 0.75rem;
-	}
-
-	.section-label {
-		font-size: 0.65rem;
-		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.35;
-		margin-bottom: 0.5rem;
 	}
 
 	.history-list {
@@ -397,7 +386,7 @@
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.25rem 0.35rem;
-		border-radius: 0.2rem;
+		border-radius: 0.25rem;
 	}
 
 	.history-row--win {
@@ -409,9 +398,9 @@
 	}
 
 	.h-label {
-		font-size: 0.65rem;
+		font-size: 0.75rem;
 		font-weight: 600;
-		opacity: 0.4;
+		color: var(--muted-color);
 	}
 
 	.h-char {
@@ -425,8 +414,8 @@
 	}
 
 	.h-stage {
-		font-size: 0.7rem;
-		opacity: 0.45;
+		font-size: 0.75rem;
+		color: var(--muted-color);
 		text-align: center;
 		white-space: nowrap;
 		overflow: hidden;
@@ -434,19 +423,19 @@
 	}
 
 	.h-result {
-		font-size: 0.65rem;
+		font-size: 0.75rem;
 		font-weight: 700;
 		text-align: right;
 	}
 
-	.h-result--win { color: rgb(34, 197, 94); }
-	.h-result--loss { color: rgb(239, 68, 68); opacity: 0.6; }
+	.h-result--win { color: var(--success-color); }
+	.h-result--loss { color: var(--danger-color); opacity: 0.6; }
 
 	/* Action area */
 	.action-area {
 		flex: 1;
 		border-radius: 0.25rem;
-		border: 1px solid rgba(128, 128, 128, 0.15);
+		border: 1px solid var(--line-color);
 		padding: 1rem;
 		display: flex;
 		align-items: center;
@@ -461,8 +450,8 @@
 	}
 
 	.locked-notice {
-		font-size: 0.75rem;
-		opacity: 0.5;
+		font-size: 0.8125rem;
+		color: var(--muted-color);
 		text-align: center;
 	}
 
@@ -474,14 +463,14 @@
 	}
 
 	.idle-label {
-		font-size: 0.8rem;
+		font-size: 0.8125rem;
 		font-weight: 600;
-		opacity: 0.5;
+		color: var(--muted-color);
 	}
 
 	.idle-hint {
-		font-size: 0.7rem;
-		opacity: 0.3;
+		font-size: 0.75rem;
+		color: var(--muted-color);
 		line-height: 1.5;
 	}
 </style>

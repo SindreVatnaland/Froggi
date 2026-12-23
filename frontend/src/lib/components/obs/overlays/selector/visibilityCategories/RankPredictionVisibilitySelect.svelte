@@ -15,19 +15,13 @@
 </script>
 
 <SelectOption
-	description="If The Current Ranked Game Is A Promotion Game"
 	value={VisibilityOption.RankPredictionIsPromotionGame}
 	bind:selected={selectedVisibilityOption[VisibilityOption.RankPredictionIsPromotionGame]}
 	on:select={select}
->
-	Is Promotion Game
-</SelectOption>
+/>
 
 <SelectOption
-	description="If The Current Ranked Game Is A Demotion Game"
 	value={VisibilityOption.RankPredictionIsDemotionGame}
 	bind:selected={selectedVisibilityOption[VisibilityOption.RankPredictionIsDemotionGame]}
 	on:select={select}
->
-	Is Demotion Game
-</SelectOption>
+/>

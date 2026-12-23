@@ -49,9 +49,9 @@
 		<p class="dash-label">KO effects preview</p>
 		<div class="flex flex-wrap gap-2">
 			{#each KOS as k (k.label)}
-				<button class="btn text-sm h-9 px-3 border-secondary rounded" on:click={() => ko(k)}>{k.label}</button>
+				<button class="btn" on:click={() => ko(k)}>{k.label}</button>
 			{/each}
-			<button class="btn text-sm h-9 px-3 border-secondary rounded" on:click={all}>▶ All</button>
+			<button class="btn" on:click={all}>▶ All</button>
 		</div>
 		<div class="flex flex-wrap gap-2 items-center text-sm">
 			<select class="background-primary-color border-secondary rounded h-9 px-2" bind:value={stageId}>

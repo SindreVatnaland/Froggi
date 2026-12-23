@@ -7,48 +7,38 @@
 		Overlay,
 	} from '$lib/models/types/overlay';
 
-	import { COL, MIN } from '$lib/models/const';
+	import { COL, MIN, ROW } from '$lib/models/const';
 
 	//@ts-ignore
 	import gridHelp from 'svelte-grid/build/helper/index.mjs';
 	import { getElectronEmitter, getOverlays } from '$lib/utils/fetchSubscriptions.svelte';
 	import isNil from 'lodash/isNil';
-	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { newId } from '$lib/utils/helper';
+	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { startCase } from 'lodash';
-	// Re-exported so ElementModal.svelte's existing import keeps working —
-	// the actual definitions live in a plain .ts module shared with Electron (MCP overlay-write tools).
+	import { get } from 'svelte/store';
+	import { currentOverlayEditor, electronEmitter } from '$lib/utils/store.svelte';
+	import { saveNow } from './panelDraft';
+	import { newElementSize } from '$lib/utils/overlayElementDefaults';
+	// In a .ts file of their own: Electron needs them too (the AI's overlay tools).
 	export { getDefaultElementPayload, getNewElementPayload } from '$lib/utils/overlayElementDefaults';
 
-	export function generateNewItem(
-		elementId: CustomElement,
-		payload: ElementPayload,
-		items: GridContentItem[] | undefined = undefined,
-		itemId: string = newId(),
-	) {
-		const newItem = {
-			[COL]: gridHelp.item({
-				w: 24,
-				h: 24,
-				x: 0,
-				y: 0,
-				min: { w: MIN, h: MIN },
-				max: { y: COL - MIN, h: COL + 1 },
-			}),
-			id: itemId,
-			elementId: elementId,
-			data: payload,
+	/** A new element on the first free place of its layer. On a full one a small box may still fit. */
+	export function generateNewItem(elementId: CustomElement, data: ElementPayload, items: GridContentItem[], shape: Overlay['aspectRatio']) {
+		const id = newId();
+		const place = (size: { w: number; h: number }) => {
+			const item = { [COL]: gridHelp.item({ ...size, x: 0, y: 0, min: { w: MIN, h: MIN }, max: { y: COL - MIN, h: COL + 1 } }), id, elementId, data };
+			return { ...item, [COL]: { ...item[COL], ...gridHelp.findSpace(item, items, COL) } };
 		};
-		if (isNil(items)) return newItem;
+		const item = place(newElementSize(elementId, shape));
+		return item[COL].y + item[COL].h > ROW ? place({ w: 24, h: 24 }) : item;
+	}
 
-		const findPosition = gridHelp.findSpace(newItem, items, COL);
-		return {
-			...newItem,
-			[COL]: {
-				...newItem[COL],
-				...findPosition,
-			},
-		};
+	/** What the canvas and the panels show. At once here; Froggi tells the AI chat. */
+	export function select(layerIndex: number, itemId?: string) {
+		saveNow();
+		currentOverlayEditor.set({ layerIndex, itemId });
+		get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId });
 	}
 
 	export async function getOverlayById(
@@ -86,9 +76,9 @@
 		sceneId: number | undefined,
 		layerIndex: number,
 	) {
-		console.log(overlayId, statsScene, sceneId, layerIndex);
 		if (!sceneId) return;
 
+		saveNow(); // Froggi changes the layers of what it has saved
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.emit('LayerNew', overlayId, statsScene, sceneId, layerIndex);
 	}
@@ -100,8 +90,8 @@
 		layerIndex: number,
 		relativeSwap: number,
 	) {
-		console.log('move', overlayId, statsScene, sceneId, layerIndex, relativeSwap);
 		if (!sceneId) return;
+		saveNow();
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.emit(
 			'LayerMove',
@@ -118,6 +108,7 @@
 		statsScene: LiveStatsScene,
 		selectedLayerIndex: number,
 	) {
+		saveNow();
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.emit('LayerDuplicate', overlayId, statsScene, selectedLayerIndex);
 		return selectedLayerIndex;
@@ -129,8 +120,8 @@
 		sceneId: number | undefined,
 		layerId: number | undefined,
 	): Promise<void> {
-		console.log('delete', overlayId, statsScene, sceneId, layerId);
 		if (!sceneId || isNil(layerId)) return;
+		saveNow();
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.emit('LayerDelete', overlayId, statsScene, sceneId, layerId);
 	}

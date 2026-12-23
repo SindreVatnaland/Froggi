@@ -16,6 +16,7 @@
 		isEditPage,
 		isOverlayPage,
 		localEmitter,
+		unlocks,
 		urls,
 	} from '$lib/utils/store.svelte';
 
@@ -23,10 +24,8 @@
 	// opened with ?nonav (e.g. the live-view popup window).
 	$: nonav = $page.url.searchParams.has('nonav');
 	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
-	$: chromeless = nonav || isOverlayPath($page.url.pathname);
-	// The .nav-pad class reserves room for the side navbars — but only in landscape,
-	// where they exist. Portrait/mobile uses a floating Home button (no side bars),
-	// so no horizontal padding there.
+	$: chromeless = nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url, $isElectron));
+	// The .nav-pad class reserves room for the bars at the sides (landscape) or the Home button below (portrait).
 	import GlobalModal from '$lib/components/global/GlobalModal.svelte';
 	import BuyMeACoffeeModal from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
 	import AuthPrompt from '$lib/components/auth/AuthPrompt.svelte';
@@ -67,26 +66,24 @@
 		document.body.style.backgroundColor = transparentPage ? 'transparent' : 'var(--primary-color)';
 	};
 
-	$: $isOverlayPage, updateBackgroundColor();
-
 	/** Pages without app chrome: OBS sources, the live viewer, phone striking pages. */
 	const isOverlayPath = (pathname: string) =>
-		pathname.startsWith('/obs/overlay/') ||
-		pathname.startsWith('/obs/bingo/overlay') ||
+		/^\/obs\/overlay\/(?!assets|deleted)./.test(pathname) ||
 		pathname.startsWith('/obs/game-preview') ||
 		pathname.startsWith('/obs/opponent') ||
 		pathname.startsWith('/live') ||
 		pathname.startsWith('/set/p/') ||
 		pathname.startsWith('/client/');
-	const setOverlayPage = (pathname: string) => {
-		isOverlayPage.set(isOverlayPath(pathname));
-		// Edit pages: any /obs/overlay/[id]/... that isn't a pure preview/inject
-		isEditPage.set(
-			/^\/obs\/overlay\/(?!inject)[^/]+/.test(pathname) &&
-			!pathname.includes('/preview')
-		);
+	/** The overlay's address is its editor in the app (and with ?edit on this computer), the overlay itself anywhere else. */
+	const isEditor = (url: URL, electron: boolean | undefined) =>
+		/^\/obs\/overlay\/(?!assets|deleted|inject)[^/]+\/?$/.test(url.pathname) && (!!electron || url.searchParams.has('edit'));
+	const setOverlayPage = (url: URL, electron: boolean | undefined) => {
+		isOverlayPage.set(isOverlayPath(url.pathname) && !isEditor(url, electron));
+		isEditPage.set(isEditor(url, electron));
 	};
-	$: setOverlayPage($page.url.pathname);
+	$: setOverlayPage($page.url, $isElectron);
+	// Below the line above: the first run goes from top to bottom once, and an overlay in OBS would keep the page's colour behind it.
+	$: $isOverlayPage, $isElectron, updateBackgroundColor();
 	// Lets the local MCP server default overlay-write targeting to whatever the user is
 	// looking at. Desktop app only — window.electron only exists here, never in the
 	// external OBS browser-source/live-viewer pages.
@@ -123,7 +120,7 @@
 			<SecretDialog />
 			<Toast />
 			<div class="page" class:nav-pad={!chromeless} bind:this={pageArea}>
-				<slot />
+				{#key $unlocks}<slot />{/key}
 			</div>
 		</div>
 	</div>
@@ -155,6 +152,10 @@
 			padding-right: 1rem;
 		}
 	}
+	/* The end of a page can be scrolled clear of the Home button. */
+	@media (orientation: portrait) {
+		.nav-pad { padding-bottom: 4rem; }
+	}
 
 	/* The chat and the app side by side. "contain" keeps everything the app fixes to the window (bars, dialogs, the
 	   overlay editor) inside its own area, and cqw is that area's width. Without the chat none of this applies. */
@@ -174,7 +175,7 @@
 		overflow: auto;
 		/* In the middle of the window now, so as quiet as the chat's own. */
 		scrollbar-width: thin;
-		scrollbar-color: color-mix(in srgb, var(--secondary-color) 30%, transparent) transparent;
+		scrollbar-color: var(--line-color) transparent;
 	}
 	.beside .page > :global(*) {
 		scrollbar-color: auto;
@@ -208,5 +209,5 @@
 		0% { transform: translateX(-120%); }
 		100% { transform: translateX(320%); }
 	}
-	.app-loading-text { font-size: 0.8rem; opacity: 0.5; }
+	.app-loading-text { font-size: 0.8125rem; color: var(--muted-color); }
 </style>

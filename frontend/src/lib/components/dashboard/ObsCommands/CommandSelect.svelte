@@ -11,10 +11,14 @@
 	import NumberInput from '$lib/components/input/NumberInput.svelte';
 	import TextInput from '$lib/components/input/TextInput.svelte';
 	import { LiveStatsScene } from '$lib/models/enum';
-	import { startCase } from 'lodash';
+	import { SCENE_NAMES } from '$lib/utils/flowProblems';
+	import { lowerCase, upperFirst } from 'lodash';
 
 	export let command: Command;
 	export let displayOverlayCommands: boolean = true;
+
+	/** SaveReplayBuffer → Save replay buffer */
+	const words = (name: PropertyKey) => upperFirst(lowerCase(String(name))).replace(/^Obs/, 'OBS');
 
 	const handleRequestTypeChange = (e: CustomEvent<PayloadType>) => {
 		command = { ...command, ...e.detail } as Command;
@@ -63,14 +67,14 @@
 	$: payloadOptions = Object.keys(command?.payload ?? {}) as (keyof PayloadType)[];
 </script>
 
-<Select bind:selected={command.type} on:change={handleCommandTypeChange} label="Command type:">
+<Select bind:selected={command.type} on:change={handleCommandTypeChange} label="Kind of command">
 	{#each displayOverlayCommands ? Object.keys(CommandType) : Object.keys(CommandType).filter((command) => command !== CommandType.Overlay) as scene}
 		<option value={scene} selected={scene === CommandType.Obs}>
-			{startCase(scene)}
+			{words(scene)}
 		</option>
 	{/each}
 </Select>
-<Select on:change={handleRequestTypeChange} label="Execute:">
+<Select on:change={handleRequestTypeChange} label="What it does">
 	{#if command.type === CommandType.Obs}
 		{#each obsRequestOptions as option}
 			<option
@@ -80,7 +84,7 @@
 				}}
 				selected={command.requestType === option}
 			>
-				{startCase(option)}
+				{words(option)}
 			</option>
 		{/each}
 	{:else if command.type === CommandType.ObsCustom}
@@ -89,7 +93,7 @@
 				value={ObsCustomRequestOptions[option]}
 				selected={command.requestType === option}
 			>
-				{startCase(option)}
+				{words(option)}
 			</option>
 		{/each}
 	{:else if command.type === CommandType.Overlay}
@@ -101,7 +105,7 @@
 				}}
 				selected={command.requestType === option}
 			>
-				{startCase(option)}
+				{words(option)}
 			</option>
 		{/each}
 	{/if}
@@ -109,24 +113,24 @@
 {#if command.payload}
 	{#each payloadOptions as option}
 		{#if option === 'liveStatsScene'}
-			<Select bind:selected={command.payload[option]} label={startCase(option)}>
+			<Select bind:selected={command.payload[option]} label={words(option)}>
 				{#each Object.values(LiveStatsScene) as scene}
 					<option value={scene} selected={scene === command.payload[option]}>
-						{startCase(scene)}
+						{SCENE_NAMES[scene]}
 					</option>
 				{/each}
 			</Select>
 		{:else if typeof command.payload?.[option] === 'string'}
-			<TextInput bind:value={command.payload[option]} label={startCase(option)} />
+			<TextInput bind:value={command.payload[option]} label={words(option)} />
 		{:else if typeof command.payload?.[option] === 'number' && option === 'inputVolumeMul'}
 			<NumberInput
 				bind:value={command.payload[option]}
-				label={startCase(option)}
+				label={words(option)}
 				max={1}
 				step={0.01}
 			/>
 		{:else if typeof command.payload?.[option] === 'number'}
-			<NumberInput bind:value={command.payload[option]} label={startCase(option)} />
+			<NumberInput bind:value={command.payload[option]} label={words(option)} />
 		{/if}
 	{/each}
 {/if}

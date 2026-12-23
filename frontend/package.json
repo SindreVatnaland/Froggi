@@ -20,7 +20,6 @@
 		"froggi": "file:..",
 		"lodash": "^4.17.21",
 		"lucide-svelte": "^1.0.1",
-		"svelte-ace": "^1.0.21",
 		"svelte-clipboard": "^1.0.0",
 		"svelte-device-info": "^1.0.0",
 		"svelte-grid": "^5.1.2",
@@ -54,6 +53,7 @@
 		"svelte-textfit": "^1.1.4",
 		"svooltip": "^0.7.5",
 		"tailwindcss": "^3.3.6",
+		"trystero": "0.27.0",
 		"tslib": "^2.6.2",
 		"typescript": "^5.3.3",
 		"vite": "^4.5.14"

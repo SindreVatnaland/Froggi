@@ -3,15 +3,15 @@ import type { Flow, FlowFailure } from '../models/types/flow';
 import { validateFlow, webRequests } from './flowEngine';
 import { needWords, secretNeeds, type SecretInfo } from './secrets';
 
-/** Readable scene names (same words as the scene bar). */
+/** What the scenes are called everywhere in the app. */
 export const SCENE_NAMES: Record<LiveStatsScene, string> = {
 	[LiveStatsScene.WaitingForDolphin]: 'Waiting',
 	[LiveStatsScene.Menu]: 'Menu',
-	[LiveStatsScene.InGame]: 'In Game',
-	[LiveStatsScene.PostGame]: 'Post Game',
-	[LiveStatsScene.PostSet]: 'Post Set',
-	[LiveStatsScene.RankChange]: 'Rank Change',
-	[LiveStatsScene.StrikePhase]: 'Stage Striking',
+	[LiveStatsScene.InGame]: 'In game',
+	[LiveStatsScene.PostGame]: 'Post game',
+	[LiveStatsScene.PostSet]: 'Post set',
+	[LiveStatsScene.RankChange]: 'Rank change',
+	[LiveStatsScene.StrikePhase]: 'Stage striking',
 };
 
 export interface FlowProblem {
@@ -39,12 +39,12 @@ export function flowProblems(flows: Flow[], failures: FlowFailure[] = [], secret
 			level: 'warning',
 			kind: 'scene',
 			scene,
-			message: `No enabled flow switches to ${SCENE_NAMES[scene]} — that scene only shows when picked by hand.`,
+			message: `No flow that is on switches to ${SCENE_NAMES[scene]}`,
 		}));
 	const invalid: FlowProblem[] = enabled.flatMap((f) => {
 		const problems = [...validateFlow(f), ...(secrets ? secretNeeds(webRequests(f), secrets).map(needWords) : [])];
-		return problems.length ? [{ level: 'error' as const, kind: 'invalid' as const, flowId: f.id, message: `"${f.name}": ${problems.join(' · ')}` }] : [];
+		return problems.length ? [{ level: 'error' as const, kind: 'invalid' as const, flowId: f.id, message: `"${f.name}": ${problems.join('. ')}` }] : [];
 	});
-	const failed: FlowProblem[] = failures.map((f) => ({ level: 'error', kind: 'failure', flowId: f.flowId, at: f.at, message: `"${f.flowName}" — ${f.action} failed: ${f.message}` }));
+	const failed: FlowProblem[] = failures.map((f) => ({ level: 'error', kind: 'failure', flowId: f.flowId, at: f.at, message: `"${f.flowName}": ${f.action} failed. ${f.message}` }));
 	return [...invalid, ...failed, ...scenes];
 }

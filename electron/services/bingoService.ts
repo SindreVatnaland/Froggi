@@ -3,11 +3,10 @@ import { ElectronSettingsStore } from './store/storeSettings';
 import type { ElectronLog } from 'electron-log';
 import type { App } from 'electron';
 import { GameEndMethod } from '@slippi/slippi-js';
-import type { FrameEntryType, GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
+import type { FrameEntryType, GameStartType, PostFrameUpdateType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { StatsType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { TypedEmitter, type MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { completeLines, controlledLines, getWinState, isExclusive, isMine, isTheirs } from '../../frontend/src/lib/utils/bingoWinCondition';
-import { decryptUrl, isEncryptedHash } from '../../frontend/src/lib/utils/urlCrypto';
 import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
 import { scopedLog } from '../utils/logger';
 import { PeerLink } from '../utils/peerLink';
@@ -20,20 +19,16 @@ import type {
 	BingoSettings,
 	BingoLeaderboardEntry,
 	BingoTile,
-	BingoDifficulty,
 	BingoChallengeId,
 	BingoVoteState,
 	BingoVoteActionType,
 } from '../../frontend/src/lib/models/types/bingo';
 import type { CurrentPlayer, GameStartTypeExtended, GameStats } from '../../frontend/src/lib/models/types/slippiData';
 import { getMoveCategory } from '../../frontend/src/lib/models/constants/moveCategories';
-import {
-	CHALLENGE_DEFINITIONS,
-	resolveTarget,
-	PLAYABLE_CHARACTER_IDS,
-	CHARACTER_NAMES,
-} from '../../frontend/src/lib/models/constants/bingoChallenges';
+import { CHALLENGE_DEFINITIONS } from '../../frontend/src/lib/models/constants/bingoChallenges';
+import { generateReplacementTile } from '../../frontend/src/lib/utils/bingoGenerator';
 import { TwitchChatService } from './twitchChatService';
+import { DirectService } from './directService';
 
 interface SessionSnapshot {
 	sessionKillsByMove: Map<string, number>;
@@ -51,11 +46,7 @@ interface SessionSnapshot {
 	sessionBestSpikeGame: number;
 	winStreak: number;
 	characterWins: Map<number, number>;
-	sessionEdgeguardAttempts: number;
-	sessionEdgeguardSuccesses: number;
-	sessionRestKills: number;
-	sessionFalconPunchKills: number;
-	sessionGwmJudgeKills: number;
+	sessionFeats: Set<BingoChallengeId>;
 	sessionTurnipHeld: boolean;
 	sessionEggLays: number;
 	progress: Map<string, number>;
@@ -83,6 +74,8 @@ interface BingoPeerMessage {
 	twitchUsername?: string;
 	settings?: BingoSettings;
 	board?: BingoBoard;
+	/** How long the game has been going, in ms: the two clocks may differ. */
+	elapsed?: number;
 	done?: string[];
 	topic?: string;
 	payload?: unknown;
@@ -97,7 +90,13 @@ type Shown = (typeof SHOWN)[number];
 /** A board from the other Froggi: checked, because it comes from outside. */
 const isBoard = (board: BingoBoard | undefined): board is BingoBoard =>
 	[3, 4, 5].includes(board?.size as number) && Array.isArray(board!.tiles) && board!.tiles.length === board!.size ** 2
-	&& board!.tiles.every((tile) => typeof tile?.instanceId === 'string' && CHALLENGE_DEFINITIONS.some(({ id }) => id === tile.challengeId));
+	&& board!.tiles.every((tile) => typeof tile?.instanceId === 'string' && CHALLENGE_DEFINITIONS.some(({ id }) => id === tile.challengeId)
+		&& typeof tile.params === 'object' && !!tile.params && Number.isFinite(tile.target));
+
+/** The rules from the other Froggi: everything that is read from them later is there. */
+const isSettings = (settings: BingoSettings | undefined): settings is BingoSettings =>
+	[3, 4, 5].includes(settings?.boardSize as number) && [1, 2, 3, 4, 5, 'full', 'lockout', 'rowcontrol'].includes(settings!.winCondition)
+	&& ['easy', 'medium', 'hard'].includes(settings!.difficulty) && !!settings!.lines && !!settings!.timer;
 
 /** The board as the friend sees it. */
 const flipped = (board: BingoBoard): BingoBoard => ({
@@ -107,6 +106,23 @@ const flipped = (board: BingoBoard): BingoBoard => ({
 
 /** Chat may reroll a tile during a game: then it is another challenge in the same place. */
 const tileKey = (tile: BingoTile) => `${tile.instanceId}:${tile.challengeId}`;
+
+type ShieldPart = 'start' | 'held' | 'drop' | 'hit';
+const SHIELD_PARTS: Record<number, ShieldPart> = { 178: 'start', 182: 'start', 179: 'held', 180: 'drop', 181: 'hit' };
+const YOSHI_SHIELD_PARTS: Record<number, ShieldPart> = { 341: 'start', 342: 'held', 343: 'drop', 344: 'hit' };
+/** A trigger still down after an L-cancel, tech or roll raises the shield on its own: this many held frames are forgiven. */
+const LEFTOVER_SHIELD_FRAMES = 10;
+
+/** From the ground, in the air (Kirby and Jigglypuff have states of their own) or from the ledge. A jump squat alone is
+ *  none (up smash and grab cancel it), but an air dodge, an aerial or a special in the air right out of it is. Not an
+ *  up B: up can start the jump squat by accident. `jumpsRemaining` does not tell: it also goes down after an up B, a
+ *  hit or a fall. */
+const isJump = (char: number, { actionStateId, isAirborne }: PostFrameUpdateType, before: number, stickY: number) => {
+	const state = actionStateId ?? -1;
+	return (state >= 25 && state <= 28) || (state >= 260 && state <= 263)
+		|| ((char === 4 || char === 15) && state >= 341 && state <= 345)
+		|| (before === 24 && (state === 236 || (state >= 65 && state <= 69) || (state >= 341 && !!isAirborne && stickY < 0.5)));
+};
 
 @singleton()
 export class BingoService {
@@ -129,7 +145,6 @@ export class BingoService {
 	// Per-game state (reset on GameSettings)
 	private effectiveLocalIndex: number | null = null;
 	private currentGameLocalCharId: number = -1;
-	private peakOpponentPercent: number = 0;
 	private zerodeathAttempt: ZeroDeathAttempt | null = null;
 	private gameSpikesThisGame: number = 0;
 	private gameKillMoveCategories: Set<string> = new Set();
@@ -139,8 +154,15 @@ export class BingoService {
 	private prevFrameStocks: Map<number, number> = new Map();
 	private gameStartId: string | undefined;
 	private myDamageTakenThisGame: number = 0;
-	private myAirborneFrames: number = 0;
-	private myTotalGameFrames: number = 0;
+	/** I saw this game from the start: only then a win "without" something counts. */
+	private sawStart: boolean = false;
+	private didThisGame: Set<'shield' | 'grab' | 'jump' | 'aerial' | 'other hit'> = new Set();
+	private prevMyState: number = -1;
+	/** The last hit on the opponent launched them down: a spike or a meteor. */
+	private spiked = false;
+	/** The trigger is down since I was in the air or in a dodge: not pressed to shield. */
+	private leftoverTrigger: boolean = false;
+	private shieldHeldFrames: number = 0;
 	private usedSmashThisGame: boolean = false;
 	private prevMyLastAttack: number = 0;
 	private gameKillsPerMove: Map<string, number> = new Map();
@@ -159,11 +181,8 @@ export class BingoService {
 	private sessionLCancelGames: number = 0;
 	private sessionTotalWins: number = 0;
 	private sessionBestSpikeGame: number = 0;
-	private sessionEdgeguardAttempts: number = 0;
-	private sessionEdgeguardSuccesses: number = 0;
-	private sessionRestKills: number = 0;
-	private sessionFalconPunchKills: number = 0;
-	private sessionGwmJudgeKills: number = 0;
+	/** Challenges done with one stock: the move and the character decide. */
+	private sessionFeats: Set<BingoChallengeId> = new Set();
 	private sessionTurnipHeld: boolean = false;
 	private currentTurnipHeldFrames: number = 0;
 	private sessionEggLays: number = 0;
@@ -190,6 +209,7 @@ export class BingoService {
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ElectronSettingsStore)) private settingsStore: ElectronSettingsStore,
 		@inject(delay(() => TwitchChatService)) private twitchChatService: TwitchChatService,
+		@inject(delay(() => DirectService)) private direct: DirectService,
 	) {
 		this.log = scopedLog(this.log, 'Bingo');
 		this.log.info('Initializing Bingo Service');
@@ -247,16 +267,19 @@ export class BingoService {
 			case 'BingoWelcome':
 				this.opponentTwitchUsername = message.twitchUsername ?? null;
 				this.endGame();
-				this.openLobby('guest', { opponentConnected: true, opponentName: message.playerName ?? null, opponentTwitchUsername: message.twitchUsername, settings: message.settings });
+				this.openLobby('guest', {
+					opponentConnected: true, opponentName: message.playerName ?? null, opponentTwitchUsername: message.twitchUsername,
+					settings: isSettings(message.settings) ? message.settings : undefined,
+				});
 				break;
 			case 'BingoSettingsUpdate':
-				if (!this.lobby || !message.settings) return;
+				if (!this.lobby || !isSettings(message.settings)) return;
 				this.lobby = { ...this.lobby, settings: message.settings };
 				this.sendLobby();
 				break;
 			case 'BingoStart': {
 				const { board, settings } = message;
-				if (!isBoard(board) || !settings) return;
+				if (!isBoard(board) || !isSettings(settings)) return;
 				if (this.session?.board.id === board.id) {
 					// Back after a lost connection: the game goes on.
 					this.session.opponentConnected = true;
@@ -264,10 +287,13 @@ export class BingoService {
 					this.syncPeer();
 					return;
 				}
+				// Into a game that runs already (Froggi was closed, or somebody left): the tiles that are mine stay mine.
+				const tiles = board.tiles.map((tile) => ({ ...tile, progress: isMine(tile) ? tile.target : 0 }));
 				this.startSession({
-					board, settings, startedAt: Date.now(), localPlayerIndex: this.localPlayerIndex, role: 'guest',
+					board: { ...board, tiles }, settings, startedAt: Date.now() - (Number(message.elapsed) || 0), localPlayerIndex: this.localPlayerIndex, role: 'guest',
 					opponentConnected: true, localName: this.localPlayerName, opponentName: message.playerName ?? null,
 				});
+				this.theirTiles = new Set(tiles.filter(isTheirs).map((tile) => tile.instanceId));
 				break;
 			}
 			case 'BingoSync':
@@ -302,7 +328,7 @@ export class BingoService {
 
 	private openLobby(role: 'host' | 'guest', lobby: Partial<BingoLobbyPayload> = {}) {
 		this.lobby = { opponentConnected: false, opponentName: null, ...lobby, role, localName: this.localPlayerName, localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
-		if (role === 'host') this.messageHandler.lobbyGame = 'bingo';
+		if (role === 'host') this.direct.game = 'bingo';
 		this.sendLobby();
 	}
 
@@ -315,7 +341,7 @@ export class BingoService {
 	}
 
 	private sendGame() {
-		if (this.session?.role === 'host') this.link.send({ type: 'BingoStart', ...this.introduction, board: flipped(this.session.board), settings: this.session.settings });
+		if (this.session?.role === 'host') this.link.send({ type: 'BingoStart', ...this.introduction, board: flipped(this.session.board), settings: this.session.settings, elapsed: Date.now() - this.session.startedAt });
 	}
 
 	/** The guest says what they have done, the host answers with who has what. */
@@ -424,11 +450,8 @@ export class BingoService {
 		this.clientEmitter.on('StopBingo', () => this.stopSession());
 
 		this.clientEmitter.on('BingoPeerConnect', (hostUrl: string) => {
-			// May be a raw URL (frontend already decrypted) or an encrypted connect code
-			// (Discord ACTIVITY_JOIN passes the code straight through): decrypt the latter.
-			const url = isEncryptedHash(hostUrl) ? decryptUrl(hostUrl, this.app.getVersion()) : hostUrl;
 			if (this.session && this.session.role !== 'guest') this.endGame();
-			this.link.connect(url.replace(/^http/, 'ws').replace(/\/$/, '') + '/bingo-peer', { type: 'BingoJoin', ...this.introduction });
+			this.link.connect(() => this.direct.socketTo('bingo', hostUrl), { type: 'BingoJoin', ...this.introduction });
 		});
 
 		this.clientEmitter.on('BingoDevSimulate', (instanceId: string, player: 'local' | 'opponent') => {
@@ -541,7 +564,6 @@ export class BingoService {
 		this.effectiveLocalIndex = null;
 		this.opponentPlayerIndex = null;
 		this.currentGameLocalCharId = -1;
-		this.peakOpponentPercent = 0;
 		this.zerodeathAttempt = null;
 		this.gameSpikesThisGame = 0;
 		this.gameKillMoveCategories = new Set();
@@ -550,8 +572,12 @@ export class BingoService {
 		this.prevFramePercents = new Map();
 		this.prevFrameStocks = new Map();
 		this.myDamageTakenThisGame = 0;
-		this.myAirborneFrames = 0;
-		this.myTotalGameFrames = 0;
+		this.sawStart = false;
+		this.didThisGame = new Set();
+		this.prevMyState = -1;
+		this.spiked = false;
+		this.leftoverTrigger = false;
+		this.shieldHeldFrames = 0;
 		this.usedSmashThisGame = false;
 		this.prevMyLastAttack = 0;
 		this.gameKillsPerMove = new Map();
@@ -623,6 +649,17 @@ export class BingoService {
 		return { frame: frame.frame, players, items, stageEvents };
 	}
 
+	/** The first frames never count: the game also puts them before rolls and dodges. */
+	private trackShield(trigger: number, { actionStateId, isAirborne }: PostFrameUpdateType) {
+		const state = actionStateId ?? -1;
+		const part = SHIELD_PARTS[state] ?? (this.currentGameLocalCharId === 17 ? YOSHI_SHIELD_PARTS[state] : undefined);
+		const dodging = state >= 233 && state <= 235;
+		this.leftoverTrigger = (trigger > 0 && (!!isAirborne || dodging)) || (this.leftoverTrigger && (trigger > 0 || !!part));
+		this.shieldHeldFrames = part ? this.shieldHeldFrames + Number(part === 'held') : 0;
+		const onPurpose = this.leftoverTrigger ? this.shieldHeldFrames > LEFTOVER_SHIELD_FRAMES : part === 'held' || part === 'drop';
+		if (part === 'hit' || onPurpose) this.didThisGame.add('shield');
+	}
+
 	private processGameFrame(frame: FrameEntryType) {
 		const frameNum = frame.frame ?? 0;
 		if (frameNum > 0) this.gameDurationFrames = frameNum;
@@ -640,19 +677,19 @@ export class BingoService {
 		const prevMyPercent = this.prevFramePercents.get(myIdx) ?? myPercent;
 		const prevOppPercent = this.prevFramePercents.get(oppIdx) ?? oppPercent;
 
-		if (oppPercent > this.peakOpponentPercent) {
-			this.peakOpponentPercent = oppPercent;
-		}
-
 		const oppStocks = oppPost.stocksRemaining ?? 0;
 		const prevOppStocks = this.prevFrameStocks.get(oppIdx) ?? oppStocks;
 		const oppStockLost = oppStocks < prevOppStocks;
 		// The game credits nobody when they fell on their own: that is no stock I took.
 		const tookStock = oppStockLost && oppPost.lastHitBy === myIdx;
 
+		// The launch speed is there on the frame of the hit.
+		if (oppPercent > prevOppPercent) this.spiked = (oppPost.selfInducedSpeeds?.attackY ?? 0) < 0;
+
 		if (tookStock) {
 			const stateId = oppPost.actionStateId ?? -1;
 			const direction = BingoService.DEATH_DIRECTION_MAP[stateId] ?? null;
+			const lastStock = oppStocks === 0 && (myPost.stocksRemaining ?? 0) > 0; // both out at once is a tie
 			if (prevOppPercent <= this.getStocksUnderPercentThreshold()) this.sessionStocksUnderPercent++;
 
 			const moveId = myPost.lastAttackLanded ?? null;
@@ -664,19 +701,14 @@ export class BingoService {
 				if (direction === 'down') {
 					this.sessionSpikeMoveCategories.add(cat);
 				}
-				// Jigglypuff (15) rest kill: down_b while playing as Puff
-				if (cat === 'down_b' && this.currentGameLocalCharId === 15) {
-					this.sessionRestKills++;
-				}
-				// Captain Falcon (0) Falcon Punch kill: neutral_b
-				if (cat === 'neutral_b' && this.currentGameLocalCharId === 0) {
-					this.sessionFalconPunchKills++;
-				}
-				// G&W (3) Judge kill: side_b (any Judge outcome including 9)
-				if (cat === 'side_b' && this.currentGameLocalCharId === 3) {
-					this.sessionGwmJudgeKills++;
-				}
+				const char = this.currentGameLocalCharId;
+				if (cat === 'down_b' && char === 15) this.sessionFeats.add('rest_kill');
+				if (cat === 'side_b' && char === 3) this.sessionFeats.add('gwm_judge_kill'); // any number, not only the 9
+				const punch = cat !== 'neutral_b' ? null : char === 0 ? 'falcon_punch' : char === 25 ? 'warlock_punch' : null;
+				if (punch) this.sessionFeats.add(`${punch}_kill`);
+				if (punch && lastStock) this.sessionFeats.add(`finish_${punch}`);
 			}
+			if (direction === 'down' && lastStock && this.spiked) this.sessionFeats.add('finish_spike');
 
 			this.handleOpponentStockLost(direction);
 		}
@@ -688,10 +720,17 @@ export class BingoService {
 		const myDamageThisFrame = Math.max(0, myPercent - prevMyPercent);
 		this.myDamageTakenThisGame += myDamageThisFrame;
 
+		// All frames count: players can move before the clock starts (frame 0). The first ones can be missing, Froggi looks up the replay first.
+		if (!this.prevFrameStocks.size) this.sawStart = frameNum < 60;
+		const myState = myPost.actionStateId ?? -1;
+		this.trackShield(frame.players[myIdx]?.pre?.trigger ?? 0, myPost);
+		if (myState >= 212 && myState <= 222) this.didThisGame.add('grab');
+		if (isJump(this.currentGameLocalCharId, myPost, this.prevMyState, frame.players[myIdx]?.pre?.joystickY ?? 0)) this.didThisGame.add('jump');
+		if (myPost.lastAttackLanded) this.didThisGame.add(myPost.lastAttackLanded >= 13 && myPost.lastAttackLanded <= 17 ? 'aerial' : 'other hit');
+		this.prevMyState = myState;
+
 		// Per-game tracking for execution challenges
 		if (frameNum > 0) {
-			this.myTotalGameFrames++;
-			if (myPost.isAirborne) this.myAirborneFrames++;
 			const myLastAttack = myPost.lastAttackLanded ?? 0;
 			if (myLastAttack !== this.prevMyLastAttack && (myLastAttack === 10 || myLastAttack === 11 || myLastAttack === 12)) {
 				this.usedSmashThisGame = true; // fsmash (10), usmash (11), or dsmash (12) landed
@@ -734,22 +773,15 @@ export class BingoService {
 
 	private handleOpponentStockLost(direction: string | null) {
 		if (!this.session) return;
-		if (direction === 'left' || direction === 'right') {
-			this.sessionBlastZoneKills.set(direction, (this.sessionBlastZoneKills.get(direction) ?? 0) + 1);
-			this.gameBlastZoneKills.set(direction, (this.gameBlastZoneKills.get(direction) ?? 0) + 1);
-		}
-		if (direction === 'star') {
-			this.sessionStarKOs++;
-			this.gameBlastZoneKills.set('star', (this.gameBlastZoneKills.get('star') ?? 0) + 1);
-		}
-		if (direction === 'screen_ko') {
-			this.sessionScreenKOs++;
-			this.gameBlastZoneKills.set('screen_ko', (this.gameBlastZoneKills.get('screen_ko') ?? 0) + 1);
-		}
+		// Off the top is one side of the stage, as a star or against the screen.
+		const side = direction === 'star' || direction === 'screen_ko' ? 'up' : direction;
+		if (side) this.gameBlastZoneKills.set(side, (this.gameBlastZoneKills.get(side) ?? 0) + 1);
+		if (direction === 'left' || direction === 'right') this.sessionBlastZoneKills.set(direction, (this.sessionBlastZoneKills.get(direction) ?? 0) + 1);
+		if (direction === 'star') this.sessionStarKOs++;
+		if (direction === 'screen_ko') this.sessionScreenKOs++;
 		if (direction === 'down') {
 			this.sessionSpikeKills++;
 			this.gameSpikesThisGame++;
-			this.gameBlastZoneKills.set('down', (this.gameBlastZoneKills.get('down') ?? 0) + 1);
 		}
 		this.checkChallenges();
 	}
@@ -837,7 +869,6 @@ export class BingoService {
 		}
 
 		const myActionCounts = stats.actionCounts?.find((a) => a.playerIndex === myIdx);
-		let myApm: number | null = null;
 		if (myActionCounts) {
 			const { success, fail } = myActionCounts.lCancelCount;
 			const total = success + fail;
@@ -847,19 +878,6 @@ export class BingoService {
 				if (rate >= required) this.sessionLCancelGames++;
 			}
 			this.sessionWallTechs += myActionCounts.wallTechCount?.success ?? 0;
-			const inputTotal = (myActionCounts as any).inputCounts?.total as number | undefined;
-			if (inputTotal != null && this.gameDurationFrames > 0) {
-				myApm = inputTotal / (this.gameDurationFrames / 3600);
-			}
-		}
-
-		// Edgeguard stats computed by enrichPostGameStats from game frames
-		type EdgeGuardStats = { totalAttempts: number; successfulAttempts: number };
-		const extOverall = (stats as any).overall as Array<{ playerIndex: number; edgeGuard?: EdgeGuardStats }> | undefined;
-		const myEdgeguard = extOverall?.find(o => o.playerIndex === myIdx)?.edgeGuard;
-		if (myEdgeguard) {
-			this.sessionEdgeguardAttempts += myEdgeguard.totalAttempts;
-			this.sessionEdgeguardSuccesses += myEdgeguard.successfulAttempts;
 		}
 
 		const myOverall = stats.overall?.find((o) => o.playerIndex === myIdx);
@@ -876,19 +894,19 @@ export class BingoService {
 
 		this.sessionBestSpikeGame = Math.max(this.sessionBestSpikeGame, this.gameSpikesThisGame);
 
-		this.updateAllChallenges({ didWin, myCharacterId, totalDamage, durationSeconds, bestComboDamage, myApm });
+		this.updateAllChallenges({ didWin, myCharacterId, totalDamage, durationSeconds, bestComboDamage });
 	}
 
 	private getLCancelRateRequired(): number {
 		if (!this.session) return 0.9;
-		const tile = this.session.board.tiles.find((b) => b.challengeId === 'lcancel_rate' && !b.completed);
+		const tile = this.session.board.tiles.find((b) => b.challengeId === 'lcancel_rate' && b.progress < b.target);
 		if (!tile) return 0.9;
 		return (tile.params.percent ?? 90) / 100;
 	}
 
 	private getStocksUnderPercentThreshold(): number {
 		if (!this.session) return 40;
-		const tile = this.session.board.tiles.find((b) => b.challengeId === 'stocks_under_percent' && !b.completed);
+		const tile = this.session.board.tiles.find((b) => b.challengeId === 'stocks_under_percent' && b.progress < b.target);
 		return tile?.params.percent ?? 40;
 	}
 
@@ -898,9 +916,9 @@ export class BingoService {
 		totalDamage: number;
 		durationSeconds: number;
 		bestComboDamage?: number;
-		myApm?: number | null;
 	}) {
 		if (!this.session || this.session.winState?.hasWon) return;
+		const wonWhole = ctx.didWin && this.sawStart;
 		const changed = new Set<BingoTile>();
 		for (const tile of this.session.board.tiles) {
 			if (tile.progress >= tile.target || this.isFrozenForMe(tile)) continue; // done stays done
@@ -930,9 +948,6 @@ export class BingoService {
 					break;
 				case 'deal_damage_game':
 					if (ctx.totalDamage >= (tile.params.percent ?? 300)) next = tile.target;
-					break;
-				case 'opponent_reach_percent':
-					if (this.peakOpponentPercent >= (tile.params.percent ?? 150)) next = 1;
 					break;
 				case 'stocks_under_percent':
 					next = this.sessionStocksUnderPercent;
@@ -980,15 +995,9 @@ export class BingoService {
 					if (maxSide >= tile.target) next = tile.target;
 					break;
 				}
-				case 'all_blast_zones_game': {
-					const hasLeft = (this.gameBlastZoneKills.get('left') ?? 0) > 0;
-					const hasRight = (this.gameBlastZoneKills.get('right') ?? 0) > 0;
-					const hasDown = (this.gameBlastZoneKills.get('down') ?? 0) > 0;
-					const hasUp = (this.gameBlastZoneKills.get('star') ?? 0) > 0
-						|| (this.gameBlastZoneKills.get('screen_ko') ?? 0) > 0;
-					next = [hasLeft, hasRight, hasDown, hasUp].filter(Boolean).length;
+				case 'all_blast_zones_game':
+					next = this.gameBlastZoneKills.size;
 					break;
-				}
 				case 'lcancel_rate':
 					next = this.sessionLCancelGames;
 					break;
@@ -996,18 +1005,11 @@ export class BingoService {
 					next = this.sessionWallTechs;
 					break;
 				case 'win_low_damage':
-					if (ctx.didWin && this.myDamageTakenThisGame < (tile.params.percent ?? 100)) next = 1;
+					if (wonWhole && this.myDamageTakenThisGame < (tile.params.percent ?? 100)) next = 1;
 					break;
 				case 'combo_damage':
 					if ((ctx.bestComboDamage ?? 0) >= (tile.params.percent ?? 50)) next = 1;
 					break;
-				case 'airborne_win': {
-					if (ctx.didWin && this.myTotalGameFrames > 0) {
-						const ratio = this.myAirborneFrames / this.myTotalGameFrames;
-						if (ratio >= (tile.params.percent ?? 60) / 100) next = 1;
-					}
-					break;
-				}
 				case 'same_move_kills': {
 					const maxSameMove = Math.max(...this.gameKillsPerMove.values(), 0);
 					next = maxSameMove;
@@ -1015,31 +1017,28 @@ export class BingoService {
 					break;
 				}
 				case 'no_smash_win':
-					if (ctx.didWin && !this.usedSmashThisGame) next = 1;
+					if (wonWhole && !this.usedSmashThisGame) next = 1;
 					break;
-				case 'win_low_apm':
-					if (ctx.didWin && ctx.myApm != null && ctx.myApm < (tile.params.percent ?? 150)) next = 1;
+				case 'win_no_shield':
+					if (wonWhole && !this.didThisGame.has('shield')) next = 1;
 					break;
-				case 'edgeguard_rate': {
-					const attempts = this.sessionEdgeguardAttempts;
-					const required = (tile.params.percent ?? 50) / 100;
-					if (attempts >= 3 && this.sessionEdgeguardSuccesses / attempts >= required) next = 1;
+				case 'win_no_grab':
+					if (wonWhole && !this.didThisGame.has('grab')) next = 1;
 					break;
-				}
-				case 'win_high_apm':
-					if (ctx.didWin && ctx.myApm != null && ctx.myApm > (tile.params.percent ?? 350)) next = 1;
+				case 'win_no_jump':
+					if (wonWhole && !this.didThisGame.has('jump')) next = 1;
 					break;
-				case 'win_low_damage_dealt':
-					if (ctx.didWin && ctx.totalDamage < (tile.params.percent ?? 150)) next = 1;
+				case 'win_aerials_only':
+					if (wonWhole && this.didThisGame.has('aerial') && !this.didThisGame.has('other hit')) next = 1;
 					break;
+				case 'finish_spike':
+				case 'finish_falcon_punch':
+				case 'finish_warlock_punch':
 				case 'rest_kill':
-					if (this.sessionRestKills >= 1) next = 1;
-					break;
 				case 'falcon_punch_kill':
-					if (this.sessionFalconPunchKills >= 1) next = 1;
-					break;
+				case 'warlock_punch_kill':
 				case 'gwm_judge_kill':
-					if (this.sessionGwmJudgeKills >= 1) next = 1;
+					if (this.sessionFeats.has(tile.challengeId)) next = 1;
 					break;
 				case 'peach_turnip_hold':
 					if (this.sessionTurnipHeld) next = 1;
@@ -1106,11 +1105,7 @@ export class BingoService {
 		this.sessionLCancelGames = 0;
 		this.sessionTotalWins = 0;
 		this.sessionBestSpikeGame = 0;
-		this.sessionEdgeguardAttempts = 0;
-		this.sessionEdgeguardSuccesses = 0;
-		this.sessionRestKills = 0;
-		this.sessionFalconPunchKills = 0;
-		this.sessionGwmJudgeKills = 0;
+		this.sessionFeats.clear();
 		this.sessionTurnipHeld = false;
 		this.sessionEggLays = 0;
 		this.winStreak = 0;
@@ -1132,11 +1127,7 @@ export class BingoService {
 			sessionLCancelGames: this.sessionLCancelGames,
 			sessionTotalWins: this.sessionTotalWins,
 			sessionBestSpikeGame: this.sessionBestSpikeGame,
-			sessionEdgeguardAttempts: this.sessionEdgeguardAttempts,
-			sessionEdgeguardSuccesses: this.sessionEdgeguardSuccesses,
-			sessionRestKills: this.sessionRestKills,
-			sessionFalconPunchKills: this.sessionFalconPunchKills,
-			sessionGwmJudgeKills: this.sessionGwmJudgeKills,
+			sessionFeats: new Set(this.sessionFeats),
 			sessionTurnipHeld: this.sessionTurnipHeld,
 			sessionEggLays: this.sessionEggLays,
 			winStreak: this.winStreak,
@@ -1159,11 +1150,7 @@ export class BingoService {
 		this.sessionLCancelGames = s.sessionLCancelGames;
 		this.sessionTotalWins = s.sessionTotalWins;
 		this.sessionBestSpikeGame = s.sessionBestSpikeGame;
-		this.sessionEdgeguardAttempts = s.sessionEdgeguardAttempts;
-		this.sessionEdgeguardSuccesses = s.sessionEdgeguardSuccesses;
-		this.sessionRestKills = s.sessionRestKills;
-		this.sessionFalconPunchKills = s.sessionFalconPunchKills;
-		this.sessionGwmJudgeKills = s.sessionGwmJudgeKills;
+		this.sessionFeats = new Set(s.sessionFeats);
 		this.sessionTurnipHeld = s.sessionTurnipHeld;
 		this.sessionEggLays = s.sessionEggLays;
 		this.winStreak = s.winStreak;
@@ -1208,7 +1195,7 @@ export class BingoService {
 		this.endGame();
 		this.opponentTwitchUsername = null;
 		this.lobby = null;
-		if (this.messageHandler.lobbyGame === 'bingo') this.messageHandler.lobbyGame = null;
+		if (this.direct.game === 'bingo') this.direct.game = null;
 		this.sendLobby();
 	}
 
@@ -1436,23 +1423,17 @@ export class BingoService {
 		}
 		const count = Math.max(1, Math.min(5, Math.floor(eligible.length * 0.25)));
 		const targets = [...eligible].sort(() => Math.random() - 0.5).slice(0, count);
-		const usedIds = new Set(tiles.map(b => b.challengeId));
 		const ROLL_FRAMES = 6;
 		const ROLL_DELAY_MS = 75;
 		const rolls: Array<{ instanceId: string; frames: BingoTile[] }> = [];
 		for (const { b: target, i: targetIdx } of targets) {
-			usedIds.delete(target.challengeId);
-			const replacement = this.generateReplacementTile(usedIds, this.session.board.difficulty);
-			if (!replacement) continue;
-			const newTile: BingoTile = { ...replacement, instanceId: target.instanceId };
-			tiles[targetIdx] = newTile;
-			usedIds.add(newTile.challengeId);
 			const frames: BingoTile[] = [];
-			for (let f = 0; f < ROLL_FRAMES - 1; f++) {
-				const interim = this.generateReplacementTile(new Set(), this.session.board.difficulty);
-				if (interim) frames.push({ ...interim, instanceId: target.instanceId });
+			for (let f = 0; f < ROLL_FRAMES; f++) {
+				const tile = generateReplacementTile(this.session.board, target);
+				if (tile) frames.push({ ...tile, instanceId: target.instanceId });
 			}
-			frames.push(newTile);
+			if (!frames.length) continue;
+			tiles[targetIdx] = frames.at(-1)!; // the roll stops here
 			rolls.push({ instanceId: target.instanceId, frames });
 		}
 		if (rolls.length > 0) {
@@ -1579,35 +1560,6 @@ export class BingoService {
 		this.show('BingoTilesShuffled', { newOrder });
 		this.showBoard();
 		return `Shuffled ${selected.length} untouched tiles`;
-	}
-
-	private generateReplacementTile(excludeIds: Set<BingoChallengeId>, difficulty: BingoDifficulty): BingoTile | null {
-		const pool = CHALLENGE_DEFINITIONS.filter(d => {
-			if (d.availableDifficulties && !d.availableDifficulties.includes(difficulty)) return false;
-			return !excludeIds.has(d.id);
-		});
-		if (!pool.length) return null;
-		const def = pool[Math.floor(Math.random() * pool.length)];
-		const { target, percent } = resolveTarget(def, difficulty);
-		const params: BingoTile['params'] = { difficulty, target, ...(percent !== undefined ? { percent } : {}) };
-		if (def.id === 'win_with_character') {
-			const charId = PLAYABLE_CHARACTER_IDS[Math.floor(Math.random() * PLAYABLE_CHARACTER_IDS.length)];
-			params.characterId = charId;
-			params.characterName = CHARACTER_NAMES[charId] ?? `Character ${charId}`;
-		}
-		const labelParams = { target, percent, direction: params.direction, characterName: params.characterName };
-		return {
-			instanceId: `b${Math.random().toString(36).slice(-8)}`,
-			challengeId: def.id,
-			label: def.label(labelParams),
-			description: def.description(labelParams),
-			params,
-			progress: 0,
-			target,
-			completed: false,
-			completedBy: null,
-			hasProgress: def.hasProgress,
-		};
 	}
 
 	private stopVote() {

@@ -11,6 +11,7 @@ import {
 import { getDefaultElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
+import { optionLabel } from '../../../../frontend/src/lib/utils/optionLabel';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -215,23 +216,24 @@ HUD elements can share a layer, but elements close together (touching / nearly o
 different layers. Elements that overlap can NOT share a layer — Froggi refuses the write (the error names the
 pair); a panel behind text goes on its own layer. Separate layers also animate
 independently (stock-loss vs percent punch). Name every layer you add (add_overlay_layer titles, or
-rename_overlay_layer) after what it holds — the user sees those names in the layer panel.
+rename_overlay_layer) after what it holds — the user sees those names in the Layers panel.
 
 **Minigames in an overlay** — minigames are overlay elements, so they can sit in a custom layout, in
 OBS or injected into Dolphin (Windows, set_overlay_injection):
-- BingoBoard (9000): the live board of the current Bingo session.
+- BingoBoard (9000): the live board of the current Bingo session. Tiles in the accent colour are this player's,
+  the pale ones the friend's.
 - Iron Man, one element per piece (Player 1 = this Froggi's player, Player 2 = the opponent; Player 2
   elements are empty in solo): IronManPlayer1Roster / IronManPlayer2Roster (9011/9012) — only the
   characters and which are out; the icons fit the box (up to 96 px at 1080p, the grid reflows), so any box
-  shape works. IronManPlayer1/2ProgressBar (9013/9014, box: background/border around the bar; green /
-  red fill = characters done: depleted in Standard, completed in Full Roster / Challenge),
+  shape works. IronManPlayer1/2ProgressBar (9013/9014, box: background/border around the bar; filled
+  in the accent colour, Player 2 paler = characters done: depleted in Standard, completed in Full roster / Challenge),
   IronManPlayer1/2CharacterTotal (9015/9016) and IronManPlayer1/2CharactersRemaining (9017/9018) are text.
-  Names: use MatchPlayer1Tag / MatchPlayer2Tag (4420/4421, also listed under Iron Man in the editor) — they
-  follow the game's player order, not you/opponent. Conditions (group "Iron Man"): Iron Man Active, Mode Standard / Full Roster /
-  Challenge, Player 1 / Player 2 Won, Carry-over Pending. The old combined IronManRoster (9010) still
+  Names: use MatchPlayer1Tag / MatchPlayer2Tag (4420/4421, in the editor under Minigames → Iron Man) — they
+  follow the game's player order, not you/opponent. Conditions (group "Iron Man"): Iron Man Active, Iron Man Mode Standard /
+  Full Roster / Challenge, Iron Man Player 1 / 2 Won, Iron Man Carry-over Pending. The old combined IronManRoster (9010) still
   renders in existing overlays but isn't offered in the editor — don't add it to new overlays.
-The Bingo board shows a sample in the editor and "No active … session" when nothing is running. The full-page
-alternative is the "Game Preview" browser source (/obs/game-preview).
+In the editor they show a sample. On stream they show nothing until a game is running. The full-page
+alternative is the "Game preview" browser source (/obs/game-preview).
 
 **Game HUD references** — before placing in-game elements, call get_game_hud_reference (list, then
 fetch the one matching the user's game + HUD setup, passing the overlay's aspectRatio — 4:3 / 73:60 are
@@ -239,8 +241,8 @@ center crops of the 16:9 references). Ask which HUD placement they use if unsure
 centered-HUD gecko code). Use the regions to ADD elements in the free space around the game HUD, or to
 REPLACE it with a custom HUD by placing stock/percent/timer elements on those exact regions. Preview
 in-game work over the matching screenshot: show_overlay_preview background=<reference id> (use
-"melee-16x9-no-hud" for a replacement HUD). The editor has the same screenshots under "Game HUD
-background…" next to Add Background. After adding animations, call test_overlay_animation so the user
+"melee-16x9-no-hud" for a replacement HUD). The editor has the same screenshots under
+"Background" below the canvas. After adding animations, call test_overlay_animation so the user
 sees them play in the preview.
 
 **Recoloring images** — any image element (character/stock icons, renders, rank icons, stage, Custom
@@ -248,9 +250,10 @@ Image) takes \`colorOverlay: {enabled:true, color:"#ffffff", strength:100}\`: 10
 that color (white/black/team color stock icons), lower = tint that keeps detail. Layer a silhouette in
 the backdrop's color over a panel for a "hole punch" look.
 
-**Embed** (CustomBoxIframe, 3001, any scene) — shows any web page: payload \`{"url":"https://…"}\`. Use it for stream
+**Web page** (CustomBoxIframe, 3001, any scene) — shows any web page: payload \`{"url":"https://…","zoom":100}\` (zoom in percent:
+100 = as in an OBS source of that size, 150 = half as big again). Use it for stream
 alerts (the StreamElements / Streamlabs alert-box URL — the same one OBS takes; it identifies the account, keep it private),
-Twitch chat (https://www.twitch.tv/embed/<channel>/chat?parent=localhost&darkpopout), now-playing widgets or another tool's
+Twitch chat (https://giambaj.it/twitch/jchat/v2/?channel=<channel>&size=1; Twitch's own chat page shows a cookie notice), now-playing widgets or another tool's
 scoreboard. Display-only (no clicks). Injected into Dolphin (Windows) it is drawn in-game — alerts and chat while playing,
 no second monitor; its sound plays from Froggi (OBS desktop audio picks it up). explain_topic overlay-embed-url.
 **Images** — store the image first with add_overlay_image (url, local filePath, base64, or picker:true
@@ -340,12 +343,12 @@ the current set (updates after every game). For a "1 - 0" scoreboard: score, a C
 **Players & doubles** — per-player elements are Player 1 / Player 2 / Current Player. In doubles (Slippi
 teams games) Team 1 is the team with the lowest port in the set's first game (colour doesn't matter) and keeps its slot
 for the whole set even if colours swap; within a team the lower port is Player 1. Player 1 elements
-show Team 1 · Player 1 and Player 2 elements show Team 2 · Player 1 — set payload.playerSlot
+show Team 1's first player and Player 2 elements Team 2's first player. Set payload.playerSlot
 ("t1p1" | "t1p2" | "t2p1" | "t2p2") on any Player 1/2 element to show another doubles player (e.g. a
 Player1 percent with playerSlot "t1p2" = Team 1's second player). Two teammates on the same character:
 the higher port's icons are drawn lighter automatically. The set score counts team wins. Visibility
 conditions "Player 1/2 …" refer to Team 1 · P1 / Team 2 · P1. Free-for-all (3+ teams) isn't supported.
-Doubles elements: Team1Name/Team2Name (1910/1911; the host's team names from the Dashboard, else
+Doubles elements: Team1Name/Team2Name (1910/1911; the host's team names from the dashboard, else
 "Tag & Tag"), Team1Stocks/Team2Stocks (1920/1921), CurrentPlayerTeamName/OpponentTeamName and
 …TeamStocks (1930–1933), Player1Port/Player2Port (1900/1901, "P1"–"P4", slot-aware). Doubles conditions:
 "Doubles Game", "Team N Player 2 Alive / Stock 1–4 / Combo / Off Stage (Left/Right)", "Team N Alive",
@@ -354,28 +357,27 @@ player): Live{Player1|Player2|Team1|Team2}{Damage|Kos|AvgKoPercent|AvgDeathPerce
 (1940–1955) and LiveMatch… for the whole set (1960–1975) — damage dealt to opponents, KOs (last hitter),
 average percent of KO'd opponents, average own death percent. Win chance (1976–1979):
 WinChance{Game|Set}{Player1|Player2} — "64%" from stocks + percent (doubles: the team), set = this game's
-chance + set score with later games 50/50 (explain_topic win-chance); the game one is empty outside a game. Edge stats (Post Game / Post Set, update at
+chance + set score with later games 50/50 (explain_topic win-chance); the game one is empty outside a game. Edge stats (Post game / Post set, update at
 game end): {PostGame|PostGameMatch}{Player1|Player2}{EdgeCancels|EdgeCancelsSlow|Edgeguards|EdgeguardAttempts|
 EdgeguardPercent} (1980–1989 this game, 1990–1999 whole set; edgeguards = opponent knocked off stage in
 hitstun and lost the stock before getting back). Post-game Player 1/2 stats follow
 playerSlot too. The demo overlay "doubles" is a 4:3 game in a 16:9 canvas: team data in the side bands
 (teams kept together), per-player stocks + percent along the bottom of the game.
-Demo "game-stats" (Game & set stats): Post Game = this game's fight + punish stats per player in the side
-bands and the set so far in the middle; Post Set = set totals (incl. L-cancel %, inputs/min) and a row per
+Demo "game-stats" (Game & set stats): Post game = this game's fight + punish stats per player in the side
+bands and the set so far in the middle; Post set = set totals (incl. L-cancel %, inputs/min) and a row per
 game — stage, both characters (loser faded via "Post Game N Summary Player P Win" = False, winner ringed),
 4 stock icons each (lost stocks faded: "Post Game N Summary Player P Stock K"), score.
 
 ## Designing a good overlay (read before building)
-**Ask the aspect ratio first — never assume 16:9.** Ask what the overlay is for and its shape: the
-stream canvas / OBS scene (usually 16:9) or the game window when injected (16:9, 4:3, Dolphin's 73:60,
-ultrawide 21:9, or a phone-like 19:9). Any ratio works: set it with create_overlay /
+**Know the shape first.** For a stream 16:9 unless they say otherwise, a phone video 9:16. For the game window
+(injected) or anything else, ask that one thing: 16:9, 4:3, Dolphin's 73:60, ultrawide 21:9 or a phone-like 19:9. Any ratio works: set it with create_overlay /
 update_overlay_settings aspectRatio {width,height} (e.g. 19:9). The grid stays 512×288 for every ratio —
 horizontal, 4:3 or vertical — and stretches with it (on a vertical overlay each column is very narrow
 and each row tall), so element proportions change with the ratio: check them in show_overlay_preview.
 Start from the use: (a) REPLACE the game HUD — injected into Dolphin or over the game in OBS, with
 Melee's HUD hidden by a gecko code (rebuild percent, stocks, timer, callouts); (b) ADD around the game
 HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (c) full-screen scenes
-(Menu, Post Game, Post Set, Strike Phase) where nothing is being played.
+(Menu, Post game, Post set, Stage striking) where nothing is being played.
 - **Keep gameplay clear.** During play only the edges are yours: a bottom band (y ≳ 200 of 288) for
   player panels, the top corners for timer / radar / score. Nothing large in the middle except
   short-lived callouts (READY, GO, GAME, stock-loss display) that hide again by condition.
@@ -394,7 +396,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - **Show things only when they matter** (this is what makes a HUD feel like a real game):
   HUD hidden during the intro / pause / final countdown (Game Ready/Go/Countdown/Paused = false);
   callouts only at their moment; radar only while someone is off stage, on that side; stock-loss
-  display only between KO and respawn; post-game stats in the Post Game scene, not in-game.
+  display only between KO and respawn; post-game stats in the Post game scene, not in-game.
 - **Motion with purpose.** Scene in/out "fly automatic" (default); a flash/shake on "PlayerN Stock
   Loss"; the pre-animated percent elements; no constant looping animation. Run test_overlay_animation.
 - **Structure.** One centred callout per layer; backgrounds/backdrops on lower layers; name every layer.
@@ -405,7 +407,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - **Check it.** show_overlay_preview with the matching HUD background (and the 4:3 crop if relevant),
   test animations, then show the user.
 
-**Stage striking overlays** (Strike Phase scene) — build them from elements + conditions:
+**Stage striking overlays** (the Stage striking scene, id strikePhase) — build them from elements + conditions:
 - Plain stage images StrikeStageImageFoD/BF/FD/DL/YS/PS (7600–7650, image kind) — just the picture.
 - Per stage exactly one state condition is true: "Strike: <Stage> Available / Locked / Struck Or
   Banned / DSR Blocked / Picked" (Locked = counterpick during game 1 or not in the ruleset). Put the
@@ -604,7 +606,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_overlay_conditions',
 		{
-			description: 'Condition options for showing elements and triggering animations, in two steps to keep answers small: without `group`/`search` it returns the encodings + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the labels. kind="visibility" → VisibilityOption labels (element visible only while conditions hold; encoded as an array of {label: 0 Disabled|1 True|2 False} in data.visibility.selectedOptions). kind="trigger" → AnimationTrigger labels (replay animation on event; encoded as {label: boolean} in data.animationTrigger.selectedOptions) + the element-trigger encoding. Omit kind for both.',
+			description: 'Condition options for showing elements and triggering animations, in two steps to keep answers small: without `group`/`search` it returns the encodings + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the names: save `name`, and tell the user `onScreen`, which is what the editor calls it. kind="visibility" → VisibilityOption labels (element visible only while conditions hold; encoded as an array of {label: 0 Disabled|1 True|2 False} in data.visibility.selectedOptions). kind="trigger" → AnimationTrigger labels (replay animation on event; encoded as {label: boolean} in data.animationTrigger.selectedOptions) + the element-trigger encoding. Omit kind for both.',
 			inputSchema: {
 				kind: z.enum(['visibility', 'trigger']).optional(),
 				group: z.string().optional(),
@@ -620,9 +622,9 @@ export function registerOverlaySchemaTools(server: McpServer) {
 				}
 				const q = search?.toLowerCase();
 				return {
-					options: labels.filter(
-						(l) => (!group || conditionGroup(l).toLowerCase() === group.toLowerCase()) && (!q || l.toLowerCase().includes(q)),
-					),
+					options: labels
+						.map((name) => ({ name, onScreen: optionLabel(name) }))
+						.filter(({ name, onScreen }) => (!group || conditionGroup(name).toLowerCase() === group.toLowerCase()) && (!q || `${name} ${onScreen}`.toLowerCase().includes(q))),
 				};
 			};
 			const out: Record<string, unknown> = {};

@@ -52,48 +52,48 @@
 <!-- Above everything else: it also opens from the webhook window. -->
 <div class="top">
 	<Modal open={!!$secretAsk} on:close={close}>
-		<form class="confirm-box background-primary-color border-secondary text-secondary-color" on:submit|preventDefault={save}>
-			<p class="title">{existing?.added && $secretAsk?.name ? `New value for "${name}"` : $secretAsk?.name ? `Add the secret "${name}"` : $secretAsk?.pick && known.length ? 'Secrets' : 'Add a secret'}</p>
-			{#if $secretAsk?.why}<p class="body">Your AI asks for this: “{$secretAsk.why}” It only gets to see the name.</p>{/if}
+		<form class="dialog" on:submit|preventDefault={save}>
+			<p class="dialog-title">{existing?.added && $secretAsk?.name ? `New value for "${name}"` : $secretAsk?.name ? `Add the secret "${name}"` : $secretAsk?.pick && known.length ? 'Secrets' : 'Add a secret'}</p>
+			{#if $secretAsk?.why}<p>Your AI asks for this: “{$secretAsk.why}” It only sees the name.</p>{/if}
 
 			{#if $secretAsk?.pick && known.length}
-				<div class="field">
-					<p class="label">Use one you have</p>
-					<div class="chips">
-						{#each known as s (s.name)}<button type="button" class="chip" title={`Only sent to ${s.sites.join(' and ')}`} on:click={() => pick(s.name)}>{s.name}</button>{/each}
+				<div class="labelled">
+					<p class="note">Use one you have</p>
+					<div class="choices">
+						{#each known as s (s.name)}<button type="button" class="choice" title={`Only sent to ${s.sites.join(' and ')}`} on:click={() => pick(s.name)}>{s.name}</button>{/each}
 					</div>
 				</div>
 			{/if}
 
 			{#if $isElectron}
-				<p class="body">{$secretAsk?.pick && known.length ? 'Or add one: a' : 'A'} password, token or private address. Froggi keeps it encrypted, and only its name is shown from then on.</p>
-				<label class="field">
-					<span class="label">Value</span>
-					<input class="border-secondary" type="password" data-secret autocomplete="off" placeholder="Paste it here" bind:value use:ready />
+				{#if $secretAsk?.pick && known.length}<p>Or add one</p>{/if}
+				<label class="labelled">
+					<span class="note">Value</span>
+					<input class="field" type="password" data-secret autocomplete="off" placeholder="A password, token or private address" bind:value use:ready />
 				</label>
 				{#if given.length || ownSite}
-					<p class="site">Only sent to <strong>{sites.join(' and ')}</strong></p>
+					<p>Only sent to <strong>{sites.join(' and ')}</strong></p>
 				{:else}
-					<label class="field">
-						<span class="label">Only for this site</span>
-						<input class="border-secondary" type="text" autocomplete="off" placeholder="https://api.example.com" bind:value={site} />
+					<label class="labelled">
+						<span class="note">Only for this site</span>
+						<input class="field" type="text" autocomplete="off" placeholder="https://api.example.com" bind:value={site} />
 					</label>
 				{/if}
 				{#if !$secretAsk?.name}
-					<label class="field">
-						<span class="label">Name</span>
-						<input class="border-secondary" type="text" autocomplete="off" placeholder="homey" value={name} on:input={(e) => (typed = e.currentTarget.value)} />
+					<label class="labelled">
+						<span class="note">Name</span>
+						<input class="field" type="text" autocomplete="off" placeholder="homey" value={name} on:input={(e) => (typed = e.currentTarget.value)} />
 					</label>
-					{#if existing}<p class="hint">You have one with this name. Saving gives it this value.</p>{/if}
+					{#if existing}<p class="note">Saving replaces the one with this name.</p>{/if}
 				{/if}
-				{#if value && problem}<p class="hint">{problem}</p>{/if}
+				{#if value && problem}<p class="note">{problem}</p>{/if}
 			{:else}
-				<p class="body">New ones are added on the computer Froggi runs on.</p>
+				<p>Add new ones on the computer Froggi runs on.</p>
 			{/if}
 
-			<div class="actions">
-				<button type="button" class="btn text-sm h-9 px-5 border-secondary rounded" on:click={close}>Cancel</button>
-				{#if $isElectron}<button type="submit" class="btn text-sm h-9 px-5 border-secondary rounded confirm-ok" disabled={!!problem}>Save</button>{/if}
+			<div class="dialog-actions">
+				<button type="button" class="btn" on:click={close}>Cancel</button>
+				{#if $isElectron}<button type="submit" class="btn btn-main" disabled={!!problem}>Save</button>{/if}
 			</div>
 		</form>
 	</Modal>
@@ -101,17 +101,8 @@
 
 <style>
 	.top { position: relative; z-index: 200; }
-	.confirm-box { padding: 1.25rem 1.5rem; width: min(90vw, 400px); max-height: 90vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem; border-radius: 0.25rem; }
-	.title { font-weight: 600; overflow-wrap: anywhere; padding-right: 1rem; }
-	.body { font-size: 0.85rem; line-height: 1.5; opacity: 0.8; overflow-wrap: anywhere; }
-	.field { display: flex; flex-direction: column; gap: 0.35rem; }
-	.label { font-size: 0.7rem; opacity: 0.6; }
-	input { height: 2.25rem; padding: 0 0.75rem; background: transparent; color: inherit; font-size: 0.9rem; min-width: 0; }
-	.site { font-size: 0.85rem; overflow-wrap: anywhere; }
-	.hint { font-size: 0.75rem; opacity: 0.6; }
-	.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-	.chip { font-size: 0.8rem; padding: 0.2rem 0.65rem; border-radius: 1rem; border: 1px solid var(--secondary-color); color: var(--secondary-color); background: color-mix(in srgb, var(--secondary-color) 12%, transparent); }
-	.actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
-	.confirm-ok { background-color: var(--secondary-color); color: var(--primary-color); }
-	button:disabled { opacity: 0.4; }
+	p { overflow-wrap: anywhere; }
+	.dialog-title { padding-right: 1rem; }
+	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+	.labelled { display: flex; flex-direction: column; gap: 0.35rem; }
 </style>

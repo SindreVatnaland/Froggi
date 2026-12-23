@@ -23,27 +23,15 @@
 	});
 </script>
 
-<div
-	class="w-[95vw] max-w-[624px] min-w-lg place-items-center bg-cover bg-center border-secondary background-primary-color p-4"
->
-	<div class="w-full grid place-items-center">
-		<h1 class="text-secondary-color text-xl font-medium">
-			Add to <b>Home Screen</b>
-			for the best experience.
-		</h1>
-	</div>
+<div class="dialog" style="width: min(90cqw, 36rem); overflow-y: auto;">
+	<p class="dialog-title">Add Froggi to your home screen</p>
+	<p>Then it opens like an app, on the whole screen.</p>
 	{#if deviceType === 'iOS'}
-		<div class="w-full flex flex-col gap-2">
-			<img
-				class="rounded-sm border-secondary"
-				src="/image/tutorial/embed/add-to-homescreen-ios-1.png"
-				alt="Add app to home screen"
-			/>
-			<img
-				class="rounded-sm border-secondary"
-				src="/image/tutorial/embed/add-to-homescreen-ios-2.png"
-				alt="Add app to home screen"
-			/>
-		</div>
+		<img src="/image/tutorial/embed/add-to-homescreen-ios-1.png" alt="Add app to home screen" />
+		<img src="/image/tutorial/embed/add-to-homescreen-ios-2.png" alt="Add app to home screen" />
 	{/if}
 </div>
+
+<style>
+	img { width: 100%; border: 1px solid var(--line-color); border-radius: 0.375rem; }
+</style>

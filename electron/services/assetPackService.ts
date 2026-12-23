@@ -79,7 +79,7 @@ export class AssetPackService {
 	}
 
 	private customOrError(id: string): PackManifest | { error: string } {
-		if (BUILTIN_ASSET_PACKS.some((p) => p.id === id)) return { error: 'Built-in packs are read-only — duplicate it first.' };
+		if (BUILTIN_ASSET_PACKS.some((p) => p.id === id)) return { error: 'Built-in packs are read-only. Duplicate it first.' };
 		return this.readManifest(id) ?? { error: `No asset pack "${id}"` };
 	}
 
@@ -175,7 +175,7 @@ export class AssetPackService {
 					this.mainWindow.show();
 					this.mainWindow.focus();
 					const { canceled, filePaths } = await dialog.showOpenDialog(this.mainWindow, {
-						title: `${character.name} — ${character.skins[skinId]} (skin ${skinId})`,
+						title: `${character.name}, ${character.skins[skinId]} (skin ${skinId})`,
 						properties: ['openFile'],
 						filters: [{ name: 'Images', extensions: IMAGE_EXTS.map((e) => e.slice(1)) }],
 					});
@@ -212,7 +212,7 @@ export class AssetPackService {
 		const m = this.customOrError(id);
 		if ('error' in m) return this.notify(m.error, NotificationType.Danger);
 		const { canceled, filePaths } = await dialog.showOpenDialog(this.mainWindow, {
-			title: 'Folder with <characterId>/<skinId>.png',
+			title: 'Pictures named <character id>/<skin id>.png, for example 2/0.png',
 			properties: ['openDirectory'],
 		});
 		if (canceled || !filePaths[0]) return;
@@ -228,7 +228,7 @@ export class AssetPackService {
 		}
 		this.writeManifest(m);
 		this.emitPacks();
-		this.notify(count ? `Imported ${count} image(s)` : 'No images found — expected <characterId>/<skinId>.png', count ? NotificationType.Success : NotificationType.Warning);
+		this.notify(count ? `Imported ${count} ${count === 1 ? 'picture' : 'pictures'}` : 'No pictures found. Name them <character id>/<skin id>.png, for example 2/0.png', count ? NotificationType.Success : NotificationType.Warning);
 	}
 
 	// ── .froggi sharing ─────────────────────────────────────────────────────
@@ -324,7 +324,7 @@ export class AssetPackService {
 			this.notify(`Imported ${Object.keys(map).length} asset pack(s)`, NotificationType.Success);
 		} catch (e) {
 			this.log.error('Asset pack import failed:', e);
-			this.notify('Import failed — not a valid .froggi asset pack', NotificationType.Danger);
+			this.notify('Import failed. This file is no asset pack.', NotificationType.Danger);
 		}
 	}
 

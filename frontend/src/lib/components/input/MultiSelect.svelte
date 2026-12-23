@@ -212,7 +212,7 @@
 
 	input {
 		border: none;
-		font-size: 1.5rem;
+		font-size: 1.375rem;
 		line-height: 1.5rem;
 		margin: 0;
 		outline: none;

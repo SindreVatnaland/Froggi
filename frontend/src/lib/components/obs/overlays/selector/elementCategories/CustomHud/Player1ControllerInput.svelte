@@ -11,110 +11,38 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button A Press"
-		value={CustomElement.InGamePlayer1ControllerButtonA}
-		on:select={select}
-	>
-		Button A
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonA} on:select={select}>A button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button B Press"
-		value={CustomElement.InGamePlayer1ControllerButtonB}
-		on:select={select}
-	>
-		Button B
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonB} on:select={select}>B button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button X Press"
-		value={CustomElement.InGamePlayer1ControllerButtonX}
-		on:select={select}
-	>
-		Button X
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonX} on:select={select}>X button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button Y Press"
-		value={CustomElement.InGamePlayer1ControllerButtonY}
-		on:select={select}
-	>
-		Button Y
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonY} on:select={select}>Y button</SelectOption>
 </div>
 <!-- <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button L Press"
-		value={CustomElement.InGamePlayer1ControllerButtonL}
-		on:select={select}
-	>
-		Button L
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonL} on:select={select}>L button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button R Press"
-		value={CustomElement.InGamePlayer1ControllerButtonR}
-		on:select={select}
-	>
-		Button R
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonR} on:select={select}>R button</SelectOption>
 </div> -->
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button Z Press"
-		value={CustomElement.InGamePlayer1ControllerButtonZ}
-		on:select={select}
-	>
-		Button Z
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonZ} on:select={select}>Z button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Button D-Pad Press"
-		value={CustomElement.InGamePlayer1ControllerDPad}
-		on:select={select}
-	>
-		D-Pad
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerDPad} on:select={select}>D-pad</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Back L-Analog"
-		value={CustomElement.InGamePlayer1ControllerAnalogL}
-		on:select={select}
-	>
-		L-Analog
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerAnalogL} description="How far it is pressed" on:select={select}>L trigger</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Back R-Analog"
-		value={CustomElement.InGamePlayer1ControllerAnalogR}
-		on:select={select}
-	>
-		R-Analog
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerAnalogR} description="How far it is pressed" on:select={select}>R trigger</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Left Analog Stick"
-		value={CustomElement.InGamePlayer1ControllerAnalogStickL}
-		on:select={select}
-	>
-		Left Analog Stick
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerAnalogStickL} on:select={select}>Control stick</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Right Analog Stick"
-		value={CustomElement.InGamePlayer1ControllerAnalogStickR}
-		on:select={select}
-	>
-		C-Stick
-	</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayer1ControllerAnalogStickR} on:select={select}>C-stick</SelectOption>
 </div>

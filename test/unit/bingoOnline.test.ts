@@ -15,9 +15,10 @@ function side(name: string, code: string, version = '2.0.0-beta.1') {
 	const service = new BingoService(
 		{ info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
 		{ getVersion: () => version } as any, local, client,
-		{ sendMessage: sent, bingoPeerWss: wss, lobbyGame: null } as any,
+		{ sendMessage: sent, bingoPeerWss: wss } as any,
 		{ getTwitchUsername: () => name.toLowerCase(), getCurrentPlayerConnectCode: () => code, getBingoLeaderboard: () => ({}), setBingoLeaderboard: records } as any,
 		twitch as any,
+		{ game: null, socketTo: () => new FakeSocket('friend') } as any,
 	);
 	local.emit('CurrentPlayer', { playerIndex: 0, displayName: name } as any);
 	const last = (topic: string) => sent.mock.calls.filter((c: any[]) => c[0] === topic).at(-1)?.[1];
@@ -104,6 +105,82 @@ describe('Bingo with a friend', () => {
 		guest.service.session.board = { ...board, tiles: board.tiles.map((t: BingoTile) => ({ ...t, completed: false, completedBy: null })) };
 		guest.plays(true);
 		expect([host.owners()[0], guest.owners()[0]]).toEqual(['local', 'opponent']);
+	});
+
+	it('a friend who closed Froggi and joins again has the tiles and the time they had, and only those', async () => {
+		for (const rule of [1, 'lockout'] as const) {
+			const fox = (id: number) => tile('win_with_character', 1, { characterId: id });
+			const { host, guest } = await online(rules(rule), [fox(2), fox(20), fox(9)]);
+			host.service.session.startedAt -= 60_000;
+			host.plays(true, { character: 2 }); host.plays(true, { character: 20 });
+			if (rule === 'lockout') guest.plays(true, { character: 9 });
+			guest.client.emit('StopBingo');
+			const back = side('Toad', 'TOAD#2');
+			back.client.emit('BingoPeerConnect', 'http://host');
+			await settle();
+			const mine = rule === 'lockout' ? 'local' : null, theirs = rule === 'lockout' ? 'opponent' : null;
+			expect(back.owners().slice(0, 3)).toEqual(['opponent', 'opponent', mine]);
+			expect(Math.round((Date.now() - back.session()!.startedAt) / 1000)).toBe(60);
+			back.plays(true, { character: 9 }); // the third of the row: theirs alone wins nothing
+			expect([host.owners().slice(0, 3), back.owners().slice(0, 3)]).toEqual([['local', 'local', 'opponent'], ['opponent', 'opponent', 'local']]);
+			expect([host.session()!.winState?.hasWon ?? false, back.session()!.winState?.hasWon ?? false]).toEqual([false, false]);
+			expect(theirs === 'opponent' ? host.owners()[2] : 'opponent').toBe('opponent');
+		}
+	});
+
+	it('a friend who is away for long is back as soon as they can', async () => {
+		const { host, guest } = await online(rules(3), [wins(1)]);
+		const away = new EventEmitter();
+		away.on('connection', (ws) => ws.close());
+		jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+		const pass = async (seconds: number) => {
+			for (let i = 0; i < seconds; i++) {
+				jest.advanceTimersByTime(1000);
+				await new Promise((done) => setImmediate(done));
+			}
+		};
+		FakeSocket.host = away;
+		guest.service.link.socket.close();
+		await pass(600);
+		expect([host.session()!.opponentConnected, guest.session()!.opponentConnected]).toEqual([false, false]);
+		expect(guest.sent.mock.calls.filter(([topic]: string[]) => topic === 'Notification')).toEqual([]);
+		FakeSocket.host = host.wss;
+		await pass(16);
+		expect([host.session()!.opponentConnected, guest.session()!.opponentConnected]).toEqual([true, true]);
+		guest.client.emit('StopBingo');
+		jest.useRealTimers();
+	});
+
+	it('takes nothing from a stranger that would stop Froggi later', async () => {
+		const host = side('Frog', 'FROG#1'), stranger = new FakeSocket();
+		host.client.emit('BingoStartLobby');
+		host.wss.emit('connection', stranger);
+		stranger.emit('message', JSON.stringify({ type: 'BingoJoin', version: '2.0.0-beta.1', playerName: 5, twitchUsername: ['x'] }));
+		expect(host.lobby()).toMatchObject({ opponentConnected: true, opponentName: 'Guest' });
+		stranger.emit('message', '5');
+		stranger.emit('message', 'null');
+
+		const guest = side('Toad', 'TOAD#2'), theirs = new EventEmitter();
+		theirs.on('connection', (ws) => setImmediate(() => {
+			const tell = (message: object) => ws.other.emit('message', JSON.stringify({ version: '2.0.0-beta.1', ...message }));
+			tell({ type: 'BingoWelcome', playerName: 'x'.repeat(5000), settings: { boardSize: 3 } });
+			for (const settings of [5, {}, { ...rules(3), timer: null }, { ...rules(3), winCondition: 'x' }]) tell({ type: 'BingoStart', board: board([wins(1)]), settings });
+			for (const broken of [{ params: null }, { target: 'x' }, { challengeId: 'x' }]) tell({ type: 'BingoStart', board: board([{ ...wins(1), ...broken } as BingoTile]), settings: rules(3) });
+		}));
+		FakeSocket.host = theirs;
+		guest.client.emit('BingoPeerConnect', 'http://host');
+		await settle();
+		expect(guest.session() ?? null).toBeNull();
+		expect(guest.lobby()).toMatchObject({ opponentConnected: true, opponentName: 'x'.repeat(40) });
+		expect(guest.lobby().settings).toBeUndefined();
+		guest.plays(true);
+	});
+
+	it("the percent on a tile counts for both, also when the friend was first", async () => {
+		const { host, guest } = await online(rules(3), [tile('lcancel_rate', 1, { percent: 40 }), tile('stocks_under_percent', 1, { percent: 20 })]);
+		for (const { instanceId } of guest.session()!.board.tiles.slice(0, 2)) guest.client.emit('BingoDevSimulate', instanceId, 'local');
+		expect(host.owners().slice(0, 2)).toEqual(['opponent', 'opponent']);
+		expect([host.service.getLCancelRateRequired(), host.service.getStocksUnderPercentThreshold()]).toEqual([0.4, 20]);
 	});
 
 	it('progress is your own: a tile of the friend does not change it', async () => {

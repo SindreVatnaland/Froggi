@@ -22,11 +22,11 @@ export interface ListField {
 export const LIST_OPS: { value: ListOp; label: string }[] = [
 	{ value: 'add', label: 'Add an item' },
 	{ value: 'addList', label: 'Add all of another list' },
-	{ value: 'sort', label: 'Sort by a formula' },
-	{ value: 'filter', label: 'Keep items where a formula holds' },
+	{ value: 'sort', label: 'Sort' },
+	{ value: 'filter', label: 'Keep some items' },
 	{ value: 'map', label: 'Set a field of every item' },
-	{ value: 'limit', label: 'Keep the first N' },
-	{ value: 'limitPer', label: 'Keep the first N per field value' },
+	{ value: 'limit', label: 'Keep the first ones' },
+	{ value: 'limitPer', label: 'Keep the first ones of each' },
 	{ value: 'shuffle', label: 'Shuffle' },
 ];
 

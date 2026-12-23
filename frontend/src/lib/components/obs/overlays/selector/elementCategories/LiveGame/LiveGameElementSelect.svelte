@@ -11,18 +11,6 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="The live game rendered with a camera that follows the players (like the shared /live page). Empty when no game is running."
-		value={CustomElement.InGameLiveCamera}
-		on:select={select}
-	>
-		Live Camera
-	</SelectOption>
-	<SelectOption
-		description="Static full-stage view with live character graphics — the animated player radar"
-		value={CustomElement.InGamePlayerRadarAnimated}
-		on:select={select}
-	>
-		Animated Player Radar
-	</SelectOption>
+	<SelectOption value={CustomElement.InGameLiveCamera} description="The live game with a camera that follows the players. Empty when no game is running." on:select={select}>Live camera</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayerRadarAnimated} description="The whole stage with the characters as they move" on:select={select}>Player radar, animated</SelectOption>
 </div>

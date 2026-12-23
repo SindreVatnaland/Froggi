@@ -39,13 +39,13 @@ export function playerOptions(elementId: number): PlayerOption[] {
 	if (!v) return [];
 	const out: PlayerOption[] = [];
 	if (v.ids.current !== undefined) out.push({ value: 'current', label: 'Current Player (you)', elementId: v.ids.current, slot: undefined });
-	if (v.ids.p1 !== undefined) out.push({ value: 'p1', label: 'Player 1 / Team 1 · Player 1', elementId: v.ids.p1, slot: undefined });
-	if (v.ids.p2 !== undefined) out.push({ value: 'p2', label: 'Player 2 / Team 2 · Player 1', elementId: v.ids.p2, slot: undefined });
+	if (v.ids.p1 !== undefined) out.push({ value: 'p1', label: 'Player 1', elementId: v.ids.p1, slot: undefined });
+	if (v.ids.p2 !== undefined) out.push({ value: 'p2', label: 'Player 2', elementId: v.ids.p2, slot: undefined });
 	// Doubles' second players: a Player 1/2 element pointed at that slot.
 	const slotted = v.ids.p1 ?? v.ids.p2;
 	if (slotted !== undefined) {
-		out.push({ value: 't1p2', label: 'Team 1 · Player 2', elementId: slotted, slot: 't1p2' });
-		out.push({ value: 't2p2', label: 'Team 2 · Player 2', elementId: slotted, slot: 't2p2' });
+		out.push({ value: 't1p2', label: 'Team 1, second player', elementId: slotted, slot: 't1p2' });
+		out.push({ value: 't2p2', label: 'Team 2, second player', elementId: slotted, slot: 't2p2' });
 	}
 	return out.length > 1 ? out : [];
 }

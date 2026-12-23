@@ -12,82 +12,31 @@
 	};
 </script>
 
-<div class="controller-commands">
-	<!-- Enable toggle -->
-	<label class="toggle-row border-secondary">
-		<span class="toggle-label text-secondary-color">Enable controller commands</span>
-		<input
-			type="checkbox"
-			class="toggle-check"
-			checked={$controller.enabled}
-			on:change={toggleController}
-		/>
+<div class="frame">
+	<label class="row">
+		<b class="grow">Listen to my controller</b>
+		<input type="checkbox" class="switch" checked={$controller.enabled} on:change={toggleController} />
 	</label>
-
-	<!-- Command list -->
-	<div class="commands-list" class:commands-list--off={!$controller.enabled}>
-		{#if $controller?.inputCommands?.length}
-			{#each $controller.inputCommands as cmd}
-				<ButtonCommand controllerCommand={cmd} />
-			{/each}
-		{:else}
-			<p class="empty-hint">No commands yet. Add a button combo below.</p>
-		{/if}
-
-		<button class="add-btn btn border-secondary rounded text-xs h-8 px-4 w-full mt-1" on:click={() => (isAddModalOpen = true)}>
-			+ Add Command
-		</button>
-	</div>
 </div>
+
+<div class="head">
+	<h2 class="heading">Your commands</h2>
+	<button class="btn" on:click={() => (isAddModalOpen = true)}>Add a command</button>
+</div>
+{#if $controller?.inputCommands?.length}
+	<div class="frame" class:off={!$controller.enabled}>
+		{#each $controller.inputCommands as cmd}
+			<ButtonCommand controllerCommand={cmd} />
+		{/each}
+	</div>
+{:else}
+	<p class="note">None yet. For example: L, R and D-pad down saves the replay buffer.</p>
+{/if}
 
 <AddControllerCommandModal bind:open={isAddModalOpen} />
 
 <style>
-	.controller-commands {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-	}
-
-	.toggle-row {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0.6rem 0.75rem;
-		border-radius: 0.25rem;
-		cursor: pointer;
-	}
-
-	.toggle-label {
-		font-size: 0.875rem;
-		font-weight: 500;
-	}
-
-	.toggle-check {
-		width: 1rem;
-		height: 1rem;
-		cursor: pointer;
-	}
-
-	.commands-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-		transition: opacity 0.2s;
-	}
-
-	.commands-list--off {
-		opacity: 0.4;
-		pointer-events: none;
-	}
-
-	.empty-hint {
-		font-size: 0.75rem;
-		opacity: 0.35;
-		padding: 0.25rem 0;
-	}
-
-	.add-btn {
-		margin-top: 0.25rem;
-	}
+	.head { display: flex; align-items: center; justify-content: space-between; margin: 1.5rem 0 0.5rem; }
+	.head .heading { margin: 0; }
+	.off { opacity: 0.45; }
 </style>

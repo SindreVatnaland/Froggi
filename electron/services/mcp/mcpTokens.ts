@@ -6,7 +6,7 @@ import type Store from 'electron-store';
 import type { McpApp, McpConnection } from '../../../frontend/src/lib/models/types/mcp';
 
 /**
- * Tokens for the MCP server: every connected AI app has its own, made in Settings → AI Assistant, revocable there.
+ * Tokens for the MCP server: every connected AI app has its own, made in Settings → AI assistant, revocable there.
  * Only a SHA-256 of the token is stored (it is 256 random bits, so no salt needed): a token is handed over once, when
  * it is made. Kept outside settings.froggi, which is broadcast to every remote client.
  */
@@ -84,7 +84,7 @@ export class McpTokens {
 /** JSON-RPC code of a refused request (-32000 and -32001 already mean something else in the MCP SDK). */
 export const NO_ACCESS_CODE = -32003;
 // The name goes last: Claude Code blanks out words of the address ("froggi") in errors.
-export const NO_ACCESS = 'No valid token: this app was revoked, or connected before tokens were needed. Add it again under Settings → AI Assistant → "Connect an AI app" in Froggi.';
+export const NO_ACCESS = 'No valid token: this app was revoked, or connected before tokens were needed. Add it again under Settings → AI assistant → "Connect an AI app" in Froggi.';
 
 const clientName = (body: unknown): string | undefined => {
 	const message = body as { method?: unknown; params?: { clientInfo?: { name?: unknown } } } | undefined;

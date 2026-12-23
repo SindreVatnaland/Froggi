@@ -164,22 +164,22 @@ export function actionsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowCo
 /** Light validation for flows coming from the editor or the AI assistant. Returns problems (empty = ok). */
 export function validateFlow(flow: Flow): string[] {
 	const problems: string[] = [];
-	if (!flow.name?.trim()) problems.push('Flow needs a name');
-	if (!flow.nodes.some((n) => n.kind === 'trigger')) problems.push('Flow needs a When (trigger) node');
-	if (!flow.nodes.some((n) => n.kind === 'action')) problems.push('Flow needs at least one Then (action) node');
+	if (!flow.name?.trim()) problems.push('Give the flow a name');
+	if (!flow.nodes.some((n) => n.kind === 'trigger')) problems.push('Add a When card');
+	if (!flow.nodes.some((n) => n.kind === 'action')) problems.push('Add a Then card');
 	const ids = new Set(flow.nodes.map((n) => n.id));
 	for (const e of flow.edges) {
 		if (!ids.has(e.source) || !ids.has(e.target)) problems.push(`Edge ${e.id} points at a missing node`);
 		const target = flow.nodes.find((n) => n.id === e.target);
-		if (target?.kind === 'trigger') problems.push('Nothing can connect into a When (trigger) node');
+		if (target?.kind === 'trigger') problems.push('Nothing can lead into a When card');
 	}
 	if (ids.size < flow.nodes.length) problems.push(`Two cards share an id: ${[...new Set(flow.nodes.map((n) => n.id).filter((id, i, all) => all.indexOf(id) !== i))].join(', ')}`);
 	const isKnown = knownKeyCheck(flow);
 	for (const n of flow.nodes) {
-		if (n.kind === 'action' && n.data.type === 'httpPost' && !isAddress(n.data.url)) problems.push('HTTP request needs a http(s) URL');
+		if (n.kind === 'action' && n.data.type === 'httpPost' && !isAddress(n.data.url)) problems.push('The web request needs an address (https://…)');
 		// A time: a number over 0, or a formula (checked when it runs) — e.g. {{clips.first.seconds}}.
-		if (n.kind === 'action' && n.data.type === 'timer' && (!n.data.key?.trim() || (typeof n.data.seconds === 'number' ? !(n.data.seconds > 0) : !String(n.data.seconds ?? '').trim()))) problems.push('Timer needs a key and a time over 0 seconds');
-		if (n.kind === 'action' && n.data.type === 'cancelTimer' && !n.data.key?.trim()) problems.push('Cancel timer needs the key of the timer to cancel');
+		if (n.kind === 'action' && n.data.type === 'timer' && (!n.data.key?.trim() || (typeof n.data.seconds === 'number' ? !(n.data.seconds > 0) : !String(n.data.seconds ?? '').trim()))) problems.push('The timer needs a name and a time over 0 seconds');
+		if (n.kind === 'action' && n.data.type === 'cancelTimer' && !n.data.key?.trim()) problems.push('Cancel timer needs the name of a timer');
 		if (n.kind === 'action' && (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key?.trim() === 'secret') problems.push('"secret" is taken: {{secret.name}} is a stored password or token');
 		if (n.kind === 'action' && n.data.type === 'calculate' && !CALC_KEY.test(n.data.key ?? '')) problems.push(`Calculate needs a key name (letters, digits, _): "${n.data.key ?? ''}"`);
 		if (n.kind === 'action' && n.data.type === 'calculate' && !n.data.formula?.trim()) problems.push(`Calculate ${n.data.key || ''} needs a formula`);
@@ -218,7 +218,7 @@ export function validateFlow(flow: Flow): string[] {
 		const missing = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f?.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
 		const isSecret = (k: string) => k.startsWith('secret.') && SECRET_NAME.test(k.slice(7));
 		const unknown = missing.filter((k) => !isSecret(k));
-		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Send web request"');
+		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Send a web request"');
 		if (unknown.length) problems.push(`Unknown key${unknown.length > 1 ? 's' : ''}: ${[...new Set(unknown)].map((k) => `{{${k}}}`).join(', ')}`);
 	}
 	return problems;
@@ -370,7 +370,7 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		if (n.kind !== 'action') return;
 		const d = n.data;
 		if (d.type === 'calculate' && d.key) {
-			put(d.key.trim(), { kind: 'action', type: 'calculate', detail: `${d.key.trim()} = ${d.formula || '…'}`, meaning: d.description?.trim() || 'The result of this formula. Kept by this flow — also for its next runs — until a Clear values card clears it.' });
+			put(d.key.trim(), { kind: 'action', type: 'calculate', detail: `${d.key.trim()} = ${d.formula || '…'}`, meaning: d.description?.trim() || 'The result of this formula. Kept by this flow, also for its next runs, until a Clear values card clears it.' });
 		}
 		if (d.type === 'list' && d.key) {
 			const list = d.key.trim();
@@ -386,8 +386,8 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		for (const n of flow.nodes) {
 			if (n.kind !== 'action' || n.data.type !== 'list' || n.data.key?.trim() !== list) continue;
 			if (n.data.op === 'add')
-				for (const f of n.data.fields ?? []) if (f.name?.trim()) put(`item.${f.name.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", add`, meaning: `Each item's "${f.name.trim()}" — set to ${f.value || '…'} when the item was added.` });
-			if (n.data.op === 'map' && n.data.field) put(`item.${n.data.field.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", set a field`, meaning: `Each item's "${n.data.field.trim()}" — set to ${n.data.formula || '…'}.` });
+				for (const f of n.data.fields ?? []) if (f.name?.trim()) put(`item.${f.name.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", add`, meaning: `Each item's "${f.name.trim()}", set to ${f.value || '…'} when the item was added.` });
+			if (n.data.op === 'map' && n.data.field) put(`item.${n.data.field.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", set a field`, meaning: `Each item's "${n.data.field.trim()}", set to ${n.data.formula || '…'}.` });
 		}
 		put('item.added', { kind: 'action', type: 'list', detail: `"${list}"`, meaning: 'When the item was added (ms).' });
 	}
@@ -444,7 +444,7 @@ export const gameStartTokens = (state: FlowGameState): FlowTokens => ({
 /** Example values for every trigger key + the sample game state — Test fills templates with these
  *  where the live state has nothing. */
 export const SAMPLE_TOKENS: FlowTokens = {
-	scene: 'InGame', buttons: 'L+R', method: 'GAME', score: '1-0', total: 120, newSet: false, error: 'OBS did not accept the command — is OBS connected?',
+	scene: 'InGame', buttons: 'L+R', method: 'GAME', score: '1-0', total: 120, newSet: false, error: 'OBS did not accept the command. Is OBS connected?',
 	kind: 'punish', character: 'Fox', victim: 2, victimName: 'Zain', victimCharacter: 'Marth', hits: 5, startPercent: 32, endPercent: 118, seconds: 3.2, hitsPerSecond: 1.6,
 	didKill: true, gameEnding: false, teamKills: 1, victimIsCpu: false, victimInputsPerSecond: 6.4, openingType: 'neutral-win', moves: 'Nair, Uthrow, Uair, Uair, Uair', lastMove: 'Uair', offstage: false, victimStocksLeft: 1, gameStocksLeft: 3, gameStocksTotal: 8,
 	winChanceBefore: 52, winChanceAfter: 71, winChanceSwing: 19, setChanceSwing: 12, startTime: 1791753170000, endTime: 1791753173200, startFrame: 4210, endFrame: 4402,

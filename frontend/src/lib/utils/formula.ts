@@ -121,7 +121,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		while (eat(',')) args.push(rawArg());
 		if (!eat(')')) fail('missing )');
 		const [lo, hi] = LIST_ARGS[fn];
-		if (args.length < lo || args.length > hi) fail(`${fn}(list${fn === 'find' ? ', where, value' : fn === 'count' ? '[, where]' : ', value'}) — wrong number of parts`);
+		if (args.length < lo || args.length > hi) fail(`${fn}(list${fn === 'find' ? ', where, value' : fn === 'count' ? '[, where]' : ', value'}): wrong number of parts`);
 		if (args.some((a) => !a)) fail(`${fn}: an empty part`);
 		if (!lists) {
 			args.forEach((a) => evaluateFormula(a, tokens, undefined, { ...opts, anyKey: true })); // syntax only

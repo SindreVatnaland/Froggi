@@ -23,7 +23,7 @@
 	$: p2Name = $currentPlayers?.[1]?.displayName || 'Player 2';
 </script>
 
-<main class="live-root">
+<main class="live-root" class:playing={hasGame}>
 	{#if hasGame}
 		<div class="live-stage">
 			<GameStateRender {settings} {frame} camera="live" />
@@ -34,20 +34,19 @@
 			<img src="/icon.png" alt="Froggi" class="idle-icon" />
 			<p class="idle-title">Waiting for a live game…</p>
 			<p class="idle-sub">This page shows the host's live game as it happens.</p>
-			<div class="idle-ad"><SlippiAd compact /></div>
+			<div class="idle-ad"><SlippiAd /></div>
 		</div>
 	{/if}
 </main>
 
 <style>
-	.live-root { position: fixed; inset: 0; background: #0b0e13; overflow: hidden; }
+	.live-root { position: fixed; inset: 0; overflow: hidden; }
+	/* The game itself is dark. */
+	.playing { background: #0b0e13; }
 	.live-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-	.live-idle {
-		position: absolute; inset: 0; display: flex; flex-direction: column;
-		align-items: center; justify-content: center; gap: 1rem; color: #cbd5e1;
-	}
-	.idle-icon { width: 72px; height: 72px; opacity: 0.9; }
-	.idle-title { font-size: 1.2rem; font-weight: 700; }
-	.idle-sub { font-size: 0.85rem; opacity: 0.5; }
-	.idle-ad { margin-top: 1rem; width: min(90vw, 420px); }
+	.live-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; font-size: 0.875rem; }
+	.idle-icon { width: 4.5rem; height: 4.5rem; }
+	.idle-title { font-size: 1.375rem; font-weight: 700; }
+	.idle-sub { color: var(--muted-color); }
+	.idle-ad { margin-top: 0.75rem; width: min(90cqw, 26rem); }
 </style>

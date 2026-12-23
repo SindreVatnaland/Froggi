@@ -142,7 +142,7 @@ export function registerOverlayReadTools(server: McpServer) {
 	server.registerTool(
 		'test_overlay_animation',
 		{
-			description: 'Replay element animations in every open preview of an overlay (the show_overlay_preview view, or a preview page in a browser) — like the editor\'s "Test animation" button, but for the user\'s preview. Plays each element\'s animation-trigger out→in and, for elements with visibility animations, hides then shows them. Pass itemId to animate one element (ids from list_elements), or omit for all. Use it after adding animations so the user can see them; the preview also has a "▶ Test animations" button.',
+			description: 'Replay element animations in every open preview of an overlay (the show_overlay_preview view, or a preview page in a browser) — for the user\'s preview. Plays each element\'s animation-trigger out→in and, for elements with visibility animations, hides then shows them. Pass itemId to animate one element (ids from list_elements), or omit for all. Use it after adding animations so the user can see them; the preview also has a "▶ Test animations" button.',
 			inputSchema: { overlayId: z.string(), itemId: z.string().optional() },
 		},
 		async ({ overlayId, itemId }) => {
@@ -228,6 +228,7 @@ export function registerOverlayReadTools(server: McpServer) {
 					layerTitle: layer.title || undefined,
 					position: { x: item[COL]?.x, y: item[COL]?.y, w: item[COL]?.w, h: item[COL]?.h },
 					text: item.data?.string || undefined,
+					url: item.elementId === CustomElement.CustomBoxIframe ? item.data?.url : undefined,
 					// Your note on this element (data.description — hidden from the user).
 					aiNote: item.data?.description || undefined,
 					// The user's edits of this element since you last changed it (get_overlay_history itemId for what).
@@ -277,8 +278,8 @@ export function registerOverlayReadTools(server: McpServer) {
 				note: tsUrl
 					? 'publicUrl is the Tailscale Funnel URL — HTTPS, no interstitial, best for an in-chat iframe.'
 					: ngrokUrl
-						? 'Only ngrok is public. It works but its free-tier browser-warning page blocks iframe embeds (you cannot click through inside the chat). Enable Tailscale Funnel (Settings → Remote Access) for a clean, interstitial-free HTTPS URL.'
-						: 'No public tunnel is up. Enable Tailscale Funnel (recommended, Settings → Remote Access) or ngrok. Tailnet-only Tailscale serve does NOT expose the overlay port. Otherwise open localUrl on this machine or add it to OBS.',
+						? 'Only ngrok is public. It works but its free-tier browser-warning page blocks iframe embeds (you cannot click through inside the chat). Turn on Tailscale\'s "Public link" (Funnel, Settings → Remote access) for a clean, interstitial-free HTTPS URL.'
+						: 'No public tunnel is up. Turn on the "Public link" of Tailscale (Funnel, recommended) or ngrok in Settings → Remote access. Tailnet-only Tailscale serve does NOT expose the overlay port. Otherwise open localUrl on this machine or add it to OBS.',
 			});
 		},
 	);

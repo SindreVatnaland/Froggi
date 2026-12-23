@@ -201,7 +201,7 @@ export class ObsWebSocket {
 			if (err?.message?.includes('not available')) {
 				if (configure) this.messageHandler.sendMessage(
 					'Notification',
-					'Replay Buffer is now enabled in your OBS profile — OBS applies it after a restart (or open OBS Settings and press OK). Then press Enable again.',
+					'The replay buffer is on in OBS now. Restart OBS, then turn it on here again.',
 					NotificationType.Warning,
 				);
 				else this.log.info('Replay buffer is off in OBS — not started');
@@ -487,7 +487,7 @@ export class ObsWebSocket {
 					'Notification',
 					ok
 						? 'OBS WebSocket enabled. Connecting…'
-						: 'Could not enable automatically — enable in OBS → Tools → WebSocket Server Settings.',
+						: 'Turn it on in OBS: Tools, WebSocket Server Settings, Enable WebSocket server.',
 					ok ? NotificationType.Success : NotificationType.Warning,
 				);
 				if (ok) {

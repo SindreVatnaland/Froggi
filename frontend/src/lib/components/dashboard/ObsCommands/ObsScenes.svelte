@@ -36,93 +36,48 @@
 
 {#if scenes.length}
 	{#if favouriteScenes.length}
-		<div class="fav-grid">
+		<div class="favourites">
 			{#each favouriteScenes as name (name)}
-				<button class="scene-btn scene-btn--fav" class:scene-btn--live={current === name} on:click={() => switchScene(name)}>
-					{name}
-				</button>
+				<button class="choice" aria-pressed={current === name} on:click={() => switchScene(name)}>{name}</button>
 			{/each}
 		</div>
-		<button class="show-all" on:click={() => (showAll = !showAll)}>{showAll ? 'Hide other scenes' : 'All scenes'}</button>
 	{/if}
 	{#if listed.length}
-		<div class="flex flex-col gap-1.5" class:mt-2={favouriteScenes.length}>
+		<div class="choices">
 			{#each listed as name (name)}
-				<button class="scene-btn" class:scene-btn--live={current === name} on:click={() => switchScene(name)}>{name}</button>
+				<button class="choice" aria-pressed={current === name} on:click={() => switchScene(name)}>{name}</button>
 			{/each}
 		</div>
 	{/if}
-	<button class="show-all" on:click={() => (pickOpen = true)}>★ {favouriteScenes.length ? 'Edit favourites' : 'Pick favourite scenes'}</button>
+	<div class="more">
+		{#if favouriteScenes.length}<button class="btn-quiet" on:click={() => (showAll = !showAll)}>{showAll ? 'Hide other scenes' : 'All scenes'}</button>{/if}
+		<button class="btn-quiet" on:click={() => (pickOpen = true)}>{favouriteScenes.length ? 'Edit favourites' : 'Pick favourite scenes'}</button>
+	</div>
 
 	<Modal bind:open={pickOpen} on:close={() => (pickOpen = false)}>
-		<div class="confirm-box background-primary-color border-secondary text-secondary-color">
-			<p class="title">Favourite scenes</p>
-			<p class="desc">Favourites are big buttons at the top — saved on this device.</p>
-			<div class="pick-list">
+		<div class="dialog">
+			<p class="dialog-title">Favourite scenes</p>
+			<div class="frame list">
 				{#each scenes as name (name)}
-					<label class="pick-row border-secondary">
-						<input type="checkbox" class="toggle-check" checked={favourites.includes(name)} on:change={() => toggleFavourite(name)} />
-						<span>{name}</span>
+					<label class="row">
+						<span class="grow">{name}</span>
+						<input type="checkbox" class="switch" checked={favourites.includes(name)} on:change={() => toggleFavourite(name)} />
 					</label>
 				{/each}
 			</div>
-			<div class="actions">
-				<button class="btn text-sm h-9 px-5 border-secondary rounded confirm-ok" on:click={() => (pickOpen = false)}>Done</button>
+			<div class="dialog-actions">
+				<button class="btn btn-main" on:click={() => (pickOpen = false)}>Done</button>
 			</div>
 		</div>
 	</Modal>
 {:else}
-	<p class="hint">No scenes — connect OBS.</p>
+	<p class="note">OBS has no scenes yet.</p>
 {/if}
 
 <style>
-	.fav-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
-		gap: 0.4rem;
-	}
-	.scene-btn {
-		text-align: left;
-		font-size: 0.8rem;
-		padding: 0.35rem 0.6rem;
-		border-radius: 0.3rem;
-		border: 1px solid color-mix(in srgb, var(--secondary-color) 25%, transparent);
-		color: var(--secondary-color);
-		background: transparent;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.scene-btn--fav {
-		text-align: center;
-		font-weight: 600;
-		padding: 0.6rem 0.5rem;
-	}
-	.scene-btn:hover {
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
-	}
-	.scene-btn--live {
-		border-color: #ef4444;
-		background: color-mix(in srgb, #ef4444 15%, transparent);
-	}
-	.confirm-box { width: min(380px, 90vw); max-height: 80vh; padding: 1.25rem; border-radius: 0.375rem; display: flex; flex-direction: column; gap: 0.6rem; }
-	.title { font-weight: 700; }
-	.desc { font-size: 0.75rem; opacity: 0.55; }
-	.pick-list { display: flex; flex-direction: column; gap: 0.35rem; overflow-y: auto; }
-	.pick-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.45rem 0.6rem; border-radius: 0.3rem; font-size: 0.85rem; cursor: pointer; }
-	.toggle-check { width: 0.9rem; height: 0.9rem; }
-	.actions { display: flex; justify-content: flex-end; margin-top: 0.3rem; }
-	.confirm-ok { background: var(--secondary-color); color: var(--primary-color); }
-	.show-all {
-		margin-top: 0.4rem;
-		font-size: 0.7rem;
-		opacity: 0.5;
-		color: var(--secondary-color);
-		background: none;
-	}
-	.hint {
-		font-size: 0.7rem;
-		opacity: 0.4;
-		margin-top: 0.4rem;
-	}
+	.favourites { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.375rem; margin-bottom: 0.5rem; }
+	.favourites .choice { height: 2.75rem; }
+	.choice { overflow: hidden; text-overflow: ellipsis; }
+	.more { display: flex; gap: 0.875rem; margin-top: 0.5rem; }
+	.list { overflow-y: auto; }
 </style>

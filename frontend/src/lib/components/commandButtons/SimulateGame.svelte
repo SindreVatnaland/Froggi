@@ -20,7 +20,7 @@
 			delay: [1000, 0],
 			offset: 25,
 		}}
-		class="btn text-md whitespace-nowrap h-10 px-2 xl:text-xl border-secondary"
+		class="btn"
 		on:click={simulateGame}
 	>
 		Simulate Game Start
@@ -33,7 +33,7 @@
 			delay: [1000, 0],
 			offset: 25,
 		}}
-		class="btn text-md whitespace-nowrap h-10 px-2 xl:text-xl border-secondary"
+		class="btn"
 		on:click={simulateGameEnd}
 	>
 		Simulate Game End

@@ -18,6 +18,7 @@ interface Connection {
 }
 
 webSocketServer.on('connection', (socket: WebSocket) => {
+    socket.on('error', (err) => console.log('WebSocket error:', err.message)); // without a listener the end of Froggi
     if (connections.length >= MAX_LOCAL_CLIENTS) {
         console.log('Local WS rejected — connection limit reached');
         try {
@@ -51,10 +52,15 @@ setInterval(() => {
 
 const initSocket = (socket: WebSocket) => {
     socket.addEventListener("message", (message: WebSocket.MessageEvent) => {
-        const parse = JSON.parse(message.data as string);
+        let parse: Record<string, unknown>;
+        try {
+            parse = JSON.parse(message.data as string);
+        } catch {
+            return;
+        }
+        if (typeof parse !== 'object' || !parse) return;
         parse["socketId"] = connections?.find(conn => conn.socket === message.target)?.id ?? "";
         parentPort?.postMessage([JSON.stringify(parse)]);
-        initAuthentication(connections?.find(conn => conn.socket === message.target)?.id ?? "", parse["AuthorizationKey"] ?? "");
     });
 
     socket.addEventListener('close', () => {
@@ -94,11 +100,5 @@ parentPort?.on("message", <J extends keyof MessageEvents>(message: string) => {
 const initData = (socketId: string) => {
     parentPort?.postMessage(JSON.stringify({
         ["InitData"]: socketId,
-    }));
-}
-
-const initAuthentication = (socketId: string, authKey: string) => {
-    parentPort?.postMessage(JSON.stringify({
-        ["InitAuthentication"]: [socketId, authKey],
     }));
 }

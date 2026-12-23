@@ -1,7 +1,7 @@
 /**
- * Can this computer host a minigame online, and if not, what is the next step? A friend reaches the host through a
- * public address: ngrok (temporary, used first when it runs) or Tailscale with Funnel on (permanent). Shared by the
- * Minigames page (Share Code + HostSetupModal) and the MCP (get_online_play_status).
+ * The long code for a friend whose network lets no direct connection through (the short code: directService). It is a
+ * public address: ngrok (temporary, used first when it runs) or Tailscale with Funnel on (permanent). What is the next
+ * step? Shared by the Minigames page (HostCode + HostSetupModal) and the MCP (get_online_play_status).
  */
 export type NgrokInfo = { installed: boolean; authenticated: boolean; running: boolean };
 export type TailscaleInfo = { installed: boolean; authenticated: boolean; funnelActive: boolean };

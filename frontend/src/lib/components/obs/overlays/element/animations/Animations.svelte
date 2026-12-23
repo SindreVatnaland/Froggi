@@ -11,7 +11,6 @@
 	import { getRelativePixelSize } from '$lib/utils/helper';
 	import type { AnimationConfig } from 'svelte/animate';
 	import { COL, ROW } from '$lib/models/const';
-	import { Element } from 'svelte/types/compiler/interfaces';
 
 	const animationFlyRandom = (
 		node: any,

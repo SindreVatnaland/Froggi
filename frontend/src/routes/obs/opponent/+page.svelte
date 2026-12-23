@@ -10,7 +10,9 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 
-	$: bg = $page.url.searchParams.get('bg') || '#0b0e13';
+	// Without one: dark like the game, Froggi's paper while waiting.
+	$: ownBg = $page.url.searchParams.get('bg');
+	$: bg = ownBg || (live ? '#0b0e13' : 'var(--primary-color)');
 
 	$: state = $opponentGameState;
 	$: settings = state?.settings ?? null;
@@ -36,7 +38,7 @@
 		</div>
 		<LiveHud {settings} {frame} {p1Index} {p2Index} {score} />
 	{:else}
-		<div class="opp-idle">
+		<div class="opp-idle" class:on-own={ownBg}>
 			<img src="/icon.png" alt="Froggi" class="opp-icon" />
 			<p class="opp-title">Waiting for their game…</p>
 			<p class="opp-sub">This shows your opponent's game live while they play.</p>
@@ -47,11 +49,10 @@
 <style>
 	.opp-root { position: fixed; inset: 0; overflow: hidden; }
 	.opp-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-	.opp-idle {
-		position: absolute; inset: 0; display: flex; flex-direction: column;
-		align-items: center; justify-content: center; gap: 0.75rem; color: #cbd5e1;
-	}
-	.opp-icon { width: 64px; height: 64px; opacity: 0.9; }
-	.opp-title { font-size: 1.1rem; font-weight: 700; }
-	.opp-sub { font-size: 0.8rem; opacity: 0.5; }
+	.opp-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; font-size: 0.875rem; }
+	.opp-icon { width: 4rem; height: 4rem; }
+	.opp-title { font-size: 1.375rem; font-weight: 700; }
+	.opp-sub { color: var(--muted-color); }
+	/* On a colour from the address (dark or a key colour) the words are light in both looks. */
+	.on-own, .on-own .opp-sub { color: #cbd5e1; }
 </style>

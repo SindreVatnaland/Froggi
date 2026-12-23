@@ -11,24 +11,8 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption description="Customizable box" value={CustomElement.CustomBox} on:select={select}>
-		Custom Box
-	</SelectOption>
-	<SelectOption
-		description="Upload and utilize a custom image"
-		value={CustomElement.CustomImage}
-		on:select={select}
-	>
-		Custom Image
-	</SelectOption>
-	<SelectOption
-		description="Customizable text"
-		value={CustomElement.CustomString}
-		on:select={select}
-	>
-		Custom Text
-	</SelectOption>
-	<SelectOption description="Embed url" value={CustomElement.CustomBoxIframe} on:select={select}>
-		Embed URL
-	</SelectOption>
+	<SelectOption value={CustomElement.CustomBox} description="A frame or a coloured area" on:select={select}>Custom box</SelectOption>
+	<SelectOption value={CustomElement.CustomImage} description="Your own picture or video" on:select={select}>Custom image</SelectOption>
+	<SelectOption value={CustomElement.CustomString} description="Your own words" on:select={select}>Custom text</SelectOption>
+	<SelectOption value={CustomElement.CustomBoxIframe} description="A page from an address" on:select={select}>Web page</SelectOption>
 </div>

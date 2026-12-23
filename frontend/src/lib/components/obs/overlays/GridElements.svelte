@@ -63,7 +63,6 @@
 	import { strikeState } from '$lib/utils/store.svelte';
 
 	export let dataItem: GridContentItem;
-	export let edit: boolean = false;
 	export let preview: boolean = false;
 	export let boardHeight: number | undefined = undefined;
 	export let boardWidth: number | undefined = undefined;
@@ -89,7 +88,7 @@
 	let innerHeight = 0;
 
 	// Previews use placeholder data — except a screenshot of a frozen replay moment (previewFrozen).
-	$: defaultPreview = edit || (preview && !$previewFrozen);
+	$: defaultPreview = preview && !$previewFrozen;
 
 	$: style = {} as GridContentItemStyle;
 
@@ -239,12 +238,12 @@
 			{:else if STRIKING_ELEMENTS.has(dataItem.elementId)}
 				<Striking {dataItem} {defaultPreview} {style} strikeState={$strikeState} />
 			{:else if BINGO_ELEMENTS.has(dataItem.elementId)}
-				<BingoBoard {defaultPreview} {style} session={$bingoSession} />
+				<BingoBoard {preview} {style} session={$bingoSession} />
 			{:else if IRONMAN_ELEMENTS.has(dataItem.elementId)}
 				{#if dataItem.elementId === CustomElement.IronManRoster}
-					<IronManRoster {defaultPreview} {style} session={$ironManSession} currentChar={$ironManCurrentChar} />
+					<IronManRoster {preview} {style} session={$ironManSession} currentChar={$ironManCurrentChar} />
 				{:else}
-					<IronMan {dataItem} {defaultPreview} {style} session={$ironManSession} currentChar={$ironManCurrentChar} maxIcon={getRelativePixelSize(96, scaleH, scaleW)} />
+					<IronMan {dataItem} {preview} {style} session={$ironManSession} currentChar={$ironManCurrentChar} maxIcon={getRelativePixelSize(96, scaleH, scaleW)} />
 				{/if}
 			{/if}
 		</div>

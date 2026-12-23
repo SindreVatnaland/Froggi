@@ -15,46 +15,33 @@
 </script>
 
 <SelectAnimationTriggerOption
-	description="When Current Player Takes Damage"
 	value={AnimationTrigger.InGameCurrentPlayerPercent}
 	bind:selected={selectedOption[AnimationTrigger.InGameCurrentPlayerPercent]}
 	on:select={select}
->
-	Damage Increase
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Current Player Loses A Stock"
 	value={AnimationTrigger.InGameCurrentPlayerStockLost}
 	bind:selected={selectedOption[AnimationTrigger.InGameCurrentPlayerStockLost]}
 	on:select={select}
->
-	Stock Lost
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When Current Player Changes Character (Zelda-Sheik)"
+	description="Zelda and Sheik, for example"
 	value={AnimationTrigger.InGameCurrentPlayerCharacterChange}
 	bind:selected={selectedOption[AnimationTrigger.InGameCurrentPlayerCharacterChange]}
 	on:select={select}
->
-	Character Change
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When the current player's action state changes"
 	value={AnimationTrigger.InGameCurrentPlayerStateChange}
 	bind:selected={selectedOption[AnimationTrigger.InGameCurrentPlayerStateChange]}
 	on:select={select}
->
-	State Change
-</SelectAnimationTriggerOption>
+/>
 
 <SelectAnimationTriggerOption
-	description="When the current player performs a new technique"
+	description="A wavedash or a tech, for example"
 	value={AnimationTrigger.InGameCurrentPlayerTechniqueChange}
 	bind:selected={selectedOption[AnimationTrigger.InGameCurrentPlayerTechniqueChange]}
 	on:select={select}
->
-	Technique Change
-</SelectAnimationTriggerOption>
+/>

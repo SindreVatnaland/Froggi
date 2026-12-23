@@ -21,93 +21,29 @@
 </script>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div class="w-[420px] background-primary-color text-secondary-color border-secondary rounded-lg overflow-hidden flex flex-col">
-
-		<!-- Header -->
-		<div class="px-5 py-3 border-b border-secondary-color shrink-0">
-			<p class="font-semibold text-sm">New Overlay</p>
+	<div class="dialog">
+		<p class="dialog-title">New overlay</p>
+		<div class="shapes">
+			<button class="shape" on:click={createHorizontalOverlay}>
+				<span class="picture" style="aspect-ratio: 16 / 9;" />
+				<span><b>Horizontal</b><span class="note">16:9</span></span>
+			</button>
+			<button class="shape" on:click={createVerticalOverlay}>
+				<span class="picture" style="aspect-ratio: 9 / 16;" />
+				<span><b>Vertical</b><span class="note">9:16</span></span>
+			</button>
 		</div>
-
-		<!-- Body -->
-		<div class="p-5 flex flex-col gap-4">
-			<div>
-				<p class="modal-label">Aspect Ratio</p>
-				<div class="flex gap-3 mt-2">
-					<button class="ratio-card" on:click={createHorizontalOverlay}>
-						<div class="ratio-preview" style="aspect-ratio: 16 / 9; width: 100%;" />
-						<span class="ratio-label">Horizontal</span>
-						<span class="ratio-sub">16:9</span>
-					</button>
-					<button class="ratio-card" on:click={createVerticalOverlay}>
-						<div class="ratio-preview" style="aspect-ratio: 9 / 16; height: 80px;" />
-						<span class="ratio-label">Vertical</span>
-						<span class="ratio-sub">9:16</span>
-					</button>
-				</div>
-			</div>
-
-			<div class="border-t border-secondary-color pt-4">
-				<p class="modal-label">Or</p>
-				<button
-					class="btn text-xs h-8 px-4 border-secondary rounded mt-2 w-full"
-					on:click={importOverlay}
-				>
-					Import from file
-				</button>
-			</div>
+		<div class="dialog-actions">
+			<button class="btn" on:click={importOverlay}>Import .froggi</button>
 		</div>
 	</div>
 </Modal>
 
 <style>
-	.modal-label {
-		font-size: 0.7rem;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		opacity: 0.45;
-	}
-
-	.ratio-card {
-		flex: 1;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.75rem;
-		border: 1px solid var(--secondary-color);
-		border-radius: 0.25rem;
-		background: transparent;
-		cursor: pointer;
-		transition: background 0.15s;
-		opacity: 0.8;
-	}
-
-	.ratio-card:hover {
-		background: rgba(128, 128, 128, 0.08);
-		opacity: 1;
-	}
-
-	.ratio-card:active {
-		opacity: 0.5;
-	}
-
-	.ratio-preview {
-		background: rgba(128, 128, 128, 0.15);
-		border: 1px solid rgba(128, 128, 128, 0.2);
-		border-radius: 0.125rem;
-		max-width: 100%;
-	}
-
-	.ratio-label {
-		font-size: 0.8rem;
-		font-weight: 600;
-		color: var(--secondary-color);
-	}
-
-	.ratio-sub {
-		font-size: 0.7rem;
-		opacity: 0.45;
-		color: var(--secondary-color);
-	}
+	.shapes { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+	.shape { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.875rem; border: 1px solid var(--secondary-color); border-radius: 0.375rem; text-align: center; }
+	.shape:hover { background: var(--tint-color); }
+	.shape b { display: block; font-weight: 600; }
+	.picture { height: 5rem; border: 1px solid var(--line-color); border-radius: 0.25rem; background: var(--tint-color); }
+	.shape:hover .picture { background: var(--primary-color); }
 </style>

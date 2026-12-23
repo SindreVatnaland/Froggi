@@ -7,7 +7,7 @@
 <script lang="ts">
 	import { createEventDispatcher, onDestroy } from 'svelte';
 
-	// Text field with {{key}} highlighting: known keys tinted, unknown keys red (+ listed under the field).
+	// Text field with {{key}} highlighting: known keys tinted, unknown keys underlined (+ listed under the field).
 	// A textarea over a mirror div that shows the same text with the keys marked.
 	export let value = '';
 	/** Whether a {{key}} can be filled (trigger key or game-state path). */
@@ -15,6 +15,7 @@
 	export let multiline = false;
 	export let rows = 6;
 	export let placeholder = '';
+	export let label = '';
 	/** An address or a key: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts). */
 	export let secret = false;
 
@@ -50,34 +51,40 @@
 	onDestroy(() => activeKeyField.update((f) => (f === field ? null : f)));
 </script>
 
-<div class="key-field" class:multi={multiline} data-secret={secret || undefined}>
-	<div class="mirror" bind:this={mirror} aria-hidden="true">
-		{#each parts as p}{#if p.key}<mark class:bad={p.unknown}>{p.text}</mark>{:else}{p.text}{/if}{/each}{' '}
+<div class="named">
+	{#if label}<span class="note" aria-hidden="true">{label}</span>{/if}
+	<div class="key-field" class:multi={multiline} data-secret={secret || undefined}>
+		<div class="mirror" bind:this={mirror} aria-hidden="true">
+			{#each parts as p}{#if p.key}<mark class:bad={p.unknown}>{p.text}</mark>{:else}{p.text}{/if}{/each}{' '}
+		</div>
+		<textarea
+			bind:this={area}
+			bind:value
+			rows={multiline ? rows : 1}
+			{placeholder}
+			aria-label={label || undefined}
+			spellcheck="false"
+			on:focus={() => activeKeyField.set(field)}
+			on:scroll={sync}
+			on:input={sync}
+			on:change={() => dispatch('change')}
+			on:keydown={(e) => !multiline && e.key === 'Enter' && e.preventDefault()}
+		/>
 	</div>
-	<textarea
-		bind:this={area}
-		bind:value
-		rows={multiline ? rows : 1}
-		{placeholder}
-		spellcheck="false"
-		on:focus={() => activeKeyField.set(field)}
-		on:scroll={sync}
-		on:input={sync}
-		on:change={() => dispatch('change')}
-		on:keydown={(e) => !multiline && e.key === 'Enter' && e.preventDefault()}
-	/>
+	{#if unknown.length}
+		<p class="note unknown">Unknown key{unknown.length > 1 ? 's' : ''}, left empty: {unknown.map((k) => `{{${k}}}`).join(', ')}</p>
+	{/if}
 </div>
-{#if unknown.length}
-	<p class="unknown">Unknown key{unknown.length > 1 ? 's' : ''}: {unknown.map((k) => `{{${k}}}`).join(', ')} — fills in empty</p>
-{/if}
 
 <style>
+	.named { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
 	.key-field {
-		position: relative; border-radius: 0.3rem;
-		border: 1px solid color-mix(in srgb, var(--secondary-color) 30%, transparent);
+		position: relative; border-radius: 0.25rem;
+		border: 1px solid var(--line-color);
 	}
+	.key-field:focus-within { border-color: var(--secondary-color); }
 	.mirror, textarea {
-		margin: 0; padding: 0.45rem 0.5rem; font-family: monospace; font-size: 0.72rem; line-height: 1.35;
+		margin: 0; padding: 0.45rem 0.5rem; font-family: monospace; font-size: 0.75rem; line-height: 1.35;
 		white-space: pre; overflow: hidden; word-wrap: normal; box-sizing: border-box; width: 100%;
 	}
 	.multi .mirror, .multi textarea { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -86,8 +93,9 @@
 		position: relative; display: block; background: transparent; color: var(--secondary-color);
 		border: none; outline: none; resize: none; caret-color: var(--secondary-color);
 	}
+	textarea::placeholder { color: var(--muted-color); }
 	.multi textarea { resize: vertical; overflow: auto; }
-	mark { color: transparent; border-radius: 0.2rem; background: color-mix(in srgb, #40dca5 30%, transparent); }
-	mark.bad { background: color-mix(in srgb, #ef4444 45%, transparent); }
-	.unknown { font-size: 0.66rem; color: #f87171; }
+	mark { color: transparent; border-radius: 0.25rem; background: var(--line-color); }
+	mark.bad { background: none; text-decoration: underline wavy var(--danger-color); }
+	.unknown { overflow-wrap: anywhere; color: var(--danger-color); }
 </style>

@@ -44,7 +44,7 @@ import type { SecretAsk, SecretInfo } from './secrets';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
-import type { LobbyState, MinigameType, LobbyPlayer } from '../models/types/lobby';
+import type { DirectState } from '../models/types/direct';
 
 export interface MessageEvents {
 	Authorize: (isAuthorized: boolean) => void;
@@ -187,11 +187,8 @@ export interface MessageEvents {
 
 	AuthorizationKey: (key: string) => void;
 	AuthorizationKeyUpdate: (key: string) => void;
-	InitAuthentication: (socketId: string, authKey: string) => void;
 	RecentGamesReorder: (fromIndex: number, toIndex: number) => void;
 
-	CleanupCustomResources: () => void;
-	CleanupCustomResourcesByOverlayId: (overlayId: string) => void;
 	ControllerCommand: (command: Controller) => void;
 	ControllerCommandAdd: (command: ControllerCommand) => void;
 	ControllerCommandDelete: (commandId: string) => void;
@@ -207,9 +204,6 @@ export interface MessageEvents {
 		requestData?: PayloadType,
 	) => void;
 
-	TestAnimationTrigger: () => void;
-	TestCustomAnimationTrigger: () => void;
-	TestVisibilityTrigger: () => void;
 	/** Replay element animations in preview renders (MCP test_overlay_animation / preview button). No itemId = every element. */
 	PreviewTestAnimation: (overlayId?: string, itemId?: string) => void;
 
@@ -404,24 +398,16 @@ export interface MessageEvents {
 	/** Fires when a new game starts — carries the char the local player queued with */
 	IronManCurrentChar: (data: { localCharId: number | null; oppCharId: number | null }) => void;
 
-	// ── Unified lobby (game-agnostic host/join, then pick a minigame) ──────────
-	StartLobby: () => void;
-	PeerConnect: (hostUrl: string) => void;
-	SelectMinigame: (game: MinigameType | null) => void;
-	KickPlayer: (playerId: string) => void;
-	LeaveLobby: () => void;
-	/** Host launches the currently selected minigame for everyone in the lobby. */
-	StartMinigame: () => void;
-	/** Host toggles public hosting: when true, an invite is posted to the Discord channel (anyone can join). */
-	SetLobbyPublic: (isPublic: boolean) => void;
-	LobbyState: (state: LobbyState | null) => void;
-	/** Internal (Electron-only): lobby hands a started game off to its minigame service. */
-	LobbyStartMinigame: (data: { game: MinigameType; players: LobbyPlayer[] }) => void;
-	/** Electron → renderer: a froggi://join/<code> deep link or Discord "Join" was activated.
-	 *  The renderer routes it through the normal connect-code join (detects bingo/ironman). */
+	// ── Playing a minigame with a friend by short code (directService) ─────────
+	DirectHost: () => void;
+	DirectJoin: (code: string) => void;
+	/** Host or guest: close the connection. */
+	DirectLeave: () => void;
+	DirectState: (state: DirectState | null) => void;
+	/** A froggi://join/<code> link or Discord's "Join" was pressed: the minigames page joins, as if the code was typed. */
 	JoinWithCode: (code: string) => void;
-	/** Internal (Electron-only): a minigame-scoped peer message routed to its service. */
-	LobbyPeerMessage: (msg: { scope: MinigameType; type: string; payload?: unknown; fromPlayerId: string | null }) => void;
+	/** Host: post the game on the Froggi Discord, so anyone can join. */
+	SetLobbyPublic: (isPublic: boolean) => void;
 
 	/** User-submitted feature request / bug report → developer Discord channel. */
 	SubmitFeedback: (data: { type: 'feature' | 'bug'; message: string; includeLogs: boolean }) => void;

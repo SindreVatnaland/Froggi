@@ -157,6 +157,7 @@ export class ElectronSetService {
 		}
 		this.resumeRpsTimer();
 		this.initListeners();
+		if (this.state.phase !== 'lobby') setImmediate(() => this.storeLiveStats.setBestOf(this.state.bestOf));
 	}
 
 	// ── Phone links ─────────────────────────────────────────────────────────────────────────────
@@ -164,16 +165,19 @@ export class ElectronSetService {
 	// striking actions are only accepted with a token, and only for that player / on their turn. The
 	// host (app window or a browser with the password) sends no token and may do anything.
 	private tokens(): { 1: string; 2: string } {
-		let tokens = this.strikeStore.getPlayerTokens();
-		if (!tokens) {
-			tokens = { 1: crypto.randomBytes(12).toString('hex'), 2: crypto.randomBytes(12).toString('hex') };
-			this.strikeStore.setPlayerTokens(tokens);
-		}
+		return this.strikeStore.getPlayerTokens() ?? this.newTokens();
+	}
+
+	/** For the next players: phones that still have the old links can't act any more. */
+	private newTokens(): { 1: string; 2: string } {
+		const tokens = { 1: crypto.randomBytes(12).toString('hex'), 2: crypto.randomBytes(12).toString('hex') };
+		this.strikeStore.setPlayerTokens(tokens);
 		return tokens;
 	}
 
-	private sendTokens() {
-		this.messageHandler.sendHostMessage('StrikePlayerTokens', this.tokens());
+	/** To the host only: the window, and devices with the host password (HOST_DATA_TOPICS). */
+	private sendTokens(tokens = this.tokens()) {
+		this.messageHandler.sendMessage('StrikePlayerTokens', tokens);
 	}
 
 	/** Which player a token belongs to; undefined = no token (host). null = invalid token. */
@@ -327,6 +331,14 @@ export class ElectronSetService {
 			s.phase = 'rpsResult';
 		}
 		this.setState(s);
+	}
+
+	/** These two are done: nobody is connected any more, and the next players get new links. */
+	private closeSet() {
+		this.clearRpsTimer();
+		this.setState(makeLobbyState());
+		this.storeLiveStats.setBestOf(3); // what every other game is counted by
+		this.sendTokens(this.newTokens());
 	}
 
 	startSet(p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement = true, ruleset: StrikeRuleset = 'singles', tags?: { p1: [string, string]; p2: [string, string] }) {
@@ -535,6 +547,7 @@ export class ElectronSetService {
 		this.clearRpsTimer();
 		if (winner === null) {
 			this.setState({ ...makeLobbyState(), connectedPlayers: this.state.connectedPlayers ?? [] });
+			this.storeLiveStats.setBestOf(3);
 			this.log.info('Match cancelled by the host');
 			return;
 		}
@@ -842,8 +855,12 @@ export class ElectronSetService {
 
 	private initListeners() {
 		this.clientEmitter.on('StartSet', async (p1Name, p2Name, bestOf, allowAgreement, ruleset, teams) => {
+			// Someone else's turn at this setup. A rematch keeps its links, and so does a set that is started over.
+			const last = this.state;
+			if (last.phase === 'setComplete' && (last.p1Name !== p1Name || last.p2Name !== p2Name)) this.closeSet();
 			// Start first so player actions right after the start aren't dropped while games clear.
 			this.startSet(p1Name, p2Name, bestOf, allowAgreement ?? true, ruleset ?? 'singles', teams?.tags);
+			this.storeLiveStats.setBestOf(bestOf); // for overlays, win chances and when the set is over
 			await this.storeGames.clearRecentGames();
 			this.localEmitter.emit('SetStarted', { p1Name: this.state.p1Name, p2Name: this.state.p2Name, bestOf, ruleset: ruleset ?? 'singles' });
 		});
@@ -887,13 +904,7 @@ export class ElectronSetService {
 		this.localEmitter.on('RecentGames', (games) => this.syncFromGames(games ?? []));
 		this.clientEmitter.on('MarkWarmup', () => this.markWarmup());
 		this.clientEmitter.on('UndoLastGame', () => this.undoLastGame());
-		this.clientEmitter.on('ResetSet', () => {
-			this.clearRpsTimer();
-			this.setState(makeLobbyState());
-			// New links for the next set — old QR codes stop working.
-			this.strikeStore.setPlayerTokens({ 1: crypto.randomBytes(12).toString('hex'), 2: crypto.randomBytes(12).toString('hex') });
-			this.sendTokens();
-		});
+		this.clientEmitter.on('ResetSet', () => this.closeSet());
 		this.clientEmitter.on('StrikePlayerTokensRequest', () => this.sendTokens());
 		this.localEmitter.on('SidesSwapped', (kind) => this.swapSides(kind));
 		this.clientEmitter.on('StrikePlayerConnect', (player, token) => {

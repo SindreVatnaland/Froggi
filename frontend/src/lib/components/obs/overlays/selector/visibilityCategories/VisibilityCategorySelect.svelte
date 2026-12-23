@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { statsScene } from '$lib/utils/store.svelte';
-	import { fly } from 'svelte/transition';
+	import Picker from '../Picker.svelte';
 	import SessionStateVisibilitySelect from './SessionStateVisibilitySelect.svelte';
 	import InGameStateVisibilitySelect from './InGameStateVisibilitySelect.svelte';
 	import InGamePlayer1StateVisibilitySelect from './InGamePlayer1StateVisibilitySelect.svelte';
@@ -139,136 +139,69 @@
 		},
 	];
 
-	let selectedCategory: VisibilityCategory =
-		buttons.find((button) => button.visible)?.category ?? VisibilityCategory.InGameState;
+	const groups = buttons.filter((button) => button.visible).map((button) => button.category);
+	let selectedCategory: string = groups[0];
 </script>
 
-<div class="w-full h-full flex flex-col gap-4">
-	<h1 class="text-lg font-medium">Category</h1>
-	<div class="w-lg 3xl:w-full flex flex-wrap gap-2">
-		{#each buttons.filter((b) => b.visible) as button}
-			<div class="grid gap-2 justify-start items-start">
-				<button
-					class={`btn text-md whitespace-nowrap h-10 px-2 xl:text-xl border rounded ${
-						selectedCategory === button.category
-							? 'border-secondary bg-opacity-50'
-							: 'border-white'
-					}`}
-					on:click={() => {
-						selectedCategory = button.category;
-					}}
-				>
-					{button.category}
-				</button>
-			</div>
-		{/each}
-	</div>
-	<h1 class="text-lg font-medium">Options</h1>
-	<!-- The leaving and the arriving options share one grid cell (no stacking); the new ones wait for the old to leave. -->
-	<div class="grid" style="align-content: start">
-	{#key selectedCategory}
-		<div
-			style="grid-area: 1 / 1"
-			in:fly={{ duration: 150, x: 16, delay: 100 }}
-			out:fly={{ duration: 100, x: -16 }}
-			class="overflow-auto"
-		>
-			{#if selectedCategory === VisibilityCategory.Session}
-				<div class="flex flex-col gap-2">
-					<SessionStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.InGameState}
-				<div class="flex flex-col gap-2">
-					<InGameStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.InGameNumber}
-				<div class="flex flex-col gap-2">
-					<InGameNumberVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.Player1State}
-				<div class="flex flex-col gap-2">
-					<InGamePlayer1StateVisibilitySelect
-						on:select={select}
-						{selectedVisibilityOption}
-					/>
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.Player2State}
-				<div class="flex flex-col gap-2">
-					<InGamePlayer2StateVisibilitySelect
-						on:select={select}
-						{selectedVisibilityOption}
-					/>
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.Doubles}
-				<DoublesVisibilitySelect on:select={select} {selectedVisibilityOption} />
-			{/if}
-			{#if selectedCategory === VisibilityCategory.MatchStats}
-				<div class="flex flex-col gap-2">
-					<MatchStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame}
-				<div class="flex flex-col gap-2">
-					<RecentGameVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame1Summary}
-				<div class="flex flex-col gap-2">
-					<Game1SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame2Summary}
-				<div class="flex flex-col gap-2">
-					<Game2SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame3Summary}
-				<div class="flex flex-col gap-2">
-					<Game3SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame4Summary}
-				<div class="flex flex-col gap-2">
-					<Game4SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RecentGame5Summary}
-				<div class="flex flex-col gap-2">
-					<Game5SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RankStats}
-				<div class="flex flex-col gap-2">
-					<RankStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.RankPrediction}
-				<div class="flex flex-col gap-2">
-					<RankPredictionVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.StageStriking}
-				<div class="flex flex-col gap-2">
-					<StrikeVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.Controller}
-				<div class="flex flex-col gap-2">
-					<ControllerVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-			{#if selectedCategory === VisibilityCategory.IronMan}
-				<div class="flex flex-col gap-2">
-					<IronManVisibilitySelect on:select={select} {selectedVisibilityOption} />
-				</div>
-			{/if}
-		</div>
-		<br />
-	{/key}
-	</div>
-</div>
+<Picker {groups} bind:group={selectedCategory} let:shown>
+	{#if shown === VisibilityCategory.Session}
+		<SessionStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.InGameState}
+		<InGameStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.InGameNumber}
+		<InGameNumberVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.Player1State}
+		<InGamePlayer1StateVisibilitySelect
+			on:select={select}
+			{selectedVisibilityOption}
+		/>
+	{/if}
+	{#if shown === VisibilityCategory.Player2State}
+		<InGamePlayer2StateVisibilitySelect
+			on:select={select}
+			{selectedVisibilityOption}
+		/>
+	{/if}
+	{#if shown === VisibilityCategory.Doubles}
+		<DoublesVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.MatchStats}
+		<MatchStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame}
+		<RecentGameVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame1Summary}
+		<Game1SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame2Summary}
+		<Game2SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame3Summary}
+		<Game3SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame4Summary}
+		<Game4SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RecentGame5Summary}
+		<Game5SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RankStats}
+		<RankStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.RankPrediction}
+		<RankPredictionVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.StageStriking}
+		<StrikeVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.Controller}
+		<ControllerVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.IronMan}
+		<IronManVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+</Picker>

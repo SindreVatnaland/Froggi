@@ -36,6 +36,36 @@ export const isPercentColorElement = (elementId: number) => elementId >= 1001 &&
 /** Which ElementPayload fields actually affect each kind — so a client sets only relevant options. */
 export const ELEMENT_KIND_OPTIONS: Record<ElementKind, string[]> = {
 	text: ['string', 'font.family / font.src', 'css.color', 'css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'textStroke', 'shadow', 'percent.startColor/endColor (percent elements only)', 'transform', 'class.alignment'],
-	image: ['image.src', 'image.name', 'image.objectFit (contain|cover)', 'colorOverlay {enabled, color, strength 0-100} — recolor the image (100 = solid silhouette in that color, lower = tint)', 'css.opacity', 'shadow', 'transform', 'class.alignment'],
-	box: ['css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width} (controller elements 3100–3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'transform'],
+	image: ['image.src', 'image.name', 'image.objectFit (contain|cover)', 'colorOverlay {enabled, color, strength 0-100}: recolor the image (100 = solid silhouette in that color, lower = tint)', 'css.opacity', 'shadow', 'transform', 'class.alignment'],
+	box: ['css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width} (controller elements 3100 to 3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'transform'],
+};
+
+// The scene, the layer and the panel say the rest: "PostGamePlayer1OverallDamageTotal" is "Player 1 damage dealt".
+const SHORTER: [RegExp, string][] = [
+	[/^CustomString$/, 'Text'],
+	[/^CustomImage$/, 'Image'],
+	[/^CustomBox$/, 'Box'],
+	[/^CustomBoxIframe$/, 'WebPage'],
+	[/^PostGameHighlightVideo$/, 'Media'],
+	[/^(PostGameMatch|LiveMatch)(?=\w)/, 'Set'],
+	[/^CurrentSetGameRecent/, 'LastGame'],
+	[/^CurrentSet(?=Game)/, ''],
+	[/^(PostGame|InGame|Live)(?=[A-Z]\w)/, ''],
+	[/^SlippiRank/, 'Rank'],
+	[/^StrikeRps/, 'RockPaperScissors'],
+	[/Overall|ActionCount|AttackCount/, ''],
+	[/DamageTotal/, 'DamageDealt'],
+	[/Character(?=Icon|Render)|Count$/, ''],
+	[/CurrentPlayer/, 'Your'],
+	[/CurrentTeam/, 'YourTeam'],
+	[/FoD/, 'Fountain'],
+	[/LCancel/, 'Lcancel'],
+];
+
+/** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
+export const elementName = (item: { elementId: number; data?: { string?: string } }) => {
+	const text = item.elementId === CustomElement.CustomString ? item.data?.string?.trim() : '';
+	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
+	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+	return text || words.replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`).replace('lcancel', 'L-cancel').replace(/\bko(s?)\b/g, 'KO$1');
 };

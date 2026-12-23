@@ -5,11 +5,11 @@ export const appTopics: ContentTopic[] = [
 		id: 'troubleshooting-no-game-data',
 		title: 'Dolphin is connected but overlays show nothing',
 		category: 'app',
-		summary: 'Froggi connects to Dolphin but no game data arrives (no percent/stocks, scene never leaves Menu) — usually Dolphin was not started from Slippi Launcher, or the replay folder is wrong.',
+		summary: 'Froggi connects to Dolphin but no game data arrives (no percent/stocks, scene never leaves Menu). Usually Dolphin was not started from Slippi Launcher, or the replay folder is wrong.',
 		blocks: [
 			{
 				type: 'list',
-				text: 'Check in this order (nothing is written to the error log for these, so diagnose_errors will not show them — read_recent_logs with search "Dolphin" shows whether Dolphin was found and reached "Connection State: CONNECTED"):',
+				text: 'Check in this order (nothing is written to the error log for these, so diagnose_errors will not show them; read_recent_logs with search "Dolphin" shows whether Dolphin was found and reached "Connection State: CONNECTED"):',
 				items: [
 					'Dolphin started outside Slippi Launcher (a standalone Dolphin, an old shortcut, or opening the .app/.exe directly): Froggi can find and connect to the process, but that Dolphin does not send Slippi game data. Fix: close Dolphin and start it from Slippi Launcher (Play / Watch). The log then shows "Dolphin Found" and "Connection State: CONNECTED", and game start appears when a game begins.',
 					'Replay folder: post-game stats and rank changes are read from the replays. If Slippi Launcher → Settings → Replays points at a folder that does not exist (on Windows often OneDrive\\Documents\\Slippi instead of Documents\\Slippi), live data works but post-game stats do not. Set the real folder and restart Froggi.',
@@ -28,9 +28,9 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Home → Share live game shows a preview of exactly what friends see: the stage, the characters moving, and a Melee-style HUD (percent and stocks along the bottom by port, centred; timer and set score on top).',
-					'"Open live view" opens it in a window on this computer. To share it, use a link: Permanent (Tailscale Funnel — never changes) or Temporary (ngrok — changes when ngrok restarts). Links stay hidden until "Show"; Copy works either way.',
-					'If Tailscale or ngrok isn\'t set up, the card says what is missing (not installed / not logged in / Funnel off) and "Set up …" goes to Settings → Remote Access.',
+					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving, and a Melee-style HUD (percent and stocks along the bottom by port, centred; timer and set score on top).',
+					'"Permanent link" (Tailscale) never changes. "Temporary link" (ngrok) is new each time ngrok starts. Both stay hidden until you click them, and Copy works either way. "Open it in a window" shows it on this computer.',
+					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access.',
 					'Viewers can only watch (up to 5). Controlling Froggi still needs the host password.',
 				],
 			},
@@ -40,7 +40,7 @@ export const appTopics: ContentTopic[] = [
 		id: 'discord-rich-presence',
 		title: 'Discord Rich Presence',
 		category: 'app',
-		summary: 'Your Discord profile shows what you play: the mode, the stage, both players, the set score and your rank. Friends join your minigame lobby with one click.',
+		summary: 'Your Discord profile shows what you play: the mode, the stage, both players, the set score and your rank. Friends join your minigame with one click.',
 		blocks: [
 			{
 				type: 'list',
@@ -48,7 +48,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'In a game: the mode (e.g. "Ranked - In Game"), both connect codes with the set score, the stage picture with your rank badge, and the time left. Two buttons show each player\'s tag, character, stocks and percent and open their slippi.gg profile.',
 					'In the menus: your rank and rating, or the set score after a game.',
-					'Minigames (Bingo, Iron Man): the game and its progress. While you host an online lobby with a free spot, Discord shows a Join button — a friend who clicks it joins your lobby in Froggi.',
+					'Minigames (Bingo, Iron Man): the game and its progress. While you host with a free spot, Discord shows a Join button: a friend who clicks it joins your game in Froggi.',
 					'In the menus and in minigames without a free spot, a "Get Froggi" button links to the download page.',
 				],
 			},
@@ -72,12 +72,12 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Core pieces:',
 				items: [
-					'Overlay editor — build custom HUDs from draggable/resizable elements on a grid',
-					'OBS integration — connect via obs-websocket, embed overlays as browser sources, automate scene switching',
-					'Overlay injection (Windows only) — render an overlay directly over the Dolphin game window, not just in OBS',
-					'Minigames — Bingo and Iron Man, playable solo, local co-op, or remote with a friend',
-					'Remote access — Tailscale or ngrok let you (or a friend) reach Froggi from outside your local network',
-					'Game history — your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game History)',
+					'Overlay editor: build custom HUDs from elements you drag and resize on a canvas',
+					'OBS integration: connect via obs-websocket, embed overlays as browser sources, automate scene switching',
+					'Overlays inside the game (Windows only): an overlay on top of the Dolphin window, not just in OBS',
+					'Minigames: Bingo and Iron Man, alone, with two at one computer (Iron Man), or online with a friend by a short code',
+					'Remote access: Tailscale or ngrok let you reach Froggi from outside your local network',
+					'Game history: your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game history)',
 					'AI chat: Claude, ChatGPT, OpenCode or LM Studio beside the app, or your own AI app connected to Froggi (ai-chat, connect-ai-app)',
 				],
 			},
@@ -87,15 +87,15 @@ export const appTopics: ContentTopic[] = [
 		id: 'os-limitations',
 		title: 'Platform differences (Windows / macOS / Linux)',
 		category: 'app',
-		summary: 'Overlay injection into the game window is Windows-only. Everything else — overlays in OBS, minigames, remote access — works on all three platforms.',
+		summary: 'Overlays inside the game window and controller buttons as a trigger need Windows. Everything else (overlays in OBS, minigames, remote access) works on all three platforms.',
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'Froggi runs on Windows, macOS, and Linux. The one platform-specific feature is overlay injection: rendering an overlay directly over the Dolphin window (as opposed to inside OBS as a browser source). That uses @asdf-overlay, a Windows-only native DLL injection mechanism — it is not available on macOS or Linux. Everything else — building overlays, embedding them in OBS as browser sources, remote access via Tailscale/ngrok, minigames, and automation — works identically across all three platforms.',
+				text: 'Froggi runs on Windows, macOS, and Linux. Two things only work on Windows: showing an overlay inside the Dolphin game window (see "show-inside-the-game", also for what to do instead), and controller buttons as a trigger. Everything else works on all three: overlays in OBS, minigames, remote access, flows and the AI chat.',
 			},
 			{
 				type: 'note',
-				text: 'If injection reports "unavailable — failed to load native module," that is expected on macOS/Linux; on Windows it usually means the native module failed to load in the packaged build (check the "AI Assistant" logs tool, or main.log, for the underlying error) or antivirus is blocking the DLL.',
+				text: '"Overlays in the game do not work on this computer" on Windows: the part of Froggi that draws in the game did not load. The log has the reason (read_recent_logs, or main.log); often an antivirus blocks the file.',
 			},
 		],
 	},
@@ -109,7 +109,7 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Open and use it:',
 				items: [
-					'The speech bubble in the left bar, the same button in the overlay editor, or Settings → AI Assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
+					'The speech bubble in the left bar (also while you edit an overlay), or Settings → AI assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
 					'Pick the AI at the top of the chat, the model and the effort under the message field. Effort = how long it thinks before it answers: more for big builds, less for quick questions, and more uses more. "Standard effort" is the model\'s own',
 					'Enter sends, Shift + Enter makes a new line, the square button stops an answer',
 					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5',
@@ -127,7 +127,7 @@ export const appTopics: ContentTopic[] = [
 					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser, or an API key',
 					'OpenCode: many models in one program. It starts with free ones (they may keep what you write), and /connect in OpenCode adds your own providers, like OpenRouter or Ollama. Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
 					'LM Studio: free models on this computer. Start its server under Developer, turn on "Allow per-request MCPs" in the Server Settings, and download a model with tool use',
-					'The AI Assistant switches in Settings decide what it may do: "Read & explain" and "Allow edits"',
+					'The AI assistant switches in Settings decide what it may do: "Read & explain" and "Allow edits"',
 				],
 			},
 			{
@@ -170,11 +170,11 @@ export const appTopics: ContentTopic[] = [
 		id: 'connect-ai-app',
 		title: 'Connecting an AI app to Froggi',
 		category: 'app',
-		summary: 'Settings → AI Assistant → "Connect an AI app": pick your app and press the button — Claude Desktop, Claude Code, Cursor, VS Code, or any other MCP app.',
+		summary: 'Settings → AI assistant → "Connect an AI app": pick your app and press the button. Works with Claude Desktop, Claude Code, Cursor, VS Code and any other MCP app.',
 		blocks: [
 			{
 				type: 'list',
-				text: 'Turn on the AI Assistant toggles (read, and optionally edits), then pick your app and press its button. Each button makes a new token (that app\'s own access) and puts it in for you:',
+				text: 'Turn on "Read & explain" in Settings → AI assistant (and "Allow edits" if it may change things), then pick your app and press its button. Each button makes a new token (that app\'s own access) and puts it in for you:',
 				items: [
 					'Claude Desktop: "Add to Claude Desktop" installs the local Froggi extension (.mcpb) with its token inside; nothing to paste, nothing leaves this computer',
 					'Claude Code: "Copy command" copies a `claude mcp add` command with the token in the address (it first removes an older froggi entry; "No MCP server named froggi" there is fine). Run it in a terminal, then /mcp',
@@ -195,7 +195,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: '"No valid token" in an AI app means it was revoked, or was connected before Froggi used tokens (2.0.0-beta.99). Fix: Settings → AI Assistant → "Connect an AI app" and add it again. Tokens can only be made and revoked in the Froggi app on the computer it runs on, never from another device.',
+				text: '"No valid token" in an AI app means it was revoked, or was connected before Froggi used tokens (2.0.0-beta.99). Fix: Settings → AI assistant → "Connect an AI app" and add it again. Tokens can only be made and revoked in the Froggi app on the computer it runs on, never from another device.',
 			},
 			{
 				type: 'note',
@@ -207,7 +207,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Apps on this computer need no Tailscale. Settings → AI Assistant → Advanced (collapsed) → "Expose over Tailscale (HTTPS)" is only for an AI app on ANOTHER of your devices in the same tailnet: turn it on, then "Copy link" gives an address with its own token (https://<this computer>:3300/froggi/mcp/<token>). It runs on its own port, so the public link of "Share live game" (Tailscale Funnel) never reaches it. Web/cloud apps (claude.ai, the Claude mobile app\'s connectors) run on remote servers and can\'t reach a tailnet address.',
+				text: 'Apps on this computer need no Tailscale. Settings → AI assistant → Advanced (collapsed) → "AI apps on your other devices" is only for an AI app on ANOTHER of your devices in the same tailnet: turn it on, then "Copy link" gives an address with its own token (https://<this computer>:3300/froggi/mcp/<token>). It runs on its own port, so the public link of "Share live game" (Tailscale Funnel) never reaches it. Web/cloud apps (claude.ai, the Claude mobile app\'s connectors) run on remote servers and can\'t reach a tailnet address.',
 			},
 		],
 	},
@@ -215,25 +215,25 @@ export const appTopics: ContentTopic[] = [
 		id: 'game-history',
 		title: 'Game history: ask the AI about your play',
 		category: 'app',
-		summary: 'Froggi imports your Slippi replays into a local game history so the AI assistant can answer questions about your performance — records vs a player, matchups, stages, tech skill, trends.',
+		summary: 'Froggi imports your Slippi replays into a local game history so the AI assistant can answer questions about your performance: records vs a player, matchups, stages, tech skill, trends.',
 		blocks: [
 			{
 				type: 'list',
-				text: 'Settings → Game History:',
+				text: 'Settings → Game history:',
 				items: [
-					'Import replays — imports every replay in the Slippi replay folder that isn\'t in the history yet (the card shows how many), newest first, with a progress bar. It runs in the background (~0.5 s per replay) and pauses while a game is running.',
-					'Cancel — stops the import; imported games stay and the next import picks up the rest (Resume import).',
-					'Add each game when it ends (on by default) — keeps the history up to date after the first import.',
-					'"Me" is the connect code you are signed in to Slippi with — offline games have no connect code, so they are in the history but not in your personal record.',
+					'"Import replays" imports every replay in the Slippi replay folder that isn\'t in the history yet (the card shows how many), newest first, with a progress bar. It runs in the background (~0.5 s per replay) and pauses while a game is running.',
+					'"Stop" ends the import. Imported games stay, and "Resume import" picks up the rest.',
+					'"Add each game when it ends" (on by default) keeps the history up to date after the first import.',
+					'"Me" is the connect code you are signed in to Slippi with. Offline games have no connect code, so they are in the history but not in your personal record.',
 				],
 			},
 			{
 				type: 'paragraph',
-				text: 'Ask the assistant things like "what is my record vs ABC#123 in friendlies", "which matchup do I lose most in ranked", "how is my L-cancel rate this month", "my best stage as Falco". It reads the history with read-only queries (get_game_history_schema → query_game_history); with edits allowed it can also start or cancel an import (import_replays). Doubles games are included: stocks, KOs, damage, tech skill and inputs per player; punish / neutral stats are singles-only (Slippi computes them for two players).',
+				text: 'Ask the assistant things like "what is my record vs ABC#123 in friendlies", "which matchup do I lose most in ranked", "how is my L-cancel rate this month", "my best stage as Falco". It reads the history with read-only queries (get_game_history_schema → query_game_history); with edits allowed it can also start or stop an import (import_replays). Doubles games are included: stocks, KOs, damage, tech skill and inputs per player; punish / neutral stats are singles-only (Slippi computes them for two players).',
 			},
 			{
 				type: 'note',
-				text: 'The history is a separate local file (history.sqlite in the Froggi app-data folder) built only from your replays — the assistant can\'t read anything else through it. Only replays in the Slippi replay folder are included; deleting history.sqlite rebuilds it from the replays.',
+				text: 'The history is a separate local file (history.sqlite in the Froggi app-data folder) built only from your replays. The assistant can\'t read anything else through it. Only replays in the Slippi replay folder are included; deleting history.sqlite rebuilds it from the replays.',
 			},
 		],
 	},
@@ -245,15 +245,15 @@ export const appTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'Logs live in main.log in the Froggi app-data folder (Windows: %APPDATA%\\froggi\\main.log; macOS: ~/Library/Application Support/Froggi/main.log). With Settings → AI Assistant → read access on, Claude can call diagnose_errors: it reads the last few app sessions (so a crash that closed Froggi is still visible), groups repeated errors, and labels known causes as local (you can fix it — e.g. Slippi replay folder missing, OBS WebSocket off, port already in use), benign, or dev (a bug).',
+				text: 'Logs live in main.log in the Froggi app-data folder (Windows: %APPDATA%\\froggi\\main.log; macOS: ~/Library/Application Support/Froggi/main.log). With Settings → AI assistant → "Read & explain" on, Claude can call diagnose_errors: it reads the last few app sessions (so a crash that closed Froggi is still visible), groups repeated errors, and labels known causes as local (you can fix it, e.g. Slippi replay folder missing, OBS WebSocket off, port already in use), benign, or dev (a bug).',
 			},
 			{
 				type: 'list',
 				text: 'Sending a crash report:',
 				items: [
-					'Through Claude: with write access on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors.',
+					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors.',
 					'Manually: Settings → Feedback → Bug report, optionally with logs attached.',
-					'Automatic crash reports only go out if "Crash reports" is enabled in Settings.',
+					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Updates.',
 					'Everything sent is scrubbed: your home folder, username, Slippi connect codes and IP addresses are removed.',
 				],
 			},

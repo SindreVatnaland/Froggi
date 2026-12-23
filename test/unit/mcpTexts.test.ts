@@ -5,7 +5,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import fs from 'fs';
 import path from 'path';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
-import { froggiMcpServer, LONG_ANSWERS, MCP_INSTRUCTIONS, MCP_TEXT_LIMIT } from '../../electron/services/mcp/instructions';
+import { froggiMcpServer, LONG_ANSWERS, MCP_INSTRUCTIONS, mcpInstructions, MCP_TEXT_LIMIT } from '../../electron/services/mcp/instructions';
+import { inGameHelp } from '../../electron/services/mcp/computer';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 
 jest.mock('electron', () => ({}));
@@ -35,7 +36,30 @@ describe('what an AI app is told', () => {
 		expect(tools.length).toBeGreaterThan(70);
 		expect(tools.filter((t) => (t.description ?? '').length > MCP_TEXT_LIMIT).map((t) => t.name)).toEqual([]);
 		expect(client.getInstructions()).toBe(MCP_INSTRUCTIONS);
-		expect(MCP_INSTRUCTIONS.length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
+		for (const computer of ['win32', 'darwin', 'linux'] as const) expect(mcpInstructions(computer).length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
+	});
+
+	it('knows the computer: only Windows can show something inside the game', async () => {
+		expect(mcpInstructions('win32')).toContain('Yes: offer to make an overlay');
+		expect(mcpInstructions('darwin')).toMatch(/on macOS\. [\s\S]*Not here: only Windows can do that/);
+		expect(inGameHelp('win32')).toMatchObject({ supported: true, steps: expect.any(Array) });
+		expect(inGameHelp('linux')).toMatchObject({ supported: false, why: expect.stringContaining('This computer runs Linux'), offerInstead: expect.any(Array) });
+
+		const here = process.platform;
+		const setOverlayInjection = jest.fn().mockResolvedValue(false);
+		Object.assign(mcpContext, { overlayStore: { getOverlayById: async () => ({ id: 'o' }) }, overlayInjector: { setOverlayInjection }, froggiStore: { getAutoInjectEnabled: () => false } });
+		const client = await connect();
+		try {
+			Object.defineProperty(process, 'platform', { value: 'darwin' });
+			const no = await read(client, 'set_overlay_injection', { overlayId: 'o', enabled: true });
+			expect(no.isError).toBe(true);
+			expect(JSON.parse(no.text)).toMatchObject({ ok: false, supported: false });
+			expect(setOverlayInjection).not.toHaveBeenCalled();
+			Object.defineProperty(process, 'platform', { value: 'win32' });
+			expect(JSON.parse((await read(client, 'set_overlay_injection', { overlayId: 'o', enabled: true })).text)).toMatchObject({ ok: true, inTheGameNow: false, next: expect.stringContaining('Dolphin starts'), comesBackEveryTime: false });
+		} finally {
+			Object.defineProperty(process, 'platform', { value: here });
+		}
 	});
 
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {

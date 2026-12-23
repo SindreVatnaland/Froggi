@@ -6,7 +6,6 @@
 		chatStatus,
 		dolphinState,
 		electronEmitter,
-		isEditPage,
 		isElectron,
 		isIframe,
 		isMobile,
@@ -47,6 +46,9 @@
 		$electronEmitter.emit('OpenUrl', url);
 	};
 
+	$: path = $page.url.pathname;
+	const at = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
+
 	let isMobileOpen: boolean;
 	let width: number;
 	let height: number;
@@ -54,7 +56,7 @@
 	$: isVertical = width < height;
 
 	// On overlay pages: timer-based for both. On other pages: Electron always on.
-	$: showNav = !$isEditPage && ($isOverlayPage ? isVisible : ($isElectron || isVisible));
+	$: showNav = $isOverlayPage ? isVisible : $isElectron || isVisible;
 </script>
 
 <svelte:window
@@ -72,16 +74,14 @@
 		<!-- Left sidebar -->
 		{#if $isElectron}
 			<div
-				class="fixed top-0 left-0 h-screen w-16 m-0 flex flex-col border-r border-secondary-color justify-between py-4 items-center space-y-4 z-50 background-primary-color"
+				class="fixed top-0 left-0 h-screen w-16 m-0 flex flex-col border-r edge justify-between py-4 items-center space-y-4 z-50 background-primary-color"
 			>
 				<div class="w-full flex flex-col gap-2 justify-start h-[20%]">
 					<!-- back handled by per-page buttons -->
 				</div>
 
 				<div class="flex flex-col gap-2 justify-center flex-1">
-					<div
-						class="h-12 w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl p-1"
-					>
+					<div class="flex flex-col items-center gap-2">
 						<div
 							use:tooltip={{
 								content: `<p>Home</p>`,
@@ -91,14 +91,12 @@
 								offset: 25,
 							}}
 						>
-							<NavButton click={() => goto('/')}>
+							<NavButton active={path === '/'} click={() => goto('/')}>
 								<House size={22} strokeWidth={1.5} />
 							</NavButton>
 						</div>
 					</div>
-					<div
-						class="h-12 w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl p-1"
-					>
+					<div class="flex flex-col items-center gap-2">
 						<div
 							class="relative"
 							use:tooltip={{
@@ -109,16 +107,14 @@
 								offset: 25,
 							}}
 						>
-							<NavButton click={() => showChat(!$chatOpen)}>
+							<NavButton style={$chatOpen ? 'color: var(--secondary-color)' : ''} click={() => showChat(!$chatOpen)}>
 								<ChatIcon active={$chatOpen} />
 							</NavButton>
 							<!-- Still writing while the chat is closed. -->
-							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-accent-color" />{/if}
+							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-secondary-color" />{/if}
 						</div>
 					</div>
-					<div
-						class="h-100 w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl space-y-2 p-1"
-					>
+					<div class="flex flex-col items-center gap-2">
 						<div
 							use:tooltip={{
 								content: `<p>Join Discord</p>`,
@@ -136,7 +132,7 @@
 						</div>
 						<div
 							use:tooltip={{
-								content: `<p>Github</p>`,
+								content: `<p>GitHub</p>`,
 								html: true,
 								placement: 'right',
 								delay: [1000, 0],
@@ -173,14 +169,14 @@
 			<div
 				in:fly={{ x: -100, duration: 150 }}
 				out:fly={{ x: -100, duration: 400 }}
-				class="fixed top-0 left-0 h-screen w-16 m-0 flex flex-col border-r border-secondary-color justify-between py-4 items-center space-y-4 z-50 background-primary-color"
+				class="fixed top-0 left-0 h-screen w-16 m-0 flex flex-col border-r edge justify-between py-4 items-center space-y-4 z-50 background-primary-color"
 			>
 				<div class="w-full flex flex-col gap-2 justify-start h-[20%]">
 					<!-- back handled by per-page buttons -->
 				</div>
 				<div class="flex flex-col gap-2 justify-center flex-1">
-					<div class="h-12 w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl p-1">
-						<NavButton click={() => goto('/')}>
+					<div class="flex flex-col items-center gap-2">
+						<NavButton active={path === '/'} click={() => goto('/')}>
 							<House size={22} strokeWidth={1.5} />
 						</NavButton>
 					</div>
@@ -191,23 +187,22 @@
 		<!-- Right sidebar -->
 		{#if $isElectron}
 			<div
-				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l border-secondary-color justify-between py-4 items-center space-y-4 z-50"
+				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l edge justify-between py-4 items-center space-y-4 z-50"
 			>
 				<div class="h-[20%]" />
 
 				<div class="flex-1 flex flex-col gap-2 justify-center">
-					<div
-						class="w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl space-y-2 p-1"
-					>
+					<div class="flex flex-col items-center gap-2">
 						<ConnectionStateButton
 							iconPath="/image/button-icons/obs.png"
 							label="Stream"
 							connectionState={$obsConnection.state}
+							active={at(path, '/obs') && !at(path, '/obs/debug')}
 							click={() => goto('/obs')}
 						/>
 						<div
 							use:tooltip={{
-								content: `<p>Mobile App</p>`,
+								content: `<p>Mobile app</p>`,
 								html: true,
 								placement: 'left',
 								delay: [1000, 0],
@@ -227,7 +222,7 @@
 								offset: 25,
 							}}
 						>
-							<NavButton click={() => goto('/settings')}>
+							<NavButton active={at(path, '/settings')} click={() => goto('/settings')}>
 								<Settings size={22} strokeWidth={1.5} />
 							</NavButton>
 						</div>
@@ -240,12 +235,12 @@
 								offset: 25,
 							}}
 						>
-							<NavButton click={() => goto('/minigames')}>
+							<NavButton active={at(path, '/minigames')} click={() => goto('/minigames')}>
 								<Gamepad2 size={22} strokeWidth={1.5} />
 							</NavButton>
 						</div>
 						{#if import.meta.env.DEV}
-							<NavButton click={() => goto('/obs/debug')}>
+							<NavButton active={at(path, '/obs/debug')} click={() => goto('/obs/debug')}>
 								<FlaskConical size={22} strokeWidth={1.5} />
 							</NavButton>
 						{/if}
@@ -255,7 +250,6 @@
 				<div class="w-full flex flex-col gap-2 justify-end items-center h-[20%]">
 					<ConnectionStateButton
 						iconPath="/image/button-icons/dolphin.svg"
-						class="bg-opacity-10 bg-black"
 						connectionState={$dolphinState}
 					/>
 				</div>
@@ -264,17 +258,18 @@
 			<div
 				in:fly={{ x: 100, duration: 150 }}
 				out:fly={{ x: 100, duration: 400 }}
-				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l border-secondary-color justify-between py-4 items-center space-y-4 z-50"
+				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l edge justify-between py-4 items-center space-y-4 z-50"
 			>
 				<div class="flex-1 flex flex-col gap-2 justify-center">
-					<div class="w-12 bg-black bg-opacity-30 justify-center items-center rounded-2xl space-y-2 p-1">
+					<div class="flex flex-col items-center gap-2">
 						<ConnectionStateButton
 							iconPath="/image/button-icons/obs.png"
 							label="Stream"
 							connectionState={$obsConnection.state}
+							active={at(path, '/obs') && !at(path, '/obs/debug')}
 							click={() => goto('/obs')}
 						/>
-						<NavButton click={() => goto('/settings')}>
+						<NavButton active={at(path, '/settings')} click={() => goto('/settings')}>
 							<Settings size={22} strokeWidth={1.5} />
 						</NavButton>
 					</div>
@@ -287,14 +282,18 @@
 		{#if $page.url.pathname !== '/'}
 			<button
 				in:fly={{ y: 60, duration: 150 }}
-				class="fixed bottom-4 right-4 z-50 w-14 h-14 rounded-full flex items-center justify-center background-primary-color border-secondary text-secondary-color shadow-lg opacity-90 hover:opacity-100"
+				class="fixed bottom-4 right-4 z-50 w-12 h-12 rounded-full border border-secondary-color flex items-center justify-center background-primary-color text-secondary-color"
 				on:click={() => goto('/')}
 				aria-label="Home"
 			>
-				<House size={24} strokeWidth={1.8} />
+				<House size={20} strokeWidth={1.75} />
 			</button>
 		{/if}
 	{/if}
 {/if}
 
 <Mobile bind:open={isMobileOpen} />
+
+<style>
+	.edge { border-color: var(--line-color); }
+</style>

@@ -1,123 +1,30 @@
 <script lang="ts">
 	import { VisibilityToggle } from '$lib/models/types/animationOption';
+	import { optionLabel } from '$lib/utils/optionLabel';
 	import { createEventDispatcher } from 'svelte';
 
-	const dispatch = createEventDispatcher();
-
+	/** One thing to pick: an element, a condition (yes, no, off) or a trigger. Conditions and triggers have their own names. */
 	export let value: any;
-	export let description: string;
+	export let description = '';
 	export let selected: VisibilityToggle = VisibilityToggle.Disabled;
+	export let disabled = false;
+	export let yes = 'Yes';
 
-	$: stateLabel =
-		selected === VisibilityToggle.True ? 'Yes' :
-		selected === VisibilityToggle.False ? 'No' : '';
+	const dispatch = createEventDispatcher();
 </script>
 
-<button
-	class="option-row border-secondary"
-	class:option-row--true={selected === VisibilityToggle.True}
-	class:option-row--false={selected === VisibilityToggle.False}
-	on:click={() => dispatch('select', value)}
->
-	<span
-		class="indicator"
-		class:indicator--true={selected === VisibilityToggle.True}
-		class:indicator--false={selected === VisibilityToggle.False}
-	/>
-	<div class="option-text">
-		<span class="option-label"><slot /></span>
-		<span class="option-desc">{description}</span>
-	</div>
-	{#if stateLabel}
-		<span class="state-badge" class:state-badge--true={selected === VisibilityToggle.True} class:state-badge--false={selected === VisibilityToggle.False}>
-			{stateLabel}
-		</span>
-	{/if}
+<button class="option" aria-pressed={!!selected} {disabled} on:click={() => dispatch('select', value)}>
+	<span class="grow"><b><slot>{optionLabel(value)}</slot></b>{#if description}<span class="note">{description}</span>{/if}</span>
+	{#if selected}<span class="tag" class:yes={selected === VisibilityToggle.True}>{selected === VisibilityToggle.True ? yes : 'No'}</span>{/if}
 </button>
 
 <style>
-	.option-row {
-		width: 100%;
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.4rem 0.6rem;
-		border-radius: 0.25rem;
-		background: transparent;
-		cursor: pointer;
-		text-align: left;
-		transition: border-color 0.1s;
-	}
-
-	.option-row--true {
-		border-color: var(--success-color);
-	}
-
-	.option-row--false {
-		border-color: var(--danger-color);
-	}
-
-	.indicator {
-		width: 0.35rem;
-		height: 0.35rem;
-		border-radius: 50%;
-		flex-shrink: 0;
-		background: var(--secondary-color);
-		opacity: 0.3;
-		transition: background 0.1s, opacity 0.1s;
-	}
-
-	.indicator--true {
-		background: var(--success-color);
-		opacity: 1;
-	}
-
-	.indicator--false {
-		background: var(--danger-color);
-		opacity: 1;
-	}
-
-	.option-text {
-		display: flex;
-		flex-direction: column;
-		gap: 0.1rem;
-		min-width: 0;
-		flex: 1;
-	}
-
-	.option-label {
-		font-size: 0.78rem;
-		font-weight: 700;
-		color: var(--secondary-color);
-		white-space: nowrap;
-	}
-
-	.option-desc {
-		font-size: 0.65rem;
-		color: var(--secondary-color);
-		opacity: 0.5;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.state-badge {
-		font-size: 0.6rem;
-		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		padding: 0.1rem 0.35rem;
-		border-radius: 0.2rem;
-		flex-shrink: 0;
-	}
-
-	.state-badge--true {
-		color: var(--success-color);
-		background: rgba(34, 197, 94, 0.1);
-	}
-
-	.state-badge--false {
-		color: var(--danger-color);
-		background: rgba(244, 67, 54, 0.1);
-	}
+	.option { display: flex; flex: none; align-items: center; gap: 0.75rem; width: 100%; padding: 0.4375rem 0.75rem; border: 1px solid var(--line-color); border-radius: 0.25rem; font-size: 0.8125rem; line-height: 1.35; text-align: left; }
+	.option:hover:not(:disabled) { background-color: var(--tint-color); }
+	.option[aria-pressed='true'] { border-color: var(--secondary-color); }
+	.option:disabled { opacity: 0.45; }
+	.grow { flex: 1; min-width: 0; }
+	b { display: block; font-weight: 600; }
+	.tag { border-color: var(--secondary-color); color: var(--secondary-color); font-weight: 600; }
+	.yes { background-color: var(--secondary-color); color: var(--primary-color); }
 </style>

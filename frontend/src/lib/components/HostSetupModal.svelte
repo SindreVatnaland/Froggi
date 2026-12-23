@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Shown after pressing Host in Minigames while this computer can't be reached by a friend yet: the next step for
-	 * ngrok or Tailscale (either one is enough). Opens by itself when a step is missing, closes when hosting is ready.
+	 * "Your friend can't connect?" on the Minigames page: the next step for ngrok or Tailscale (either one is enough) to
+	 * get a long code. Closes by itself when the code is there.
 	 */
 	import { onDestroy } from 'svelte';
 	import { goto } from '$app/navigation';
@@ -9,26 +9,15 @@
 	import { electronEmitter, isElectron, ngrokStatus } from '$lib/utils/store.svelte';
 	import type { HostSetup } from '$lib/utils/hostSetup';
 
-	/** Host mode wants a tunnel. Turned off when it is ready or the user closes the popup. */
 	export let open = false;
 	export let setup: HostSetup;
 
-	const SETTLE_MS = 700; // Host also starts an installed ngrok: give it a moment before saying it's off.
 	const RECHECK_MS = 5000; // Installs and logins happen outside Froggi.
 
-	let settled = false;
-	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 	let recheckTimer: ReturnType<typeof setInterval> | undefined;
 
-	$: startSettling(open);
-	function startSettling(isOpen: boolean) {
-		clearTimeout(settleTimer);
-		settled = false;
-		if (isOpen) settleTimer = setTimeout(() => (settled = true), SETTLE_MS);
-	}
-
 	$: if (open && setup.state === 'ready') open = false;
-	$: visible = open && settled && setup.state === 'missing';
+	$: visible = open && setup.state === 'missing';
 
 	// The last missing step stays on screen while the popup fades out (content changing mid-close leaves the
 	// invisible backdrop on top of the page).
@@ -40,10 +29,7 @@
 		clearInterval(recheckTimer);
 		if (on) recheckTimer = setInterval(() => $electronEmitter.emit('RemoteAccessRefresh'), RECHECK_MS);
 	}
-	onDestroy(() => {
-		clearTimeout(settleTimer);
-		clearInterval(recheckTimer);
-	});
+	onDestroy(() => clearInterval(recheckTimer));
 
 	let token = '';
 	let changeToken = false;
@@ -63,92 +49,50 @@
 </script>
 
 <Modal open={visible} on:close={close}>
-	<div class="confirm-box background-primary-color border-secondary text-secondary-color">
-		<p class="confirm-title">Set up hosting</p>
-		<p class="body">Your friend needs a way to reach your computer. Set up one of these. Your friend only needs Froggi.</p>
+	<div class="dialog">
+		<p class="dialog-title">Get a long code</p>
+		<p>Set up one of these. Your friend only needs Froggi.</p>
 
-		<div class="tool border-secondary">
-			<p class="tool-name">ngrok</p>
-			<p class="tool-desc">Free. A new address every session.</p>
-			{#if $isElectron}
-				{#if step.ngrok === 'install'}
-					<button class="btn step-btn border-secondary rounded" on:click={() => $electronEmitter.emit('NgrokInstall')}>
-						{$ngrokStatus?.installMethod === 'download' ? 'Download ngrok' : 'Install ngrok'}
-					</button>
-				{:else if step.ngrok === 'signIn' || changeToken}
-					<p class="tool-desc">Installed. Paste your authtoken to sign in.</p>
-					<form class="token-row" on:submit|preventDefault={saveToken}>
-						<input class="token-input border-secondary rounded" type="password" placeholder="Authtoken" autocomplete="off" bind:value={token} />
-						<button type="submit" class="btn step-btn border-secondary rounded" disabled={!token.trim()}>Save</button>
-					</form>
-					<button class="link" on:click={() => openUrl('https://dashboard.ngrok.com/get-started/your-authtoken')}>Get your authtoken</button>
-				{:else}
-					<button class="btn step-btn border-secondary rounded" on:click={() => $electronEmitter.emit('NgrokStart')}>Start ngrok</button>
-					<button class="link" on:click={() => (changeToken = true)}>Not starting? Change the authtoken</button>
+		<div class="frame">
+			<div class="row">
+				<span class="grow"><b>ngrok</b><span class="note">Free, a new code each time</span></span>
+				{#if $isElectron}
+					{#if step.ngrok === 'install'}
+						<button class="btn" on:click={() => $electronEmitter.emit('NgrokInstall')}>
+							{$ngrokStatus?.installMethod === 'download' ? 'Download' : 'Install'}
+						</button>
+					{:else if step.ngrok === 'start' && !changeToken}
+						<button class="btn" on:click={() => $electronEmitter.emit('NgrokStart')}>Start</button>
+					{/if}
 				{/if}
+			</div>
+			{#if $isElectron && (step.ngrok === 'signIn' || (step.ngrok === 'start' && changeToken))}
+				<form class="row" on:submit|preventDefault={saveToken}>
+					<input class="field grow" type="password" placeholder="Paste your authtoken" autocomplete="off" bind:value={token} />
+					<button class="btn" disabled={!token.trim()}>Save</button>
+				</form>
+				<button class="row note" on:click={() => openUrl('https://dashboard.ngrok.com/get-started/your-authtoken')}>Get your authtoken from ngrok</button>
+			{:else if $isElectron && step.ngrok === 'start'}
+				<button class="row note" on:click={() => (changeToken = true)}>Not starting? Change the authtoken</button>
 			{/if}
-		</div>
-
-		<div class="tool border-secondary">
-			<p class="tool-name">Tailscale</p>
-			<p class="tool-desc">Free. A permanent address: friends you invite can open it again later and watch.</p>
-			{#if $isElectron}
-				{#if step.tailscale === 'install'}
-					<button class="btn step-btn border-secondary rounded" on:click={() => openUrl('https://tailscale.com/download')}>Download Tailscale</button>
-				{:else if step.tailscale === 'signIn'}
-					<button class="btn step-btn border-secondary rounded" on:click={() => $electronEmitter.emit('TailscaleLogin')}>Log in to Tailscale</button>
-				{:else}
-					<button class="btn step-btn border-secondary rounded" on:click={() => $electronEmitter.emit('TailscaleFunnel', true)}>Turn on Funnel</button>
+			<div class="row">
+				<span class="grow"><b>Tailscale</b><span class="note">Free, always the same code</span></span>
+				{#if $isElectron}
+					{#if step.tailscale === 'install'}
+						<button class="btn" on:click={() => openUrl('https://tailscale.com/download')}>Download</button>
+					{:else if step.tailscale === 'signIn'}
+						<button class="btn" on:click={() => $electronEmitter.emit('TailscaleLogin')}>Log in</button>
+					{:else}
+						<button class="btn" on:click={() => $electronEmitter.emit('TailscaleFunnel', true)}>Turn on Funnel</button>
+					{/if}
 				{/if}
-			{/if}
+			</div>
 		</div>
+		{#if !$isElectron}<p class="note">Set this up in Froggi on the computer you host from.</p>{/if}
 
-		{#if !$isElectron}
-			<p class="body">Set this up in Froggi on the computer you host from: Settings → Remote Access.</p>
-		{/if}
-
-		<div class="confirm-actions">
-			<button class="btn text-sm h-9 px-5 border-secondary rounded" on:click={close}>Not now</button>
-			<button class="btn text-sm h-9 px-5 border-secondary rounded confirm-ok" on:click={openGuide}>Show me how</button>
+		<div class="dialog-actions">
+			<button class="btn" on:click={openGuide}>Show me how</button>
+			<button class="btn btn-main" on:click={close}>Close</button>
 		</div>
 	</div>
 </Modal>
-
-<style>
-	.confirm-box {
-		padding: 1.25rem 1.5rem;
-		width: min(90vw, 400px);
-		display: flex;
-		flex-direction: column;
-		gap: 0.9rem;
-		border-radius: 0.25rem;
-	}
-	.confirm-title { font-weight: 600; }
-	.body { font-size: 0.85rem; line-height: 1.5; opacity: 0.8; }
-	.tool {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 0.4rem;
-		padding: 0.75rem 0.9rem;
-		border-radius: 0.375rem;
-	}
-	.tool-name { font-size: 0.875rem; font-weight: 600; }
-	.tool-desc { font-size: 0.75rem; line-height: 1.4; opacity: 0.6; }
-	.step-btn { font-size: 0.8rem; height: 2rem; padding: 0 0.9rem; }
-	.step-btn:disabled { opacity: 0.4; }
-	.token-row { display: flex; gap: 0.5rem; width: 100%; }
-	.token-input {
-		flex: 1;
-		min-width: 0;
-		height: 2rem;
-		padding: 0 0.6rem;
-		font-size: 0.8rem;
-		background: transparent;
-		color: inherit;
-	}
-	.link { font-size: 0.72rem; opacity: 0.6; text-decoration: underline; }
-	.link:hover { opacity: 1; }
-	.confirm-actions { display: flex; gap: 0.5rem; justify-content: flex-end; }
-	.confirm-ok { background-color: var(--secondary-color); color: var(--primary-color); }
-</style>

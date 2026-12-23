@@ -2,7 +2,7 @@
 	import { localEmitter } from '$lib/utils/store.svelte';
 </script>
 
-<main class="">
+<main>
 	<h6>Replays</h6>
 </main>
 

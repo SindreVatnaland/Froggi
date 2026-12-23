@@ -151,7 +151,7 @@ export class NgrokService {
 		exec(cmd, { timeout: 120000 }, async (err, _stdout, stderr) => {
 			if (err) {
 				this.log.error('NgrokService install failed:', stderr || err.message);
-				this.clientEmitter.emit('Notification', `Install failed — ${(stderr || err.message).split('\n')[0].slice(0, 80)}`, NotificationType.Danger, 5000);
+				this.clientEmitter.emit('Notification', `Install failed: ${(stderr || err.message).split('\n')[0].slice(0, 80)}`, NotificationType.Danger, 5000);
 				openurl.open(NGROK_DOWNLOAD_URL);
 				return;
 			}

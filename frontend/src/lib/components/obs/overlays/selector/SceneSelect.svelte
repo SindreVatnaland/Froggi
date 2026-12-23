@@ -1,75 +1,39 @@
 <script lang="ts">
 	import { LiveStatsScene } from '$lib/models/enum';
-	import { electronEmitter, statsScene } from '$lib/utils/store.svelte';
+	import { SCENE_NAMES } from '$lib/utils/flowProblems';
+	import { electronEmitter, isAuthorized, statsScene } from '$lib/utils/store.svelte';
 	import { tooltip } from 'svooltip';
 
-	function updateLiveScene(scene: LiveStatsScene) {
-		$electronEmitter.emit('LiveStatsSceneChange', scene);
-	}
+	const WHEN: Record<LiveStatsScene, string> = {
+		[LiveStatsScene.WaitingForDolphin]: 'Dolphin is not running',
+		[LiveStatsScene.Menu]: 'Between games, in the menus',
+		[LiveStatsScene.InGame]: 'While a game is played',
+		[LiveStatsScene.PostGame]: 'After a game, while the set goes on',
+		[LiveStatsScene.PostSet]: 'After the game that decides the set',
+		[LiveStatsScene.RankChange]: 'After a ranked game that changed your rank',
+		[LiveStatsScene.StrikePhase]: 'From the start of a set until the game starts',
+	};
 
-	let buttons = [
-		{
-			text: 'Waiting',
-			description: 'Dolphin is not running',
-			liveScene: LiveStatsScene.WaitingForDolphin,
-		},
-		{
-			text: 'Menu',
-			description: 'Default Scene. </b> Being idle in the menu',
-			liveScene: LiveStatsScene.Menu,
-		},
-		{
-			text: 'In Game',
-			description: 'While game is being played. <br/> Triggered on game start',
-			liveScene: LiveStatsScene.InGame,
-		},
-		{
-			text: 'Post Game',
-			description: 'When game end and neither player has reached a winning score',
-			liveScene: LiveStatsScene.PostGame,
-		},
-		{
-			text: 'Post Set',
-			description: 'When game end and a player has reached a winning score',
-			liveScene: LiveStatsScene.PostSet,
-		},
-		{
-			text: 'Rank Change',
-			description: 'When a ranked game ends and rank changes',
-			liveScene: LiveStatsScene.RankChange,
-		},
-		{
-			text: 'Stage Striking',
-			description: 'Active during tournament stage striking, from set start until game launch',
-			liveScene: LiveStatsScene.StrikePhase,
-		},
-	];
+	/** Where the scenes are one line to swipe through, the current one is in the middle. */
+	function center(node: HTMLElement, current: boolean) {
+		const update = (current: boolean) => {
+			const line = node.parentElement;
+			if (current && line) line.scrollLeft = node.offsetLeft - line.offsetLeft - (line.clientWidth - node.offsetWidth) / 2;
+		};
+		update(current);
+		return { update };
+	}
 </script>
 
-<div class="flex flex-wrap gap-1.5">
-	{#each buttons ?? [] as button}
-		<div
-			class="flex gap-2 justify-start items-center"
-			use:tooltip={{
-				content: `${button.description}`,
-				html: true,
-				placement: 'top',
-				delay: [1000, 0],
-				offset: 25,
-			}}
+<div class="choices">
+	{#each Object.values(LiveStatsScene) as scene}
+		<button
+			class="choice"
+			aria-pressed={$statsScene === scene}
+			disabled={!$isAuthorized}
+			use:center={$statsScene === scene}
+			use:tooltip={{ content: WHEN[scene], placement: 'top', delay: [1000, 0], offset: 25 }}
+			on:click={() => $electronEmitter.emit('LiveStatsSceneChange', scene)}>{SCENE_NAMES[scene]}</button
 		>
-			<button
-				class={`btn text-xs whitespace-nowrap h-7 px-2 rounded-sm border ${
-					$statsScene === button.liveScene
-						? 'border-secondary-color'
-						: 'border-accent-color'
-				}`}
-				on:click={() => {
-					updateLiveScene(button.liveScene);
-				}}
-			>
-				{button.text}
-			</button>
-		</div>
 	{/each}
 </div>

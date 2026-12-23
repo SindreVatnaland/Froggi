@@ -128,7 +128,7 @@ describe('flows with secrets', () => {
 	it('only a web request can use one, and it is no unknown key there', () => {
 		expect(validateFlow(flowOf({ url: '{{secret.homey}}', bearerToken: '{{secret.other}}' }))).toEqual([]);
 		const problems = (data: FlowAction) => validateFlow({ ...flowOf({}), nodes: [flowOf({}).nodes[0], { id: 'a', kind: 'action', position: { x: 0, y: 0 }, data }] });
-		expect(problems({ type: 'log', message: 'It is {{secret.homey}}' })).toEqual(['Secrets only work in "Send web request"']);
+		expect(problems({ type: 'log', message: 'It is {{secret.homey}}' })).toEqual(['Secrets only work in "Send a web request"']);
 		expect(problems({ type: 'calculate', key: 'secret', formula: '1' }).join()).toContain('"secret" is taken');
 	});
 
@@ -225,7 +225,7 @@ describe('Froggi with secrets', () => {
 		expect(await froggi.run({ url: `${origin}/a/{{secret.mine}}?b`, bearerToken: '{{secret.mine}}', body: 'custom', template: '{{state.players.1.name}}: {{secret.mine}}' }, { 'state.players.1.name': 'I say {{secret.mine}}' })).toEqual({
 			action: 'httpPost', ok: true,
 			// Repeated by the site: its name. What somebody else wrote is never filled.
-			detail: '200 OK — You sent Bearer {{secret.mine}} and I say {{secret.mine}}: {{secret.mine}}',
+			detail: '200 OK: You sent Bearer {{secret.mine}} and I say {{secret.mine}}: {{secret.mine}}',
 		});
 		expect(got[0].headers.authorization).toBe(`Bearer ${value}`);
 		expect(got[0].body).toBe(`I say {{secret.mine}}: ${value}`);
@@ -295,7 +295,7 @@ describe('Froggi with secrets', () => {
 		const other = await site();
 		const froggi = await start();
 		const oauth = { tokenUrl: `${login.origin}/token`, clientId: 'froggi', clientSecret: 's3cret!' };
-		expect(await froggi.run({ url: api.origin, oauth })).toMatchObject({ ok: true, detail: '200 OK — got Bearer •••' });
+		expect(await froggi.run({ url: api.origin, oauth })).toMatchObject({ ok: true, detail: '200 OK: got Bearer •••' });
 		expect(froggi.secrets.list()).toEqual([{ name: 'local', sites: [login.origin, api.origin], added: true }]);
 		// It was taken back: a new one, once.
 		expect(await froggi.run({ url: api.origin, oauth })).toMatchObject({ ok: true });

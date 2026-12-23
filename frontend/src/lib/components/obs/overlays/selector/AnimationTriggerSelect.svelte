@@ -1,116 +1,90 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import Select from '$lib/components/input/Select.svelte';
 	import type { SelectedAnimationTriggerCondition } from '$lib/models/types/animationOption';
 	import type { ElementTrigger } from '$lib/models/types/overlay';
-	import { fly } from 'svelte/transition';
-	import AnimationTriggerCategorySelect from './animationTriggerCategories/AnimationTriggerCategorySelect.svelte';
+	import { ELEMENT_TRIGGER_WHEN, SELF, elementTriggerKey } from '$lib/utils/elementTriggers';
+	import { optionLabel } from '$lib/utils/optionLabel';
+	import { uniqBy } from 'lodash';
+	import { X } from 'lucide-svelte';
 	import { createEventDispatcher, setContext } from 'svelte';
 	import { writable } from 'svelte/store';
-	import { ELEMENT_TRIGGER_WHEN, SELF, elementTriggerKey } from '$lib/utils/elementTriggers';
+	import AnimationTriggerCategorySelect from './animationTriggerCategories/AnimationTriggerCategorySelect.svelte';
 
+	/** What makes one of the element's animations play. */
 	export let selectedOption: SelectedAnimationTriggerCondition;
 	export let elementTriggers: ElementTrigger[] = [];
-	/** Triggers used by the element's other animations (named labels + elementTriggerKey) — one animation each. */
+	/** Triggers used by the element's other animations (named ones + elementTriggerKey): one animation each. */
 	export let taken: Set<string> = new Set();
 	/** Elements of the scene a trigger can watch ("self" first). */
 	export let elements: { value: string; label: string }[] = [];
-	export let label = 'Apply Animation Triggers';
-
-	let tempSelectedOptions = selectedOption;
-	let tempElementTriggers: ElementTrigger[] = [];
-	let open: boolean = false;
 
 	const takenStore = writable(taken);
 	$: takenStore.set(taken);
 	setContext('animationTriggerTaken', takenStore);
 
 	const dispatch = createEventDispatcher<{ update: { selectedOptions: SelectedAnimationTriggerCondition; elementTriggers: ElementTrigger[] } }>();
+	let open = false;
+	let draft = selectedOption;
+	let draftTriggers: ElementTrigger[] = [];
 
-	function openModal() {
-		tempSelectedOptions = { ...selectedOption };
-		tempElementTriggers = (elementTriggers ?? []).map((t) => ({ ...t }));
-		open = true;
-	}
-
-	function handleUpdate() {
-		const seen = new Set<string>();
-		const unique = tempElementTriggers.filter((t) => !seen.has(elementTriggerKey(t)) && !taken.has(elementTriggerKey(t)) && seen.add(elementTriggerKey(t)));
-		dispatch('update', { selectedOptions: tempSelectedOptions, elementTriggers: unique });
-		open = false;
-	}
-
-	const addElementTrigger = () => (tempElementTriggers = [...tempElementTriggers, { source: SELF, when: 'change' }]);
-	const removeElementTrigger = (i: number) => (tempElementTriggers = tempElementTriggers.filter((_, j) => j !== i));
-	const elementLabel = (source: string) => elements.find((e) => e.value === source)?.label ?? 'a removed element';
-	const whenLabel = (when: ElementTrigger['when']) => ELEMENT_TRIGGER_WHEN.find((w) => w.value === when)?.label ?? when;
-
-	$: tempActiveOption = [
-		...tempElementTriggers.map((t) => `${elementLabel(t.source)} ${whenLabel(t.when)}`),
-		...Object.entries(tempSelectedOptions)
-			.filter(([_, value]) => value)
-			.map(([key]) => key),
+	const words = (triggers: ElementTrigger[], options: SelectedAnimationTriggerCondition) => [
+		...triggers.map(
+			(t) =>
+				`${elements.find((e) => e.value === t.source)?.label ?? 'A removed element'} ${ELEMENT_TRIGGER_WHEN.find((w) => w.value === t.when)?.label ?? t.when}`,
+		),
+		...Object.entries(options ?? {}).filter(([, on]) => on).map(([name]) => optionLabel(name)),
 	];
-	$: duplicate = (t: ElementTrigger, i: number) =>
-		taken.has(elementTriggerKey(t)) || tempElementTriggers.some((o, j) => j < i && elementTriggerKey(o) === elementTriggerKey(t));
+	const start = () => {
+		draft = { ...selectedOption };
+		draftTriggers = elementTriggers.map((t) => ({ ...t }));
+		open = true;
+	};
+	const save = () => {
+		dispatch('update', { selectedOptions: draft, elementTriggers: uniqBy(draftTriggers, elementTriggerKey).filter((t) => !taken.has(elementTriggerKey(t))) });
+		open = false;
+	};
+	$: repeated = (t: ElementTrigger, i: number) =>
+		taken.has(elementTriggerKey(t)) || draftTriggers.findIndex((o) => elementTriggerKey(o) === elementTriggerKey(t)) < i;
+	$: now = words(elementTriggers, selectedOption);
 </script>
 
-<div class="grid grid-flow-col gap-2 items-center">
-	<button class="btn text-md whitespace-nowrap w-full h-10 px-2 xl:text-xl border-secondary" on:click={openModal}>
-		{label}
-	</button>
-</div>
+<p class="now">{now.length ? `Plays when: ${now.join(', or ')}` : 'Nothing plays it yet.'}</p>
+<button class="btn" on:click={start}>{now.length ? 'Change when it plays' : 'Choose when it plays'}</button>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div class="w-[80cqw] h-[80vh] bg-cover bg-center p-4 overflow-auto flex flex-col gap-4 background-primary-color">
-		<div class="flex flex-col gap-2">
-			<h1 class="text-lg font-medium text-secondary-color">Element triggers</h1>
-			<p class="text-secondary-color text-xs opacity-60">
-				Replays when an element of this scene changes what it shows. Appearing never counts — scene animations and visibility conditions handle that.
-			</p>
-			{#each tempElementTriggers as t, i}
-				<div class="flex gap-2 items-center">
-					<div class="flex-1">
-						<Select bind:selected={t.source}>
-							{#each elements as e}<option value={e.value}>{e.label}</option>{/each}
-						</Select>
-					</div>
-					<div class="w-40">
-						<Select bind:selected={t.when}>
-							{#each ELEMENT_TRIGGER_WHEN as w}<option value={w.value}>{w.label}</option>{/each}
-						</Select>
-					</div>
-					<button class="btn h-10 px-3 border-secondary rounded" title="Remove" on:click={() => removeElementTrigger(i)}>✕</button>
+	<div class="dialog" style="width: min(94vw, 54rem); height: 80vh">
+		<p class="dialog-title">Play the animation when</p>
+		<div class="watched">
+			{#each draftTriggers as trigger, i}
+				<div class="line">
+					<select class="field" aria-label="Element" bind:value={trigger.source}>
+						{#each elements as { value, label } (value)}<option {value}>{label}</option>{/each}
+					</select>
+					<select class="field" aria-label="What happens" bind:value={trigger.when}>
+						{#each ELEMENT_TRIGGER_WHEN as { value, label } (value)}<option {value}>{label}</option>{/each}
+					</select>
+					<button class="btn btn-icon" title="Remove" aria-label="Remove" on:click={() => (draftTriggers = draftTriggers.filter((_, j) => j !== i))}><X size={16} /></button>
 				</div>
-				{#if duplicate(t, i)}
-					<p class="text-xs" style="color: var(--danger-color, #f87171)">Already used by {taken.has(elementTriggerKey(t)) ? 'another animation of this element' : 'this animation'} — it is dropped on Update.</p>
+				{#if repeated(trigger, i)}
+					<p class="note">Already used by {taken.has(elementTriggerKey(trigger)) ? 'another animation of this element' : 'this animation'}, so it is left out.</p>
 				{/if}
 			{/each}
-			<div>
-				<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={addElementTrigger}>+ Add element trigger</button>
-			</div>
-		</div>
-
-		<div class="flex-1 overflow-auto">
-			<AnimationTriggerCategorySelect bind:selectedOption={tempSelectedOptions} />
-		</div>
-
-		<h1 class="text-secondary-color text-sm font-bold">Triggers:</h1>
-		{#if tempActiveOption.length}
-			<div in:fly={{ duration: 250, x: 100, delay: 250 }} out:fly={{ duration: 250, x: 100 }} class="max-h-24 overflow-auto">
-				{#each tempActiveOption as activeOption, i}
-					<span class="text-secondary-color text-sm"><b>{activeOption}</b></span>
-					{#if tempActiveOption.length != i + 1}
-						<span class="text-secondary-color text-sm">{'or '}</span>
-					{/if}
-				{/each}
-			</div>
-		{/if}
-
-		<div class="w-48 flex items-end">
-			<button class="w-full btn text-md whitespace-nowrap h-12 px-2 xl:text-xl border-secondary" on:click={handleUpdate}>
-				Update
+			<button class="btn" on:click={() => (draftTriggers = [...draftTriggers, { source: SELF, when: 'change' }])}>
+				{draftTriggers.length ? 'Watch another element' : 'Watch an element'}
 			</button>
+		</div>
+		<AnimationTriggerCategorySelect bind:selectedOption={draft} />
+		<p class="note">{words(draftTriggers, draft).join(', or ') || 'Any of them is enough. An element that only appears does not count.'}</p>
+		<div class="dialog-actions">
+			<button class="btn" on:click={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" on:click={save}>Save</button>
 		</div>
 	</div>
 </Modal>
+
+<style>
+	.now { font-size: 0.8125rem; line-height: 1.45; overflow-wrap: anywhere; }
+	.watched { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
+	.line { display: flex; gap: 0.5rem; width: 100%; }
+	.line .field:first-child { flex: 1; }
+</style>

@@ -9,17 +9,17 @@
 
 {#each needs as need (need.name)}
 	<div class="need">
+		<span class="dot dot-warning" />
 		<p>{needWords(need)}.{#if !$isElectron}{' '}Do it on the computer Froggi runs on.{/if}</p>
 		{#if $isElectron && need.added}
-			<button type="button" class="btn border-secondary" on:click={() => need.sites.forEach((site) => $electronEmitter.emit('SecretAllow', need.name, site))}>Allow</button>
+			<button type="button" class="btn" on:click={() => need.sites.forEach((site) => $electronEmitter.emit('SecretAllow', need.name, site))}>Allow</button>
 		{:else if $isElectron}
-			<button type="button" class="btn border-secondary" on:click={() => secretAsk.set({ name: need.name, sites: need.sites })}>Add</button>
+			<button type="button" class="btn" on:click={() => secretAsk.set({ name: need.name, sites: need.sites })}>Add</button>
 		{/if}
 	</div>
 {/each}
 
 <style>
-	.need { display: flex; align-items: center; gap: 0.6rem; font-size: 0.75rem; color: #f59e0b; }
+	.need { display: flex; align-items: center; gap: 0.6rem; font-size: 0.8125rem; }
 	p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-	button { flex: none; font-size: 0.72rem; height: 1.75rem; padding: 0 0.8rem; border-radius: 0.25rem; }
 </style>

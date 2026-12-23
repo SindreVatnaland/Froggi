@@ -2,7 +2,7 @@
 	import { createEventDispatcher } from 'svelte';
 
 	// Character grid + confirm bar for the striking phones. One pick (singles) or one per teammate
-	// (doubles: `members` = the team's tags, lower port first) — Confirm sends them all at once.
+	// (doubles: `members` = the team's tags, lower port first). Confirm sends them all at once.
 	export let members: string[] = [];
 
 	const MELEE_CHARS = [
@@ -42,7 +42,7 @@
 {#if members.length > 1}
 	<div class="member-row">
 		{#each members as name, i}
-			<button class="member" class:member--active={active === i} on:click={() => (active = i)}>
+			<button class="member" class:member--active={active === i} aria-pressed={active === i} on:click={() => (active = i)}>
 				{#if picks[i] !== null}<img src="/image/characters/css/{picks[i]}.png" alt="" class="member-img" />{:else}<span class="member-empty">?</span>{/if}
 				<span class="member-name">{name}</span>
 			</button>
@@ -64,8 +64,8 @@
 			{#if p !== null}<img src="/image/characters/css/{p}.png" alt="" class="char-confirm-img" />{/if}
 		{/each}
 		<div class="char-confirm-btns">
-			<button class="char-confirm-ok" disabled={!ready} on:click={confirm}>{ready ? 'Confirm' : `Pick for ${members[active]}`}</button>
-			<button class="char-confirm-cancel" on:click={cancel}>Cancel</button>
+			<button class="btn btn-main" disabled={!ready} on:click={confirm}>{ready ? 'Confirm' : `Pick for ${members[active]}`}</button>
+			<button class="btn" on:click={cancel}>Cancel</button>
 		</div>
 	</div>
 {/if}
@@ -73,43 +73,27 @@
 <style>
 	.member-row { display: flex; gap: 0.5rem; }
 	.member {
-		flex: 1; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem;
-		background: color-mix(in srgb, var(--fg) 4%, transparent); border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
-		border-radius: 0.4rem; color: var(--fg); cursor: pointer; min-width: 0;
+		flex: 1; display: flex; align-items: center; gap: 0.5rem; min-width: 0; padding: 0.375rem 0.625rem;
+		border: 1px solid var(--line-color); border-radius: 0.375rem;
 	}
-	.member--active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+	.member--active { border-color: var(--secondary-color); background: var(--tint-color); }
 	.member-img { width: 32px; height: 32px; object-fit: contain; }
-	.member-empty { width: 32px; text-align: center; opacity: 0.4; font-weight: 700; }
-	.member-name { font-size: 0.8rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.member-empty { width: 32px; text-align: center; color: var(--muted-color); font-weight: 700; }
+	.member-name { font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	/* Square cells; the column count follows the orientation so all 26 fit on one screen:
 	   portrait 6 wide (big icons), landscape 13 wide (two rows). */
 	.char-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.35rem; max-width: 34rem; }
 	@media (orientation: landscape) { .char-grid { grid-template-columns: repeat(13, minmax(0, 1fr)); max-width: 60rem; } }
-	.char-btn {
-		aspect-ratio: 1; background: color-mix(in srgb, var(--fg) 4%, transparent);
-		border: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); border-radius: 0.3rem;
-		cursor: pointer; overflow: hidden; padding: 0;
-	}
-	.char-btn:active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+	.char-btn { aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.25rem; }
 	.char-btn-img { width: 100%; height: 100%; object-fit: contain; display: block; }
-	.char-btn--pending { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+	.char-btn:active, .char-btn--pending { border-color: var(--secondary-color); background: var(--tint-color); }
+	.char-btn--pending { outline: 1px solid var(--secondary-color); }
 
 	.char-confirm-bar {
-		display: flex; align-items: center; gap: 0.75rem;
-		background: color-mix(in srgb, var(--fg) 6%, transparent); border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
-		border-radius: 0.5rem; padding: 0.5rem 0.75rem; margin-top: 0.25rem;
+		display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; padding: 0.5rem 0.75rem;
+		border: 1px solid var(--secondary-color); border-radius: 0.375rem;
 	}
 	.char-confirm-img { width: 48px; height: 48px; object-fit: contain; }
 	.char-confirm-btns { display: flex; gap: 0.5rem; margin-left: auto; }
-	.char-confirm-ok {
-		padding: 0.4rem 1rem; border-radius: 0.35rem; font-size: 0.8rem; font-weight: 700;
-		background: var(--accent); color: var(--on-accent); border: none; cursor: pointer;
-	}
-	.char-confirm-ok:disabled { opacity: 0.5; cursor: default; }
-	.char-confirm-cancel {
-		padding: 0.4rem 0.75rem; border-radius: 0.35rem; font-size: 0.8rem;
-		background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--fg);
-		border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); cursor: pointer;
-	}
 </style>

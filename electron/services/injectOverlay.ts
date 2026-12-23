@@ -82,8 +82,17 @@ export class OverlayInjector {
 		}
 		this.gameWidth = 0;
 		this.gameHeight = 0;
+		const shown = this.injectedOverlayIds;
 		this.injectedOverlayIds = [];
 		this.emitInjectedOverlays();
+		this.endOnce(shown);
+	};
+
+	/** "Just this time" (the setting is off): the game they were in is over, so their switches go off again. */
+	private endOnce = (shown: string[]) => {
+		if (!shown.length || this.storeFroggi.getAutoInjectEnabled()) return;
+		this.storeFroggi.setAutoInjectOverlayIds(this.storeFroggi.getAutoInjectOverlayIds().filter((id) => !shown.includes(id)));
+		this.emitAutoInjectOverlays();
 	};
 
 	/** Drop the current game surface and its offscreen window (the game destroyed it, or we're stopping). */
@@ -158,6 +167,11 @@ export class OverlayInjector {
 		return this.attachPromise;
 	};
 
+	/** Froggi gets ready in every game that starts: only worth a message when an overlay is switched on. */
+	private tellFailure = (message: string) => {
+		if (this.storeFroggi.getAutoInjectOverlayIds().length) this.messageHandler.sendMessage('Notification', message, NotificationType.Danger);
+	};
+
 	private attach = async (processName: string): Promise<void> => {
 		this.log.info(`Searching for game process: ${processName}`);
 
@@ -168,7 +182,6 @@ export class OverlayInjector {
 
 		if (!proc) {
 			this.log.warn('No matching game process found');
-			this.messageHandler.sendMessage('Notification', 'Game process not found', NotificationType.Danger);
 			return;
 		}
 
@@ -189,16 +202,11 @@ export class OverlayInjector {
 		} catch (err) {
 			this.log.error('Failed to load overlay injection module:', err);
 			void this.errorReporter.report(err, 'Overlay injection module load');
-			this.messageHandler.sendMessage(
-				'Notification',
-				'Overlay injection unavailable — failed to load native module. See logs.',
-				NotificationType.Danger,
-			);
+			this.tellFailure('Overlays in the game do not work on this computer. The log says why.');
 			return;
 		}
 
 		this.log.info(`Found process: pid=${proc.Id} name=${proc.ProcessName}`);
-		this.messageHandler.sendMessage('Notification', 'Attaching overlay…', NotificationType.Info);
 
 		let overlay: Overlay;
 		try {
@@ -208,7 +216,7 @@ export class OverlayInjector {
 		} catch (err) {
 			this.log.error('Failed to attach overlay:', err);
 			void this.errorReporter.report(err, 'Overlay DLL attach');
-			this.messageHandler.sendMessage('Notification', 'Failed to attach overlay to game', NotificationType.Danger);
+			this.tellFailure('The overlay could not be added to the game');
 			return;
 		}
 		this.overlay = overlay;
@@ -261,7 +269,6 @@ export class OverlayInjector {
 			await this.applyFit();
 
 			this.log.info('Overlay surface connected');
-			this.messageHandler.sendMessage('Notification', 'Overlay attached to game', NotificationType.Success);
 
 			// TEMP DEBUG: dump what the offscreen page is actually rendering — remove once
 			// the background/render investigation is done.
@@ -320,7 +327,7 @@ export class OverlayInjector {
 				void this.applyFit();
 				this.emitInjectedOverlays();
 			}
-			this.messageHandler.sendMessage('Notification', 'Overlay injection disabled', NotificationType.Warning);
+			this.messageHandler.sendMessage('Notification', 'The overlay is no longer shown in the game', NotificationType.Warning);
 			return;
 		}
 
@@ -328,7 +335,7 @@ export class OverlayInjector {
 		this.emitAutoInjectOverlays();
 
 		if (os.platform() !== 'win32') {
-			this.messageHandler.sendMessage('Notification', 'Overlay injection is Windows-only', NotificationType.Info);
+			this.messageHandler.sendMessage('Notification', 'Overlays inside the game need Windows', NotificationType.Info);
 			return;
 		}
 		await this.injectNow(overlayId);
@@ -345,7 +352,7 @@ export class OverlayInjector {
 		if (!this.overlay) {
 			this.messageHandler.sendMessage(
 				'Notification',
-				'Toggled on — will inject when Dolphin connects.',
+				'The overlay shows up when Dolphin starts',
 				NotificationType.Info,
 			);
 			return;
@@ -353,16 +360,15 @@ export class OverlayInjector {
 		if (!this.injectedOverlayIds.includes(overlayId)) {
 			this.log.info(`Enabling overlay: ${overlayId}`);
 			this.injectedOverlayIds.push(overlayId);
-			this.messageHandler.sendMessage('Notification', 'Overlay enabled', NotificationType.Success);
+			this.messageHandler.sendMessage('Notification', 'The overlay is in the game', NotificationType.Success);
 		}
 		void this.applyFit();
 		this.emitInjectedOverlays();
 	};
 
-	// Auto-inject the persisted toggle set when Dolphin connects, if the setting is on.
+	// Dolphin connects: every overlay that is switched on is shown. The switch says so ("Waiting for Dolphin").
 	private autoInjectOnConnect = debounce(async () => {
 		if (os.platform() !== 'win32') return;
-		if (!this.storeFroggi.getAutoInjectEnabled()) return;
 		const ids = this.storeFroggi.getAutoInjectOverlayIds();
 		if (!ids.length) return;
 		this.log.info('Auto-injecting overlays on Dolphin connect:', ids);
@@ -416,11 +422,12 @@ export class OverlayInjector {
 		this.emitInjectedOverlays();
 	};
 
-	/** Public toggle for the MCP: add/remove an overlay from the persisted inject set (and inject/close now if applicable). */
+	/** The AI's switch, the same as the one on the overlay. One that is on but not in the game yet is asked for again. */
 	setOverlayInjection = async (overlayId: string, enabled: boolean) => {
-		const inSet = this.storeFroggi.getAutoInjectOverlayIds().includes(overlayId);
-		if (enabled !== inSet) await this.injectOverlay(overlayId);
-		return this.storeFroggi.getAutoInjectOverlayIds();
+		const isOn = this.storeFroggi.getAutoInjectOverlayIds().includes(overlayId);
+		if (enabled !== isOn) await this.injectOverlay(overlayId);
+		else if (enabled && !this.injectedOverlayIds.includes(overlayId)) await this.injectNow(overlayId);
+		return this.injectedOverlayIds.includes(overlayId);
 	};
 
 	private emitInjectedOverlays = () => {

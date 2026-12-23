@@ -96,7 +96,7 @@
 		font: 600 0.8rem system-ui, sans-serif;
 		color: #fff;
 		background: rgba(0, 0, 0, 0.6);
-		border: 1px solid rgba(255, 255, 255, 0.4);
+		border: 1px solid var(--line-color);
 		border-radius: 0.25rem;
 		cursor: pointer;
 	}

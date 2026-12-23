@@ -2,10 +2,9 @@
 	import { Animation, InGameState } from '$lib/models/enum';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
-	import { gameFrame, gameState, localEmitter } from '$lib/utils/store.svelte';
+	import { gameFrame, gameState, previewTestAnimation } from '$lib/utils/store.svelte';
 	import type { FrameEntryType } from '../../../../models/types/slippiTypes';
 	import { createAnimation } from './animations/Animations.svelte';
-	import { onMount } from 'svelte';
 	import type { TransitionConfig } from 'svelte/transition';
 	import { get, isNil } from 'lodash';
 
@@ -37,7 +36,7 @@
 
 		percentageColor = interpolateColors(startColor, endColor, parseInt(framePercent)); // Call the function to interpolate the colors
 	};
-	$: frame?.percent, updateColor();
+	$: framePercent, dataItem.data.percent, updateColor();
 
 	function interpolateColors(startColor: string, endColor: string, value: number) {
 		value = Math.min(value, MAX_INTENSITY);
@@ -106,21 +105,16 @@
 			dataItem,
 		);
 
-	onMount(() => {
-		const handler = () => {
-			const tempFramePercent = framePercent;
+	// "Test animation" in the editor: as if the percent had changed.
+	let lastTest = $previewTestAnimation?.n ?? 0;
+	$: if (defaultPreview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
+		lastTest = $previewTestAnimation.n;
+		if ($previewTestAnimation.itemId === dataItem.id) {
+			const real = framePercent;
 			framePercent = `${Math.random()}`;
-			setTimeout(() => {
-				framePercent = tempFramePercent;
-			});
-		};
-
-		$localEmitter.on('TestCustomAnimationTrigger', handler);
-
-		return () => {
-			$localEmitter.off('TestCustomAnimationTrigger', handler);
-		};
-	});
+			setTimeout(() => (framePercent = real));
+		}
+	}
 
 	let parent: HTMLElement | undefined;
 

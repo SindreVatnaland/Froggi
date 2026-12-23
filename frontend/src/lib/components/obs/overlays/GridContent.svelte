@@ -1,21 +1,14 @@
 <script lang="ts">
-	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, Scene } from '$lib/models/types/overlay';
 	import { fly, type TransitionConfig } from 'svelte/transition';
 	import { COL } from '$lib/models/const';
-	import AnimationStack from './element/animations/AnimationStack.svelte';
-	import { elementValue } from './element/animations/elementValue';
 	import { createAnimation } from './element/animations/Animations.svelte';
-	import GridElements from '$lib/components/obs/overlays/GridElements.svelte';
-	import VisibilityAnimationLayer from './element/animations/VisibilityAnimationLayer.svelte';
-	import { Element } from 'svelte/types/compiler/interfaces';
+	import ElementBody from './ElementBody.svelte';
 	import { isNil } from 'lodash';
 
 	export let additionalDelay: number = 0;
 	export let curScene: Scene | undefined = undefined;
 	export let dataItem: GridContentItem | undefined = undefined;
-	export let demoItem: GridContentItem | undefined = undefined;
-	export let edit: boolean = false;
 	export let preview: boolean = false;
 	export let designWidth: number | undefined = undefined;
 	export let designHeight: number | undefined = undefined;
@@ -23,17 +16,12 @@
 	/** The overlay is being rebuilt at a new size: the old copy goes at once (no scene out-animation). */
 	export let skipOut = false;
 
-	function updateDemoData() {
-		if (demoItem) dataItem = demoItem;
-	}
-	$: demoItem, updateDemoData();
-
 	const animateIn = (
 		node: Element,
 		args: { curScene: Scene | undefined; dataItem: GridContentItem },
 	): TransitionConfig => {
 		const { curScene, dataItem } = args;
-		if (edit || preview || isNil(dataItem) || isNil(curScene)) return fly(node, { duration: 0 });
+		if (isNil(dataItem) || isNil(curScene)) return fly(node, { duration: 0 });
 		const delay =
 			dataItem[COL]?.y +
 			Math.abs(dataItem[COL]?.x + dataItem[COL]?.w / 2 - COL / 2) +
@@ -53,14 +41,11 @@
 		args: { curScene: Scene | undefined; dataItem: GridContentItem },
 	): TransitionConfig => {
 		const { curScene, dataItem } = args;
-		// Previews (thumbnails, preview pages) skip scene in/out animations: Svelte 3 waits on these
-		// (incl. still-delayed intros) before removing a card, so deleted/filtered overlays stayed in the list.
-		if (edit || preview || skipOut || !curScene) return fly(node, { duration: 0 });
+		if (skipOut || !curScene) return fly(node, { duration: 0 });
 		return createAnimation(node, curScene.animation.out, boardHeight, boardWidth, 0, dataItem);
 	};
 
 	let div: HTMLElement | undefined;
-	let parent: HTMLElement | undefined;
 	$: boardWidth = div?.clientWidth ?? 0;
 	$: boardHeight = div?.clientHeight ?? 0;
 </script>
@@ -72,58 +57,17 @@
 		{#if div}
 			<div
 				style={`${dataItem?.data.advancedStyling ? dataItem?.data.css.customParent : ''};`}
-				class={`h-full w-full ${
-					edit ? 'bg-white' : 'text-secondary-color'
-				} bg-opacity-50 relative`}
+				class="h-full w-full text-secondary-color relative"
 			>
-				{#if edit}
-					<GridElements {dataItem} {edit} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
-					<h1
-						class="text-secondary-color absolute top-0 left-0"
-						style={`font-size: 0.5rem; line-height: 0.5rem;`}
-					>
-						{CustomElement[dataItem?.elementId] ?? ''}
-					</h1>
+				<!-- Previews and the editor have no exit animation at all: Svelte 3 keeps the whole page until every one has
+					ended, and an update in that moment (a new width) ends it without telling: the page stayed for good. -->
+				{#if preview}
+					<div class="w-full h-full">
+						<ElementBody {dataItem} preview {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
+					</div>
 				{:else}
-					<div
-						class="w-full h-full"
-						in:animateIn={{ curScene, dataItem }}
-						out:animateOut={{ curScene, dataItem }}
-						bind:this={parent}
-					>
-						{#if parent}
-							<VisibilityAnimationLayer
-								animationIn={(node) =>
-									createAnimation(
-										node,
-										dataItem?.data.visibility.in,
-										parent?.clientHeight ?? 0,
-										parent?.clientWidth ?? 0,
-										0,
-										dataItem,
-									)}
-								animationOut={(node) =>
-									createAnimation(
-										node,
-										dataItem?.data.visibility.out,
-										parent?.clientHeight ?? 0,
-										parent?.clientWidth ?? 0,
-										0,
-										dataItem,
-									)}
-								{dataItem}
-								{edit}
-								{preview}
-								{overlayId}
-								isDemo={!!demoItem}
-							>
-								<AnimationStack {dataItem} {boardHeight} {boardWidth} {edit} {preview} {overlayId} isDemo={!!demoItem}>
-									<div style="display: contents" data-item-id={dataItem.id} use:elementValue={dataItem.id}>
-										<GridElements {dataItem} {preview} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
-									</div>
-								</AnimationStack>
-							</VisibilityAnimationLayer>
-						{/if}
+					<div class="w-full h-full" in:animateIn={{ curScene, dataItem }} out:animateOut={{ curScene, dataItem }}>
+						<ElementBody {dataItem} {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
 					</div>
 				{/if}
 			</div>

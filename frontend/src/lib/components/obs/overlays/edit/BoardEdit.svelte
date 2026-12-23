@@ -1,225 +1,197 @@
 <script lang="ts">
-	import { page } from '$app/stores';
-	import {
-		currentOverlayEditor,
-		electronEmitter,
-		overlays,
-		statsScene,
-		gameFrame,
-		gameSettings,
-	} from '$lib/utils/store.svelte';
+	import { electronEmitter, flows, gameFrame, gameSettings, overlays, statsScene } from '$lib/utils/store.svelte';
 	// @ts-ignore
 	import Grid from 'svelte-grid';
 	import GridContent from '$lib/components/obs/overlays/GridContent.svelte';
-	import type { GridContentItem, Overlay } from '$lib/models/types/overlay';
+	import type { GridContentItem, Layer } from '$lib/models/types/overlay';
 	import { COL, ROW } from '$lib/models/const';
 	import BoardContainer from '../BoardContainer.svelte';
-	import BoardGrid from './BoardGrid.svelte';
 	import { updateFont } from '../CustomFontHandler.svelte';
-	import { isNil } from 'lodash';
+	import { select } from './OverlayHandler.svelte';
+	import { saveNow } from './panelDraft';
+	import { uniqBy } from 'lodash';
 	import { tick } from 'svelte';
-	import { LiveStatsScene } from '$lib/models/enum';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
-	import { flows } from '$lib/utils/store.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
+	import { elementName } from '$lib/utils/elementKind';
 
-	// Editing aid: show the live game (live camera) behind the canvas so elements can
-	// be positioned against real motion. Reads the same live stores the overlay
-	// elements do, so it stays in sync with whatever is playing (incl. a simulated replay).
-	export let showDemo = false;
+	/** The canvas: every layer as it looks on stream, the selected layer's elements can be moved and resized. */
+	export let overlayId: string;
+	export let width: number;
+	export let height: number;
+	export let layerIndex: number;
+	export let itemId: string | undefined;
+	/** Behind everything, only while editing. */
+	export let picture = '';
+	export let light = false;
+	export let showReplay = false;
 
-	const overlayId = $page.params.overlay;
+	$: overlay = $overlays[overlayId];
+	$: scene = overlay?.[$statsScene];
+	$: layers = scene?.layers ?? [];
+	// Elements pointing at things that don't exist (utils/overlayWarnings.ts) get a red frame.
+	$: warnings = sceneWarnings(scene, flowVideoKeys($flows));
+	$: rowHeight = height / ROW;
+	updateFont($overlays[overlayId]);
 
-	export let borderHeight: number | undefined = undefined;
-	export let borderWidth: number | undefined = undefined;
-
-	$: selectedLayerIndex = $currentOverlayEditor.layerIndex ?? 0;
-	$: selectedItemId = $currentOverlayEditor.itemId;
-
-	$: curOverlay = $overlays[overlayId] as Overlay | undefined;
-	// Elements pointing at things that don't exist (utils/overlayWarnings.ts) get a red outline.
-	$: warnings = sceneWarnings(curOverlay?.[$statsScene], flowVideoKeys($flows));
 	let items: GridContentItem[] = [];
 	let syncingFromServer = false;
 
-	function removeDuplicates(items: GridContentItem[]): GridContentItem[] {
-		return [
-			...items.reduce((acc: GridContentItem[], item: GridContentItem) => {
-				const existingItem = acc.find((existingItem) => existingItem.id === item.id);
-				if (!existingItem) {
-					acc.push(item);
-				}
-				return acc;
-			}, []),
-		];
-	}
-
-	function fixOutOfBounce(items: GridContentItem[]) {
-		items
-			.map((item) => item[COL])
-			.filter((item) => item.y + item.h > ROW + 1)
-			.filter((item) => item.y < ROW + 1)
-			.forEach((item) => {
-				item.h = ROW - item.y;
-			});
-	}
-
-	// The grid fires `change` every 100 ms while dragging / resizing and once more on release (right after
-	// its `pointerup`). Save only that last one, synchronously (the next update cycle can reset `items`):
-	// saving mid-drag sent each step to the app, and its echo replaced the items while the pointer was
-	// still moving — the box jumped between old and new sizes.
-	let released = false;
-	function updateScene() {
-		if (syncingFromServer || !released) return;
-		released = false;
-		const items = updateItems();
-		updateOverlay(curOverlay, items, selectedLayerIndex, $statsScene);
-	}
-
-	function updateItems() {
-		items = removeDuplicates(items);
-		fixOutOfBounce(items);
-		return items;
-	}
-
-	function updateLiveScene(
-		overlay: Overlay | undefined,
-		statsScene: LiveStatsScene,
-		layerIndex: number,
-	) {
-		if (!overlay) return [];
-		const items = removeDuplicates(overlay[statsScene]?.layers[layerIndex ?? 0]?.items ?? []);
-		items?.forEach((item: GridContentItem) => {
-			item[COL].draggable = true;
-			item[COL].resizable = true;
+	function layerItems(layer: Layer | undefined) {
+		const list = uniqBy(layer?.items ?? [], 'id');
+		list.forEach((item) => {
+			item[COL].draggable = item[COL].resizable = !overlay.isDemo;
 		});
-		return items;
+		return list;
 	}
 	$: {
 		syncingFromServer = true;
 		// Not a dependency on `items`: re-running on every grid update reset the dragged item to the saved state.
-		items = updateLiveScene(curOverlay, $statsScene, selectedLayerIndex);
+		items = layerItems(layers[layerIndex]);
 		tick().then(() => (syncingFromServer = false));
 	}
 
-	function updateOverlay(
-		curOverlay: Overlay | undefined,
-		items: GridContentItem[] | undefined,
-		layerIndex: number,
-		statsScene: LiveStatsScene,
-	) {
-		if (isNil(items) || isNil(layerIndex) || isNil(curOverlay)) return;
+	const boxes = () => JSON.stringify(items.map(({ id, [COL]: b }) => [id, b.x, b.y, b.w, b.h]));
+	let before = '';
 
-		if (!curOverlay[statsScene]?.layers?.[layerIndex]) {
-			return;
-		}
-
-		curOverlay[statsScene].layers[layerIndex].items = removeDuplicates(items);
-
-		$electronEmitter.emit('SceneUpdate', curOverlay.id, statsScene, curOverlay[statsScene]);
+	// The grid fires `change` every 100 ms while dragging / resizing and once more on release (right after
+	// its `pointerup`). Save only that last one, synchronously (the next update cycle can reset `items`):
+	// saving mid-drag sent each step to the app, and its echo replaced the items while the pointer was
+	// still moving, so the box jumped between old and new sizes.
+	let released = false;
+	function save() {
+		if (syncingFromServer || !released) return;
+		released = false;
+		items = uniqBy(items, 'id');
+		items.forEach(({ [COL]: b }) => {
+			if (b.y <= ROW && b.y + b.h > ROW + 1) b.h = ROW - b.y;
+		});
+		if (boxes() === before || !scene?.layers[layerIndex]) return; // only selected
+		scene.layers[layerIndex].items = items;
+		$electronEmitter.emit('SceneUpdate', overlayId, $statsScene, scene);
 	}
 
-	const updateSelectedItemId = (itemId: string | undefined) => {
-		console.log('updateSelectedItemId', itemId);
-		$electronEmitter.emit('CurrentOverlayEditor', { ...$currentOverlayEditor, itemId: itemId });
-	};
+	let canvas: HTMLElement;
+	/** The element under the pointer, from any layer you can see. The selected one keeps the pointer, even under another. */
+	function pick(e: PointerEvent) {
+		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
+		before = boxes();
+		if (e.button !== 0 || (e.target as HTMLElement).closest('.handle')) return;
+		const area = canvas.getBoundingClientRect();
+		const x = ((e.clientX - area.left) / area.width) * COL;
+		const y = ((e.clientY - area.top) / area.height) * ROW;
+		const hits = layers.flatMap((layer, index) =>
+			layer.preview === false && index !== layerIndex
+				? []
+				: (layer.items ?? [])
+						.filter(({ [COL]: b }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+						.map(({ id }) => ({ index, id })),
+		);
+		const hit = hits.find((h) => h.id === itemId) ?? hits[0]; // layer 0 is drawn on top
+		if (hit?.index !== layerIndex) e.stopPropagation(); // the grid only knows the selected layer
+		const other = hit?.id !== itemId;
+		void tick().then(() => (other ? select(hit?.index ?? layerIndex, hit?.id) : saveNow()));
+	}
 
-	updateFont(curOverlay);
-
-	const handleError = (e: ErrorEvent) => {
-		$electronEmitter.emit('CleanupCustomResources');
+	const handleError = (e: Event) => {
 		$electronEmitter.emit('RemoveDuplicateItems');
 		console.error(e);
-		setTimeout(() => {
-			// @ts-ignore
-			location.reload();
-		}, 2000);
+		setTimeout(() => location.reload(), 2000);
 	};
 
-	let innerHeight: number;
-	$: rowHeight = (borderHeight ?? 0) / ROW;
+	const place = ({ [COL]: b }: GridContentItem) =>
+		`left:${(b.x / COL) * 100}%;top:${(b.y / ROW) * 100}%;width:${(b.w / COL) * 100}%;height:${(b.h / ROW) * 100}%`;
+	// The name stands under the frame, above it at the bottom edge, inside when the element fills the height.
+	const nameSide = ({ [COL]: b }: GridContentItem) =>
+		`${b.y + b.h < ROW - 14 ? 'under' : b.y > 14 ? 'above' : 'inside'}${b.x > COL / 2 ? ' leftwards' : ''}`;
 </script>
 
-<svelte:window bind:innerHeight on:error={handleError} />
+<svelte:window on:error={handleError} />
 
-{#if curOverlay}
-	{#key $statsScene}
-		{#key rowHeight}
-			{#key selectedLayerIndex}
-				<div
-					style={`font-family: ${curOverlay?.[$statsScene]?.font?.family};`}
-					class="w-full h-full overflow-hidden relative"
-				>
-					{#if showDemo}
-						<div class="absolute inset-0 z-0 pointer-events-none">
-							<GameStateRender settings={$gameSettings} frame={$gameFrame} camera="live" fit="cover" />
-						</div>
-					{/if}
-					<BoardGrid
-						rows={curOverlay.aspectRatio.height * 2}
-						cols={curOverlay.aspectRatio.width * 2}
-					/>
-					<BoardContainer bind:scene={curOverlay[$statsScene]} edit={true} />
-					<div class="w-full h-full z-2 absolute">
+{#if scene}
+	<!-- svelte-ignore a11y-no-static-element-interactions -->
+	<div
+		class="canvas"
+		class:light
+		bind:this={canvas}
+		style="width:{width}px;height:{height}px;font-family:{scene.font?.family};background-image:url('{picture}')"
+		on:pointerdown|capture={pick}
+	>
+		{#if showReplay}
+			<div class="fill"><GameStateRender settings={$gameSettings} frame={$gameFrame} camera="live" fit="cover" /></div>
+		{/if}
+		<BoardContainer {scene} preview={true} {overlayId} />
+		<div class="fill lines" style="--cols:{overlay.aspectRatio.width * 2};--rows:{overlay.aspectRatio.height * 2}" />
+		<!-- Text is fitted to its box, and svelte-grid reads rowHeight, only when they are created. -->
+		{#key `${$statsScene} ${rowHeight}`}
+			{#each layers as layer, i (layer.id)}
+				<div class="fill" class:hidden-layer={layer.preview === false} style="z-index:{layers.length - i}">
+					{#if i === layerIndex}
 						<Grid
 							bind:items
-							bind:rowHeight
+							{rowHeight}
 							gap={[0, 0]}
 							let:dataItem
 							let:resizePointerDown
 							cols={[[COL, COL]]}
 							fastStart={true}
-							on:change={updateScene}
-							on:pointerup={(e) => {
-								released = true;
-								updateSelectedItemId(e.detail.id);
-							}}
+							on:change={save}
+							on:pointerup={() => (released = true)}
 						>
-							<div class="w-full h-full relative">
-								<div
-									class={`w-full h-full absolute outline outline-offset-[-1px]  ${
-										warnings[dataItem?.id]
-											? 'outline-2 outline-red-500'
-											: selectedItemId === dataItem?.id
-												? 'outline-1 outline-secondary-color'
-												: 'outline-1 outline-dotted'
-									}`}
-									title={warnings[dataItem?.id]?.map((w) => w.text).join('\n')}
-								>
-									<GridContent edit={true} {dataItem} designWidth={borderWidth} designHeight={borderHeight} />
-								</div>
-								<div
-									class="bottom-0 right-0 w-[5%] h-[5%] max-w-[0.8em] max-h-[0.8em] absolute resizer overflow-hidden z-5"
-									on:pointerdown={resizePointerDown}
-								/>
+							<div
+								class="element"
+								class:selected={itemId === dataItem.id}
+								class:warned={warnings[dataItem.id]}
+							>
+								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
+								{#if itemId === dataItem.id}
+									<span class="name {nameSide(dataItem)}">{elementName(dataItem)}</span>
+									{#if !overlay.isDemo}<div class="handle" title="Drag to resize" on:pointerdown={resizePointerDown} />{/if}
+								{/if}
 							</div>
 						</Grid>
-					</div>
+					{:else if layer.preview !== false}
+						{#each layer.items ?? [] as dataItem (dataItem.id)}
+							<div class="still" class:warned={warnings[dataItem.id]} style={place(dataItem)}>
+								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
+							</div>
+						{/each}
+					{/if}
 				</div>
-			{/key}
+			{/each}
 		{/key}
-	{/key}
+	</div>
 {/if}
 
 <style>
-	.resizer {
-		position: absolute;
-		bottom: 0;
-		right: 0;
-		width: 20px;
-		height: 20px;
-		cursor: se-resize;
-		background: transparent;
+	/* The canvas is a piece of the stream, not of the app: dark (or light) in both looks, with one colour for "selected". */
+	.canvas {
+		--mine: #f9c22e; --mine-ink: #450d21; --thin: rgba(255, 255, 255, 0.14);
+		position: relative; flex: none; overflow: hidden; border: 1px solid var(--secondary-color);
+		background-color: #1c1c1c; background-position: center; background-size: cover; touch-action: none;
 	}
-
-	.resizer::after {
-		content: '';
-		position: absolute;
-		right: 4px;
-		bottom: 4px;
-		width: 8px;
-		height: 8px;
-		border-right: 2px solid var(--secondary-color);
-		border-bottom: 2px solid var(--secondary-color);
+	.canvas.light { --thin: rgba(0, 0, 0, 0.14); background-color: #f4f4f4; }
+	.fill { position: absolute; inset: 0; pointer-events: none; }
+	.lines {
+		background:
+			linear-gradient(to right, var(--thin) 1px, transparent 1px) 0 0 / calc(100% / var(--cols)) 100%,
+			linear-gradient(to bottom, var(--thin) 1px, transparent 1px) 0 0 / 100% calc(100% / var(--rows));
 	}
+	.hidden-layer { opacity: 0.45; }
+	.fill :global(.svlt-grid-item) { pointer-events: auto; cursor: move; }
+	.fill :global(.svlt-grid-shadow) { background: var(--mine); opacity: 0.25; }
+	.still { position: absolute; }
+	.element { position: relative; width: 100%; height: 100%; outline: 1px dashed var(--thin); outline-offset: -1px; }
+	.element:hover { outline-color: var(--mine); }
+	.element.selected { outline: 2px solid var(--mine); }
+	.warned { outline: 2px solid var(--danger-color); outline-offset: -1px; }
+	.name {
+		position: absolute; left: -1px; z-index: 5; padding: 0 0.4375rem; background: var(--mine); color: var(--mine-ink);
+		font: 600 0.75rem/1.25rem -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: nowrap; pointer-events: none;
+	}
+	.under { top: 100%; }
+	.above { bottom: 100%; }
+	.inside { bottom: 0; }
+	.leftwards { right: -1px; left: auto; }
+	.handle { position: absolute; right: -0.3125rem; bottom: -0.3125rem; z-index: 6; width: 0.6875rem; height: 0.6875rem; border: 1.5px solid var(--mine-ink); background: #fff; cursor: se-resize; }
 </style>

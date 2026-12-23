@@ -139,12 +139,7 @@ export function getTeamWinnerIndex(game: GameStats | undefined, reference?: stri
 
 /** Which player an element shows. Singles: p1 / p2. Doubles: team + player (slot order above). */
 export type PlayerSlot = 't1p1' | 't2p1' | 't1p2' | 't2p2';
-export const PLAYER_SLOTS: { value: PlayerSlot; label: string; index: number }[] = [
-	{ value: 't1p1', label: 'Team 1 · Player 1 (= Player 1 in singles)', index: 0 },
-	{ value: 't1p2', label: 'Team 1 · Player 2', index: 2 },
-	{ value: 't2p1', label: 'Team 2 · Player 1 (= Player 2 in singles)', index: 1 },
-	{ value: 't2p2', label: 'Team 2 · Player 2', index: 3 },
-];
+const SLOT_INDEX: Record<PlayerSlot, number> = { t1p1: 0, t2p1: 1, t1p2: 2, t2p2: 3 };
 
 /**
  * The player list an element renders with. Without a slot: unchanged (Player 1 = index 0, Player 2 =
@@ -153,8 +148,7 @@ export const PLAYER_SLOTS: { value: PlayerSlot; label: string; index: number }[]
  */
 export function playersForSlot<P>(players: P[], slot: PlayerSlot | undefined | null): P[] {
 	if (!slot) return players;
-	const index = PLAYER_SLOTS.find((s) => s.value === slot)?.index ?? 0;
-	const chosen = players[index];
+	const chosen = players[SLOT_INDEX[slot] ?? 0];
 	return chosen ? [chosen, chosen] : [];
 }
 

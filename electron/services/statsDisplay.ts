@@ -901,7 +901,7 @@ export class StatsDisplay {
 			players.map((p) => (p && keys[p.playerIndex] ? ({ ...p, froggiKey: keys[p.playerIndex] } as P) : p));
 		const settings = this.storeLiveStats.getGameSettings();
 		if (settings) {
-			settings.players = apply(settings.players);
+			settings.players = apply(settings.players ?? []);
 			this.storeLiveStats.setGameSettings(settings);
 			this.storeLiveStats.fightStats.setPlayers(settings.players);
 			this.storeLiveStats.sendFightStats();

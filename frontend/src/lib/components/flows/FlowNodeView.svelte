@@ -7,7 +7,7 @@
 	export let data: { node: FlowNode };
 	export let selected = false;
 
-	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'WHEN', condition: 'AND', action: 'THEN', note: 'NOTE' };
+	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
 	$: isTimer = data.node.kind === 'action' && data.node.data.type === 'timer';
 	// Outputs: And cards → Yes (right) / No (bottom); actions → Continue (right) and, when they can fail,
 	// Error (bottom right, {{error}} = the reason).
@@ -20,23 +20,24 @@
 	{#if data.node.kind !== 'trigger' && data.node.kind !== 'note'}
 		<Handle type="target" position={Position.Left} />
 	{/if}
-	<span class="head">{isTimer ? 'TIMER' : HEAD[data.node.kind]}</span>
+	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}</span>
 	<span class="text">{describe(data.node)}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
 	{/if}
 	{#if isCondition}
-		<Handle type="source" position={Position.Bottom} id="false" style="left: 50%; background: #f87171;" />
-		<span class="out out--false" style="left: 50%;" title="No">No</span>
+		<Handle type="source" position={Position.Bottom} id="false" style="left: 50%; background: var(--danger-color);" />
+		<span class="out" style="left: 50%;" title="No">No</span>
 	{/if}
 	{#if canFail}
-		<Handle type="source" position={Position.Bottom} id="error" style="left: 75%; background: #f59e0b;" />
-		<span class="out out--error" style="left: 75%;" title="Failed — {'{{error}}'} holds the reason">Error</span>
+		<Handle type="source" position={Position.Bottom} id="error" style="left: 75%; background: var(--warning-color);" />
+		<span class="out" style="left: 75%;" title="It failed. {'{{error}}'} holds the reason">Error</span>
 	{/if}
 </div>
 
 <style>
 	.flow-node {
+		--kind: var(--success-color);
 		position: relative;
 		display: flex;
 		flex-direction: column;
@@ -44,34 +45,21 @@
 		min-width: 11rem;
 		max-width: 16rem;
 		padding: 0.5rem 0.7rem;
-		border-radius: 0.5rem;
-		background: #16181d;
-		color: #e5e7eb;
-		border: 1px solid #2f343d;
-		font-size: 0.75rem;
+		border: 1px solid var(--line-color);
+		border-left: 3px solid var(--kind);
+		border-radius: 0.375rem;
+		background: var(--primary-color);
+		color: var(--secondary-color);
+		font-size: 0.8125rem;
 	}
-	.flow-node--selected {
-		box-shadow: 0 0 0 2px #e5e7eb;
-	}
-	.head {
-		font-size: 0.6rem;
-		font-weight: 800;
-		letter-spacing: 0.08em;
-	}
-	.flow-node--trigger .head { color: #60a5fa; }
-	.flow-node--condition .head { color: #facc15; }
-	.flow-node--action .head { color: #4ade80; }
-	.flow-node--trigger { border-left: 3px solid #60a5fa; }
-	.flow-node--condition { border-left: 3px solid #facc15; }
-	.flow-node--action { border-left: 3px solid #4ade80; }
-	.flow-node--timer { border-left: 3px solid #fb923c; }
-	.flow-node--condition, .flow-node--action { padding-bottom: 0.8rem; }
-	.out { position: absolute; bottom: 0.05rem; transform: translateX(-50%); font-size: 0.55rem; font-weight: 800; pointer-events: none; }
-	.out--false { color: #f87171; }
-	.out--error { color: #f59e0b; }
-	/* Notes: a sticky note, wider text, no connections. */
-	.flow-node--note { background: #2b2614; border: 1px solid #5c4f1f; border-left: 3px solid #fde047; max-width: 20rem; }
-	.flow-node--note .head { color: #fde047; }
+	.flow-node--selected { outline: 2px solid var(--secondary-color); }
+	/* One colour for each kind of card, only on its edge. */
+	.flow-node--trigger { --kind: #60a5fa; }
+	.flow-node--condition { --kind: #facc15; }
+	.flow-node--note { --kind: var(--muted-color); max-width: 20rem; }
+	.flow-node--timer { border-left-style: dashed; }
+	.flow-node--condition, .flow-node--action { padding-bottom: 1.1rem; }
+	.head, .out { font-size: 0.75rem; font-weight: 600; color: var(--muted-color); }
+	.out { position: absolute; bottom: 0.1rem; transform: translateX(-50%); pointer-events: none; }
 	.flow-node--note .text { white-space: pre-wrap; line-height: 1.35; }
-	.flow-node--timer .head { color: #fb923c; }
 </style>

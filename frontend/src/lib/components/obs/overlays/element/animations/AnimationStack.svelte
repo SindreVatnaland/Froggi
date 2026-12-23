@@ -9,8 +9,6 @@
 	export let dataItem: GridContentItem;
 	export let boardHeight: number;
 	export let boardWidth: number;
-	export let edit: boolean = false;
-	export let isDemo: boolean = false;
 	export let preview: boolean = false;
 	export let overlayId: string | undefined = undefined;
 	export let index: number = 0;
@@ -27,13 +25,11 @@
 		{animationIn}
 		{animationOut}
 		{dataItem}
-		{edit}
 		{preview}
 		{overlayId}
-		{isDemo}
 	>
 		{#if index + 1 < animations.length}
-			<svelte:self {dataItem} {boardHeight} {boardWidth} {edit} {isDemo} {preview} {overlayId} index={index + 1}><slot /></svelte:self>
+			<svelte:self {dataItem} {boardHeight} {boardWidth} {preview} {overlayId} index={index + 1}><slot /></svelte:self>
 		{:else}
 			<slot />
 		{/if}

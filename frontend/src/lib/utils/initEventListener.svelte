@@ -26,7 +26,7 @@
 		currentOverlayEditor,
 		isAuthorized,
 		authPromptOpen,
-		authorizeReplyAt,
+		accessAnswers,
 		authorizationKey,
 		sceneSwitch,
 		controller,
@@ -35,7 +35,7 @@
 		previewTestAnimation,
 		assetPacks,
 		autoInjectOverlays,
-		remoteAccess,
+		remoteAddresses,
 		tailscaleStatus,
 		ngrokStatus,
 		obsProcessStatus,
@@ -70,21 +70,19 @@
 		bingoSession,
 		bingoLobby,
 		bingoRevertMessage,
-		bingoShuffleDelays,
 		bingoLeaderboard,
 		bingoVoteStates,
 		bingoVoteActionNotice,
 		twitchUsername,
 		ironManSession,
 		ironManLobby,
-		lobbyState,
+		directState,
 		ironManLeaderboard,
 		ironManCurrentChar,
 		pendingJoinCode,
 	} from '$lib/utils/store.svelte';
 	import { goto } from '$app/navigation';
 	import {
-		getAuthorizationKey,
 		getElectronEmitter,
 		getIsElectron,
 		getIsIframe,
@@ -98,6 +96,9 @@
 	} from '$lib/components/notification/Notifications.svelte';
 	import type { MessageEvents } from './customEventEmitter';
 	import { isAllowedUnauthenticated } from './authTopics';
+	import { pathOf } from './navHistory';
+	import { needsPassword } from './pages';
+	import { device } from '$lib/components/auth/access';
 	import { get } from 'svelte/store';
 	import { throttle, isNil } from 'lodash';
 	import { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
@@ -125,9 +126,7 @@
 		switch (topic) {
 			case 'AuthorizationKey':
 				(() => {
-					const value = payload[0] as Parameters<MessageEvents['AuthorizationKey']>[0];
-					if (!value) return;
-					authorizationKey.set(value);
+					authorizationKey.set((payload[0] as Parameters<MessageEvents['AuthorizationKey']>[0]) ?? '');
 				})();
 				break;
 			case 'MemoryControllerInput':
@@ -141,12 +140,14 @@
 				break;
 			case 'Authorize':
 				(async () => {
-					const value = payload[0] as Parameters<MessageEvents['Authorize']>[0];
-					const _isElectron = await getIsElectron();
-
-					if (isNil(value)) return;
-					isAuthorized.set(value || _isElectron);
-					authorizeReplyAt.set(Date.now());
+					const yes = Boolean(payload[0]) || (await getIsElectron());
+					if (yes) device.startOver();
+					else if (device.another()) {
+						authorizationKey.set(device.now);
+						return void (await getElectronEmitter()).emit('Ping');
+					}
+					isAuthorized.set(yes);
+					accessAnswers.update((n) => n + 1);
 				})();
 				break;
 			case 'AutoUpdaterStatus':
@@ -393,7 +394,7 @@
 			case 'RemoteAccessStatus':
 				(() => {
 					const [url, provider] = payload as Parameters<MessageEvents['RemoteAccessStatus']>;
-					remoteAccess.update(prev => {
+					remoteAddresses.update(prev => {
 						if (provider === 'tailscale') return { ...prev, tailscale: url ?? undefined };
 						if (provider === 'ngrok') return { ...prev, ngrok: url ?? undefined };
 						return prev;
@@ -660,11 +661,8 @@
 					ironManLobby.set(value ?? null);
 				})();
 				break;
-			case 'LobbyState':
-				(() => {
-					const value = payload[0] as Parameters<MessageEvents['LobbyState']>[0];
-					lobbyState.set(value ?? null);
-				})();
+			case 'DirectState':
+				directState.set(payload[0] as Parameters<MessageEvents['DirectState']>[0]);
 				break;
 			case 'JoinWithCode':
 				(() => {
@@ -788,18 +786,18 @@
 
 		const _electronEmitter = await getElectronEmitter();
 
-		const emitElectronMessage = async (event: any, ...data: any) => {
+		// A page is up a moment before the connection is: what it sends meanwhile (a player's phone: I'm here) waits for it.
+		const waiting: string[] = [];
+		const emitElectronMessage = (event: any, ...data: any) => {
 			// A command the host will drop (no / wrong host password): ask for the password — but only when the
 			// user just clicked / typed (userActivation), so OBS browser sources and automatic requests never prompt.
-			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive) authPromptOpen.set(true);
-			const _authorizationKey = await getAuthorizationKey();
-			socket.send(
-				JSON.stringify({
-					[event as string]: data,
-					['AuthorizationKey']: _authorizationKey,
-				}),
-			);
+			// Not over a page that asks for it itself: what that page requests as it opens comes right after the tap.
+			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive && !needsPassword(pathOf(window.location.pathname))) authPromptOpen.set(true);
+			const message = JSON.stringify({ [event as string]: data, AuthorizationKey: get(authorizationKey) });
+			if (socket.readyState === WebSocket.CONNECTING) waiting.push(message);
+			else socket.send(message);
 		};
+		_electronEmitter.onAny(emitElectronMessage);
 
 		// Keepalive: Tailscale Funnel / proxies drop idle WS after ~60s, causing the
 		// connect/disconnect churn. A periodic ping keeps the connection warm.
@@ -809,9 +807,9 @@
 		socket.onopen = async () => {
 			console.log('Websocket connected');
 			wsActive = true;
-			_electronEmitter.offAny(emitElectronMessage);
-			_electronEmitter.onAny(emitElectronMessage);
+			device.startOver();
 			_electronEmitter.emit('Ping');
+			waiting.splice(0).forEach((message) => socket.send(message));
 			stopKeepAlive();
 			keepAlive = setInterval(() => {
 				if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ Ping: [] }));
@@ -847,7 +845,7 @@
 			// Closed right after connecting → rejected (stream full) or host unreachable.
 			// Back off so we don't hammer it, and say what's actually happening.
 			wsReconnectDelay = Math.min(wsReconnectDelay * 2, 20000);
-			notifications.warning('Froggi stream is full or unavailable — retrying…', 4000);
+			notifications.warning('Froggi is full or out of reach, trying again…', 4000);
 		} else {
 			wsReconnectDelay = 3000;
 			notifications.danger('Lost connection to Froggi', 2000);

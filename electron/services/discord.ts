@@ -4,6 +4,7 @@ import { Client, Presence } from 'discord-rpc';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
+import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { BingoStatePayload, BingoSession, BingoLobbyPayload } from '../../frontend/src/lib/models/types/bingo';
 import type { IronManLobbyPayload, IronManStatePayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
@@ -11,9 +12,7 @@ import { ElectronPlayersStore } from './store/storePlayers';
 import { ElectronGamesStore } from './store/storeGames';
 import { ElectronCurrentPlayerStore } from './store/storeCurrentPlayer';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
-import { encryptUrl } from '../../frontend/src/lib/utils/urlCrypto';
 import { MessageHandler } from './messageHandler';
-import { app } from 'electron';
 import { debounce, throttle, startCase } from 'lodash';
 import { BUILD_DISCORD_CLIENT_ID } from './reportWebhooks';
 
@@ -27,7 +26,8 @@ export class DiscordRpc {
 	/** An open minigame lobby: friends join it with Discord's Join button. */
 	private activeLobby: { game: 'Bingo' | 'Iron Man'; lobby: BingoLobbyPayload | IronManLobbyPayload } | null = null;
 	private activeIronManSession: IronManSession | null = null;
-	private ngrokUrl: string | undefined = undefined;
+	/** The code of the game this Froggi hosts: what Discord's Join button hands to a friend. */
+	private code: string | undefined;
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -60,8 +60,8 @@ export class DiscordRpc {
 					.subscribe('ACTIVITY_JOIN', (data: unknown) => {
 						const secret = (data as { secret?: string })?.secret;
 						this.log.info('Discord ACTIVITY_JOIN received');
-						// Route through the normal connect-code join (detects bingo/ironman via /lobby-info).
-						if (secret) this.messageHandler.sendMessage('JoinWithCode', secret);
+						// As if the person had typed the code.
+						if (secret) this.messageHandler.sendHostMessage('JoinWithCode', secret);
 					});
 				this.log.info('Discord: subscribed to ACTIVITY_JOIN');
 			} catch (err) {
@@ -70,6 +70,8 @@ export class DiscordRpc {
 		});
 	}
 
+	private gameStartId: string | undefined;
+
 	private initDiscordEvents = () => {
 		this.localEmitter.on('LiveStatsSceneChange', async (scene: LiveStatsScene) => {
 			if ([LiveStatsScene.InGame].includes(scene)) return;
@@ -77,7 +79,10 @@ export class DiscordRpc {
 		});
 
 		this.localEmitter.on('GameSettings', async (settings: GameStartType | undefined) => {
-			if (!settings) return;
+			// Sent again when the best of or who is who changes, also with no game going: only a new game is "In Game".
+			const { gameStartId } = (settings ?? {}) as GameStartTypeExtended;
+			if (!settings || !gameStartId || gameStartId === this.gameStartId) return;
+			this.gameStartId = gameStartId;
 			const mode = startCase(this.storeLiveStats.getGameSettings()?.matchInfo.mode ?? 'Local');
 			const score = this.storeGames.getGameScore() ?? [0, 0];
 			const currentPlayer = await this.storeCurrentPlayer.getCurrentPlayer();
@@ -154,10 +159,7 @@ export class DiscordRpc {
 			this.updateActivity();
 		});
 
-		this.localEmitter.on('RemoteAccessStatus', (url: string | undefined, provider: 'tailscale' | 'ngrok' | undefined) => {
-			// Lobby invites only use ngrok — the join secret is the encrypted ngrok connect code.
-			if (provider === 'ngrok') this.ngrokUrl = url || undefined;
-		});
+		this.localEmitter.on('DirectState', (direct) => (this.code = direct?.role === 'host' ? direct.code : undefined));
 
 		const onLobby = (game: 'Bingo' | 'Iron Man', lobby: BingoLobbyPayload | IronManLobbyPayload | null) => {
 			if (lobby) {
@@ -198,8 +200,7 @@ export class DiscordRpc {
 	 * Party + join fields for a minigame presence.
 	 * - Discord only shows the "Join" button when secrets.join is paired with a party (id + size).
 	 * - joinSecret is set only for the host and only while there's room (party not full).
-	 * - The join secret is the encrypted ngrok connect code (no raw URL); the guest receives
-	 *   it via ACTIVITY_JOIN and feeds it into BingoPeerConnect, which decrypts and connects.
+	 * - The join secret is the short code; the guest gets it with ACTIVITY_JOIN, as if they had typed it.
 	 * - Solo sessions get no party (nothing to join).
 	 */
 	private buildPartyJoin(
@@ -211,9 +212,7 @@ export class DiscordRpc {
 			return { partyId: undefined, partySize: undefined, partyMax: undefined, joinSecret: undefined };
 		}
 		const hasRoom = !opponentConnected; // party is 2 max for now
-		const joinSecret = role === 'host' && hasRoom && this.ngrokUrl
-			? encryptUrl(this.ngrokUrl.replace(/\/$/, ''), app.getVersion())
-			: undefined;
+		const joinSecret = role === 'host' && hasRoom ? this.code : undefined;
 		return {
 			partyId: `froggi-${gameKey}`,
 			partySize: opponentConnected ? 2 : 1,
@@ -278,7 +277,7 @@ export class DiscordRpc {
 	private setIronManActivity(session: IronManSession) {
 		const { settings, localRoster, opponentRoster, localName, opponentName, role, startedAt, winner } = session;
 		const variantLabel = settings.variant === 'standard' ? 'Standard'
-			: settings.variant === 'full_roster' ? 'Full Roster'
+			: settings.variant === 'full_roster' ? 'Full roster'
 			: 'Challenge';
 		const localProgress = settings.variant === 'standard'
 			? localRoster.slots.filter(s => !s.depleted).length
@@ -408,9 +407,9 @@ const shortName = (name: string | null | undefined, max = 12): string => {
 };
 
 const winConditionLabel = (wc: import('../../frontend/src/lib/models/types/bingo').BingoWinCondition): string => {
-	if (wc === 'full') return 'Full Board';
+	if (wc === 'full') return 'Full board';
 	if (wc === 'lockout') return 'Lockout';
-	if (wc === 'rowcontrol') return 'Row Control';
+	if (wc === 'rowcontrol') return 'Row control';
 	return `${wc} line${wc > 1 ? 's' : ''}`;
 };
 

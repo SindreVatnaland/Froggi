@@ -1,10 +1,12 @@
 <script lang="ts">
+	import Page from '$lib/components/Page.svelte';
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { assetPacks, electronEmitter, isElectron, urls } from '$lib/utils/store.svelte';
 	import { BUILTIN_ASSET_PACKS, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
 	import { MELEE_CHARACTER_SKINS, skinColor } from '$lib/models/constants/meleeCharacterSkins';
+	import { X } from 'lucide-svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 
 	// Character asset packs: one image per Melee character per skin, used by the "Player N / Current
@@ -37,7 +39,8 @@
 	};
 
 	let editingTitle = '';
-	$: if (selected && !selected.builtIn) editingTitle = selected.title;
+	const fill = (pack: AssetPack | undefined) => (editingTitle = pack?.title ?? ''); // a function: typing must not run it again
+	$: fill(selected);
 	const saveTitle = () => {
 		if (selected && editingTitle.trim() && editingTitle.trim() !== selected.title) $electronEmitter.emit('AssetPackUpdate', selected.id, editingTitle.trim());
 	};
@@ -51,74 +54,65 @@
 	};
 </script>
 
-<main class="flex justify-center background-primary-color text-secondary-color pb-16">
-	<div class="w-full max-w-3xl">
-		{#if !selected}
-			<div class="flex items-center gap-3 mb-5">
-				<BackButton />
-				<h1 class="text-xl font-semibold">Asset packs</h1>
-				{#if $isElectron}
-					<button class="btn text-sm h-8 px-4 border-secondary rounded ml-auto" on:click={() => $electronEmitter.emit('AssetPackImport')}>
-						Import .froggi
-					</button>
-				{/if}
-			</div>
-			<p class="text-xs opacity-50 mb-4">
-				Character images for the "Character" overlay element — one image per character and skin. Missing skins fall back
-				to the character's skin 0, then to the pack's built-in fallback.
-			</p>
-
-			{#if $isElectron}
-				<div class="settings-row border-secondary mb-5">
-					<input class="title-input border-secondary" placeholder="New pack title (e.g. Custom character icons)" bind:value={newTitle} />
-					<button class="btn text-sm h-8 px-4 border-secondary rounded" on:click={createPack}>+ New pack</button>
-				</div>
+<Page
+	wide
+	title={selected?.title ?? 'Asset packs'}
+	lead={selected
+		? selected.builtIn ? 'Comes with Froggi. Duplicate it to change it.' : ''
+		: ''}
+>
+	<svelte:fragment slot="back">
+		{#if selected}<BackButton href="/obs/overlay/assets" label="Asset packs" />{:else}<BackButton />{/if}
+	</svelte:fragment>
+	<svelte:fragment slot="actions">
+		{#if $isElectron && !selected}
+			<button class="btn" on:click={() => $electronEmitter.emit('AssetPackImport')}>Import .froggi</button>
+		{:else if $isElectron && selected}
+			{#if !selected.builtIn}
+				<button class="btn" on:click={() => (confirmDeleteOpen = true)}>Delete</button>
+				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackExport', selected.id)}>Export .froggi</button>
+				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackImportFolder', selected.id)}>Import folder</button>
 			{/if}
+			<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackDuplicate', selected.id)}>Duplicate</button>
+		{/if}
+	</svelte:fragment>
 
-			<div class="card-grid">
+		{#if !selected}
+			{#if $isElectron}
+				<form class="new" on:submit|preventDefault={createPack}>
+					<input class="field" placeholder="Name of a new pack" bind:value={newTitle} />
+					<button class="btn btn-main">New pack</button>
+				</form>
+			{/if}
+			<div class="gallery">
 				{#each packs as pack (pack.id)}
-					<a class="pack-card border-secondary" href={`/obs/overlay/assets?pack=${pack.id}`}>
+					<a class="frame pack" href={`/obs/overlay/assets?pack=${pack.id}`}>
 						<div class="pack-thumbs">
 							{#each [2, 20, 9, 15, 0] as charId}
 								<img src={slotSrc(pack, charId, 0)} alt="" />
 							{/each}
 						</div>
-						<p class="pack-title">{pack.title}</p>
-						<p class="pack-meta">{pack.builtIn ? 'Built-in' : `${filled(pack)} / ${TOTAL_SLOTS} skins`}</p>
+						<b>{pack.title}</b>
+						<p class="note">{pack.builtIn ? 'Comes with Froggi' : `${filled(pack)} of ${TOTAL_SLOTS} skins`}</p>
 					</a>
 				{/each}
 			</div>
 		{:else}
-			<div class="flex items-center gap-2 mb-4 flex-wrap">
-				<BackButton href="/obs/overlay/assets" label="Asset packs" />
-				{#if selected.builtIn || !$isElectron}
-					<h1 class="text-xl font-semibold">{selected.title}</h1>
-				{:else}
-					<input class="title-input title-input--big border-secondary" bind:value={editingTitle} on:blur={saveTitle} on:keydown={(e) => e.key === 'Enter' && saveTitle()} />
-				{/if}
-				{#if $isElectron}
-					<div class="flex gap-2 ml-auto">
-						<button class="btn text-sm h-8 px-3 border-secondary rounded" on:click={() => selected && $electronEmitter.emit('AssetPackDuplicate', selected.id)}>Duplicate</button>
-						{#if !selected.builtIn}
-							<button class="btn text-sm h-8 px-3 border-secondary rounded" on:click={() => selected && $electronEmitter.emit('AssetPackImportFolder', selected.id)}>Import folder</button>
-							<button class="btn text-sm h-8 px-3 border-secondary rounded" on:click={() => selected && $electronEmitter.emit('AssetPackExport', selected.id)}>Export .froggi</button>
-							<button class="btn text-sm h-8 px-3 border-secondary rounded" on:click={() => (confirmDeleteOpen = true)}>Delete</button>
-						{/if}
-					</div>
-				{/if}
-			</div>
-
-			{#if selected.builtIn}
-				<p class="text-xs opacity-50 mb-4">Built-in packs are read-only — Duplicate it to start your own pack from these images.</p>
-			{:else}
-				<div class="settings-row border-secondary mb-4">
-					<div class="settings-group">
-						<span class="settings-label">Missing characters use</span>
-						<div class="pill-group">
+			{#if !selected.builtIn}
+				<div class="frame mb-4">
+					{#if $isElectron}
+						<label class="row">
+							<span class="grow"><b>Name</b></span>
+							<input class="field" bind:value={editingTitle} on:blur={saveTitle} on:keydown={(e) => e.key === 'Enter' && saveTitle()} />
+						</label>
+					{/if}
+					<div class="row flex-wrap">
+						<span class="grow"><b>Missing characters use</b></span>
+						<div class="choices">
 							{#each BUILTIN_ASSET_PACKS as fb}
 								<button
-									class="pill"
-									class:pill--active={selected.fallback === fb.id}
+									class="choice"
+									aria-pressed={selected.fallback === fb.id}
 									on:click={() => selected && $electronEmitter.emit('AssetPackUpdate', selected.id, undefined, fb.id)}
 								>
 									{fb.title.replace('Default ', '')}
@@ -126,17 +120,16 @@
 							{/each}
 						</div>
 					</div>
-					<span class="text-xs opacity-50">{filled(selected)} / {TOTAL_SLOTS} skins · click a slot to upload · "Import folder" reads &lt;characterId&gt;/&lt;skinId&gt;.png</span>
-					<span class="text-xs opacity-50 w-full">Faded = not in this pack yet: it shows what overlays use instead — this character's skin 0 from this pack, or the built-in art if skin 0 is empty too. Hover an empty slot to see the costume it stands for; the dot is the costume colour.</span>
+					<p class="row note">{filled(selected)} of {TOTAL_SLOTS} skins</p>
 				</div>
 			{/if}
 
-			<div class="char-list">
+			<div class="frame">
 				{#each MELEE_CHARACTER_SKINS as character (character.id)}
-					<div class="char-row border-secondary">
+					<div class="row char-row">
 						<div class="char-name">
-							<span>{character.name}</span>
-							<span class="char-id">id {character.id}</span>
+							<b>{character.name}</b>
+							<span class="note">id {character.id}</span>
 						</div>
 						<div class="slots">
 							{#each character.skins as skinName, skinId}
@@ -145,7 +138,7 @@
 									<button
 										class="slot-img"
 										disabled={selected.builtIn || !$isElectron}
-										title={selected.builtIn ? `${skinName} (skin ${skinId})` : `Upload ${character.name} — ${skinName} (skin ${skinId})`}
+										title={selected.builtIn ? `${skinName} (skin ${skinId})` : `Upload ${character.name}, ${skinName} (skin ${skinId})`}
 										on:click={() => selected && $electronEmitter.emit('AssetPackSetSlot', selected.id, character.id, skinId)}
 									>
 										<img class="slot-current" src={slotSrc(selected, character.id, skinId)} alt={skinName} />
@@ -158,9 +151,9 @@
 											style:background={skinColor(character.id, skinId)}
 										/>
 									</button>
-									<span class="slot-label">{skinId} · {skinName}{skinId === 0 ? ' *' : ''}</span>
+									<span class="slot-label">{skinId} {skinName}{skinId === 0 ? ' *' : ''}</span>
 									{#if !selected.builtIn && selected.slots?.[character.id]?.[skinId] && $isElectron}
-										<button class="slot-remove" title="Remove" on:click={() => selected && $electronEmitter.emit('AssetPackRemoveSlot', selected.id, character.id, skinId)}>×</button>
+										<button class="slot-remove" title="Remove" aria-label="Remove" on:click={() => selected && $electronEmitter.emit('AssetPackRemoveSlot', selected.id, character.id, skinId)}><X size={12} /></button>
 									{/if}
 								</div>
 							{/each}
@@ -169,125 +162,33 @@
 				{/each}
 			</div>
 		{/if}
-	</div>
-</main>
+</Page>
 
 <ConfirmModal bind:open={confirmDeleteOpen} on:confirm={deletePack}>
 	Delete this asset pack and its images? Overlays using it fall back to the default stock icons.
 </ConfirmModal>
 
 <style>
-	.settings-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 1rem;
-		padding: 0.9rem 1.1rem;
-		border-radius: 0.375rem;
-	}
-	.settings-group {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-	}
-	.settings-label {
-		font-size: 0.7rem;
-		text-transform: uppercase;
-		opacity: 0.45;
-	}
-	.pill-group {
-		display: flex;
-		gap: 0.35rem;
-		flex-wrap: wrap;
-	}
-	.pill {
-		font-size: 0.78rem;
-		padding: 0.2rem 0.7rem;
-		border: 1px solid var(--secondary-color);
-		border-radius: 1rem;
-		opacity: 0.4;
-		background: transparent;
-		color: var(--secondary-color);
-	}
-	.pill--active,
-	.pill:hover {
-		opacity: 1;
-		background: color-mix(in srgb, var(--secondary-color) 12%, transparent);
-	}
-	.title-input {
-		flex: 1;
-		min-width: 200px;
-		height: 2rem;
-		padding: 0 0.75rem;
-		font-size: 0.85rem;
-		background: transparent;
-		color: var(--secondary-color);
-		border-radius: 0.25rem;
-	}
-	.title-input--big {
-		font-size: 1.1rem;
-		font-weight: 600;
-		max-width: 22rem;
-	}
-	.card-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-		gap: 1rem;
-	}
-	.pack-card {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		padding: 0.75rem;
-		border-radius: 0.375rem;
-		transition: transform 0.15s;
-	}
-	.pack-card:hover {
-		transform: scale(1.02);
-	}
+	.new { display: flex; gap: 0.5rem; max-width: 24rem; margin-bottom: 1rem; }
+	.new .field { flex: 1; }
+	.pack { display: block; padding: 0.75rem; }
+	.pack:hover { background-color: var(--tint-color); }
+	.pack b { font-weight: 600; }
 	.pack-thumbs {
 		display: flex;
 		gap: 0.25rem;
 		height: 2.5rem;
+		margin-bottom: 0.5rem;
 	}
 	.pack-thumbs img {
+		flex: 1;
+		min-width: 0;
 		height: 100%;
-		width: 20%;
 		object-fit: contain;
 	}
-	.pack-title {
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.pack-meta {
-		font-size: 0.7rem;
-		opacity: 0.45;
-	}
-	.char-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.char-row {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		padding: 0.5rem 0.75rem;
-		border-radius: 0.375rem;
-	}
-	.char-name {
-		width: 9rem;
-		flex-shrink: 0;
-		display: flex;
-		flex-direction: column;
-		font-size: 0.85rem;
-		font-weight: 600;
-	}
-	.char-id {
-		font-size: 0.7rem;
-		font-weight: 400;
-		opacity: 0.4;
-	}
+	.char-name { flex: none; width: 9rem; }
+	/* On a phone the name stands above its pictures. */
+	@media (max-width: 640px) { .char-row { flex-wrap: wrap; } .char-name { width: 100%; } }
 	.slots {
 		display: flex;
 		gap: 0.5rem;
@@ -306,7 +207,7 @@
 		width: 4rem;
 		height: 4rem;
 		border-radius: 0.25rem;
-		background: rgba(0, 0, 0, 0.12);
+		background: var(--tint-color);
 		border: 1px solid transparent;
 	}
 	.slot-img:not(:disabled):hover {
@@ -340,18 +241,17 @@
 		width: 0.6rem;
 		height: 0.6rem;
 		border-radius: 50%;
-		box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+		border: 1px solid var(--secondary-color);
 	}
 	.skin-dot--default {
-		background: transparent;
-		box-shadow: inset 0 0 0 1.5px var(--secondary-color), 0 0 0 1.5px rgba(0, 0, 0, 0.55);
+		background: var(--primary-color);
 	}
 	.slot--required .slot-img {
 		border: 1px dashed var(--secondary-color);
 	}
 	.slot-label {
-		font-size: 0.62rem;
-		opacity: 0.55;
+		font-size: 0.75rem;
+		color: var(--muted-color);
 		text-align: center;
 		white-space: nowrap;
 		overflow: hidden;
@@ -365,8 +265,8 @@
 		width: 1.1rem;
 		height: 1.1rem;
 		border-radius: 50%;
-		font-size: 0.75rem;
-		line-height: 1;
+		display: grid;
+		place-items: center;
 		background: var(--secondary-color);
 		color: var(--primary-color);
 	}

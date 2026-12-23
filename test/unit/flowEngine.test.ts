@@ -117,10 +117,10 @@ describe('flow engine', () => {
 
 	it('validation', () => {
 		expect(validateFlow(flow())).toEqual([]);
-		expect(validateFlow(flow({ nodes: [], edges: [] }))).toEqual(expect.arrayContaining(['Flow needs a When (trigger) node']));
+		expect(validateFlow(flow({ nodes: [], edges: [] }))).toEqual(expect.arrayContaining(['Add a When card']));
 		const bad = flow();
 		bad.edges.push({ id: 'x', source: 'a2', target: 't' });
-		expect(validateFlow(bad)).toContain('Nothing can connect into a When (trigger) node');
+		expect(validateFlow(bad)).toContain('Nothing can lead into a When card');
 	});
 
 	it('OBS conditions', () => {
@@ -230,7 +230,7 @@ describe('timer cards and the scene switching flow', () => {
 	it('timer and cancel-timer cards need a key', () => {
 		const f = flow();
 		f.nodes.push({ id: 'w', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'timer', key: ' ', seconds: 5 } });
-		expect(validateFlow(f).join()).toContain('Timer needs a key');
+		expect(validateFlow(f).join()).toContain('The timer needs a name');
 	});
 });
 

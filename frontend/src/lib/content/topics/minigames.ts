@@ -17,9 +17,9 @@ export const minigamesTopics: ContentTopic[] = [
 				items: [
 					'Board size (3x3 / 4x4 / 5x5) and difficulty',
 					'1 to 5 lines: complete that many rows, columns or diagonals',
-					'Full Board: complete every tile yourself',
+					'Full board: complete every tile yourself',
 					'Lockout: the first to complete a tile keeps it, more than half of the board wins',
-					'Row Control: the first to complete a tile keeps it, most of the tiles in a row or column controls it, control 3 to win',
+					'Row control: the first to complete a tile keeps it, most of the tiles in a row or column controls it, control 3 to win',
 					'Timer: a countdown on the page and the overlay (it does not end the game)',
 					'Twitch: your chat votes every few minutes to freeze, swap, shuffle or change tiles, also when you play alone. With a friend both need a Twitch name in Froggi',
 				],
@@ -41,7 +41,7 @@ export const minigamesTopics: ContentTopic[] = [
 				text: 'Variants:',
 				items: [
 					'Standard (two players): a crew battle. Lose a game, and that character is out. The last player with characters left wins',
-					'Full Roster: win a game with every character. Two players race',
+					'Full roster: win a game with every character. Two players race',
 					'Challenge (not at one computer): win with every character in a row. One loss, and you start over',
 				],
 			},
@@ -51,7 +51,7 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Carry-over (Standard, off by default, the host turns it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Iron Man Carry-over Pending" is on from the win until they have.',
+				text: '"Carry stocks over" (Standard, off by default, the host turns it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Carry-over is pending" is on from the win until they have.',
 			},
 		],
 	},
@@ -59,21 +59,29 @@ export const minigamesTopics: ContentTopic[] = [
 		id: 'minigames-hosting-joining',
 		title: 'Hosting or joining a minigame session',
 		category: 'minigames',
-		summary: 'Solo (practice alone), Local (same PC, split-screen style), Host (open a lobby for a remote friend), or Guest (join someone else\'s lobby with their code).',
+		summary: 'Play alone, with two at one computer (Iron Man), or online with a friend by a short code. Nothing else to set up.',
 		blocks: [
 			{
 				type: 'list',
 				text: 'Session modes:',
 				items: [
 					'Solo: play your own games, with best times',
-					'Local VS: two players at the same computer (Iron Man only)',
-					'Host: Froggi gives you a code (and a link) for a friend, and you choose the game. The friend stays between games',
-					'Join: paste the code of a friend and follow along in the game they choose',
+					'Two at this computer: Iron Man for two players at the same computer',
+					'Host a game: Froggi gives you a short code (five letters and digits) and a link for a friend, and you choose the game. The friend stays between games',
+					'Join a game: type the code of a friend, open their link, or press Join on their Discord profile, and follow along in the game they choose',
 				],
 			},
 			{
 				type: 'note',
-				text: 'Hosting remotely needs a public address on the HOST\'s machine: ngrok (free account, temporary address) or Tailscale with Funnel on (permanent address). The Share Code uses ngrok when it runs, otherwise Tailscale. Pressing Host opens a "Set up hosting" popup with the next step while neither is ready ("Set up" in the Share Code row reopens it). Public Discord posts and the Discord Join button use ngrok only, because a Tailscale address is permanent: anyone with it can open the host\'s Froggi again later (view only). Guests need nothing extra: just Froggi and the host\'s code or join link. Both need the same Froggi version. A lost connection is picked up again by itself for two minutes, and the game goes on. The host finds the Share Code (and a join link) in the lobby; the friend pastes it in Minigames → Join. To show the game on stream, add the "Game Preview" URL from the Minigames page as an OBS browser source (800×1100). You can also add the Bingo Board or the Iron Man elements (Add Element → Bingo / Iron Man: Player 1 / Player 2 roster, progress bar, character total, characters remaining; conditions in the Iron Man group: active, mode, who won, carry-over pending) to a custom overlay and use it in OBS or inject it into Dolphin (Windows). The AI assistant can explain or help set up ngrok and the OBS source.',
+				text: 'The two computers connect directly, as in Slippi, so nobody needs ngrok or Tailscale. Free public servers help them find each other and only see scrambled data. The two computers see each other\'s address, also with a stranger in a public game ("Public game" posts the code on the Froggi Discord until the game starts). Both need internet and the same Froggi version. The code is new each time you host, works for one friend at a time, and keeps working when they leave and come back. A lost connection is picked up again by itself, and the game goes on.',
+			},
+			{
+				type: 'note',
+				text: 'Some networks block direct connections (the page then says so for both). Then the host presses "Get a long code" at "Your friend can\'t connect?" under the code: ngrok (free account, new address each session) or Tailscale with its public link on (permanent address: a friend can open the host\'s Froggi again later, view only) gives a long code that works there. The guest types it in the same field and needs nothing extra.',
+			},
+			{
+				type: 'note',
+				text: 'On stream: press "Connect OBS" ("Add to OBS" once connected) beside "Game preview" on the Minigames page, or add its address as an OBS browser source (800×1100). The Bingo Board and the Iron Man elements ("Add element" → Minigames; "Shown when" has conditions for them: Iron Man is running, its mode, who won) also go into a custom overlay, in OBS or in the Dolphin window (Windows).',
 			},
 		],
 	},

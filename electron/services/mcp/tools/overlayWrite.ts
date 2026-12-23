@@ -117,7 +117,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			description: 'Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Plan layers first (add_overlay_layer) when elements will sit close together, then add elements (start with statsScene "inGame"), then obs_add_overlay_browser_source to put it in OBS.',
 			inputSchema: {
 				title: z.string().optional().describe('Overlay name shown in Froggi. Defaults to an auto-generated name.'),
-				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. Ask the user which ratio (stream canvas or game window) before creating — 16:9 only if they have no preference.'),
+				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. For a stream 16:9 unless they say otherwise, a phone video 9:16; for the game window or anything else, ask.'),
 			},
 		},
 		async ({ title, aspectRatio }) => {
@@ -161,7 +161,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				count: z.number().int().min(1).max(10).default(1),
 				atIndex: z.number().int().min(0).optional().describe('Insert position; omit to append (behind all existing layers)'),
-				titles: z.array(z.string().max(60)).max(10).optional().describe('Names for the new layers, in order (e.g. ["Timer", "P1 panel backdrop"]). Always name layers so the user can find them in the layer panel.'),
+				titles: z.array(z.string().max(60)).max(10).optional().describe('Names for the new layers, in order (e.g. ["Timer", "P1 panel backdrop"]). Always name layers so the user can find them in the Layers panel.'),
 			},
 		},
 		async ({ overlayId, statsScene, count, atIndex, titles }) => {
@@ -181,7 +181,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 	server.registerTool(
 		'rename_overlay_layer',
 		{
-			description: 'Name a layer (shown in the editor\'s layer panel; empty string clears it). Name every layer you create or restructure after what it holds — "Timer", "P1 panel", "Stock-loss icons", "GO callout" — so the user can find it. Records undo history.',
+			description: 'Give a layer its title (shown in the editor\'s Layers panel; empty string clears it). Name every layer you create or restructure after what it holds — "Timer", "P1 panel", "Stock-loss icons", "GO callout" — so the user can find it. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
@@ -301,7 +301,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 	server.registerTool(
 		'delete_overlay',
 		{
-			description: 'Move an overlay to Deleted Overlays (soft delete — restorable with restore_overlay or from the Deleted Overlays page in Froggi). ONLY call after the user explicitly confirmed in this conversation that this overlay (say its title) should be deleted. You can never permanently delete — only the user can, from the Deleted Overlays page.',
+			description: 'Move an overlay to Deleted overlays (soft delete — restorable with restore_overlay or from the Deleted overlays page in Froggi). ONLY call after the user explicitly confirmed in this conversation that this overlay (say its title) should be deleted. You can never permanently delete — only the user can, from the Deleted overlays page.',
 			inputSchema: {
 				overlayId: z.string(),
 				userConfirmed: z.literal(true).describe('Set only after the user agreed to delete this overlay.'),
@@ -310,16 +310,16 @@ export function registerOverlayWriteTools(server: McpServer) {
 		async ({ overlayId }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
-			if (overlay.deletedAt) return text(`"${overlay.title}" is already in Deleted Overlays.`);
+			if (overlay.deletedAt) return text(`"${overlay.title}" is already in Deleted overlays.`);
 			await mcpContext.overlayStore!.deleteOverlay(overlayId);
-			return text(`Moved "${overlay.title}" to Deleted Overlays. It can be restored with restore_overlay or from Froggi → Overlays → Deleted.`);
+			return text(`Moved "${overlay.title}" to Deleted overlays. It can be restored with restore_overlay or from Froggi → Stream → Overlays → Deleted.`);
 		},
 	);
 
 	server.registerTool(
 		'restore_overlay',
 		{
-			description: 'Restore an overlay from Deleted Overlays (find ids with list_overlays includeDeleted:true).',
+			description: 'Restore an overlay from Deleted overlays (find ids with list_overlays includeDeleted:true).',
 			inputSchema: { overlayId: z.string() },
 		},
 		async ({ overlayId }) => {

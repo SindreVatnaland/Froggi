@@ -38,6 +38,7 @@ import { registerOverlaySchemaTools } from './tools/overlaySchema';
 import { registerOverlayWriteTools } from './tools/overlayWrite';
 import { registerOnlinePlayReadTools, registerOnlinePlayWriteTools } from './tools/onlinePlay';
 import { BingoService } from '../bingoService';
+import { DirectService } from '../directService';
 import { IronManService } from '../ironmanService';
 import { AssetPackService } from '../assetPackService';
 import { registerAssetPackReadTools, registerAssetPackWriteTools } from './tools/assetPacks';
@@ -100,6 +101,7 @@ export class McpServerService {
 		@inject(ErrorReporter) private errorReporter: ErrorReporter,
 		@inject(delay(() => BingoService)) private bingoService: BingoService,
 		@inject(delay(() => IronManService)) private ironmanService: IronManService,
+		@inject(delay(() => DirectService)) private directService: DirectService,
 		@inject(delay(() => AssetPackService)) private assetPackService: AssetPackService,
 		@inject(delay(() => ElectronWebhookStore)) private webhookStore: ElectronWebhookStore,
 		@inject(delay(() => SecretService)) private secretService: SecretService,
@@ -130,6 +132,7 @@ export class McpServerService {
 		mcpContext.errorReporter = this.errorReporter;
 		mcpContext.bingoService = this.bingoService;
 		mcpContext.ironmanService = this.ironmanService;
+		mcpContext.directService = this.directService;
 		mcpContext.clientEmitter = this.clientEmitter;
 		mcpContext.statsDisplay = this.statsDisplay;
 		mcpContext.assetPackService = this.assetPackService;
@@ -204,13 +207,13 @@ export class McpServerService {
 			if (err) {
 				this.log.warn('Opening Froggi.mcpb failed:', err);
 				shell.showItemInFolder(target);
-				notify('Claude Desktop not found — install it, then double-click Froggi.mcpb', NotificationType.Danger);
+				notify('Claude Desktop not found. Install it, then double-click Froggi.mcpb', NotificationType.Danger);
 				return;
 			}
 			notify('Opening Claude Desktop to install the Froggi extension', NotificationType.Info);
 		} catch (err) {
 			this.log.error('Failed to install Claude extension:', err);
-			notify('Could not prepare the Claude Desktop extension — see logs', NotificationType.Danger);
+			notify('Could not prepare the Claude Desktop extension. The log says why.', NotificationType.Danger);
 		}
 	}
 

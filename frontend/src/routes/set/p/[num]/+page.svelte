@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { onMount, onDestroy } from 'svelte';
+	import { Pencil } from 'lucide-svelte';
 	import { strikeState, electronEmitter, urls } from '$lib/utils/store.svelte';
 	import { STAGE_DATA } from '$lib/models/constants/stageData';
 	import PhoneLiveGame from '$lib/components/set/PhoneLiveGame.svelte';
 	import CharPicker from '$lib/components/set/CharPicker.svelte';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
-	import { stageStatus } from '$lib/utils/strikeStageStatus';
+	import { setWinnerOf, stageStatus } from '$lib/utils/strikeStageStatus';
 
 	// The player's secret from their QR link (/set/p/N?t=…) — phones aren't authorised, so every
 	// striking action carries it. Without it (host browser) actions go through the host password.
@@ -165,7 +166,7 @@
 <div class="player-root">
 
 	{#if s?.paused && phase !== 'lobby'}
-	<div class="paused-bar">Paused by the TO — wait a moment</div>
+	<div class="paused-bar">Paused by the TO, wait a moment</div>
 	{/if}
 	<!-- Always-visible score bar -->
 	{#if s && phase !== 'lobby'}
@@ -175,11 +176,11 @@
 				<!-- svelte-ignore a11y-autofocus -->
 				<input class="name-input" maxlength="30" bind:value={nameDraft} on:keydown={(e) => e.key === 'Enter' && saveName()} on:blur={saveName} autofocus />
 			{:else}
-				<button class="top-name top-name--edit" title="Change your name" on:click={startEditName}>{myName} <span class="pencil">✎</span></button>
+				<button class="top-name top-name--edit" title="Change your name" on:click={startEditName}>{myName} <Pencil size={13} class="inline" /></button>
 			{/if}
 			<span class="top-pts pts-active">{(playerNum === 1 ? s?.score?.p1 : s?.score?.p2) ?? 0}</span>
 		</div>
-		<span class="top-sep">–</span>
+		<span class="top-sep">-</span>
 		<div class="top-score top-score--opp">
 			<span class="top-pts">{(playerNum === 1 ? s?.score?.p2 : s?.score?.p1) ?? 0}</span>
 			<span class="top-name">{oppName}</span>
@@ -189,7 +190,7 @@
 
 	<div class="player-body">
 		{#if ['striking', 'stageBan', 'stagePick', 'charLock', 'charPick', 'playing'].includes(phase)}
-			<div class="timeline-wrap"><StrikeTimeline state={s} accent="var(--accent)" /></div>
+			<div class="timeline-wrap"><StrikeTimeline state={s} /></div>
 		{/if}
 
 		<!-- LOBBY / CONNECTING -->
@@ -200,15 +201,15 @@
 		{@const oppConnected = connected.includes(oppNum)}
 		<div class="waiting-screen">
 			<p class="app-name">Froggi</p>
-			<p class="waiting-role">Stage Striking · {s?.ruleset === 'doubles' ? 'Team' : 'Player'} {playerNum}</p>
+			<p class="waiting-role">Stage striking, {s?.ruleset === 'doubles' ? 'team' : 'player'} {playerNum}</p>
 			<div class="conn-status-list">
 				<div class="conn-status-row">
-					<span class="conn-dot" class:conn-dot--on={iAmConnected} class:conn-dot--off={!iAmConnected}></span>
+					<span class="dot" class:dot-ok={iAmConnected} class:dot-warning={!iAmConnected}></span>
 					<span class="conn-label">You</span>
 					<span class="conn-state">{iAmConnected ? 'Connected' : 'Connecting…'}</span>
 				</div>
 				<div class="conn-status-row">
-					<span class="conn-dot" class:conn-dot--on={oppConnected} class:conn-dot--off={!oppConnected}></span>
+					<span class="dot" class:dot-ok={oppConnected} class:dot-warning={!oppConnected}></span>
 					<span class="conn-label">Opponent</span>
 					<span class="conn-state">{oppConnected ? 'Connected' : 'Not connected'}</span>
 				</div>
@@ -219,9 +220,9 @@
 		<!-- RPS -->
 		{:else if phase === 'rps'}
 		<div class="phase-section">
-			<p class="phase-title">Rock · Paper · Scissors</p>
+			<p class="phase-title">Rock, paper, scissors</p>
 			{#if myRps}
-			<p class="phase-sub">You picked {RPS_EMOJI[myRps]} — waiting for opponent…</p>
+			<p class="phase-sub">You picked {RPS_EMOJI[myRps]}. Waiting for {oppName}…</p>
 			{:else if rpsCountdown === null}
 			<p class="phase-sub">Waiting for both players to connect…</p>
 			<div class="rps-btns">
@@ -262,7 +263,7 @@
 			<p class="rps-result-hint">{firstStriker === playerNum ? 'You strike first' : `${oppName} strikes first`}</p>
 			{/if}
 			{#if isMyTurn}
-			<p class="phase-title">Your turn · strike {strikesLeft} {strikesLeft === 1 ? 'stage' : 'stages'}</p>
+			<p class="phase-title">Your turn, strike {strikesLeft} {strikesLeft === 1 ? 'stage' : 'stages'}</p>
 			<p class="phase-sub">Tap a stage to strike it</p>
 			<div class="stage-grid-p">
 				{#each s?.starters ?? [] as stageId}
@@ -336,11 +337,11 @@
 			{#if s?.agreement}
 				{#if s.agreement.requestedBy === playerNum}
 				<p class="phase-title">Waiting for {oppName}…</p>
-				<p class="phase-sub">You asked to play {stageName(s.agreement.stageId)}. {oppName} has to agree on their phone.</p>
-				<button class="undo-like" on:click={() => answerAgreement(false)}>Cancel request</button>
+				<p class="phase-sub">You asked to play {stageName(s.agreement.stageId)}</p>
+				<button class="undo-like btn" on:click={() => answerAgreement(false)}>Cancel request</button>
 				{:else}
 				<p class="phase-title">{oppName} wants to play {stageName(s.agreement.stageId)}</p>
-				<p class="phase-sub">They already won a game there, so the rules don't let them pick it — unless you agree. If you decline, they pick another stage.</p>
+				<p class="phase-sub">They already won a game there, so it is up to you</p>
 				<img src="/image/stages/{s.agreement.stageId}.png" alt="" class="stage-display-img" />
 				<div class="rps-btns">
 					<button class="rps-btn" on:click={() => answerAgreement(true)}>✓<span>Agree</span></button>
@@ -357,12 +358,12 @@
 				<button class="stage-btn stage-btn--dsr" disabled={!s?.allowAgreement} on:click={() => (confirmAgreeStage = stageId)}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
 					<span>{stageName(stageId)}</span>
-					<span class="dsr-tag">{s?.allowAgreement ? 'You won here · ask' : 'You already won here'}</span>
+					<span class="dsr-tag">{s?.allowAgreement ? 'You won here, ask' : 'You already won here'}</span>
 				</button>
 				{:else if status === 'struck'}
 				<div class="stage-btn stage-btn--struck">
 					<img src="/image/stages/{stageId}.png" alt="" class="stage-btn-img" />
-					<span>{stageName(stageId)} · Banned</span>
+					<span>{stageName(stageId)}, banned</span>
 					<span class="strike-x">✕</span>
 				</div>
 				{:else}
@@ -373,16 +374,11 @@
 				{/if}
 				{/each}
 			</div>
-			{#if myDsrStages.length}
-			<p class="phase-sub mt-2">Red: you already won a game there, so you can't pick it{s?.allowAgreement ? ` — unless ${oppName} agrees` : ''}.</p>
-			{/if}
 			{#if confirmAgreeStage !== null}
-			<div class="char-confirm-bar">
-				<span class="phase-sub">Ask {oppName} to play {stageName(confirmAgreeStage)}?</span>
-				<div class="char-confirm-btns">
-					<button class="char-confirm-ok" on:click={() => { requestAgreement(confirmAgreeStage ?? 0); confirmAgreeStage = null; }}>Ask</button>
-					<button class="char-confirm-cancel" on:click={() => (confirmAgreeStage = null)}>Cancel</button>
-				</div>
+			<div class="frame row">
+				<span class="grow">Ask {oppName} to play {stageName(confirmAgreeStage)}?</span>
+				<button class="btn" on:click={() => (confirmAgreeStage = null)}>Cancel</button>
+				<button class="btn btn-main" on:click={() => { requestAgreement(confirmAgreeStage ?? 0); confirmAgreeStage = null; }}>Ask</button>
 			</div>
 			{/if}
 			{:else}
@@ -392,7 +388,7 @@
 				{@const status = stageStatus(s, stageId)}
 				<div class="stage-btn" class:stage-btn--struck={status === 'struck' || status === 'dsr'}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
-					<span>{stageName(stageId)}{status === 'struck' ? ' · Banned' : status === 'dsr' ? ' · DSR' : ''}</span>
+					<span>{stageName(stageId)}{status === 'struck' ? ', banned' : status === 'dsr' ? ', DSR' : ''}</span>
 					{#if status === 'struck'}<span class="strike-x">✕</span>{/if}
 				</div>
 				{/each}
@@ -406,11 +402,11 @@
 			{#if myChar !== null && myChar !== undefined}
 			<div class="char-picked">
 				<div class="char-picked-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-picked-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-picked-img" />{/if}</div>
-				<p class="phase-sub">Locked in — waiting for opponent…</p>
+				<p class="phase-sub">Locked in. Waiting for {oppName}…</p>
 			</div>
 			{:else}
 			<p class="phase-title">Pick your character</p>
-			<p class="phase-sub">Double blind — don't show your screen</p>
+			<p class="phase-sub">Double blind: don't show your screen</p>
 			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
 			{/if}
 		</div>
@@ -422,7 +418,7 @@
 			{#if myChar !== null && myChar !== undefined}
 			<div class="char-picked">
 				<div class="char-picked-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-picked-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-picked-img" />{/if}</div>
-				<p class="phase-sub">Locked in — opponent is picking…</p>
+				<p class="phase-sub">Locked in. {oppName} is picking…</p>
 			</div>
 			{:else}
 			<p class="phase-title">Lock your character</p>
@@ -441,7 +437,7 @@
 			{#if myChar !== null && myChar !== undefined}
 			<div class="char-picked">
 				<div class="char-picked-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-picked-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-picked-img" />{/if}</div>
-				<p class="phase-sub">Locked in!</p>
+				<p class="phase-sub">Locked in</p>
 			</div>
 			{:else}
 			<p class="phase-title">Pick your character</p>
@@ -495,11 +491,9 @@
 		{:else if phase === 'setComplete'}
 		<div class="phase-section set-complete-view">
 			<p class="complete-label">
-				{(s?.score?.p1 ?? 0) > (s?.score?.p2 ?? 0)
-					? (playerNum === 1 ? '🏆 You win the set!' : `${s?.p1Name} wins the set`)
-					: (playerNum === 2 ? '🏆 You win the set!' : `${s?.p2Name} wins the set`)}
+				{s && setWinnerOf(s) === playerNum ? '🏆 You win the set!' : `${oppName} wins the set`}
 			</p>
-			<p class="complete-score">{s?.score?.p1 ?? 0} – {s?.score?.p2 ?? 0}</p>
+			<p class="complete-score">{s?.score?.p1 ?? 0} - {s?.score?.p2 ?? 0}</p>
 		</div>
 		{/if}
 
@@ -537,29 +531,26 @@
 	.player-root {
 		position: fixed; inset: 0;
 		display: flex; flex-direction: column;
-		/* Dark by default; light when the phone is in light mode (same palette as the rest of Froggi). */
-		--bg: #111; --fg: #e0e0e0; --accent: #40dca5; --on-accent: #111; --win: #4ade80; --bad: #f87171;
-		background: var(--bg);
-		color: var(--fg);
+		background: var(--primary-color);
+		color: var(--secondary-color);
 		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 	}
 
 	.top-bar {
 		display: flex; align-items: center; justify-content: center;
 		gap: 0.75rem; padding: 0.6rem 1rem;
-		background: color-mix(in srgb, var(--fg) 4%, transparent);
-		border-bottom: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+		background: var(--tint-color);
+		border-bottom: 1px solid var(--line-color);
 		flex-shrink: 0;
 	}
 	.top-score { display: flex; align-items: center; gap: 0.5rem; }
 	.timeline-wrap { margin-bottom: 0.9rem; }
-	.top-name { font-size: 0.8rem; font-weight: 600; }
+	.top-name { font-size: 0.8125rem; font-weight: 600; }
 	.top-name--edit { background: none; border: none; color: inherit; padding: 0; cursor: pointer; }
-	.pencil { opacity: 0.45; font-size: 0.75rem; }
-	.name-input { width: 9rem; font-size: 0.8rem; font-weight: 600; padding: 0.15rem 0.4rem; border-radius: 0.3rem; border: 1px solid var(--accent); background: color-mix(in srgb, var(--fg) 6%, transparent); color: var(--fg); }
-	.top-sep { font-size: 1rem; color: color-mix(in srgb, var(--fg) 30%, transparent); }
-	.top-pts { font-size: 1.1rem; font-weight: 800; color: color-mix(in srgb, var(--fg) 45%, transparent); }
-	.pts-active { color: var(--accent); }
+	.name-input { width: 9rem; font-size: 0.8125rem; font-weight: 600; padding: 0.15rem 0.4rem; border-radius: 0.25rem; border: 1px solid var(--secondary-color); background: var(--tint-color); color: var(--secondary-color); }
+	.top-sep { font-size: 1rem; color: var(--line-color); }
+	.top-pts { font-size: 1rem; font-weight: 700; color: var(--muted-color); }
+	.pts-active { color: var(--secondary-color); }
 
 	/* One screen, no scrolling: the phase fills what's left and the grids stretch into it
 	   (scroll is only a fallback for very small screens). */
@@ -574,67 +565,59 @@
 		justify-content: center; gap: 0.6rem; text-align: center; padding: 1.5rem;
 	}
 	.app-name {
-		font-size: 1.4rem; font-weight: 800; color: var(--accent); letter-spacing: 0.02em;
+		font-size: 1.375rem; font-weight: 700; color: var(--secondary-color);
 		margin-bottom: 0.1rem;
 	}
 	.waiting-role {
-		font-size: 0.75rem; color: color-mix(in srgb, var(--fg) 50%, transparent); letter-spacing: 0.05em;
-		text-transform: uppercase; margin-bottom: 0.5rem;
+		font-size: 0.8125rem; color: var(--muted-color); margin-bottom: 0.5rem;
 	}
 	.conn-status-list {
 		display: flex; flex-direction: column; gap: 0.4rem;
-		background: color-mix(in srgb, var(--fg) 5%, transparent); border-radius: 0.5rem;
+		background: var(--tint-color); border-radius: 0.375rem;
 		padding: 0.6rem 1rem; min-width: 180px; margin-bottom: 0.25rem;
 	}
 	.conn-status-row {
 		display: flex; align-items: center; gap: 0.6rem;
 	}
-	.conn-dot {
-		width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
-	}
-	.conn-dot--on { background: #4ade80; }
-	.conn-dot--off {
-		background: #facc15;
-		animation: blink 1.2s ease-in-out infinite;
-	}
+	.conn-status-row .dot-warning { animation: blink 1.2s ease-in-out infinite; }
 	.conn-label {
-		font-size: 0.75rem; font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent);
+		font-size: 0.8125rem; font-weight: 600; color: var(--muted-color);
 		min-width: 5rem; text-align: left;
 	}
 	.conn-state {
-		font-size: 0.75rem; color: color-mix(in srgb, var(--fg) 60%, transparent);
+		font-size: 0.8125rem; color: var(--muted-color);
 	}
 	@keyframes blink {
 		0%, 100% { opacity: 1; } 50% { opacity: 0.2; }
 	}
 	.waiting-hint {
-		font-size: 0.72rem; color: color-mix(in srgb, var(--fg) 55%, transparent); max-width: 260px; line-height: 1.5;
+		font-size: 0.75rem; color: var(--muted-color); max-width: 260px; line-height: 1.5;
 	}
 
 	.phase-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.6rem; }
-	.phase-title { font-size: 1.1rem; font-weight: 700; margin: 0; }
-	.phase-sub { font-size: 0.8rem; color: color-mix(in srgb, var(--fg) 50%, transparent); margin: 0; }
+	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; }
+	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; }
 
 	.rps-countdown {
 		font-size: 2.5rem; font-weight: 700; text-align: center;
-		color: color-mix(in srgb, var(--fg) 60%, transparent); margin-bottom: 0.5rem;
+		color: var(--muted-color); margin-bottom: 0.5rem;
 		transition: color 0.2s;
 	}
-	.rps-countdown--urgent { color: var(--bad); }
+	.rps-countdown--urgent { color: var(--danger-color); }
 
 	.rps-btns { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 	.rps-btn {
 		flex: 1; min-width: 80px; padding: 1.2rem 0.5rem;
 		display: flex; flex-direction: column; align-items: center; gap: 0.4rem;
-		font-size: 2rem; background: color-mix(in srgb, var(--fg) 6%, transparent);
-		border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent); border-radius: 0.5rem;
-		color: var(--fg); cursor: pointer;
+		font-size: 2rem; background: var(--tint-color);
+		border: 1px solid var(--line-color); border-radius: 0.375rem;
+		color: var(--secondary-color); cursor: pointer;
 	}
-	.rps-btn span { font-size: 0.75rem; }
-	.rps-btn:active { background: color-mix(in srgb, var(--fg) 12%, transparent); }
+	.rps-btn span { font-size: 0.8125rem; }
+	.rps-btn:active { background: var(--line-color); }
 
 	.rps-result-hint {
-		font-size: 0.72rem; color: color-mix(in srgb, var(--fg) 60%, transparent);
+		font-size: 0.75rem; color: var(--muted-color);
 		margin: 0 0 0.75rem; text-align: center;
 	}
 
@@ -651,17 +634,17 @@
 	.stage-btn {
 		position: relative; min-width: 0; min-height: 0;
 		display: flex; flex-direction: column; align-items: center;
-		background: color-mix(in srgb, var(--fg) 4%, transparent); border: 1px solid color-mix(in srgb, var(--fg) 15%, transparent);
-		border-radius: 0.4rem; overflow: hidden; cursor: pointer;
-		font-size: 0.65rem; text-align: center; color: var(--fg);
+		background: var(--tint-color); border: 1px solid var(--line-color);
+		border-radius: 0.375rem; overflow: hidden; cursor: pointer;
+		font-size: 0.75rem; text-align: center; color: var(--secondary-color);
 	}
-	.stage-btn:active { border-color: var(--accent); }
+	.stage-btn:active { border-color: var(--secondary-color); }
 	.stage-btn--struck { opacity: 0.55; pointer-events: none; }
 	.stage-btn--struck .stage-btn-img { filter: grayscale(1) brightness(0.55); }
 	.stage-btn-img { width: 100%; flex: 1; min-height: 0; object-fit: cover; display: block; }
 	.strike-x {
 		position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-		font-size: 1.8rem; color: #ff4444; font-weight: 900;
+		font-size: 1.8rem; color: var(--danger-color); font-weight: 700;
 	}
 
 	.char-picked-imgs { display: flex; gap: 0.5rem; }
@@ -672,65 +655,52 @@
 	.char-sm { width: 48px; height: 48px; object-fit: contain; }
 
 	.playing-view { align-items: center; padding-top: 1rem; }
-	.stage-display { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 0.8rem; }
-	.stage-display-img { width: 180px; height: 100px; object-fit: cover; border-radius: 0.35rem; }
+	.stage-display { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 0.8125rem; }
+	.stage-display-img { width: 180px; height: 100px; object-fit: cover; border-radius: 0.375rem; }
 	.char-vs { display: flex; align-items: center; gap: 1rem; margin-top: 0.5rem; }
-	.char-vs-side { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.75rem; }
+	.char-vs-side { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
 	.char-vs-img { width: 72px; height: 72px; object-fit: contain; }
-	.vs-label { font-size: 0.7rem; color: color-mix(in srgb, var(--fg) 50%, transparent); }
+	.vs-label { font-size: 0.75rem; color: var(--muted-color); }
 
 	.set-complete-view { align-items: center; padding-top: 2rem; gap: 0.5rem; }
-	.complete-label { font-size: 1.3rem; font-weight: 800; }
-	.complete-score { font-size: 2.5rem; font-weight: 900; color: var(--accent); }
+	.complete-label { font-size: 1.375rem; font-weight: 700; }
+	.complete-score { font-size: 2.5rem; font-weight: 700; color: var(--secondary-color); }
 
 	/* One compact line of game chips — never pushes the stages off screen. */
 	.game-history {
 		flex-shrink: 0;
 		margin-top: 0.6rem;
 		padding-top: 0.5rem;
-		border-top: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+		border-top: 1px solid var(--line-color);
 		display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
 	}
 	.history-label {
-		font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
-		letter-spacing: 0.08em; opacity: 0.55; margin-right: 0.2rem;
+		font-size: 0.75rem; font-weight: 700; color: var(--muted-color); margin-right: 0.2rem;
 	}
 	.history-row {
 		display: flex; align-items: center; gap: 0.3rem;
-		padding: 0.15rem 0.4rem; border-radius: 0.3rem; background: color-mix(in srgb, var(--fg) 5%, transparent);
+		padding: 0.15rem 0.4rem; border-radius: 0.25rem; background: var(--tint-color);
 	}
-	.h-gnum { font-size: 0.6rem; font-weight: 600; opacity: 0.6; }
+	.h-gnum { font-size: 0.75rem; font-weight: 600; color: var(--muted-color); }
 	.h-char { width: 1.1rem; height: 1.1rem; object-fit: contain; }
 	.h-win { opacity: 1; }
 	.h-lose { opacity: 0.35; }
-	.h-stage { width: 2.2rem; height: 1.25rem; object-fit: cover; border-radius: 0.2rem; opacity: 0.75; }
-	.h-result { font-size: 0.65rem; font-weight: 800; }
-	.h-result--w { color: var(--win); }
-	.h-result--l { color: color-mix(in srgb, var(--fg) 50%, transparent); }
+	.h-stage { width: 2.2rem; height: 1.25rem; object-fit: cover; border-radius: 0.25rem; opacity: 0.75; }
+	.h-result { font-size: 0.75rem; font-weight: 700; }
+	.h-result--w { color: var(--secondary-color); }
+	.h-result--l { color: var(--muted-color); }
 	.stage-btn--dsr {
 		position: relative;
-		outline: 2px solid #ef4444;
+		outline: 2px solid var(--danger-color);
 		opacity: 0.85;
 	}
 	.stage-btn--dsr:disabled {
 		opacity: 0.4;
 	}
 	.dsr-tag {
-		font-size: 0.6rem;
+		font-size: 0.75rem;
 		font-weight: 700;
-		color: #ef4444;
-		text-transform: uppercase;
 	}
-	.undo-like {
-		margin-top: 0.8rem;
-		font-size: 0.8rem;
-		opacity: 0.6;
-		text-decoration: underline;
-		background: none;
-		color: inherit;
-	}
-	.paused-bar { background: #f59e0b; color: #000; text-align: center; font-size: 0.8rem; font-weight: 700; padding: 0.4rem; }
-	@media (prefers-color-scheme: light) {
-		.player-root { --bg: var(--primary-color); --fg: var(--secondary-color); --accent: #0d8a5f; --on-accent: #fff; --win: #15803d; --bad: #dc2626; }
-	}
+	.undo-like { align-self: flex-start; }
+	.paused-bar { background: var(--secondary-color); color: var(--primary-color); text-align: center; font-size: 0.8125rem; font-weight: 700; padding: 0.4rem; }
 </style>

@@ -11,11 +11,5 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption
-		description="Full bingo board — shows live challenge progress and completion state"
-		value={CustomElement.BingoBoard}
-		on:select={select}
-	>
-		Bingo Board
-	</SelectOption>
+	<SelectOption value={CustomElement.BingoBoard} description="The whole board with live progress" on:select={select}>Bingo board</SelectOption>
 </div>

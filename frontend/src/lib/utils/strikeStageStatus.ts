@@ -39,6 +39,9 @@ export const STRIKE_STAGES: { stageId: number; name: string; conditions: Record<
 	{ stageId: 3, name: 'Pokémon Stadium', conditions: { available: VisibilityOption.StrikePSAvailable, locked: VisibilityOption.StrikePSLocked, struck: VisibilityOption.StrikePSStruckState, dsr: VisibilityOption.StrikePSDsr, picked: VisibilityOption.StrikePSPicked } },
 ];
 
+/** Who won the set: the one the host named when it ended early, else the one with more games. */
+export const setWinnerOf = (state: StrikeState): 1 | 2 => state.setWinner ?? (state.score.p1 > state.score.p2 ? 1 : 2);
+
 export type StrikeAction =
 	| 'waiting' | 'pickCharacter' | 'rps' | 'chooseStrikeOrder' | 'strike' | 'ban' | 'pick'
 	| 'answerAgreement' | 'play' | 'done';

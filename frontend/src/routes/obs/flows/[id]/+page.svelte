@@ -1,5 +1,5 @@
 <script lang="ts">
-	import BackButton from '$lib/components/navigation/BackButton.svelte';
+	import Page from '$lib/components/Page.svelte';
 	import { page } from '$app/stores';
 	import { onMount } from 'svelte';
 	import { writable } from 'svelte/store';
@@ -24,6 +24,7 @@
 	const nodes = writable<Node[]>([]);
 	const edges = writable<Edge[]>([]);
 	const nodeTypes = { flow: FlowNodeView };
+	let editorWidth = 0;
 
 	$: if ($flows.length && flowId !== loadedId) load($flows.find((f) => f.id === flowId));
 	/** updatedAt of the saved copy on the canvas, and the canvas right after loading (to tell unsaved edits). */
@@ -66,7 +67,7 @@
 
 	// Yes / No / Error outputs: colour and label their lines (new connections too).
 	const styleFor = (h: string | null | undefined) =>
-		h === 'false' ? { label: 'No', style: 'stroke: #f87171;' } : h === 'true' ? { label: 'Yes', style: 'stroke: #4ade80;' } : h === 'error' ? { label: 'Error', style: 'stroke: #f59e0b; stroke-dasharray: 5 4;' } : null;
+		h === 'false' ? { label: 'No', style: 'stroke: var(--danger-color);' } : h === 'true' ? { label: 'Yes', style: 'stroke: var(--success-color);' } : h === 'error' ? { label: 'Error', style: 'stroke: var(--warning-color); stroke-dasharray: 5 4;' } : null;
 	$: if ($edges.some((e) => styleFor(e.sourceHandle) && e.label === undefined)) {
 		edges.update((list) => list.map((e) => (styleFor(e.sourceHandle) && e.label === undefined ? { ...e, ...styleFor(e.sourceHandle) } : e)));
 	}
@@ -79,18 +80,23 @@
 
 	const refreshSelected = () => nodes.update((list) => list.map((n) => (n.id === selectedId ? { ...n, data: { node: n.data.node } } : n)));
 
+	/** A new And or Then goes on from the selected card (or the only one there is) and is connected to it. */
 	const addNode = (kind: FlowNode['kind']) => {
+		const from = kind === 'condition' || kind === 'action' ? $nodes.find((n) => n.id === selectedId && (n.data.node as FlowNode).kind !== 'note') ?? ($nodes.length === 1 ? $nodes[0] : undefined) : undefined;
 		const id = `${kind}-${Date.now().toString(36)}`;
 		const data = kind === 'note' ? { type: 'note', text: '' } : kind === 'trigger' ? TRIGGERS[0].make() : kind === 'condition' ? CONDITIONS[0].make() : ACTIONS[0].make();
-		// New When cards go below the lowest card on the left; And/Then cards to the right.
+		// New When cards go below the lowest card on the left.
 		const position =
 			kind === 'trigger'
 				? { x: 40, y: 110 + Math.max(0, ...$nodes.map((n) => n.position.y)) }
 				: kind === 'note'
 				? { x: 40, y: Math.min(0, ...$nodes.map((n) => n.position.y)) - 120 }
+				: from
+				? { x: from.position.x + 320, y: from.position.y + 140 * $edges.filter((e) => e.source === from.id).length }
 				: { x: 260 + Math.max(0, ...$nodes.map((n) => n.position.x)), y: 120 };
 		const node = { id, kind, position, data } as FlowNode;
 		nodes.update((list) => [...list, { id, type: 'flow', position, data: { node } }]);
+		if (from) edges.update((list) => [...list, { id: `${from.id}-${id}`, source: from.id, target: id }]);
 		selectedId = id;
 	};
 
@@ -124,7 +130,7 @@
 		const f = current();
 		if (!f) return;
 		const issues = validateFlow(f);
-		if (issues.length) return notifications.warning(issues.join(' · '), 4000);
+		if (issues.length) return notifications.warning(issues.join('. '), 4000);
 		$electronEmitter.emit('FlowSave', f);
 		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
@@ -142,106 +148,104 @@
 	$: testResult = $flowTestResult?.flowId === flowId ? $flowTestResult : undefined;
 </script>
 
-<main class="flex justify-center">
-	<div class="w-full flex flex-col gap-2 flow-page">
-		<BackButton />
-		<div class="header">
-			{#if flow}
-				<input class="name-input border-secondary" bind:value={flow.name} />
-				<label class="enabled"><input type="checkbox" class="toggle-check" bind:checked={flow.enabled} /> Enabled</label>
-				<div class="ml-auto flex gap-2">
-					<button class="btn text-xs h-8 px-3 border-secondary rounded" disabled={testing} on:click={test}>{testing ? 'Testing…' : 'Test'}</button>
-					<button class="btn text-xs h-8 px-4 border-secondary rounded" on:click={save}>Save</button>
-				</div>
-			{/if}
-		</div>
+<!-- The frame of the overlay editor: what you build in the middle, its settings at the right. -->
+<Page title={flow?.name || 'Flow'} fill>
+	<svelte:fragment slot="actions">
+		{#if flow}
+			<label class="enabled"><input type="checkbox" class="switch" bind:checked={flow.enabled} /> Enabled</label>
+			<button class="btn" disabled={testing} on:click={test}>{testing ? 'Testing…' : 'Test'}</button>
+			<button class="btn btn-main" on:click={save}>Save</button>
+		{/if}
+	</svelte:fragment>
 
-		{#if changedElsewhere}
-			<div class="changed border-secondary">
-				<span>This flow was changed elsewhere (e.g. by the AI assistant) while you were editing it.</span>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => load(stored)}>Reload — drop my edits</button>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (changedElsewhere = false)}>Keep mine</button>
+	{#if changedElsewhere}
+		<div class="frame row flex-wrap">
+			<span class="dot dot-warning" />
+			<span class="grow" style="min-width: 14rem">Your AI or another window changed this flow meanwhile.</span>
+			<button class="btn" on:click={() => load(stored)}>Load that one</button>
+			<button class="btn" on:click={() => (changedElsewhere = false)}>Keep mine</button>
+		</div>
+	{/if}
+	{#if !flow}
+		<p class="note">Loading flow…</p>
+	{:else}
+		<div class="editor frame" class:narrow={editorWidth > 0 && editorWidth < 800} bind:clientWidth={editorWidth}>
+			<div class="canvas">
+				<SvelteFlow
+					{nodes}
+					{edges}
+					{nodeTypes}
+					fitView
+					minZoom={0.2}
+					on:nodeclick={(e) => (selectedId = e.detail.node.id)}
+					on:paneclick={() => (selectedId = null)}
+				>
+					<Background />
+					<Controls />
+					<FitOnLoad />
+				</SvelteFlow>
 			</div>
-		{/if}
-		{#if !flow}
-			<p class="text-sm opacity-50">Loading flow…</p>
-		{:else}
-			<div class="editor">
-				<div class="canvas border-secondary">
-					<SvelteFlow
-						{nodes}
-						{edges}
-						{nodeTypes}
-						fitView
-						minZoom={0.2}
-						colorMode="dark"
-						on:nodeclick={(e) => (selectedId = e.detail.node.id)}
-						on:paneclick={() => (selectedId = null)}
-					>
-						<Background />
-						<Controls />
-						<FitOnLoad />
-					</SvelteFlow>
+			<aside>
+				<div class="add">
+					<button class="btn" on:click={() => addNode('trigger')}>+ When</button>
+					<button class="btn" on:click={() => addNode('condition')}>+ And</button>
+					<button class="btn" on:click={() => addNode('action')}>+ Then</button>
+					<button class="btn" on:click={() => addNode('note')}>+ Note</button>
 				</div>
-				<aside class="side border-secondary">
-					<div class="flex gap-2 mb-3">
-						<button class="btn text-xs h-7 px-2 border-secondary rounded flex-1 whitespace-nowrap" on:click={() => addNode('trigger')}>+ When</button>
-						<button class="btn text-xs h-7 px-2 border-secondary rounded flex-1 whitespace-nowrap" on:click={() => addNode('condition')}>+ And</button>
-						<button class="btn text-xs h-7 px-2 border-secondary rounded flex-1 whitespace-nowrap" on:click={() => addNode('action')}>+ Then</button>
-						<button class="btn text-xs h-7 px-2 border-secondary rounded flex-1 whitespace-nowrap" on:click={() => addNode('note')}>+ Note</button>
+				{#if selected}
+					{#key selectedId}
+						<FlowNodeConfig node={selected} {triggerTypes} available={draft && selectedId ? keysBefore(draft, selectedId) : []} origins={draft && selectedId ? keyOrigins(draft, selectedId) : {}} listItemFields={draft && selected?.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []} {isKnown} canRemove={selected.kind !== 'trigger' || triggerCount > 1} on:change={refreshSelected} on:delete={removeSelected} />
+					{/key}
+				{:else}
+					<label class="prop"><span>Name</span><input class="field" bind:value={flow.name} /></label>
+					<p class="note">Click a card to change it.</p>
+				{/if}
+				{#if problems.length}
+					<div class="lines">
+						{#each problems as problem}<p class="line"><span class="dot dot-warning" /><span>{problem}</span></p>{/each}
 					</div>
-					{#if selected}
-						{#key selectedId}
-							<FlowNodeConfig node={selected} {triggerTypes} available={draft && selectedId ? keysBefore(draft, selectedId) : []} origins={draft && selectedId ? keyOrigins(draft, selectedId) : {}} listItemFields={draft && selected?.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []} {isKnown} canRemove={selected.kind !== 'trigger' || triggerCount > 1} on:change={refreshSelected} on:delete={removeSelected} />
-						{/key}
-					{:else}
-						<p class="text-xs opacity-50">Click a node to edit it. Drag from a node's right dot to another node's left dot to connect them: When → And → Then. An action runs when every And on its path holds.</p>
-					{/if}
-					{#if problems.length}
-						<p class="problems">{problems.join(' · ')}</p>
-					{/if}
-					{#if draft}<div class="needs"><SecretLines requests={webRequests(draft)} /></div>{/if}
-					{#if testResult}
-						<div class="test-result">
-							<p class="result-label">Test result</p>
-							<p class="hint">Every action ran once with example trigger values and the live game state.</p>
-							{#each testResult.results as r}
-								<p class="result" class:result--bad={!r.ok}><b>{r.ok ? '✓' : '✕'} {ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}</b> {r.detail}</p>
-							{:else}
-								<p class="hint">No actions.</p>
-							{/each}
-						</div>
-					{/if}
-				</aside>
-			</div>
-		{/if}
-	</div>
-</main>
+				{/if}
+				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} /></div>{/if}
+				{#if testResult}
+					<div class="lines">
+						<p class="heading">Test result</p>
+						{#each testResult.results as r}
+							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}" /><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {r.detail}</span></p>
+						{:else}
+							<p class="note">Nothing ran.</p>
+						{/each}
+					</div>
+				{/if}
+			</aside>
+		</div>
+	{/if}
+</Page>
 
 <style>
-	.changed { display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.8rem; border-radius: 0.375rem; font-size: 0.8rem; border-left: 3px solid #f59e0b; }
-
-	.header { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; min-height: 2.25rem; }
-	.enabled { display: flex; align-items: center; gap: 0.4rem; font-size: 0.75rem; }
-	.toggle-check { width: 0.9rem; height: 0.9rem; }
-	.result-label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.45; }
-	.test-result { margin-top: 0.9rem; display: flex; flex-direction: column; gap: 0.35rem; }
-	.hint { font-size: 0.68rem; opacity: 0.5; }
-	.result { font-size: 0.7rem; word-break: break-word; user-select: text; }
-	.result--bad { color: #f87171; }
-	.name-input { height: 2rem; padding: 0 0.6rem; font-size: 0.95rem; font-weight: 600; background: transparent; color: var(--secondary-color); border-radius: 0.3rem; min-width: 12rem; }
-	/* Use the whole window: the canvas takes all space next to the settings panel. */
-	.flow-page { max-width: min(100%, 1800px); }
-	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 0.75rem; height: calc(100vh - 11rem); min-height: 22rem; }
-	@media (max-width: 900px) {
-		.editor { grid-template-columns: 1fr; grid-template-rows: 60vh auto; height: auto; }
+	.enabled { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; }
+	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; flex: 1; min-height: 0; overflow: hidden; }
+	.editor.narrow { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) / minmax(0, 1fr); }
+	.canvas {
+		overflow: hidden;
+		--xy-background-color: var(--tint-color);
+		--xy-background-pattern-color: var(--line-color);
+		--xy-edge-stroke: var(--muted-color);
+		--xy-edge-stroke-selected: var(--secondary-color);
+		--xy-connectionline-stroke: var(--secondary-color);
+		--xy-handle-background-color: var(--secondary-color);
+		--xy-handle-border-color: var(--primary-color);
+		--xy-edge-label-background-color: var(--tint-color);
+		--xy-controls-button-background-color: var(--primary-color);
+		--xy-controls-button-background-color-hover: var(--tint-color);
+		--xy-controls-button-border-color: var(--line-color);
+		--xy-controls-box-shadow: 0 0 0 1px var(--line-color);
+		--xy-attribution-background-color: transparent;
 	}
-	/* The same beside the chat, where the app is narrower than the window. */
-	@container (max-width: 900px) {
-		.editor { grid-template-columns: 1fr; grid-template-rows: 60vh auto; height: auto; }
-	}
-	.canvas { border-radius: 0.5rem; overflow: hidden; }
-	.side { border-radius: 0.5rem; padding: 0.8rem; overflow-y: auto; }
-	.needs { margin-top: 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; }
-	.problems { margin-top: 0.8rem; font-size: 0.7rem; color: #f59e0b; }
+	aside { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.75rem; overflow-y: auto; border-left: 1px solid var(--line-color); }
+	.narrow aside { border-top: 1px solid var(--line-color); border-left: 0; }
+	.add { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+	.lines { display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.8125rem; }
+	.line { display: flex; align-items: baseline; gap: 0.6rem; }
+	.line > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+	.result { user-select: text; }
 </style>

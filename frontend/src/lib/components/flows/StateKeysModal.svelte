@@ -46,43 +46,35 @@
 </script>
 
 <Modal bind:open on:close={() => (open = false)}>
-	<div class="confirm-box background-primary-color border-secondary text-secondary-color">
-		<p class="title">Insert a key</p>
-		<p class="desc">
-			Expand until you reach a value and click it. {live ? 'Values are from the current game (or the last one).' : 'No game yet — showing example values.'}
-		</p>
-		<input class="filter border-secondary" placeholder="Search, e.g. percent" bind:value={filter} />
+	<div class="dialog">
+		<p class="dialog-title">Insert a key</p>
+		{#if !live}<p class="note">No game yet, so these are example values.</p>{/if}
+		<input class="field" placeholder="Search" bind:value={filter} />
 		<div class="list">
 			{#if q}
 				{#each matches as [key, v] (key)}
-					<button class="match" on:click={() => pick(key)}><code>{key}</code><span>{v ?? '–'}</span></button>
+					<button class="match" on:click={() => pick(key)}><code>{key}</code><span>{v ?? 'empty'}</span></button>
 				{:else}
-					<p class="desc">Nothing matches.</p>
+					<p class="note">Nothing matches.</p>
 				{/each}
 			{:else}
 				{#if Object.keys(trigger).length}
-					<p class="section">{triggerTypes.length > 1 ? 'The triggers' : 'This trigger'}</p>
+					<p class="heading">{triggerTypes.length > 1 ? 'The triggers' : 'This trigger'}</p>
 					<StateTree value={trigger} path="" openDepth={0} on:pick={(e) => pick(e.detail)} />
 				{/if}
-				<p class="section">Game state</p>
+				<p class="heading">Game state</p>
 				<StateTree value={state} path="state" openDepth={0} on:pick={(e) => pick(e.detail)} />
 			{/if}
 		</div>
-		<div class="actions">
-			<button class="btn text-sm h-9 px-5 border-secondary rounded" on:click={() => (open = false)}>Cancel</button>
+		<div class="dialog-actions">
+			<button class="btn" on:click={() => (open = false)}>Cancel</button>
 		</div>
 	</div>
 </Modal>
 
 <style>
-	.confirm-box { max-width: 440px; width: 100%; padding: 1.25rem; border-radius: 0.375rem; display: flex; flex-direction: column; gap: 0.6rem; }
-	.title { font-weight: 700; }
-	.desc { font-size: 0.75rem; opacity: 0.55; }
-	.filter { height: 2.1rem; padding: 0 0.7rem; background: transparent; color: var(--secondary-color); border-radius: 0.3rem; }
 	.list { max-height: 55vh; overflow-y: auto; }
-	.section { font-size: 0.65rem; text-transform: uppercase; opacity: 0.45; margin: 0.5rem 0 0.2rem; }
-	.match { display: flex; gap: 0.6rem; width: 100%; padding: 0.2rem 0.3rem; border-radius: 0.2rem; background: none; color: inherit; text-align: left; font-size: 0.72rem; }
-	.match:hover { background: color-mix(in srgb, var(--secondary-color) 12%, transparent); }
-	.match span { margin-left: auto; opacity: 0.55; font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
-	.actions { display: flex; justify-content: flex-end; }
+	.match { display: flex; gap: 0.6rem; width: 100%; padding: 0.2rem 0.3rem; border-radius: 0.25rem; text-align: left; font-size: 0.75rem; }
+	.match:hover { background: var(--tint-color); }
+	.match span { margin-left: auto; color: var(--muted-color); font-family: monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
 </style>
