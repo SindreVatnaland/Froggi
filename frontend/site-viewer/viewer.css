@@ -1,3 +1,5 @@
 /* base = only Tailwind's --tw-* variable defaults (preflight is off in tailwind.config.cjs); the transforms need them. */
 @tailwind base;
 @tailwind utilities;
+/* The numbers over the game (LiveHud). Vite puts the file into style.css. */
+@font-face { font-family: 'Roboto Bold Italic'; src: url('../static/fonts/Roboto-BoldItalic.ttf') format('truetype'); }

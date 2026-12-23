@@ -1,138 +1,135 @@
-/* Shared by docs/index.html and the generated docs/features/*.html (scripts/site/generateSite.ts). */
+/* The website in the app's own design (.claude/rules/design.md): paper, ink and thin lines, the system's font, always light.
+   Shared by index.html, join.html and the generated features/*.html (scripts/site/generateSite.ts). Colours as in frontend/src/app.css. */
 @font-face { font-family: 'Cookie'; src: url('Cookie-Regular.woff2') format('woff2'); font-display: swap; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --paper: #fbf0e5; --ink: #450d21; --muted: #7f5660; --line: #c4acaa; --tint: #f2e5db; color-scheme: light; }
 
-/* Froggi's own colours (app.css): cream + maroon. Always light, like the screenshots. */
-:root {
-  --primary: #fbf0e5;
-  --secondary: #450d21;
-  --success: #22c55e;
-  --soft: color-mix(in srgb, var(--secondary) 8%, transparent);
-  --line: color-mix(in srgb, var(--secondary) 22%, transparent);
-  --muted: color-mix(in srgb, var(--secondary) 65%, transparent);
-}
-
-body {
-  background: var(--primary);
-  color: var(--secondary);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  line-height: 1.55;
-  display: flex; flex-direction: column; align-items: center;
-}
+html { scroll-behavior: smooth; }
+body { background: var(--paper); color: var(--ink); font: 1rem/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; -webkit-text-size-adjust: 100%; }
 a { color: inherit; }
-main { width: 100%; max-width: 920px; padding: 0 1.25rem 3rem; display: flex; flex-direction: column; gap: 2.75rem; }
+img, video { display: block; max-width: 100%; height: auto; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.wrap { width: min(100% - 2.5rem, 68rem); margin-inline: auto; }
+h1, h2 { font-weight: 700; line-height: 1.15; text-wrap: balance; }
+h2 { font-size: 1.375rem; }
+.note, figcaption { color: var(--muted); font-size: 0.875rem; line-height: 1.45; }
 
-header { text-align: center; padding: 3.5rem 1rem 0.5rem; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; }
-.app-icon { width: 92px; height: 92px; border-radius: 22px; box-shadow: 0 6px 24px rgba(0,0,0,0.15); }
-h1 { font-size: 2.8rem; font-weight: 800; font-style: italic; letter-spacing: -0.02em; }
-.tagline { max-width: 560px; font-size: 1.05rem; color: var(--muted); }
+/* The app's list: one ink frame, thin lines between its rows. */
+.frame { border: 1px solid var(--ink); border-radius: 0.375rem; overflow: hidden; list-style: none; }
+.row { display: flex; align-items: center; gap: 0.75rem; min-height: 3.375rem; padding: 0.6875rem 0.875rem; text-decoration: none; }
+.row + .row { border-top: 1px solid var(--line); }
+.row b { display: block; font-weight: 600; }
+.grow { flex: 1; min-width: 0; }
+a.row:hover, a.row.on { background: var(--tint); }
+a.row:focus-visible { outline-offset: -3px; }
 
-.card { border: 1px solid var(--line); border-radius: 0.6rem; padding: 1.25rem; background: var(--soft); }
-.label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.55; margin-bottom: 0.6rem; }
+.btn { display: inline-flex; flex: none; align-items: center; justify-content: center; height: 2.25rem; padding: 0 0.875rem; border: 1px solid var(--line); border-radius: 0.25rem; font-size: 0.9375rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.btn:hover { background: var(--tint); }
+.btn-main { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.btn-main:hover { border-color: var(--muted); background: var(--muted); }
 
-.download { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
-.dl-name { font-size: 1.15rem; font-weight: 700; }
-.dl-sub { font-size: 0.8rem; opacity: 0.6; word-break: break-all; }
-.btn {
-  display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 700;
-  border-radius: 0.4rem; padding: 0.7rem 1.4rem; background: var(--secondary); color: var(--primary);
-  transition: transform 0.12s, opacity 0.12s;
-}
-.btn:hover { transform: translateY(-1px); opacity: 0.92; }
-.alts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.9rem; font-size: 0.85rem; }
-.alt { border: 1px solid var(--line); border-radius: 999px; padding: 0.25rem 0.85rem; text-decoration: none; opacity: 0.75; }
-.alt:hover { opacity: 1; background: var(--soft); }
-.dl-count { margin-top: 0.9rem; font-size: 0.8rem; opacity: 0.55; text-align: center; }
+.topbar { border-bottom: 1px solid var(--line); }
+.topbar .wrap { display: flex; align-items: center; gap: 1.5rem; min-height: 3.75rem; }
+.brand { display: flex; align-items: center; gap: 0.625rem; margin-right: auto; font-weight: 700; text-decoration: none; }
+.brand img { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; }
+.topbar .quiet { font-size: 0.9375rem; text-decoration: none; }
+.topbar .quiet:hover { text-decoration: underline; }
 
-section h2 { font-size: 1.35rem; font-weight: 800; font-style: italic; margin-bottom: 0.25rem; }
-section > p { color: var(--muted); margin-bottom: 1rem; font-size: 0.95rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0.75rem; }
-.feat { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.95rem 1rem; }
-.feat b { display: block; margin-bottom: 0.25rem; }
-.feat span { font-size: 0.88rem; color: var(--muted); }
+/* Landing page */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; padding-block: 3.5rem; }
+.hero h1 { font-size: clamp(2rem, 1.2rem + 2.4vw, 2.875rem); }
+.hero .lead { margin-top: 1rem; max-width: 26rem; font-size: 1.0625rem; }
+.download { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1.75rem; }
+.download .btn { height: 2.75rem; padding: 0 1.25rem; font-size: 1rem; }
+.download .note { overflow-wrap: anywhere; }
+.others { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.75rem; font-size: 0.9375rem; }
 
-.support { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: center; }
-/* Buy Me a Coffee — official yellow + cup + Cookie wordmark */
-.bmc {
-  display: inline-flex; align-items: center; gap: 0.55rem; text-decoration: none;
-  background: #FFDD00; color: #000; border-radius: 0.6rem; padding: 0.45rem 1.2rem 0.45rem 0.9rem;
-  font-family: 'Cookie', cursive; font-size: 1.65rem; line-height: 1; box-shadow: 0 2px 10px rgba(0,0,0,0.12);
-  transition: transform 0.12s;
-}
-.bmc:hover { transform: translateY(-1px); }
-.bmc img { height: 1.6rem; }
-.link { border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.6rem 1.1rem; text-decoration: none; font-weight: 600; }
-.link:hover { background: var(--soft); }
+.features { padding-block: 1.75rem; }
+.features h2 { margin-bottom: 0.875rem; }
+/* A list, and beside it what the row under the pointer looks like: both as high, so nothing moves when it changes. */
+.pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; }
+.pair .frame { display: flex; flex-direction: column; }
+.pair .row { flex: 1 0 auto; }
+.view { position: relative; display: grid; place-items: center; min-height: 22rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--tint); overflow: hidden; }
+/* All of a list's pictures lie in one cell, and the high ones count while they are hidden: the box never changes its height. */
+.view > a { grid-area: 1 / 1; display: grid; place-items: center; width: 100%; height: 100%; text-decoration: none; }
+.view > a[hidden]:has(.asks, .dc-card) { display: grid !important; visibility: hidden; }
+.view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.view:has(> a .asks), .view:has(> .asks) { min-height: 0; }
 
-footer { padding: 1.5rem; font-size: 0.8rem; opacity: 0.55; text-align: center; }
+.support { padding-block: 1.75rem 3.5rem; }
+.support h2 { margin-bottom: 0.875rem; }
+/* Buy Me a Coffee's own yellow, cup and wordmark. */
+.bmc { display: inline-flex; flex: none; align-items: center; gap: 0.5rem; height: 2.25rem; padding: 0 0.875rem 0 0.625rem; border-radius: 0.25rem; background: #fd0; color: #000; font: 1.375rem/1 'Cookie', cursive; text-decoration: none; }
+.bmc img { height: 1.25rem; }
+footer { border-top: 1px solid var(--line); padding-block: 1.25rem; }
 
-/* Feature cards link to their page */
-a.feat { display: block; text-decoration: none; transition: background 0.12s, transform 0.12s; }
-a.feat:hover { background: var(--soft); transform: translateY(-1px); }
-a.feat b::after { content: ' →'; opacity: 0.4; }
+/* Feature pages */
+.feature { display: flex; flex-direction: column; gap: 2.25rem; padding-block: 2.5rem 3.5rem; }
+.feature h1 { font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.25rem); }
+.feature .lead { margin-top: 0.5rem; max-width: 62ch; font-size: 1.0625rem; }
+figure { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
+figure > a { display: block; }
+figure img, figure video { width: 100%; border: 1px solid var(--line); border-radius: 0.375rem; }
+.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1.25rem; align-items: start; }
+.shots .first, .shots > :only-child { grid-column: 1 / -1; }
+.prose { display: flex; flex-direction: column; gap: 0.875rem; }
+.prose p { max-width: 62ch; }
+.prose .frame { max-width: 46rem; }
+.prose .row { display: block; } /* its words stay one text */
+.prose .row b { display: inline; }
+.prose figure { max-width: 46rem; }
+/* Phone-shaped pictures stand beside the text. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 18rem); gap: 2.5rem; align-items: start; }
+.split-side, .split-main { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; }
+.pager { display: grid; grid-template-columns: 1fr auto 1fr; gap: 1rem; align-items: center; padding-top: 1.25rem; border-top: 1px solid var(--line); font-size: 0.9375rem; }
+.pager a { text-decoration: none; }
+.pager a:hover { text-decoration: underline; }
+.pager .next { text-align: right; }
+.pager .note { display: block; }
 
-/* Feature pages (docs/features/*.html) */
-.topbar { width: 100%; max-width: 920px; display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; }
-.topbar a { display: inline-flex; align-items: center; gap: 0.5rem; text-decoration: none; font-weight: 800; font-style: italic; }
-.topbar img { width: 28px; height: 28px; border-radius: 7px; }
-.btn.small { padding: 0.4rem 0.9rem; font-size: 0.85rem; font-style: normal; }
-main.feature { gap: 2rem; }
-.feature-head { text-align: left; padding: 1rem 0 0; align-items: flex-start; }
-.feature-head h1 { font-size: 2.2rem; }
-.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 1rem; align-items: start; }
-.shots figure, .prose figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: var(--soft); }
-.shots img, .prose img, .prose video { display: block; width: 100%; height: auto; }
-figcaption { font-size: 0.82rem; color: var(--muted); padding: 0.5rem 0.75rem; }
-.prose { display: flex; flex-direction: column; gap: 0.75rem; }
-.prose h2 { font-size: 1.3rem; font-weight: 800; font-style: italic; }
-.prose h3 { font-size: 1.05rem; font-weight: 700; margin-top: 0.4rem; }
-.prose .lead { color: var(--muted); }
-.prose ul, .prose ol { padding-left: 1.3rem; display: flex; flex-direction: column; gap: 0.3rem; }
-.prose code { font-size: 0.85em; background: var(--soft); border: 1px solid var(--line); border-radius: 0.25rem; padding: 0 0.3rem; word-break: break-word; }
-.prose figure { max-width: 640px; width: fit-content; }
-.prose figure img { width: auto; max-width: 100%; max-height: 420px; margin: 0 auto; }
-.note { border-left: 3px solid var(--line); padding: 0.4rem 0.8rem; background: var(--soft); border-radius: 0 0.4rem 0.4rem 0; font-size: 0.92rem; }
-.pager { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.75rem; border-top: 1px solid var(--line); padding-top: 1.25rem; font-size: 0.9rem; }
-.pager a { text-decoration: none; opacity: 0.8; }
-.pager a:hover { opacity: 1; text-decoration: underline; }
-/* Live viewer (docs/viewer) */
-.viewer-figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: #111; }
-.viewer { width: 100%; aspect-ratio: 16 / 9; position: relative; background: #111; }
-.viewer > * { width: 100%; height: 100%; }
-.viewer-figure figcaption { background: color-mix(in srgb, var(--secondary) 8%, var(--primary)); }
-.viewer-figure figcaption a { color: inherit; }
+/* The app's own live viewer (docs/viewer) */
+.viewer { position: relative; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--ink); border-radius: 0.375rem; background: #0b0b0b center / cover; overflow: hidden; }
+.feature .viewer { aspect-ratio: 16 / 9; }
+.viewer > * { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-/* Simulated Discord profile cards (Rich Presence) */
-.discord-figure { border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: var(--soft); }
-.dc-cards { display: flex; flex-wrap: wrap; gap: 1.25rem; justify-content: center; padding: 1.5rem 1rem; }
-.dc-card { width: 320px; background: #232428; color: #dbdee1; border-radius: 0.75rem; overflow: hidden; font-family: 'gg sans', 'Noto Sans', -apple-system, 'Segoe UI', sans-serif; position: relative; padding-bottom: 0.9rem; }
-.dc-banner { height: 64px; background: linear-gradient(135deg, #1f8a4c, #2ea44f); }
-.dc-avatar { position: absolute; top: 28px; left: 16px; width: 72px; height: 72px; border-radius: 50%; border: 6px solid #232428; background: #5865f2; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 1.6rem; }
-.dc-name { margin: 44px 16px 10px; font-size: 1.25rem; font-weight: 800; color: #f2f3f5; display: flex; flex-direction: column; line-height: 1.25; }
-.dc-name span { font-size: 0.85rem; font-weight: 500; color: #b5bac1; }
-.dc-activity { margin: 0 12px; background: #2b2d31; border-radius: 0.5rem; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem; }
-.dc-label { font-size: 0.75rem; font-weight: 700; color: #f2f3f5; }
+/* Discord profile cards as Froggi fills them: Discord's own colours. */
+.dc-cards { display: flex; flex-wrap: wrap; gap: 1.25rem; justify-content: center; padding: 2rem 1rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--tint); }
+.dc-card { position: relative; width: 20rem; max-width: 100%; padding-bottom: 0.875rem; border-radius: 0.5rem; background: #232428; color: #dbdee1; font-family: 'gg sans', 'Noto Sans', -apple-system, 'Segoe UI', sans-serif; overflow: hidden; }
+.dc-banner { height: 4rem; background: #1f8a4c; }
+.dc-avatar { position: absolute; top: 1.75rem; left: 1rem; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; border: 6px solid #232428; border-radius: 50%; background: #5865f2; color: #fff; font-size: 1.5rem; font-weight: 700; }
+.dc-name { display: flex; flex-direction: column; margin: 2.75rem 1rem 0.625rem; color: #f2f3f5; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+.dc-name span { color: #b5bac1; font-size: 0.875rem; font-weight: 500; }
+.dc-activity { display: flex; flex-direction: column; gap: 0.5rem; margin: 0 0.75rem; padding: 0.75rem; border-radius: 0.5rem; background: #2b2d31; }
+.dc-label { color: #f2f3f5; font-size: 0.8125rem; font-weight: 700; }
 .dc-row { display: flex; gap: 0.75rem; align-items: center; }
-.dc-art { position: relative; width: 76px; height: 76px; flex-shrink: 0; }
-.dc-art > img:first-child { width: 76px; height: 76px; border-radius: 0.5rem; object-fit: cover; background: #111; }
-.dc-badge { position: absolute; right: -6px; bottom: -6px; width: 30px; height: 30px; border-radius: 50%; background: #232428; padding: 3px; }
-.dc-text { display: flex; flex-direction: column; font-size: 0.82rem; line-height: 1.35; min-width: 0; }
-.dc-text b { color: #f2f3f5; font-size: 0.9rem; }
+.dc-art { position: relative; flex: none; width: 4.75rem; height: 4.75rem; }
+.dc-art > img { width: 100%; height: 100%; border: 0; border-radius: 0.5rem; object-fit: cover; }
+.dc-art > .dc-badge { position: absolute; right: -6px; bottom: -6px; width: 1.875rem; height: 1.875rem; padding: 3px; border-radius: 50%; background: #232428; }
+.dc-text { display: flex; flex-direction: column; min-width: 0; font-size: 0.8125rem; line-height: 1.35; }
+.dc-text b { color: #f2f3f5; font-size: 0.9375rem; }
 .dc-time { color: #23a55a; font-weight: 700; }
-.dc-button { background: #4e5058; color: #f2f3f5; border-radius: 0.3rem; padding: 0.45rem; text-align: center; font-size: 0.82rem; font-weight: 500; }
+.dc-button { padding: 0.4375rem; border-radius: 0.25rem; background: #4e5058; color: #f2f3f5; font-size: 0.8125rem; font-weight: 500; text-align: center; }
+.view .dc-card { width: 19rem; }
+.view .dc-card img { position: static; object-fit: cover; }
+.view .dc-card .dc-badge { position: absolute; inset: auto -6px -6px auto; width: 1.875rem; height: 1.875rem; }
 
-/* Phone-shaped pictures sit beside the text (no tall white space) */
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 280px); gap: 1.75rem; align-items: start; }
-.split-main { display: flex; flex-direction: column; gap: 0.75rem; }
-.split-side { display: flex; flex-direction: column; gap: 1rem; }
-.split-side figure { max-width: 280px; }
-.split-side figure img, .split-side .shots figure img { max-height: none; width: 100%; }
-.split-side .shots { display: flex; flex-direction: column; }
-.split-side .shots figure.phone { max-width: 280px; }
-@media (max-width: 640px) { .split { grid-template-columns: 1fr; } .split-side figure { max-width: 300px; margin: 0 auto; } }
+/* What you can ask an AI: a chat's own bubbles. */
+.asks { display: flex; flex-direction: column; align-items: flex-end; gap: 0.625rem; width: min(100%, 32rem); padding: 1.25rem; list-style: none; }
+.asks li { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--paper); }
 
-/* The first screenshot is the page's hero; phone screenshots stay phone-sized. */
-.shots figure.hero { grid-column: 1 / -1; }
-.shots figure.phone { max-width: 260px; justify-self: center; }
-.shots figure.phone:only-child { grid-column: 1 / -1; max-width: 340px; }
-@media (max-width: 520px) { .shots { grid-template-columns: 1fr; } }
+@media (max-width: 56rem) {
+  .hero, .pair { grid-template-columns: minmax(0, 1fr); }
+  .hero { gap: 2rem; padding-block: 2rem 1.5rem; }
+  .pair .view { order: -1; min-height: 0; aspect-ratio: 16 / 10; }
+  .pair .view:has(> a .asks) { aspect-ratio: auto; }
+  a.row.on { background: none; }
+}
+@media (max-width: 40rem) {
+  .topbar .quiet { display: none; }
+  .shots, .split { grid-template-columns: minmax(0, 1fr); }
+  .split-side { width: min(100%, 18rem); margin-inline: auto; }
+  .support .row { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

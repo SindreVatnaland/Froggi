@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy in Froggi</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <meta name="description" content="What Froggi keeps on your computer, and what it sends to whom." />
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+<header class="topbar"><div class="wrap"><a class="brand" href="./"><img src="icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub</a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="./#download">Download</a></div></header>
+<main class="wrap feature">
+  <div>
+    <h1>Privacy</h1>
+    <p class="lead">Froggi runs on your computer. It has no account, no ads and no server of its own, and it doesn't track you.</p>
+  </div>
+  <section class="prose">
+    <h2>What Froggi keeps on your computer</h2>
+    <ul class="frame">
+      <li class="row">Your settings, overlays, flows and chats with the AI</li>
+      <li class="row">Your games and stats, with the names and connect codes of the people you played</li>
+      <li class="row">Pictures and clips you save, and log files</li>
+      <li class="row">The start.gg token, AI keys and saved secrets, encrypted by your system</li>
+      <li class="row">The OBS password and the host password, not encrypted</li>
+    </ul>
+    <p>Remove Froggi and its data folder, and everything Froggi keeps is gone. Your replays, pictures and clips stay in their own folders.</p>
+  </section>
+  <section class="prose">
+    <h2>What Froggi sends by itself</h2>
+    <ul class="frame">
+      <li class="row"><b>GitHub:</b> the question whether there is a new version, with a random number for your copy of Froggi</li>
+      <li class="row"><b>Slippi:</b> connect codes, to get their rank and name</li>
+      <li class="row"><b>Discord, while it runs on your computer:</b> your status with your rank and rating. During a game also the mode, stage and score, and both players' connect codes, characters, stocks and percent. In a minigame both names and how far you are. You can hide it in Discord under Activity Privacy.</li>
+      <li class="row"><b>Devices on your network:</b> your games, ranks and overlays, when they open Froggi's address. To control Froggi they need the host password.</li>
+    </ul>
+  </section>
+  <section class="prose">
+    <h2>Only when you use it</h2>
+    <ul class="frame">
+      <li class="row"><b>start.gg:</b> Froggi reads your tournaments, their players with linked Slippi codes, sets and standings. A set you start is marked there, and every finished game goes out by itself. The winner goes out when you press Send result. All of it goes out as you. Disconnect, and Froggi forgets the token and the tournament.</li>
+      <li class="row"><b>Minigames with a friend:</b> public servers help the two computers find each other. They see your IP address, but not the code or the game. You and your friend see each other's IP address. A public game is also posted in Froggi's Discord with your Slippi name and the code, so a stranger can join.</li>
+      <li class="row"><b>Twitch, YouTube and Kick:</b> the stream you show on the dashboard. For votes in Bingo Froggi also reads your Twitch chat and your friend's.</li>
+      <li class="row"><b>Your phone from anywhere:</b> Tailscale or ngrok, with your own account. Anyone with the link can see your games, ranks and overlays. To control Froggi they need the host password.</li>
+      <li class="row"><b>The AI chat, and AI apps you connect:</b> what you write, and what the AI reads in Froggi, goes to the AI you chose. That can be your games, logs, and pictures of Froggi and OBS. With LM Studio it stays on your computer, unless you add other servers to the chat.</li>
+      <li class="row"><b>Flows and webhooks:</b> what you choose in them, to the addresses you enter. Webhooks can send the names, connect codes and ranks of both players.</li>
+      <li class="row"><b>Fonts, pictures and web pages in overlays:</b> loaded from their own sites, which see your IP address</li>
+      <li class="row"><b>Crash reports:</b> the error, recent log lines and your Froggi and system version, to Froggi's developer on Discord. Names, connect codes and passwords are taken out first, as far as Froggi recognizes them.</li>
+      <li class="row"><b>Feedback:</b> what you write, with your Froggi and system version, to Froggi's developer on Discord. A bug report has recent log lines too, unless you turn that off.</li>
+      <li class="row"><b>Buy Me a Coffee:</b> its page, when you open it in Froggi</li>
+    </ul>
+  </section>
+  <section class="prose">
+    <h2>This website</h2>
+    <p>GitHub hosts it and sees your IP address. It has no cookies and no tracking.</p>
+  </section>
+  <section class="prose">
+    <h2>Questions</h2>
+    <p>Ask us on <a href="https://discord.gg/rX7aQmbrEa">Froggi's Discord</a>.</p>
+    <p class="note">Last changed: December 23, 2026</p>
+  </section>
+</main>
+<footer><p class="wrap note">Not affiliated with Nintendo or Project Slippi</p></footer>
+</body>
+</html>

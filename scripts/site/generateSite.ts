@@ -46,10 +46,10 @@ export const isPortrait = (src: string) => {
 };
 
 const images = new Set<string>();
-/** A picture from frontend/static, copied to docs/ under the same path; returns its URL from a feature page. */
-const picture = (src: string) => {
+/** A picture from frontend/static, copied to docs/ under the same path; returns its URL from a feature page, or from `root`. */
+const picture = (src: string, root = '../') => {
 	images.add(src);
-	return '..' + src;
+	return encodeURI(root + src.slice(1));
 };
 
 function tutorialBlock(b: TutorialBlock): string {
@@ -58,7 +58,7 @@ function tutorialBlock(b: TutorialBlock): string {
 		case 'text': return `<p>${inline(b.text)}</p>`;
 		case 'list': {
 			const tag = b.ordered ? 'ol' : 'ul';
-			return `<${tag}>${b.items.map((i) => `<li>${inline(i)}</li>`).join('')}</${tag}>`;
+			return `<${tag} class="frame">${b.items.map((i) => `<li class="row">${inline(i)}</li>`).join('')}</${tag}>`;
 		}
 		case 'image': return `<figure><img src="${picture(b.src)}" alt="${esc(b.caption)}" loading="lazy" /><figcaption>${inline(b.caption)}</figcaption></figure>`;
 		case 'video': return `<figure><video src="${picture(b.src)}" autoplay muted loop playsinline></video><figcaption>${inline(b.caption)}</figcaption></figure>`;
@@ -69,13 +69,13 @@ function tutorialBlock(b: TutorialBlock): string {
 
 /**
  * The HTML of one source: a topic's summary, or whole tutorial pages (text + pictures). Throws on an unknown
- * topic / tutorial / page (the test reports it).
+ * topic / tutorial / page (the test reports it). `without` = a picture that stands somewhere else on the page.
  */
-export function renderSource(source: SiteSource): string {
+export function renderSource(source: SiteSource, without?: string): string {
 	if ('topic' in source) {
 		const topic = ALL_TOPICS.find((t) => t.id === source.topic);
 		if (!topic) throw new Error(`site: unknown topic "${source.topic}"`);
-		return `<section class="prose"><p class="lead">${inline(topic.summary)}</p></section>`;
+		return `<section class="prose"><p>${inline(topic.summary)}</p></section>`;
 	}
 	const tutorial = TUTORIALS.find((t) => t.id === source.tutorial);
 	if (!tutorial) throw new Error(`site: unknown tutorial "${source.tutorial}"`);
@@ -88,7 +88,7 @@ export function renderSource(source: SiteSource): string {
 		: tutorial.pages;
 	return pages.map((p) => {
 		const side = p.blocks.filter((b) => b.type === 'image' && isPortrait(b.src));
-		const main = p.blocks.filter((b) => !side.includes(b));
+		const main = p.blocks.filter((b) => !side.includes(b) && !(b.type === 'image' && b.src === without));
 		const body = main.map(tutorialBlock).join('\n');
 		return side.length
 			? `<section class="prose split"><div class="split-main"><h2>${esc(p.title)}</h2>${body}</div><div class="split-side">${side.map(tutorialBlock).join('')}</div></section>`
@@ -96,7 +96,7 @@ export function renderSource(source: SiteSource): string {
 	}).join('\n');
 }
 
-const head = (title: string, description: string, css: string) => `<!DOCTYPE html>
+const head = (title: string, description: string) => `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -106,30 +106,31 @@ const head = (title: string, description: string, css: string) => `<!DOCTYPE htm
   <meta name="description" content="${esc(description)}" />
   <meta property="og:title" content="${esc(title)}" />
   <meta property="og:description" content="${esc(description)}" />
-  <link rel="stylesheet" href="${css}" />
+  <link rel="stylesheet" href="../site.css" />
 </head>`;
 
 /** The live viewer: the app's ReplayDemo (SlippiLab port) playing the sample clip — docs/viewer, npm run site:viewer. */
-const liveViewer = () => `<figure class="hero viewer-figure"><div class="viewer" data-froggi-viewer></div>
-  <figcaption>A sample game drawn live in your browser, just like friends see it when you share the link. Viewer based on <a href="https://github.com/frankborden/slippilab">SlippiLab</a> (<a href="../licenses/slippilab.txt">MIT license</a>).</figcaption></figure>
+const liveViewer = (caption: string) => `<figure><div class="viewer" data-froggi-viewer></div>
+  <figcaption>${inline(caption)} Viewer based on <a href="https://github.com/frankborden/slippilab">SlippiLab</a> (<a href="../licenses/slippilab.txt">MIT license</a>).</figcaption></figure>
   <link rel="stylesheet" href="../viewer/style.css" />
   <script type="module" src="../viewer/viewer.js"></script>`;
+
+/** What people ask an AI, as they write it in a chat. */
+const asks = (feature: SiteFeature) => (feature.asks ? `<ul class="asks">${feature.asks.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : '');
 
 /**
  * Simulated Discord profile cards with what Froggi's Rich Presence sends (electron/services/discord.ts): in a game
  * (mode, codes + set score, stage + rank badge, time left, a button per player) and a minigame lobby (Join).
  * Neutral example players — never a real profile.
  */
-function discordCards(): string {
+function discordCards(root: string): string[] {
 	const card = (body: string) => `<div class="dc-card"><div class="dc-banner"></div><div class="dc-avatar">Y</div><div class="dc-name">You<span>you</span></div><div class="dc-activity"><p class="dc-label">Playing</p>${body}</div></div>`;
 	const activity = (large: string, small: string | null, lines: string[], extra: string, buttons: string[]) =>
 		`<div class="dc-row"><div class="dc-art"><img src="${large}" alt="" />${small ? `<img class="dc-badge" src="${small}" alt="" />` : ''}</div><div class="dc-text"><b>Melee</b>${lines.map((l) => `<span>${esc(l)}</span>`).join('')}${extra}</div></div>${buttons.map((b) => `<div class="dc-button">${esc(b)}</div>`).join('')}`;
-	const stage = encodeURI(picture('/image/stages/31.png'));
-	const rank = encodeURI(picture('/image/rank-icons/GOLD 2.svg'));
-	return `<figure class="hero discord-figure"><div class="dc-cards">
-    ${card(activity(stage, rank, ['Ranked - In Game', 'FROG#123 (1 - 0) TOAD#456'], '<span class="dc-time">07:42 left</span>', ['FROG - Falco - 3 - 42%', 'TOAD - Marth - 2 - 87%']))}
-    ${card(activity('../icon.png', null, ['Bingo · Lobby', 'Waiting for opponent… (1 of 2)'], '', ['Join']))}
-  </div><figcaption>Simulated: what friends see on your Discord profile in a game and while you host a minigame lobby.</figcaption></figure>`;
+	return [
+		card(activity(picture('/image/stages/31.png', root), picture('/image/rank-icons/GOLD 2.svg', root), ['Ranked - In Game', 'FROG#123 (1 - 0) TOAD#456'], '<span class="dc-time">07:42 left</span>', ['FROG - Falco - 3 - 42%', 'TOAD - Marth - 2 - 87%'])),
+		card(activity(`${root}icon.png`, null, ['Bingo · Lobby', 'Waiting for opponent… (1 of 2)'], '', ['Join'])),
+	];
 }
 
 function featurePage(feature: SiteFeature): string {
@@ -139,35 +140,51 @@ function featurePage(feature: SiteFeature): string {
 	const next = all[(i + 1) % all.length];
 	const shots = feature.shots.filter((s) => fs.existsSync(path.join(STATIC, siteShotSrc(feature, s))));
 	const phoneOnly = shots.length > 0 && shots.every((s) => 'page' in s && s.page.mobile);
-	const intro = feature.intro.map(renderSource).join('\n');
-	const hero = (i: number) => (feature.shotLayout === 'grid' ? '' : i === 0 ? 'hero' : '');
-	const gallery = shots.length
-		? `<div class="shots">${shots.map((s, i) => `<figure class="${'page' in s && s.page.mobile ? 'phone' : hero(i)}"><a href="${picture(siteShotSrc(feature, s))}"><img src="${picture(siteShotSrc(feature, s))}" alt="${esc(s.caption)}" loading="lazy" /></a><figcaption>${inline(s.caption)}</figcaption></figure>`).join('')}</div>`
-		: '';
-	return `${head(`${feature.title} · Froggi`, feature.card, '../site.css')}
+	// Pictures first: without its own, the page opens with the cover, taken out of the text.
+	const opener = shots.length || feature.embed || !feature.cover || isPortrait(feature.cover) ? undefined : TUTORIALS.flatMap((t) => t.pages.flatMap((p) => p.blocks)).find((b) => b.type === 'image' && b.src === feature.cover);
+	const intro = feature.intro.map((s) => renderSource(s, opener && feature.cover)).join('\n');
+	// An odd one out gets the whole width: the first.
+	const figures = shots.map((s, n) => `<figure${n === 0 && shots.length % 2 ? ' class="first"' : ''}><a href="${picture(siteShotSrc(feature, s))}"><img src="${picture(siteShotSrc(feature, s))}" alt="${esc(s.caption)}" loading="lazy" /></a><figcaption>${inline(s.caption)}</figcaption></figure>`).join('');
+	const live = feature.embed === 'liveViewer' ? liveViewer(feature.embedCaption ?? '') : feature.embed === 'discordCards' ? `<figure><div class="dc-cards">${discordCards('../').join('')}</div><figcaption>${inline(feature.embedCaption ?? '')}</figcaption></figure>` : '';
+	const body = phoneOnly
+		? `<div class="split"><div class="split-main">${intro}</div><div class="split-side">${figures}</div></div>`
+		: [live, opener && tutorialBlock(opener), figures && `<div class="shots">${figures}</div>`, !figures && !live && asks(feature) && `<div class="view">${asks(feature)}</div>`, intro].filter(Boolean).join('\n  ');
+	return `${head(`${feature.title} in Froggi`, feature.card)}
 <body>
 <!-- Generated by scripts/site/generateSite.ts from frontend/src/lib/content/site.ts. Edit those, not this file. -->
-<nav class="topbar"><a href="../index.html"><img src="../icon.png" alt="" /> Froggi</a><a class="btn small" href="../index.html#download">⬇ Download</a></nav>
-<main class="feature">
-  <header class="feature-head">
+<header class="topbar"><div class="wrap"><a class="brand" href="../index.html"><img src="../icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub</a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="../index.html#download">Download</a></div></header>
+<main class="wrap feature">
+  <div>
     <h1>${esc(feature.title)}</h1>
-    <p class="tagline">${inline(feature.card)}</p>
-  </header>
-  ${feature.embed === 'liveViewer' ? liveViewer() : feature.embed === 'discordCards' ? discordCards() : ''}
-  ${phoneOnly ? `<div class="split"><div class="split-main">${intro}</div><div class="split-side">${gallery}</div></div>` : `${gallery}\n  ${intro}`}
-  <nav class="pager"><a href="${prev.id}.html">← ${esc(prev.title)}</a><a href="../index.html">All features</a><a href="${next.id}.html">${esc(next.title)} →</a></nav>
+    <p class="lead">${inline(feature.card)}</p>
+  </div>
+  ${body}
+  <nav class="pager" aria-label="Features"><a href="${prev.id}.html"><span class="note">Previous</span>${esc(prev.title)}</a><a href="../index.html#features">All features</a><a class="next" href="${next.id}.html"><span class="note">Next</span>${esc(next.title)}</a></nav>
 </main>
-<footer>Not affiliated with Nintendo or Project Slippi</footer>
+<footer><p class="wrap note">Not affiliated with Nintendo or Project Slippi. <a href="../privacy.html">Privacy</a></p></footer>
 </body>
 </html>
 `;
 }
 
-/** The landing page's feature sections (between the markers in docs/index.html). */
-const cards = () => SITE_SECTIONS.map((section) => `  <section>
+/** What a feature looks like, beside the landing page's list. */
+function preview(feature: SiteFeature): string {
+	if (feature.embed === 'discordCards') return discordCards('')[0];
+	if (feature.asks) return asks(feature);
+	const src = feature.cover ?? siteShotSrc(feature, feature.shots[0]);
+	return `<img src="${picture(src, '')}" alt="" loading="lazy" />`;
+}
+
+/** The landing page's feature sections (between the markers in docs/index.html): a list like the app's, and beside it what the chosen row looks like. */
+const cards = () => SITE_SECTIONS.map((section) => `  <section class="features">
     <h2>${esc(section.title)}</h2>
-    <div class="grid">
-${section.features.map((f) => `      <a class="feat" href="features/${f.id}.html"><b>${esc(f.title)}</b><span>${inline(f.card)}</span></a>`).join('\n')}
+    <div class="pair">
+      <div class="frame">
+${section.features.map((f, i) => `        <a class="row${i ? '' : ' on'}" href="features/${f.id}.html"><span class="grow"><b>${esc(f.title)}</b><span class="note">${inline(f.card)}</span></span></a>`).join('\n')}
+      </div>
+      <div class="view" aria-hidden="true">
+${section.features.map((f, i) => `        <a href="features/${f.id}.html" tabindex="-1"${i ? ' hidden' : ''}>${preview(f)}</a>`).join('\n')}
+      </div>
     </div>
   </section>`).join('\n\n');
 

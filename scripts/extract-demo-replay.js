@@ -11,7 +11,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { SlippiGame } = require('@slippi/slippi-js');
+const { SlippiGame } = require('@slippi/slippi-js/node');
 
 const input = process.argv[2];
 const startFrame = process.argv[3] !== undefined ? Number(process.argv[3]) : 900;
@@ -65,6 +65,7 @@ const minItem = (it) => ({
 	velocityY: r(it.velocityY),
 	positionX: r(it.positionX),
 	positionY: r(it.positionY),
+	expirationTimer: it.expirationTimer,
 	missileType: it.missileType,
 	turnipFace: it.turnipFace,
 	chargePower: it.chargePower,
@@ -76,15 +77,13 @@ const out = [];
 for (let f = startFrame; f < startFrame + count; f++) {
 	const frame = frames[f];
 	if (!frame) continue;
-	const players = {};
-	for (const [idx, p] of Object.entries(frame.players)) {
-		if (!p || !p.post) continue;
-		players[idx] = { post: minPost(p.post), pre: p.pre ? minPre(p.pre) : undefined };
-	}
+	const kept = (list) =>
+		Object.fromEntries(Object.entries(list ?? {}).filter(([, p]) => p?.post).map(([idx, p]) => [idx, { post: minPost(p.post), pre: p.pre ? minPre(p.pre) : undefined }]));
+	const followers = kept(frame.followers); // Nana
 	const stageEvents = (frame.stageEvents ?? [])
 		.filter((e) => e && e.platform != null && e.height != null)
 		.map((e) => ({ platform: e.platform, height: r(e.height) }));
-	out.push({ frame: frame.frame, players, items: (frame.items ?? []).map(minItem), stageEvents });
+	out.push({ frame: frame.frame, players: kept(frame.players), ...(Object.keys(followers).length && { followers }), items: (frame.items ?? []).map(minItem), stageEvents });
 }
 
 const payload = {
