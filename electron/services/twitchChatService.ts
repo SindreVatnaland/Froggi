@@ -68,7 +68,7 @@ export class TwitchChatService {
 			ws.send('PASS SCHMOOPIIE');
 			ws.send(`NICK ${nick}`);
 			ws.send(`JOIN #${channel}`);
-			this.log.info(`TwitchChat[${slot}]: joined #${channel}`);
+			this.log.info(`TwitchChat[${slot}]: joined`);
 		});
 
 		ws.on('message', (data: Buffer | string) => {

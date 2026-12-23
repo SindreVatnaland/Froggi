@@ -28,7 +28,7 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving, and a Melee-style HUD (percent and stocks along the bottom by port, centred; timer and set score on top).',
+					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top).',
 					'"Permanent link" (Tailscale) never changes. "Temporary link" (ngrok) is new each time ngrok starts. Both stay hidden until you click them, and Copy works either way. "Open it in a window" shows it on this computer.',
 					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access.',
 					'Viewers can only watch (up to 5). Controlling Froggi still needs the host password.',
@@ -254,7 +254,7 @@ export const appTopics: ContentTopic[] = [
 					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors.',
 					'Manually: Settings → Feedback → Bug report, optionally with logs attached.',
 					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Updates.',
-					'Everything sent is scrubbed: your home folder, username, Slippi connect codes and IP addresses are removed.',
+					'Before anything is sent, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them.',
 				],
 			},
 		],

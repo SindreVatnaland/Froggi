@@ -19,6 +19,7 @@ export enum AutoUpdaterStatus {
 	DownloadComplete = 'Install',
 	Installing = 'Installing',
 	UpToDate = 'Up To Date',
+	CheckFailed = 'Check Failed',
 }
 
 export enum BestOf {

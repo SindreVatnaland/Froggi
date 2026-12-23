@@ -22,7 +22,7 @@ import { looksRandom } from '../../frontend/src/lib/utils/secrets';
  *   2. The user must have consented (settings.froggi.crashReportsEnabled === true),
  *      checked live on every report so toggling the setting takes effect immediately.
  *
- * Personal data (home dir, OS username, connect codes, IPs) is scrubbed before sending.
+ * `scrub` takes out who somebody is before anything is sent.
  */
 @singleton()
 export class ErrorReporter {
@@ -31,8 +31,6 @@ export class ErrorReporter {
 	private readonly sentSignatures = new Set<string>();
 	private sentCount = 0;
 	private readonly maxPerSession = 25;
-	private readonly homedir = os.homedir();
-	private readonly username = os.userInfo().username;
 	private readonly rootLog: ElectronLog; // catchErrors lives on the root logger, not a scoped one
 
 	constructor(
@@ -249,17 +247,23 @@ export class ErrorReporter {
 		return buf.toString('utf8');
 	}
 
-	/** Strip machine-identifying data before anything leaves the user's system. */
-	scrub(text: string): string {
-		let out = text;
-		if (this.homedir) out = out.split(this.homedir).join('~');
-		if (this.username) out = out.split(this.username).join('<user>');
-		// Slippi connect codes, e.g. SNIDER#0, ABCD#123
-		out = out.replace(/\b[A-Z][A-Z0-9]{0,6}#\d{1,5}\b/g, '<code>');
-		// IPv4 addresses (keep loopback for context)
-		out = out.replace(/\b(?!127\.0\.0\.1)\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>');
-		return withoutAccess(out);
-	}
+	scrub = scrub;
+}
+
+/** Takes out what says who somebody is, before anything leaves this computer. A log line must not have a name in its sentence:
+ *  only the fields of printed objects are found here. */
+export function scrub(text: string): string {
+	const home = os.homedir(), user = os.userInfo().username;
+	let out = text;
+	if (home) out = out.split(home).join('~');
+	if (user) out = out.split(user).join('<user>');
+	return withoutAccess(
+		out
+			.replace(/(\b(?:displayName|nametag|userId|uid|fbUid|p[12]Name)['"]?\s*:\s*)(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`[^`\n]*`)/g, '$1<name>')
+			.replace(/\b[A-Z][A-Z0-9]{0,6}#\d{1,5}\b/g, '<code>') // Slippi connect codes, e.g. NOVA#123
+			.replace(/\b(?!127\.0\.0\.1)\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>') // IPv4, loopback stays for context
+			.replace(/\b(?=[\da-f:]*::|(?:[\da-f]{1,4}:){5})[\da-f]{1,4}(?::[\da-f]{0,4}){2,7}\b/gi, '<ip>'),
+	);
 }
 
 /** Takes passwords (older versions logged OBS's), links to this computer and private parts of addresses (older versions logged
@@ -310,7 +314,7 @@ export function reportStartupError(webhook: string | undefined, consented: boole
 			username: 'Froggi Errors',
 			embeds: [{
 				title: '🐛 Startup error',
-				description: '```\n' + (err.stack || err.message || 'Unknown').slice(0, 1800) + '\n```',
+				description: '```\n' + scrub(err.stack || err.message || 'Unknown').slice(0, 1800) + '\n```',
 				color: 15158332,
 				fields: [
 					{ name: 'Version', value: electronApp?.getVersion?.() ?? 'n/a', inline: true },

@@ -434,9 +434,9 @@ try {
 					defaultId: 0,
 					cancelId: 1,
 					title: 'Help improve Froggi',
-					message: 'Send anonymous crash reports?',
+					message: 'Send crash reports?',
 					detail: 'If something crashes, Froggi can send the error and recent logs to the developer. '
-						+ 'Personal data (usernames, connect codes, IP addresses) is removed first. '
+						+ 'Names, connect codes and passwords are taken out first, as far as Froggi recognizes them. '
 						+ 'You can change this anytime in Settings.',
 				});
 				store.set('settings.froggi.crashReportsEnabled', response === 0);

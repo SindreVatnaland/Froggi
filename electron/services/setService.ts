@@ -333,7 +333,7 @@ export class ElectronSetService {
 		});
 		if (played) this.restartStepNow(); // … and in this one
 		void this.storeGames.turnNamed();
-		this.log.info(`${people.p1Name} plays on the lower port: names and phones changed sides`);
+		this.log.info('The players sit the other way round: names and phones changed sides');
 	}
 
 	/** What a game that counts tells about the people: names nobody typed, and whether they sit where the set has them.
@@ -549,7 +549,7 @@ export class ElectronSetService {
 			sidesSwapped: this.state.sidesSwapped,
 			teamMembers: ruleset === 'doubles' ? withTypedTags(teamMembersOf(this.storeLiveStats.getGameSettings()?.players), tags) : null,
 		});
-		this.log.info(`Set started: ${p1Name} vs ${p2Name} BO${bestOf}`);
+		this.log.info(`Set started: ${ruleset}, best of ${bestOf}`);
 	}
 
 	rpsChoice(player: 1 | 2, choice: RpsChoice) {

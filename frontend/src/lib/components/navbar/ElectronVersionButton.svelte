@@ -13,6 +13,7 @@
 	/** What the button says, its dot (waiting for you, busy) and what it means. */
 	const LOOK: Record<AutoUpdaterStatus, { says?: string; icon?: typeof RotateCw; dot?: string; about: string }> = {
 		[AutoUpdaterStatus.UpToDate]: { about: 'Up to date' },
+		[AutoUpdaterStatus.CheckFailed]: { about: 'Could not look for an update. Click to try again' },
 		[AutoUpdaterStatus.LookingForUpdate]: { dot: 'animate-pulse', about: 'Looking for an update' },
 		[AutoUpdaterStatus.UpdateAvailable]: { says: 'Update', icon: ArrowDownToLine, dot: 'dot-ok animate-pulse', about: 'Click to download the new version' },
 		[AutoUpdaterStatus.Downloading]: { says: 'Update', dot: 'dot-warning animate-pulse', about: 'Downloading the new version' },

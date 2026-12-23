@@ -99,12 +99,12 @@ export class AutoUpdater {
 
 		autoUpdater.on('error', (error) => {
 			this.log.error('Error:', error);
-			this.handleUpdateNotAvailable();
+			this.handleUpdateNotAvailable(AutoUpdaterStatus.CheckFailed);
 		});
 
 		autoUpdater.on('update-cancelled', (info) => {
 			this.log.error('Update cancelled:', info);
-			this.handleUpdateNotAvailable();
+			this.handleUpdateNotAvailable(AutoUpdaterStatus.CheckFailed);
 		});
 
 		this.clientEmitter.on('AutoUpdaterInstall', async () => {
@@ -116,7 +116,7 @@ export class AutoUpdater {
 		});
 
 		this.clientEmitter.on('AutoUpdaterCheckForUpdate', async () => {
-			if (this.status !== AutoUpdaterStatus.UpToDate) return;
+			if (this.status !== AutoUpdaterStatus.UpToDate && this.status !== AutoUpdaterStatus.CheckFailed) return;
 			this.safeCheckForUpdates(() => this.withFeed(() => autoUpdater.checkForUpdatesAndNotify()));
 		});
 
@@ -145,12 +145,12 @@ export class AutoUpdater {
 	private safeCheckForUpdates(fn: () => Promise<unknown>) {
 		fn().catch((err) => {
 			this.log.error('Update check failed:', err);
-			this.handleUpdateNotAvailable();
+			this.handleUpdateNotAvailable(AutoUpdaterStatus.CheckFailed);
 		});
 	}
 
-	private handleUpdateNotAvailable() {
-		this.messageHandler.sendMessage('AutoUpdaterStatus', AutoUpdaterStatus.UpToDate);
+	private handleUpdateNotAvailable(status = AutoUpdaterStatus.UpToDate) {
+		this.messageHandler.sendMessage('AutoUpdaterStatus', status);
 		this.messageHandler.sendMessage(
 			'AutoUpdaterVersion',
 			autoUpdater.currentVersion.version,
