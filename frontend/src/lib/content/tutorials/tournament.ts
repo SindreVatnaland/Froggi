@@ -58,7 +58,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'Sets from start.gg',
 			blocks: [
 				{ type: 'text', text: 'Is your tournament on **start.gg**? Then the next sets are already there, and the results go back by themselves.' },
-				{ type: 'list', ordered: true, items: ['On the dashboard under **Connectivity**, press **Connect** beside start.gg and follow the two steps.', 'Choose your tournament, then the **station** or **stream** this setup plays.', 'Press **Start** beside a set: names, round and best of are filled in, and start.gg shows it as started.'] },
+				{ type: 'list', ordered: true, items: ['On the dashboard under **Connectivity**, press **Connect** beside start.gg and follow the two steps.', 'Choose your tournament, then the **station** or **stream** this setup plays.', 'Press **Start** beside a set: names, round and best of are filled in, and start.gg shows it as started. **Best of 3 or 5** can be changed under the names at any time.'] },
 				{ type: 'image', src: '/image/tutorial/tournament/startgg.jpg', caption: 'The next sets of a station on the dashboard.' },
 				{ type: 'text', text: 'Every game goes to the bracket as it ends. When the set is over, press **Send result**, and the bracket moves on.' },
 			],
@@ -78,13 +78,13 @@ export const tournamentTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: '**Results come in by themselves**: when a Slippi game ends, Froggi counts the winner and the phones move on. Online only the set\'s players count, and never ranked or unranked games.' },
 				{ type: 'list', items: ['**The set** at the top: the names, the score, the striking links and the set\'s games. **Edit games** is the one list of results: Slippi games, games you **add** by hand (characters, stage, winner, stocks left) or **from a replay**, delete, reorder, and **✎ change a winner** with a note (forfeit, DQ, LRAS by mistake). The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Fix set…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which colour and port.'] },
-				{ type: 'note', text: 'A disconnect that starts a new Slippi session with the same players simply continues the set. **Keep the score in the next Slippi session** in Fix set turns that off.' },
+				{ type: 'note', text: 'A disconnect that starts a new Slippi session simply continues the set, and a ranked match in between doesn\'t touch it.' },
 			],
 		},
 		{
 			title: 'Run it from your phone',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Use **Local** on the venue Wi-Fi, or **Remote** with Tailscale to reach it from anywhere.', 'Scan the QR. The first time you control something, your phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
+				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Choose **On this network** for the venue Wi-Fi, or **From anywhere** (Tailscale or ngrok).', 'Scan the QR. The first time you control something, your phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
 				{ type: 'note', text: 'Keep the Remote link private: it\'s your control panel. The player links are the ones you share.' },
 			],
 		},

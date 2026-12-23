@@ -10,7 +10,7 @@ import type { StartggSet, StartggState } from '../../../../frontend/src/lib/mode
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 /** start.gg in short. The token is not part of its state. */
-const startggStatus = ({ user, problem, tournaments, tournament, places, follow, sets, link }: StartggState) => {
+const startggStatus = ({ user, problem, tournaments, tournament, places, follow, sets, playing, link }: StartggState) => {
 	const about = ({ entrants, event, round, station, stream }: StartggSet) => ({ players: entrants.map((e) => e.name).join(' vs '), event, round, station, stream });
 	return {
 		connectedAs: user ?? 'not connected (explain_topic startgg)',
@@ -18,6 +18,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 		tournament: tournaments.find((t) => t.slug === tournament)?.name ?? tournament,
 		showsSetsOf: follow ? (places.find((p) => p.value === follow)?.label ?? follow) : 'the whole tournament',
 		nextSets: sets?.slice(0, 5).map(about),
+		playingOnlineNow: playing && { ...sets?.filter((s) => s.id === playing.id).map(about)[0], sure: playing.sure },
 		setInFroggi: link && { ...about(link.set), gamesSent: link.sent, resultSent: link.done },
 	};
 };

@@ -320,6 +320,12 @@ export enum VisibilityOption {
     IronManPlayer1Won = "Iron Man Player 1 Won",
     IronManPlayer2Won = "Iron Man Player 2 Won",
     IronManCarryOverPending = "Iron Man Carry-over Pending",
+
+    StartggSet = "start.gg Set",
+    StartggStandings = "start.gg Standings",
+    StartggUpset = "start.gg Upset",
+    StartggLowerSeedLeads = "start.gg Lower Seed Leads",
+    StartggPlayedBefore = "start.gg Played Before",
     ControllerCurrentPlayerAPressed = "Current Player Controller A Pressed",
     ControllerCurrentPlayerBPressed = "Current Player Controller B Pressed",
     ControllerCurrentPlayerXPressed = "Current Player Controller X Pressed",
@@ -415,6 +421,7 @@ export enum VisibilityCategory {
     RankPrediction = 'Rank prediction',
     StageStriking = 'Stage striking',
     IronMan = 'Iron Man',
+    Startgg = 'start.gg',
     Controller = 'Controller',
 }
 

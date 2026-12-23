@@ -1,5 +1,7 @@
 import type { FightStats } from './fightStats';
 import type { FlowTokens } from '../models/types/flow';
+import type { TournamentInfo } from '../models/types/startgg';
+import { SAMPLE_TOURNAMENT } from './tournament';
 
 /**
  * The game state every flow can read as {{state.…}} and POST as a body ("Game state"). Built in the
@@ -51,6 +53,8 @@ export interface FlowGameState {
 	/** The StrikeState webhook payload (get_webhook_reference), or null outside a set. */
 	/** Stage striking (utils/strikeFlowState.ts) — phase, turn, players, the stage to play, every stage's status and who struck / banned / picked it. Empty without a set. */
 	strike: import('./strikeFlowState').FlowStrikeState | null;
+	/** The tournament on start.gg and Froggi's set in it, or null. */
+	startgg: TournamentInfo | null;
 	/** The latest GameEnd webhook payload. */
 	lastGame: Record<string, unknown> | null;
 	obs: { scene: string | null; replayBuffer: boolean };
@@ -138,6 +142,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 			pokemonStadium: { name: 'Pokémon Stadium', status: 'available', isAvailable: true, isLocked: false, isStruck: false, isBanned: false, isDsr: false, isPicked: false, by: null, byName: null, order: null },
 		},
 	},
+	startgg: { ...SAMPLE_TOURNAMENT, standings: SAMPLE_TOURNAMENT.standings.slice(0, 2), set: SAMPLE_TOURNAMENT.set && { ...SAMPLE_TOURNAMENT.set, earlier: SAMPLE_TOURNAMENT.set.earlier.slice(0, 1) } },
 	lastGame: { score: [1, 0], stage: { id: 8, name: "Yoshi's Story" }, mode: 'direct', gameEndMethod: 'GAME', lrasInitiatorIndex: null, timestamp: '2026-10-06T18:04:12.000Z' },
 	obs: { scene: 'Game', replayBuffer: true },
 	odds: { game: { 1: 64, 2: 36 }, set: { 1: 82, 2: 18 }, secondsLeft: 214, stockSeconds: { avg: 38.5, min: 12.3, max: 71.0, count: 5 } },

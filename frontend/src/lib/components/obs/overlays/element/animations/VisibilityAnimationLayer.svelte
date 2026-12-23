@@ -15,7 +15,10 @@
 		strikeState,
 		ironManSession,
 		memoryReadController,
+		tournament,
 	} from '$lib/utils/store.svelte';
+	import { startggVisibilityOption } from '$lib/utils/tournament';
+	import type { TournamentInfo } from '$lib/models/types/startgg';
 	import { inGameVisibilityOption } from './visibilityConditions/InGameVisibilityOptions.svelte';
 	import { inGamePlayer1VisibilityOption } from './visibilityConditions/InGamePlayer1VisibilityOptions.svelte';
 	import { inGamePlayer2VisibilityOption } from './visibilityConditions/InGamePlayer2VisibilityOptions.svelte';
@@ -65,6 +68,7 @@
 		sessionStats: SessionStats | undefined,
 		strikeStateVal: StrikeState | undefined,
 		ironMan: IronManSession | null,
+		startgg: TournamentInfo | null,
 		memory: PlayerController | undefined,
 	) => {
 		// Previews show everything — except a screenshot of a frozen replay moment, which applies the conditions.
@@ -126,6 +130,7 @@
 				sessionVisibilityOption(option, sessionStats) ||
 				strikeVisibilityOption(option, strikeStateVal) ||
 				ironManVisibilityOption(option, ironMan) ||
+				startggVisibilityOption(option, startgg) ||
 				controllerVisibilityOption(option, gameFrame, currentPlayers, currentPlayer, memory)
 			) {
 				return true;
@@ -152,6 +157,7 @@
 			$sessionStats,
 			$strikeState,
 			$ironManSession,
+			$tournament,
 			controllerMemory,
 		);
 	}

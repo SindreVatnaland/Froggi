@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { shownPlayers } from '$lib/utils/sides';
+	import { playersForSlot } from '$lib/utils/teams';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { gameScore, gameSettings } from '$lib/utils/store.svelte';
@@ -9,16 +10,14 @@
 	import { Character } from '$lib/models/enum';
 	import { Stage } from '$lib/models/constants/stageData';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
-	import { GameStats, Player } from '$lib/models/types/slippiData';
+	import { GameStats } from '$lib/models/types/slippiData';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview: boolean;
 	export let style: GridContentItemStyle;
 	export let game: GameStats | undefined;
-	export let currentPlayers: Player[];
 
-	$: player1 = findSettingsPlayer(game?.settings?.players, currentPlayers?.at(0)?.playerIndex ?? 0);
-	$: player2 = findSettingsPlayer(game?.settings?.players, currentPlayers?.at(1)?.playerIndex ?? 1);
+	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGameRecentStage}
@@ -98,7 +97,7 @@
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1StocksRemaining}
 	<TextElement {style} {dataItem}>
 		{game
-			? game?.lastFrame?.players?.[currentPlayers?.at(0)?.playerIndex ?? 0]?.post
+			? game?.lastFrame?.players?.[player1?.playerIndex ?? 0]?.post
 					.stocksRemaining
 			: defaultPreview
 			? `2`
@@ -107,7 +106,7 @@
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2StocksRemaining}
 	<TextElement {style} {dataItem}>
 		{game
-			? game?.lastFrame?.players?.[currentPlayers?.at(1)?.playerIndex ?? 1]?.post
+			? game?.lastFrame?.players?.[player2?.playerIndex ?? 1]?.post
 					.stocksRemaining
 			: defaultPreview
 			? `0`

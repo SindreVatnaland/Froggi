@@ -43,6 +43,7 @@
 		strikeTokens,
 		strikeSeat,
 		startgg,
+		tournament,
 		flows,
 		flowTestResult,
 		flowGameState,
@@ -490,6 +491,9 @@
 				break;
 			case 'StartggState':
 				startgg.set(payload[0] as Parameters<MessageEvents['StartggState']>[0]);
+				break;
+			case 'TournamentInfo':
+				tournament.set(payload[0] as Parameters<MessageEvents['TournamentInfo']>[0]);
 				break;
 			case 'StrikeState':
 				strikeState.set(payload[0] as Parameters<MessageEvents['StrikeState']>[0]);

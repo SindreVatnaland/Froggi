@@ -3,6 +3,7 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import type { StartggSet } from '$lib/models/types/startgg';
 	import { SET_CALLED, SET_STARTED, entrantOf } from '$lib/utils/startgg';
+	import { winnersKnown } from '$lib/utils/strikeSides';
 	import { setWinnerOf } from '$lib/utils/strikeStageStatus';
 	import { electronEmitter, isAuthorized, isElectron, startgg, strikeState } from '$lib/utils/store.svelte';
 
@@ -43,16 +44,17 @@
 	const games = (n: number) => (n === 1 ? '1 game sent' : `${n} games sent`);
 	const nameOf = (set: StartggSet, id: string | null) => set.entrants.find((e) => e.id === id)?.name ?? '';
 
-	// Who won: the games tell, or the host did. Without either the first game has to be cleared up.
+	// Who won: the games tell, or the host did. Without either the first game nobody named a winner for has to be cleared up.
 	$: over = s?.phase === 'setComplete';
-	$: firstWinner = s?.games.find((g) => !g.warmup)?.winner;
-	$: unclear = running && !!s && !s.sidesSure && !!firstWinner && !(over && s.setWinner);
+	$: counted = (s?.games ?? []).filter((g) => !g.warmup);
+	$: first = counted.findIndex((g) => !g.byName);
+	$: unclear = running && !!s && !winnersKnown(s) && !(over && s.setWinner);
 	$: winner = running && s && over ? entrantOf(link!.set, setWinnerOf(s), !!s.sidesSwapped) : null;
 	$: score = !s ? [0, 0] : setWinnerOf(s) === 1 ? [s.score.p1, s.score.p2] : [s.score.p2, s.score.p1];
 	$: gaveUp = !!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2);
 	/** The set has the names by port: 1 = the lower one. */
 	const wonFirst = (player: 1 | 2) => {
-		$electronEmitter.emit('StrikePeople', !!s?.sidesSwapped !== (player !== firstWinner));
+		$electronEmitter.emit('StrikePeople', !!s?.sidesSwapped !== (player !== counted[first].winner));
 		// "Send result" comes up at the same place: a second click must not press it.
 		answered = true;
 		setTimeout(() => (answered = false), 800);
@@ -88,6 +90,8 @@
 		address = '';
 	};
 
+	/** This one was clicked, and start.gg doesn't say how long it is. */
+	let askLength = '';
 	let waiting: [string, 3 | 5 | undefined] | null = null;
 	let sure = false;
 	const start = (set: StartggSet, bestOf?: 3 | 5) => {
@@ -113,10 +117,10 @@
 			<div class="row wrap">
 				<span class="grow">
 					<b>{versus(link.set)}</b>
-					<span class="note">{about(link.set)}</span>
+					<span class="note">{about({ ...link.set, bestOf: null })}</span>
 				</span>
 				{#if unclear && s}
-					<span>Who won game 1?</span>
+					<span>Who won game {first + 1}?</span>
 					<button class="btn" on:click={() => wonFirst(1)}>{s.p1Name}</button>
 					<button class="btn" on:click={() => wonFirst(2)}>{s.p2Name}</button>
 				{:else if winner}
@@ -170,14 +174,17 @@
 								<span class="note">{about(set)}</span>
 							</span>
 							{#if where(set)}<span class="note">{where(set)}</span>{/if}
-							{#if STATE[set.state]}<span class="tag">{STATE[set.state]}</span>{/if}
-							{#if set.bestOf === 3 || set.bestOf === 5}
-								<button class="btn" class:btn-main={i === 0 && !inSet} on:click={() => start(set)}>Start</button>
+							{#if $startgg.playing?.id === set.id}
+								<span class="tag"><span class="dot dot-ok" /> {$startgg.playing.sure ? 'Playing now' : 'Playing now?'}</span>
+							{:else if STATE[set.state]}
+								<span class="tag">{STATE[set.state]}</span>
+							{/if}
+							{#if askLength === set.id}
+								<span class="note">start.gg doesn't say</span>
+								<button class="btn" on:click={() => start(set, 3)}>Best of 3</button>
+								<button class="btn" on:click={() => start(set, 5)}>Best of 5</button>
 							{:else}
-								<span class="flex gap-2">
-									<button class="btn" on:click={() => start(set, 3)}>Best of 3</button>
-									<button class="btn" on:click={() => start(set, 5)}>Best of 5</button>
-								</span>
+								<button class="btn" class:btn-main={i === 0 && !inSet} on:click={() => (set.bestOf === 3 || set.bestOf === 5 ? start(set) : (askLength = set.id))}>Start</button>
 							{/if}
 						</div>
 					{:else}

@@ -218,7 +218,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				text: 'On macOS and Linux nothing can be drawn inside the game window. Instead:',
 				items: [
 					'On stream it looks the same: add the overlay in OBS, on top of the game.',
-					'For yourself: at the bottom of the Minigames page, "Open window" at "Game preview" is a small window beside the game, and "QR code" opens it on your phone or another screen. Twitch chat has a window of its own: https://www.twitch.tv/popout/<channel>/chat?popout=',
+					'For yourself: at the bottom of the Minigames page, "Open window" at "Game preview" is a small window beside the game, and "Another device" gives a QR code and the address for your phone or another screen. Twitch chat has a window of its own: https://www.twitch.tv/popout/<channel>/chat?popout=',
 				],
 			},
 		],

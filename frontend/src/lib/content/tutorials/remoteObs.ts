@@ -47,7 +47,7 @@ export const remoteObsTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'The **Tournament dashboard** works in any browser. Open it on your phone and you have your scenes, sources, volume and replay buffer in your hand.' },
 				{ type: 'image', src: '/image/tutorial/tournament/phone-dashboard.jpg', caption: 'The dashboard on a phone.' },
-				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', '**Local** works on your Wi-Fi; **Remote** works from anywhere (needs Tailscale, Settings → Remote access).', 'Scan the QR code. The first time you control something, the phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
+				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Choose **On this network** for your Wi-Fi, or **From anywhere** (Tailscale or ngrok, Settings → Remote access).', 'Scan the QR code. The first time you control something, the phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
 			],
 		},
 		{

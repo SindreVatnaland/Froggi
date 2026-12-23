@@ -1,5 +1,5 @@
 import { assignKeys, withKeys } from '../../frontend/src/lib/utils/playerIdentity';
-import { orderTeams, teamReference } from '../../frontend/src/lib/utils/teams';
+import { decideSides, sidesOf } from '../../frontend/src/lib/utils/sides';
 
 // teamId 0 = red, 1 = blue, 2 = green
 type P = { playerIndex: number; port: number; teamId: number; connectCode: string; froggiKey?: string | null };
@@ -24,10 +24,10 @@ describe('player identity', () => {
 	});
 
 	it('keys keep the team order stable across a colour change', () => {
-		const reference = teamReference(orderTeams(game1));
-		const game2 = keyed([p(0, 0), p(1, 2), p(2, 2), p(3, 0)], game1); // red→… both moved
-		const teams = orderTeams(game2, reference);
-		expect(teams.map((t) => t.players.map((x) => x.froggiKey))).toEqual([['Blue-1', 'Blue-2'], ['Red-1', 'Red-2']]); // Team 1 = port 1's team in game 1
+		const doubles = (players: unknown[]) => ({ settings: { isTeams: true, players } as never });
+		const game2 = doubles(keyed([p(0, 0), p(1, 2), p(2, 2), p(3, 0)], game1)); // red→… both moved
+		const sides = decideSides(game2.settings, [doubles(game1)]);
+		expect(sidesOf({ ...game2, sides }).map((team) => team.map((x) => (x as unknown as P).froggiKey))).toEqual([['Blue-1', 'Blue-2'], ['Red-1', 'Red-2']]); // Team 1 = port 1's team in game 1
 	});
 
 	it('online: connect codes; singles offline: no keys', () => {

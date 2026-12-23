@@ -18,8 +18,11 @@
 	async function search(words: string[], _groups: string[]) {
 		await tick();
 		const all = Array.from(options?.querySelectorAll<HTMLElement>('.option') ?? []);
+		const headings = Array.from(options?.querySelectorAll<HTMLElement>('.heading') ?? []);
+		// The heading an option stands under.
+		const headingOf = (option: HTMLElement) => headings.filter((h) => h.closest('section') === option.closest('section') && h.compareDocumentPosition(option) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
 		const has = (option: HTMLElement, part: HTMLElement | null) => {
-			const text = `${option.closest('section')?.dataset.group} ${part?.textContent}`.toLowerCase();
+			const text = `${option.closest('section')?.dataset.group} ${headingOf(option)?.textContent ?? ''} ${part?.textContent}`.toLowerCase();
 			return words.every((word) => text.includes(word));
 		};
 		// In the names first; in the descriptions only when no name has it.
@@ -27,6 +30,7 @@
 		if (!hits.length) hits = all.filter((option) => has(option, option));
 		found = !!hits.length;
 		all.forEach((option) => (option.hidden = !hits.includes(option)));
+		headings.forEach((heading) => (heading.hidden = !hits.some((option) => headingOf(option) === heading)));
 		options?.querySelectorAll('section').forEach((section) => (section.hidden = !section.querySelector('.option:not([hidden])')));
 	}
 	const pickFirst = () => query && options.querySelector<HTMLElement>('section:not([hidden]) .option:not([hidden])')?.click();

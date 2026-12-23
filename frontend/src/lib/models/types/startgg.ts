@@ -6,12 +6,23 @@ export interface StartggEntrant {
 	name: string;
 	/** Everybody's own tag: one in singles, two in doubles. */
 	tags: string[];
+	/** start.gg's numbers of the same people, for their Slippi codes and earlier sets. */
+	people?: string[];
+	/** 1 = expected to win it all. */
+	seed?: number | null;
+}
+
+/** Somebody in the tournament: their tag, and the Slippi code they linked ('' = none), as plainCode writes it. */
+export interface StartggPerson {
+	tag: string;
+	code: string;
 }
 
 /** A set whose two sides are known. */
 export interface StartggSet {
 	id: string;
 	event: string;
+	eventId?: string;
 	/** "Winners Semi-Final" */
 	round: string;
 	bestOf: number | null;
@@ -33,6 +44,37 @@ export interface StartggLink {
 	done: boolean;
 	/** The host sent the result, and it is on its way. */
 	sending?: boolean;
+	/** What the two played against each other before, the latest first: 0 = entrants[0]. Missing: not asked yet. */
+	earlier?: { tournament: string; round: string; score: [number | null, number | null]; won: 0 | 1 }[];
+}
+
+/** What overlays and flows get: only what everybody can read on start.gg. */
+export interface TournamentInfo {
+	name: string;
+	event: string;
+	entrants: number | null;
+	/** The best first. Two can have the same place. */
+	standings: TournamentStanding[];
+	/** The set in Froggi, [0] = its Player / Team 1. null = it is not from start.gg. */
+	set: {
+		seeds: [number | null, number | null];
+		/** Sets won against each other before this one. null = not known (doubles). */
+		wins: [number, number] | null;
+		/** Those sets, the latest first. */
+		earlier: { tournament: string; round: string; score: [number | null, number | null]; won: 1 | 2 }[];
+		/** The lower seed won: so many rounds further than it was expected to come. 0 = no upset, or not over yet. */
+		upset: number;
+		/** The lower seed has won more games. */
+		lowerLeads: boolean;
+	} | null;
+}
+
+export interface TournamentStanding {
+	place: number;
+	name: string;
+	won: number | null;
+	lost: number | null;
+	seed: number | null;
 }
 
 /** For Froggi's window and devices with the host password. Never holds the token. */
@@ -52,5 +94,7 @@ export interface StartggState {
 	sets: StartggSet[] | null;
 	/** There are more than these. */
 	more: boolean;
+	/** The one of `sets` that is played online on this computer. Not sure = not everybody in it was found. */
+	playing: { id: string; sure: boolean } | null;
 	link: StartggLink | null;
 }

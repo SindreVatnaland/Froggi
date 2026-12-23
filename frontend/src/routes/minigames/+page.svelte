@@ -225,10 +225,6 @@
 	}
 
 	$: setup = hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess);
-	$: overlayBase = ($remoteAccess?.tailscale ?? $urls?.external ?? $urls?.local ?? '').replace(/\/$/, '');
-	$: overlayUrl = overlayBase && `${overlayBase}/obs/game-preview`;
-	// Watch-opponent overlay (their live game streamed over the peer).
-	$: opponentOverlayUrl = overlayBase && `${overlayBase}/obs/opponent`;
 
 	// ── Bingo ─────────────────────────────────────────────────────────────────
 	const difficulties: BingoDifficulty[] = ['easy', 'medium', 'hard'];
@@ -540,7 +536,7 @@
 			localRoster: imBuildRoster(imSelectedChars),
 			opponentRoster: local ? imBuildRoster(imSelectedCharsP2) : null,
 			role,
-			localName: local ? 'P1' : ($currentPlayer?.displayName || 'Player'),
+			localName: local ? 'P1' : ($currentPlayer?.displayName || 'Player 1'),
 			opponentName: local ? 'P2' : ($ironManLobby?.opponentName ?? null),
 			localPlayerIndex: local ? 0 : ($currentPlayer?.playerIndex ?? null),
 			opponentConnected: local,
@@ -1029,13 +1025,13 @@
 		{/if}
 
 		<!-- The game on stream, and the friend's live game -->
-		{#if selectedGame && overlayUrl}
+		{#if selectedGame}
 			<section>
 				<h2 class="heading">Show it</h2>
 				<div class="frame">
-					<OverlayRow url={overlayUrl} title="Game preview" width={800} height={1100} />
+					<OverlayRow path="/obs/game-preview" title="Game preview" width={800} height={1100} />
 					{#if selectedGame === 'bingo' && ($bingoLobby?.opponentConnected || (isActive && opponentConnected))}
-						<OverlayRow url={opponentOverlayUrl} title="Watch opponent" width={730} height={600} />
+						<OverlayRow path="/obs/opponent" title="Watch opponent" width={730} height={600} />
 					{/if}
 					{#if $isElectron}
 						<div class="row">

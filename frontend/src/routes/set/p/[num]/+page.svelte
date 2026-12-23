@@ -507,7 +507,7 @@
 				</div>
 				{/if}
 			</div>
-			<PhoneLiveGame p1Name={s?.p1Name ?? 'Player 1'} p2Name={s?.p2Name ?? 'Player 2'} />
+			{#if !s?.elsewhere}<PhoneLiveGame p1Name={s?.p1Name ?? 'Player 1'} p2Name={s?.p2Name ?? 'Player 2'} />{/if}
 		</div>
 
 		<!-- SET COMPLETE -->

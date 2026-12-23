@@ -1,5 +1,5 @@
 import type { GameRecord } from '../models/types/stageStriking';
-import type { StartggSet } from '../models/types/startgg';
+import type { StartggEntrant, StartggLink, StartggPerson, StartggSet, TournamentStanding } from '../models/types/startgg';
 
 // What start.gg calls things, and the other way round. No requests here (electron/services/startggService.ts).
 
@@ -14,23 +14,26 @@ const CHARACTERS = [2, 3, 6, 16, 10, 1, 11, 12, 13, 14, 15, 17, 18, 20, 8, 9, 22
 /** … and of the tournament stages. */
 const STAGES: Record<number, number> = { 2: 11, 3: 15, 8: 5, 28: 25, 31: 19, 32: 20 };
 
-/** The fields toSet reads. */
+/** The fields toSet reads. In doubles a set is 16 objects of the 1,000 an answer can have. */
 export const SET_FIELDS = `id state fullRoundText bestOf winnerId event { id name } station { number } stream { streamName }
-	slots { slotIndex entrant { id name participants { gamerTag } } }`;
+	slots { slotIndex entrant { id name initialSeedNum participants { gamerTag player { id } } } }`;
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- start.gg's answers, checked here field by field */
+const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
 /** A set as start.gg sends it. null while a side is still open. */
 export function toSet(node: any): StartggSet | null {
 	const slots = [...(node?.slots ?? [])].filter((slot) => slot?.entrant?.id != null).sort((a, b) => (a.slotIndex ?? 0) - (b.slotIndex ?? 0));
 	if (node?.id == null || slots.length !== 2) return null;
-	const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-	const entrant = ({ entrant: e }: any) => {
-		const tags = (e.participants ?? []).map((p: any) => text(p?.gamerTag)).filter(Boolean);
-		return { id: String(e.id), name: text(e.name) || tags.join(' & ') || 'Player', tags };
+	const entrant = ({ entrant: e }: any): StartggEntrant => {
+		const people = (e.participants ?? []).filter((p: any) => text(p?.gamerTag));
+		const tags = people.map((p: any) => text(p.gamerTag));
+		return { id: String(e.id), name: text(e.name) || tags.join(' & ') || 'Player', tags, people: people.map((p: any) => String(p.player?.id ?? '')), seed: Number(e.initialSeedNum) || null };
 	};
 	return {
 		id: String(node.id),
 		event: text(node.event?.name),
+		eventId: String(node.event?.id ?? ''),
 		round: text(node.fullRoundText),
 		bestOf: Number(node.bestOf) || null,
 		state: Number(node.state) || 1,
@@ -39,6 +42,57 @@ export function toSet(node: any): StartggSet | null {
 		entrants: [entrant(slots[0]), entrant(slots[1])],
 		winnerId: node.winnerId == null ? null : String(node.winnerId),
 	};
+}
+
+/** An event's standings. `setRecordWithoutByes` is JSON: { wins, losses }. */
+export const toStandings = (nodes: any): TournamentStanding[] =>
+	(Array.isArray(nodes) ? nodes : []).flatMap((node: any) => {
+		const name = text(node?.entrant?.name) || (node?.entrant?.participants ?? []).map((p: any) => text(p?.gamerTag)).filter(Boolean).join(' & ');
+		const count = (value: unknown) => (Number.isInteger(value) ? (value as number) : null);
+		const { wins, losses } = node?.setRecordWithoutByes ?? {};
+		return name && Number(node.placement) ? [{ place: Number(node.placement), name, won: count(wins), lost: count(losses), seed: Number(node.entrant.initialSeedNum) || null }] : [];
+	});
+
+/** Two players' sets against each other (start.gg's numbers of the two). Melee singles only, and nobody was disqualified. */
+export const toEarlier = (nodes: any, two: [string, string]): NonNullable<StartggLink['earlier']> =>
+	(Array.isArray(nodes) ? nodes : []).flatMap((node: any) => {
+		const [a, b] = two.map((id) => (node?.slots ?? []).find((s: any) => s?.entrant?.participants?.length === 1 && String(s.entrant.participants[0]?.player?.id) === id));
+		if (String(node?.event?.videogame?.id) !== '1' || !a || !b || node.winnerId == null) return [];
+		const score = [a, b].map((slot) => slot.standing?.stats?.score?.value ?? null) as [number | null, number | null];
+		if (score.some((games) => games !== null && games < 0)) return []; // that is how start.gg writes a DQ
+		return [{ tournament: text(node.event.tournament?.name), round: text(node.fullRoundText), score, won: String(a.entrant.id) === String(node.winnerId) ? (0 as const) : (1 as const) }];
+	});
+
+/** "MANG#0", "mang#0" and "MANG 0" are the same Slippi code. People type it by hand on start.gg. */
+export const plainCode = (code: unknown) => text(code).normalize('NFKC').toUpperCase().replace(/[\s#-]/g, '');
+/** "C9 | Mango" and "mango" are the same person. */
+export const plainTag = (name: string | null | undefined) => (name ?? '').split('|').pop()!.trim().toLowerCase();
+
+interface Online {
+	connectCode: string;
+	displayName?: string;
+}
+/** By the Slippi code they linked, else by a tag that is also their name on Slippi. */
+const isOne = ({ tag, code }: StartggPerson, players: Online[]) =>
+	players.some((p) => (!!code && code === plainCode(p.connectCode)) || (!!plainTag(tag) && plainTag(tag) === plainTag(p.displayName)));
+
+/** start.gg's numbers of the people who play this online game. */
+export const peopleIn = (players: Online[], people: Map<string, StartggPerson>) => [...people].filter(([, person]) => isOne(person, players)).map(([id]) => id);
+
+/**
+ * Which of these sets is played by the people of an online game? sure = everybody was found. With one of them it is a
+ * guess, and only when this person has no other set.
+ */
+export function playedBy(sets: StartggSet[], players: Online[], people: Map<string, StartggPerson>): { id: string; sure: boolean } | null {
+	const found = sets
+		.filter((set) => set.entrants.flatMap((e) => e.tags).length === players.length)
+		.map(({ id, entrants }) => ({ id, known: entrants.flatMap((e) => e.tags.filter((tag, i) => isOne({ tag, code: people.get(e.people?.[i] ?? '')?.code ?? '' }, players))).length }))
+		.filter(({ known }) => known)
+		.sort((a, b) => b.known - a.known);
+	const [first, second] = found;
+	if (!first) return null;
+	const sure = first.known === players.length;
+	return sure || first.known !== second?.known ? { id: first.id, sure } : null;
 }
 
 export const isDoubles = (set: StartggSet) => set.entrants.every(({ tags }) => tags.length === 2);

@@ -108,6 +108,32 @@ main {
 		background-color: var(--tint-color);
 	}
 
+	/* What folds out (<details>): a row has its arrow on the right, a line of text (.fold) in front. It turns when open. */
+	summary {
+		cursor: pointer;
+		list-style: none;
+	}
+	summary > svg {
+		flex: none;
+		transition: transform 0.15s;
+	}
+	details[open] > summary > svg {
+		transform: rotate(180deg);
+	}
+	.fold {
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+		width: fit-content;
+		color: var(--muted-color);
+	}
+	.fold:hover {
+		color: var(--secondary-color);
+	}
+	details[open] > .fold > svg {
+		transform: rotate(90deg);
+	}
+
 	.btn {
 		display: inline-flex;
 		align-items: center;

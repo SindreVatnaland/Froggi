@@ -45,8 +45,9 @@
 		urls,
 		remoteAccess,
 	} from '$lib/utils/store.svelte';
-	import { STAGE_DATA } from '$lib/models/constants/stageData';
+	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { gameWinnerSlot, findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { sidesOf } from '$lib/utils/sides';
 
 	let isScoreModalOpen = false;
 	let isTagModalOpen = false;
@@ -69,16 +70,18 @@
 	];
 	// During a set the set's names win (players can type their own on their phone), and it knows its format before the first game.
 	$: inSet = !!$strikeState && $strikeState.phase !== 'lobby';
-	$: isDoubles = formatPref === 'doubles' || (formatPref === 'auto' && (setInProgress && $strikeState?.ruleset ? $strikeState.ruleset === 'doubles' : !!$gameSettings?.isTeams));
+	// null while another match is on stream (ranked, a friendly): the score and the games are that one's.
+	$: setOnStream = inSet && !$strikeState?.elsewhere ? $strikeState : null;
+	$: isDoubles = formatPref === 'doubles' || (formatPref === 'auto' && (setInProgress && setOnStream?.ruleset ? setOnStream.ruleset === 'doubles' : !!$gameSettings?.isTeams));
 	// In doubles the live players are in slot order: [T1P1, T2P1, T1P2, T2P2].
 	$: team1Auto = teamDisplayName('', [$currentPlayers?.[0], $currentPlayers?.[2]], 'Team 1');
 	$: team2Auto = teamDisplayName('', [$currentPlayers?.[1], $currentPlayers?.[3]], 'Team 2');
-	$: p1Name = inSet && $strikeState ? $strikeState.p1Name : isDoubles ? teamDisplayName($teamNames[0], [$currentPlayers?.[0], $currentPlayers?.[2]], 'Team 1') : p1?.displayName?.length ? p1.displayName : 'Player 1';
-	$: p2Name = inSet && $strikeState ? $strikeState.p2Name : isDoubles ? teamDisplayName($teamNames[1], [$currentPlayers?.[1], $currentPlayers?.[3]], 'Team 2') : p2?.displayName?.length ? p2.displayName : 'Player 2';
+	$: p1Name = setOnStream ? setOnStream.p1Name : isDoubles ? teamDisplayName($teamNames[0], [$currentPlayers?.[0], $currentPlayers?.[2]], 'Team 1') : p1?.displayName?.length ? p1.displayName : 'Player 1';
+	$: p2Name = setOnStream ? setOnStream.p2Name : isDoubles ? teamDisplayName($teamNames[1], [$currentPlayers?.[1], $currentPlayers?.[3]], 'Team 2') : p2?.displayName?.length ? p2.displayName : 'Player 2';
 	let isTeamNamesOpen = false;
 	let isSetGamesOpen = false;
 	let isSetNamesOpen = false;
-	const editNames = () => (inSet ? (isSetNamesOpen = true) : isDoubles ? (isTeamNamesOpen = true) : (isTagModalOpen = true));
+	const editNames = () => (setOnStream ? (isSetNamesOpen = true) : isDoubles ? (isTeamNamesOpen = true) : (isTagModalOpen = true));
 	// During a set the set's own score (it includes results reported by hand); otherwise Slippi's.
 	$: score0 = $gameScore?.at(0) ?? 0;
 	$: score1 = $gameScore?.at(1) ?? 0;
@@ -102,7 +105,7 @@
 	$: p1ColorId = findSettingsPlayer($gameSettings?.players, p1Idx)?.characterColor ?? 0;
 	$: p2ColorId = findSettingsPlayer($gameSettings?.players, p2Idx)?.characterColor ?? 0;
 	$: stageId = $gameSettings?.stageId ?? -1;
-	$: stageName = STAGE_DATA[stageId]?.name ?? '';
+	$: stageName = stageNameByExternalId[stageId] ?? '';
 	$: gameNum = $recentGames.length + 1;
 
 	// Damage shake tracking
@@ -227,6 +230,7 @@
 	$: buffActive = $obsConnection?.replayBufferState?.outputActive ?? false;
 
 	const SET_BOS: (3 | 5)[] = [3, 5];
+	$: bestOf = inSet && $strikeState ? $strikeState.bestOf : ($gameSettings?.matchInfo?.bestOf ?? 3);
 	let isStartSetModalOpen = false;
 	let setP1Name = '';
 	let setP2Name = '';
@@ -247,7 +251,6 @@
 			setP1Name = p1Name;
 			setP2Name = p2Name;
 		}
-		setBo = 3;
 		setRound = '';
 		isStartSetModalOpen = true;
 	};
@@ -299,7 +302,7 @@
 				{#if i === 0}
 					<div class="middle">
 						<button class="score" title="Edit games" on:click={openEditGames}>{score0}<span>–</span>{score1}</button>
-						{#if inSet && $strikeState?.round}<span class="note">{$strikeState.round}</span>{/if}
+						{#if setOnStream?.round}<span class="note">{setOnStream.round}</span>{/if}
 						{#if stationUrl}
 							<QrReveal value={stationUrl} size={96} text="QR code for both phones" />
 							<button class="btn-quiet" on:click={() => copy(stationUrl)}>{copied === stationUrl ? 'Copied' : 'Copy link'}</button>
@@ -308,6 +311,9 @@
 				{/if}
 			{/each}
 		</div>
+		{#if setInProgress && !setOnStream}
+			<p class="row note"><span>Another match is on stream. The set goes on with its next game.</span></p>
+		{/if}
 		<div class="row wrap">
 			<div class="choices grow">
 				{#each FORMATS as f (f.value)}
@@ -316,6 +322,13 @@
 					</button>
 				{/each}
 			</div>
+			{#if inSet || $gameSettings?.matchInfo?.mode !== 'ranked'}
+				<div class="choices">
+					{#each SET_BOS as bo}
+						<button class="choice" aria-pressed={bestOf === bo} on:click={() => $electronEmitter.emit('BestOfUpdate', bo)}>Best of {bo}</button>
+					{/each}
+				</div>
+			{/if}
 			{#if $isElectron && ngrokConfigured}
 				<label class="online"><span class="note">Online</span><input type="checkbox" class="switch" checked={isOnline} on:change={toggleNgrok} /></label>
 			{/if}
@@ -327,12 +340,11 @@
 		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
 		{#each $recentGames as game, i}
 			{@const win = gameWinnerSlot($recentGames, i)}
-			{@const first = findSettingsPlayer(game.settings?.players, p1Idx)}
-			{@const second = findSettingsPlayer(game.settings?.players, p2Idx)}
+			{@const [first, second] = sidesOf(game).map(([player]) => player)}
 			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit games'} on:click={openEditGames}>
 				<span class="note">Game {i + 1}{game.isMock ? ', added by hand' : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
-				<span class="stage-name">{STAGE_DATA[game.settings?.stageId ?? -1]?.name ?? 'Unknown stage'}{game.resultOverride ? ' (changed)' : ''}</span>
+				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride ? ' (changed)' : ''}</span>
 				<img class:lost={win !== 1} src="/image/characters/{second?.characterId ?? 0}/{second?.characterColor ?? 0}/stock.png" alt={win === 1 ? `${p2Name} won` : ''} />
 			</button>
 		{/each}
@@ -486,7 +498,7 @@
 	{/if}
 </Page>
 
-<ScoreUpdateModal bind:open={isScoreModalOpen} names={[p1Name, p2Name]} />
+<ScoreUpdateModal bind:open={isScoreModalOpen} names={[p1Name, p2Name]} addNames={setInProgress && $strikeState ? [$strikeState.p1Name, $strikeState.p2Name] : [p1Name, p2Name]} />
 <TagUpdateModal bind:open={isTagModalOpen} />
 <TeamNamesModal bind:open={isTeamNamesOpen} placeholders={[team1Auto, team2Auto]} />
 <SetGamesModal bind:open={isSetGamesOpen} names={[p1Name, p2Name]} />

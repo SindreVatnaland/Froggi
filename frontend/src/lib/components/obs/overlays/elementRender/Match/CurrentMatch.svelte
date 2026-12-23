@@ -12,9 +12,9 @@
 	export let gameScore: number[];
 	export let gameSettings: GameStartTypeExtended;
 
-	const bestOf = gameSettings?.matchInfo?.bestOf ?? BestOf.BestOf3;
-	const player1Tag = currentPlayers.at(0)?.displayName ?? '';
-	const player2Tag = currentPlayers.at(1)?.displayName ?? '';
+	$: bestOf = gameSettings?.matchInfo?.bestOf ?? BestOf.BestOf3;
+	$: player1Tag = currentPlayers.at(0)?.displayName ?? '';
+	$: player2Tag = currentPlayers.at(1)?.displayName ?? '';
 	$: player1Score = gameScore.at(0) ?? 0;
 	$: player2Score = gameScore.at(1) ?? 0;
 </script>

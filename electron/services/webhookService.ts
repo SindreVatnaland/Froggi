@@ -360,7 +360,7 @@ export class WebhookService {
 			stage: this.stageInfo(settings.stageId ?? null),
 			mode: settings.matchInfo?.mode ?? null,
 			matchId: settings.matchInfo?.matchId ?? null,
-			gameNumber: settings.matchInfo?.gameNumber ?? null,
+			gameNumber: settings.gameInSet ?? null,
 			bestOf: settings.matchInfo?.bestOf ?? null,
 			isTeams: settings.isTeams ?? null,
 			players: (settings.players ?? [])

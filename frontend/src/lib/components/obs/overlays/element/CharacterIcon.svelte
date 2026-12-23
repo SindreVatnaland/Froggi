@@ -18,7 +18,7 @@
 	$: characterColorId = defaultPreview
 		? 0
 		: // Costume unknown (e.g. right after a restart, no game settings yet) → the default costume, never a broken image.
-		  (findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? player?.characterColor ?? 0);
+		  (player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);
 
 	// Doubles: two teammates on the same character — the higher port is drawn lighter (not when recoloured).
 	$: lighter =

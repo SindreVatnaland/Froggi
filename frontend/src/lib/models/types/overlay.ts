@@ -105,6 +105,8 @@ export interface ElementPayload {
 	assetPack?: string;
 	/** Controller elements: outline colour + width and the fill colour of pressed parts / stick cap / trigger bar. */
 	controller?: import('../../utils/controllerStyle').ControllerStyle;
+	/** start.gg elements that show one row of a list: 1 (or unset) = the best, or the latest set. */
+	row?: number;
 	/** Which player this Player 1/2 element shows (doubles slots); unset = its own player. */
 	playerSlot?: import('../../utils/teams').PlayerSlot;
 	/** RPS icon elements: your own icon file per hand (uploaded to the overlay's image folder); unset = built-in SVG. */

@@ -21,14 +21,11 @@ export class ElectronLiveStatsStore {
 	private gameState: InGameState = InGameState.Inactive;
 	private gameFrame: FrameEntryType | null | undefined;
 	private gameSettings: GameStartTypeExtended | undefined;
+	/** What the host chose. */
+	private bestOf: BestOf = BestOf.BestOf3;
 	private gameStats: GameStats | undefined;
 	private matchStats: MatchStats;
 	private liveStatsScene: LiveStatsScene = LiveStatsScene.WaitingForDolphin;
-	// Synthetic id for the current offline/local set. Slippi gives local games no matchId,
-	// so without this they all collide under "" — one unbounded bucket. Minted per set.
-	private localSetId: string | undefined;
-	// Set continued across Slippi sessions: new games are stored under this (the set's) match id.
-	private setMatchId: string | undefined;
 	// Live damage / KOs / KO % / death % per player, this game + this set.
 	readonly fightStats = new FightStatsTracker();
 
@@ -40,6 +37,10 @@ export class ElectronLiveStatsStore {
 		this.log.info('Initializing Live Stats Store');
 		this.initListeners();
 	}
+
+	/** The game that is played now, from its start to its end. (The game state can lag, and the scene is what flows and the
+	 *  host make it.) Not a replay that the overlay editor runs. */
+	playing: GameStartType | undefined;
 
 	getStatsScene(): LiveStatsScene {
 		return this.liveStatsScene;
@@ -106,6 +107,7 @@ export class ElectronLiveStatsStore {
 		const prevSettings = this.getGameSettings();
 		// Lists (players) are replaced: a doubles game before this one must not leave its players 3 and 4 behind.
 		this.gameSettings = mergeWith(prevSettings, settings, (_prev, next) => (Array.isArray(next) ? next : undefined));
+		if (this.gameSettings.matchInfo) this.gameSettings.matchInfo.bestOf = this.getBestOf();
 		this.messageHandler.sendMessage('GameSettings', this.gameSettings);
 	}
 
@@ -130,7 +132,8 @@ export class ElectronLiveStatsStore {
 	}
 
 	setBestOf(bestOf: BestOf | undefined) {
-		if (isNil(bestOf) || bestOf === this.getBestOf()) return;
+		if (isNil(bestOf) || bestOf === this.bestOf) return;
+		this.bestOf = bestOf;
 		const prev = this.gameSettings?.matchInfo;
 		this.gameSettings = {
 			...(this.gameSettings ?? {} as GameStartTypeExtended),
@@ -139,40 +142,21 @@ export class ElectronLiveStatsStore {
 				gameNumber: prev?.gameNumber ?? null,
 				tiebreakerNumber: prev?.tiebreakerNumber ?? null,
 				mode: prev?.mode ?? 'local',
-				bestOf,
+				bestOf: this.getBestOf(),
 			},
 		} as GameStartTypeExtended;
 		this.messageHandler.sendMessage('GameSettings', this.gameSettings);
 	}
 
-	getBestOf(): BestOf {
-		return (this.gameSettings?.matchInfo?.bestOf ?? BestOf.BestOf3) as BestOf;
+	/** Ranked is always best of 3, also while a longer set of the host waits. */
+	getBestOf(mode = this.gameSettings?.matchInfo?.mode): BestOf {
+		return mode === 'ranked' ? BestOf.BestOf3 : this.bestOf;
 	}
-
-	getSetMatchId(): string | undefined {
-		return this.setMatchId;
-	}
-
-	setSetMatchId(id: string | undefined) {
-		this.setMatchId = id;
-	}
-
-	getLocalSetId(): string | undefined {
-		return this.localSetId;
-	}
-
-	setLocalSetId(id: string | undefined) {
-		this.localSetId = id;
-	}
-
 
 	initListeners() {
 		this.clientEmitter.on('LiveStatsSceneChange', (value: LiveStatsScene | undefined) => {
 			if (!value) return;
 			this.setStatsScene(value);
-		});
-		this.clientEmitter.on('BestOfUpdate', (bestOf: BestOf) => {
-			this.setBestOf(bestOf);
 		});
 	}
 }

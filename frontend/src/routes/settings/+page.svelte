@@ -348,7 +348,6 @@
 	.token { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.token .field { flex: 1 1 11rem; }
 	details { border-top: 1px solid var(--line-color); }
-	summary { cursor: pointer; }
 	summary:hover { background: var(--tint-color); }
 	.feedback { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
 	.feedback textarea { width: 100%; }

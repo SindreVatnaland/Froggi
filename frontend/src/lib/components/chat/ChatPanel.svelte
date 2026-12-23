@@ -369,7 +369,7 @@
 						{:else if part.kind === 'steps'}
 							<!-- Open while it happens, one line when it is done. -->
 							<details class="steps" open={writing && p === shown.length - 1}>
-								<summary class:busy={part.tools.some((t) => t.state === 'running')}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
+								<summary class="fold" class:busy={part.tools.some((t) => t.state === 'running')}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
 								<ul class="frame">
 									{#each part.tools as tool (tool.id)}
 										{@const about = $overlays[tool.about ?? '']?.title ?? tool.about ?? ''}
@@ -563,9 +563,7 @@
 	.under span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	.steps { margin: 0.5rem 0; }
-	.steps summary { display: flex; align-items: center; gap: 0.3rem; width: fit-content; margin-left: -0.15rem; cursor: pointer; color: var(--muted-color); list-style: none; }
-	.steps summary:hover { color: var(--secondary-color); }
-	.steps[open] summary :global(svg) { transform: rotate(90deg); }
+	.steps summary { margin-left: -0.15rem; }
 	.steps ul { margin-top: 0.4rem; padding: 0.3rem 0; }
 	.steps li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.28rem 0.7rem; font-size: 0.8125rem; }
 	.steps li > :global(svg), .steps code { color: var(--muted-color); }

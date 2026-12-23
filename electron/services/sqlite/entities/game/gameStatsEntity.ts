@@ -36,7 +36,7 @@ export class GameStatsEntity implements GameStats {
   @Column({ type: "simple-json", nullable: true })
   resultOverride: { winnerSlot: 0 | 1 | null; note: string } | null;
 
-  /** Host side swaps for the set (on its first game) — see GameStats.sides. */
+  /** Who is Player/Team 1 in this game (utils/sides.ts). */
   @Column({ type: "simple-json", nullable: true })
   sides: { swapped?: boolean; teamOrder?: [boolean, boolean] } | null;
 

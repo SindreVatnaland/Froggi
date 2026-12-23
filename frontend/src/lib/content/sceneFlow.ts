@@ -11,11 +11,12 @@ export const SCENE_FLOW_ID = 'scene-switching';
  * Dolphin connects → Menu · disconnects → Waiting
  * Game starts → In game
  * Game ends:
- *   set decided + ranked      → Rank change (Rank changes → Rank change → 8 s → Post set → 150 s → Menu)
+ *   set decided + ranked      → Rank change (Rank changes → Rank change → 8 s → Post set → 150 s → Menu;
+ *                               no new rank within 30 s → Post set)
  *   set decided, not ranked   → Post set → 150 s → Menu
  *   during a striking set     → Post game → 15 s → Stage striking (if Post game is still showing)
  *   otherwise                 → Post game → 150 s → Menu
- * A set starts → Stage striking · A player makes a stage striking choice on their phone → Stage striking (never over In game)
+ * A set starts, or a player makes a stage striking choice on their phone → Stage striking (never over In game)
  */
 const col = (c: number) => 40 + c * 250;
 let row = 0;
@@ -49,8 +50,8 @@ const gameEnd = when('game-end', { type: 'gameEnd' }, gameEndY + 120);
 const setOver = and('set-over', is('set.isComplete', 'true'), 1, gameEndY + 120);
 const ranked = and('ranked', is('mode', 'ranked'), 2, gameEndY);
 const striking = and('striking', is('set.isActive', 'true'), 2, gameEndY + 270);
-link(gameEnd, setOver, ranked, then('rank-change', scene(LiveStatsScene.RankChange), 3, gameEndY));
-otherwise(ranked, then('post-set', scene(LiveStatsScene.PostSet), 3, gameEndY + 120), then('post-set-wait', timer(150), 4, gameEndY + 120), then('menu-after-set', scene(LiveStatsScene.Menu), 5, gameEndY + 120));
+link(gameEnd, setOver, ranked, then('rank-change', scene(LiveStatsScene.RankChange), 3, gameEndY), then('rank-change-wait', timer(30), 4, gameEndY), 'post-set');
+otherwise(ranked, then('post-set', scene(LiveStatsScene.PostSet), 5, gameEndY + 120), then('post-set-wait', timer(150), 6, gameEndY + 120), then('menu-after-set', scene(LiveStatsScene.Menu), 7, gameEndY + 120));
 otherwise(setOver, striking, then('post-game-set', scene(LiveStatsScene.PostGame), 3, gameEndY + 270), then('strike-wait', timer(15), 4, gameEndY + 270), and('still-post-game', is('scene', LiveStatsScene.PostGame), 5, gameEndY + 270), then('to-strike', scene(LiveStatsScene.StrikePhase), 6, gameEndY + 270));
 otherwise(striking, then('post-game', scene(LiveStatsScene.PostGame), 3, gameEndY + 400), then('post-game-wait', timer(150), 4, gameEndY + 400), then('menu-after-game', scene(LiveStatsScene.Menu), 5, gameEndY + 400));
 
@@ -58,13 +59,14 @@ otherwise(striking, then('post-game', scene(LiveStatsScene.PostGame), 3, gameEnd
 const rankY = gameEndY + 520;
 link(when('rank', { type: 'rankChange' }, rankY), then('rank-scene', scene(LiveStatsScene.RankChange), 1, rankY), then('rank-wait', timer(8), 2, rankY), then('post-set-after-rank', scene(LiveStatsScene.PostSet), 3, rankY), then('menu-after-rank-wait', timer(150), 4, rankY), then('menu-after-rank', scene(LiveStatsScene.Menu), 5, rankY));
 
-// A set starts
+// A set starts → Stage striking, but never over a running game: online the host starts it while they play
 const setY = rankY + 110;
-link(when('set-start', { type: 'setStart' }, setY), then('cancel-on-set', { type: 'cancelTimer', key: 'scene' }, 1, setY), then('strike', scene(LiveStatsScene.StrikePhase), 2, setY));
+const noGame = is('scene', LiveStatsScene.InGame, '!=');
+link(when('set-start', { type: 'setStart' }, setY), then('cancel-on-set', { type: 'cancelTimer', key: 'scene' }, 1, setY), and('no-game', noGame, 2, setY), then('strike', scene(LiveStatsScene.StrikePhase), 3, setY));
 
 // Stage striking: a player makes a choice on their phone → Stage Striking, but never over a running game
 const phoneY = setY + 110;
-link(when('phone-action', { type: 'strikeAction' }, phoneY), and('not-in-game', is('scene', LiveStatsScene.InGame, '!='), 1, phoneY), then('strike-on-phone', scene(LiveStatsScene.StrikePhase), 2, phoneY));
+link(when('phone-action', { type: 'strikeAction' }, phoneY), and('not-in-game', noGame, 1, phoneY), then('strike-on-phone', scene(LiveStatsScene.StrikePhase), 2, phoneY));
 
 // Note on top
 nodes.unshift({
@@ -76,6 +78,28 @@ nodes.unshift({
 		text: 'This flow decides which scene the overlays show. It must be on for scenes to change by themselves. Edit the cards to change timings or scenes. Deleted it? Flows → problems → "Restore Froggi\'s own scene flow".',
 	},
 });
+
+/**
+ * A scene flow that was installed up to beta.100 gets what the shipped one has got since: a set that starts during a game
+ * leaves the game on stream, and "Rank change" goes on when no new rank comes. Only where the cards are still joined as
+ * shipped: what the user changed stays theirs, and so does everything after the first time they save it.
+ */
+export function upgradeSceneFlow(flow: Flow): Flow {
+	const joined = (id: string) => flow.id === SCENE_FLOW_ID && flow.edges.some((e) => e.id === id);
+	if (!joined('cancel-on-set-strike')) return flow;
+	const goesOn = !joined('ranked-rank-change') || flow.edges.some((e) => e.source === 'rank-change') || !flow.nodes.some((n) => n.id === 'post-set');
+	const cards = goesOn ? ['no-game'] : ['no-game', 'rank-change-wait'];
+	// A card that still stands in its column makes room for the new one.
+	const place = (n: FlowNode) => {
+		const now = nodes.find((x) => x.id === n.id)?.position;
+		return now && now.y === n.position.y && [250, 500].includes(now.x - n.position.x) ? { ...n, position: { ...now } } : n;
+	};
+	return {
+		...flow,
+		nodes: [...flow.nodes.map(place), ...nodes.filter((n) => cards.includes(n.id))],
+		edges: [...flow.edges.filter((e) => e.id !== 'cancel-on-set-strike'), ...edges.filter((e) => cards.includes(e.source) || cards.includes(e.target))],
+	};
+}
 
 export const SCENE_SWITCHING_FLOW: Flow = {
 	id: SCENE_FLOW_ID,

@@ -92,7 +92,7 @@
 				{#if turnText}<span class="note">{turnText}</span>{/if}
 			</span>
 			{#if s.paused}<span class="tag">Paused</span>{/if}
-			<span class="tag">{s.phase === 'setComplete' ? 'Best' : `Game ${s.gameNum}, best`} of {s.bestOf}</span>
+			{#if s.phase !== 'setComplete'}<span class="tag">Game {s.gameNum}</span>{/if}
 		</div>
 
 		{#if s.agreement}
@@ -176,7 +176,7 @@
 		{/if}
 
 		<div class="controls">
-			<button class="btn" on:click={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
+			<button class="btn" disabled={!s.canUndo} on:click={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
 			<button class="btn" on:click={() => $electronEmitter.emit('StrikeRestartStep')}>Restart step</button>
 			<button class="btn" on:click={() => $electronEmitter.emit('StrikePause', !s?.paused)}>{s.paused ? 'Resume striking' : 'Pause striking'}</button>
 			{#if s.phase !== 'setComplete'}<button class="btn end" on:click={() => (endOpen = true)}>End match</button>{/if}

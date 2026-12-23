@@ -6,8 +6,9 @@ import type { PlayerType } from '../../../frontend/src/lib/models/types/slippiTy
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { isEqual, isNil } from 'lodash';
 import { createPlayer } from '../../utils/playerHelp';
-import { playerKey } from '../../../frontend/src/lib/utils/teams';
 import type { StrikeState } from '../../../frontend/src/lib/models/types/stageStriking';
+import { plainTag } from '../../../frontend/src/lib/utils/startgg';
+import { StartggService } from '../startggService';
 import { ElectronStrikeStore } from './storeStrike';
 
 
@@ -23,6 +24,7 @@ export class ElectronPlayersStore {
         @inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
         @inject("LocalEmitter") private localEmitter: TypedEmitter,
         @inject(delay(() => ElectronStrikeStore)) strikeStore: ElectronStrikeStore,
+        @inject(delay(() => StartggService)) private startgg: StartggService,
     ) {
         this.log.info("Initializing Players Store")
         this.initEventListeners();
@@ -30,35 +32,35 @@ export class ElectronPlayersStore {
         this.nameFromSet();
     }
 
-    /** A singles set runs: who has no Slippi name (offline) is called what the set calls them. null = no such set. */
-    private setNames: [string, string] | null = null;
+    /** What the host's set calls everybody. null = no set. */
+    private setNames: SetNames | null = null;
+    /** By connect code: what Slippi calls them, or the host while there is no set. */
+    private ownNames = new Map<string, string>();
 
     private nameFromSet(names = this.setNames) {
-        for (const i of [0, 1]) {
-            const player = this.players[i];
-            if (player && !player.connectCode && (names || this.setNames)) player.displayName = names?.[i] ?? '';
-        }
+        if (names || this.setNames) this.players = this.players.map((player, i) => ({ ...player, displayName: this.nameOf(player, i, names) }));
         this.setNames = names;
     }
 
-    /** Doubles team names set by the host ('' = use "Tag & Tag"). In memory; reset for new teams. */
+    /** Offline the side says who it is. Online the set's name is used when it is known who that is: by the Slippi code on
+     *  start.gg, or because the sides are proven. Else it stays the name on Slippi. */
+    private nameOf({ connectCode }: Player, side: number, names: SetNames | null): string {
+        if (!connectCode) return names?.players[side] ?? '';
+        const tag = names?.here && plainTag(this.startgg.tagOf(connectCode));
+        return (tag && names?.players.find((name) => plainTag(name) === tag)) || (names?.sure && names.players[side]) || (this.ownNames.get(connectCode) ?? '');
+    }
+
+    /** Doubles team names set by the host without a set ('' = use "Tag & Tag"). In memory; reset for new teams. */
     private teamNames: [string, string] = ['', ''];
 
     getTeamNames(): [string, string] {
-        return this.teamNames;
+        return this.setNames?.teams ?? this.teamNames;
     }
 
     setTeamNames(names: [string, string]) {
         this.teamNames = [names[0]?.trim() ?? '', names[1]?.trim() ?? ''];
-        this.messageHandler.sendMessage("TeamNames", this.teamNames);
+        this.messageHandler.sendMessage("TeamNames", this.getTeamNames());
     }
-
-    /** Player tags typed at Start Set, by set identity (playerKey) — doubles players have no Slippi name offline. */
-    private tagsByKey: Record<string, string> = {};
-    /** Tags from Start Set waiting for the set's first game: [Team 1 · P1, Team 2 · P1, Team 1 · P2, Team 2 · P2]. */
-    private pendingSlotTags: string[] | null = null;
-    /** A Dashboard Start Set just happened — its names survive the set's first game. */
-    private startedFromDashboard = false;
 
     /** Host swap (Fix set…): the live players re-ordered now — singles [P1, P2], doubles [T1P1, T2P1, T1P2, T2P2]. */
     swapPlayers(kind: 'sides' | 'team1' | 'team2', isTeams: boolean) {
@@ -74,28 +76,6 @@ export class ElectronPlayersStore {
         this.messageHandler.sendMessage('CurrentPlayers', this.players);
     }
 
-    /** A game starts a new set: forget the last set's team names and tags — unless the host just typed them. */
-    newSet() {
-        if (this.startedFromDashboard) {
-            this.startedFromDashboard = false;
-            return;
-        }
-        this.tagsByKey = {};
-        this.setTeamNames(['', '']);
-    }
-
-    /** Doubles players in slot order get their Start Set tags (a Slippi name wins). */
-    withSetTags<T extends Player>(slotPlayers: T[]): T[] {
-        if (this.pendingSlotTags) {
-            slotPlayers.forEach((p, i) => {
-                const tag = this.pendingSlotTags?.[i]?.trim();
-                if (p && tag) this.tagsByKey[playerKey(p)] = tag;
-            });
-            this.pendingSlotTags = null;
-        }
-        return slotPlayers.map((p) => (p && !p.displayName && this.tagsByKey[playerKey(p)] ? { ...p, displayName: this.tagsByKey[playerKey(p)] } : p));
-    }
-
     getCurrentPlayers(): Player[] | undefined {
         return this.players;
     }
@@ -108,8 +88,15 @@ export class ElectronPlayersStore {
             player.connectCode ||= player.rank?.current?.connectCode ?? "";
             player.displayName ||= player.rank?.current?.displayName ?? "";
         });
+        this.ownNames = new Map(this.players.filter((p) => p.connectCode).map((p) => [p.connectCode, p.displayName]));
         this.nameFromSet();
         this.messageHandler.sendMessage("CurrentPlayers", this.players as Player[]);
+    }
+
+    /** Their ranks came from Slippi's server. By connect code: the host can have swapped the sides meanwhile, or others play. */
+    setRanks(ranked: Player[]) {
+        this.players = this.players.map((player) => ({ ...player, rank: ranked.find((p) => p.connectCode === player.connectCode)?.rank ?? player.rank }));
+        this.messageHandler.sendMessage('CurrentPlayers', this.players);
     }
 
     setCurrentPlayerRankStats(player: RankedNetplayProfile) {
@@ -124,29 +111,33 @@ export class ElectronPlayersStore {
         this.localEmitter.on('StrikeState', (state) => {
             const names = namesOf(state);
             if (isEqual(names, this.setNames)) return;
+            const teams = this.getTeamNames();
             this.nameFromSet(names);
             this.messageHandler.sendMessage('CurrentPlayers', this.players);
+            if (!isEqual(teams, this.getTeamNames())) this.messageHandler.sendMessage('TeamNames', this.getTeamNames());
         });
+        this.localEmitter.on('PlayersTurned', () => this.swapPlayers('sides', this.players.length > 2));
         this.clientEmitter.on('SetTeamNames', (names) => this.setTeamNames(names));
-        // Start Set (doubles): the typed team names now, the player tags from the set's first game on.
-        this.clientEmitter.on('StartSet', (_p1, _p2, _bo, _agree, ruleset, teams) => {
-            if (ruleset !== 'doubles' || !teams) return;
-            this.startedFromDashboard = true;
-            this.tagsByKey = {};
-            this.pendingSlotTags = [teams.tags.p1[0], teams.tags.p2[0], teams.tags.p1[1], teams.tags.p2[1]];
-            this.setTeamNames(teams.names);
-            // The players already on the ports show their tags right away.
-            if (this.players.length >= 4) {
-                this.players = this.withSetTags(this.players);
-                this.pendingSlotTags = [teams.tags.p1[0], teams.tags.p2[0], teams.tags.p1[1], teams.tags.p2[1]];
-                this.messageHandler.sendMessage('CurrentPlayers', this.players);
-            }
-        });
         this.clientEmitter.on("PlayersUpdate", (players: Player[]) => {
             this.setCurrentPlayers(players);
         })
     }
 }
 
-const namesOf = (set: StrikeState | undefined): [string, string] | null =>
-    !set || set.phase === 'lobby' || set.ruleset === 'doubles' ? null : [set.p1Name === 'Player 1' ? '' : set.p1Name, set.p2Name === 'Player 2' ? '' : set.p2Name];
+interface SetNames {
+    /** By side: [1, 2], in doubles also the second player of team 1 and of team 2. '' = nobody said. */
+    players: string[];
+    /** The match on stream is the set's. */
+    here: boolean;
+    /** … and it is proven who plays on which side (in a team nobody knows who is first). */
+    sure: boolean;
+    teams?: [string, string];
+}
+
+const namesOf = (set: StrikeState | undefined): SetNames | null => {
+    if (!set || set.phase === 'lobby') return null;
+    const own = (name: string | undefined) => (!name || /^(Player|Team|Port) \d$/.test(name) ? '' : name);
+    const names: [string, string] = [own(set.p1Name), own(set.p2Name)], here = !set.elsewhere;
+    if (set.ruleset !== 'doubles') return { players: names, here, sure: here && set.sidesSure === true };
+    return { players: [0, 1].flatMap((i) => [own(set.teamMembers?.p1[i]), own(set.teamMembers?.p2[i])]), teams: names, here, sure: false };
+};

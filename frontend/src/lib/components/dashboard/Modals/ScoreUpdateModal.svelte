@@ -1,18 +1,20 @@
 <script lang="ts">
-	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { sidesOf } from '$lib/utils/sides';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import type { GameStats, Player } from '$lib/models/types/slippiData';
-	import { currentPlayers, electronEmitter, recentGames, recentReplays } from '$lib/utils/store.svelte';
+	import type { GameStats } from '$lib/models/types/slippiData';
+	import { electronEmitter, recentGames, recentReplays } from '$lib/utils/store.svelte';
 	import AddGameModal from './AddGameModal.svelte';
 	import GameStage from './GameStage.svelte';
-	import { STAGE_DATA } from '$lib/models/constants/stageData';
+	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { flip } from 'svelte/animate';
 	import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-svelte';
 
 	export let open: boolean;
 	/** Player/Team 1 and 2 as the dashboard shows them. */
 	export let names: string[];
+	/** Those of the set while it runs: a game added here is for the set, also when another match is on stream. */
+	export let addNames = names;
 	let addGameModalOpen = false;
 	let deleteGameModalOpen = false;
 	let selectedGameIndex = 0;
@@ -20,9 +22,6 @@
 	let games: GameStats[] = $recentGames;
 	const updateGames = (g: GameStats[]) => { games = g; };
 	$: updateGames($recentGames);
-
-	$: p1Idx = $currentPlayers?.at(0)?.playerIndex ?? 0;
-	$: p2Idx = $currentPlayers?.at(1)?.playerIndex ?? 1;
 
 	const addGame = (i: number) => { selectedGameIndex = i; addGameModalOpen = true; };
 	const deleteGame = (i: number) => { selectedGameIndex = i; deleteGameModalOpen = true; };
@@ -72,19 +71,16 @@
 				<b>{names[1]}</b>
 			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
-				{@const p1c = findSettingsPlayer(game.settings?.players, p1Idx)?.characterId ?? 0}
-				{@const p1col = findSettingsPlayer(game.settings?.players, p1Idx)?.characterColor ?? 0}
-				{@const p2c = findSettingsPlayer(game.settings?.players, p2Idx)?.characterId ?? 0}
-				{@const p2col = findSettingsPlayer(game.settings?.players, p2Idx)?.characterColor ?? 0}
-				{@const p1stocks = game.lastFrame?.players?.[p1Idx]?.post.stocksRemaining ?? 0}
-				{@const p2stocks = game.lastFrame?.players?.[p2Idx]?.post.stocksRemaining ?? 0}
-				{@const stageName = STAGE_DATA[game.settings?.stageId ?? -1]?.name ?? 'Unknown stage'}
+				{@const [p1, p2] = sidesOf(game).map(([player]) => player)}
+				{@const p1stocks = game.lastFrame?.players?.[p1?.playerIndex]?.post.stocksRemaining ?? 0}
+				{@const p2stocks = game.lastFrame?.players?.[p2?.playerIndex]?.post.stocksRemaining ?? 0}
+				{@const stageName = stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}
 				<div class="game" animate:flip={{ duration: 220 }}>
 					<div class="line">
 						<span class="note">{i + 1}</span>
 						<span class="stocks">
 							{#each [3, 2, 1, 0] as s}
-								<img class:dead={p1stocks <= s} src="/image/characters/{p1c}/{p1col}/stock.png" alt="" />
+								<img class:dead={p1stocks <= s} src="/image/characters/{p1?.characterId ?? 0}/{p1?.characterColor ?? 0}/stock.png" alt="" />
 							{/each}
 						</span>
 						<span class="stage">
@@ -93,7 +89,7 @@
 						</span>
 						<span class="stocks right">
 							{#each [0, 1, 2, 3] as s}
-								<img class:dead={p2stocks <= s} src="/image/characters/{p2c}/{p2col}/stock.png" alt="" />
+								<img class:dead={p2stocks <= s} src="/image/characters/{p2?.characterId ?? 0}/{p2?.characterColor ?? 0}/stock.png" alt="" />
 							{/each}
 						</span>
 						<span class="actions">
@@ -138,7 +134,7 @@
 					<button class="row" on:click={() => addReplay(r.path)}>
 						<span class="note">{time(r.startAt)}</span>
 						<span class="grow">
-							<b>{STAGE_DATA[r.stageId ?? -1]?.name ?? 'Stage'}</b>
+							<b>{stageNameByExternalId[r.stageId ?? -1] ?? 'Stage'}</b>
 							<span class="note">{r.players.map((p) => `${p.tag}${p.won ? ' (won)' : ''}`).join(' vs ')}</span>
 						</span>
 					</button>
@@ -150,7 +146,7 @@
 	</div>
 
 	<ConfirmModal bind:open={deleteGameModalOpen} on:confirm={handleDelete}>Delete this game?</ConfirmModal>
-	<AddGameModal bind:open={addGameModalOpen} {selectedGameIndex} {names} />
+	<AddGameModal bind:open={addGameModalOpen} {selectedGameIndex} names={addNames} />
 </Modal>
 
 <style>

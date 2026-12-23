@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { STAGE_DATA } from '$lib/models/constants/stageData';
+	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { orderTeams, TEAM_COLORS } from '$lib/utils/teams';
 	import type { ReplaySummary } from '$lib/models/types/slippiData';
 	import type { KeyedPlayer } from '$lib/utils/playerIdentity';
@@ -138,7 +138,7 @@
 						<label class="row">
 							<span class="note">{time(r.startAt)}</span>
 							<span class="grow">
-								<b>{STAGE_DATA[r.stageId ?? -1]?.name ?? 'Stage'}</b>
+								<b>{stageNameByExternalId[r.stageId ?? -1] ?? 'Stage'}</b>
 								<span class="players">
 									{#each r.players as p}
 										<span class="player" class:won={p.won} style:border-color={r.isTeams ? TEAM_HEX[p.teamId ?? 0] : 'transparent'}>

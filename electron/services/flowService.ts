@@ -19,6 +19,7 @@ import { ElectronHighlightStore } from './store/storeHighlights';
 import { ElectronObsStore } from './store/storeObs';
 import { ObsWebSocket } from './obs';
 import { SecretService } from './secretService';
+import { StartggService } from './startggService';
 import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
@@ -28,7 +29,7 @@ import { applyListOp, fieldValue, itemTokens, listTokens, type ListItem } from '
 import { MEDIA_ID, replayItems } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
-import { SCENE_SWITCHING_FLOW } from '../../frontend/src/lib/content/sceneFlow';
+import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
@@ -87,6 +88,7 @@ export class FlowService {
 		@inject(delay(() => ElectronHighlightStore)) private storeHighlights: ElectronHighlightStore,
 		@inject(delay(() => ObsWebSocket)) private obs: ObsWebSocket,
 		@inject(delay(() => SecretService)) private secrets: SecretService,
+		@inject(delay(() => StartggService)) private startgg: StartggService,
 	) {
 		this.log = scopedLog(this.log, 'Flows');
 		this.log.info('Initializing Flow Service');
@@ -102,7 +104,7 @@ export class FlowService {
 		this.repo = this.sqlite.getRepository(FlowEntity);
 		const rows = (await this.repo.find()) ?? [];
 		// migrateFlow: renamed {{state.…}} keys + old flow-level format (saved back below when needed).
-		this.flows = rows.map((r) => migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined }));
+		this.flows = rows.map((r) => upgradeSceneFlow(migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined })));
 		// Flow-level singles/doubles → "Game format is" condition (one-time, saved back).
 		for (const flow of this.flows.filter((f) => f.format && f.format !== 'any')) await this.saveFlow(flow);
 		await this.hideOldSecrets();
@@ -867,12 +869,12 @@ export class FlowService {
 			mode: ctx.mode ?? null,
 			format: isTeams ? 'doubles' : 'singles',
 			isTeams,
-			match: { id: settings?.matchInfo?.matchId ?? null, gameNumber: settings?.matchInfo?.gameNumber ?? null, bestOf: settings?.matchInfo?.bestOf ?? null },
+			match: { id: settings?.matchInfo?.matchId ?? null, gameNumber: settings?.gameInSet ?? null, bestOf: settings?.matchInfo?.bestOf ?? null },
 			set: (() => {
 				const strike = this.storeStrike.getStrikeState();
 				const isActive = !!strike && strike.phase !== 'lobby' && strike.phase !== 'setComplete';
-				const bestOf = isActive ? strike!.bestOf : this.storeLiveStats.getBestOf();
-				const isComplete = strike?.phase === 'setComplete' || isSetComplete(score, bestOf);
+				// The host can end the set early. Another match on stream (ranked, a friendly after it) has its own score.
+				const isComplete = (strike?.phase === 'setComplete' && this.storeGames.isSetList()) || isSetComplete(score, this.storeLiveStats.getBestOf());
 				return { isActive, isComplete };
 			})(),
 			stage: settings?.stageId != null && STAGE_NAMES_BY_ID[settings.stageId] ? { id: settings.stageId, name: STAGE_NAMES_BY_ID[settings.stageId] } : null,
@@ -887,6 +889,7 @@ export class FlowService {
 			players: Object.fromEntries(slots.map((p, i) => [i + 1, p])),
 			teams,
 			strike: strikeFlowState(this.storeStrike.getStrikeState(), (id) => CHARACTER_NAMES_BY_ID[id] ?? null),
+			startgg: this.startgg.getInfo(),
 			lastGame: (this.webhookService.getLatestPayload(WebhookEvent.GameEnd) as Record<string, unknown> | undefined) ?? null,
 			obs: { scene: ctx.obsScene ?? null, replayBuffer: !!ctx.replayBufferActive },
 			odds: (() => {

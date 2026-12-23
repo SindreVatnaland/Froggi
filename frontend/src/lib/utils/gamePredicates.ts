@@ -2,7 +2,8 @@ import { STAGE_DATA, Stage } from "../../lib/models/constants/stageData";
 import type { GameStartMode, GameStats, Player } from "../../lib/models/types/slippiData";
 import type { GameEndType, GameStartType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { isNil } from "lodash";
-import { getTeamWinnerIndex, isTeamsTie, setReference } from "./teams";
+import { getTeamWinnerIndex, isTeamsTie } from "./teams";
+import { sidesOf, withSides } from "./sides";
 
 /** The settings entry for a port index. `settings.players` skips empty ports (ports 1 + 3 →
  *  [port1, port3]), so array position ≠ playerIndex — always look players up by playerIndex. */
@@ -88,24 +89,10 @@ export const isTiedGame = (game: GameStats | undefined | null) => {
     return false
 }
 
-/** Player slot (0 = Player 1, 1 = Player 2) of a port in a set. Slots follow the set's first game
- *  (players ordered by port); later games match by connect code, so swapping ports mid-set keeps the
- *  score with the player. Offline (no codes) the port decides. */
-export const getPlayerSlot = (
-    game: GameStats | undefined,
-    playerIndex: number | undefined,
-    referencePlayers?: ({ playerIndex: number; connectCode?: string } | null | undefined)[],
-): number | undefined => {
-    const players = game?.settings?.players?.filter((player) => player) ?? [];
-    const player = findSettingsPlayer(players, playerIndex);
-    if (!player) return undefined;
-    const reference = (referencePlayers ?? players).filter((p) => p);
-    if (player.connectCode) {
-        const byCode = reference.findIndex((p) => p?.connectCode === player.connectCode);
-        if (byCode >= 0) return byCode;
-    }
-    const byPort = reference.findIndex((p) => p?.playerIndex === playerIndex);
-    return byPort >= 0 ? byPort : players.indexOf(player);
+/** Player slot (0 = Player/Team 1, 1 = Player/Team 2) of a port in a game of a set (utils/sides.ts). */
+export const getPlayerSlot = (game: GameStats | undefined, playerIndex: number | undefined): number | undefined => {
+    const slot = game ? sidesOf(game).findIndex((side) => side.some((player) => player.playerIndex === playerIndex)) : -1;
+    return slot < 0 ? undefined : slot;
 }
 
 /** Slippi replays a tie as a tiebreaker game: same session, same game number, higher tiebreaker number
@@ -120,33 +107,28 @@ export const isSettledByTiebreaker = (game: GameStats | undefined, setGames: (Ga
     });
 }
 
-/** Running set score [Player 1 wins, Player 2 wins] — indexed by player slot, not by port.
- *  `setGames` = the whole set when scoring only its first games (a later tiebreaker can unscore one). */
+/** The side that won a game of a set: what the host said, else what the game shows. undefined = it doesn't count.
+ *  `setGames` = the whole set (a later tiebreaker can unscore one). */
+export const getWinnerSide = (game: GameStats | undefined, setGames: (GameStats | undefined)[] = []): 0 | 1 | undefined => {
+    if (!game) return undefined;
+    if (game.resultOverride) return game.resultOverride.winnerSlot ?? undefined;
+    if (isSettledByTiebreaker(game, setGames)) return undefined;
+    const team = getTeamWinnerIndex(game); // by port
+    const slot = !game.settings?.isTeams ? getPlayerSlot(game, getWinnerIndex(game)) : game.sides?.swapped && team !== undefined ? 1 - team : team;
+    return slot === 0 || slot === 1 ? slot : undefined;
+}
+
+/** Which game overlays show as "game n" (1 to 5): of a longer list the last five. */
+export const shownGame = (games: unknown[], n: number) => Math.max(0, games.length - 5) + n - 1;
+
+/** Running set score [Player 1 wins, Player 2 wins] — indexed by player slot, not by port. */
 export const getGameScore = (recentGames: GameStats[], setGames: GameStats[] = recentGames) => {
-    // Sides from the set's first game, with the host's swaps (setReference).
-    const reference = setReference(recentGames.find((game) => game?.settings?.players?.length)).players;
-    // Doubles: score per TEAM slot; teams keep their slot from the set's first game (see teams.ts).
-    const firstTeamsGame = recentGames.find((game) => game?.settings?.isTeams && game.settings.players?.length);
-    const teamRef = firstTeamsGame ? setReference(firstTeamsGame).teamRef : undefined;
-    return recentGames.reduce((score: number[], game: GameStats | undefined) => {
-        if (!game) return score
-        if (game.resultOverride) {
-            const forced = game.resultOverride.winnerSlot
-            if (forced === 0 || forced === 1) score[forced] += 1
-            return score
-        }
-        if (isSettledByTiebreaker(game, setGames)) return score
-        if (game.settings?.isTeams) {
-            const team = getTeamWinnerIndex(game, teamRef)
-            if (team === 0 || team === 1) score[team] += 1
-            return score
-        }
-        if (isTiedGame(game)) return score
-        const slot = getPlayerSlot(game, getWinnerIndex(game), reference)
-        if (isNil(slot) || slot > 1) return score
-        score[slot] += 1
-        return score
-    }, [0, 0])
+    const score = [0, 0];
+    for (const game of withSides(recentGames)) {
+        const side = getWinnerSide(game, setGames);
+        if (side !== undefined) score[side] += 1;
+    }
+    return score;
 }
 
 /** Is `player` ahead in the set score after `game`? */

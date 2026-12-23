@@ -13,22 +13,19 @@ describe('team names and Start Set tags', () => {
 		expect(teamDisplayName('', [player(0, 0, 'Red-1'), player(2, 0, 'Red-2')], 'Team 1')).toBe('Team 1');
 	});
 
-	it("Start Set tags go to the set's first game by slot, then follow each player; a new set without Start Set forgets them", () => {
+	it('doubles: the teams and players are called what the running set calls them, also when the two change sides', () => {
 		const emitter = new EventEmitter();
-		const sent: [string, unknown][] = [];
-		const store = new ElectronPlayersStore({ info: jest.fn() } as never, emitter as never, { sendMessage: (t: string, v: unknown) => sent.push([t, v]) } as never, emitter as never, { getStrikeState: () => undefined } as never);
-		emitter.emit('StartSet', 'A', 'B', 3, true, 'doubles', { names: ['', 'Blue Team'], tags: { p1: ['Mango', 'Zain'], p2: ['Hbox', ''] } });
-		expect(store.getTeamNames()).toEqual(['', 'Blue Team']);
-		store.newSet(); // the set's first game: the typed names survive
+		const store = new ElectronPlayersStore({ info: jest.fn() } as never, emitter as never, { sendMessage: jest.fn() } as never, emitter as never, { getStrikeState: () => undefined } as never, { tagOf: () => undefined } as never);
+		const names = () => [store.getTeamNames(), store.getCurrentPlayers()!.map((p) => p.displayName)];
+		const set = (more = {}) => ({ p1Name: 'Red Bulls', p2Name: 'Blue Team', phase: 'charSelect', ruleset: 'doubles', teamMembers: { p1: ['Mango', 'Zain'], p2: ['Hbox', ''] }, ...more });
+		emitter.emit('StrikeState', set());
 		// slot order: T1P1, T2P1, T1P2, T2P2
-		const game1 = store.withSetTags([player(0, 0, 'Red-1'), player(1, 1, 'Blue-1'), player(2, 0, 'Red-2'), player(3, 1, 'Blue-2')]);
-		expect(game1.map((p) => (p as { displayName: string }).displayName)).toEqual(['Mango', 'Hbox', 'Zain', '']);
-		// game 2: other ports, same identities → same tags
-		const game2 = store.withSetTags([player(2, 0, 'Red-2'), player(3, 1, 'Blue-1'), player(0, 0, 'Red-1'), player(1, 1, 'Blue-2')]);
-		expect(game2.map((p) => (p as { displayName: string }).displayName)).toEqual(['Zain', 'Hbox', 'Mango', '']);
-		store.newSet(); // a new set, no Start Set
-		expect(store.getTeamNames()).toEqual(['', '']);
-		expect(store.withSetTags([player(0, 0, 'Red-1')]).map((p) => (p as { displayName: string }).displayName)).toEqual(['']);
+		store.setCurrentPlayers([player(0, 0, 'Red-1'), player(1, 1, 'Blue-1'), player(2, 0, 'Red-2'), player(3, 1, 'Blue-2')]);
+		expect(names()).toEqual([['Red Bulls', 'Blue Team'], ['Mango', 'Hbox', 'Zain', '']]);
+		emitter.emit('StrikeState', set({ p1Name: 'Blue Team', p2Name: 'Red Bulls', teamMembers: { p1: ['Hbox', ''], p2: ['Mango', 'Zain'] } }));
+		expect(names()).toEqual([['Blue Team', 'Red Bulls'], ['Hbox', 'Mango', '', 'Zain']]);
+		emitter.emit('StrikeState', set({ phase: 'lobby' }));
+		expect(names()).toEqual([['', ''], ['', '', '', '']]);
 	});
 
 	it('singles: who has no Slippi name (offline) is called what the running set calls them', () => {
@@ -36,7 +33,7 @@ describe('team names and Start Set tags', () => {
 		const set = (p1Name: string, p2Name: string, phase = 'charSelect', ruleset = 'singles') => ({ p1Name, p2Name, phase, ruleset });
 		let sent = 0;
 		// The set was running when Froggi closed.
-		const store = new ElectronPlayersStore({ info: jest.fn() } as never, emitter as never, { sendMessage: () => sent++ } as never, emitter as never, { getStrikeState: () => set('Mango', 'Player 2') } as never);
+		const store = new ElectronPlayersStore({ info: jest.fn() } as never, emitter as never, { sendMessage: () => sent++ } as never, emitter as never, { getStrikeState: () => set('Mango', 'Player 2') } as never, { tagOf: () => undefined } as never);
 		const names = () => store.getCurrentPlayers()!.map((p) => p.displayName);
 		expect(names()).toEqual(['Mango', '']);
 		emitter.emit('StrikeState', set('Mango', 'Zain'));
@@ -47,7 +44,7 @@ describe('team names and Start Set tags', () => {
 		store.swapPlayers('sides', false);
 		expect(names()).toEqual(['Zain', 'Mango']);
 		expect(store.getCurrentPlayers()!.map((p) => p.playerIndex)).toEqual([1, 0]);
-		// Online Slippi's name wins.
+		// Online it is Slippi's name, as long as nobody knows who is who.
 		store.setCurrentPlayers([Object.assign(player(0, 0, ''), { connectCode: 'ZAIN#0', displayName: 'zain' }), player(1, 0, '')] as never);
 		expect(names()).toEqual(['zain', 'Mango']);
 		emitter.emit('StrikeState', set('Player 1', 'Player 2', 'lobby'));

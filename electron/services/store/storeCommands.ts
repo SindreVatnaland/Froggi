@@ -190,7 +190,7 @@ export class ElectronCommandStore {
 			)?.[0],
 		);
 		const lowestIndex = isGameActive
-			? players?.sort((a, b) => a.port - b.port).at(0)?.playerIndex ?? 0
+			? [...(players ?? [])].sort((a, b) => a.port - b.port).at(0)?.playerIndex ?? 0
 			: lowestActiveControllerIndex;
 
 		return player?.playerIndex ?? lowestIndex;

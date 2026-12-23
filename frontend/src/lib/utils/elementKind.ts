@@ -1,4 +1,5 @@
 import { CustomElement } from '../models/constants/customElement';
+import { rowMeaning } from './tournament';
 
 export type ElementKind = 'text' | 'image' | 'box';
 
@@ -70,6 +71,8 @@ const SHORTER: [RegExp, string][] = [
 	[/^(PostGame|InGame|Live)(?=[A-Z]\w)/, ''],
 	[/^SlippiRank/, 'Rank'],
 	[/^StrikeRps/, 'RockPaperScissors'],
+	[/^TournamentStandings/, 'Top'],
+	[/^Tournament(?=Player|Earlier)/, ''],
 	[/Overall|ActionCount|AttackCount/, ''],
 	[/DamageTotal/, 'DamageDealt'],
 	[/Character(?=Icon|Render)|Count$/, ''],
@@ -80,9 +83,10 @@ const SHORTER: [RegExp, string][] = [
 ];
 
 /** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
-export const elementName = (item: { elementId: number; data?: { string?: string } }) => {
+export const elementName = (item: { elementId: number; data?: { string?: string; row?: number } }) => {
 	const text = item.elementId === CustomElement.CustomString ? item.data?.string?.trim() : '';
 	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
 	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
-	return text || words.replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`).replace('lcancel', 'L-cancel').replace(/\bko(s?)\b/g, 'KO$1');
+	const row = rowMeaning(item.elementId) ? ` ${item.data?.row ?? 1}` : '';
+	return text || words.replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`).replace('lcancel', 'L-cancel').replace(/\bko(s?)\b/g, 'KO$1') + row;
 };

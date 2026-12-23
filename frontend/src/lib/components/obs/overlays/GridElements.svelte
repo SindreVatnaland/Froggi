@@ -30,6 +30,7 @@
 	import { getContext } from 'svelte';
 	import { page } from '$app/stores';
 	import { isDisallowedInjectedElement } from '$lib/utils/disallowedElements';
+	import { isTournamentElement } from '$lib/utils/tournament';
 	import {
 		BINGO_ELEMENTS,
 		PACK_CHARACTER_ELEMENTS,
@@ -53,6 +54,7 @@
 	import IronMan from './elementRender/IronMan.svelte';
 	import PackCharacter from './elementRender/PackCharacter.svelte';
 	import Striking from './elementRender/Striking.svelte';
+	import Tournament from './elementRender/Tournament.svelte';
 	import Teams from './elementRender/Teams.svelte';
 	import FightStats from './elementRender/FightStats.svelte';
 	import EdgeStats from './elementRender/EdgeStats.svelte';
@@ -211,7 +213,6 @@
 					{defaultPreview}
 					{style}
 					recentGames={$recentGames}
-					currentPlayers={elementPlayers}
 				/>
 			{:else if SLIPPIRANK_ELEMENTS.has(dataItem.elementId)}
 				<SlippiRank
@@ -237,6 +238,8 @@
 				<Teams {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={$currentPlayers} />
 			{:else if STRIKING_ELEMENTS.has(dataItem.elementId)}
 				<Striking {dataItem} {defaultPreview} {style} strikeState={$strikeState} />
+			{:else if isTournamentElement(dataItem.elementId)}
+				<Tournament {dataItem} {defaultPreview} {style} />
 			{:else if BINGO_ELEMENTS.has(dataItem.elementId)}
 				<BingoBoard {preview} {style} session={$bingoSession} />
 			{:else if IRONMAN_ELEMENTS.has(dataItem.elementId)}

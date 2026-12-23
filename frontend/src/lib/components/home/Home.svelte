@@ -2,6 +2,9 @@
 	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron } from '$lib/utils/store.svelte';
 	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { ConnectionState } from '$lib/models/enum';
+	import type { GameStats } from '$lib/models/types/slippiData';
+	import { getWinnerSide } from '$lib/utils/gamePredicates';
+	import { sidesOf } from '$lib/utils/sides';
 	import { characterNameByExternalId, stageNameByExternalId } from '$lib/models/constants/ids';
 	import { Settings, Gamepad2, BookOpen, ChevronRight, Lock, Monitor, Radio } from 'lucide-svelte';
 	import { needsPassword } from '$lib/utils/pages';
@@ -47,27 +50,16 @@
 		: 0;
 
 	// Recent games (desktop only)
-	$: games = ($recentGames ?? []).slice(0, 10);
-	function gameResult(game: typeof games[0]): 'win' | 'loss' | 'unknown' {
-		const myIdx = $currentPlayer?.playerIndex ?? null;
-		if (myIdx == null || !game.score?.length) return 'unknown';
-		return game.score[myIdx] > game.score[1 - myIdx] ? 'win' : 'loss';
-	}
-	function opponentOf(game: typeof games[0]) {
-		const myIdx = $currentPlayer?.playerIndex ?? null;
-		const players = game.settings?.players ?? [];
-		return (myIdx != null ? players.find(p => p.playerIndex !== myIdx) : players[1]) ?? null;
-	}
-	function myCharOf(game: typeof games[0]) {
-		const myIdx = $currentPlayer?.playerIndex ?? null;
-		const players = game.settings?.players ?? [];
-		return (myIdx != null ? players.find(p => p.playerIndex === myIdx) : players[0])?.characterId ?? null;
-	}
-	function oppCharOf(game: typeof games[0]) {
-		const myIdx = $currentPlayer?.playerIndex ?? null;
-		const players = game.settings?.players ?? [];
-		return (myIdx != null ? players.find(p => p.playerIndex !== myIdx) : players[1])?.characterId ?? null;
-	}
+	$: games = $recentGames.slice(-10);
+	/** A game as this player sees it. By connect code: the port can change from game to game. */
+	$: seen = (game: GameStats) => {
+		const sides = sidesOf(game).map(([player]) => player);
+		const code = $currentPlayer?.connectCode;
+		const at = sides.findIndex((p) => (code && p?.connectCode ? p.connectCode === code : p?.playerIndex === $currentPlayer?.playerIndex));
+		const mine = at < 0 ? 0 : at;
+		const winner = getWinnerSide(game, $recentGames);
+		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost' };
+	};
 	const MODE_LABEL: Record<string, string> = { ranked: 'Ranked', unranked: 'Unranked', direct: 'Direct', local: 'Local' };
 	const stageName = (id: number | null | undefined) => id == null ? '' : (stageNameByExternalId[id] ?? `Stage ${id}`);
 	const charName = (id: number | null | undefined) => id == null ? '?' : (characterNameByExternalId[id] ?? `Char ${id}`);
@@ -127,16 +119,14 @@
 			{#if games.length}
 				<div class="frame games">
 					{#each games as game}
-						{@const result = gameResult(game)}
-						{@const opponent = opponentOf(game)}
-						{@const mine = myCharOf(game)}
-						{@const theirs = oppCharOf(game)}
+						{@const { mine, opponent, result } = seen(game)}
+						{@const theirs = opponent?.characterId ?? null}
 						{@const mode = game.settings?.matchInfo?.mode ?? null}
 						<div class="row">
-							<span class="result"><span class="dot" class:dot-ok={result === 'win'} class:dot-danger={result === 'loss'} /> {result === 'win' ? 'Won' : result === 'loss' ? 'Lost' : ''}</span>
+							<span class="result"><span class="dot" class:dot-ok={result === 'Won'} class:dot-danger={result === 'Lost'} /> {result}</span>
 							{#if mine != null}<img src="/image/characters/css/{mine}.png" alt={charName(mine)} title={charName(mine)} />{/if}
 							{#if theirs != null}<span class="note">vs</span><img src="/image/characters/css/{theirs}.png" alt={charName(theirs)} title={charName(theirs)} />{/if}
-							<span class="grow"><b>{opponent?.displayName ?? opponent?.connectCode ?? 'Unknown'}</b><span class="note">{stageName(game.settings?.stageId)}</span></span>
+							<span class="grow"><b>{opponent?.displayName || opponent?.connectCode || 'Unknown'}</b><span class="note">{stageName(game.settings?.stageId)}</span></span>
 							{#if mode}<span class="tag">{MODE_LABEL[mode] ?? mode}</span>{/if}
 							<span class="when">{#if game.score?.length}<b>{game.score[0]}-{game.score[1]}</b>{/if}<span class="note">{timeAgo(game.timestamp)}</span></span>
 						</div>

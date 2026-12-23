@@ -65,8 +65,8 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 | `overlays.md` | editor, saving, layers, warnings, edit history + undo, the AI's notes and screenshots, asset packs, .froggi files, fonts, HUD references, demo overlays |
 | `overlay-elements.md` | animation triggers, count animation, controller graphics + conditions, the Player dropdown, remounting |
 | `flows.md` | the WHEN / AND / THEN cards, scenes, timers, lists, formulas, highlights from the replay buffer, Media elements, webhooks, secrets (`{{secret.name}}`), where automation is stored |
-| `sets-and-striking.md` | ports vs player slots, ties, who won, doubles teams, set identity, the set's list of games, fight stats, the striking steps, the setup's QR code and phone links |
-| `startgg.md` | start.gg: the token, how often it is asked, sides, what is sent when |
+| `sets-and-striking.md` | who is Player 1, ties, who won, doubles teams, which games count for a set, fight stats, the striking steps, the setup's QR code and phone links |
+| `startgg.md` | start.gg: the token, how often it is asked, sides, what is sent when, the tournament on overlays and in flows |
 | `minigames.md` | Bingo + Iron Man rules and looks, playing with a friend by a short code (ngrok or Tailscale as backup), invites, Discord presence |
 | `mcp.md` | tokens, how each AI app connects, OBS reads, crash diagnosis, text limits, topics and tutorials |
 | `chat.md` | the AI chat beside the app: Claude / ChatGPT / OpenCode / LM Studio, how it answers, what it may do and see, added MCP servers (`/mcp`), usage, attached files, earlier chats, `data-secret`, versions to choose from, the layout |
@@ -159,7 +159,7 @@ All Electron services use tsyringe `@singleton()` + `@inject()`. Services are re
 | OBS setup / overlay building steps | `content/topics/obsIntegration.ts` + `obsSetup.ts` / `obsAddSource.ts` / `overlay*.ts` |
 | Remote access (Tailscale / ngrok) behavior | `content/topics/remoteAccess.ts` + `diagnostics.ts` status snapshot |
 | Automation (controller / scene commands) | `content/topics/automation.ts` + `automation*.ts` |
-| Stage striking, the players' phones, start.gg | `content/topics/stageStriking.ts` (topics `stage-striking`, `startgg`) + `get_app_status` in `diagnostics.ts` |
+| Stage striking, the players' phones, start.gg | `content/topics/stageStriking.ts` (topics `stage-striking`, `startgg`, `startgg-overlay`) + `get_app_status` in `diagnostics.ts` |
 | Minigames rules / modes | `content/topics/minigames.ts` |
 | Overlay element schema (kinds/conditions/animations/box-fit) | `overlaySchema.ts` |
 | Webhooks / bug + feature reporting / support + contact channels | the relevant explainer topic + the tool wrapping `errorReporter` |

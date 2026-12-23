@@ -3,7 +3,7 @@ import type { Flow, FlowContext, FlowEventWithTokens } from '../../frontend/src/
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
-import { SCENE_SWITCHING_FLOW } from '../../frontend/src/lib/content/sceneFlow';
+import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { flowProblems } from '../../frontend/src/lib/utils/flowProblems';
 
 const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({
@@ -219,12 +219,42 @@ describe('timer cards and the scene switching flow', () => {
 	it('routes a game end like the built-in rules', () => {
 		expect(scenesOf(stepsToRun(sceneFlow, end({ 'state.set.isComplete': false, 'state.set.isActive': false }), ctx()))).toEqual(['postGame', 'timer 150']);
 		expect(scenesOf(stepsToRun(sceneFlow, end({ 'state.set.isComplete': true, 'state.mode': 'direct' }), ctx()))).toEqual(['postSet', 'timer 150']);
-		expect(scenesOf(stepsToRun(sceneFlow, end({ 'state.set.isComplete': true, 'state.mode': 'ranked' }), ctx()))).toEqual(['rankChange']);
+		expect(scenesOf(stepsToRun(sceneFlow, end({ 'state.set.isComplete': true, 'state.mode': 'ranked' }), ctx()))).toEqual(['rankChange', 'timer 30']);
 		expect(scenesOf(stepsToRun(sceneFlow, { type: 'gameStart', tokens: {} }, ctx()))).toEqual(['cancelTimer', 'inGame']);
 		expect(scenesOf(stepsToRun(sceneFlow, { type: 'dolphinConnection', connected: false, tokens: {} }, ctx()))).toEqual(['waitingForDolphin']);
 		expect(scenesOf(stepsToRun(sceneFlow, { type: 'rankChange', tokens: {} }, ctx()))).toEqual(['rankChange', 'timer 8']);
 		expect(scenesOf(stepsToRun(sceneFlow, { type: 'strikeAction', event: 'strike', tokens: { 'state.scene': 'postGame' } }, ctx()))).toEqual(['strikePhase']);
 		expect(stepsToRun(sceneFlow, { type: 'strikeAction', event: 'pick', tokens: { 'state.scene': 'inGame' } }, ctx())).toEqual([]); // never over a game
+	});
+
+	it('a set that starts during a game leaves the game on stream, and "Rank change" goes on without a new rank', () => {
+		const started = (flow: Flow, scene: string) => scenesOf(stepsToRun(flow, { type: 'setStart', tokens: { 'state.scene': scene } }, ctx()));
+		const ranked = (flow: Flow) => {
+			const steps = stepsToRun(flow, end({ 'state.set.isComplete': true, 'state.mode': 'ranked' }), ctx());
+			const timer = steps.find((s) => s.action.type === 'timer');
+			return [scenesOf(steps), timer ? scenesOf(stepsAfter(flow, timer.nodeId, ctx(), {})) : []];
+		};
+		const now = (flow: Flow) => [validateFlow(flow), started(flow, 'menu'), started(flow, 'inGame'), ...ranked(flow)];
+		const right = [[], ['cancelTimer', 'strikePhase'], ['cancelTimer'], ['rankChange', 'timer 30'], ['postSet', 'timer 150']];
+		expect(now(sceneFlow)).toEqual(right);
+
+		// As it was installed up to beta.100: without the two cards.
+		const added = ['no-game', 'rank-change-wait'], moved: Record<string, number> = { strike: 250, 'post-set': 500, 'post-set-wait': 500, 'menu-after-set': 500 };
+		const old: Flow = {
+			...sceneFlow,
+			nodes: sceneFlow.nodes.filter((n) => !added.includes(n.id)).map((n) => (moved[n.id] ? { ...n, position: { ...n.position, x: n.position.x - moved[n.id] } } : n)),
+			edges: [...sceneFlow.edges.filter((e) => !added.includes(e.source) && !added.includes(e.target)), { id: 'cancel-on-set-strike', source: 'cancel-on-set', target: 'strike' }],
+		};
+		expect(now(old)).toEqual([[], ['cancelTimer', 'strikePhase'], ['cancelTimer', 'strikePhase'], ['rankChange'], []]);
+		const upgraded = upgradeSceneFlow(old), sorted = (flow: Flow) => [flow.nodes, flow.edges].map((list) => [...list].sort((a, b) => a.id.localeCompare(b.id)));
+		expect(sorted(upgraded)).toEqual(sorted(sceneFlow));
+		expect(upgradeSceneFlow(upgraded)).toBe(upgraded);
+
+		// Joined in another way: that is the user's own.
+		const own = { ...old, edges: old.edges.map((e) => (e.id === 'cancel-on-set-strike' ? { ...e, id: 'e-1' } : e)) };
+		expect([upgradeSceneFlow(own), upgradeSceneFlow(sceneFlow)]).toEqual([own, sceneFlow]);
+		const goesOn = { ...old, edges: [...old.edges, { id: 'e-2', source: 'rank-change', target: 'menu-after-rank' }] };
+		expect(ranked(upgradeSceneFlow(goesOn))).toEqual([['rankChange', 'menu'], []]);
 	});
 
 	it('timer and cancel-timer cards need a key', () => {

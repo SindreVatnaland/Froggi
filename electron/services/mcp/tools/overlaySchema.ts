@@ -23,6 +23,7 @@ const RANGE_LABELS: Array<{ min: number; max: number; label: string }> = [
 	{ min: 3000, max: 3999, label: 'Boxes, iframes & controller inputs' },
 	{ min: 4000, max: 4599, label: 'Game HUD (timer, countdown, ready/go, stocks, combos)' },
 	{ min: 4600, max: 5399, label: 'Per-character / per-stock icon sets' },
+	{ min: 5400, max: 5499, label: 'start.gg (top players, seeds, head to head, tournament name)' },
 	{ min: 6000, max: 6299, label: 'Character & rank images' },
 	{ min: 7000, max: 7599, label: 'Stage striking' },
 	{ min: 8000, max: 8299, label: 'Action state' },
@@ -38,6 +39,7 @@ const CONDITION_GROUPS: [RegExp, string][] = [
 	[/^(current player|player ?[12]) controller /i, 'Controller'],
 	[/^strike/i, 'Stage Striking'],
 	[/^iron man/i, 'Iron Man'],
+	[/^start\.gg/i, 'start.gg'],
 	[/^(team \d|doubles)/i, 'Doubles'],
 	[/^post ?game/i, 'Post Game / Recent Games'],
 	[/^player ?1/i, 'Player 1'],
@@ -430,6 +432,19 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   see only the landing). Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
   StrikeRpsWinner (7020).
 - Demo "Stage Striking" (id stage-striking) is exactly this — copy it with duplicate_overlay.
+
+**start.gg on overlays** (data as soon as a tournament is chosen on the dashboard, in every scene; every
+element is one text and empty without data):
+- Top players: TournamentStandingsName / Place / Record ("7-1", sets) / Seed (5410–5413), payload.row = 1 for
+  the best, 2 for the next… up to 32. A top 8 = eight rows of them. Players share places: 5, 5, 7, 7.
+- The set started from start.gg: TournamentPlayer1Seed / 2Seed (5420/5421), sets the two won against each
+  other before TournamentPlayer1HeadToHead / 2HeadToHead (5430/5431, singles), these earlier sets
+  TournamentEarlierSetTournament / Round / Score (5440–5442, payload.row 1 = the latest; the score has
+  Player 1 first).
+- TournamentName, TournamentEvent, TournamentEntrants (5400–5402); the round is StrikeRound (7060).
+- Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
+  "start.gg Set", "start.gg Standings". Boxes and words of your own stay on stream without data: give them one.
+- Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head and an upset banner.
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
 A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic.

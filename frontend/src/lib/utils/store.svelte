@@ -145,6 +145,8 @@
 	export const strikeSeat = writable<import('$lib/models/types/stageStriking').StrikeSeat | undefined>(undefined);
 	/** Host only: start.gg on the dashboard. */
 	export const startgg = writable<import('$lib/models/types/startgg').StartggState | undefined>(undefined);
+	/** start.gg for overlays. */
+	export const tournament = writable<import('$lib/models/types/startgg').TournamentInfo | null>(null);
 	/** Automation flows (SQLite, run in Electron). */
 	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});

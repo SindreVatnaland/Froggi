@@ -18,7 +18,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		isTeams: 'true in a doubles (teams) game.',
 		bestOf: 'Best of 3 or 5, from the set.',
 		gameNumber: 'Game number in the set (1, 2, 3…).',
-		newSet: 'true when this game starts a new set (different match or players, or the last set ended).',
+		newSet: 'true when this game is of another set than the game before it.',
 		...Object.fromEntries(
 			[1, 2, 3, 4].flatMap((n) => [
 				[`players.${n}.name`, `Player in slot ${n}: ${PLAYER_NAME}`],

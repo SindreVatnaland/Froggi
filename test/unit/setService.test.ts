@@ -11,17 +11,23 @@ import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
 
 const log = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
-function setup(persisted?: StrikeState, recentGames: GameStats[] = [], gameSettings?: unknown) {
+function setup(persisted?: StrikeState, gameSettings?: unknown) {
 	const clientEmitter = new EventEmitter();
 	const localEmitter = new EventEmitter();
 	const strikeStore = new ElectronStrikeStore(log as never, new Map<string, unknown>([['strike.state', persisted], ['strike.tokens', { 1: 'a'.repeat(24), 2: 'b'.repeat(24) }]]) as never, { sendMessage: () => undefined } as never);
-	const storeGames = { getRecentGames: async () => recentGames, startOver: async () => undefined };
+	/** The set's own list is the one on stream. */
+	let onStream = true;
+	const storeGames = { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => onStream, toSetList: jest.fn(), newList: jest.fn(async () => { onStream = true; }), turnNamed: jest.fn(), showList: () => localEmitter.emit('RecentGames', games) };
+	let games: GameStats[] = [];
 	let scene = LiveStatsScene.Menu;
 	const setStatsScene = jest.fn((x) => { scene = x; });
 	const storeLiveStats = { setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
 	const messageHandler = { sendMessage: jest.fn() };
-	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never);
-	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, messageHandler, strikeStore, tokens: () => strikeStore.getPlayerTokens()! };
+	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never, { tagOf: () => undefined } as never);
+	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, messageHandler, strikeStore, storeGames, tokens: () => strikeStore.getPlayerTokens()!,
+		/** The list on stream has exactly these games now. */
+		list: (...now: GameStats[]) => { games = now; localEmitter.emit('RecentGames', games); },
+		otherList: () => { onStream = false; } };
 }
 
 /** Play game 1 through to 'playing': chars → RPS (P1 wins) → P1 strikes first. */
@@ -148,41 +154,44 @@ describe('Stage striking — ruleset', () => {
 		expect(state().finalStageId).toBe(stage);
 	});
 
-	it('undo restores the previous game', () => {
-		const { service, state } = setup();
+	it('undo goes back to before the last action, but never past a game that counts', () => {
+		const { service, state, clientEmitter, list } = setup();
 		toGame1(service);
-		service.reportWinner(1);
-		service.undoLastGame();
-		expect(state().phase).toBe('playing');
-		expect(state().score).toEqual({ p1: 0, p2: 0 });
-		expect(state().dsrStages.p1).toEqual([]);
+		clientEmitter.emit('StrikeRestartStep'); // changes nothing while it is played
+		expect(state().canUndo).toBe(false);
+		clientEmitter.emit('ResetSet');
+		service.startSet('A', 'B', 3);
+		clientEmitter.emit('SelectCharacter', 1, 2);
+		expect(state().canUndo).toBe(true);
+		list(slippiGame(0));
+		expect([state().score, state().phase, state().canUndo]).toEqual([{ p1: 1, p2: 0 }, 'stageBan', false]);
+		clientEmitter.emit('StrikeUndoAction');
+		expect([state().score, state().phase]).toEqual([{ p1: 1, p2: 0 }, 'stageBan']);
 	});
 });
 
-describe('Stage striking — Slippi auto-report', () => {
+describe('Stage striking — games Slippi played', () => {
 	it('reports the winner by slot (ports 1 + 3) and records the played stage for DSR', async () => {
-		const { service, state } = setup(undefined, [slippiGame(2, 8, [0, 2])]);
+		const { service, state, list } = setup();
 		toGame1(service);
-		await service.reportFromGame(slippiGame(2, 8, [0, 2]));
+		list(slippiGame(2, 8, [0, 2]));
 		expect(state().score).toEqual({ p1: 0, p2: 1 });
 		expect(state().dsrStages.p2).toEqual([8]);
 	});
 
-	it('ignores games outside the playing phase and ties', async () => {
-		const { service, state } = setup();
+	it('counts without the phones too, a tie does not', () => {
+		const { service, state, list } = setup();
 		service.startSet('A', 'B', 3);
-		await service.reportFromGame(slippiGame(0));
-		expect(state().score).toEqual({ p1: 0, p2: 0 });
-		toGame1(service);
-		await service.reportFromGame(slippiGame(-1));
-		expect(state().score).toEqual({ p1: 0, p2: 0 });
+		list(slippiGame(-1));
+		expect([state().score, state().phase]).toEqual([{ p1: 0, p2: 0 }, 'charSelect']);
+		list(slippiGame(-1), slippiGame(0));
+		expect([state().score, state().phase]).toEqual([{ p1: 1, p2: 0 }, 'stageBan']);
 	});
 
-
 	it('a manual report after the auto-report does not double count', async () => {
-		const { service, state } = setup();
+		const { service, state, list } = setup();
 		toGame1(service);
-		await service.reportFromGame(slippiGame(0));
+		list(slippiGame(0));
 		service.reportWinner(1);
 		expect(state().score).toEqual({ p1: 1, p2: 0 });
 	});
@@ -394,23 +403,39 @@ describe('Stage striking — set rules', () => {
 		expect(state().phase).toBe('lobby');
 	});
 
-	it('ranked/unranked games and games with other players never count', async () => {
-		const { service, state } = setup();
+	it('ranked, unranked and other players are no games of the set; a cancelled one does not count', () => {
+		const settings = { gameStartId: 'one' };
+		const { service, state, list, clientEmitter } = setup(undefined, settings);
+		const by = (codes: [string, string], mode?: string) => ({ ...settings, matchInfo: { matchId: mode ? `mode.${mode}-1` : null }, players: codes.map((connectCode, playerIndex) => ({ playerIndex, connectCode })) }) as never;
+		expect(service.takes(by(['AAA#1', 'BBB#2']))).toBe(false); // no set
 		toGame1(service);
-		const ranked = slippiGame(0);
-		(ranked.settings as any).matchInfo = { mode: 'ranked' };
-		await service.reportFromGame(ranked);
-		expect(state().score).toEqual({ p1: 0, p2: 0 });
-
+		expect([undefined, 'direct', 'ranked', 'unranked'].map((mode) => service.takes(by(['AAA#1', 'BBB#2'], mode)))).toEqual([true, true, false, false]);
 		const g1 = slippiGame(0);
-		(g1.settings as any).players = [{ playerIndex: 0, connectCode: 'AAA#1' }, { playerIndex: 1, connectCode: 'BBB#2' }];
-		await service.reportFromGame(g1);
+		g1.settings!.players.forEach((p, i) => (p!.connectCode = ['AAA#1', 'BBB#2'][i]));
+		list(g1);
 		expect(state().score).toEqual({ p1: 1, p2: 0 });
+		expect([service.takes(by(['BBB#2', 'AAA#1'])), service.takes(by(['AAA#1', 'ZZZ#9']))]).toEqual([true, false]);
 		service.strikeStage(31); service.pickStage(8); service.selectCharacter(1, 2); service.selectCharacter(2, 20);
-		const stranger = slippiGame(0);
-		(stranger.settings as any).players = [{ playerIndex: 0, connectCode: 'AAA#1' }, { playerIndex: 1, connectCode: 'ZZZ#9' }];
-		await service.reportFromGame(stranger);
-		expect(state().score).toEqual({ p1: 1, p2: 0 });
+		clientEmitter.emit('MarkWarmup');
+		expect([service.isPlaying(by(['AAA#1', 'BBB#2'])), service.takes(by(['AAA#1', 'BBB#2']))]).toEqual([true, false]);
+		settings.gameStartId = 'two';
+		expect(service.takes(by(['AAA#1', 'BBB#2']))).toBe(true);
+		service.endMatch(1);
+		expect(service.takes(by(['AAA#1', 'BBB#2']))).toBe(false);
+	});
+
+	it('the winner the host named stays when a game is corrected, loading games starts over', () => {
+		const { service, state, list } = setup();
+		service.startSet('A', 'B', 5);
+		list(slippiGame(0));
+		service.endMatch(2);
+		list(slippiGame(0, 8));
+		expect([state().phase, state().setWinner, state().score, state().games[0].stageId]).toEqual(['setComplete', 2, { p1: 1, p2: 0 }, 8]);
+		service.loadGames([slippiGame(0), slippiGame(1, 8)]);
+		expect([state().phase, state().setWinner, state().score]).toEqual(['stagePick', null, { p1: 1, p2: 1 }]);
+		service.endMatch(2);
+		list(slippiGame(0), slippiGame(0, 8), slippiGame(0, 3)); // the games decide it themselves
+		expect([state().phase, state().setWinner, setWinnerOf(state())]).toEqual(['setComplete', null, 1]);
 	});
 
 	it('a set idle for over 3 hours ends on startup', () => {
@@ -458,21 +483,21 @@ describe('Stage striking — set rules', () => {
 
 describe('Stage striking — names and agreement cancel', () => {
 	it('default names take the players\' tags from the first game', async () => {
-		const { service, state } = setup();
+		const { service, state, list } = setup();
 		toGame1(service, 3, true, ['', '']); // empty → 'Player 1' / 'Player 2'
 		const g = slippiGame(0);
 		(g.settings as any).players = [{ playerIndex: 0, displayName: 'Mango', connectCode: 'MANG#0' }, { playerIndex: 1, displayName: '', connectCode: 'ZAIN#1' }];
-		await service.reportFromGame(g);
+		list(g);
 		expect(state().p1Name).toBe('Mango');
 		expect(state().p2Name).toBe('ZAIN#1');
 	});
 
 	it('names typed by the host are kept', async () => {
-		const { service, state } = setup();
+		const { service, state, list } = setup();
 		toGame1(service); // starts as 'A' vs 'B'
 		const g = slippiGame(0);
 		(g.settings as any).players = [{ playerIndex: 0, displayName: 'Mango' }, { playerIndex: 1, displayName: 'Zain' }];
-		await service.reportFromGame(g);
+		list(g);
 		expect([state().p1Name, state().p2Name]).toEqual(['A', 'B']);
 	});
 
@@ -565,13 +590,13 @@ describe('Stage striking — doubles teams', () => {
 	};
 
 	it('phones show each team\'s players by tag, else "Port N", lower port first', () => {
-		const { service, state } = setup(undefined, [], teamsSettings);
+		const { service, state } = setup(undefined, teamsSettings);
 		service.startSet('', '', 3, true, 'doubles');
 		expect(state().teamMembers).toEqual({ p1: ['Cody', 'aMSa'], p2: ['Mango', 'Port 3'] }); // Team 1 = the team with port 1
 	});
 
 	it('a team picks both characters at once; one pick alone is rejected', () => {
-		const { service, state } = setup(undefined, [], teamsSettings);
+		const { service, state } = setup(undefined, teamsSettings);
 		service.startSet('', '', 3, true, 'doubles');
 		service.selectCharacter(1, 2);
 		expect(state().characters.p1).toBeNull();
@@ -582,8 +607,8 @@ describe('Stage striking — doubles teams', () => {
 		expect(state().phase).toBe('rps');
 	});
 
-	it('the doubles game winner is reported by team', async () => {
-		const { service, state } = setup(undefined, [], teamsSettings);
+	it('the doubles game winner is reported by team', () => {
+		const { service, state, list } = setup(undefined, teamsSettings);
 		service.startSet('', '', 3, true, 'doubles');
 		service.playerConnect(1);
 		service.playerConnect(2);
@@ -597,9 +622,9 @@ describe('Stage striking — doubles teams', () => {
 		const game = {
 			gameEnd: { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: [0, 1, 2, 3].map((i) => ({ playerIndex: i, position: i === 3 ? 0 : 1 })) },
 			isMock: false, isReplay: false, postGameStats: null, score: [0, 0], timestamp: null, lastFrame: null,
-			settings: { ...teamsSettings, stageId: 31, matchInfo: {} },
+			settings: { ...teamsSettings, players: teamsSettings.players.map((p, i) => ({ ...p, characterId: [2, 9, 15, 20][i] })), stageId: 31, matchInfo: {} },
 		} as unknown as GameStats;
-		await service.reportFromGame(game); // aMSa (port 4, Cody's team = Team 1) placed first
+		list(game); // aMSa (port 4, Cody's team = Team 1) placed first
 		expect(state().score).toEqual({ p1: 1, p2: 0 });
 		expect(state().games[0]).toMatchObject({ p1Char: 2, p2Char: 9, p1PartnerChar: 20, p2PartnerChar: 15 });
 	});
@@ -630,13 +655,10 @@ describe('Stage striking — loading previous games', () => {
 		expect(state().games.every((g) => g.p1Char !== null && g.p2Char !== null)).toBe(true);
 	});
 
-	it('the same result whichever way it is fed: live reports == loaded games', async () => {
+	it('the same result whichever way it is fed: one after the other == loaded games', () => {
 		const live = setup();
 		live.service.startSet('A', 'B', 5);
-		for (const g of set1) {
-			(live.service as unknown as { state: StrikeState }).state = { ...live.state(), phase: 'playing' }; // skip the phone steps
-			await live.service.reportFromGame(g);
-		}
+		set1.forEach((_, i) => live.list(...set1.slice(0, i + 1)));
 		const loaded = setup();
 		loaded.service.startSet('A', 'B', 5);
 		loaded.service.loadGames(set1);
@@ -679,6 +701,66 @@ describe('Best of', () => {
 		const idle = setup();
 		await new Promise((done) => setImmediate(done));
 		expect(idle.setBestOf).not.toHaveBeenCalled();
+	});
+
+	it('the host can change it at any time: a set that is decided ends, and goes on when it gets longer again', () => {
+		const { clientEmitter, state, list, setBestOf, service } = setup();
+		const length = (n: unknown) => clientEmitter.emit('BestOfUpdate', n);
+		length(5); // no set: only how long the games on stream go on
+		expect(setBestOf).toHaveBeenLastCalledWith(5);
+		expect(state().phase).toBe('lobby');
+
+		service.startSet('A', 'B', 3);
+		length(5);
+		expect(state()).toMatchObject({ bestOf: 5, phase: 'charSelect' }); // game 1 is the same in both
+		list(slippiGame(0), slippiGame(1), slippiGame(0));
+		expect(state()).toMatchObject({ score: { p1: 2, p2: 1 }, phase: 'stagePick', currentStriker: 2 });
+		length(3);
+		expect(state()).toMatchObject({ bestOf: 3, phase: 'setComplete', score: { p1: 2, p2: 1 } });
+		expect(setWinnerOf(state())).toBe(1);
+		length(5);
+		expect(state()).toMatchObject({ bestOf: 5, phase: 'stagePick', currentStriker: 2, gameNum: 4 });
+
+		list(slippiGame(0), slippiGame(1), slippiGame(0), slippiGame(1));
+		length(3); // over before the last game
+		expect(state()).toMatchObject({ phase: 'setComplete', score: { p1: 2, p2: 1 } });
+		length(5); // which is still in the list
+		expect(state()).toMatchObject({ phase: 'stagePick', score: { p1: 2, p2: 2 }, gameNum: 5, canUndo: false });
+
+		for (const wrong of [1, 4, 7, '3', null, undefined, {}]) length(wrong);
+		expect(state()).toMatchObject({ bestOf: 5, phase: 'stagePick' });
+	});
+
+	it('changing it only starts the step over when that step depends on it: who bans and picks', () => {
+		const { clientEmitter, state, service, list } = setup();
+		const length = (n: 3 | 5) => clientEmitter.emit('BestOfUpdate', n);
+		toGame1(service);
+		length(5);
+		expect(state()).toMatchObject({ bestOf: 5, phase: 'playing', finalStageId: DEFAULT_STARTERS[4] });
+		length(3);
+		list(slippiGame(0));
+		expect(state()).toMatchObject({ phase: 'stageBan', currentStriker: 1 });
+		length(5); // nobody bans
+		expect(state()).toMatchObject({ phase: 'stagePick', currentStriker: 2 });
+		length(3);
+		expect(state()).toMatchObject({ phase: 'stageBan', currentStriker: 1 });
+		service.strikeStage(3);
+		expect(state().stages).not.toContain(3);
+		length(5); // a ban that isn't one any more
+		expect(state().stages).toContain(3);
+		expect(state().stageLog?.filter((e) => e.game === 2)).toEqual([]);
+		service.pickStage(31);
+		length(3); // picked already: no ban after that
+		expect(state()).toMatchObject({ bestOf: 3, phase: 'charLock', finalStageId: 31 });
+	});
+
+	it('a set the host ended stays ended, whatever its length', () => {
+		const { clientEmitter, state, service } = setup();
+		toGame1(service, 5);
+		service.reportWinner(1);
+		clientEmitter.emit('StrikeEndMatch', 2);
+		clientEmitter.emit('BestOfUpdate', 3);
+		expect(state()).toMatchObject({ bestOf: 3, phase: 'setComplete', setWinner: 2 });
 	});
 
 	it('goes back to 3 when the set is closed or cancelled: later games are no best of 5', () => {
@@ -793,28 +875,32 @@ describe('Who sits where', () => {
 		game.lastFrame!.players[winnerPort === 0 ? 2 : 0]!.post.stocksRemaining = 0;
 		return { ...game, ...more };
 	};
-	const slots = (characters: [number, number]) => played(0, characters).settings!.players as never;
+	/** A game starts: who sits there, by port. */
+	const starts = (service: ElectronSetService, characters: [number, number]) => {
+		const { settings } = played(0, characters);
+		service.gameStarted(settings!, settings!.players as never);
+	};
 	// toGame1: A picks 2 on the first phone, B picks 20 on the second.
 	const start = () => {
 		const all = setup();
 		toGame1(all.service);
-		return { ...all, list: (...games: GameStats[]) => all.localEmitter.emit('RecentGames', games) };
+		return all;
 	};
 
 	it('the names follow the people as soon as the first game starts, but a warm-up proves nothing', () => {
 		const { service, state } = start();
-		service.gameStarted(slots([20, 2]));
+		starts(service, [20, 2]);
 		expect([state().p1Name, state().p2Name, state().sidesSwapped, state().sidesSure]).toEqual(['B', 'A', true, undefined]);
 		expect(state().characters).toEqual({ p1: 20, p2: 2 });
 		// They had tried each other's characters: now the real game.
-		service.gameStarted(slots([2, 20]));
+		starts(service, [2, 20]);
 		expect([state().p1Name, state().sidesSwapped]).toEqual(['A', false]);
 	});
 
 	it('a counted game proves it: names and phones change sides, the results stay with the ports', () => {
 		const { state, list, clientEmitter, tokens } = start();
 		list(played(0, [20, 2]));
-		expect([state().p1Name, state().p2Name, state().sidesSure]).toEqual(['B', 'A', true]);
+		expect([state().p1Name, state().p2Name, state().sidesSure]).toEqual(['B', 'A', 'picks']);
 		expect([state().score, state().lastWinner, state().currentStriker]).toEqual([{ p1: 1, p2: 0 }, 1, 1]);
 		expect(state().games[0]).toMatchObject({ winner: 1, p1Char: 20, p2Char: 2, stocks: [2, 0] });
 		// B won, so B's phone (the second link) bans now.
@@ -859,17 +945,43 @@ describe('Who sits where', () => {
 		expect([state().p1Name, state().p2Name, state().sidesSure]).toEqual(['MANG', 'ZAIN', true]);
 	});
 
-	it('a game added by hand is what the host says', () => {
-		const { state, list } = start();
-		list(played(2, [20, 2], { isMock: true }));
-		expect([state().p1Name, state().sidesSure, state().score]).toEqual(['A', true, { p1: 0, p2: 1 }]);
+	it('a game added by hand names a person, but proves nothing: the first real one does', () => {
+		const { service, state, list, storeGames } = start();
+		const byHand = played(2, [2, 20], { isMock: true }); // B won
+		list(byHand);
+		expect([state().p1Name, !!state().sidesSure, state().score, state().games[0].byName]).toEqual(['A', false, { p1: 0, p2: 1 }, 'game']);
+		service.strikeStage(3); service.pickStage(8); service.selectCharacter(2, 20); service.selectCharacter(1, 2);
+		list(byHand, played(0, [20, 2])); // B sits on the lower port, and wins again
+		expect([state().p1Name, state().sidesSure, state().score]).toEqual(['B', 'picks', { p1: 2, p2: 0 }]);
+		expect(storeGames.turnNamed).toHaveBeenCalledTimes(1);
+	});
+
+	it('what the host said about the seats stays when a game is added by hand, and goes with the game it was about', () => {
+		const { state, list, clientEmitter } = start();
+		clientEmitter.emit('StrikePeople', false);
+		list(played(2, [2, 20], { isMock: true }));
+		expect(state().sidesSure).toBe('offline');
+		list(played(2, [2, 20], { isMock: true }), played(0, [2, 20]));
+		list(played(2, [2, 20], { isMock: true }));
+		expect(state().sidesSure).toBe(false);
+	});
+
+	it('a result the host gave goes with the person when the seats turn out to be the other way round', () => {
+		const { service, state, list } = setup();
+		service.startSet('A', 'B', 5);
+		const first = played(0, [2, 2], { resultOverride: { winnerSlot: 1, note: '' } }); // the same character twice: B won
+		list(first);
+		expect([state().sidesSure, state().score]).toEqual([undefined, { p1: 0, p2: 1 }]);
+		service.pickStage(8); service.selectCharacter(2, 20); service.selectCharacter(1, 2);
+		starts(service, [20, 2]);
+		expect([state().p1Name, state().score, state().games[0].winner]).toEqual(['B', { p1: 1, p2: 0 }, 1]);
 	});
 
 	it('stocks are only kept when they show who won', () => {
 		const quit = played(2, [2, 20]);
 		quit.lastFrame!.players[0]!.post.stocksRemaining = 3; // the one ahead left
-		expect(setSlotResult(quit, quit)).toEqual({ winner: 1, chars: [2, 20, null, null] });
-		expect(setSlotResult(played(2, [2, 20], { resultOverride: { winnerSlot: 0, note: '' } }), quit)).toEqual({ winner: 0, chars: [2, 20, null, null] });
+		expect(setSlotResult(quit)).toEqual({ winner: 1, chars: [2, 20, null, null] });
+		expect(setSlotResult(played(2, [2, 20], { resultOverride: { winnerSlot: 0, note: '' } }))).toEqual({ winner: 0, chars: [2, 20, null, null] });
 	});
 });
 
@@ -881,28 +993,28 @@ describe('A set stays what it is', () => {
 	};
 
 	it('when the players go on with friendlies after it', () => {
-		const { service, state, localEmitter } = setup();
+		const { state, list, otherList, clientEmitter, service } = setup();
 		toGame1(service);
-		localEmitter.emit('RecentGames', [slippiGame(0), slippiGame(0)]);
+		list(slippiGame(0), slippiGame(0));
 		expect([state().phase, state().score]).toEqual(['setComplete', { p1: 2, p2: 0 }]);
-		service.gameStarted([]);
-		localEmitter.emit('RecentGames', []); // a new game after a decided set clears the list
-		localEmitter.emit('RecentGames', [slippiGame(1)]);
+		otherList(); // a new game after a decided set begins its own list
+		list();
+		list(slippiGame(1));
 		expect([state().phase, state().score]).toEqual(['setComplete', { p1: 2, p2: 0 }]);
-		service.startSet('A', 'B', 3);
-		localEmitter.emit('RecentGames', [slippiGame(1)]);
+		expect([service.wantsGames(), service.isPlaying(slippiGame(1).settings!)]).toEqual([false, false]);
+		clientEmitter.emit('StartSet', 'A', 'B', 3);
+		list(slippiGame(1));
 		expect(state().score).toEqual({ p1: 0, p2: 1 });
 	});
 
 	it('when somebody else plays online, and it takes other people once the host emptied it', () => {
-		const { service, state, localEmitter } = setup();
+		const { service, state, list } = setup();
 		toGame1(service);
-		localEmitter.emit('RecentGames', [online(0, ['A#1', 'B#2'])]);
-		localEmitter.emit('RecentGames', [online(1, ['A#1', 'C#3'])]);
-		expect(state().score).toEqual({ p1: 1, p2: 0 });
-		localEmitter.emit('RecentGames', []);
-		localEmitter.emit('RecentGames', [online(1, ['A#1', 'C#3'])]);
-		expect(state().score).toEqual({ p1: 0, p2: 1 });
+		const [own, foreign] = [online(0, ['A#1', 'B#2']), online(1, ['A#1', 'C#3'])];
+		list(own);
+		expect([service.isPlaying(own.settings!), service.isPlaying(foreign.settings!)]).toEqual([true, false]);
+		list();
+		expect([state().score, service.isPlaying(foreign.settings!)]).toEqual([{ p1: 0, p2: 0 }, true]);
 	});
 
 	it('when a player moves to another port', () => {

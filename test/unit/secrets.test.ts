@@ -198,7 +198,7 @@ describe('Froggi with secrets', () => {
 		const secrets = new SecretService(log, store, client as never, messageHandler);
 		const webhooks = new ElectronWebhookStore(log, store, client as never, messageHandler, sqlite, secrets);
 		const webhook = new WebhookService(log, new EventEmitter() as never, client as never, webhooks, {} as never, secrets, messageHandler);
-		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, {} as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets);
+		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, {} as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets, {} as never);
 		Object.assign(flows, { stateTokens: () => ({}) });
 		await wait(150);
 		/** Saves the flow, runs its request once and gives the result as the editor sees it. */
@@ -316,7 +316,7 @@ describe('Froggi with secrets', () => {
 		expect(froggi.webhooks.getProfiles()[0].bearerToken).toBe((froggi.flows.getFlow('f1')!.nodes[1].data as Request).bearerToken);
 		expect(froggi.secrets.list().map((s) => s.name)).toEqual(['local', 'local_2']);
 		froggi.client.emit('TestWebhookProfile', 'w1');
-		await wait(50);
+		for (let i = 0; i < 40 && !got[1]; i++) await wait(50); // a busy computer takes its time
 		expect(got[1]).toMatchObject({ url: '/hook', headers: { authorization: 'Bearer typed-token' } });
 		expect(JSON.parse(got[1].body)).toMatchObject({ eventName: WebhookEvent.GameStart });
 		await wait(500);

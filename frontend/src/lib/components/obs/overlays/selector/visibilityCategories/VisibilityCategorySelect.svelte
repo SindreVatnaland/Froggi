@@ -25,6 +25,7 @@
 	import InGameNumberVisibilitySelect from './InGameNumberVisibilitySelect.svelte';
 	import StrikeVisibilitySelect from './StrikeVisibilitySelect.svelte';
 	import IronManVisibilitySelect from './IronManVisibilitySelect.svelte';
+	import StartggVisibilitySelect from './StartggVisibilitySelect.svelte';
 	import ControllerVisibilitySelect from './ControllerVisibilitySelect.svelte';
 
 	export let selectedVisibilityOption: SelectedVisibilityCondition;
@@ -130,6 +131,10 @@
 			visible: true,
 		},
 		{
+			category: VisibilityCategory.Startgg,
+			visible: true,
+		},
+		{
 			category: VisibilityCategory.IronMan,
 			visible: true,
 		},
@@ -197,6 +202,9 @@
 	{/if}
 	{#if shown === VisibilityCategory.StageStriking}
 		<StrikeVisibilitySelect on:select={select} {selectedVisibilityOption} />
+	{/if}
+	{#if shown === VisibilityCategory.Startgg}
+		<StartggVisibilitySelect on:select={select} {selectedVisibilityOption} />
 	{/if}
 	{#if shown === VisibilityCategory.Controller}
 		<ControllerVisibilitySelect on:select={select} {selectedVisibilityOption} />

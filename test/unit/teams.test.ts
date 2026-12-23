@@ -1,6 +1,7 @@
 import path from 'path';
 import { SlippiGame } from '@slippi/slippi-js/node';
-import { getTeamWinnerIndex, isLighterTeammate, isTeamsTie, orderTeams, playersForSlot, slotOrder, teamReference } from '../../frontend/src/lib/utils/teams';
+import { getTeamWinnerIndex, isLighterTeammate, isTeamsTie, orderTeams, playersForSlot, slotOrder } from '../../frontend/src/lib/utils/teams';
+import { decideSides, sidesOf } from '../../frontend/src/lib/utils/sides';
 import { isTiedGame } from '../../frontend/src/lib/utils/gamePredicates';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
@@ -28,18 +29,19 @@ describe('teams: order and slots', () => {
 		expect(slotOrder(teams).map((x) => x.playerIndex)).toEqual([0, 1, 3, 2]); // T1P1, T2P1, T1P2, T2P2
 	});
 
+	/** Player tags of Team 1 and Team 2 in a game after game 1. */
+	const next = (list: ReturnType<typeof p>[]) => {
+		const after = { settings: { isTeams: true, players: list } as never };
+		return sidesOf({ ...after, sides: decideSides(after.settings, [game({})]) }).map((team) => team.map((x) => x.connectCode));
+	};
+
 	it('later games keep each team in its slot even when they swap colours', () => {
-		const reference = teamReference(orderTeams(players)); // blue(EME,UWU) = Team 1
 		const swapped = players.map((x) => ({ ...x, teamId: x.teamId === 0 ? 1 : 0, playerIndex: 3 - x.playerIndex }));
-		const teams = orderTeams(swapped, reference);
-		expect(teams[0].players.map((x) => x.connectCode).sort()).toEqual(['EME#8', 'UWU#444']);
-		expect(teams[0].color).toBe('red');
+		expect(next(swapped).map((team) => [...team].sort())).toEqual([['EME#8', 'UWU#444'], ['BLAC#850', 'NOHACK#0']]); // blue = Team 1, red now
 	});
 
 	it('new players → the team with the lowest port again', () => {
-		const reference = teamReference(orderTeams(players));
-		const others = players.map((x, i) => ({ ...x, connectCode: `NEW#${i}` }));
-		expect(orderTeams(others, reference)[0].players[0].playerIndex).toBe(0);
+		expect(next(players.map((x, i) => ({ ...x, connectCode: `NEW#${i}` })))[0]).toEqual(['NEW#0', 'NEW#3']);
 	});
 });
 

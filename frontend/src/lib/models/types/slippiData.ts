@@ -118,8 +118,7 @@ export interface GameStats {
      * note (e.g. "LRAS by mistake", "DQ: illegal controller"). Wins over what the replay says.
      */
     resultOverride?: { winnerSlot: 0 | 1 | null; note: string } | null;
-    /** On the set's first game: the host swapped sides (Player/Team 1 ↔ 2) and/or the two players inside a team
-     *  (Dashboard → Fix set…). Everything that works out sides from the first game follows (utils/teams.ts setReference). */
+    /** Who is Player/Team 1 in this game: worked out when it starts, turned by the host's "Swap sides" (utils/sides.ts). */
     sides?: SetSides | null;
     /** Highlights of this game (frames in the .slp + score). Not written any more — flows keep highlights in lists. */
     highlights?: GameHighlight[] | null;
@@ -148,10 +147,14 @@ export interface OverallTypeExtended extends OverallType {
 
 export type GameStartTypeExtended = GameStartType & {
     isSimulated: boolean | null;
+    /** A replay that runs in Dolphin. */
+    isReplay?: boolean;
     /** Unique per game start (also per simulated run) — "game starts" fires once per id. */
     gameStartId?: string;
-    /** This game starts a new set (a different match / players, or the last set ended) — flows: {{newSet}}. */
+    /** This game is of another set than the one before it (flows: {{newSet}}). */
     isNewSet?: boolean;
+    /** 1 for the first game of its set. (matchInfo.gameNumber is Slippi's: it goes on when the same two begin another set.) */
+    gameInSet?: number;
     matchInfo: MatchInfoExtended;
 }
 
@@ -246,10 +249,10 @@ export interface GameHighlight {
     score: number;
 }
 
-/** Host fixes to who is Player/Team 1 and 2 for a set (stored on its first game). */
+/** Who is Player/Team 1 and 2 in a game. */
 export interface SetSides {
-    /** Player/Team 1 ↔ 2. */
+    /** The lower port is Player/Team 2. */
     swapped?: boolean;
-    /** Doubles: the two players inside Team 1 / Team 2 swapped (who is "Player 1" vs "Player 3"). */
+    /** Doubles: in Team 1 / Team 2 the higher port is shown first (who is "Player 1" vs "Player 3"). */
     teamOrder?: [boolean, boolean];
 }

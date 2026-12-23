@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
+	import { ChevronRight } from 'lucide-svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
 	import { obsConnection, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
@@ -403,7 +404,7 @@
 			</label>
 		{/if}
 		<details class="headers" open={!!d.headers?.length}>
-			<summary>Headers ({defaultHeaders.length + (d.headers?.length ?? 0)})</summary>
+			<summary class="fold"><ChevronRight size={14} />Headers ({defaultHeaders.length + (d.headers?.length ?? 0)})</summary>
 			{#each defaultHeaders as h (h.name)}
 				<div class="header-row header-row--auto">
 					<span class="h-name">{h.name}</span>
@@ -492,7 +493,6 @@
 	.field-name { width: 6.5rem; flex: none; }
 	.method { width: 7rem; }
 	.method-custom { width: 6rem; }
-	.headers summary { cursor: pointer; color: var(--muted-color); }
 	.headers[open] summary { margin-bottom: 0.3rem; }
 	.header-row { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr) auto; gap: 0.3rem; align-items: start; margin-bottom: 0.3rem; }
 	.header-row--auto { align-items: center; color: var(--muted-color); font-family: monospace; font-size: 0.75rem; }

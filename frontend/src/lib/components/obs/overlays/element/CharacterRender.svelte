@@ -21,7 +21,7 @@
 		: 0;
 	$: characterColorId = defaultPreview
 		? 0
-		: findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0;
+		: player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0;
 
 	let div: HTMLElement;
 </script>

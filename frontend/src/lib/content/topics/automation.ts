@@ -59,8 +59,8 @@ export const automationTopics: ContentTopic[] = [
 				text: 'The default rules (the "Scene switching" flow, Stream → Automation → Flows):',
 				items: [
 					'Dolphin connects → Menu; disconnects → Waiting. A game starts → In game.',
-					'A game ends: set decided + ranked → Rank change; set decided → Post set (150 s, then Menu); during a stage striking set → Post game for 15 s, then Stage striking (only if Post game is still showing); otherwise → Post game (150 s, then Menu).',
-					'Rank changes (the new rank arrived) → Rank change, 8 s later Post set, then Menu. A set starts on the dashboard → Stage striking. A player makes a stage striking choice on their phone (RPS, character, strike, ban, pick) → Stage striking (never over a running game).',
+					'A game ends: set decided + ranked → Rank change (Post set after 30 s if no new rank comes); set decided → Post set (150 s, then Menu); during a stage striking set → Post game for 15 s, then Stage striking (only if Post game is still showing); otherwise → Post game (150 s, then Menu).',
+					'Rank changes (the new rank arrived) → Rank change, 8 s later Post set, then Menu. A set starts on the dashboard, or a player makes a stage striking choice on their phone (RPS, character, strike, ban, pick) → Stage striking (never over a running game).',
 				],
 			},
 			{

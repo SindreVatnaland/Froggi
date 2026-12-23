@@ -65,7 +65,8 @@ export class IronManService {
 	private session: IronManSession | null = null;
 	private lobby: IronManLobbyPayload | null = null;
 
-	private playerName = 'Player';
+	/** From Slippi. Without one I'm Player 1 here, and Player 2 at my friend's. */
+	private playerName?: string;
 	/** The port of my last online game, for games without connect codes. */
 	private lastIndex: number | null = null;
 
@@ -111,7 +112,7 @@ export class IronManService {
 		switch (message.type) {
 			case 'IronManJoin': {
 				this.peerCode = message.connectCode ?? null;
-				const opponentName = message.playerName ?? 'Guest';
+				const opponentName = message.playerName ?? 'Player 2';
 				if (this.lobby) {
 					Object.assign(this.lobby, { opponentConnected: true, opponentName });
 					this.sendLobby();
@@ -165,12 +166,12 @@ export class IronManService {
 			// Into a run that goes already (Froggi was closed, or somebody left): with the characters that are left.
 			this.lobby = null;
 			this.startSession({
-				settings, localRoster: yours, opponentRoster: roster, role: 'guest', localName: this.playerName, opponentName: playerName ?? null,
+				settings, localRoster: yours, opponentRoster: roster, role: 'guest', localName: this.playerName ?? 'Player 1', opponentName: playerName ?? 'Player 2',
 				localPlayerIndex: this.lastIndex, opponentConnected: true, startedAt: 0, winner: null, pendingCarryStocks: null,
 			}, Number(elapsed) || 0);
 			return;
 		}
-		this.openGuestLobby(playerName ?? null, settings);
+		this.openGuestLobby(playerName ?? 'Player 2', settings);
 		this.onPeerStart(roster);
 	}
 
@@ -188,7 +189,7 @@ export class IronManService {
 			this.emitState();
 		}
 		this.peerRoster = null;
-		this.lobby = { role: 'guest', opponentConnected: true, opponentName, localName: this.playerName, settings };
+		this.lobby = { role: 'guest', opponentConnected: true, opponentName, localName: this.playerName ?? 'Player 1', settings };
 		this.sendLobby();
 	}
 
@@ -210,7 +211,7 @@ export class IronManService {
 				localRoster: { slots: roster.slots.map((slot) => ({ ...slot, depleted: false, completed: false, stocksRemaining: settings.stocksPerChar })), currentIndex: 0 },
 				opponentRoster: roster,
 				role: 'guest',
-				localName: this.playerName,
+				localName: this.playerName ?? 'Player 1',
 				opponentName: this.lobby.opponentName,
 				localPlayerIndex: this.lastIndex,
 				opponentConnected: true,
@@ -262,7 +263,7 @@ export class IronManService {
 		this.clientEmitter.on('IronManStartLobby', (settings: IronManSettings) => {
 			this.forgetPeer();
 			this.session = null;
-			this.lobby = { role: 'host', opponentConnected: false, opponentName: null, localName: this.playerName, settings };
+			this.lobby = { role: 'host', opponentConnected: false, opponentName: null, localName: this.playerName ?? 'Player 1', settings };
 			this.direct.game = 'ironman';
 			this.sendLobby();
 			this.emitState();

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import type { GameStartTypeExtended, GameStats } from '$lib/models/types/slippiData';
-	import { currentPlayers, electronEmitter, recentGames } from '$lib/utils/store.svelte';
+	import { currentPlayers, electronEmitter, recentGames, strikeState } from '$lib/utils/store.svelte';
 	import { STAGE_DATA, Stage } from '$lib/models/constants/stageData';
 	import { Character } from '$lib/models/enum';
 	import { CHARACTERS_EXTERNAL_INTERNAL } from '$lib/models/constants/characterData';
@@ -9,6 +9,7 @@
 	import CharacterIcon from './CharacterIcon.svelte';
 	import Select from '$lib/components/input/Select.svelte';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { sidesWith } from '$lib/utils/sides';
 
 	export let open: boolean;
 	export let selectedGameIndex: number;
@@ -29,7 +30,7 @@
 
 	const fill = () => { // once, as it opens
 		ports = $currentPlayers?.length > 1 ? [$currentPlayers[0].playerIndex, $currentPlayers[1].playerIndex] : [0, 1];
-		const last = $recentGames.at(-1)?.settings;
+		const last = $strikeState?.elsewhere ? undefined : $recentGames.at(-1)?.settings; // another match's characters are not the set's
 		settings =
 			last && ports.every((port) => findSettingsPlayer(last.players, port))
 				? last
@@ -65,6 +66,7 @@
 				postGameStats: null,
 				score: [0, 0],
 				settings: { ...settings, stageId, players: settings.players.map((p) => (ports.includes(p?.playerIndex) ? { ...p, characterId: characters[ports.indexOf(p.playerIndex)] } : p)) },
+				sides: sidesWith(settings, ports),
 				timestamp: null,
 				isReplay: false,
 			} as unknown as GameStats,

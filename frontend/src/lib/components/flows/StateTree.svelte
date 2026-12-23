@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
+	import { ChevronRight } from 'lucide-svelte';
 
 	// One level of an expandable object; leaves are buttons that pick their full path.
 	export let value: unknown;
@@ -21,7 +22,7 @@
 		<li>
 			{#if isBranch(v)}
 				<details open={depth < openDepth}>
-					<summary><span class="k">{key}</span><span class="count">{Array.isArray(v) ? v.length : Object.keys(v ?? {}).length}</span></summary>
+					<summary class="fold"><ChevronRight size={12} /><span class="k">{key}</span><span class="count">{Array.isArray(v) ? v.length : Object.keys(v ?? {}).length}</span></summary>
 					<svelte:self value={v} path={join(key)} {openDepth} depth={depth + 1} on:pick />
 				</details>
 			{:else}
@@ -36,9 +37,9 @@
 <style>
 	.tree { list-style: none; margin: 0; padding-left: 0.85rem; border-left: 1px solid var(--line-color); }
 	.tree.root { padding-left: 0; border-left: none; }
-	summary { cursor: pointer; padding: 0.15rem 0.2rem; font-size: 0.8125rem; border-radius: 0.25rem; }
+	summary { width: 100%; padding: 0.15rem 0.2rem; font-size: 0.8125rem; border-radius: 0.25rem; color: inherit; }
 	summary:hover, .leaf:hover { background: var(--tint-color); }
-	.count { margin-left: 0.4rem; font-size: 0.75rem; color: var(--muted-color); }
+	.count { margin-left: 0.15rem; font-size: 0.75rem; color: var(--muted-color); }
 	.leaf { display: flex; gap: 0.6rem; width: 100%; padding: 0.15rem 0.2rem 0.15rem 1rem; border-radius: 0.25rem; background: none; color: inherit; text-align: left; font-size: 0.75rem; }
 	.k { font-family: monospace; }
 	.v { margin-left: auto; color: var(--muted-color); font-family: monospace; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -3,7 +3,7 @@
 	import { CHARACTERS_INTERNAL_EXTERNAL } from '$lib/models/constants/characterData';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
-	import { currentPlayers, gameFrame, gameSettings } from '$lib/utils/store.svelte';
+	import { gameFrame, gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
 	export let dataItem: GridContentItem;
@@ -19,7 +19,7 @@
 		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0;
 	$: characterColorId = preview
 		? 0
-		: $currentPlayers[player?.playerIndex ?? 0].characterColor ?? 0;
+		: player?.characterColor ?? 0;
 </script>
 
 {#key $gameSettings}

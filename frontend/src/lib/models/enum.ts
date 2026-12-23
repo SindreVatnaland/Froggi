@@ -98,6 +98,7 @@ export enum ElementCategory {
 	Game4Summary = 'Game 4',
 	Game5Summary = 'Game 5',
 	StageStriking = 'Stage striking',
+	Startgg = 'start.gg',
 	Minigames = 'Minigames',
 	Custom = 'Your own',
 }

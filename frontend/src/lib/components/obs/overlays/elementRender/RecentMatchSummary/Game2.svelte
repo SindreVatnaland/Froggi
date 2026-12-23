@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { shownGame } from '$lib/utils/gamePredicates';
+	import { shownPlayers } from '$lib/utils/sides';
+	import { playersForSlot } from '$lib/utils/teams';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
@@ -8,19 +10,15 @@
 	import CharacterIcon from '../../element/CharacterIcon.svelte';
 	import CharacterRender from '../../element/CharacterRender.svelte';
 	import { Character } from '$lib/models/enum';
-	import { GameStats, Player } from '$lib/models/types/slippiData';
+	import { GameStats } from '$lib/models/types/slippiData';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview: boolean;
 	export let style: GridContentItemStyle;
 	export let recentGames: GameStats[];
-	export let currentPlayers: Player[];
 
-	$: gameNumber = recentGames.length > 5 ? -5 : 0;
-	$: game = recentGames.at(gameNumber);
-
-	$: player1 = findSettingsPlayer(game?.settings?.players, currentPlayers?.at(0)?.playerIndex ?? 0);
-	$: player2 = findSettingsPlayer(game?.settings?.players, currentPlayers?.at(1)?.playerIndex ?? 1);
+	$: game = recentGames.at(shownGame(recentGames, 2));
+	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGame2Stage}
@@ -94,7 +92,7 @@
 {:else if dataItem?.elementId === CustomElement.CurrentSetGame2Player1StocksRemaining}
 	<TextElement {style} {dataItem}>
 		{game
-			? game?.lastFrame?.players?.[currentPlayers?.at(0)?.playerIndex ?? 0]?.post
+			? game?.lastFrame?.players?.[player1?.playerIndex ?? 0]?.post
 					.stocksRemaining
 			: defaultPreview
 			? `0`
@@ -103,7 +101,7 @@
 {:else if dataItem?.elementId === CustomElement.CurrentSetGame2Player2StocksRemaining}
 	<TextElement {style} {dataItem}>
 		{game
-			? game?.lastFrame?.players?.[currentPlayers?.at(1)?.playerIndex ?? 1]?.post
+			? game?.lastFrame?.players?.[player2?.playerIndex ?? 1]?.post
 					.stocksRemaining
 			: defaultPreview
 			? `1`

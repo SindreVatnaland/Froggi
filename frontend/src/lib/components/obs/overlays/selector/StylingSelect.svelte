@@ -20,6 +20,7 @@
 	import { getNewElementPayload } from '../edit/OverlayHandler.svelte';
 	import Part from '../edit/Part.svelte';
 	import NumberInput from '$lib/components/input/NumberInput.svelte';
+	import { rowMeaning } from '$lib/utils/tournament';
 	import VisibilitySelect from './VisibilitySelect.svelte';
 	import AnimationTriggerSelect from './AnimationTriggerSelect.svelte';
 	import type { SelectedAnimationTriggerCondition } from '$lib/models/types/animationOption';
@@ -115,6 +116,7 @@
 	const PICTURES = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'];
 	$: hasContent =
 		playerChoices.length > 0 ||
+		!!rowMeaning(selectedElementId) ||
 		isPackCharacter ||
 		rpsIconSettings ||
 		[CustomElement.CustomString, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, CustomElement.HighlightReplay].includes(selectedElementId);
@@ -181,7 +183,7 @@
 	$: zoom = payload.zoom ?? (box ? oldZoom(box, overlay.aspectRatio) : 100);
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'assetPack', 'rpsIcons', 'description'];
+	const CONTENT = ['string', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description'];
 	$: styleKey = `${$statsScene}-${getSettingsType(selectedElementId)}`;
 	let savedStyle: ElementPayload | null = null;
 	$: savedStyle = JSON.parse(localStorage.getItem(styleKey) ?? 'null');
@@ -255,6 +257,10 @@
 			<Select label="Player" selected={playerChoice} on:change={(e) => pickPlayer(e.detail)}>
 				{#each playerChoices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
 			</Select>
+		{/if}
+		{#if rowMeaning(selectedElementId)}
+			<NumberInput label="Row" min={1} max={32} value={payload.row ?? 1} on:change={(e) => (payload.row = Math.round(e.detail))} />
+			<p class="note">{rowMeaning(selectedElementId)}</p>
 		{/if}
 		{#if isPackCharacter}
 			<Select label="Pictures" bind:selected={payload.assetPack}>

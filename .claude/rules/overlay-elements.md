@@ -4,7 +4,7 @@ paths:
   - "frontend/src/lib/components/obs/overlays/{Board,GridContent,GridElements}.svelte"
   - "frontend/src/lib/components/obs/overlays/elementCategories.ts"
   - "frontend/src/lib/models/constants/customElement.ts"
-  - "frontend/src/lib/utils/{elementTriggers,elementKind,countUp,controllerStyle,controllerConditions,doublesConditions,playerVariants,overlayElementDefaults,disallowedElements}.ts"
+  - "frontend/src/lib/utils/{elementTriggers,elementKind,countUp,controllerStyle,controllerConditions,doublesConditions,playerVariants,overlayElementDefaults,disallowedElements,tournament}.ts"
   - "electron/services/mcp/tools/overlaySchema.ts"
   - "frontend/src/routes/obs/debug/controller/**"
   - "test/unit/{elementTriggers,countUp,controllerConditions,doublesConditions,playerVariants}.test.ts"
@@ -27,5 +27,11 @@ paths:
 **Outline:** `GridElements.svelte` gives every element a black text outline (`-webkit-text-stroke`) and children inherit it: a part with paper of its own (Bingo, Iron Man) sets it to 0.
 
 **Web page elements (`utils/pageZoom.ts`, `preview/NonInteractiveIFrame.svelte`):** `payload.zoom` 100 = as large as in an OBS browser source of that size. Without a zoom (made before it existed) the page is 1920 px wide and scaled into the box, as it always was. New ones get 100.
+
+**The pickers (`selector/Picker.svelte`):** a search reads the group, the `.heading` above an option and its name, and only when no name has the words also the descriptions. A heading with nothing left under it is hidden.
+
+**Text and fonts (`TextFitMulti.svelte`):** a text is fitted again when a font has loaded: Froggi's own fonts come with the first text that uses them, after it was measured.
+
+**start.gg elements** (`elementRender/Tournament.svelte`, `utils/tournament.ts`): see `startgg.md`.
 
 **Bingo / Iron Man elements:** the running game, also in the editor and in previews; without one a sample in previews and nothing on stream. After a win the board becomes the round "Bingo!" stamp until the next one.

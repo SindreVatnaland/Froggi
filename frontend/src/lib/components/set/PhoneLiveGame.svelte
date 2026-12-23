@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Minimal live game for the strike phone while a game is played: stocks, percent and timer for
-	// both set players (Player 1 = Froggi's Player 1 = lower port). Shows nothing between games.
+	// both set players (Player 1 = Froggi's Player 1, on whatever port). Shows nothing between games.
 	import { currentPlayers, gameFrame, gameSettings, gameState } from '$lib/utils/store.svelte';
 	import { InGameState } from '$lib/models/enum';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';

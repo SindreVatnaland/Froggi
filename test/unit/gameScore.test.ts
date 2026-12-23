@@ -63,9 +63,10 @@ describe('getGameScore — indexed by player slot', () => {
 });
 
 describe('getPlayerSlot / didPlayerWin', () => {
-	it('slot follows the set reference order', () => {
-		const ref = game([[0, 'AAA#1'], [1, 'BBB#2']]).settings!.players;
-		expect(getPlayerSlot(game([[0, 'BBB#2'], [1, 'AAA#1']]), 1, ref)).toBe(0);
+	it('the lower port is slot 0, unless the game says otherwise', () => {
+		const g = game([[0], [2]]);
+		expect([getPlayerSlot(g, 0), getPlayerSlot(g, 2)]).toEqual([0, 1]);
+		expect([getPlayerSlot({ ...g, sides: { swapped: true } }, 0), getPlayerSlot({ ...g, sides: { swapped: true } }, 2)]).toEqual([1, 0]);
 	});
 	it('didPlayerWin uses the slot for ports 1 + 3', () => {
 		const g = { ...game([[0], [2]], { winner: 2 }), score: [0, 1] } as GameStats;
@@ -114,9 +115,10 @@ describe('disconnect endings', () => {
 });
 
 describe('swapped sides (Fix set…)', () => {
-	it('singles: the score, a hand-set result and slots follow the swap stored on the first game', () => {
+	it('singles: every game has its own, one without any follows the game before it', () => {
 		const g1 = { ...game([[0, 'A#1'], [1, 'B#2']], { winner: 0 }), sides: { swapped: true } } as GameStats;
 		const g2 = game([[0, 'A#1'], [1, 'B#2']], { winner: 0 });
+		expect(getGameScore([g1, { ...g2, sides: { swapped: false } }])).toEqual([1, 1]);
 		expect(getGameScore([g1, g2])).toEqual([0, 2]); // A (port 1) is now Player 2
 		const forced = { ...game([[0, 'A#1'], [1, 'B#2']]), resultOverride: { winnerSlot: 0 as const, note: '' } } as GameStats;
 		expect(getGameScore([g1, forced])).toEqual([1, 1]); // hand-set results name the side as shown

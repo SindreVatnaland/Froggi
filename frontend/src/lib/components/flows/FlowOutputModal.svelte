@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChevronRight } from 'lucide-svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { sampleObject, type SchemaRow } from '$lib/utils/flowKeys';
@@ -41,7 +42,7 @@
 						</tbody>
 					</table>
 					<details>
-						<summary>Example</summary>
+						<summary class="fold"><ChevronRight size={14} />Example</summary>
 						<pre>{JSON.stringify(sampleObject(section.rows, section.strip), null, 2)}</pre>
 					</details>
 				{/if}
@@ -63,6 +64,5 @@
 	.type { color: var(--muted-color); white-space: nowrap; }
 	.example { font-family: monospace; font-size: 0.75rem; color: var(--muted-color); max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	details { margin-top: 0.4rem; font-size: 0.75rem; }
-	summary { cursor: pointer; color: var(--muted-color); }
-	pre { padding: 0.5rem; border-radius: 0.25rem; background: var(--tint-color); overflow-x: auto; }
+	pre { margin-top: 0.4rem; padding: 0.5rem; border-radius: 0.25rem; background: var(--tint-color); overflow-x: auto; }
 </style>

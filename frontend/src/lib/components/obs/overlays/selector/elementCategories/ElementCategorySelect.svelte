@@ -32,6 +32,7 @@
 	import RankChangeData from './SlippiData/RankChangeData.svelte';
 	import Player1PredictedSlippiData from './PredictedSlippiData/Player1PredictedSlippiData.svelte';
 	import StrikingElementSelect from './Striking/StrikingElementSelect.svelte';
+	import StartggElementSelect from './Startgg/StartggElementSelect.svelte';
 	import BingoElementSelect from './Bingo/BingoElementSelect.svelte';
 	import IronManElementSelect from './IronMan/IronManElementSelect.svelte';
 	import LiveGameElementSelect from './LiveGame/LiveGameElementSelect.svelte';
@@ -82,6 +83,7 @@
 		{ category: ElementCategory.Game4Summary, scenes: POST },
 		{ category: ElementCategory.Game5Summary, scenes: POST },
 		{ category: ElementCategory.StageStriking, scenes: ALL },
+		{ category: ElementCategory.Startgg, scenes: ALL },
 		{ category: ElementCategory.Minigames, scenes: ALL },
 		{ category: ElementCategory.Custom, scenes: ALL },
 	];
@@ -105,6 +107,9 @@
 	{/if}
 	{#if shown === ElementCategory.StageStriking}
 		<StrikingElementSelect on:select={select} />
+	{/if}
+	{#if shown === ElementCategory.Startgg}
+		<StartggElementSelect on:select={select} />
 	{/if}
 	{#if shown === ElementCategory.Custom}
 		<CustomElementSelect on:select={select} />

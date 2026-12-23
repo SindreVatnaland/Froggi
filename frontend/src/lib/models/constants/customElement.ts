@@ -815,6 +815,25 @@ export enum CustomElement {
     InGamePlayer2CharacterSeriesSymbol = 6231,
     InGamePlayer2CharacterSeriesSymbolUltimate = 6232,
 
+    // start.gg: words and numbers, one fact each (utils/tournament.ts)
+    TournamentName = 5400,
+    TournamentEvent = 5401,
+    TournamentEntrants = 5402,
+    // The best so far: payload.row 1 is first
+    TournamentStandingsName = 5410,
+    TournamentStandingsPlace = 5411,
+    TournamentStandingsRecord = 5412,
+    TournamentStandingsSeed = 5413,
+    TournamentPlayer1Seed = 5420,
+    TournamentPlayer2Seed = 5421,
+    /** Sets the two won against each other before this one */
+    TournamentPlayer1HeadToHead = 5430,
+    TournamentPlayer2HeadToHead = 5431,
+    // These earlier sets: payload.row 1 is the latest
+    TournamentEarlierSetTournament = 5440,
+    TournamentEarlierSetRound = 5441,
+    TournamentEarlierSetScore = 5442,
+
     // Stage Striking
     StrikeRpsPlayer1Choice = 7000,
     /** Rock / paper / scissors as an icon (built-in SVG or payload.rpsIcons); shuffles ~1.5 s on the reveal */

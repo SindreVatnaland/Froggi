@@ -39,7 +39,7 @@
 		isCurrentPlayer: isCurrent,
 		prev,
 		current: curr,
-		diff: curr - prev,
+		diff: Math.round((curr - prev) * 10) / 10,
 	});
 
 	const SCHEMAS_DATA: Record<WebhookEvent, unknown> = {
@@ -391,6 +391,7 @@
 	.off { opacity: 0.45; }
 	.address { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.375rem; }
+	.schema + .row { border-top: 1px solid var(--line-color); }
 	.schema { padding: 0.75rem 0.875rem; overflow-x: auto; border-top: 1px solid var(--line-color); font-size: 0.75rem; user-select: text; }
 	.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
 	.part { display: flex; flex-direction: column; gap: 0.25rem; }

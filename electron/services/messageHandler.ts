@@ -405,6 +405,7 @@ export class MessageHandler {
 		// Cheap + time-critical first: a player's phone shows the striking state straight away instead
 		// of waiting for the overlay list etc. to load.
 		this.sendInitMessage(socketId, 'StrikeState', this.storeStrike.getStrikeState());
+		this.sendInitMessage(socketId, 'TournamentInfo', this.startgg.getInfo());
 		this.sendInitMessage(socketId, 'TeamNames', this.storePlayers.getTeamNames());
 		this.sendInitMessage(socketId, 'ContinueSetAcrossSessions', this.storeGames.getContinueSetAcrossSessions());
 		const highlights = container.resolve(ElectronHighlightStore);

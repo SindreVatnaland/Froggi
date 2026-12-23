@@ -130,12 +130,15 @@ export class BingoService {
 	private lobby: BingoLobbyPayload | null = null;
 	private localPlayerIndex: number | null = null;
 	private opponentPlayerIndex: number | null = null;
-	private localPlayerName: string = 'Player 1';
+	/** From Slippi. Without one I'm Player 1 here, and Player 2 at my friend's. */
+	private localPlayerName?: string;
 	private opponentTwitchUsername: string | null = null;
 
 	// Watch-opponent: latest local game settings/score + a throttle for streaming frames.
 	private latestGameSettings: GameStartType | null = null;
 	private latestGameScore: number[] = [0, 0];
+	/** Ports, Player 1 first. */
+	private shownPorts: number[] = [];
 	private lastOpponentStreamAt = 0;
 
 	private link: PeerLink<BingoPeerMessage>;
@@ -233,7 +236,7 @@ export class BingoService {
 	private onGuestMessage(message: BingoPeerMessage) {
 		switch (message.type) {
 			case 'BingoJoin': {
-				const opponentName = message.playerName ?? 'Guest';
+				const opponentName = message.playerName ?? 'Player 2';
 				this.opponentTwitchUsername = message.twitchUsername ?? null;
 				if (this.lobby) {
 					this.lobby = { ...this.lobby, opponentConnected: true, opponentName, opponentTwitchUsername: message.twitchUsername };
@@ -268,7 +271,7 @@ export class BingoService {
 				this.opponentTwitchUsername = message.twitchUsername ?? null;
 				this.endGame();
 				this.openLobby('guest', {
-					opponentConnected: true, opponentName: message.playerName ?? null, opponentTwitchUsername: message.twitchUsername,
+					opponentConnected: true, opponentName: message.playerName ?? 'Player 2', opponentTwitchUsername: message.twitchUsername,
 					settings: isSettings(message.settings) ? message.settings : undefined,
 				});
 				break;
@@ -291,7 +294,7 @@ export class BingoService {
 				const tiles = board.tiles.map((tile) => ({ ...tile, progress: isMine(tile) ? tile.target : 0 }));
 				this.startSession({
 					board: { ...board, tiles }, settings, startedAt: Date.now() - (Number(message.elapsed) || 0), localPlayerIndex: this.localPlayerIndex, role: 'guest',
-					opponentConnected: true, localName: this.localPlayerName, opponentName: message.playerName ?? null,
+					opponentConnected: true, localName: this.localPlayerName ?? 'Player 1', opponentName: message.playerName ?? 'Player 2',
 				});
 				this.theirTiles = new Set(tiles.filter(isTheirs).map((tile) => tile.instanceId));
 				break;
@@ -327,7 +330,7 @@ export class BingoService {
 	}
 
 	private openLobby(role: 'host' | 'guest', lobby: Partial<BingoLobbyPayload> = {}) {
-		this.lobby = { opponentConnected: false, opponentName: null, ...lobby, role, localName: this.localPlayerName, localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
+		this.lobby = { opponentConnected: false, opponentName: null, ...lobby, role, localName: this.localPlayerName ?? 'Player 1', localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
 		if (role === 'host') this.direct.game = 'bingo';
 		this.sendLobby();
 	}
@@ -388,6 +391,8 @@ export class BingoService {
 		this.localEmitter.on('GameScore', (score: number[] | undefined) => {
 			if (score) this.latestGameScore = score;
 		});
+
+		this.localEmitter.on('CurrentPlayers', (players) => (this.shownPorts = (players ?? []).map((player) => player.playerIndex)));
 
 		this.localEmitter.on('GameSettings', (settings: GameStartTypeExtended | undefined) => {
 			this.latestGameSettings = settings ?? null;
@@ -604,14 +609,14 @@ export class BingoService {
 		});
 	}
 
-	/** Keep only the settings fields the live viewer needs. */
+	/** Keep only the settings fields the live viewer needs. Player 1 first: the score beside it is by side, not by port. */
 	private slimSettings(s: GameStartType | null) {
 		if (!s) return null;
 		return {
 			stageId: s.stageId,
 			isTeams: s.isTeams ?? false,
 			startingTimerSeconds: s.startingTimerSeconds ?? 480,
-			players: (s.players ?? []).filter(Boolean).map((p) => ({
+			players: (s.players ?? []).filter(Boolean).sort((a, b) => this.shownPorts.indexOf(a.playerIndex) - this.shownPorts.indexOf(b.playerIndex)).map((p) => ({
 				playerIndex: p.playerIndex, characterId: p.characterId, teamId: p.teamId ?? null,
 			})),
 		};
@@ -1072,7 +1077,7 @@ export class BingoService {
 		this.clearGame();
 		this.lobby = null;
 		this.sendLobby();
-		session.localName = this.localPlayerName;
+		session.localName = this.localPlayerName ?? 'Player 1';
 		session.opponentConnected = this.link.open;
 		this.session = session;
 		this.resetGameState();

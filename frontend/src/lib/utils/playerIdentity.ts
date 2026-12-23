@@ -8,8 +8,9 @@ import { TEAM_COLORS, type TeamsPlayer } from './teams';
  *    Later games: a team keeps its key when it keeps its colour; if one team changed colour, it is
  *    the one whose old colour is missing. Within a team the lower port keeps the "-1" player.
  *    Both teams changed colour → keys follow red > blue > green (the host can fix it by hand).
+ *    Everybody still has their port and character, and the teams play different ones → only colours changed.
  */
-export type KeyedPlayer = TeamsPlayer & { froggiKey?: string | null };
+export type KeyedPlayer = TeamsPlayer & { froggiKey?: string | null; characterId?: number | null };
 
 const colourName = (teamId: number | null | undefined) => {
 	const c = TEAM_COLORS[teamId ?? -1] ?? 'team';
@@ -38,6 +39,12 @@ export function assignKeys(
 	if (!isTeams || !offline.length) return out;
 
 	const now = groupByTeam(offline);
+	const sat = (p: KeyedPlayer) => previous?.find((q) => q?.playerIndex === p.playerIndex && q.characterId === p.characterId)?.froggiKey;
+	const [one, two] = [...now.values()].map((team) => team.map((p) => p.characterId).sort().join());
+	if (one !== two && offline.every(sat)) {
+		for (const p of offline) out[p.playerIndex] = sat(p)!;
+		return out;
+	}
 	const before = groupByTeam((previous ?? []).filter((p): p is KeyedPlayer => !!p && !p.connectCode && !!p.froggiKey));
 
 	// colour (teamId) now → teamId in the previous game

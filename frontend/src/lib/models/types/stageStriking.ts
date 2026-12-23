@@ -23,6 +23,8 @@ export interface GameRecord {
 	p2PartnerChar?: number | null;
 	/** Stocks left per side [1, 2] (a team's together). Missing when they don't show who won. */
 	stocks?: [number, number];
+	/** The host said it, about people and not about ports: the whole game (added by hand), or who won it. */
+	byName?: 'game' | 'winner';
 	warmup: boolean;
 }
 
@@ -77,12 +79,12 @@ export interface StrikeState {
 
 	/** The host swapped sides (Fix set…): a phone link /set/p/N now plays side N's other one (tokens keep their link). */
 	sidesSwapped?: boolean;
-	/** A counted game or the host proved that the names sit on the right sides (utils/strikeSides.ts). */
-	sidesSure?: boolean;
+	/** It is proven that the names sit on the right sides (utils/strikeSides.ts): by the host, who saw a game, or by Slippi's names.
+	 *  'picks' = by what they picked on their phones. 'offline' = the host said it before any game: a wish, picks and Slippi's
+	 *  names count more. */
+	sidesSure?: boolean | 'picks' | 'offline';
 	/** "Winners Semi-Final": from start.gg, or typed at Start set. */
 	round?: string;
-	/** Another game began after the set was complete: the games list isn't this set's any more. */
-	over?: boolean;
 	/** Every strike, ban and pick of the set in order (game 1's left-over stage: a pick by nobody). */
 	stageLog?: StageLogEntry[];
 	/** Stages the previous winner banned for the current game (cleared when it is reported). */
@@ -100,6 +102,10 @@ export interface StrikeState {
 	paused?: boolean;
 	/** Set winner when the host ended the match early (for result reporting). */
 	setWinner?: 1 | 2 | null;
+	/** Another match is on stream (ranked, a friendly): names and score there are not this set's. */
+	elsewhere?: boolean;
+	/** There is a striking step to go back to. */
+	canUndo?: boolean;
 	/** Last change (epoch ms) — a set idle for 3 hours ends on startup. */
 	updatedAt?: number;
 }

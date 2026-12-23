@@ -3,7 +3,7 @@ import type { GameStats } from '../models/types/slippiData';
 /**
  * Doubles (Slippi teams mode). Melee team ids: 0 = red, 1 = blue, 2 = green.
  *  - Team order: in the set's first game Team 1 = the team with the lowest port (colour doesn't matter); later
- *    games keep each TEAM (its players) in the same slot even if the teams swap colours.
+ *    games keep each TEAM (its players) in the same slot even if the teams swap colours (utils/sides.ts).
  *  - Slot order of players: Team 1 P1, Team 2 P1, Team 1 P2, Team 2 P2 — so existing "Player 1 /
  *    Player 2" elements show each team's first player. Within a team, the lower port is P1.
  *  - Winner: LRAS → the quitter's team loses; time → more team stocks, then lower team percent
@@ -32,14 +32,9 @@ export interface Team<P extends TeamsPlayer = TeamsPlayer> {
 
 /** Identity of a player across games: set key (offline doubles), connect code online, else port. */
 export const playerKey = (p: TeamsPlayer) => p.froggiKey || p.connectCode || `port${p.port ?? p.playerIndex + 1}`;
-/** Identity of a team: its players' keys. */
-export const teamKey = (players: TeamsPlayer[]) => players.map(playerKey).sort().join('|');
 
-/**
- * The two teams in slot order (Team 1 first). `reference` = team keys from the set's first game
- * (index 0 = Team 1); without it (or when the players changed) the team with the lowest port is Team 1.
- */
-export function orderTeams<P extends TeamsPlayer>(players: (P | null | undefined)[], reference?: string[]): Team<P>[] {
+/** The teams by port: the one with the lowest port first. Who is Team 1 in a set: utils/sides.ts. */
+export function orderTeams<P extends TeamsPlayer>(players: (P | null | undefined)[]): Team<P>[] {
 	const byTeam = new Map<number, P[]>();
 	for (const p of players) {
 		if (!p) continue;
@@ -51,15 +46,7 @@ export function orderTeams<P extends TeamsPlayer>(players: (P | null | undefined
 		color: TEAM_COLORS[teamId] ?? 'unknown',
 		players: [...members].sort((a, b) => a.playerIndex - b.playerIndex),
 	}));
-	teams.sort((a, b) => a.players[0].playerIndex - b.players[0].playerIndex);
-	if (reference?.length) {
-		const at = (t: Team<P>) => {
-			const i = reference.indexOf(teamKey(t.players));
-			return i < 0 ? 99 : i;
-		};
-		if (teams.every((t) => at(t) < 99)) teams.sort((a, b) => at(a) - at(b));
-	}
-	return teams;
+	return teams.sort((a, b) => a.players[0].playerIndex - b.players[0].playerIndex);
 }
 
 /** Players in slot order: [T1P1, T2P1, T1P2, T2P2] (missing slots skipped). */
@@ -68,33 +55,10 @@ export function slotOrder<P extends TeamsPlayer>(teams: Team<P>[]): P[] {
 	return [t1?.players[0], t2?.players[0], t1?.players[1], t2?.players[1]].filter((p): p is P => !!p);
 }
 
-/** Team keys of a game, Team 1 first — store this from the set's first game as the reference. */
-export const teamReference = (teams: Team[]) => teams.map((t) => teamKey(t.players));
-
-/**
- * Who is side 1 / 2 in a set: from its first game (singles: players by port; doubles: teams by colour),
- * then the host's swaps stored on that game (GameStats.sides): sides swapped → the reference reversed;
- * teamOrder → the two players inside that team reversed (apply with applyTeamOrder).
- */
-export function setReference(first: GameStats | undefined) {
-	const sides = first?.sides ?? undefined;
-	const players = (first?.settings?.players ?? []).filter((p) => p);
-	const teamRef = first?.settings?.isTeams ? teamReference(orderTeams(first.settings.players ?? [])) : undefined;
-	return {
-		players: sides?.swapped ? [...players].reverse() : players,
-		teamRef: teamRef && sides?.swapped ? [...teamRef].reverse() : teamRef,
-		teamOrder: (sides?.teamOrder ?? [false, false]) as [boolean, boolean],
-	};
-}
-
-/** Teams with the host's within-team swaps applied (index = Team 1 / Team 2 as shown). */
-export const applyTeamOrder = <P extends TeamsPlayer>(teams: Team<P>[], teamOrder: [boolean, boolean]): Team<P>[] =>
-	teams.map((t, i) => (teamOrder[i] ? { ...t, players: [...t.players].reverse() } : t));
-
-/** Index (0 = Team 1, 1 = Team 2) of the winning team, or undefined for a tie / no result. */
-export function getTeamWinnerIndex(game: GameStats | undefined, reference?: string[]): number | undefined {
+/** Index (as in orderTeams: 0 = the team with the lowest port) of the winning team, or undefined for a tie / no result. */
+export function getTeamWinnerIndex(game: GameStats | undefined): number | undefined {
 	if (!game?.settings?.isTeams) return undefined;
-	const teams = orderTeams(game.settings.players ?? [], reference);
+	const teams = orderTeams(game.settings.players ?? []);
 	const teamOf = (playerIndex: number) => teams.findIndex((t) => t.players.some((p) => p.playerIndex === playerIndex));
 	const other = (i: number) => (i === 0 ? 1 : i === 1 ? 0 : undefined);
 	const end = game.gameEnd;

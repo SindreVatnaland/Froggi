@@ -156,7 +156,7 @@ describe('Bingo with a friend', () => {
 		host.client.emit('BingoStartLobby');
 		host.wss.emit('connection', stranger);
 		stranger.emit('message', JSON.stringify({ type: 'BingoJoin', version: '2.0.0-beta.1', playerName: 5, twitchUsername: ['x'] }));
-		expect(host.lobby()).toMatchObject({ opponentConnected: true, opponentName: 'Guest' });
+		expect(host.lobby()).toMatchObject({ opponentConnected: true, opponentName: 'Player 2' });
 		stranger.emit('message', '5');
 		stranger.emit('message', 'null');
 

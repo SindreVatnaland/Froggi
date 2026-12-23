@@ -7,6 +7,7 @@ import { GameStatsEntity } from "./entities/game/gameStatsEntity";
 import { PlayerTypeEntity } from "./entities/player/playerEntity";
 import { ElectronGamesStore } from "../../services/store/storeGames";
 import { MessageHandler } from "../../services/messageHandler";
+import { withSides } from "../../../frontend/src/lib/utils/sides";
 
 // A set is at most best-of-N (+ tiebreaks); 30 covers any real set with headroom.
 const MAX_RECENT_GAMES = 30;
@@ -81,20 +82,16 @@ export class SqliteGame {
     }
   }
 
-  async deleteLocalGameStats(): Promise<boolean> {
+  /** Offline, simulated and hand-made games are only kept while somebody looks at them: the lists `keep`. */
+  async deleteLocalGames(keep: string[]): Promise<void> {
     await this.sqlite.initializing;
     try {
-      const localGames = await this.gameStatsRepo.find({ where: { settings: { matchInfo: { mode: "local" } } } });
-      const simulatedGames = await this.gameStatsRepo.find({ where: { settings: { isSimulated: true } } });
-      const mockedGames = await this.gameStatsRepo.find({ where: { isMock: true } });
-      const games = [...localGames, ...simulatedGames, ...mockedGames];
-      if (!localGames) return false;
-      await this.gameStatsRepo.remove(games);
-      await this.sendRecentGames();
-      return true;
+      const games = await this.gameStatsRepo.find({
+        where: [{ settings: { matchInfo: { mode: "local" } } }, { settings: { isSimulated: true } }, { isMock: true }],
+      });
+      await this.gameStatsRepo.remove(games.filter((game) => !keep.includes(game.settings?.matchInfo?.matchId ?? '')));
     } catch (error) {
       this.log.error("Error deleting game stats:", error);
-      return false
     }
   }
 
@@ -111,13 +108,11 @@ export class SqliteGame {
 
   async updateGamesBatch(games: GameStats[]): Promise<void> {
     await this.sqlite.initializing;
-    if (!games.length) return;
     for (const game of games) {
       const entity = game as GameStatsEntity;
       if (!entity.id) continue;
-      await this.gameStatsRepo.update(entity.id, { score: game.score, timestamp: game.timestamp, resultOverride: game.resultOverride ?? null });
+      await this.gameStatsRepo.update(entity.id, { score: game.score, timestamp: game.timestamp, resultOverride: game.resultOverride ?? null, sides: game.sides ?? null });
     }
-    this.messageHandler.sendMessage('RecentGames', games);
   }
 
   /** Save corrected scores only (no broadcast: the caller sends the full list next). */
@@ -129,16 +124,10 @@ export class SqliteGame {
     }
   }
 
-  /** Save the host's side swaps on a set's first game. */
-  async setGameSides(id: number, sides: GameStats['sides']): Promise<void> {
-    await this.sqlite.initializing;
-    await this.gameStatsRepo.update(id, { sides: sides ?? null });
-  }
-
   private async sendRecentGames() {
     const recentGameId = this.storeGames.getRecentGameId()
     const recentGames = await this.getGamesById(recentGameId)
     recentGames.sort((a, b) => (new Date(a.timestamp ?? 0).getTime()) - (new Date(b.timestamp ?? 0).getTime()));
-    this.messageHandler.sendMessage('RecentGames', recentGames);
+    this.messageHandler.sendMessage('RecentGames', withSides(recentGames));
   }
 }

@@ -45,7 +45,7 @@ import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../mod
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
-import type { StartggState } from '../models/types/startgg';
+import type { StartggState, TournamentInfo } from '../models/types/startgg';
 
 export interface MessageEvents {
 	Authorize: (isAuthorized: boolean) => void;
@@ -56,6 +56,7 @@ export interface MessageEvents {
 	AutoUpdaterDownloadUpdate: () => void;
 	AutoUpdaterDownloadUrl: (url: string) => void;
 	AutoUpdaterInstall: () => void;
+	/** How long the set is, 3 or 5: also while it runs. */
 	BestOfUpdate: (bestOf: BestOf) => void;
 	BetaOptIn: (optIn: boolean) => void;
 	SetCloseAction: (action: 'minimize' | 'quit' | null) => void;
@@ -230,6 +231,8 @@ export interface MessageEvents {
 	SwapSides: (kind: 'sides' | 'team1' | 'team2') => void;
 	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
 	SidesSwapped: (kind: 'sides' | 'team1' | 'team2') => void;
+	/** Inside Electron: "Start set" names the people on stream the other way round. */
+	PlayersTurned: () => void;
 	/** Dashboard Start Set. Doubles: `teams` = the typed team names and each team's player tags (lower port first; '' = none). */
 	StartSet: (p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement?: boolean, ruleset?: import('../models/types/stageStriking').StrikeRuleset, teams?: { names: [string, string]; tags: { p1: [string, string]; p2: [string, string] } }, round?: string) => void;
 	StrikeAgreeRequest: (player: 1 | 2, stageId: number, token?: string) => void;
@@ -327,7 +330,6 @@ export interface MessageEvents {
 	StrikePlayerAction: (action: { event: import('../models/types/flow').StrikeEvent; player: 1 | 2 | null; playerName: string | null; phase: string; stage?: string | null; character?: string | null; rps?: string | null }) => void;
 	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string }) => void;
 	ReportWinner: (player: 1 | 2) => void;
-	UndoLastGame: () => void;
 	MarkWarmup: () => void;
 	ResetSet: () => void;
 
@@ -421,6 +423,8 @@ export interface MessageEvents {
 	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
 	StartggSend: (dq?: boolean) => void;
 	StartggState: (state: StartggState) => void;
+	/** For everybody: what overlays show of the tournament and the set (names, places, seeds). null = nothing from start.gg. */
+	TournamentInfo: (info: TournamentInfo | null) => void;
 
 	// ── Playing a minigame with a friend by short code (directService) ─────────
 	DirectHost: () => void;

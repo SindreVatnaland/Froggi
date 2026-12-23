@@ -1,6 +1,6 @@
 // https://www.npmjs.com/package/electron-store
 import Store from 'electron-store';
-import type { GameStats } from '../../../frontend/src/lib/models/types/slippiData';
+import type { GameStats, SetSides } from '../../../frontend/src/lib/models/types/slippiData';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { MessageHandler } from '../messageHandler';
@@ -8,12 +8,29 @@ import {
 	getGameScore,
 	hasGameBombRain,
 } from '../../../frontend/src/lib/utils/gamePredicates';
+import type { GameStartType } from '../../../frontend/src/lib/models/types/slippiTypes';
+import { decideSides, otherWinner, samePeople, turned, turnNamed, withSides } from '../../../frontend/src/lib/utils/sides';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { ElectronLiveStatsStore } from './storeLiveStats';
 import { SqliteGame } from './../../services/sqlite/sqliteGames';
-import { isNil } from 'lodash';
+import { pick, pickBy } from 'lodash';
 import crypto from 'crypto';
 import { dateTimeNow } from '../../utils/functions';
+
+/** Nothing happened for so long: a set or a score from before is over (Froggi was left open, or it is the next day). */
+export const IDLE_MS = 3 * 60 * 60_000;
+
+/** A finished game, as far as it tells who is who. */
+export type Seats = Pick<GameStats, 'settings' | 'sides'>;
+const seatsOf = ({ settings, sides }: Seats): Seats => ({ settings: pick(settings, ['isTeams', 'players']) as Seats['settings'], sides });
+type Swap = 'sides' | 'team1' | 'team2';
+
+const swapped = (sides: SetSides | null | undefined, kind: Swap): SetSides => {
+	if (kind === 'sides') return turned(sides);
+	const order = sides?.teamOrder ?? [false, false];
+	return { swapped: !!sides?.swapped, teamOrder: kind === 'team1' ? [!order[0], order[1]] : [order[0], !order[1]] };
+};
+const time = (game: GameStats) => new Date(game.timestamp ?? 0).getTime();
 
 @singleton()
 export class ElectronGamesStore {
@@ -50,186 +67,302 @@ export class ElectronGamesStore {
 		this.messageHandler.sendMessage('GameScore', this.gameScore);
 	}
 
+	/** Froggi was closed in the middle of a set: flows and Discord know the score before the next game ends. */
+	async restoreScore() {
+		this.gameScore = (await this.getRecentGames()).at(-1)?.score ?? [0, 0];
+	}
+
+	// ── Lists ───────────────────────────────────────────────────────────────────────────────────
+	// A stored game has its list's id as match id. One list is on stream (RecentGames). The host's striking set has a list of
+	// its own: a ranked match in between or a friendly afterwards begins another one, so it can't change the set.
+
+	private last: Promise<unknown> = Promise.resolve();
+	/** One change of the lists after the other: a game that ends and a click of the host at that moment both read a list and
+	 *  write it back. Not inside another one, that would wait for itself. */
+	oneAtATime<T>(change: () => Promise<T>): Promise<T> {
+		const done = this.last.then(async () => {
+			const result = await change();
+			await this.turnNow();
+			return result;
+		});
+		this.last = done.catch(() => undefined);
+		return done;
+	}
+
+	/** The list on stream. */
 	getRecentGameId(): string {
 		return (this.store.get('game.recent.matchId') ?? "") as string;
 	}
 
-	async setRecentGameId(matchId: string) {
-		const recentGameId = this.getRecentGameId();
-		if (recentGameId === matchId) return;
-		await this.clearRecentGames();
-		this.store.set('game.recent.matchId', matchId);
+	/** The list of the host's set: the running one, else the last one. */
+	getSetList(): string {
+		return (this.store.get('game.setList') ?? "") as string;
+	}
+
+	isSetList(): boolean {
+		return !!this.getSetList() && this.getSetList() === this.getRecentGameId();
+	}
+
+	/** The host's set is the one on stream again. (A set from before sets had their own list keeps the games it has.) */
+	toSetList() {
+		const id = this.getSetList() || this.getRecentGameId() || `local-${crypto.randomUUID()}`;
+		this.store.set('game.recent.matchId', id);
+		this.store.set('game.setList', id);
+	}
+
+	async showList() {
+		const games = await this.getRecentGames();
+		this.setGameScore(games.at(-1)?.score);
+		this.messageHandler.sendMessage('RecentGames', games);
+		return games;
+	}
+
+	/**
+	 * An empty list is on stream. `matchId` = Slippi's; when a list has it already this is a rematch in the same online match.
+	 * `after` = the list before, when the same people play on, or one of them. `crossed` = they are named the other way round now.
+	 * `running` = its first game, which is played already: nobody changes sides on stream.
+	 * For the host's set it is there at once, whatever goes on.
+	 */
+	async newList({ matchId = '', keepSides = false, forSet = false, after = '', crossed = false, running }: { matchId?: string; keepSides?: boolean; forSet?: boolean; after?: string; crossed?: boolean; running?: GameStartType } = {}) {
+		const taken = !!matchId && (await this.sqliteGame.getGamesById(matchId)).length > 0;
+		const id = matchId && !taken ? matchId : `${matchId ? `${matchId}~` : 'local-'}${crypto.randomUUID()}`;
+		const then = forSet && after ? this.getSides(after) : undefined;
+		const sides = keepSides || running ? this.getSides() : !then ? undefined : crossed ? turned(then) : then;
+		this.store.set('game.recent.matchId', id);
+		if (forSet) this.store.set('game.setList', id);
+		this.setSides(sides);
+		this.touch();
+		this.setGameScore([0, 0]);
+		this.messageHandler.sendMessage('RecentGames', []);
+		if (running) this.seated(running, sides);
+		const settle = async () => {
+			const last = (await this.getGames(after)).filter((game) => !game.isMock && !game.isReplay).at(-1);
+			const before = this.kept<Seats>('game.before', after) ?? (last && seatsOf(last));
+			if (!running) this.keep('game.before', id, before && crossed ? { ...before, sides: turned(before.sides) } : before);
+			await this.sqliteGame.deleteLocalGames([id, this.getSetList()]);
+		};
+		await (forSet ? this.oneAtATime(settle) : settle());
+		return id;
+	}
+
+	private kept<T>(key: string, list: string): T | undefined {
+		return (this.store.get(key) as Record<string, T> | undefined)?.[list];
+	}
+
+	/** Something about a list: needed as long as it is on stream, or the set's. */
+	private keep(key: string, list: string, value: unknown) {
+		const needed = [this.getRecentGameId(), this.getSetList()];
+		this.store.set(key, pickBy({ ...(this.store.get(key) as object | undefined), [list]: value }, (it, id) => it && needed.includes(id)));
+	}
+
+	private touch() {
+		this.store.set('game.recent.at', dateTimeNow().getTime());
+	}
+
+	/** Nothing joined or changed the list for hours. */
+	isIdle(): boolean {
+		const at = this.store.get('game.recent.at') as number | undefined;
+		return !!at && dateTimeNow().getTime() - at > IDLE_MS;
+	}
+
+	/** Who is Player 1 in the list's running game, or in its next one. A finished game keeps its own (utils/sides.ts). */
+	getSides(list = this.getRecentGameId()): SetSides | undefined {
+		return this.kept('game.sides', list);
+	}
+
+	setSides(sides: SetSides | undefined, list = this.getRecentGameId()) {
+		this.keep('game.sides', list, sides);
+	}
+
+	/** That game is over already: somebody watches its replay. (By its seed: offline games have nothing else.) */
+	async knows({ randomSeed }: GameStartType) {
+		const lists = [...new Set([this.getRecentGameId(), this.getSetList()])];
+		const games = (await Promise.all(lists.map((list) => this.getGames(list)))).flat();
+		return games.some((game) => !game.isMock && !!randomSeed && game.settings?.randomSeed === randomSeed);
+	}
+
+	/** A game of the list on stream begins: these people sit like this, also when the host deletes it later. */
+	seated(settings: GameStartType, sides: SetSides | null | undefined) {
+		this.keep('game.before', this.getRecentGameId(), seatsOf({ settings: settings as Seats['settings'], sides }));
+	}
+
+	/** Where these people sat last, in this list or in the one before it. In the host's set also when only one of them plays on. */
+	getBefore(settings: GameStartType | null | undefined): Seats | undefined {
+		const before = this.kept<Seats>('game.before', this.getRecentGameId());
+		const stays = () => (settings?.players ?? []).some((p) => p?.connectCode && before?.settings?.players?.some((q) => q?.connectCode === p.connectCode));
+		return before && (samePeople(before.settings, settings) || (this.isSetList() && stays())) ? before : undefined;
+	}
+
+	/** Is this game shown the other way round than its two are named? By where the one who plays on sat in the list `after`. */
+	isCrossed(settings: GameStartType, after: string, crossed: boolean): boolean {
+		const before = this.kept<Seats>('game.before', after);
+		if (!before) return crossed;
+		return decideSides(settings, [{ ...before, sides: crossed ? turned(before.sides) : before.sides }]).swapped !== !!this.getSides()?.swapped;
+	}
+
+	private async getGames(list: string): Promise<GameStats[]> {
+		return list ? withSides((await this.sqliteGame.getGamesById(list)) ?? []) : [];
 	}
 
 	async getRecentGames(): Promise<GameStats[]> {
-		const recentGameId = this.getRecentGameId();
-		if (isNil(recentGameId)) return [];
-		const recentGames = await this.sqliteGame.getGamesById(recentGameId);
-		if (!recentGames) return [];
-		return recentGames
+		return this.getGames(this.getRecentGameId());
 	}
 
-	/** A finished game (or a replay the host adds) joins the set's games. */
-	async addMatchGame(newGame: GameStats) {
+	/** A game joins a list: `played` just now, or from a replay of any time. */
+	async addMatchGame(newGame: GameStats, played = false, list = this.getRecentGameId()) {
 		if (hasGameBombRain(newGame)) return;
-		await this.setRecentGameId(newGame.settings?.matchInfo.matchId ?? '');
-		const stored = await this.getRecentGames();
-		const time = (game: GameStats) => new Date(game.timestamp ?? 0).getTime();
-		const games = [...stored, newGame].sort((a, b) => time(a) - time(b));
-		if (games.at(-1) !== newGame) return this.saveGames(games, stored[0].sides); // an earlier one, from a replay
-		// The set's first game carries a swap the host made before it was stored.
-		if (!stored.length) newGame.sides = this.takePendingSides() ?? newGame.sides;
+		list ||= await this.newList();
+		const stored = await this.getGames(list);
+		if (newGame.settings) newGame.settings.matchInfo.matchId = list;
+		newGame.sides ??= decideSides(newGame.settings, stored, this.getSides(list));
+		if (!played) {
+			// The time of one added by hand is made up.
+			const later = stored.findIndex((game) => !game.isMock && time(game) > time(newGame));
+			const games = [...stored];
+			games.splice(later < 0 ? stored.length : later, 0, newGame);
+			this.stampInOrder(games);
+			return this.saveGames(games, list);
+		}
+		// It is the last one, also when the host added some while it was played.
+		newGame.timestamp = new Date(Math.max(time(newGame), ...stored.map((game) => time(game) + 1)));
 		const scores = stored.map((g) => JSON.stringify(g.score));
-		this.applyGamesScore(games);
+		this.applyGamesScore([...stored, newGame], list);
 		// A tiebreaker unscores the tied game before it: save that game's corrected score too.
 		const changed = stored.filter((g, i) => JSON.stringify(g.score) !== scores[i]);
 		if (changed.length) await this.sqliteGame.updateGameScores(changed);
+		this.touch();
 		await this.sqliteGame.addGameStats(newGame);
 	}
 
 	/** A game the host adds by hand. */
 	async insertMockGame(newGame: GameStats, index: number) {
+		if (!this.getRecentGameId()) await this.newList();
 		const games = await this.getRecentGames();
-		const sides = games.length ? games[0].sides : this.takePendingSides();
-		if (!this.getRecentGameId()) this.store.set('game.recent.matchId', `local-${crypto.randomUUID()}`);
-		const matchInfo = games.at(-1)?.settings?.matchInfo ?? { matchId: this.getRecentGameId(), tiebreakerNumber: 0, mode: 'local' };
-		const settings = { ...newGame.settings, matchInfo: { ...matchInfo, gameNumber: null, bestOf: this.storeLiveStats.getBestOf() } };
+		const matchInfo = { ...(games.at(-1)?.settings?.matchInfo ?? { tiebreakerNumber: 0, mode: 'local' }), matchId: this.getRecentGameId(), gameNumber: null, bestOf: this.storeLiveStats.getBestOf() };
 		// The settings are often a copy of a stored game's. With that game's row ids the two would share one row.
-		const ownRows = JSON.parse(JSON.stringify(settings, (key, value) => (key === 'id' ? undefined : value)));
-		games.splice(index, 0, { ...newGame, isMock: true, settings: ownRows });
+		const settings = JSON.parse(JSON.stringify({ ...newGame.settings, matchInfo }, (key, value) => (key === 'id' ? undefined : value)));
+		games.splice(index, 0, { ...newGame, isMock: true, settings, sides: newGame.sides ?? decideSides(settings, games, this.getSides()) });
 		this.stampInOrder(games);
-		await this.saveGames(games, sides);
+		await this.saveGames(games);
 	}
 
-	/** Make `games` the set's games (host loaded them from replays): replaces any stored copy. */
+	/** Make `games` the list's games (host loaded them from replays): replaces any stored copy. */
 	async replaceRecentGames(games: GameStats[]) {
-		await this.setRecentGameId(games[0]?.settings?.matchInfo.matchId ?? '');
-		await this.saveGames(games, games[0]?.sides);
+		await this.saveGames(games);
 	}
 
-	/** The host changed the list. A swap of the sides is kept on the set's first game, whichever that is now. */
-	private async saveGames(games: GameStats[], sides: GameStats['sides'] | undefined) {
-		games.forEach((game, i) => (game.sides = i ? null : (sides ?? null)));
-		this.pendingSides = games.length ? null : (sides ?? null);
-		this.applyGamesScore(games);
-		await this.sqliteGame.replaceGames(this.getRecentGameId(), games);
+	private async saveGames(games: GameStats[], list = this.getRecentGameId()) {
+		this.applyGamesScore(games, list);
+		this.touch();
+		await this.sqliteGame.replaceGames(list, games);
 	}
 
-	/** The list is in order of time. All of it in the past: the next game that is played comes last. */
+	/** The list is in order of time. A game keeps its own where that fits, one added by hand gets one next to its neighbour. */
 	private stampInOrder(games: GameStats[]) {
-		const now = dateTimeNow().getTime();
-		games.forEach((game, i) => (game.timestamp = new Date(now - (games.length - i) * 1000)));
+		let next = dateTimeNow().getTime();
+		for (const game of [...games].reverse()) {
+			next = Math.min(game.isMock ? Infinity : time(game), next - 1);
+			game.timestamp = new Date(next);
+		}
 	}
 
-	/** Host fixed who is who in stored games: save the identities and recount the score. */
+	/** Results, sides or identities of stored games changed: save them and count again. */
+	private async updateGames(list: string, games: GameStats[]) {
+		if (!games.length) return;
+		games.forEach((game, i) => (game.score = getGameScore(games.slice(0, i + 1), games)));
+		await this.sqliteGame.updateGamesBatch(games);
+		if (list !== this.getRecentGameId()) return;
+		this.touch();
+		this.setGameScore(games.at(-1)?.score);
+		this.messageHandler.sendMessage('RecentGames', games);
+	}
+
+	/** Host fixed who is who in stored games. */
 	async updateRecentGamePlayers(games: GameStats[]) {
 		await this.sqliteGame.updatePlayerKeys(games);
-		this.applyGamesScore(games);
-		await this.sqliteGame.updateGamesBatch(games);
+		await this.updateGames(this.getRecentGameId(), games);
 	}
 
-	/** A swap made before the set's first game was stored. */
-	private pendingSides: GameStats['sides'] = null;
-
-	getPendingSides() {
-		return this.pendingSides;
-	}
-
-	private takePendingSides() {
-		const sides = this.pendingSides;
-		this.pendingSides = null;
-		return sides;
-	}
-
-	/**
-	 * Host swap (Fix set…): store it on the set's first game, flip results set by hand (they name the side
-	 * as shown) and re-score: RecentGames goes out, so the score and the striking set follow.
-	 * Returns false without a stored game (nothing decides the sides yet).
-	 */
-	async swapSides(kind: 'sides' | 'team1' | 'team2'): Promise<boolean> {
-		const games = await this.getRecentGames();
-		const first = games.find((g) => g?.settings?.players?.length) as (GameStats & { id?: number }) | undefined;
-		const current = first?.id ? first.sides : this.pendingSides;
-		const order: [boolean, boolean] = [...(current?.teamOrder ?? [false, false])] as [boolean, boolean];
-		let swapped = !!current?.swapped;
-		if (kind === 'sides') {
-			swapped = !swapped;
-			order.reverse(); // the within-team swaps travel with their team
-			for (const g of games) {
-				const w = g.resultOverride?.winnerSlot;
-				if (g.resultOverride && (w === 0 || w === 1)) g.resultOverride = { ...g.resultOverride, winnerSlot: w === 0 ? 1 : 0 };
+	/** Host swap (Fix set…): every game of the list on stream and of the set, and the one that is played or comes next. */
+	async swapSides(kind: Swap) {
+		for (const list of new Set([this.getRecentGameId(), this.getSetList()])) {
+			this.setSides(swapped(this.getSides(list), kind), list);
+			const before = this.kept<Seats>('game.before', list);
+			if (before) this.keep('game.before', list, { ...before, sides: swapped(before.sides, kind) });
+			const games = await this.getGames(list);
+			for (const game of games) {
+				game.sides = swapped(game.sides, kind);
+				if (kind === 'sides') game.resultOverride = otherWinner(game.resultOverride); // it names a side as shown
 			}
-		} else {
-			const t = kind === 'team1' ? 0 : 1;
-			order[t] = !order[t];
+			await this.updateGames(list, games);
 		}
-		if (!first?.id) {
-			// No stored game yet: the set's first game gets it when it is stored.
-			this.pendingSides = { swapped, teamOrder: order };
-			return false;
-		}
-		first.sides = { swapped, teamOrder: order };
-		await this.sqliteGame.setGameSides(first.id, first.sides);
-		this.applyGamesScore(games);
-		await this.sqliteGame.updateGamesBatch(games);
-		return true;
+		this.touch();
 	}
 
-	/** `keepSides`: the host already swapped the sides for the set that begins. */
-	async clearRecentGames(keepSides = false) {
-		if (!keepSides) this.pendingSides = null;
-		await this.sqliteGame.deleteLocalGameStats();
-		this.setGameScore([0, 0]);
-		this.messageHandler.sendMessage('RecentGames', []);
+	/** The list whose people sit the other way round. */
+	private turning = '';
+
+	/** The people of the host's set sit the other way round (setService): what the host said by name goes with them. */
+	turnNamed() {
+		const list = this.getSetList();
+		this.turning = this.turning === list ? '' : list;
+		return this.oneAtATime(async () => undefined);
 	}
 
-	/** The host starts a set: what was played before doesn't count, also earlier in the same online match. */
-	async startOver() {
-		await this.clearRecentGames();
-		await this.saveGames([], null);
+	/** … before anything else reads that list. */
+	async turnNow() {
+		const list = this.turning;
+		if (!list) return;
+		this.turning = '';
+		const games = await this.getGames(list);
+		if (games.some((game) => game.isMock || game.resultOverride)) await this.updateGames(list, turnNamed(games));
 	}
 
-	private applyGamesScore(games: GameStats[]) {
+	private applyGamesScore(games: GameStats[], list = this.getRecentGameId()) {
 		for (let i = 0; i < games.length; i++) {
 			games[i].score = getGameScore(games.slice(0, i + 1), games);
 		}
-		this.setGameScore(games.at(-1)?.score ?? [0, 0]);
-		return games;
+		if (list === this.getRecentGameId()) this.setGameScore(games.at(-1)?.score ?? [0, 0]);
 	}
 
-	private async deleteRecentGame(gameIndex: number) {
-		const games = await this.getRecentGames();
-		if (!games[gameIndex]) return;
-		const { sides } = games[0];
-		games.splice(gameIndex, 1);
-		await this.saveGames(games, sides);
+	/** The host changes the list that is on stream now. */
+	private edit(change: (games: GameStats[], list: string) => unknown) {
+		const list = this.getRecentGameId();
+		return this.oneAtATime(async () => change(await this.getGames(list), list));
 	}
 
-	/** Host override of game i's result (winner side or null = doesn't count) with a note; null clears it. */
-	private async setGameResult(gameIndex: number, override: GameStats['resultOverride']) {
-		const games = await this.getRecentGames();
-		const game = games[gameIndex];
-		if (!game) return;
-		game.resultOverride = override ?? null;
-		this.applyGamesScore(games);
-		await this.sqliteGame.updateGamesBatch(games);
+	private deleteGame(games: GameStats[], list: string, index: number) {
+		if (!games[index]) return;
+		games.splice(index, 1);
+		return this.saveGames(games, list);
 	}
 
-	private async reorderRecentGame(fromIndex: number, toIndex: number) {
-		const games = await this.getRecentGames();
-		if (fromIndex === toIndex || !games[fromIndex] || !games[toIndex]) return;
-		const { sides } = games[0];
-		games.splice(toIndex, 0, ...games.splice(fromIndex, 1));
+	/** The host empties the list. The game that is played stays as it is shown. */
+	private reset(list: string) {
+		if (!this.storeLiveStats.playing) this.setSides(undefined, list);
+		this.keep('game.before', list, undefined);
+		return this.saveGames([], list);
+	}
+
+	/** Host override of a game's result (winner side or null = doesn't count) with a note; null clears it. */
+	private setGameResult(games: GameStats[], list: string, index: number, override: GameStats['resultOverride']) {
+		if (!games[index]) return;
+		games[index].resultOverride = override ?? null;
+		return this.updateGames(list, games);
+	}
+
+	private reorderGame(games: GameStats[], list: string, from: number, to: number) {
+		if (from === to || !games[from] || !games[to]) return;
+		games.splice(to, 0, ...games.splice(from, 1));
 		this.stampInOrder(games);
-		await this.saveGames(games, sides);
+		return this.saveGames(games, list);
 	}
 
 	private initEventListeners() {
 		this.clientEmitter.on('SetContinueSetAcrossSessions', (enabled) => this.setContinueSetAcrossSessions(enabled));
-		this.clientEmitter.on('RecentGamesDelete', this.deleteRecentGame.bind(this));
-		this.clientEmitter.on('RecentGamesReset', () => this.startOver());
-		this.clientEmitter.on('RecentGamesMock', this.insertMockGame.bind(this));
-		this.clientEmitter.on('RecentGamesReorder', this.reorderRecentGame.bind(this));
-		this.clientEmitter.on('RecentGamesSetResult', this.setGameResult.bind(this));
+		this.clientEmitter.on('RecentGamesDelete', (index) => this.edit((games, list) => this.deleteGame(games, list, index)));
+		this.clientEmitter.on('RecentGamesReset', () => this.edit((_, list) => this.reset(list)));
+		this.clientEmitter.on('RecentGamesReorder', (from, to) => this.edit((games, list) => this.reorderGame(games, list, from, to)));
+		this.clientEmitter.on('RecentGamesSetResult', (index, override) => this.edit((games, list) => this.setGameResult(games, list, index, override)));
 	}
 }
