@@ -73,6 +73,7 @@ const RULES: [RegExp, (...m: string[]) => string | undefined][] = [
 	[/^Post Game (\d) Summary (Current Player|Player \d) Win$/, (g, who) => `${who === 'Current Player' ? 'You' : who} won game ${g}`],
 	[/^Post Game (\d) Summary (Player \d) Stock (\d)$/, (g, who, n) => `${who} ended game ${g} with ${stocks(n)} or more`],
 	[/^(Team \d) Alive$/, (team) => `${team} has a player left`],
+	[/^(Team \d) (Red|Blue|Green)$/, (team, color) => `${team} plays in ${color.toLowerCase()}`],
 	[/^(Team \d) Stocks <= (\d)$/, (team, n) => `${team} has ${stocks(n)} or fewer`],
 	[/^(?:(Team \d) Player 2|(Player \d)) (?:Stock (\d)|(.+))$/, (team, player, n, state) => (n || STATES[state] ? `${player ?? `${team}'s second player`} ${n ? `has ${stocks(n)} or more` : STATES[state]}` : undefined)],
 	[/^Strike Phase: (.+)$/, (phase) => `Phase: ${PHASES[phase] ?? phase}`],

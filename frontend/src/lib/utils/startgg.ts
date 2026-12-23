@@ -65,7 +65,7 @@ export const toEarlier = (nodes: any, two: [string, string]): NonNullable<Startg
 
 /** "MANG#0", "mang#0" and "MANG 0" are the same Slippi code. People type it by hand on start.gg. */
 export const plainCode = (code: unknown) => text(code).normalize('NFKC').toUpperCase().replace(/[\s#-]/g, '');
-/** "C9 | Mango" and "mango" are the same person. */
+/** "FRG | Nova" and "nova" are the same person. */
 export const plainTag = (name: string | null | undefined) => (name ?? '').split('|').pop()!.trim().toLowerCase();
 
 interface Online {

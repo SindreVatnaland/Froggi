@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { playersForSlot } from '$lib/utils/teams';
+	import { playersForSlot, scoreForSlot } from '$lib/utils/teams';
 	import type { Font, GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { getRelativePixelSize } from '$lib/utils/helper';
 	import SlippiRank from './elementRender/SlippiRank.svelte';
@@ -30,6 +30,7 @@
 	import { getContext } from 'svelte';
 	import { page } from '$app/stores';
 	import { isDisallowedInjectedElement } from '$lib/utils/disallowedElements';
+	import { shownScene } from '$lib/utils/overlayAssets';
 	import { isTournamentElement } from '$lib/utils/tournament';
 	import {
 		BINGO_ELEMENTS,
@@ -122,10 +123,7 @@
 		if (!id || isNil($overlays[id])) return;
 		if (font?.family === 'default') {
 			if (sceneFont) return sceneFont;
-			if ($overlays[id][$statsScene].active)
-				return $overlays[id][$statsScene].font.family;
-			const fallbackScene = $overlays[id][$statsScene].fallback;
-			return $overlays[id][fallbackScene].font.family;
+			return $overlays[id][shownScene($overlays[id], $statsScene) ?? $statsScene].font.family;
 		}
 		return font?.family;
 	};
@@ -185,7 +183,7 @@
 					{dataItem}
 					{defaultPreview}
 					{style}
-					gameScore={$gameScore}
+					gameScore={scoreForSlot($gameScore, dataItem?.data?.playerSlot)}
 					gameSettings={$gameSettings}
 					currentPlayers={elementPlayers}
 				/>

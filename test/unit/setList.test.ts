@@ -124,7 +124,9 @@ describe('Without a set of the host', () => {
 	it('Froggi restarts in the middle of an online match', async () => {
 		const before = await froggi();
 		await before.play(online(1, 1));
-		const f = await froggi(before.dir);
+		const f = await froggi(before.dir), numbers = before.live.getMatchStats();
+		expect(numbers?.overall?.length).toBe(2);
+		expect(JSON.stringify(f.live.getMatchStats())).toBe(JSON.stringify(numbers)); // the set's statistics are there again too
 		const second = online(2, 2, { stage: 8 });
 		await f.start(second);
 		expect([f.shown(), f.stream()]).toEqual([['Mango', 'Zain'], [1, 0]]);

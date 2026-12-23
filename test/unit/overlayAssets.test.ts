@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { isVideoFile, preloadPlan, shownScene } from '../../frontend/src/lib/utils/overlayAssets';
+import { isVideoFile, offText, preloadPlan, shownScene, wholeBox } from '../../frontend/src/lib/utils/overlayAssets';
 import { extensionsOf, fileKind, fileProblem } from '../../frontend/src/lib/utils/overlayFiles';
 import { LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
@@ -26,6 +26,11 @@ const overlay = {
 	[LiveStatsScene.PostSet]: scene({ background: { type: SceneBackground.Image, image: { src: 'stars.png' } } }, ['logo.png']),
 } as any;
 
+it('draws an element that starts above the picture or between two rows on whole rows', () => {
+	expect(wholeBox({ x: 10.4, y: -3, w: 20.6, h: 0.2 })).toEqual({ x: 10, y: 0, w: 21, h: 1 });
+	expect(wholeBox({ x: -5, y: 12, w: 40, h: 30 })).toEqual({ x: -5, y: 12, w: 40, h: 30 });
+});
+
 describe('overlay asset preloading', () => {
 	it('loads the scene on screen first, then every other scene once', () => {
 		const plan = preloadPlan(overlay, LiveStatsScene.InGame, 'http://x');
@@ -36,6 +41,28 @@ describe('overlay asset preloading', () => {
 	it('an inactive scene loads its fallback first', () => {
 		expect(shownScene(overlay, LiveStatsScene.PostGame)).toBe(LiveStatsScene.Menu);
 		expect(preloadPlan(overlay, LiveStatsScene.PostGame, '').first).toContain('/public/custom/ov1/image/logo.png');
+	});
+
+	it('a scene that is off: another one, or nothing', () => {
+		const { Menu, InGame, PostGame, PostSet, StrikePhase, RankChange } = LiveStatsScene;
+		const off = (fallback: LiveStatsScene) => scene({ active: false, fallback });
+		const shows = (changes: Record<string, unknown>, live: LiveStatsScene) => shownScene({ ...overlay, ...changes } as any, live);
+		// Menu's standard is Menu itself.
+		expect(shows({ [Menu]: off(Menu) }, Menu)).toBeNull();
+		expect(shows({ [Menu]: off(InGame) }, Menu)).toBe(InGame);
+		// The one it names is off too: on from there, and a circle is nothing.
+		expect(shows({ [PostGame]: off(PostSet), [PostSet]: off(InGame) }, PostGame)).toBe(InGame);
+		expect(shows({ [PostGame]: off(PostSet), [PostSet]: off(PostGame) }, PostGame)).toBeNull();
+		expect(shows({ [PostGame]: off(Menu), [Menu]: off(Menu) }, PostGame)).toBeNull();
+		// A scene this overlay doesn't have, and no overlay yet.
+		expect(shows({}, StrikePhase)).toBe(Menu);
+		expect([shownScene(undefined, RankChange), shownScene({} as any, RankChange)]).toEqual([null, null]);
+		expect(preloadPlan({ ...overlay, [Menu]: off(Menu) } as any, Menu, '').first).toEqual([]);
+		expect([offText(overlay, Menu), offText(overlay, PostGame), offText({ ...overlay, [Menu]: off(Menu) } as any, Menu)]).toEqual([
+			undefined,
+			'Off. Menu is shown instead.',
+			'Off. Nothing is shown.',
+		]);
 	});
 
 	it('says which files an overlay can use, and why not', () => {

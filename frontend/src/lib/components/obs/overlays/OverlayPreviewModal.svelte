@@ -8,14 +8,12 @@
 		injectedOverlays,
 		autoInjectOverlays,
 		froggiSettings,
+		overlays,
 	} from '$lib/utils/store.svelte';
 	import SceneSelect from './selector/SceneSelect.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import {
-		deleteOverlay,
-		duplicateOverlay,
-		notifyDisabledScene,
-	} from './edit/OverlayHandler.svelte';
+	import { deleteOverlay, duplicateOverlay } from './edit/OverlayHandler.svelte';
+	import { offText } from '$lib/utils/overlayAssets';
 	import { goto } from '$app/navigation';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import EmbedModal from './edit/EmbedModal.svelte';
@@ -40,7 +38,7 @@
 	$: arW = overlay?.aspectRatio?.width ?? 16;
 	$: arH = overlay?.aspectRatio?.height ?? 9;
 
-	$: notifyDisabledScene(overlay?.id, $statsScene);
+	$: off = offText($overlays[overlay?.id ?? ''], $statsScene); // the live one: the AI may change it meanwhile
 
 	function downloadOverlay() {
 		if (!overlay) return;
@@ -129,6 +127,7 @@
 			{/if}
 		</div>
 		<div class="self-center"><SceneSelect /></div>
+		{#if off}<p class="note self-center">{off}</p>{/if}
 
 		{#if $isElectron}
 			<div class="frame">

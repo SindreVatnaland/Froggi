@@ -116,6 +116,12 @@ export function playersForSlot<P>(players: P[], slot: PlayerSlot | undefined | n
 	return chosen ? [chosen, chosen] : [];
 }
 
+/** The score an element shows, as [Player 1's, Player 2's]. Pointed at a team's player, both are that team's: as in playersForSlot. */
+export function scoreForSlot(score: number[] | undefined | null, slot: PlayerSlot | undefined | null): [number, number] {
+	const [one = 0, two = 0] = score ?? [];
+	return slot ? (slot.startsWith('t1') ? [one, one] : [two, two]) : [one, two];
+}
+
 /** In doubles, a teammate on the same character with a higher port is drawn lighter. */
 export function isLighterTeammate(players: (TeamsPlayer & { characterId?: number | null })[], player: (TeamsPlayer & { characterId?: number | null }) | undefined): boolean {
 	if (!player) return false;

@@ -1,6 +1,6 @@
 {
   "isDemo": true,
-  "description": "A tournament with start.gg, made of small elements you can move and restyle. Between sets: the top 8 with their sets and seeds. Before a set: who plays, their seeds and how often they beat each other. In game: names, seeds and score in the corners. After the set: the result, with a banner when the lower seed won. The banner and the head to head are only there when start.gg has something to say (Shown when: start.gg).",
+  "description": "A tournament with start.gg, made of small elements you can move and restyle. Between sets: the top 8 with their sets and seeds. Before a set: who plays, their seeds and how often they beat each other. In game: names, seeds and score in the corners. After the set: the result. The head to head is only there when the two have met before (Shown when: start.gg).",
   "froggiVersion": "2.0.0-beta.100",
   "id": "startgg",
   "aspectRatio": {
@@ -96,13 +96,142 @@
                 "h": 513
               },
               "w": 154,
+              "h": 12,
+              "x": 16,
+              "y": 20,
+              "id": "ssyvokys9"
+            },
+            "elementId": 1000,
+            "id": "ssyvokys9",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Standings": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "start.gg",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 154,
               "h": 36,
               "x": 16,
               "y": 92,
-              "id": "ssyvokys9"
+              "id": "ssryapb2j"
             },
             "elementId": 5400,
-            "id": "ssyvokys9",
+            "id": "ssryapb2j",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -154,7 +283,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "Melee"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -228,10 +357,10 @@
               "h": 16,
               "x": 16,
               "y": 132,
-              "id": "ssryapb2j"
+              "id": "ssjukqdhc"
             },
             "elementId": 5401,
-            "id": "ssryapb2j",
+            "id": "ssjukqdhc",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -354,13 +483,13 @@
                 "h": 513
               },
               "w": 154,
-              "h": 26,
+              "h": 32,
               "x": 16,
-              "y": 230,
-              "id": "ssjukqdhc"
+              "y": 226,
+              "id": "ss1snex4i"
             },
             "elementId": 5402,
-            "id": "ssjukqdhc",
+            "id": "ss1snex4i",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -412,7 +541,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -454,8 +583,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#fbf0e5ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -486,10 +615,10 @@
               "h": 12,
               "x": 16,
               "y": 258,
-              "id": "ss1snex4i"
+              "id": "ss9bhgjld"
             },
             "elementId": 1000,
-            "id": "ss1snex4i",
+            "id": "ss9bhgjld",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -623,10 +752,10 @@
               "h": 9,
               "x": 408,
               "y": 9,
-              "id": "ss9bhgjld"
+              "id": "ssruobl1d"
             },
             "elementId": 1000,
-            "id": "ss9bhgjld",
+            "id": "ssruobl1d",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -752,10 +881,10 @@
               "h": 9,
               "x": 462,
               "y": 9,
-              "id": "ssruobl1d"
+              "id": "sstzjgf0b"
             },
             "elementId": 1000,
-            "id": "ssruobl1d",
+            "id": "sstzjgf0b",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -881,10 +1010,10 @@
               "h": 21,
               "x": 194,
               "y": 28,
-              "id": "sstzjgf0b"
+              "id": "ss5zobfie"
             },
             "elementId": 5411,
-            "id": "sstzjgf0b",
+            "id": "ss5zobfie",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -936,7 +1065,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -978,8 +1107,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -1011,10 +1140,10 @@
               "h": 19,
               "x": 232,
               "y": 29,
-              "id": "ss5zobfie"
+              "id": "ss3z18r8b"
             },
             "elementId": 5410,
-            "id": "ss5zobfie",
+            "id": "ss3z18r8b",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1066,7 +1195,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -1141,10 +1270,10 @@
               "h": 13,
               "x": 408,
               "y": 32,
-              "id": "ss3z18r8b"
+              "id": "ssa3uliec"
             },
             "elementId": 5412,
-            "id": "ss3z18r8b",
+            "id": "ssa3uliec",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1271,10 +1400,10 @@
               "h": 13,
               "x": 462,
               "y": 32,
-              "id": "ssa3uliec"
+              "id": "ssgi0f70g"
             },
             "elementId": 5413,
-            "id": "ssa3uliec",
+            "id": "ssgi0f70g",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1401,10 +1530,10 @@
               "h": 21,
               "x": 194,
               "y": 61,
-              "id": "ssgi0f70g"
+              "id": "sspo1x302"
             },
             "elementId": 5411,
-            "id": "ssgi0f70g",
+            "id": "sspo1x302",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1456,7 +1585,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -1498,8 +1627,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -1531,10 +1660,10 @@
               "h": 19,
               "x": 232,
               "y": 62,
-              "id": "sspo1x302"
+              "id": "ssfr8npry"
             },
             "elementId": 5410,
-            "id": "sspo1x302",
+            "id": "ssfr8npry",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1586,7 +1715,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -1661,10 +1790,10 @@
               "h": 13,
               "x": 408,
               "y": 65,
-              "id": "ssfr8npry"
+              "id": "ssuys2fn9"
             },
             "elementId": 5412,
-            "id": "ssfr8npry",
+            "id": "ssuys2fn9",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1791,10 +1920,10 @@
               "h": 13,
               "x": 462,
               "y": 65,
-              "id": "ssuys2fn9"
+              "id": "ssknbol4p"
             },
             "elementId": 5413,
-            "id": "ssuys2fn9",
+            "id": "ssknbol4p",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1921,10 +2050,10 @@
               "h": 21,
               "x": 194,
               "y": 94,
-              "id": "ssknbol4p"
+              "id": "ssep9j5vh"
             },
             "elementId": 5411,
-            "id": "ssknbol4p",
+            "id": "ssep9j5vh",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -1976,7 +2105,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -2018,8 +2147,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -2051,10 +2180,10 @@
               "h": 19,
               "x": 232,
               "y": 95,
-              "id": "ssep9j5vh"
+              "id": "ssoyh2m95"
             },
             "elementId": 5410,
-            "id": "ssep9j5vh",
+            "id": "ssoyh2m95",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2106,7 +2235,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -2181,10 +2310,10 @@
               "h": 13,
               "x": 408,
               "y": 98,
-              "id": "ssoyh2m95"
+              "id": "sszwrwblj"
             },
             "elementId": 5412,
-            "id": "ssoyh2m95",
+            "id": "sszwrwblj",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2311,10 +2440,10 @@
               "h": 13,
               "x": 462,
               "y": 98,
-              "id": "sszwrwblj"
+              "id": "ssj67l0ec"
             },
             "elementId": 5413,
-            "id": "sszwrwblj",
+            "id": "ssj67l0ec",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2441,10 +2570,10 @@
               "h": 21,
               "x": 194,
               "y": 127,
-              "id": "ssj67l0ec"
+              "id": "ss6wnztsj"
             },
             "elementId": 5411,
-            "id": "ssj67l0ec",
+            "id": "ss6wnztsj",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2496,7 +2625,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -2538,8 +2667,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -2571,10 +2700,10 @@
               "h": 19,
               "x": 232,
               "y": 128,
-              "id": "ss6wnztsj"
+              "id": "ssqyohr0t"
             },
             "elementId": 5410,
-            "id": "ss6wnztsj",
+            "id": "ssqyohr0t",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2626,7 +2755,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -2701,10 +2830,10 @@
               "h": 13,
               "x": 408,
               "y": 131,
-              "id": "ssqyohr0t"
+              "id": "ssz5pg642"
             },
             "elementId": 5412,
-            "id": "ssqyohr0t",
+            "id": "ssz5pg642",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2831,10 +2960,10 @@
               "h": 13,
               "x": 462,
               "y": 131,
-              "id": "ssz5pg642"
+              "id": "sso4l4sep"
             },
             "elementId": 5413,
-            "id": "ssz5pg642",
+            "id": "sso4l4sep",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -2961,10 +3090,10 @@
               "h": 21,
               "x": 194,
               "y": 160,
-              "id": "sso4l4sep"
+              "id": "ss54yd8bm"
             },
             "elementId": 5411,
-            "id": "sso4l4sep",
+            "id": "ss54yd8bm",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3016,7 +3145,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -3058,8 +3187,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -3091,10 +3220,10 @@
               "h": 19,
               "x": 232,
               "y": 161,
-              "id": "ss54yd8bm"
+              "id": "ss05uxl1b"
             },
             "elementId": 5410,
-            "id": "ss54yd8bm",
+            "id": "ss05uxl1b",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3146,7 +3275,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -3221,10 +3350,10 @@
               "h": 13,
               "x": 408,
               "y": 164,
-              "id": "ss05uxl1b"
+              "id": "ssok6zjb7"
             },
             "elementId": 5412,
-            "id": "ss05uxl1b",
+            "id": "ssok6zjb7",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3351,10 +3480,10 @@
               "h": 13,
               "x": 462,
               "y": 164,
-              "id": "ssok6zjb7"
+              "id": "ssyborb97"
             },
             "elementId": 5413,
-            "id": "ssok6zjb7",
+            "id": "ssyborb97",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3481,10 +3610,10 @@
               "h": 21,
               "x": 194,
               "y": 193,
-              "id": "ssyborb97"
+              "id": "sspylc7u6"
             },
             "elementId": 5411,
-            "id": "ssyborb97",
+            "id": "sspylc7u6",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3536,7 +3665,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -3578,8 +3707,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -3611,10 +3740,10 @@
               "h": 19,
               "x": 232,
               "y": 194,
-              "id": "sspylc7u6"
+              "id": "ssl5e8cmx"
             },
             "elementId": 5410,
-            "id": "sspylc7u6",
+            "id": "ssl5e8cmx",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3666,7 +3795,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -3741,10 +3870,10 @@
               "h": 13,
               "x": 408,
               "y": 197,
-              "id": "ssl5e8cmx"
+              "id": "sslr5f2bt"
             },
             "elementId": 5412,
-            "id": "ssl5e8cmx",
+            "id": "sslr5f2bt",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -3871,10 +4000,10 @@
               "h": 13,
               "x": 462,
               "y": 197,
-              "id": "sslr5f2bt"
+              "id": "ssgtye8u2"
             },
             "elementId": 5413,
-            "id": "sslr5f2bt",
+            "id": "ssgtye8u2",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4001,10 +4130,10 @@
               "h": 21,
               "x": 194,
               "y": 226,
-              "id": "ssgtye8u2"
+              "id": "ssx6lfexy"
             },
             "elementId": 5411,
-            "id": "ssgtye8u2",
+            "id": "ssx6lfexy",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4056,7 +4185,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -4098,8 +4227,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -4131,10 +4260,10 @@
               "h": 19,
               "x": 232,
               "y": 227,
-              "id": "ssx6lfexy"
+              "id": "sswk3lqkf"
             },
             "elementId": 5410,
-            "id": "ssx6lfexy",
+            "id": "sswk3lqkf",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4186,7 +4315,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -4261,10 +4390,10 @@
               "h": 13,
               "x": 408,
               "y": 230,
-              "id": "sswk3lqkf"
+              "id": "sseautuub"
             },
             "elementId": 5412,
-            "id": "sswk3lqkf",
+            "id": "sseautuub",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4391,10 +4520,10 @@
               "h": 13,
               "x": 462,
               "y": 230,
-              "id": "sseautuub"
+              "id": "ssmd1hbjr"
             },
             "elementId": 5413,
-            "id": "sseautuub",
+            "id": "ssmd1hbjr",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4521,10 +4650,10 @@
               "h": 21,
               "x": 194,
               "y": 259,
-              "id": "ssmd1hbjr"
+              "id": "ss7rwk47z"
             },
             "elementId": 5411,
-            "id": "ssmd1hbjr",
+            "id": "ss7rwk47z",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4576,7 +4705,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -4618,8 +4747,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -4651,10 +4780,10 @@
               "h": 19,
               "x": 232,
               "y": 260,
-              "id": "ss7rwk47z"
+              "id": "ss4q8rkpb"
             },
             "elementId": 5410,
-            "id": "ss7rwk47z",
+            "id": "ss4q8rkpb",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4706,7 +4835,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -4781,10 +4910,10 @@
               "h": 13,
               "x": 408,
               "y": 263,
-              "id": "ss4q8rkpb"
+              "id": "ssr7dmuss"
             },
             "elementId": 5412,
-            "id": "ss4q8rkpb",
+            "id": "ssr7dmuss",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -4911,10 +5040,10 @@
               "h": 13,
               "x": 462,
               "y": 263,
-              "id": "ssr7dmuss"
+              "id": "ssqsrsfeq"
             },
             "elementId": 5413,
-            "id": "ssr7dmuss",
+            "id": "ssqsrsfeq",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -5049,10 +5178,10 @@
               "h": 33,
               "x": 184,
               "y": 22,
-              "id": "ssqsrsfeq"
+              "id": "sstjz89ax"
             },
             "elementId": 3000,
-            "id": "ssqsrsfeq",
+            "id": "sstjz89ax",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -5186,135 +5315,6 @@
               "h": 1,
               "x": 196,
               "y": 88,
-              "id": "sstjz89ax"
-            },
-            "elementId": 3000,
-            "id": "sstjz89ax",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#c4acaaff",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#ffffffff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Standings": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 0,
-                "color": "#000000ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          },
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 300,
-              "h": 1,
-              "x": 196,
-              "y": 121,
               "id": "ssox020oc"
             },
             "elementId": 3000,
@@ -5443,7 +5443,7 @@
               "w": 300,
               "h": 1,
               "x": 196,
-              "y": 154,
+              "y": 121,
               "id": "ssmdsxbl5"
             },
             "elementId": 3000,
@@ -5572,7 +5572,7 @@
               "w": 300,
               "h": 1,
               "x": 196,
-              "y": 187,
+              "y": 154,
               "id": "ss0f694dh"
             },
             "elementId": 3000,
@@ -5701,7 +5701,7 @@
               "w": 300,
               "h": 1,
               "x": 196,
-              "y": 220,
+              "y": 187,
               "id": "ssz3f9fbf"
             },
             "elementId": 3000,
@@ -5830,11 +5830,140 @@
               "w": 300,
               "h": 1,
               "x": 196,
-              "y": 253,
+              "y": 220,
               "id": "ssr21yrcj"
             },
             "elementId": 3000,
             "id": "ssr21yrcj",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#c4acaaff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Standings": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 300,
+              "h": 1,
+              "x": 196,
+              "y": 253,
+              "id": "ssf8zyw4m"
+            },
+            "elementId": 3000,
+            "id": "ssf8zyw4m",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -5968,10 +6097,10 @@
               "h": 288,
               "x": 0,
               "y": 0,
-              "id": "ssf8zyw4m"
+              "id": "ssxf76ksn"
             },
             "elementId": 3000,
-            "id": "ssf8zyw4m",
+            "id": "ssxf76ksn",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6097,10 +6226,10 @@
               "h": 288,
               "x": 184,
               "y": 0,
-              "id": "ssxf76ksn"
+              "id": "sslrr55fp"
             },
             "elementId": 3000,
-            "id": "ssxf76ksn",
+            "id": "sslrr55fp",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6300,10 +6429,10 @@
               "h": 13,
               "x": 184,
               "y": 6,
-              "id": "ssupliqjk"
+              "id": "sswa5ffe9"
             },
             "elementId": 7060,
-            "id": "ssupliqjk",
+            "id": "sswa5ffe9",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6437,10 +6566,10 @@
               "h": 25,
               "x": 172,
               "y": 0,
-              "id": "sswa5ffe9"
+              "id": "sshwjfmrx"
             },
             "elementId": 3000,
-            "id": "sswa5ffe9",
+            "id": "sshwjfmrx",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6570,14 +6699,143 @@
                 "y": 511,
                 "h": 513
               },
+              "w": 120,
+              "h": 11,
+              "x": 18,
+              "y": 8,
+              "id": "sspejtfke"
+            },
+            "elementId": 1000,
+            "id": "sspejtfke",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Set": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "start.gg",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
               "w": 220,
               "h": 42,
               "x": 18,
               "y": 34,
-              "id": "sshwjfmrx"
+              "id": "ssl3p8nq4"
             },
             "elementId": 7220,
-            "id": "sshwjfmrx",
+            "id": "ssl3p8nq4",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6629,7 +6887,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "Melee"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -6699,10 +6957,10 @@
               "h": 42,
               "x": 274,
               "y": 34,
-              "id": "sspejtfke"
+              "id": "ssnsfw605"
             },
             "elementId": 7230,
-            "id": "sspejtfke",
+            "id": "ssnsfw605",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6754,7 +7012,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "Melee"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -6824,10 +7082,10 @@
               "h": 14,
               "x": 18,
               "y": 80,
-              "id": "ssl3p8nq4"
+              "id": "ssw24wytj"
             },
             "elementId": 1000,
-            "id": "ssl3p8nq4",
+            "id": "ssw24wytj",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -6953,10 +7211,10 @@
               "h": 14,
               "x": 45,
               "y": 80,
-              "id": "ssnsfw605"
+              "id": "ssgb2js14"
             },
             "elementId": 5420,
-            "id": "ssnsfw605",
+            "id": "ssgb2js14",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -7082,10 +7340,10 @@
               "h": 14,
               "x": 446,
               "y": 80,
-              "id": "ssw24wytj"
+              "id": "ss3j4uofw"
             },
             "elementId": 1000,
-            "id": "ssw24wytj",
+            "id": "ss3j4uofw",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -7211,10 +7469,10 @@
               "h": 14,
               "x": 473,
               "y": 80,
-              "id": "ssgb2js14"
+              "id": "ssfh8ssqp"
             },
             "elementId": 5421,
-            "id": "ssgb2js14",
+            "id": "ssfh8ssqp",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -7344,14 +7602,409 @@
                 "y": 511,
                 "h": 513
               },
+              "w": 54,
+              "h": 52,
+              "x": 186,
+              "y": 125,
+              "id": "sse63og1j"
+            },
+            "elementId": 5430,
+            "id": "sse63og1j",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-end"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Played Before": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 24,
+              "h": 52,
+              "x": 244,
+              "y": 125,
+              "id": "sszi9gb2p"
+            },
+            "elementId": 1000,
+            "id": "sszi9gb2p",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Played Before": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "-",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 54,
+              "h": 52,
+              "x": 272,
+              "y": 125,
+              "id": "ssm0vzp03"
+            },
+            "elementId": 5431,
+            "id": "ssm0vzp03",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Played Before": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 3
+      },
+      {
+        "title": "Head to head, behind",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
               "w": 120,
               "h": 11,
               "x": 196,
               "y": 116,
-              "id": "ss3j4uofw"
+              "id": "ssvna6731"
             },
             "elementId": 1000,
-            "id": "ss3j4uofw",
+            "id": "ssvna6731",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -7473,401 +8126,14 @@
                 "y": 511,
                 "h": 513
               },
-              "w": 54,
-              "h": 44,
-              "x": 186,
-              "y": 130,
-              "id": "ssfh8ssqp"
-            },
-            "elementId": 5430,
-            "id": "ssfh8ssqp",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-end"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Played Before": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 2,
-                "color": "#450d21ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          },
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 24,
-              "h": 44,
-              "x": 244,
-              "y": 130,
-              "id": "ssvna6731"
-            },
-            "elementId": 1000,
-            "id": "ssvna6731",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Played Before": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "-",
-              "textStroke": {
-                "size": 2,
-                "color": "#450d21ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          },
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 54,
-              "h": 44,
-              "x": 272,
-              "y": 130,
-              "id": "sse63og1j"
-            },
-            "elementId": 5431,
-            "id": "sse63og1j",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-start"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Played Before": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 2,
-                "color": "#450d21ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          },
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
               "w": 126,
               "h": 13,
               "x": 164,
               "y": 190,
-              "id": "sszi9gb2p"
+              "id": "sssrzc1tm"
             },
             "elementId": 5440,
-            "id": "sszi9gb2p",
+            "id": "sssrzc1tm",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -7994,10 +8260,10 @@
               "h": 10,
               "x": 164,
               "y": 204,
-              "id": "ssm0vzp03"
+              "id": "sswlkcuzd"
             },
             "elementId": 5441,
-            "id": "ssm0vzp03",
+            "id": "sswlkcuzd",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8124,10 +8390,10 @@
               "h": 18,
               "x": 302,
               "y": 193,
-              "id": "sssrzc1tm"
+              "id": "ss4d840rk"
             },
             "elementId": 5442,
-            "id": "sssrzc1tm",
+            "id": "ss4d840rk",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8179,7 +8445,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -8221,8 +8487,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -8254,10 +8520,10 @@
               "h": 13,
               "x": 164,
               "y": 222,
-              "id": "sswlkcuzd"
+              "id": "ss82i21hp"
             },
             "elementId": 5440,
-            "id": "sswlkcuzd",
+            "id": "ss82i21hp",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8384,10 +8650,10 @@
               "h": 10,
               "x": 164,
               "y": 236,
-              "id": "ss4d840rk"
+              "id": "ss46bfmjt"
             },
             "elementId": 5441,
-            "id": "ss4d840rk",
+            "id": "ss46bfmjt",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8514,10 +8780,10 @@
               "h": 18,
               "x": 302,
               "y": 225,
-              "id": "ss82i21hp"
+              "id": "ssddw7cx3"
             },
             "elementId": 5442,
-            "id": "ss82i21hp",
+            "id": "ssddw7cx3",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8569,7 +8835,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -8611,8 +8877,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -8644,10 +8910,10 @@
               "h": 13,
               "x": 164,
               "y": 254,
-              "id": "ss46bfmjt"
+              "id": "ssvquxoen"
             },
             "elementId": 5440,
-            "id": "ss46bfmjt",
+            "id": "ssvquxoen",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8774,10 +9040,10 @@
               "h": 10,
               "x": 164,
               "y": 268,
-              "id": "ssddw7cx3"
+              "id": "ssba18zaf"
             },
             "elementId": 5441,
-            "id": "ssddw7cx3",
+            "id": "ssba18zaf",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8904,10 +9170,10 @@
               "h": 18,
               "x": 302,
               "y": 257,
-              "id": "ssvquxoen"
+              "id": "ss3ia86k5"
             },
             "elementId": 5442,
-            "id": "ssvquxoen",
+            "id": "ss3ia86k5",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -8959,7 +9225,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -9001,8 +9267,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -9018,7 +9284,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 3
+        "index": 4
       },
       {
         "title": "First meeting",
@@ -9042,10 +9308,10 @@
               "h": 20,
               "x": 176,
               "y": 136,
-              "id": "ssba18zaf"
+              "id": "sszd8gfi3"
             },
             "elementId": 1000,
-            "id": "ssba18zaf",
+            "id": "sszd8gfi3",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9158,7 +9424,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 4
+        "index": 5
       },
       {
         "title": "Lines",
@@ -9182,10 +9448,10 @@
               "h": 1,
               "x": 164,
               "y": 217,
-              "id": "ss3ia86k5"
+              "id": "ssmnlgyik"
             },
             "elementId": 3000,
-            "id": "ss3ia86k5",
+            "id": "ssmnlgyik",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9311,10 +9577,10 @@
               "h": 1,
               "x": 164,
               "y": 249,
-              "id": "sszd8gfi3"
+              "id": "ssdflc8bh"
             },
             "elementId": 3000,
-            "id": "sszd8gfi3",
+            "id": "ssdflc8bh",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9424,7 +9690,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 5
+        "index": 6
       },
       {
         "title": "Card",
@@ -9448,10 +9714,10 @@
               "h": 68,
               "x": 152,
               "y": 110,
-              "id": "ssmnlgyik"
+              "id": "sszve9qqd"
             },
             "elementId": 3000,
-            "id": "ssmnlgyik",
+            "id": "sszve9qqd",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9577,10 +9843,10 @@
               "h": 110,
               "x": 152,
               "y": 178,
-              "id": "ssdflc8bh"
+              "id": "sslwr2h32"
             },
             "elementId": 3000,
-            "id": "ssdflc8bh",
+            "id": "sslwr2h32",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9690,7 +9956,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 6
+        "index": 7
       },
       {
         "title": "Card: first meeting",
@@ -9714,10 +9980,10 @@
               "h": 44,
               "x": 152,
               "y": 124,
-              "id": "sszve9qqd"
+              "id": "sswps2aec"
             },
             "elementId": 3000,
-            "id": "sszve9qqd",
+            "id": "sswps2aec",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9830,7 +10096,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 7
+        "index": 8
       },
       {
         "title": "Characters",
@@ -9854,10 +10120,10 @@
               "h": 176,
               "x": 8,
               "y": 112,
-              "id": "sslwr2h32"
+              "id": "ss14670vm"
             },
             "elementId": 7200,
-            "id": "sslwr2h32",
+            "id": "ss14670vm",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -9984,10 +10250,10 @@
               "h": 176,
               "x": 364,
               "y": 112,
-              "id": "sswps2aec"
+              "id": "ssqb8qa2j"
             },
             "elementId": 7210,
-            "id": "sswps2aec",
+            "id": "ssqb8qa2j",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10098,7 +10364,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 8
+        "index": 9
       },
       {
         "title": "Halves",
@@ -10122,10 +10388,10 @@
               "h": 288,
               "x": 0,
               "y": 0,
-              "id": "sslrr55fp"
+              "id": "ss7okbffr"
             },
             "elementId": 3000,
-            "id": "sslrr55fp",
+            "id": "ss7okbffr",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10247,10 +10513,10 @@
               "h": 288,
               "x": 256,
               "y": 0,
-              "id": "ss7okbffr"
+              "id": "ssupliqjk"
             },
             "elementId": 3000,
-            "id": "ss7okbffr",
+            "id": "ssupliqjk",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10356,7 +10622,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 9
+        "index": 10
       }
     ],
     "font": {
@@ -10446,10 +10712,10 @@
               "h": 14,
               "x": 8,
               "y": 12,
-              "id": "ss14670vm"
+              "id": "ssqlo2k6k"
             },
             "elementId": 4420,
-            "id": "ss14670vm",
+            "id": "ssqlo2k6k",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10501,7 +10767,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -10571,10 +10837,10 @@
               "h": 14,
               "x": 422,
               "y": 12,
-              "id": "ssqb8qa2j"
+              "id": "ss4meejrj"
             },
             "elementId": 4421,
-            "id": "ssqb8qa2j",
+            "id": "ss4meejrj",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10626,7 +10892,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -10696,10 +10962,10 @@
               "h": 10,
               "x": 92,
               "y": 14,
-              "id": "ssqlo2k6k"
+              "id": "ssn2gqs7o"
             },
             "elementId": 1000,
-            "id": "ssqlo2k6k",
+            "id": "ssn2gqs7o",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10825,10 +11091,10 @@
               "h": 10,
               "x": 112,
               "y": 14,
-              "id": "ss4meejrj"
+              "id": "ssc3lv2t0"
             },
             "elementId": 5420,
-            "id": "ss4meejrj",
+            "id": "ssc3lv2t0",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -10954,10 +11220,10 @@
               "h": 10,
               "x": 387,
               "y": 14,
-              "id": "ssn2gqs7o"
+              "id": "ssdg17o9r"
             },
             "elementId": 1000,
-            "id": "ssn2gqs7o",
+            "id": "ssdg17o9r",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -11083,10 +11349,10 @@
               "h": 10,
               "x": 406,
               "y": 14,
-              "id": "ssc3lv2t0"
+              "id": "ssaa8wbq3"
             },
             "elementId": 5421,
-            "id": "ssc3lv2t0",
+            "id": "ssaa8wbq3",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -11212,267 +11478,9 @@
               "h": 18,
               "x": 130,
               "y": 10,
-              "id": "ssdg17o9r"
-            },
-            "elementId": 4422,
-            "id": "ssdg17o9r",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": []
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          },
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 20,
-              "h": 18,
-              "x": 362,
-              "y": 10,
-              "id": "ssaa8wbq3"
-            },
-            "elementId": 4423,
-            "id": "ssaa8wbq3",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": []
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 1,
-                "color": "#450d21ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          }
-        ],
-        "preview": true,
-        "id": null,
-        "index": 0
-      },
-      {
-        "title": "Lower seed leads",
-        "items": [
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 88,
-              "h": 9,
-              "x": 212,
-              "y": 42,
               "id": "ssv6ummvf"
             },
-            "elementId": 1000,
+            "elementId": 4422,
             "id": "ssv6ummvf",
             "data": {
               "advancedStyling": false,
@@ -11525,7 +11533,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -11553,11 +11561,7 @@
                   },
                   "type": "fade"
                 },
-                "selectedOptions": [
-                  {
-                    "start.gg Lower Seed Leads": 1
-                  }
-                ]
+                "selectedOptions": []
               },
               "shadow": {
                 "x": 0,
@@ -11565,7 +11569,7 @@
                 "spread": 0,
                 "color": "#000000ff"
               },
-              "string": "Lower seed leads",
+              "string": "",
               "textStroke": {
                 "size": 0,
                 "color": "#000000ff"
@@ -11579,15 +11583,7 @@
                 }
               }
             }
-          }
-        ],
-        "preview": true,
-        "id": null,
-        "index": 1
-      },
-      {
-        "title": "Lower seed leads: background",
-        "items": [
+          },
           {
             "512": {
               "fixed": true,
@@ -11603,13 +11599,13 @@
                 "y": 511,
                 "h": 513
               },
-              "w": 104,
-              "h": 15,
-              "x": 204,
-              "y": 39,
+              "w": 20,
+              "h": 18,
+              "x": 362,
+              "y": 10,
               "id": "sswpmdimz"
             },
-            "elementId": 3000,
+            "elementId": 4423,
             "id": "sswpmdimz",
             "data": {
               "advancedStyling": false,
@@ -11639,17 +11635,17 @@
                 "selectedOptions": {}
               },
               "class": {
-                "rounded": "rounded-md",
+                "rounded": "",
                 "alignment": "justify-center"
               },
               "css": {
-                "background": "#f9c22eff",
+                "background": "#00000000",
                 "borderLeft": "0rem solid",
                 "borderRight": "0rem solid",
                 "borderTop": "0rem solid",
                 "borderBottom": "0rem solid",
                 "borderColor": "#ffffffff",
-                "color": "#ffffffff",
+                "color": "#450d21ff",
                 "opacity": 1,
                 "fill": "#ff000000",
                 "stroke": "#ff000000",
@@ -11662,7 +11658,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -11671,13 +11667,13 @@
                 "in": {
                   "options": {
                     "delay": 0,
-                    "duration": 260,
-                    "easing": "backOut",
-                    "start": 0.8,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
                     "x": 0,
                     "y": 0
                   },
-                  "type": "scale"
+                  "type": "fade"
                 },
                 "out": {
                   "options": {
@@ -11690,11 +11686,7 @@
                   },
                   "type": "fade"
                 },
-                "selectedOptions": [
-                  {
-                    "start.gg Lower Seed Leads": 1
-                  }
-                ]
+                "selectedOptions": []
               },
               "shadow": {
                 "x": 0,
@@ -11720,7 +11712,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 2
+        "index": 0
       },
       {
         "title": "Round and tournament",
@@ -11740,7 +11732,7 @@
                 "y": 511,
                 "h": 513
               },
-              "w": 92,
+              "w": 136,
               "h": 9,
               "x": 8,
               "y": 33,
@@ -11869,14 +11861,143 @@
                 "y": 511,
                 "h": 513
               },
+              "w": 40,
+              "h": 9,
+              "x": 368,
+              "y": 33,
+              "id": "ssfs257rb"
+            },
+            "elementId": 1000,
+            "id": "ssfs257rb",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Set": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "start.gg",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
               "w": 92,
               "h": 9,
               "x": 412,
               "y": 33,
-              "id": "ssfs257rb"
+              "id": "ssycx7h20"
             },
             "elementId": 5400,
-            "id": "ssfs257rb",
+            "id": "ssycx7h20",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -11986,7 +12107,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 3
+        "index": 1
       },
       {
         "title": "Score",
@@ -12010,10 +12131,10 @@
               "h": 22,
               "x": 128,
               "y": 8,
-              "id": "ssycx7h20"
+              "id": "ss7a9f9z9"
             },
             "elementId": 3000,
-            "id": "ssycx7h20",
+            "id": "ss7a9f9z9",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12135,10 +12256,10 @@
               "h": 22,
               "x": 360,
               "y": 8,
-              "id": "ss7a9f9z9"
+              "id": "ssdgseifq"
             },
             "elementId": 3000,
-            "id": "ss7a9f9z9",
+            "id": "ssdgseifq",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12244,7 +12365,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 4
+        "index": 2
       },
       {
         "title": "Plates",
@@ -12268,10 +12389,10 @@
               "h": 22,
               "x": 0,
               "y": 8,
-              "id": "ssdgseifq"
+              "id": "ssmnn142g"
             },
             "elementId": 3000,
-            "id": "ssdgseifq",
+            "id": "ssmnn142g",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12393,10 +12514,10 @@
               "h": 22,
               "x": 384,
               "y": 8,
-              "id": "ssmnn142g"
+              "id": "ssqhrojp0"
             },
             "elementId": 3000,
-            "id": "ssmnn142g",
+            "id": "ssqhrojp0",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12514,14 +12635,14 @@
                 "y": 511,
                 "h": 513
               },
-              "w": 108,
+              "w": 152,
               "h": 15,
               "x": 0,
               "y": 30,
-              "id": "ssqhrojp0"
+              "id": "ssw5m9yj8"
             },
             "elementId": 3000,
-            "id": "ssqhrojp0",
+            "id": "ssw5m9yj8",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12643,14 +12764,14 @@
                 "y": 511,
                 "h": 513
               },
-              "w": 108,
+              "w": 152,
               "h": 15,
-              "x": 404,
+              "x": 360,
               "y": 30,
-              "id": "ssw5m9yj8"
+              "id": "ssjgnqezx"
             },
             "elementId": 3000,
-            "id": "ssw5m9yj8",
+            "id": "ssjgnqezx",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -12760,7 +12881,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 5
+        "index": 3
       }
     ],
     "font": {
@@ -12915,10 +13036,10 @@
               "h": 13,
               "x": 184,
               "y": 6,
-              "id": "ssupliqjk"
+              "id": "sswa5ffe9"
             },
             "elementId": 7060,
-            "id": "ssupliqjk",
+            "id": "sswa5ffe9",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13052,10 +13173,10 @@
               "h": 25,
               "x": 172,
               "y": 0,
-              "id": "sswa5ffe9"
+              "id": "sshwjfmrx"
             },
             "elementId": 3000,
-            "id": "sswa5ffe9",
+            "id": "sshwjfmrx",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13185,14 +13306,143 @@
                 "y": 511,
                 "h": 513
               },
+              "w": 120,
+              "h": 11,
+              "x": 18,
+              "y": 8,
+              "id": "ssbznxfaf"
+            },
+            "elementId": 1000,
+            "id": "ssbznxfaf",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "start.gg Set": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "start.gg",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
               "w": 220,
               "h": 42,
               "x": 18,
               "y": 34,
-              "id": "ssjgnqezx"
+              "id": "ssc0n3wor"
             },
             "elementId": 4420,
-            "id": "ssjgnqezx",
+            "id": "ssc0n3wor",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13244,7 +13494,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "Melee"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -13314,10 +13564,10 @@
               "h": 42,
               "x": 274,
               "y": 34,
-              "id": "ssbznxfaf"
+              "id": "ss9l4zym1"
             },
             "elementId": 4421,
-            "id": "ssbznxfaf",
+            "id": "ss9l4zym1",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13369,7 +13619,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "Melee"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -13439,10 +13689,10 @@
               "h": 14,
               "x": 18,
               "y": 80,
-              "id": "ssc0n3wor"
+              "id": "ssft1raon"
             },
             "elementId": 1000,
-            "id": "ssc0n3wor",
+            "id": "ssft1raon",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13568,10 +13818,10 @@
               "h": 14,
               "x": 45,
               "y": 80,
-              "id": "ss9l4zym1"
+              "id": "ss1wyg6yo"
             },
             "elementId": 5420,
-            "id": "ss9l4zym1",
+            "id": "ss1wyg6yo",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13697,10 +13947,10 @@
               "h": 14,
               "x": 446,
               "y": 80,
-              "id": "ssft1raon"
+              "id": "ss2ody36w"
             },
             "elementId": 1000,
-            "id": "ssft1raon",
+            "id": "ss2ody36w",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13826,10 +14076,10 @@
               "h": 14,
               "x": 473,
               "y": 80,
-              "id": "ss1wyg6yo"
+              "id": "ssejlifpu"
             },
             "elementId": 5421,
-            "id": "ss1wyg6yo",
+            "id": "ssejlifpu",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -13942,280 +14192,6 @@
         "index": 2
       },
       {
-        "title": "Upset",
-        "items": [
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 192,
-              "h": 40,
-              "x": 160,
-              "y": 218,
-              "id": "ss2ody36w"
-            },
-            "elementId": 1000,
-            "id": "ss2ody36w",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#00000000",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#450d21ff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "Melee"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 500,
-                    "duration": 260,
-                    "easing": "backOut",
-                    "start": 0.8,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "scale"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Upset": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "Upset!",
-              "textStroke": {
-                "size": 0,
-                "color": "#000000ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          }
-        ],
-        "preview": true,
-        "id": null,
-        "index": 3
-      },
-      {
-        "title": "Upset: background",
-        "items": [
-          {
-            "512": {
-              "fixed": true,
-              "resizable": true,
-              "draggable": true,
-              "customDragger": false,
-              "customResizer": true,
-              "min": {
-                "w": 1,
-                "h": 1
-              },
-              "max": {
-                "y": 511,
-                "h": 513
-              },
-              "w": 208,
-              "h": 56,
-              "x": 152,
-              "y": 210,
-              "id": "ssejlifpu"
-            },
-            "elementId": 3000,
-            "id": "ssejlifpu",
-            "data": {
-              "advancedStyling": false,
-              "animationTrigger": {
-                "in": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 0,
-                    "easing": "",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "none"
-                },
-                "selectedOptions": {}
-              },
-              "class": {
-                "rounded": "",
-                "alignment": "justify-center"
-              },
-              "css": {
-                "background": "#f9c22eff",
-                "borderLeft": "0rem solid",
-                "borderRight": "0rem solid",
-                "borderTop": "0rem solid",
-                "borderBottom": "0rem solid",
-                "borderColor": "#ffffffff",
-                "color": "#ffffffff",
-                "opacity": 1,
-                "fill": "#ff000000",
-                "stroke": "#ff000000",
-                "strokeWidth": 3,
-                "fillOpacity": 1
-              },
-              "description": "",
-              "percent": {
-                "startColor": "#ffffff",
-                "endColor": "#6f1622"
-              },
-              "font": {
-                "family": "A-OTF Folk Pro M"
-              },
-              "image": {
-                "objectFit": "cover"
-              },
-              "visibility": {
-                "in": {
-                  "options": {
-                    "delay": 350,
-                    "duration": 150,
-                    "easing": "sineOut",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "out": {
-                  "options": {
-                    "delay": 0,
-                    "duration": 150,
-                    "easing": "sineIn",
-                    "start": 0,
-                    "x": 0,
-                    "y": 0
-                  },
-                  "type": "fade"
-                },
-                "selectedOptions": [
-                  {
-                    "start.gg Upset": 1
-                  }
-                ]
-              },
-              "shadow": {
-                "x": 0,
-                "y": 0,
-                "spread": 0,
-                "color": "#000000ff"
-              },
-              "string": "",
-              "textStroke": {
-                "size": 0,
-                "color": "#000000ff"
-              },
-              "transform": {
-                "rotate": 0,
-                "scale": "1, 1",
-                "translate": {
-                  "x": 0,
-                  "y": 0
-                }
-              }
-            }
-          }
-        ],
-        "preview": true,
-        "id": null,
-        "index": 4
-      },
-      {
         "title": "Score",
         "items": [
           {
@@ -14234,9 +14210,9 @@
                 "h": 513
               },
               "w": 96,
-              "h": 76,
+              "h": 92,
               "x": 156,
-              "y": 116,
+              "y": 108,
               "id": "sski2b088"
             },
             "elementId": 4422,
@@ -14292,7 +14268,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -14334,8 +14310,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 2,
-                "color": "#d3b1b0ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -14363,9 +14339,9 @@
                 "h": 513
               },
               "w": 96,
-              "h": 76,
+              "h": 92,
               "x": 260,
-              "y": 116,
+              "y": 108,
               "id": "sso10saof"
             },
             "elementId": 4423,
@@ -14421,7 +14397,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -14463,8 +14439,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 2,
-                "color": "#7f5660ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -14479,10 +14455,10 @@
         ],
         "preview": true,
         "id": null,
-        "index": 5
+        "index": 3
       },
       {
-        "title": "Score · back",
+        "title": "Score, behind",
         "items": [
           {
             "512": {
@@ -14500,9 +14476,9 @@
                 "h": 513
               },
               "w": 96,
-              "h": 76,
+              "h": 92,
               "x": 156,
-              "y": 116,
+              "y": 108,
               "id": "ssv2780pw"
             },
             "elementId": 4422,
@@ -14558,7 +14534,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -14600,8 +14576,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 2,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -14629,9 +14605,9 @@
                 "h": 513
               },
               "w": 96,
-              "h": 76,
+              "h": 92,
               "x": 260,
-              "y": 116,
+              "y": 108,
               "id": "ssqnsybt0"
             },
             "elementId": 4423,
@@ -14687,7 +14663,7 @@
                 "endColor": "#6f1622"
               },
               "font": {
-                "family": "A-OTF Folk Pro M"
+                "family": "Roboto Bold Italic"
               },
               "image": {
                 "objectFit": "cover"
@@ -14729,8 +14705,8 @@
               },
               "string": "",
               "textStroke": {
-                "size": 2,
-                "color": "#450d21ff"
+                "size": 0,
+                "color": "#000000ff"
               },
               "transform": {
                 "rotate": 0,
@@ -14745,7 +14721,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 6
+        "index": 4
       },
       {
         "title": "Winner",
@@ -15011,7 +14987,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 7
+        "index": 5
       },
       {
         "title": "Characters",
@@ -15271,7 +15247,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 8
+        "index": 6
       },
       {
         "title": "Halves",
@@ -15295,10 +15271,10 @@
               "h": 288,
               "x": 0,
               "y": 0,
-              "id": "sslrr55fp"
+              "id": "ss7okbffr"
             },
             "elementId": 3000,
-            "id": "sslrr55fp",
+            "id": "ss7okbffr",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -15420,10 +15396,10 @@
               "h": 288,
               "x": 256,
               "y": 0,
-              "id": "ss7okbffr"
+              "id": "ssupliqjk"
             },
             "elementId": 3000,
-            "id": "ss7okbffr",
+            "id": "ssupliqjk",
             "data": {
               "advancedStyling": false,
               "animationTrigger": {
@@ -15529,7 +15505,7 @@
         ],
         "preview": true,
         "id": null,
-        "index": 9
+        "index": 7
       }
     ],
     "font": {

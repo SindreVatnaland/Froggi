@@ -125,7 +125,7 @@
 	$: fontName = { [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '';
 	const ALIGN = [
 		{ value: 'justify-start', label: 'Left', icon: AlignLeft },
-		{ value: 'justify-center', label: 'Centre', icon: AlignCenter },
+		{ value: 'justify-center', label: 'Center', icon: AlignCenter },
 		{ value: 'justify-end', label: 'Right', icon: AlignRight },
 	];
 	const SIDES = [
@@ -271,7 +271,7 @@
 		{#if rpsIconSettings}
 			<Select label="Look" selected={payload.rpsIconStyle ?? 'outline'} on:change={(e) => (payload.rpsIconStyle = e.detail)}>
 				<option value="outline">Outline</option>
-				<option value="color">Coloured</option>
+				<option value="color">Colored</option>
 			</Select>
 			{#if (payload.rpsIconStyle ?? 'outline') === 'outline'}<ColorInput bind:valueConcat={payload.css.color} opacity />{/if}
 			{#each RPS_HANDS as { value, label } (value)}
@@ -329,7 +329,7 @@
 		{/if}
 		{#if payload.colorOverlay}
 			<label class="prop">
-				<span>One colour</span><input type="checkbox" class="switch" bind:checked={payload.colorOverlay.enabled} />
+				<span>One color</span><input type="checkbox" class="switch" bind:checked={payload.colorOverlay.enabled} />
 			</label>
 			{#if payload.colorOverlay.enabled}
 				<ColorInput bind:value={payload.colorOverlay.color} />

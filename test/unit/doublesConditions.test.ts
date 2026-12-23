@@ -29,6 +29,13 @@ describe('doubles conditions', () => {
 		expect(doublesVisibilityOption(on('Team 2 Stocks <= 8'), f, players, true, 31)).toBe(true);
 	});
 
+	it('the color a team plays in, whichever side it is on', () => {
+		const [blue, red] = [{ playerIndex: 0, teamId: 1 }, { playerIndex: 1, teamId: 0 }];
+		const now = (name: string, isTeams = true) => doublesVisibilityOption(on(name), null, [blue, red, blue, red], isTeams, 31);
+		expect(['Team 1 Red', 'Team 1 Blue', 'Team 1 Green', 'Team 2 Red', 'Team 2 Blue'].map((name) => now(name))).toEqual([false, true, false, true, false]);
+		expect(now('Team 1 Blue', false)).toBe(false);
+	});
+
 	it('singles: second-player conditions never match', () => {
 		expect(doublesVisibilityOption(on('Team 1 Player 2 Stock 1'), frame({ 0: 4, 1: 4 }), players.slice(0, 2), false, 31)).toBe(false);
 	});

@@ -6,7 +6,7 @@ import { getComboCount, getOffStageZone, hasStocksRemaining, isPlayerAlive } fro
  * Doubles visibility conditions. Players are in slot order [T1P1, T2P1, T1P2, T2P2] (Player 1/2
  * conditions already cover T1P1 / T2P1). Team totals sum the team's stocks (missing = 0).
  */
-type Slot = { playerIndex: number } | undefined;
+type Slot = { playerIndex: number; teamId?: number | null } | undefined;
 
 const isOffStage = (pre: PreFrameUpdateType | undefined, stageId: number | null | undefined) => {
 	if (!pre || stageId == null) return false;
@@ -60,6 +60,7 @@ export function doublesVisibilityOption(
 		if (!members.length) continue;
 		const stocks = members.reduce((n, s) => n + (post(s)?.stocksRemaining ?? 0), 0);
 		if (check(VisibilityOption[`Team${team}Alive` as keyof typeof VisibilityOption], members.some((s) => !!isPlayerAlive(post(s))))) return true;
+		if (isTeams && (['Red', 'Blue', 'Green'] as const).some((color, id) => check(VisibilityOption[`Team${team}${color}` as keyof typeof VisibilityOption], players[slots[0]]?.teamId === id))) return true;
 		for (let v = 1; v <= 8; v++) {
 			if (check(VisibilityOption[`Team${team}StocksAtMost${v}` as keyof typeof VisibilityOption], stocks <= v)) return true;
 		}
@@ -76,6 +77,6 @@ export const DOUBLES_CONDITION_GROUPS: { title: string; options: VisibilityOptio
 	})),
 	...([1, 2] as const).map((t) => ({
 		title: `Team ${t} together`,
-		options: [`Team ${t} Alive` as VisibilityOption, ...[8, 7, 6, 5, 4, 3, 2, 1].map((v) => `Team ${t} Stocks <= ${v}` as VisibilityOption)],
+		options: [`Team ${t} Red` as VisibilityOption, `Team ${t} Blue` as VisibilityOption, `Team ${t} Green` as VisibilityOption, `Team ${t} Alive` as VisibilityOption, ...[8, 7, 6, 5, 4, 3, 2, 1].map((v) => `Team ${t} Stocks <= ${v}` as VisibilityOption)],
 	})),
 ];

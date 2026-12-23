@@ -92,7 +92,7 @@
 						<div class="row">
 							<span class="swatch" style:background={TEAM_HEX[row.teamId ?? 0]} />
 							<b class="grow">{row.froggiKey}</b>
-							<select class="field capitalize" aria-label="Colour" value={row.teamId ?? 0} on:change={(e) => pickColour(row, Number(e.currentTarget.value))}>
+							<select class="field capitalize" aria-label="Color" value={row.teamId ?? 0} on:change={(e) => pickColour(row, Number(e.currentTarget.value))}>
 								{#each colours as c}<option value={c}>{colourName(c)}</option>{/each}
 							</select>
 							<select class="field" aria-label="Port" value={row.playerIndex} on:change={(e) => pickPort(row, Number(e.currentTarget.value))}>

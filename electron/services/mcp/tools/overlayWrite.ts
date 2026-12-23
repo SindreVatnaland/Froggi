@@ -48,10 +48,10 @@ const partialPayloadSchema = z.record(z.string(), z.unknown()).optional();
 // stretches to the overlay; x/y is the top-left, w/h the size.
 // Right corner example: a 90x90 element at the top-right ≈ { x: 412, y: 10, w: 90, h: 90 }.
 const gridPositionSchema = z.object({
-	x: z.number().min(0).max(512).optional(),
-	y: z.number().min(0).max(288).optional(),
-	w: z.number().min(1).max(512).optional(),
-	h: z.number().min(1).max(288).optional(),
+	x: z.number().int().min(0).max(512).optional(),
+	y: z.number().int().min(0).max(288).optional(),
+	w: z.number().int().min(1).max(512).optional(),
+	h: z.number().int().min(1).max(288).optional(),
 });
 
 const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
@@ -426,8 +426,8 @@ export function registerOverlayWriteTools(server: McpServer) {
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				active: z.boolean().optional().describe('true = scene shown, false = disabled (falls back)'),
-				fallback: z.enum(STATS_SCENES as [string, ...string[]]).optional().describe('Scene to show instead while this one is disabled, e.g. "menu"'),
+				active: z.boolean().optional().describe('false = off: its fallback is shown instead'),
+				fallback: z.enum(STATS_SCENES as [string, ...string[]]).optional().describe('Scene to show instead while this one is off, e.g. "menu". The own name of the scene = show nothing'),
 				font: z.object({
 					family: z.string().optional().describe(`Built-in: ${'"default" | "sans-serif" | "Melee" | "Ultimate" | "A-OTF Folk Pro M" | "Roboto" | "Roboto Bold Italic" | "Wix"'}. For a custom font just pass src (from add_overlay_font) — family is set for you`),
 					src: z.string().optional().describe('Custom font filename uploaded under the overlay; omit/empty for the default font'),

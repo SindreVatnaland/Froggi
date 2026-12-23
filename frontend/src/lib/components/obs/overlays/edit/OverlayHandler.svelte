@@ -14,8 +14,6 @@
 	import { getElectronEmitter, getOverlays } from '$lib/utils/fetchSubscriptions.svelte';
 	import isNil from 'lodash/isNil';
 	import { newId } from '$lib/utils/helper';
-	import { notifications } from '$lib/components/notification/Notifications.svelte';
-	import { startCase } from 'lodash';
 	import { get } from 'svelte/store';
 	import { currentOverlayEditor, electronEmitter } from '$lib/utils/store.svelte';
 	import { saveNow } from './panelDraft';
@@ -124,14 +122,5 @@
 		saveNow();
 		const _electronEmitter = await getElectronEmitter();
 		_electronEmitter.emit('LayerDelete', overlayId, statsScene, sceneId, layerId);
-	}
-
-	export async function notifyDisabledScene(
-		overlayId: string | undefined,
-		statsScene: LiveStatsScene,
-	) {
-		const overlay = await getOverlayById(overlayId);
-		if (overlay?.[statsScene]?.active) return;
-		notifications.warning(`Selected scene ${startCase(statsScene)} is disabled`, 3000);
 	}
 </script>

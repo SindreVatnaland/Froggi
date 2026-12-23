@@ -20,6 +20,7 @@ import { exec } from 'child_process';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
+import type { MatchStats } from '../../frontend/src/lib/models/types/slippiData';
 import { Worker } from 'worker_threads';
 import { HOST_DATA_TOPICS, forDevices, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
@@ -42,14 +43,14 @@ import { StartggService } from './startggService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
 import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
-import { DeviceAccess } from '../utils/deviceAccess';
+import { DeviceAccess, visitorOf, type Visitor } from '../utils/deviceAccess';
 import { mayFetch } from '../utils/devFiles';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
 
 /** Messages that don't need the client's state sent again (see the Express WS message handler). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
-const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook']);
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook']);
 
 @singleton()
 export class MessageHandler {
@@ -165,7 +166,7 @@ export class MessageHandler {
 				// Dev: proxy page requests to Vite so port 3200 can serve the frontend
 				// (allows Tailscale funnel on 3200 to reach both Express WS and Vite UI)
 				this.app.use('/', (req: express.Request, res: express.Response) => {
-					if (!mayFetch(req.path, this.rootDir)) return void res.status(403).end();
+					if (!mayFetch(req.url, this.rootDir)) return void res.status(403).end();
 					const proxy = http.request(
 						{ hostname: 'localhost', port: VITE_PORT, path: req.url, method: req.method, headers: { ...req.headers, host: `localhost:${VITE_PORT}` } },
 						(proxyRes) => { res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers); proxyRes.pipe(res); },
@@ -186,7 +187,7 @@ export class MessageHandler {
 					});
 				} else {
 					this.expressWss.handleUpgrade(req, socket, head, (ws) => {
-						this.expressWss.emit('connection', ws);
+						this.expressWss.emit('connection', ws, req);
 					});
 				}
 			});
@@ -203,7 +204,7 @@ export class MessageHandler {
 		// Cap concurrent remote viewers (shared /live, Tailscale/ngrok) so a flood of
 		// connections can't degrade the host's own experience. Local OBS uses port 3100.
 		const MAX_REMOTE_CLIENTS = 5;
-		this.expressWss.on('connection', (socket: WebSocket) => {
+		this.expressWss.on('connection', (socket: WebSocket, request: http.IncomingMessage) => {
 			// A broken message is an error of the socket, and without a listener the end of Froggi.
 			socket.on('error', (err) => this.log.warn('Express WS error:', err.message));
 			if (this.expressWsConnections.size >= MAX_REMOTE_CLIENTS) {
@@ -218,6 +219,7 @@ export class MessageHandler {
 			(socket as WebSocket & { isAlive?: boolean }).isAlive = true;
 			socket.on('pong', () => { (socket as WebSocket & { isAlive?: boolean }).isAlive = true; });
 			this.expressWsConnections.set(socketId, socket);
+			this.access.arrived(socketId, visitorOf(request));
 			this.log.info('Express WS connected:', socketId);
 
 			socket.on('message', (raw) => {
@@ -286,9 +288,10 @@ export class MessageHandler {
 	}
 
 	private initWebSocket() {
-		this.webSocketWorker.on('message', (value: string | { closed: string }) => {
+		this.webSocketWorker.on('message', (value: string | { closed: string } | { opened: string; visitor: Visitor }) => {
 			try {
 				if (typeof value === 'object' && 'closed' in value) return void this.access.forget(value.closed);
+				if (typeof value === 'object' && 'opened' in value) return void this.access.arrived(value.opened, value.visitor);
 				const { socketId, ...data } = JSON.parse(value as string);
 				if (!socketId) return;
 				this.fromDevice(socketId, data);
@@ -306,9 +309,9 @@ export class MessageHandler {
 	}
 
 	/** A message from another device, over the Wi-Fi port (3100) or the public link (3200). */
-	private fromDevice(socketId: string, { AuthorizationKey: key, ...message }: Record<string, unknown>) {
-		const hasPassword = this.access.isRight(key);
-		if (this.access.note(socketId, key)) {
+	private fromDevice(socketId: string, { AuthorizationKey: key, AuthorizationDevice: device, ...message }: Record<string, unknown>) {
+		const isNew = this.access.note(socketId, key, device), hasPassword = Boolean(key) && this.access.has(socketId);
+		if (isNew) {
 			this.sendHostData(socketId);
 			// A page that was opened directly asked for its flows before it was connected.
 			this.clientEmitter.emit('FlowsRequest');
@@ -334,7 +337,8 @@ export class MessageHandler {
 		const password = typeof key === 'string' ? key.trim() : '';
 		if (socketId && !password) return;
 		this.storeSettings.setAuthorizationKey(password);
-		if (socketId) this.access.note(socketId, password);
+		this.access.startOver();
+		if (socketId) this.access.knows(socketId, password);
 		this.sendAuthKey();
 		for (const id of this.access.devices()) {
 			this.sendAuthorizedMessage(id);
@@ -401,6 +405,8 @@ export class MessageHandler {
 
 	private overlaysLoading: ReturnType<ElectronOverlayStore['getOverlays']> | null = null;
 
+	/** Everything a page shows. What is only told when it changes has to be here too: a page that opens later (OBS started
+	 *  again, a picture of an overlay) has to show what the others do. */
 	private async initData(socketId: string | undefined = undefined) {
 		// Cheap + time-critical first: a player's phone shows the striking state straight away instead
 		// of waiting for the overlay list etc. to load.
@@ -421,6 +427,8 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'GameScore', recentGames.at(-1)?.score ?? this.storeGames.getGameScore());
 		this.sendInitMessage(socketId, 'GameSettings', this.storeLiveStats.getGameSettings());
 		this.sendInitMessage(socketId, 'GameState', this.storeLiveStats.getGameState());
+		const frame = this.storeLiveStats.getLastFrame();
+		if (frame) this.sendInitMessage(socketId, 'GameFrame', frame);
 		this.sendInitMessage(socketId, 'LiveStatsSceneChange', this.storeLiveStats.getStatsScene());
 		// Many clients start at once (the app window, overlay pages, OBS sources) — one overlay read serves them all
 		// (it reads and parses every overlay: ~1.5 s with many big overlays).
@@ -435,6 +443,7 @@ export class MessageHandler {
 		);
 		this.sendInitMessage(socketId, 'SceneSwitchCommands', this.storeObsCommands.getSceneCommands());
 		this.sendInitMessage(socketId, 'PostGameStats', this.storeLiveStats.getGameStats());
+		this.sendInitMessage(socketId, 'CurrentMatch', this.storeLiveStats.getMatchStats() ?? ({} as MatchStats));
 		this.sendInitMessage(socketId, 'LiveFightStats', this.storeLiveStats.fightStats.snapshot());
 		this.sendInitMessage(socketId, 'RecentGames', recentGames);
 		this.sendInitMessage(socketId, 'Url', this.storeSettings.getLocalUrl());
@@ -460,11 +469,13 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'BingoVoteState', this.bingoService.getVoteState());
 		this.sendInitMessage(socketId, 'IronManLobbyState', this.ironManService.getLobby());
 		this.sendInitMessage(socketId, 'IronManState', { session: this.ironManService.getSession() });
+		this.sendInitMessage(socketId, 'IronManCurrentChar', this.ironManService.getCurrentChars());
 		this.sendInitMessage(socketId, 'TwitchUsername', this.storeSettings.getTwitchUsername());
 	}
 
 	private sendAuthorizedMessage(socketId: string) {
-		this.sendInitMessage(socketId, 'Authorize', this.access.has(socketId));
+		const yes = this.access.has(socketId);
+		this.sendInitMessage(socketId, 'Authorize', yes, yes ? 0 : Math.ceil(this.access.wait(socketId) / 1000));
 	}
 
 	private sendAuthKey() {

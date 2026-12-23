@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { shownGame } from '$lib/utils/gamePredicates';
 	import { shownPlayers } from '$lib/utils/sides';
-	import { playersForSlot } from '$lib/utils/teams';
+	import { playersForSlot, scoreForSlot } from '$lib/utils/teams';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
@@ -19,6 +19,7 @@
 
 	$: game = recentGames.at(shownGame(recentGames, 3));
 	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
+	$: score = scoreForSlot(game?.score, dataItem?.data?.playerSlot);
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGame3Stage}
@@ -31,11 +32,11 @@
 	/>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGame3Player1Score}
 	<TextElement {style} {dataItem}>
-		{game?.score.at(0) ? game.score[0] : defaultPreview ? `1` : '0'}
+		{score[0] || (defaultPreview ? 1 : 0)}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGame3Player2Score}
 	<TextElement {style} {dataItem}>
-		{game?.score.at(1) ? game.score[1] : defaultPreview ? `2` : '0'}
+		{score[1] || (defaultPreview ? 2 : 0)}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGame3Player1CharacterIcon}
 	<CharacterIcon

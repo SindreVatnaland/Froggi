@@ -37,7 +37,7 @@ const flows = (f: Froggi) => {
 	const players = { getCurrentPlayers: () => f.live1() } as never;
 	const webhooks = new WebhookService(none, events, none, { getEnabled: () => false } as never, players, none, none);
 	const service = new FlowService(none, events, none, none, { initializing: new Promise(() => undefined) } as never, Object.assign(Object.create(messages), { getTailscaleUrl: () => null, getNgrokUrl: () => null }) as never,
-		f.live, players, { getCurrentPlayerConnectCode: () => '' } as never, f.set['strikeStore'], none, webhooks, none, f.games, { liveReplayFile: null } as never, none, { usedNames: [] } as never, { getInfo: () => null } as never);
+		f.live, players, { getCurrentPlayerConnectCode: () => '' } as never, f.set['strikeStore'], none, webhooks, none, f.games, { liveReplayFile: null } as never, none, { usedNames: [] } as never, { getInfo: () => null } as never, none);
 	running.push(service);
 	service['flows'] = [SCENE_SWITCHING_FLOW];
 	service['lastRun'].get = () => 0; // these games take a few ms, the pause between two runs is 250 ms
@@ -202,6 +202,33 @@ describe('Readers: Every game has its own sides', () => {
 		const { postGame1SummaryVisibilityOption: shows } = svelte('components/obs/overlays/element/animations/visibilityConditions/PostGame1SummaryVisibilityOptions.svelte');
 		const { recentGames, currentPlayers } = await moved(); // Mango won game 1 with 2 stocks
 		expect([VisibilityOption.PostGame1SummaryPlayer1Win, VisibilityOption.PostGame1SummaryPlayer1Stock2, VisibilityOption.PostGame1SummaryPlayer2Stock1].map((option) => !!shows({ [option]: VisibilityToggle.True }, currentPlayers, currentPlayers[0], recentGames))).toEqual([true, true, false]);
+	});
+
+	it('the condition "Player 1 won the last game" goes with the people when the host swaps their sides', async () => {
+		const { postGameVisibilityOption: shows } = svelte('components/obs/overlays/element/animations/visibilityConditions/PostGameVisibilityOptions.svelte');
+		const f = await froggi();
+		await f.startSet(3);
+		await f.play(game(1), game(1)); // Mango
+		const [p1, p2] = [VisibilityOption.PostGamePlayer1Win, VisibilityOption.PostGamePlayer2Win];
+		const now = () => [f.shown(), f.stream(), ...[p1, p2].map((option) => [VisibilityToggle.True, VisibilityToggle.False].map((is) => !!shows({ [option]: is }, f.live1(), undefined, f.live.getGameStats())))];
+		expect(now()).toEqual([['Mango', 'Zain'], [2, 0], [true, false], [false, true]]);
+		await f.emit('SwapSides', 'sides');
+		expect(now()).toEqual([['Zain', 'Mango'], [0, 2], [false, true], [true, false]]);
+	});
+
+	it('the statistics of a set are empty until its first game is over, also after another match', async () => {
+		const f = await froggi();
+		const sent: unknown[] = [];
+		f.stats['localEmitter'].on('CurrentMatch', (stats) => sent.push(Object.keys(stats).length > 0));
+		await f.play(foreign(1)); // somebody else
+		expect([!!f.live.getMatchStats(), sent.at(-1)]).toEqual([true, true]);
+		const next = online(1, 1);
+		await f.start(next);
+		expect([f.live.getMatchStats(), sent.at(-1)]).toEqual([undefined, false]);
+		await f.end(next);
+		expect([!!f.live.getMatchStats(), sent.at(-1)]).toEqual([true, true]);
+		await f.startSet(3, ['One', 'Two']);
+		expect([f.live.getMatchStats(), sent.at(-1)]).toEqual([undefined, false]);
 	});
 
 	it('doubles: the second player of a team, also when the teams changed ports', async () => {

@@ -19,6 +19,7 @@
 	import type { CustomElement } from '$lib/models/constants/customElement';
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { SCENE_NAMES } from '$lib/utils/flowProblems';
+	import { offText } from '$lib/utils/overlayAssets';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import type { GridContentItem } from '$lib/models/types/overlay';
 	import { clamp, isEqual, pick } from 'lodash';
@@ -89,6 +90,8 @@
 		box.y = clamp(box.y, 0, ROW - box.h);
 		if (!isEqual(box, boxOf(item))) standing?.step(box);
 	}
+	/** The open scene's own tab: its settings, in place of the selected element's. */
+	const pickScene = (live: LiveStatsScene) => (live === $statsScene ? select(layerIndex) : $electronEmitter.emit('LiveStatsSceneChange', live));
 	const saveScene = () => updateScene($overlays[overlayId], $statsScene);
 	const duplicate = () => {
 		if (!item || fixed) return;
@@ -239,8 +242,8 @@
 							role="tab"
 							aria-selected={$statsScene === live}
 							class:off={!overlay[live]?.active}
-							title={overlay[live]?.active ? undefined : `Off. ${SCENE_NAMES[overlay[live]?.fallback] ?? 'Nothing'} is shown instead.`}
-							on:click={() => $electronEmitter.emit('LiveStatsSceneChange', live)}
+							title={offText(overlay, live)}
+							on:click={() => pickScene(live)}
 							>{SCENE_NAMES[live]}{#if overlay[live]?.layers?.some((l) => l.items?.length)}<i />{/if}</button
 						>
 					{/each}

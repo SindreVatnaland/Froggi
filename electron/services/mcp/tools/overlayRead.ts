@@ -1,9 +1,11 @@
+import { shownScene } from '../../../../frontend/src/lib/utils/overlayAssets';
 import { overlayWarnings } from '../../../../frontend/src/lib/utils/overlayWarnings';
 import { manualChangesSinceAi as manualChangesSinceAi_ } from '../../../utils/overlayHistory';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
+import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
 import { GAME_HUD_GUIDES, HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
@@ -60,7 +62,7 @@ request('ui/initialize', { protocolVersion: '2025-06-18', appCapabilities: {}, a
 </script></body></html>`;
 
 function summarizeOverlay(overlay: Record<string, unknown> & { id: string; title: string; isDemo: boolean; aspectRatio: unknown; deletedAt?: string | null; aiNote?: string | null }) {
-	const scenes: Record<string, { layers: number; items: number; active: boolean; fallback?: string }> = {};
+	const scenes: Record<string, { layers: number; items: number; active: boolean; fallback?: string; showsInstead?: string }> = {};
 	for (const statsScene of STATS_SCENES) {
 		const scene = overlay[statsScene] as { layers?: { items?: unknown[] }[]; active?: boolean; fallback?: string } | undefined;
 		const layers = scene?.layers ?? [];
@@ -69,6 +71,8 @@ function summarizeOverlay(overlay: Record<string, unknown> & { id: string; title
 			items: layers.reduce((sum, l) => sum + (l.items?.length ?? 0), 0),
 			active: scene?.active ?? false,
 			fallback: scene?.fallback,
+			// A fallback that is off itself leads on to its own.
+			...(!scene?.active && { showsInstead: shownScene(overlay as unknown as Overlay, statsScene as LiveStatsScene) ?? 'nothing' }),
 		};
 	}
 	return { id: overlay.id, title: overlay.title, isDemo: overlay.isDemo, aspectRatio: overlay.aspectRatio, deletedAt: overlay.deletedAt ?? undefined, aiNote: overlay.aiNote || undefined, scenes };

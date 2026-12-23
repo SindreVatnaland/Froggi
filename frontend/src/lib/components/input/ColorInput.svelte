@@ -16,7 +16,7 @@
 	import { clamp } from 'lodash';
 
 	/** A colour: its swatch, its code, and with `opacity` how solid it is (written to `valueConcat` as #rrggbbaa). */
-	export let label = 'Colour';
+	export let label = 'Color';
 	export let opacity = false;
 	export let value: string | undefined = '';
 	export let valueConcat: string | undefined = '';

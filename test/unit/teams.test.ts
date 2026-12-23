@@ -1,6 +1,6 @@
 import path from 'path';
 import { SlippiGame } from '@slippi/slippi-js/node';
-import { getTeamWinnerIndex, isLighterTeammate, isTeamsTie, orderTeams, playersForSlot, slotOrder } from '../../frontend/src/lib/utils/teams';
+import { getTeamWinnerIndex, isLighterTeammate, isTeamsTie, orderTeams, playersForSlot, scoreForSlot, slotOrder } from '../../frontend/src/lib/utils/teams';
 import { decideSides, sidesOf } from '../../frontend/src/lib/utils/sides';
 import { isTiedGame } from '../../frontend/src/lib/utils/gamePredicates';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
@@ -112,6 +112,10 @@ describe('teams: element player slots', () => {
 		expect(playersForSlot(slots, 't1p2').map((x) => x.connectCode)).toEqual(['UWU#444', 'UWU#444']);
 		expect(playersForSlot(slots, 't2p2').map((x) => x.connectCode)).toEqual(['NOHACK#0', 'NOHACK#0']);
 		expect(playersForSlot(slots.slice(0, 2), 't2p2')).toEqual([]); // singles: no second teammate
+		// A score element pointed at a team shows that team's score, whichever of the two it was made from.
+		expect(scoreForSlot([2, 1], undefined)).toEqual([2, 1]);
+		expect((['t1p1', 't1p2', 't2p1', 't2p2'] as const).map((slot) => scoreForSlot([2, 1], slot))).toEqual([[2, 2], [2, 2], [1, 1], [1, 1]]);
+		expect(scoreForSlot(undefined, 't2p1')).toEqual([0, 0]);
 	});
 	it('same character on one team: the higher port is the lighter one', () => {
 		const fox = (playerIndex: number, teamId: number) => ({ playerIndex, teamId, characterId: 2 });

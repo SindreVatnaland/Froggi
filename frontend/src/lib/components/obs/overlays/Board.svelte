@@ -4,7 +4,8 @@
 	import GridContent from './GridContent.svelte';
 	import type { Layer, Overlay, Scene } from '$lib/models/types/overlay';
 	import { COL, ROW, SCENE_TRANSITION_DELAY } from '$lib/models/const';
-	import { LiveStatsScene } from '$lib/models/enum';
+	import type { LiveStatsScene } from '$lib/models/enum';
+	import { shownScene, wholeBox } from '$lib/utils/overlayAssets';
 	import BoardContainer from '$lib/components/obs/overlays/BoardContainer.svelte';
 	import { updateFont } from './CustomFontHandler.svelte';
 	import { debounce, isNil } from 'lodash';
@@ -34,15 +35,21 @@
 			curStatsScene = statsScene;
 			return;
 		}
-		curStatsScene = curOverlay?.[statsScene]?.active
-			? statsScene
-			: curOverlay?.[statsScene]?.fallback ?? LiveStatsScene.Menu;
-		if (!curOverlay?.[curStatsScene]) return;
+		const shown = shownScene(curOverlay, statsScene);
+		// Nothing for this scene: the one before leaves with its own animation.
+		if (!shown) {
+			if (fixedLayers.length) left++;
+			fixedLayers = [];
+			return;
+		}
+		curStatsScene = shown;
 		updateFixedLayerItems(curOverlay[curStatsScene].layers, layerIds);
 	}
 	$: updateCurrentScene(curOverlay, sceneOverride ?? $statsScene, layerIds);
 
 	let fixedLayers: Layer[] = [];
+	/** How often everything went for "Nothing". The next scene gets a board of its own: one that is still leaving would take it along. */
+	let left = 0;
 	function updateFixedLayerItems(layers: Layer[], includedLayerIds: number[] | undefined) {
 		fixedLayers = layers
 			?.filter(
@@ -57,6 +64,7 @@
 								...item,
 								[COL]: {
 									...item[COL],
+									...wholeBox(item[COL]),
 									customResizer: true,
 									fixed: true,
 									resizable: false,
@@ -115,9 +123,11 @@
 
 <svelte:window on:error={handleError} on:resize={debounce(handleResize, 100)} />
 
+{#key left}
 {#if curScene && rowHeight && fixedLayers.length && ready}
+	<!-- absolute: for a moment the leaving board and the next one are both here, on the same place. -->
 	<div
-		class="w-full h-full overflow-hidden relative origin-top-left"
+		class="w-full h-full overflow-hidden absolute top-0 left-0 origin-top-left"
 		style={`width: ${effectiveWidth}px; height: ${effectiveHeight}px;`}
 	>
 		<BoardContainer
@@ -163,3 +173,4 @@
 		<div class="w-full h-full z-8 absolute" />
 	</div>
 {/if}
+{/key}

@@ -20,11 +20,13 @@ export class ElectronLiveStatsStore {
 	private rankChangeSceneTimeout: NodeJS.Timeout;
 	private gameState: InGameState = InGameState.Inactive;
 	private gameFrame: FrameEntryType | null | undefined;
+	/** What pages show until the next one comes, also when its game is over. */
+	private lastFrame: FrameEntryType | undefined;
 	private gameSettings: GameStartTypeExtended | undefined;
 	/** What the host chose. */
 	private bestOf: BestOf = BestOf.BestOf3;
 	private gameStats: GameStats | undefined;
-	private matchStats: MatchStats;
+	private matchStats: MatchStats | undefined;
 	private liveStatsScene: LiveStatsScene = LiveStatsScene.WaitingForDolphin;
 	// Live damage / KOs / KO % / death % per player, this game + this set.
 	readonly fightStats = new FightStatsTracker();
@@ -69,8 +71,12 @@ export class ElectronLiveStatsStore {
 
 	setGameFrame(frameEntry: FrameEntryType | undefined | null) {
 		if (!frameEntry) return;
-		this.gameFrame = frameEntry;
+		this.gameFrame = this.lastFrame = frameEntry;
 		this.messageHandler.sendMessage('GameFrame', frameEntry as FrameEntryType);
+	}
+
+	getLastFrame(): FrameEntryType | undefined {
+		return this.lastFrame;
 	}
 
 	startFightStats(settings: GameStartType, newSet: boolean) {
@@ -125,10 +131,14 @@ export class ElectronLiveStatsStore {
 		this.messageHandler.sendMessage('PostGameStats', this.gameStats);
 	}
 
-	setMatchStats(matchStats: MatchStats | undefined | null) {
-		if (!matchStats) return;
+	getMatchStats(): MatchStats | undefined {
+		return this.matchStats;
+	}
+
+	/** undefined = no game of this set is over yet. */
+	setMatchStats(matchStats: MatchStats | undefined) {
 		this.matchStats = matchStats;
-		this.messageHandler.sendMessage('CurrentMatch', this.matchStats);
+		this.messageHandler.sendMessage('CurrentMatch', matchStats ?? ({} as MatchStats));
 	}
 
 	setBestOf(bestOf: BestOf | undefined) {

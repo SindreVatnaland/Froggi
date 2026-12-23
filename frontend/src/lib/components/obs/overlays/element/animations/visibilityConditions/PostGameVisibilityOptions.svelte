@@ -5,6 +5,7 @@
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
 	import type { GameStats, Player } from '$lib/models/types/slippiData';
+	import { getPlayerSlot, getWinnerSide } from '$lib/utils/gamePredicates';
 
 	export const postGameVisibilityOption = (
 		option: SelectedVisibilityCondition,
@@ -12,22 +13,18 @@
 		player: Player | undefined,
 		gameStats: GameStats,
 	) => {
-		const winnerIndex = gameStats?.gameEnd?.placements.findIndex(
-			(placement) => placement.position === 0,
-		);
+		// The side that won, as the set's score counts it: in doubles the team. undefined = no game has ended yet, or nobody won.
+		const winner = () => (gameStats?.gameEnd ? getWinnerSide(gameStats) : undefined);
+		// Asked about the person who stands there now ("Swap sides" and a rematch the other way round turn the people, not the
+		// game): by connect code, else by port.
+		const seat = (who: Player | undefined) => gameStats.settings?.players?.find((p) => p?.connectCode && p.connectCode === who?.connectCode) ?? who;
+		const won = (who: Player | undefined) => winner() !== undefined && winner() === getPlayerSlot(gameStats, seat(who)?.playerIndex);
+		const asks = (is: VisibilityOption, who: Player | undefined) =>
+			(option[is] === VisibilityToggle.True && won(who)) || (option[is] === VisibilityToggle.False && !won(who));
 
-		if (option[VisibilityOption.PostGameCurrentPlayerWin] === VisibilityToggle.True)
-			if (winnerIndex === player?.playerIndex) return true;
-		if (option[VisibilityOption.PostGameCurrentPlayerWin] === VisibilityToggle.False)
-			if (winnerIndex !== player?.playerIndex) return true;
-		if (option[VisibilityOption.PostGamePlayer1Win] === VisibilityToggle.True)
-			if (winnerIndex === players.at(0)?.playerIndex) return true;
-		if (option[VisibilityOption.PostGamePlayer1Win] === VisibilityToggle.False)
-			if (winnerIndex !== players.at(0)?.playerIndex) return true;
-		if (option[VisibilityOption.PostGamePlayer2Win] === VisibilityToggle.True)
-			if (winnerIndex === players.at(1)?.playerIndex) return true;
-		if (option[VisibilityOption.PostGamePlayer2Win] === VisibilityToggle.False)
-			if (winnerIndex !== players.at(1)?.playerIndex) return true;
+		if (asks(VisibilityOption.PostGameCurrentPlayerWin, player)) return true;
+		if (asks(VisibilityOption.PostGamePlayer1Win, players?.at(0))) return true;
+		if (asks(VisibilityOption.PostGamePlayer2Win, players?.at(1))) return true;
 
 		if (option[VisibilityOption.PostGamePlayer1Stock1] === VisibilityToggle.True)
 			if (

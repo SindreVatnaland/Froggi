@@ -31,12 +31,12 @@
 		switch (id) {
 			case CustomElement.Player1Port: return defaultPreview ? SLOT_PORT[dataItem.data?.playerSlot ?? ''] ?? 'P1' : port(mine.at(0));
 			case CustomElement.Player2Port: return defaultPreview ? SLOT_PORT[dataItem.data?.playerSlot ?? ''] ?? 'P2' : port(mine.at(1));
-			case CustomElement.Team1Name: return defaultPreview ? 'Mango & Zain' : name(0, names, all);
-			case CustomElement.Team2Name: return defaultPreview ? 'Cody & aMSa' : name(1, names, all);
+			case CustomElement.Team1Name: return defaultPreview ? 'Nova & Echo' : name(0, names, all);
+			case CustomElement.Team2Name: return defaultPreview ? 'Kite & Moss' : name(1, names, all);
 			case CustomElement.Team1Stocks: return defaultPreview ? '8' : String(stocks(0, frame, all));
 			case CustomElement.Team2Stocks: return defaultPreview ? '6' : String(stocks(1, frame, all));
-			case CustomElement.CurrentPlayerTeamName: return defaultPreview ? 'Mango & Zain' : name(my, names, all);
-			case CustomElement.OpponentTeamName: return defaultPreview ? 'Cody & aMSa' : name(opp, names, all);
+			case CustomElement.CurrentPlayerTeamName: return defaultPreview ? 'Nova & Echo' : name(my, names, all);
+			case CustomElement.OpponentTeamName: return defaultPreview ? 'Kite & Moss' : name(opp, names, all);
 			case CustomElement.CurrentPlayerTeamStocks: return defaultPreview ? '8' : String(stocks(my, frame, all));
 			case CustomElement.OpponentTeamStocks: return defaultPreview ? '6' : String(stocks(opp, frame, all));
 		}

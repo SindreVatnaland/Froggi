@@ -13,6 +13,7 @@
 	import { tick } from 'svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
+	import { wholeBox } from '$lib/utils/overlayAssets';
 	import { elementName } from '$lib/utils/elementKind';
 
 	/** The canvas: every layer as it looks on stream, the selected layer's elements can be moved and resized. */
@@ -40,7 +41,7 @@
 	function layerItems(layer: Layer | undefined) {
 		const list = uniqBy(layer?.items ?? [], 'id');
 		list.forEach((item) => {
-			item[COL].draggable = item[COL].resizable = !overlay.isDemo;
+			Object.assign(item[COL], wholeBox(item[COL]), { draggable: !overlay.isDemo, resizable: !overlay.isDemo });
 		});
 		return list;
 	}

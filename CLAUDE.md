@@ -49,7 +49,7 @@ npm run test
 # GitHub Pages feature pages (docs/features) — also part of every compile
 npm run site
 
-# Fresh site screenshots — before each release, with Froggi closed (starts its own clean profile)
+# Fresh site and tutorial screenshots — before each release, with Froggi closed (starts its own clean profile)
 npm run site:shots
 ```
 

@@ -35,7 +35,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Stages: starters Fountain of Dreams, Yoshi\'s Story, Dream Land, Battlefield, Final Destination; counterpick Pokémon Stadium. The demo overlay "Stage Striking" shows all six from plain stage-image elements plus coloured layers driven by the per-stage conditions (grey = locked/counterpick in game 1, yellow = struck or banned, red = DSR, green outline = picked), with a caption per phase. Copy it and restyle anything.',
+				text: 'Stages: starters Fountain of Dreams, Yoshi\'s Story, Dream Land, Battlefield, Final Destination; counterpick Pokémon Stadium. The demo overlay "Stage Striking" shows all six from plain stage-image elements plus colored layers driven by the per-stage conditions (gray = locked/counterpick in game 1, yellow = struck or banned, red = DSR, green outline = picked), with a caption per phase. Copy it and restyle anything.',
 			},
 		],
 	},
@@ -81,9 +81,9 @@ export const stageStrikingTopics: ContentTopic[] = [
 	},
 	{
 		id: 'startgg-overlay',
-		title: 'start.gg on stream: top players, head to head, upsets',
+		title: 'start.gg on stream: top players, seeds, head to head',
 		category: 'overlays',
-		summary: 'Overlay elements and conditions that fill themselves in from the start.gg tournament on the Tournament dashboard: the top players, seeds, how often two players met and who won, and upsets.',
+		summary: 'Overlay elements and conditions that fill themselves in from the start.gg tournament on the Tournament dashboard: the top players, seeds, how often two players met and who won.',
 		blocks: [
 			{
 				type: 'list',
@@ -97,15 +97,15 @@ export const stageStrikingTopics: ContentTopic[] = [
 			},
 			{
 				type: 'list',
-				text: 'Conditions (an element\'s "Shown when" → start.gg), for example for a text "Upset!":',
+				text: 'Conditions (an element\'s "Shown when" → start.gg), for example for a line that is only there when the two have met before:',
 				items: [
-					'It is an upset (the lower seed won the set), the lower seed is ahead (during the set), the two have played before, the set is from start.gg, there are top players.',
-					'Flows have the same values ("More…", start.gg): flash a light on an upset.',
+					'The two have played before, the set is from start.gg, there are top players, the lower seed is ahead (during the set), it is an upset (the lower seed won the set).',
+					'Flows have the same values ("More…", start.gg).',
 				],
 			},
 			{
 				type: 'paragraph',
-				text: 'The demo overlay "Tournament (start.gg)" has it all: a top 8 between sets, head to head before a game, name plates during it, and the result with "Upset!". Duplicate it and restyle anything. Everything stays empty without a tournament from start.gg, and new standings come every minute. Seeds and head to head belong to a set that was started from the start.gg box.',
+				text: 'The demo overlay "Tournament (start.gg)" has it all: a top 8 between sets, head to head before a game, name plates during it, and the result. Duplicate it and restyle anything. start.gg wants its name where its data is shown: keep the small "start.gg", also on an overlay of your own. Everything stays empty without a tournament from start.gg, and new standings come every minute. Seeds and head to head belong to a set that was started from the start.gg box.',
 			},
 			{
 				type: 'paragraph',

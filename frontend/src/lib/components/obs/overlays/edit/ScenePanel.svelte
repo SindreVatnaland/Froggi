@@ -12,6 +12,7 @@
 	import FileUpload from '$lib/components/input/FileUpload.svelte';
 	import AnimationInput from '$lib/components/input/AnimationInput.svelte';
 	import { SCENE_NAMES } from '$lib/utils/flowProblems';
+	import { shownScene } from '$lib/utils/overlayAssets';
 	import { SCENE_TRANSITION_DELAY } from '$lib/models/const';
 	import FontSelect from '../selector/FontSelect.svelte';
 	import { cloneDeep, pick } from 'lodash';
@@ -42,10 +43,13 @@
 	onDestroy(saveNow);
 
 	$: others = Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active);
+	$: shown = shownScene({ ...overlay, [live]: { ...overlay[live], ...scene } }, live);
+	/** Its own name = nothing. */
+	const showInstead = (e: Event) => (scene.fallback = (e.currentTarget as HTMLSelectElement).value as LiveStatsScene);
 	$: background = scene.background;
 	const BACKGROUNDS = [
 		{ value: SceneBackground.None, label: 'None' },
-		{ value: SceneBackground.Color, label: 'Colour' },
+		{ value: SceneBackground.Color, label: 'Color' },
 		{ value: SceneBackground.Image, label: 'Picture' },
 		{ value: SceneBackground.ImageCustom, label: 'Your own picture' },
 		...(live === LiveStatsScene.InGame ? [{ value: SceneBackground.InGameImageStage, label: 'The stage' }] : []),
@@ -66,8 +70,9 @@
 			{#if !scene.active}
 				<label class="prop">
 					<span>Show instead</span>
-					<select class="field" bind:value={scene.fallback}>
-						{#each others as other}<option value={other}>{SCENE_NAMES[other]}</option>{/each}
+					<select class="field" on:change={showInstead}>
+						<option value={live} selected={!shown}>Nothing</option>
+						{#each others as other}<option value={other} selected={other === shown}>{SCENE_NAMES[other]}</option>{/each}
 					</select>
 				</label>
 			{/if}
@@ -97,7 +102,7 @@
 					<option value="contain">Whole picture</option>
 				</Select>
 			{:else if background.type === SceneBackground.Color}
-				<ColorInput bind:value={scene.background.color} label="Colour" />
+				<ColorInput bind:value={scene.background.color} label="Color" />
 			{/if}
 			{#if background.type !== SceneBackground.None}
 				<NumberInput bind:value={scene.background.opacity} label="Opacity, %" />

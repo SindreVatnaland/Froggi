@@ -222,13 +222,13 @@ rename_overlay_layer) after what it holds — the user sees those names in the L
 
 **Minigames in an overlay** — minigames are overlay elements, so they can sit in a custom layout, in
 OBS or injected into Dolphin (Windows, set_overlay_injection):
-- BingoBoard (9000): the live board of the current Bingo session. Tiles in the accent colour are this player's,
+- BingoBoard (9000): the live board of the current Bingo session. Tiles in the accent color are this player's,
   the pale ones the friend's.
 - Iron Man, one element per piece (Player 1 = this Froggi's player, Player 2 = the opponent; Player 2
   elements are empty in solo): IronManPlayer1Roster / IronManPlayer2Roster (9011/9012) — only the
   characters and which are out; the icons fit the box (up to 96 px at 1080p, the grid reflows), so any box
   shape works. IronManPlayer1/2ProgressBar (9013/9014, box: background/border around the bar; filled
-  in the accent colour, Player 2 paler = characters done: depleted in Standard, completed in Full roster / Challenge),
+  in the accent color, Player 2 paler = characters done: depleted in Standard, completed in Full roster / Challenge),
   IronManPlayer1/2CharacterTotal (9015/9016) and IronManPlayer1/2CharactersRemaining (9017/9018) are text.
   Names: use MatchPlayer1Tag / MatchPlayer2Tag (4420/4421, in the editor under Minigames → Iron Man) — they
   follow the game's player order, not you/opponent. Conditions (group "Iron Man"): Iron Man Active, Iron Man Mode Standard /
@@ -343,8 +343,8 @@ the current set (updates after every game). For a "1 - 0" scoreboard: score, a C
 (MatchPlayer1Score/2Score 4422/4423 are older duplicates kept only so existing overlays still render.)
 
 **Players & doubles** — per-player elements are Player 1 / Player 2 / Current Player. In doubles (Slippi
-teams games) Team 1 is the team with the lowest port in the set's first game (colour doesn't matter) and keeps its slot
-for the whole set even if colours swap; within a team the lower port is Player 1. Player 1 elements
+teams games) Team 1 is the team with the lowest port in the set's first game (color doesn't matter) and keeps its slot
+for the whole set even if colors swap; within a team the lower port is Player 1. Player 1 elements
 show Team 1's first player and Player 2 elements Team 2's first player. Set payload.playerSlot
 ("t1p1" | "t1p2" | "t2p1" | "t2p2") on any Player 1/2 element to show another doubles player (e.g. a
 Player1 percent with playerSlot "t1p2" = Team 1's second player). Two teammates on the same character:
@@ -354,7 +354,7 @@ Doubles elements: Team1Name/Team2Name (1910/1911; the host's team names from the
 "Tag & Tag"), Team1Stocks/Team2Stocks (1920/1921), CurrentPlayerTeamName/OpponentTeamName and
 …TeamStocks (1930–1933), Player1Port/Player2Port (1900/1901, "P1"–"P4", slot-aware). Doubles conditions:
 "Doubles Game", "Team N Player 2 Alive / Stock 1–4 / Combo / Off Stage (Left/Right)", "Team N Alive",
-"Team N Stocks <= 1…8". Live fight stats (singles too; Team = both players, in singles just that
+"Team N Stocks <= 1…8", "Team N Red / Blue / Green" (the color it plays in). Live fight stats (singles too; Team = both players, in singles just that
 player): Live{Player1|Player2|Team1|Team2}{Damage|Kos|AvgKoPercent|AvgDeathPercent} for this game
 (1940–1955) and LiveMatch… for the whole set (1960–1975) — damage dealt to opponents, KOs (last hitter),
 average percent of KO'd opponents, average own death percent. Win chance (1976–1979):
@@ -383,13 +383,13 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - **Keep gameplay clear.** During play only the edges are yours: a bottom band (y ≳ 200 of 288) for
   player panels, the top corners for timer / radar / score. Nothing large in the middle except
   short-lived callouts (READY, GO, GAME, stock-loss display) that hide again by condition.
-- **Game narrower than the overlay** (injected or captured: the overlay fills the game height, centred).
+- **Game narrower than the overlay** (injected or captured: the overlay fills the game height, centered).
   Sides are cropped: visible x ≈ 256·(1 − g/o) … 512 − that, with g = game ratio, o = overlay ratio.
   16:9 overlay on a 4:3 game → x≈64–448; on 73:60 → x≈81–431. A wider game (21:9 on 16:9) gets
   margins instead. Ask which game ratio(s) they play and keep essentials inside the visible band —
   or make the overlay the game's own ratio.
 - **Symmetry and order.** P1 left, P2 right, mirrored (x₂ = 512 − x₁ − w); same sizes and styling for
-  both; consistent per-player colours (port/team colour accents).
+  both; consistent per-player colors (port/team color accents).
 - **Hierarchy.** Percent biggest, then stocks, then name/tag, then small extras (rating, rank icon,
   score). Timer medium. Demo sizes: percent box ≈100×30, stock icons ≈16×16, radar 128×74.
 - **Readability over gameplay.** High contrast; a translucent dark backing box (CustomBox,
@@ -401,10 +401,10 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   display only between KO and respawn; post-game stats in the Post game scene, not in-game.
 - **Motion with purpose.** Scene in/out "fly automatic" (default); a flash/shake on "PlayerN Stock
   Loss"; the pre-animated percent elements; no constant looping animation. Run test_overlay_animation.
-- **Structure.** One centred callout per layer; backgrounds/backdrops on lower layers; name every layer.
-- **Melee vs Ultimate look.** Melee: timer top-centre with centiseconds, panels in port order along the
+- **Structure.** One centered callout per layer; backgrounds/backdrops on lower layers; name every layer.
+- **Melee vs Ultimate look.** Melee: timer top-center with centiseconds, panels in port order along the
   bottom (stocks above percent over the series emblem), no radar, READY → GO!. Ultimate: timer
-  top-right, centred bottom panels (portrait + big percent with one decimal, name plate, stock heads
+  top-right, centered bottom panels (portrait + big percent with one decimal, name plate, stock heads
   below), side-aware radar, big mid-screen stocks after a KO. Details: get_game_hud_reference (hudGuide).
 - **Check it.** show_overlay_preview with the matching HUD background (and the 4:3 crop if relevant),
   test animations, then show the user.
@@ -414,7 +414,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - Per stage exactly one state condition is true: "Strike: <Stage> Available / Locked / Struck Or
   Banned / DSR Blocked / Picked" (Locked = counterpick during game 1 or not in the ruleset). Put the
   images on a low layer and one layer per state above them with a CustomBox over each stage, shown on
-  that stage's state (grey #111111b3 locked, yellow #facc158c struck, red #ef44448c DSR, green
+  that stage's state (gray #111111b3 locked, yellow #facc158c struck, red #ef44448c DSR, green
   border picked).
 - Phases: "Strike Phase: Char Select / RPS / RPS Result / Striking / Stage Ban / Stage Pick /
   Character Pick (game 2+) / Playing / Complete", "Strike: Game 1", "Strike: Stage Agreement
@@ -425,7 +425,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250); the round
   ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
 - Rock-paper-scissors: StrikeRpsPlayer1Icon / StrikeRpsPlayer2Icon (7001/7011) = the pick as a hand icon
-  (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text colour, default) | "color" —
+  (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text color, default) | "color" —
   or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image
   folder). Hidden until BOTH picked
   (a ✓ shows a ready player); on the reveal it shuffles ~1.5 s, then lands on the pick (element triggers
@@ -444,7 +444,8 @@ element is one text and empty without data):
 - TournamentName, TournamentEvent, TournamentEntrants (5400–5402); the round is StrikeRound (7060).
 - Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
   "start.gg Set", "start.gg Standings". Boxes and words of your own stay on stream without data: give them one.
-- Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head and an upset banner.
+- Demo "Tournament (start.gg)" (id startgg) has a top 8 and a head to head. start.gg wants its name where its
+  data is shown: add a small CustomString "start.gg" to each scene with these elements, as the demo does.
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
 A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic.
@@ -465,7 +466,7 @@ Its 15 layers are named; index 0 is on top. What each does and when it shows:
   pre-animated percent (InGamePlayerNPercentDecimalCustom, y≈239). P1 x≈114, P2 x≈291.
 - 11 "Player radar (Ultimate: one corner)" — two radars, top-left and top-right (y≈44, under the timer
   row) on "Radar Left" / "Radar Right" AND Running AND NOT Paused: one radar, on the side the first
-  fighter went off, held until everyone is back (Ultimate's behaviour).
+  fighter went off, held until everyone is back (Ultimate's behavior).
 - 12 "Series symbol (behind percent)" — each character's series emblem under the percent (a lower
   layer so it draws behind layer 10), on Game Running.
 - 13 / 14 "GO" / "READY" callouts — centered text on Game Go / Game Ready (NOT Paused).
@@ -494,7 +495,7 @@ There is no Start-button element. For L/R ALWAYS use the Analog trigger elements
 the click) — the digital ControllerButtonL/R are hidden from the catalog.
 
 **Look (SVG, ControllerGraphic).** \`payload.controller\` = {outline, outlinePressed, fill, fillPressed,
-width} — colours #rrggbbaa per state: lines in outline/outlinePressed, the body in fill/fillPressed;
+width} — colors #rrggbbaa per state: lines in outline/outlinePressed, the body in fill/fillPressed;
 width = line thickness (% of the part, default 6). Defaults = the classic look: white lines, hollow when
 released (fill #00000000), white when pressed. Sticks count as pressed past the dead zone (the whole cap
 fills); the D-pad fills the pressed arm. The Analog L/R bar is a plain bar: its pressed part in

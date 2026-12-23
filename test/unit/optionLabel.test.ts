@@ -33,6 +33,8 @@ it('names an element in a few words, the telling part inside the width of the la
 	expect(name(CustomElement.PostGamePlayer2ActionCountLCancelFail)).toBe('Player 2 L-cancel fail');
 	expect(name(CustomElement.CustomString)).toBe('Text');
 	expect(name(CustomElement.CustomString, ' GG ')).toBe('GG');
+	const slotted = (playerSlot: 't1p1' | 't2p1' | 't1p2' | 't2p2') => elementName({ elementId: CustomElement.InGamePlayer1Percent, data: { playerSlot } });
+	expect([slotted('t1p1'), slotted('t2p1'), slotted('t1p2'), slotted('t2p2')]).toEqual(['Player 1 percent', 'Player 2 percent', 'Player 3 percent', 'Player 4 percent']);
 	const all = Object.values(CustomElement).filter((id): id is CustomElement => typeof id === 'number').map((id) => name(id));
 	expect(all.filter((words) => /[a-z][A-Z]|undefined|^Element/.test(words))).toEqual([]);
 });

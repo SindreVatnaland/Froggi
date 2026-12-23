@@ -131,6 +131,7 @@ export class StatsDisplay {
 	private async initStatDisplay() {
 		this.log.info('Initializing Dolphin Events');
 		void this.storeGames.restoreScore();
+		void this.storeGames.getRecentGames().then((games) => this.sendMatchStats(games));
 		void this.showLastPlayers();
 		this.slpStream.on(SlpStreamEvent.COMMAND, async (event: SlpRawEventPayload) => {
 			try {

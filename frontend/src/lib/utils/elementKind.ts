@@ -82,11 +82,15 @@ const SHORTER: [RegExp, string][] = [
 	[/LCancel/, 'Lcancel'],
 ];
 
+/** Doubles: the player it was pointed at (Content, Player), by the number flows have. The element itself is Player 1's or 2's. */
+const SLOT_PLAYER = { t1p1: 'Player 1', t2p1: 'Player 2', t1p2: 'Player 3', t2p2: 'Player 4' };
+
 /** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
-export const elementName = (item: { elementId: number; data?: { string?: string; row?: number } }) => {
+export const elementName = (item: { elementId: number; data?: { string?: string; row?: number; playerSlot?: keyof typeof SLOT_PLAYER } }) => {
 	const text = item.elementId === CustomElement.CustomString ? item.data?.string?.trim() : '';
 	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
-	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+	const slot = item.data?.playerSlot;
+	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Player [12]/, (player) => (slot && SLOT_PLAYER[slot]) || player);
 	const row = rowMeaning(item.elementId) ? ` ${item.data?.row ?? 1}` : '';
 	return text || words.replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`).replace('lcancel', 'L-cancel').replace(/\bko(s?)\b/g, 'KO$1') + row;
 };

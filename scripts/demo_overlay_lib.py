@@ -57,7 +57,7 @@ def split_overlaps(layers):
         for lv in range(top, -1, -1):
             title = layer.get('title', '')
             if lv < top:
-                title = f"{title} · back" if top == 1 else f"{title} · {top - lv + 1}"
+                title = f"{title}, behind" if top == 1 else f"{title}, {top - lv + 1}"
             out.append({**layer, 'title': title, 'items': [it for it, l in zip(layer['items'], level) if l == lv]})
     for i, l in enumerate(out):
         l['index'] = i

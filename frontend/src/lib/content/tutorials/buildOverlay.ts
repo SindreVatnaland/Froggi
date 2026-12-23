@@ -35,8 +35,8 @@ export const buildOverlayTutorial: Tutorial = {
 		{
 			title: 'Layers and elements',
 			blocks: [
-				{ type: 'image', src: '/image/tutorial/overlay/editor.jpg', caption: 'The editor: layers on the left, the scenes above the canvas, and settings on the right.' },
-				{ type: 'list', items: ['**Add element** (bottom left): pick one (percent, stock icons, character, tag, timer, text, box, image…) and it lands on the canvas at once.', 'Drag it to move it, pull its corner to resize it. The **arrow keys** move it step by step, with **Shift** they resize it.', '**Layers** stack on top of each other, and the first one is on top. Give each a name, and use its **eye** to hide it while you work on another.', 'Select an element to style it on the right: text, colours, image, box, shadow.', 'Every change is saved as you make it. **Undo** and **Redo** are at the top.'] },
+				{ type: 'image', src: '/image/site/live-overlays/editor.png', caption: 'The editor: layers on the left, the scenes above the canvas, and settings on the right.' },
+				{ type: 'list', items: ['**Add element** (bottom left): pick one (percent, stock icons, character, tag, timer, text, box, image…) and it lands on the canvas at once.', 'Drag it to move it, pull its corner to resize it. The **arrow keys** move it step by step, with **Shift** they resize it.', '**Layers** stack on top of each other, and the first one is on top. Give each a name, and use its **eye** to hide it while you work on another.', 'Select an element to style it on the right: text, colors, image, box, shadow.', 'Every change is saved as you make it. **Undo** and **Redo** are at the top.'] },
 				{ type: 'image', src: '/image/tutorial/overlay/add-element.jpg', caption: 'Add element: categories on the left, elements on the right.' },
 				{ type: 'note', text: '**Doubles:** every Player 1 / Player 2 element has a **Player** setting to show any of the four players.' },
 			],
@@ -59,7 +59,7 @@ export const buildOverlayTutorial: Tutorial = {
 			title: 'Build it with the AI assistant',
 			blocks: [
 				{ type: 'text', text: 'Connected to an AI app (see the [AI assistant tutorial](/obs/tutorial/ai-assistant)), you can build overlays by describing them. The assistant knows every element, condition and animation, has screenshots of the Melee and Ultimate HUDs to work from, and the demo overlays as examples.' },
-				{ type: 'list', items: ['"Make me a HUD for my 4:3 game window like Ultimate\'s."', '"Add the set score and both tags above the game."', '"Make the percent shake when a player is hit."', '"Use the Doubles demo, but with my team colours."'] },
+				{ type: 'list', items: ['"Make me a HUD for my 4:3 game window like Ultimate\'s."', '"Add the set score and both tags above the game."', '"Make the percent shake when a player is hit."', '"Use the Doubles demo, but with my team colors."'] },
 				{ type: 'image', src: '/image/tutorial/overlay/ai-screenshot.jpg', caption: 'The assistant checks its own work: a screenshot of the overlay at a moment from one of your replays.' },
 				{ type: 'text', text: 'It shows you a live preview after each change, can **take screenshots** of the overlay at any moment of a replay to check its own work, and every change can be undone. Keep refining in plain words: "bigger", "move it up", "less transparent".' },
 			],

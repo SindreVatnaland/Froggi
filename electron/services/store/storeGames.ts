@@ -134,6 +134,7 @@ export class ElectronGamesStore {
 		this.touch();
 		this.setGameScore([0, 0]);
 		this.messageHandler.sendMessage('RecentGames', []);
+		this.storeLiveStats.setMatchStats(undefined);
 		if (running) this.seated(running, sides);
 		const settle = async () => {
 			const last = (await this.getGames(after)).filter((game) => !game.isMock && !game.isReplay).at(-1);

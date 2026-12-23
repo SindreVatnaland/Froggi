@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { shownPlayers } from '$lib/utils/sides';
-	import { playersForSlot } from '$lib/utils/teams';
+	import { playersForSlot, scoreForSlot } from '$lib/utils/teams';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { gameScore, gameSettings } from '$lib/utils/store.svelte';
@@ -18,6 +18,7 @@
 	export let game: GameStats | undefined;
 
 	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
+	$: score = scoreForSlot($gameScore, dataItem?.data?.playerSlot);
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGameRecentStage}
@@ -36,11 +37,11 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1Score}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? `1` : $gameScore.at(0) ? $gameScore[0] : '0'}
+		{defaultPreview ? 1 : score[0]}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2Score}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? `0` : $gameScore.at(1) ? $gameScore[1] : '0'}
+		{defaultPreview ? 0 : score[1]}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1CharacterIcon}
 	<CharacterIcon
