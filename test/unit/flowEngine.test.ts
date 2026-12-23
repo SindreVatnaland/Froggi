@@ -151,11 +151,11 @@ describe('flow engine', () => {
 		(f.nodes[2].data as any).template = 'plain text {{playerName}}';
 		expect(validateFlow(f)).toEqual([]);
 		(f.nodes[2].data as any).template = '{{stocksLeft}} {{state.nope}}'; // stocksLeft belongs to "loses a stock"
-		expect(validateFlow(f).join()).toContain('Unknown keys: {{stocksLeft}}, {{state.nope}}');
+		expect(validateFlow(f).join()).toContain('Unknown values: {{stocksLeft}}, {{state.nope}}');
 		(f.nodes[2].data as any).method = 'GET'; // GET has no body — the template is ignored
 		expect(validateFlow(f)).toEqual([]);
 		(f.nodes[2].data as any).method = 'PATCH'; // custom methods carry the body again
-		expect(validateFlow(f).join()).toContain('Unknown keys');
+		expect(validateFlow(f).join()).toContain('Unknown values');
 		(f.nodes[2].data as any).method = 'PUT /x';
 		expect(validateFlow(f).join()).toContain('Request method may only use letters');
 	});
@@ -166,7 +166,7 @@ describe('flow engine', () => {
 		expect(validateFlow(f)).toEqual([]);
 		expect((flowForSharing(f).nodes[2].data as any).headers).toEqual([{ name: 'X-Api-Key', value: '{{secret.homey}}' }, { name: 'X-Who', value: '{{playerName}}' }]);
 		(f.nodes[2].data as any).headers = [{ name: 'Bad Name', value: '{{nope}}' }];
-		expect(validateFlow(f).join()).toMatch(/Header names.*Unknown key: \{\{nope\}\}/);
+		expect(validateFlow(f).join()).toMatch(/Header names.*Unknown value: \{\{nope\}\}/);
 	});
 
 	it('OAuth: validated; the client secret is left out when sharing', () => {
@@ -324,7 +324,7 @@ describe('outputs: And cards Yes / No, actions Continue / Error', () => {
 		expect(validateFlow(chained)).toEqual([]);
 		expect(knownKeyCheck(chained)('double')).toBe(true);
 		expect(knownKeyCheck(chained)('nope')).toBe(false);
-		expect(validateFlow({ ...f, nodes: f.nodes.map((n) => (n.id === 'kill' ? { ...n, data: { type: 'calculate', key: 'my total', formula: '1' } } : n)) as Flow['nodes'] })).toEqual(expect.arrayContaining([expect.stringMatching(/key name/)]));
+		expect(validateFlow({ ...f, nodes: f.nodes.map((n) => (n.id === 'kill' ? { ...n, data: { type: 'calculate', key: 'my total', formula: '1' } } : n)) as Flow['nodes'] })).toEqual(expect.arrayContaining([expect.stringMatching(/needs a name/)]));
 	});
 
 	it('old ✓/✕ edges on actions are migrated (once)', () => {
@@ -379,7 +379,7 @@ describe('keys a card can use (editor chips)', () => {
 	it('tooltips name the card that makes a key and what it means (nearest before)', () => {
 		const origins = keyOrigins(HIGHLIGHTS_FLOW, 'video-add-Game');
 		expect(origins.total).toMatchObject({ kind: 'action', type: 'calculate', detail: expect.stringMatching(/^total = /) });
-		expect(origins.file).toMatchObject({ type: 'obsSaveReplay', meaning: expect.stringMatching(/id of the file/) });
+		expect(origins.file).toMatchObject({ type: 'obsSaveReplay', meaning: expect.stringMatching(/video OBS saved/) });
 		expect(origins.didKill).toEqual({ kind: 'trigger', type: 'sequence' }); // When keys: meaning from KEY_INFO
 		expect(keyOrigins(HIGHLIGHTS_FLOW, 'slippiReplay-game-sort')['item.score'].meaning).toMatch(/Each item's "score"/);
 		expect(keyOrigins(HIGHLIGHTS_FLOW, 'calc-kill').total).toBeUndefined();

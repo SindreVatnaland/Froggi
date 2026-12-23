@@ -172,8 +172,8 @@
 	export const webhooksEnabled = writable<boolean>(true);
 	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). undefined = this device doesn't get them. */
 	export const secrets = writable<import('$lib/utils/secrets').SecretInfo[] | undefined>(undefined);
-	/** The open secrets dialog. `pick` = the field that waits for a name. */
-	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void }) | null>(null);
+	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it. */
+	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void }) | null>(null);
 
 	export const techniqueEvents = writable<Record<number, TechniqueDetectedPayload | null>>({});
 	export const actionStateHistories = writable<Record<number, ActionStateHistoryEntry[]>>({});

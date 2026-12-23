@@ -48,7 +48,7 @@ export const webhookTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'PercentChange payload carries three views: p1, p2, and currentPlayer (whichever port is you, when known). Each is: { connectCode, displayName, isCurrentPlayer, prev, current, diff } where prev/current are the damage percent before/after and diff is the change.',
+				text: 'PercentChange payload carries three views: p1, p2, and currentPlayer (whichever port is you, when known). In doubles also p3 and p4, the partners (p1 + p3 are team 1). Each is: { connectCode, displayName, isCurrentPlayer, prev, current, diff } where prev/current are the damage percent before/after and diff is the change. StockChange has the same people, each as { connectCode, displayName, isCurrentPlayer, current, deathDirection }: current is the stocks left.',
 			},
 			{
 				type: 'list',

@@ -134,6 +134,8 @@ export class StatsDisplay {
 		void this.showLastPlayers();
 		this.slpStream.on(SlpStreamEvent.COMMAND, async (event: SlpRawEventPayload) => {
 			try {
+				// Slippi sends nothing more for a player who is out: they would get the frames of the game before.
+				if (event.command === Command.GAME_START) this.slpParser.reset();
 				this.slpParser.handleCommand(event.command, event.payload);
 			} catch (err) {
 				// Frame/bookend commands can arrive before GAME_START if we connect mid-game
@@ -150,23 +152,18 @@ export class StatsDisplay {
 			}
 		});
 
+		const onFrame = debounce((frameEntry: SlpFrameEntryType) => void this.handleGameFrame(nulled(frameEntry)), 2);
+		this.slpParser.on(SlpParserEvent.FRAME, onFrame);
+		// Closed right after a frame: that one would come back after the clean-up in initListeners.
+		this.localEmitter.on('DolphinConnectionState', (state) => state === ConnectionState.Disconnected && onFrame.cancel());
 		this.slpParser.on(SlpParserEvent.END, async (rawGameEnd: SlpGameEndType) => {
+			onFrame.flush(); // the last stock is lost in the last frame: before the end, not 2 ms after it
 			const gameEnd = nulled(rawGameEnd);
 			const settings = nulled(this.slpParser.getSettings());
 			const latestFrame = nulled(this.slpParser.getLatestFrame());
 			if (isNil(settings) || isNil(latestFrame) || isNil(gameEnd)) return;
 			await this.handleGameEnd(gameEnd, latestFrame, settings);
 		});
-
-		this.slpParser.on(
-			SlpParserEvent.FRAME,
-			debounce(
-				(frameEntry: SlpFrameEntryType) => {
-					this.handleGameFrame(nulled(frameEntry));
-				},
-				2
-			)
-		);
 	}
 
 	private resetPauseInterval() {
@@ -193,8 +190,8 @@ export class StatsDisplay {
 	}
 
 	async handleGameFrame(frameEntry: FrameEntryType) {
-		this.messageHandler.sendMessage('GameFrame', frameEntry);
-		this.storeLiveStats.trackFightStats(frameEntry);
+		this.storeLiveStats.trackFightStats(frameEntry); // first: "Loses a stock" reads the KOs and deaths
+		this.storeLiveStats.setGameFrame(frameEntry);
 		this.storeLiveStats.setGameState(InGameState.Running);
 		this.resetPauseInterval();
 	}
@@ -206,6 +203,7 @@ export class StatsDisplay {
 	async handleGameStart(settings: GameStartType) {
 		this.log.info("Game start:\n" + JSON.stringify(settings, null, 2));
 		this.cancelSimulation();
+		this.storeLiveStats.deleteGameFrame(); // of a game that had no end
 		this.packetCapture.stopPacketCapture();
 		if (!settings) return;
 		const simulated = !!(settings as GameStartTypeExtended).isSimulated;
@@ -393,7 +391,7 @@ export class StatsDisplay {
 			this.log.info("Did not find the recently played game.")
 			// Still a game end for flows (no stats to show) — the scene flow moves on from In Game.
 			this.messageHandler.sendMessage('GameEndWithoutReplay', gameEnd);
-			return;
+			return this.leaveGame();
 		};
 
 		if (!simulated && played.settings && ((live as GameStartTypeExtended).isReplay || (!settings.matchInfo?.matchId && played.settings.matchInfo?.matchId))) {
@@ -423,10 +421,13 @@ export class StatsDisplay {
 			const { signal } = this.abortController;
 			setTimeout(() => void (signal.aborted || this.showRealPlayers()), 10_000);
 		}
+		this.leaveGame();
+	}
+
+	/** Elements for the end of a game ("Game End") stay a little longer. */
+	private leaveGame() {
 		this.storeLiveStats.deleteGameFrame();
-		setTimeout(() => {
-			this.storeLiveStats.setGameState(InGameState.Inactive);
-		}, 5000)
+		setTimeout(() => this.storeLiveStats.setGameState(InGameState.Inactive), 5000);
 	}
 
 	private async handlePostGameScene(game: GameStats | undefined): Promise<void> {
@@ -533,7 +534,7 @@ export class StatsDisplay {
 	private handleInGameState(gameEnd: GameEndType | null, latestGameFrame: FrameEntryType | null) {
 		if (gameEnd?.gameEndMethod === GameEndMethod.TIME)
 			this.storeLiveStats.setGameState(InGameState.Time);
-		if (gameEnd?.gameEndMethod === GameEndMethod.GAME)
+		if (gameEnd?.gameEndMethod === GameEndMethod.GAME || gameEnd?.gameEndMethod === GameEndMethod.RESOLVED) // doubles
 			this.storeLiveStats.setGameState(InGameState.End);
 		if (
 			latestGameFrame &&
@@ -1081,7 +1082,11 @@ export class StatsDisplay {
 	}
 
 	private initListeners() {
-		this.localEmitter.on('DolphinConnectionState', (state) => void (state === ConnectionState.Disconnected && (this.storeLiveStats.playing = undefined)));
+		this.localEmitter.on('DolphinConnectionState', (state) => {
+			if (state !== ConnectionState.Disconnected) return;
+			this.storeLiveStats.playing = undefined;
+			this.storeLiveStats.deleteGameFrame();
+		});
 		this.localEmitter.on('StrikeState', (state) => {
 			const { playing } = this.storeLiveStats;
 			if (playing && state?.elsewhere && this.setService.isPlaying(playing)) void this.storeGames.oneAtATime(() => this.rejoinSet());

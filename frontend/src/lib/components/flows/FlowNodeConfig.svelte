@@ -4,15 +4,16 @@
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
 	import { obsConnection, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
-	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, templateKeys } from '$lib/utils/flowEngine';
+	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, templateKeys, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
-	import { actionSchema, FIRES_WHEN, keyInfo, strikeStateSchema, triggerSchema } from '$lib/utils/flowKeys';
+	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
+	import { showValue } from '$lib/utils/flowLabels';
 	import FlowOutputModal from './FlowOutputModal.svelte';
-	import { flattenState, SAMPLE_GAME_STATE } from '$lib/utils/flowState';
 	import { tooltip } from 'svooltip';
 	import type { FlowTrigger } from '$lib/models/types/flow';
-	import KeyField, { activeKeyField } from './KeyField.svelte';
+	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
+	import { keyHtml, keyWords, type KeyNames } from './keyText';
 	import StateKeysModal from './StateKeysModal.svelte';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
 	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
@@ -21,52 +22,48 @@
 
 	// Edit one node's settings. The node object is edited in place, then `change` re-renders the canvas.
 	export let node: FlowNode;
-	/** The flow's When cards — their {{keys}} can be used. */
-	export let triggerTypes: FlowTrigger['type'][] = [];
-	/** List cards: the fields of their list's items (for the Output schema popup). */
-	export let listItemFields: string[] = [];
-	/** Keys from the cards before this one (keysBefore) — the chips. */
+	/** What this card calls its values (keyText.ts). */
+	export let names: KeyNames;
+	/** The When cards that lead to this card (triggersBefore). */
+	export let triggers: FlowTrigger['type'][] = [];
+	/** The values it gets from the cards before it, the nearest first (keysBefore), and which card makes each (keyOrigins). */
 	export let available: string[] = [];
-	/** Which card before this one makes each key and what it means (keyOrigins) — chip tooltips. */
 	export let origins: Record<string, import('$lib/utils/flowEngine').KeyOrigin> = {};
-	/** Whether a key can be filled in this flow (trigger keys + {{state.…}}) — for highlighting. */
-	export let isKnown: (key: string) => boolean = () => true;
+	/** List cards: the fields of their list's items. */
+	export let listItemFields: string[] = [];
 	/** A flow keeps at least one When card. */
 	export let canRemove = true;
-	// Chips: the trigger's simple keys; nested ones (players.1.name …) are in the picker tree.
-	// Chips: what this card receives from the cards before it (nested players.1.name … are in the picker tree).
-	$: keys = available.filter((k) => !k.includes('.') || k.endsWith('.count') || k.startsWith('item.'));
+	// The Insert row: the nearest values. Everything else is behind "More…".
+	$: ofTriggers = triggers.flatMap((t) => TRIGGER_TOKENS[t] ?? []);
+	$: own = available.filter((k) => origins[k]?.kind !== 'trigger'); // a Calculate card can be named like a When value
+	$: keys = [...new Set([...own, ...ofTriggers])].filter((k) => !k.includes('.') || k.endsWith('.count') || k.startsWith('item.')).slice(0, 8);
 	let stateOpen = false;
-	const insertKey = (key: string) => $activeKeyField?.insert(key);
-	/** Web requests may hold {{secret.name}}: in the address, a header or the body, wherever the cursor was. */
-	$: isKnownHere = (key: string) => isKnown(key) || (d.type === 'httpPost' && key.startsWith('secret.'));
+	const insertKey = (key: string) => ($activeKeyField ?? firstKeyField())?.insert(key);
 	$: site = d.type === 'httpPost' ? siteOf(d.url, $secrets) : null;
 	let urlField: KeyField;
 	const pickSecret = () => {
 		const field = $activeKeyField ?? urlField.field;
-		secretAsk.set({ sites: site ? [site] : [], value: field.selected(), pick: (name) => field.insert(`secret.${name}`) });
+		secretAsk.set({ sites: site ? [site] : [], value: field.selected(), pick: (name) => field.insert(`secret.${name}`), back: field.focus });
 	};
 	// Node types with {{key}} fields show the key chips.
 	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'calculate', 'obsReplayBufferSettings', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
 	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, templateKeys(d.formula)) : null;
 	$: formulaError = d.type === 'calculate' ? formulaProblem(d.formula ?? '', templateKeys(d.formula)) : null;
 	$: pretty = d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null;
-	// Output schema popup: the card's keys (When cards: their trigger keys; Mark / Calculate / List: what they hand on).
+	// "What it hands on": the values the cards after this one can use.
 	let outputOpen = false;
 	$: output = node.kind === 'trigger' ? triggerSchema(node.data.type, SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : [];
-	$: outputSections = [
-		{ title: node.kind === 'trigger' ? 'Keys it hands on' : 'Keys for the cards after it', rows: output },
-		...(node.kind === 'trigger' && node.data.type === 'strikeAction' ? [{ title: 'The whole striking state: {{state.strike…}}', rows: strikeStateSchema(flattenState(SAMPLE_GAME_STATE, 'state')), strip: 'state.strike.' }] : []),
-	];
 
-	/** Chip tooltip: what the key means (+ an example value). */
+	/** On an Insert button: which card it comes from, what it is, an example. */
 	const chipTip = (key: string) => {
 		const o = origins[key];
-		const meaning = o?.meaning ?? keyInfo(key, o?.kind === 'trigger' ? [o.type as FlowTrigger['type']] : triggerTypes) ?? 'A value from a card before this one.';
-		const card = o ? [...TRIGGERS, ...ACTIONS].find((c) => c.type === o.type && (o.kind === 'trigger') === TRIGGERS.includes(c as (typeof TRIGGERS)[number]))?.label ?? o.type : null;
-		const from = card ? `From ${o!.kind === 'trigger' ? 'When' : 'Then'} "${card}"${o!.detail ? ` (${o!.detail})` : ''}` : '';
+		const cards: { type: string; label: string }[] = o?.kind === 'trigger' ? TRIGGERS : ACTIONS;
 		const example = SAMPLE_TOKENS[key];
-		return [from, meaning, example === undefined || example === null || key.startsWith('item.') ? '' : `Example: ${example}`].filter(Boolean).join('\n');
+		return [
+			o ? `From "${cards.find((c) => c.type === o.type)?.label ?? o.type}"${o.detail ? ` (${keyWords(o.detail, names)})` : ''}` : '',
+			names.about(key),
+			o?.kind === 'action' || example === undefined || example === null ? '' : `Example: ${showValue(example)}`,
+		].filter(Boolean).join('\n');
 	};
 
 	// List card "Add an item": its fields.
@@ -162,7 +159,7 @@
 		{/if}
 	</div>
 	{#if node.kind === 'note'}
-		<textarea class="field" rows="6" bind:value={d.text} on:input={changed} placeholder="Write a note for this flow…" />
+		<KeyField multiline bind:value={d.text} {names} on:input={changed} placeholder="Write a note for this flow…" />
 	{:else}
 	<select class="field" value={d.type} on:change={(e) => setType(e.currentTarget.value)}>
 		{#each grouped(choices) as g (g.group)}
@@ -205,11 +202,11 @@
 		</label>
 	{/if}
 	{#if d.type === 'timer'}
-		<KeyField label="Seconds to wait" bind:value={d.seconds} {isKnown} placeholder="10" on:change={changed} />
-		<KeyField label="Name of the timer" bind:value={d.key} {isKnown} placeholder="scene" on:change={changed} />
+		<KeyField label="Seconds to wait" bind:value={d.seconds} {names} placeholder="10" on:change={changed} />
+		<KeyField label="Name of the timer" bind:value={d.key} {names} placeholder="scene" on:change={changed} />
 	{/if}
 	{#if d.type === 'cancelTimer'}
-		<KeyField label="Name of the timer" bind:value={d.key} {isKnown} placeholder="scene" on:change={changed} />
+		<KeyField label="Name of the timer" bind:value={d.key} {names} placeholder="scene" on:change={changed} />
 	{/if}
 
 	{#if d.type === 'controllerCombo'}
@@ -278,29 +275,29 @@
 	{/if}
 
 	{#if d.type === 'compare'}
-		<KeyField bind:value={d.left} {isKnown} placeholder={'{{state.players.1.percent}}'} on:change={changed} />
+		<KeyField bind:value={d.left} {names} placeholder={'{{state.players.1.percent}}'} on:change={changed} />
 		<select class="field" bind:value={d.op} on:change={changed}>
 			{#each COMPARE_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 		</select>
-		<KeyField bind:value={d.right} {isKnown} placeholder="100" on:change={changed} />
+		<KeyField bind:value={d.right} {names} placeholder="100" on:change={changed} />
 	{/if}
 
 	{#if d.type === 'setHighlightVideo'}
 		<label>On the Media elements named<input class="field" bind:value={d.key} on:change={changed} placeholder="game" /></label>
-		<KeyField label="Show" bind:value={d.path} {isKnown} placeholder={'{{file}}, a path or a link'} on:change={changed} />
+		<KeyField label="Show" bind:value={d.path} {names} placeholder={'{{file}} or a link'} on:change={changed} />
 		<div class="pair">
 			<div>
-				<KeyField label="From second" bind:value={d.start} {isKnown} placeholder="start" on:change={changed} />
+				<KeyField label="From second" bind:value={d.start} {names} placeholder="start" on:change={changed} />
 			</div>
 			<div>
-				<KeyField label="To second" bind:value={d.end} {isKnown} placeholder="end" on:change={changed} />
+				<KeyField label="To second" bind:value={d.end} {names} placeholder="end" on:change={changed} />
 			</div>
 		</div>
 	{/if}
 	{#if d.type === 'calculate'}
 		<label>Name<input class="field" bind:value={d.key} on:change={changed} placeholder="total" /></label>
-		<KeyField label="Formula" bind:value={d.formula} {isKnown} placeholder="didKill * 50 + damage" on:change={changed} />
-		{#if formulaError}<p class="note error">{formulaError}</p>{/if}
+		<KeyField label="Formula" bind:value={d.formula} {names} placeholder={'{{damage}} * 2 + 50'} on:change={changed} />
+		{#if formulaError}<p class="note error">{@html keyHtml(formulaError, names)}</p>{/if}
 		<label>What it means<input class="field" bind:value={d.description} on:change={changed} placeholder="Optional" /></label>
 	{/if}
 	{#if d.type === 'setVideoVolume'}
@@ -318,7 +315,7 @@
 			{#each d.fields ?? [] as f, i (i)}
 				<div class="pair">
 					<input class="field field-name" bind:value={f.name} on:change={changed} placeholder="score" />
-					<div><KeyField bind:value={f.value} {isKnown} placeholder={'{{total}}'} on:change={changed} /></div>
+					<div><KeyField bind:value={f.value} {names} placeholder={'{{total}}'} on:change={changed} /></div>
 					<button class="btn-quiet px-1" title="Remove field" on:click={() => removeField(i)}>✕</button>
 				</div>
 			{/each}
@@ -329,7 +326,7 @@
 			{#if d.op === 'map'}
 				<label>Field<input class="field" bind:value={d.field} on:change={changed} placeholder="rank" /></label>
 			{/if}
-			<KeyField label={d.op === 'sort' ? 'Sort by' : d.op === 'filter' ? 'Keep items where' : 'Value'} bind:value={d.formula} {isKnown} placeholder={d.op === 'filter' ? 'item => item.score >= 40' : d.op === 'map' ? 'item => item.score * 2' : 'item => item.score'} on:change={changed} />
+			<KeyField label={d.op === 'sort' ? 'Sort by' : d.op === 'filter' ? 'Keep items where' : 'Value'} bind:value={d.formula} {names} placeholder={d.op === 'filter' ? '{{item.score}} >= 40' : d.op === 'map' ? '{{item.score}} * 2' : '{{item.score}}'} on:change={changed} />
 			{#if d.op === 'sort'}
 				<label>Order
 					<select class="field" bind:value={d.order} on:change={changed}>
@@ -338,12 +335,12 @@
 					</select>
 				</label>
 			{/if}
-			{#if listFormulaError}<p class="note error">{listFormulaError}</p>{/if}
+			{#if listFormulaError}<p class="note error">{@html keyHtml(listFormulaError, names)}</p>{/if}
 		{:else if d.op === 'limit' || d.op === 'limitPer'}
 			{#if d.op === 'limitPer'}
 				<label>For each<input class="field" bind:value={d.field} on:change={changed} placeholder="game" /></label>
 			{/if}
-			<KeyField label="How many" bind:value={d.count} {isKnown} placeholder="5" on:change={changed} />
+			<KeyField label="How many" bind:value={d.count} {names} placeholder="5" on:change={changed} />
 		{/if}
 		<label>What it holds<input class="field" bind:value={d.description} on:change={changed} placeholder="Optional" /></label>
 	{/if}
@@ -360,11 +357,11 @@
 				</select>
 			</label>
 		</div>
-		<KeyField label="File name starts with" bind:value={d.fileName} {isKnown} placeholder={'Froggi {{state.match.id}} game {{state.match.gameNumber}}'} on:change={changed} />
+		<KeyField label="File name starts with" bind:value={d.fileName} {names} placeholder={'Froggi {{state.match.id}} game {{state.match.gameNumber}}'} on:change={changed} />
 		<p class="note">A change restarts the buffer, and what it held is lost.</p>
 	{/if}
 	{#if d.type === 'notify' || d.type === 'log'}
-		<KeyField label="Message" bind:value={d.message} {isKnown} on:change={changed} />
+		<KeyField label="Message" bind:value={d.message} {names} on:change={changed} />
 	{/if}
 
 	{#if d.type === 'httpPost'}
@@ -379,7 +376,7 @@
 				<datalist id="flow-methods"><option value="PUT" /><option value="PATCH" /><option value="DELETE" /><option value="HEAD" /><option value="OPTIONS" /></datalist>
 			{/if}
 		</div>
-		<KeyField bind:this={urlField} label="URL" secret bind:value={d.url} isKnown={isKnownHere} placeholder="https://…" on:change={changed} />
+		<KeyField bind:this={urlField} label="URL" secret bind:value={d.url} {names} placeholder="https://…" on:change={changed} />
 		<label>Authentication
 			<select class="field" value={auth} on:change={(e) => setAuth(e.currentTarget.value)}>
 				<option value="none">None</option>
@@ -415,7 +412,7 @@
 			{#each d.headers ?? [] as h, i}
 				<div class="header-row">
 					<input class="field" placeholder="Name" bind:value={h.name} on:change={changed} />
-					<div><KeyField secret bind:value={h.value} isKnown={isKnownHere} placeholder="Value" on:change={changed} /></div>
+					<div><KeyField secret bind:value={h.value} {names} placeholder="Value" on:change={changed} /></div>
 					<button class="btn-quiet px-1" title="Remove header" on:click={() => removeHeader(i)}>✕</button>
 				</div>
 			{/each}
@@ -428,11 +425,11 @@
 				</select>
 			</label>
 			{#if d.body === 'custom'}
-				<KeyField bind:value={d.template} isKnown={isKnownHere} multiline rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
+				<KeyField bind:value={d.template} {names} multiline code rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
 				{#if pretty !== null}
 					<button class="btn-quiet self-start" disabled={pretty === d.template} on:click={() => { d.template = pretty; changed(); }}>Tidy up</button>
 				{:else if /^\s*[{[]/.test(d.template ?? '')}
-					<p class="note error">Not valid JSON yet. Text needs quotes: "{'{{playerName}}'}"</p>
+					<p class="note error">Not valid JSON yet. A value that is text needs quotes around it.</p>
 				{/if}
 			{/if}
 		{/if}
@@ -445,7 +442,7 @@
 				<button
 					class="choice"
 					use:tooltip={{ content: chipTip(key), placement: 'top', delay: [300, 0] }}
-					on:click={() => insertKey(key)}>{key}</button
+					on:click={() => insertKey(key)}>{names.label(key)}</button
 				>
 			{/each}
 			<button class="choice" on:click={() => (stateOpen = true)}>More…</button>
@@ -479,8 +476,8 @@
 	{/if}
 </div>
 
-<StateKeysModal bind:open={stateOpen} {triggerTypes} on:pick={(e) => insertKey(e.detail)} />
-<FlowOutputModal bind:open={outputOpen} title={describe(node)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} sections={outputSections} />
+<StateKeysModal bind:open={stateOpen} {names} {triggers} {own} on:pick={(e) => insertKey(e.detail)} on:close={() => ($activeKeyField ?? firstKeyField())?.focus()} />
+<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
 
 <style>
 	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }

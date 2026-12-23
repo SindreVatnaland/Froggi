@@ -2,6 +2,7 @@
 	import { ChevronDown, ChevronUp } from 'lucide-svelte';
 	import Page from '$lib/components/Page.svelte';
 	import KeyField from '$lib/components/flows/KeyField.svelte';
+	import { keyHtml, PLAIN_NAMES } from '$lib/components/flows/keyText';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { electronEmitter, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
@@ -266,9 +267,11 @@
 
 	$: problems = webhookProblems(editingProfile);
 	$: site = siteOf(editingProfile.url, $secrets);
+	/** Only secrets are filled in here, no values of a game. */
+	const names = { ...PLAIN_NAMES, known: (key: string) => key.startsWith('secret.') };
 	/** A private address, or the private part that is selected in it. */
 	let urlField: KeyField;
-	const pickSecret = () => secretAsk.set({ sites: site ? [site] : [], value: urlField.field.selected(), pick: (name) => urlField.field.insert(`secret.${name}`) });
+	const pickSecret = () => secretAsk.set({ sites: site ? [site] : [], value: urlField.field.selected(), pick: (name) => urlField.field.insert(`secret.${name}`), back: urlField.field.focus });
 </script>
 
 <Page>
@@ -283,7 +286,7 @@
 			<div class="row" in:fly={{ duration: 200, y: -8 }}>
 				<div class="grow" class:off={!profile.enabled}>
 					<b>{profile.name}</b>
-					<span class="note address" data-secret>{profile.url}</span>
+					<span class="note address" data-secret>{@html keyHtml(profile.url)}</span>
 					<div class="tags">
 						{#each profile.events as event}
 							<span class="tag">{EVENT_LABELS[event]}</span>
@@ -332,7 +335,7 @@
 
 			<div class="part">
 				<span class="note">URL</span>
-				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} isKnown={(key) => key.startsWith('secret.')} placeholder="https://example.com/webhook" />
+				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} {names} unknownNote="Webhooks only fill in secrets. For values of the game, make a flow." placeholder="https://example.com/webhook" />
 				<button class="btn-quiet self-start" on:click={pickSecret}>Use a secret…</button>
 			</div>
 

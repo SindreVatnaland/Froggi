@@ -31,7 +31,7 @@ export const integrateObsTutorial: Tutorial = {
 		{
 			title: 'Add an overlay',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['Go to **Stream** → **Overlays** and open your overlay.', 'Click **Add to OBS** at the top: it lands in your current OBS scene as a browser source, sized right.', 'Not connected? Copy the address there and add a **Browser** source in OBS with it.'] },
+				{ type: 'list', ordered: true, items: ['Go to **Stream** → **Overlays** and open your overlay.', 'Click **Get link**, then **Add to OBS**: it lands in your current OBS scene as a browser source, sized right.', 'Not connected? Copy the address there and add a **Browser** source in OBS with it.'] },
 				{ type: 'image', src: '/image/tutorial/integrate-obs/obs-scene-preview.png', caption: 'The overlay as a Browser source in OBS.' },
 			],
 		},

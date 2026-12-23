@@ -1,152 +1,162 @@
 import type { FlowTrigger } from '../models/types/flow';
+import { keyLabel } from './flowLabels';
 
 /**
- * What every {{key}} means — shown on the editor's key chips and given to the AI assistant
- * (test/unit/flowKeys.test.ts fails when a trigger key has no description). Per trigger, because the same
- * name can mean something slightly different (e.g. `player`).
+ * What every {{key}} means. The first sentence is for people: the editor shows only that one, so it is short and has no
+ * code in it. What follows is for the AI assistant: the exact values and the fine print.
+ * test/unit/flowKeys.test.ts fails when a trigger key has no meaning. Per trigger, because the same key can be somebody
+ * else (`playerName` is the attacker's when a punish ends). Their names: utils/flowLabels.ts.
  */
-const PLAYER_SIDE = 'Player 1 or 2: whose side (doubles: Player 1 = team 1).';
-const PLAYER_NAME = 'Display name, else connect code, else "Port N".';
-const CURRENT = 'true when it is the player using this computer (Settings → current player).';
+const NAME = 'Display name, else connect code, else "Player N".';
+const PORT_NAME = 'Display name, else connect code, else "Port N".';
+const CURRENT = 'The player on this computer. true / false: the current player in Settings.';
 
 export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
-	sceneChange: { scene: 'The scene switched to: waitingForDolphin, menu, inGame, postGame, postSet, rankChange or strikePhase.' },
-	controllerCombo: { buttons: 'The buttons held, e.g. "L+R+A".' },
+	sceneChange: { scene: 'waitingForDolphin, menu, inGame, postGame, postSet, rankChange or strikePhase. The scene Froggi changed to.' },
+	controllerCombo: { buttons: 'What was held together, from A to Z. E.g. "A+L+R".' },
 	gameStart: {
-		stage: 'Stage name, e.g. "Battlefield".',
-		mode: 'Slippi mode: local (offline), direct, teams, unranked or ranked.',
-		isTeams: 'true in a doubles (teams) game.',
-		bestOf: 'Best of 3 or 5, from the set.',
-		gameNumber: 'Game number in the set (1, 2, 3…).',
-		newSet: 'true when this game is of another set than the game before it.',
+		stage: 'Where this game is played. The stage name, e.g. "Battlefield".',
+		mode: 'local, direct, teams, unranked or ranked. Slippi\'s mode; local = offline.',
+		isTeams: 'A game with teams. true / false.',
+		bestOf: 'The set\'s length. 3 or 5.',
+		gameNumber: 'Its number in the set. 1, 2, 3…',
+		newSet: 'The first game of another set. true when this game is of another set than the game before it.',
 		...Object.fromEntries(
 			[1, 2, 3, 4].flatMap((n) => [
-				[`players.${n}.name`, `Player in slot ${n}: ${PLAYER_NAME}`],
-				[`players.${n}.character`, `Slot ${n}'s character name, e.g. "Fox".`],
-				[`players.${n}.connectCode`, `Slot ${n}'s connect code (online), e.g. "MANGO#123".`],
-				[`players.${n}.port`, `Slot ${n}'s controller port (1 to 4).`],
-				[`players.${n}.team`, `Slot ${n}'s team colour in doubles (red, blue, green).`],
+				[`players.${n}.name`, `Who plays as Player ${n}. ${PORT_NAME}`],
+				[`players.${n}.character`, `Player ${n}'s character name. E.g. "Fox".`],
+				[`players.${n}.connectCode`, `Player ${n}'s code on Slippi. Online only, e.g. "MANGO#123".`],
+				[`players.${n}.port`, `Player ${n}'s controller port. 1 to 4.`],
+				[`players.${n}.team`, `Player ${n}'s team in doubles. Red, Blue or Green.`],
 			]),
 		),
 		'rules.stocks': 'Stocks each player starts with.',
-		'rules.timerMinutes': 'Game timer in minutes.',
-		'rules.friendlyFire': 'true when teammates can hit each other.',
+		'rules.timerMinutes': 'How long the game timer is.',
+		'rules.friendlyFire': 'Friendly fire is on. true / false.',
 	},
 	gameEnd: {
-		stage: 'Stage name, e.g. "Battlefield".',
-		method: 'How it ended: GAME (stocks), TIME, NO_CONTEST (quit / LRAS) …',
-		score: 'The set score after this game, e.g. "1-0".',
+		stage: 'Where the game was played. The stage name, e.g. "Battlefield".',
+		method: 'game (by stocks), time, no_contest (somebody quit) or resolved (doubles). "unresolved" when Slippi can\'t tell.',
+		score: 'Games won after this game. E.g. "1-0".',
 	},
 	damageTaken: {
-		player: PLAYER_SIDE + ' Who took the damage.',
-		playerName: 'Who took the damage: ' + PLAYER_NAME,
-		isCurrentPlayer: CURRENT,
-		damage: 'Percent taken in this hit, e.g. 14.2.',
+		playerName: `Who took the damage. ${NAME}`,
 		percent: 'Their percent after the hit.',
+		damage: 'Percent taken in this hit. E.g. 14.2.',
+		player: 'Player 1 to 4. Who took it (doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
+		isCurrentPlayer: CURRENT,
 	},
 	stockLost: {
-		player: PLAYER_SIDE + ' Who lost the stock.',
-		playerName: 'Who lost the stock: ' + PLAYER_NAME,
-		isCurrentPlayer: CURRENT,
+		playerName: `Who lost the stock. ${NAME}`,
 		stocksLeft: 'Stocks they have left.',
+		player: 'Player 1 to 4. Who lost it (doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
+		isCurrentPlayer: CURRENT,
 	},
 	sequence: {
-		kind: '"punish" (every hit until the opponent escapes) or "combo" (hits while in hitstun).',
-		player: 'The attacker\'s slot (1 to 4; doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
-		playerName: 'The attacker: ' + PLAYER_NAME,
-		character: 'The attacker\'s character name, e.g. "Fox".',
-		isCurrentPlayer: 'true when the attacker is the player using this computer.',
-		victim: 'The victim\'s slot (1 to 4).',
-		victimName: 'The victim: ' + PLAYER_NAME,
-		victimCharacter: 'The victim\'s character name, e.g. "Marth".',
-		hits: 'Number of hits (moves) in the sequence.',
-		damage: 'Percent dealt in the sequence.',
-		startPercent: 'The victim\'s percent when it started.',
-		endPercent: 'The victim\'s percent at the end (their percent at death if it killed).',
-		seconds: 'Length from the first hit to the end (the kill or the last hit).',
-		hitsPerSecond: 'Hits per second: how fast it was.',
-		didKill: 'true when the sequence took a stock.',
-		gameEnding: 'true when it took the last stock (won the game).',
-		teamKills: 'KOs by the attacker\'s team in the last 5 s, this one included (2+ = a doubles multi-kill).',
-		victimIsCpu: 'true when the victim is a CPU.',
-		victimInputsPerSecond: 'The victim\'s controller activity: inputs per second (button presses, stick / C-stick moves, trigger presses) over the sequence and the 3 s before it. 0 = not touching the controller; people playing usually do 4+.',
-		openingType: 'How it started (punishes): neutral-win, counter-attack or trade.',
-		moves: 'The moves in order, e.g. "Nair, Uthrow, Uair".',
-		lastMove: 'The last move, e.g. "Uair".',
-		offstage: 'true when the victim was off stage at the last hit (an edgeguard).',
-		victimStocksLeft: 'The victim\'s stocks after the sequence.',
-		gameStocksLeft: 'Every player\'s stocks left after the sequence, added up. With gameStocksTotal: how deep into the game it is.',
-		gameStocksTotal: 'Every player\'s stocks at the start of the game, added up (2 players × 4 = 8).',
-		winChanceBefore: 'The attacker side\'s chance to win the game before it, in percent.',
-		winChanceAfter: 'The attacker side\'s chance to win the game after it, in percent.',
-		winChanceSwing: 'winChanceAfter − winChanceBefore (percent points).',
-		setChanceSwing: 'How much the attacker side\'s chance to win the set changed (percent points).',
-		startTime: 'When it started: wall clock, ms (where the moment is in a replay-buffer file).',
-		endTime: 'When it ended: wall clock, ms.',
-		startFrame: 'Game frame of the first hit (60 per second; saved with highlights).',
-		endFrame: 'Game frame of the end.',
+		playerName: `Who did it. The attacker: ${PORT_NAME}`,
+		character: 'The attacker\'s character name. E.g. "Fox".',
+		victimName: `Who was hit. The opponent: ${PORT_NAME}`,
+		victimCharacter: 'The opponent\'s character name. E.g. "Marth".',
+		damage: 'Percent dealt from start to end.',
+		didKill: 'It took a stock. true / false.',
+		hits: 'How many moves hit.',
+		moves: 'All moves in order. E.g. "Nair, Uthrow, Uair".',
+		lastMove: 'The move that hit last. E.g. "Uair".',
+		startPercent: 'The opponent\'s percent when it started.',
+		endPercent: 'The opponent\'s percent at the end. Their percent at death if it killed.',
+		seconds: 'From the first hit to the end. The end = the kill or the last hit.',
+		hitsPerSecond: 'How fast it was.',
+		gameEnding: 'It took the last stock. true = it won the game.',
+		teamKills: 'KOs by the attacker\'s team in the last 5 seconds. This one included: 2+ = a doubles multi-kill.',
+		offstage: 'The last hit was off stage. true / false; an edgeguard.',
+		victimStocksLeft: 'The opponent\'s stocks after it.',
+		isCurrentPlayer: 'The attacker is the player on this computer. true / false.',
+		player: 'Player 1 to 4. The attacker\'s slot (doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
+		victim: 'Player 1 to 4. The opponent\'s slot.',
+		kind: 'A punish lasts until the opponent escapes, a combo while they are in hitstun. "punish" or "combo".',
+		openingType: 'neutral-win, counter-attack or trade, empty for a combo. How the attacker got in.',
+		winChanceBefore: 'The attacker\'s chance to win the game before it, in percent. Doubles: their side\'s.',
+		winChanceAfter: 'The attacker\'s chance to win the game after it, in percent. Doubles: their side\'s.',
+		winChanceSwing: 'How much that chance changed. winChanceAfter - winChanceBefore, percent points.',
+		setChanceSwing: 'How much the attacker\'s chance to win the set changed. Percent points; doubles: their side\'s.',
+		victimIsCpu: 'The opponent is a CPU. true / false.',
+		victimInputsPerSecond: 'How active the opponent was on the controller. Inputs per second (button presses, stick / C-stick moves, trigger presses) over the sequence and the 3 s before it. 0 = not touching the controller; people playing usually do 4+.',
+		gameStocksLeft: 'Every player\'s stocks after it, added up. With gameStocksTotal: how deep into the game it is.',
+		gameStocksTotal: 'Every player\'s stocks at the start, added up. 2 players × 4 = 8.',
+		startTime: 'When it started, in milliseconds. Wall clock (where the moment is in a replay-buffer file).',
+		endTime: 'When it ended, in milliseconds. Wall clock.',
+		startFrame: 'The game frame of the first hit. 60 per second; saved with highlights.',
+		endFrame: 'The game frame of the end.',
 	},
 	rankChange: {
-		playerName: 'Whose rank changed: ' + PLAYER_NAME,
-		connectCode: 'Their connect code.',
-		rank: 'Rank after the game, e.g. "Platinum 1".',
-		rating: 'Rating after the game.',
-		ratingChange: 'Rating gained (+) or lost (−).',
-		rankChanged: 'true when the rank tier changed (not just the rating).',
+		playerName: `Whose rank changed. ${PORT_NAME}`,
+		rank: 'Their rank now. E.g. "Platinum 1".',
+		rating: 'Their rating now.',
+		ratingChange: 'Rating won or lost. Gained = +, lost = -.',
+		rankChanged: 'The rank changed, not only the rating. true / false.',
+		connectCode: 'Their code on Slippi.',
 		...Object.fromEntries(
 			['before', 'after'].flatMap((side) => [
-				[`${side}.rank`, `Rank ${side} the game.`],
-				[`${side}.rating`, `Rating ${side} the game.`],
-				[`${side}.wins`, `Ranked wins ${side} the game.`],
-				[`${side}.losses`, `Ranked losses ${side} the game.`],
-				[`${side}.leaderboardPlacement`, `Leaderboard place ${side} the game (empty if none).`],
+				[`${side}.rank`, `The rank ${side} the game.`],
+				[`${side}.rating`, `The rating ${side} the game.`],
+				[`${side}.wins`, `Ranked sets won ${side} the game.`],
+				[`${side}.losses`, `Ranked sets lost ${side} the game.`],
+				[`${side}.leaderboardPlacement`, `The place on the leaderboard ${side} the game. Empty if none.`],
 			]),
 		),
 	},
 	setStart: {
-		p1Name: 'Player (team) 1\'s name as entered on the Dashboard.',
-		p2Name: 'Player (team) 2\'s name.',
-		bestOf: 'Best of 3 or 5.',
-		ruleset: 'singles or doubles.',
+		p1Name: 'As typed on the Dashboard. Player (team) 1\'s name.',
+		p2Name: 'As typed on the Dashboard. Player (team) 2\'s name.',
+		bestOf: 'The set\'s length. 3 or 5.',
+		ruleset: 'What is played. singles or doubles.',
 	},
-	dolphinConnection: { connected: 'true when Dolphin connected, false when it disconnected.' },
+	dolphinConnection: { connected: 'Yes when it connected, no when it disconnected. true / false.' },
 	strikeAction: {
-		event: 'What happened: rps, order, strike, ban, pick, character, agreement, or change (anything else: a game reported, a set starting…).',
-		player: 'Who acted: p1 or p2 (for "change": whose turn it is, if anyone), the same names as {{state.strike…}}.',
-		playerName: 'Who acted, by name.',
-		phase: 'The striking phase now: charSelect, rps, rpsResult, striking, stageBan, stagePick, charPick, playing, setComplete…',
-		stage: 'The stage struck, banned or picked (name), else empty.',
-		character: 'The character picked (name), else empty.',
-		rps: 'The rock-paper-scissors hand chosen, else empty.',
+		playerName: 'Who did it, or whose turn it is after another change. Their name; empty when it is nobody\'s turn.',
+		stage: 'The stage struck, banned or picked. Its name, else empty.',
+		character: 'The character picked. Its name, else empty.',
+		rps: 'rock, paper or scissors, else empty. The hand they chose.',
+		event: 'rps, order, strike, ban, pick, character, agreement or change. change = anything else: a game reported, a set starting…',
+		phase: 'charSelect, rps, rpsResult, striking, stageBan, stagePick, charLock, charPick, playing or setComplete. Where the set is now.',
+		player: 'p1 or p2: who acted, or whose turn it is after another change. The same names as {{state.strike…}}.',
 	},
 	obsReplaySaved: {
-		path: 'Full path of the saved replay file.',
-		fileName: 'Its file name.',
+		fileName: 'The name of the saved file.',
+		path: 'Where the file is on this computer. Its full path.',
 	},
 };
 
 /** Keys every flow can have besides trigger keys. */
 export const RUN_KEY_INFO: Record<string, string> = {
-	error: 'Why the card before failed (only behind an Error output).',
-	file: 'The id of the file OBS: save replay saved. Store it in a list; Set media shows it (never a path).',
-	path: 'Where that file is on this computer.',
-	fileSeconds: 'How long the saved file is (seconds): the buffer length, shorter early in a game.',
-	savedAt: 'When the saved file ends (wall clock, ms: the moment Froggi asked OBS to save).',
+	error: 'Why the card before failed. Only behind an Error output.',
+	file: 'The video OBS saved, for a list or Set media. The id of the file: store this in a list, never the path.',
+	path: 'Where the file is on this computer. Its full path.',
+	fileSeconds: 'How long the saved file is. In seconds: the buffer length, shorter early in a game.',
+	savedAt: 'When the saved file ends, in milliseconds. Wall clock: the moment Froggi asked OBS to save.',
 };
+
+/** The part of a meaning people see: its first sentence, without the full stop. */
+export const inShort = (meaning: string | null | undefined): string => (meaning?.match(/^.*?\.(?=\s|$)/)?.[0] ?? meaning ?? '').replace(/\.$/, '');
 
 /** What a key means where it is used: from the flow's triggers, a run key, a list item field, a list count. */
 export function keyInfo(key: string, triggerTypes: FlowTrigger['type'][]): string | null {
-	for (const t of triggerTypes) if (KEY_INFO[t]?.[key]) return KEY_INFO[t][key];
+	if (key in {}) return null; // "constructor": a name every object has
+	const meanings = [...new Set(triggerTypes.flatMap((t) => KEY_INFO[t]?.[key] ?? []))];
+	if (meanings.length) return meanings.length > 1 ? null : meanings[0]; // the When cards disagree on whose it is
 	if (RUN_KEY_INFO[key]) return RUN_KEY_INFO[key];
+	// Player 2's are the same as Player 1's.
+	const strike = STRIKE_STATE_INFO[key.replace(/\.history\.\d+\./, '.history.<n>.').replace(/\.stages\.\w+\./, '.stages.<stage>.').replace(/^state\.strike\.p2\.(?!name)/, 'state.strike.p1.')];
+	if (strike) return strike;
 	if (key.startsWith('item.')) return `Field "${key.slice(5)}" of one list item.`;
-	if (key.endsWith('.count')) return `How many items list "${key.slice(0, -6)}" has.`;
+	if (key.endsWith('.count') && !key.startsWith('state.')) return `How many items list "${key.slice(0, -6)}" has.`;
 	return null;
 }
 
-/** All key meanings as text, per trigger — for the AI assistant. */
+/** All keys as text, per trigger, for the AI assistant: key "the name people see" = what it means. */
 export const keyInfoText = () =>
-	Object.entries(KEY_INFO)
-		.map(([t, keys]) => `${t}: ${Object.entries(keys).filter(([k]) => !/^(players\.[234]|before|after)\./.test(k)).map(([k, v]) => `${k} = ${v}`).join(' | ')}`)
+	(Object.entries(KEY_INFO) as [FlowTrigger['type'], Record<string, string>][])
+		.map(([t, keys]) => `${t}: ${Object.entries(keys).filter(([k]) => !/^(players\.[234]|before|after)\./.test(k)).map(([k, v]) => `${k} "${keyLabel(k, [t])}" = ${v}`).join(' | ')}`)
 		.join('\n');
 
 /** One plain sentence per When card: what makes it fire. */
@@ -155,8 +165,8 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	controllerCombo: 'The buttons are held together for half a second (Windows: Froggi reads controllers from Dolphin).',
 	gameStart: 'A game starts.',
 	gameEnd: 'A game ends.',
-	damageTaken: 'A player takes damage (at least the amount you set).',
-	stockLost: 'A player loses a stock (self-destructs included).',
+	damageTaken: 'A player takes damage (at least the amount you set). In doubles, Player 1 means team 1.',
+	stockLost: 'A player loses a stock (self-destructs included). In doubles, Player 1 means team 1.',
 	sequence: 'A punish or combo ends, live, during the game.',
 	rankChange: 'A ranked player\'s new rank arrives after a ranked game.',
 	setStart: 'A set is started on the Dashboard.',
@@ -165,9 +175,10 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	obsReplaySaved: 'OBS saves its replay buffer to a file.',
 };
 
-/** One row of an output schema: the key, its kind, what it means, an example. */
+/** One value a card hands on: the key, the name people see, its kind, what it means, an example. */
 export interface SchemaRow {
 	key: string;
+	label: string;
 	type: string;
 	meaning: string;
 	example: unknown;
@@ -181,28 +192,29 @@ const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknow
 
 export function triggerSchema(type: FlowTrigger['type'], samples: Record<string, unknown>): SchemaRow[] {
 	const own = { ...samples, ...TRIGGER_SAMPLES[type] };
-	return Object.entries(KEY_INFO[type] ?? {}).map(([key, meaning]) => ({ key, meaning, example: own[key] ?? null, type: typeOf(own[key]) }));
+	return Object.entries(KEY_INFO[type] ?? {}).map(([key, meaning]) => ({ key, label: keyLabel(key, [type]), meaning, example: own[key] ?? null, type: typeOf(own[key]) }));
 }
 
 /** What an action card hands to the cards after it (none for most). */
 export function actionSchema(action: { type: string; key?: string }, itemFields: string[] = []): SchemaRow[] {
+	const k = action.key?.trim() ?? '';
+	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [k]), type, meaning, example });
 	if (action.type === 'obsSaveReplay')
 		return [
-			{ key: 'file', type: 'text', meaning: RUN_KEY_INFO.file, example: '3f9a1c27b0e4' },
-			{ key: 'path', type: 'text', meaning: RUN_KEY_INFO.path, example: 'C:/Videos/Froggi game 2 2026-10-30.mp4' },
-			{ key: 'fileSeconds', type: 'number', meaning: RUN_KEY_INFO.fileSeconds, example: 30 },
-			{ key: 'savedAt', type: 'number', meaning: RUN_KEY_INFO.savedAt, example: 1791753170000 },
+			row('file', 'text', RUN_KEY_INFO.file, '3f9a1c27b0e4'),
+			row('path', 'text', RUN_KEY_INFO.path, 'C:/Videos/Froggi game 2 2026-10-30.mp4'),
+			row('fileSeconds', 'number', RUN_KEY_INFO.fileSeconds, 30),
+			row('savedAt', 'number', RUN_KEY_INFO.savedAt, 1791753170000),
 		];
-	if (action.type === 'calculate' && action.key) return [{ key: action.key, type: 'number', meaning: 'The formula\'s result. Stays until a Clear values card clears it.', example: 42 }];
-	if (action.type === 'list' && action.key) {
-		const k = action.key;
+	if (action.type === 'calculate' && k) return [row(k, 'number', 'The result of the formula. Stays until a Clear values card clears it.', 42)];
+	if (action.type === 'list' && k) {
 		const field = itemFields.find((f) => f !== 'added') ?? 'score';
 		return [
-			{ key: `${k}.count`, type: 'number', meaning: 'How many items the list has.', example: 5 },
-			...itemFields.map((f) => ({ key: `${k}.1.${f}`, type: f === 'added' ? 'number (ms)' : 'value', meaning: `Field "${f}" of the 1st item (2, 3… for the others).`, example: f === 'added' ? 1791753170000 : null })),
-			{ key: `${k}.first.${field}`, type: 'value', meaning: 'The first item\'s field.', example: null },
-			{ key: `${k}.last.${field}`, type: 'value', meaning: 'The last item\'s field.', example: null },
-			{ key: `${k}[0].${field}`, type: 'value', meaning: 'By position from 0; [-1] = the last, [-2] = the one before.', example: null },
+			row(`${k}.count`, 'number', 'How many items the list has.', 5),
+			...itemFields.map((f) => row(`${k}.1.${f}`, f === 'added' ? 'number (ms)' : 'value', f === 'added' ? 'When the 1st item was added, in milliseconds. 2, 3… for the others.' : 'From the 1st item. 2, 3… for the others.', f === 'added' ? 1791753170000 : null)),
+			row(`${k}.first.${field}`, 'value', 'From the first item.'),
+			row(`${k}.last.${field}`, 'value', 'From the last item.'),
+			row(`${k}[0].${field}`, 'value', 'By position from 0. [-1] = the last, [-2] = the one before, [i] = the position a Calculate card made.'),
 		];
 	}
 	return [];
@@ -210,47 +222,47 @@ export function actionSchema(action: { type: string; key?: string }, itemFields:
 
 /** {{state.strike…}} — what every field means (`<stage>` = fountainOfDreams, battlefield, finalDestination, dreamLand, yoshisStory, pokemonStadium; `<n>` = 1, 2, 3…). */
 export const STRIKE_STATE_INFO: Record<string, string> = {
-	'state.strike.phase': 'Where the set is: charSelect, rps, rpsResult, striking, stageBan, stagePick, charLock, charPick, playing, setComplete.',
-	'state.strike.gameNumber': 'The game being played or set up (1, 2, 3…).',
-	'state.strike.bestOf': 'Best of 3 or 5.',
-	'state.strike.round': 'The round, e.g. "Winners Final" (from start.gg, or typed at Start set), else empty.',
-	'state.strike.score.p1': 'Games Player (team) 1 won.',
-	'state.strike.score.p2': 'Games Player (team) 2 won.',
-	'state.strike.turn.player': 'Who must act now: p1, p2, or empty (both / nobody).',
-	'state.strike.turn.name': 'Their name.',
-	'state.strike.turn.action': 'What they must do: pickCharacter, rps, chooseStrikeOrder, strike, ban, pick, answerAgreement, play, done.',
-	'state.strike.p1.name': 'Player (team) 1\'s name (p2.… is the same for Player 2).',
-	'state.strike.p1.character': 'Their character name, e.g. "Falco".',
-	'state.strike.p1.partnerCharacter': 'Doubles: their partner\'s character.',
-	'state.strike.p1.rps': 'Their rock-paper-scissors hand.',
-	'state.strike.p1.dsr': 'Stages they may not pick (they already won there), joined.',
-	'state.strike.rpsWinner': 'Who won rock-paper-scissors: p1 / p2.',
-	'state.strike.stage': 'The stage this game is played on (name), else empty.',
-	'state.strike.history.<n>.order': 'The n-th strike / ban / pick of the set (1 = first).',
-	'state.strike.history.<n>.game': 'In which game.',
-	'state.strike.history.<n>.action': 'strike (game 1), ban (by the last winner) or pick.',
-	'state.strike.history.<n>.stage': 'The stage (name).',
-	'state.strike.history.<n>.stageKey': 'Its key in stages, e.g. dreamLand.',
-	'state.strike.history.<n>.player': 'Who did it: p1 / p2 (empty: game 1\'s stage left over).',
-	'state.strike.history.<n>.name': 'Their name.',
-	'state.strike.stages.<stage>.name': 'Stage name.',
-	'state.strike.stages.<stage>.status': 'available, locked, struck, banned, dsr (the picker already won there) or picked.',
-	'state.strike.stages.<stage>.isAvailable': 'true when it can still be chosen.',
-	'state.strike.stages.<stage>.isLocked': 'true when it is not usable now (e.g. a counterpick in game 1).',
-	'state.strike.stages.<stage>.isStruck': 'true when struck in game 1.',
-	'state.strike.stages.<stage>.isBanned': 'true when the last winner banned it for this game.',
-	'state.strike.stages.<stage>.isDsr': 'true when the player picking may not choose it (they already won there).',
-	'state.strike.stages.<stage>.isPicked': 'true when it is this game\'s stage.',
-	'state.strike.stages.<stage>.by': 'Who struck / banned / picked it this game: p1 / p2.',
-	'state.strike.stages.<stage>.byName': 'Their name.',
-	'state.strike.stages.<stage>.order': 'Its place in this game\'s strikes / bans / pick (1 = first).',
+	'state.strike.phase': 'charSelect, rps, rpsResult, striking, stageBan, stagePick, charLock, charPick, playing or setComplete. Where the set is now.',
+	'state.strike.gameNumber': 'The game being played or set up. 1, 2, 3…',
+	'state.strike.bestOf': 'The set\'s length. 3 or 5.',
+	'state.strike.round': 'From start.gg, or typed when the set started. E.g. "Winners Final", else empty.',
+	'state.strike.score.p1': 'Games won. Player (team) 1\'s.',
+	'state.strike.score.p2': 'Games won. Player (team) 2\'s.',
+	'state.strike.turn.player': 'p1 or p2, empty when it is both or nobody. Who must act now.',
+	'state.strike.turn.name': 'Who must act now, by name. Empty: both or nobody.',
+	'state.strike.turn.action': 'pickCharacter, rps, chooseStrikeOrder, strike, ban, pick, answerAgreement, play or done. The next step of the set.',
+	'state.strike.p1.name': 'As typed on the Dashboard. Player (team) 1\'s name (p2.… is the same for Player 2).',
+	'state.strike.p1.character': 'What they play in this game. Their character name, e.g. "Falco".',
+	'state.strike.p1.partnerCharacter': 'What their partner plays, in doubles. The character name.',
+	'state.strike.p1.rps': 'rock, paper or scissors. The hand they chose.',
+	'state.strike.p1.dsr': 'The stages they may not pick again. They already won there; joined with commas.',
+	'state.strike.rpsWinner': 'p1 or p2. Who won rock paper scissors.',
+	'state.strike.stage': 'Where this game is played. The stage name, else empty.',
+	'state.strike.history.<n>.order': 'Its number in the set. The n-th strike / ban / pick, 1 = the first.',
+	'state.strike.history.<n>.game': 'In which game it was.',
+	'state.strike.history.<n>.action': 'strike, ban or pick. strike = game 1, ban = by the last winner.',
+	'state.strike.history.<n>.stage': 'Which stage it was. Its name.',
+	'state.strike.history.<n>.stageKey': 'The stage in one word, for programs. Its key in stages, e.g. dreamLand.',
+	'state.strike.history.<n>.player': 'p1 or p2: who did it. Empty: game 1\'s stage left over.',
+	'state.strike.history.<n>.name': 'Who did it, by name. Empty: game 1\'s stage left over.',
+	'state.strike.stages.<stage>.name': 'The stage\'s name.',
+	'state.strike.stages.<stage>.status': 'available, locked, struck, banned, dsr or picked. dsr = the picker already won there.',
+	'state.strike.stages.<stage>.isAvailable': 'It can still be chosen. true / false.',
+	'state.strike.stages.<stage>.isLocked': 'It can\'t be used now. true / false, e.g. a counterpick in game 1.',
+	'state.strike.stages.<stage>.isStruck': 'Struck in game 1. true / false.',
+	'state.strike.stages.<stage>.isBanned': 'The last winner banned it for this game. true / false.',
+	'state.strike.stages.<stage>.isDsr': 'The one who picks won there before and may not choose it. true / false.',
+	'state.strike.stages.<stage>.isPicked': 'This game is played there. true / false.',
+	'state.strike.stages.<stage>.by': 'p1 or p2: who struck, banned or picked it. This game.',
+	'state.strike.stages.<stage>.byName': 'Who struck, banned or picked it, by name. This game.',
+	'state.strike.stages.<stage>.order': 'Its place among this game\'s strikes, bans and pick. 1 = the first.',
 };
 
 /** The {{state.strike…}} schema rows, with examples from a sample state. */
 export function strikeStateSchema(sample: Record<string, unknown>): SchemaRow[] {
 	return Object.entries(STRIKE_STATE_INFO).map(([key, meaning]) => {
 		const sampleKey = key.replace('<n>', '6').replace('<stage>', 'finalDestination');
-		return { key, meaning, example: sample[sampleKey] ?? null, type: typeOf(sample[sampleKey]) };
+		return { key, label: keyLabel(sampleKey), meaning, example: sample[sampleKey] ?? null, type: typeOf(sample[sampleKey]) };
 	});
 }
 

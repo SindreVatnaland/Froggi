@@ -20,14 +20,14 @@ const ROW = 120;
 /** The rules: one Calculate each. */
 const RULES: { key: string; formula: string; note: string }[] = [
 	{ key: 'kill', formula: '{{didKill}} * 50 + {{gameEnding}} * 25', note: 'Kill: kills weigh the most (50); the game-ending kill 25 more.' },
-	{ key: 'damage', formula: 'min({{damage}}, 120) / 4', note: 'Damage done in the sequence, up to 30.' },
+	{ key: 'damagePoints', formula: 'min({{damage}}, 120) / 4', note: 'Damage done in the sequence, up to 30.' },
 	{ key: 'speed', formula: 'clamp({{hitsPerSecond}} * 8, 0, 25)', note: 'Speed always counts: hits per second × 8, up to 25.' },
 	{ key: 'swing', formula: 'max({{winChanceSwing}}, 0) * 0.8', note: 'Win-chance swing: how much the attacker\'s chance to win went up (percent points × 0.8). Self-destructs are no sequence, so they never score.' },
 	{ key: 'multi', formula: '({{teamKills}} >= 2) * 40', note: 'Multi-kill (doubles): two KOs by the same team within 5 s, 40.' },
 	{ key: 'long', formula: '-max({{seconds}} - 8, 0) * 3', note: 'Long sequences (e.g. a slow off-stage chase) lose 3 per second after 8 s.' },
 	{ key: 'depth', formula: '1 + 0.2 * (1 - {{gameStocksLeft}} / max({{gameStocksTotal}}, 1)) + 0.1 * ({{state.match.gameNumber}} - 1) / max({{state.match.bestOf}} - 1, 1)', note: 'Depth: later counts a bit more, up to +20 % for the last stocks of a game, up to +10 % for the last game of a set (a last-stock clutch beats the same combo on the first stock).' },
 	{ key: 'activity', formula: 'clamp({{victimInputsPerSecond}} / 3, 0.25, 1)', note: 'Opponent activity: people playing do 4+ inputs per second; below 3 the score shrinks (down to ×0.25): a combo on someone barely holding the controller isn\'t a highlight.' },
-	{ key: 'total', formula: '({{kill}} + {{damage}} + {{speed}} + {{swing}} + {{multi}} + {{long}}) * {{depth}} * {{activity}}', note: 'Total: the rules above added up, times depth and activity. That is the highlight\'s score.' },
+	{ key: 'total', formula: '({{kill}} + {{damagePoints}} + {{speed}} + {{swing}} + {{multi}} + {{long}}) * {{depth}} * {{activity}}', note: 'Total: the rules above added up, times depth and activity. That is the highlight\'s score.' },
 ];
 
 type Step = { id: string; data: FlowAction | Extract<FlowNode, { kind: 'condition' }>['data']; kind?: 'condition'; note?: string };
@@ -51,7 +51,7 @@ const KINDS = [
 // ── A game starts ─────────────────────────────────────────────────────────────────────────────────
 const LOOP_KEYS = ['game', 'set', 'daily'];
 const START: Step[] = [
-	...LOOP_KEYS.map((k, i): Step => ({ id: `stop-${k}`, data: { type: 'cancelTimer', key: `loop-${k}` }, note: i === 0 ? 'A game starts: stop the Media loops and empty their keys (nothing to show in game).' : undefined })),
+	...LOOP_KEYS.map((k, i): Step => ({ id: `stop-${k}`, data: { type: 'cancelTimer', key: `loop-${k}` }, note: i === 0 ? 'A game starts: stop the Media loops and empty the Media elements (nothing to show in game).' : undefined })),
 	...LOOP_KEYS.map((k): Step => ({ id: `empty-${k}`, data: { type: 'setHighlightVideo', key: k, path: '' } })),
 	{ id: 'clear-game', data: { type: 'clearValues', keys: 'slippiReplayGame, replayBufferGame' }, note: 'This game\'s lists start over.' },
 	{ id: 'new-set', kind: 'condition', data: { type: 'compare', left: '{{newSet}}', op: '==', right: 'true' } },
@@ -68,7 +68,7 @@ const SEQUENCE: Step[] = [
 	{ id: 'calc-to', data: { type: 'calculate', key: 'toFrame', formula: '{{endFrame}} + 60', description: 'The last frame to show: 1 s after the punish.' } },
 	{ id: 'calc-from', data: { type: 'calculate', key: 'fromFrame', formula: 'max({{startFrame}} - 150, {{toFrame}} - 600)', description: 'The first frame to show: 2.5 s before the first hit, at most 10 s in all.' }, note: 'The window: 2.5 s before the first hit to 1 s after the end (at most the last 10 s of a long one), in game frames (60 per second).' },
 	...['Game', 'Set', 'Today'].map((scope, i): Step => list(`replay-add-${scope}`, `slippiReplay${scope}`, add('', { replay: '{{state.replay.file}}', startFrame: '{{fromFrame}}', endFrame: '{{toFrame}}', score: '{{total}}', game: '{{state.replay.file}}' }), i === 0 ? 'Into the replay lists (game, set, today): the game\'s .slp, the frames and the score. Highlight Replay elements draw these.' : undefined)),
-	{ id: 'wait-save', data: { type: 'timer', key: 'save-{{startFrame}}', seconds: 1.5 }, note: 'Wait until the 1 s after the punish is recorded (+ a little margin). The key holds {{startFrame}}, so every punish has its own timer.' },
+	{ id: 'wait-save', data: { type: 'timer', key: 'save-{{startFrame}}', seconds: 1.5 }, note: 'Wait until the 1 s after the punish is recorded (+ a little margin). The timer\'s name holds {{startFrame}}, so every punish has its own.' },
 	{ id: 'save', data: { type: 'obsSaveReplay' }, note: 'OBS saves its replay buffer: {{file}} (its id), {{fileSeconds}} (its length), {{savedAt}} (when it ends).' },
 	{ id: 'calc-end', data: { type: 'calculate', key: 'clipEnd', formula: 'min({{fileSeconds}}, {{fileSeconds}} - ({{savedAt}} - {{endTime}}) / 1000 + 1)', description: 'Where the moment ends in the file (seconds).' } },
 	{ id: 'calc-start', data: { type: 'calculate', key: 'clipStart', formula: 'max(0, {{fileSeconds}} - ({{savedAt}} - {{startTime}}) / 1000 - 2.5, {{clipEnd}} - 10)', description: 'Where the moment starts in the file (seconds).' }, note: 'Where the moment is in the file: the file ends at {{savedAt}}, so a moment at {{startTime}} is ({{savedAt}} − {{startTime}}) / 1000 s before its end.' },
@@ -121,6 +121,25 @@ const endIds = GAME_END.map((s) => s.id);
 const log = (id: string, col: number, row: number, message: string): FlowNode => ({ id, kind: 'action', position: { x: X(col), y: row * ROW }, data: { type: 'log', message } });
 const saveRow = SEQ_ROW + seqIds.indexOf('save');
 
+/**
+ * Up to beta.100 the damage rule was called "damage", like the punish's own value: it read its last result (0), so damage
+ * never counted. In every flow that has the card (copies and shared ones too), also with other numbers in it.
+ */
+export function upgradeHighlightsFlow(flow: Flow): Flow {
+	const shipped = (n: FlowNode) => n.kind === 'action' && n.data.type === 'calculate' && n.data.key === 'damage' && /^min\(\{\{damage\}\}, [\d.]+\) \/ [\d.]+$/.test(n.data.formula ?? '');
+	const rule = flow.nodes.find(shipped);
+	if (!rule) return flow;
+	// {{damage}} and damage, no text ("damage"), field (x.damage) or function. No lookbehind: older Safari can't read one.
+	const rename = (text: string) => text?.replace(/(^|[^\w.'"])damage(?![\w.(])/g, '$1damagePoints');
+	const renamed = (n: FlowNode): FlowNode =>
+		n.kind !== 'action' ? n
+		: n === rule ? ({ ...n, data: { ...n.data, key: 'damagePoints' } } as FlowNode)
+		: n.data.type === 'calculate' ? { ...n, data: { ...n.data, formula: rename(n.data.formula) } }
+		: n.data.type === 'clearValues' ? { ...n, data: { ...n.data, keys: rename(n.data.keys) } }
+		: n;
+	return { ...flow, nodes: flow.nodes.map(renamed) };
+}
+
 export const HIGHLIGHTS_FLOW: Flow = {
 	id: HIGHLIGHTS_FLOW_ID,
 	name: 'Highlights',
@@ -128,7 +147,7 @@ export const HIGHLIGHTS_FLOW: Flow = {
 	nodes: [
 		{
 			id: 'about', kind: 'note', position: { x: 40, y: -300 },
-			data: { type: 'note', text: 'Highlights for videos and replays. Every rule is a card you can change (or ask the AI assistant). Media elements with key "game", "set" or "daily" play the replay-buffer clips; Highlight Replay elements with list slippiReplayGame, slippiReplaySet or slippiReplayDaily redraw them from the replays (no OBS needed). Froggi never deletes the replay files.' },
+			data: { type: 'note', text: 'Highlights for videos and replays. Every rule is a card you can change (or ask the AI assistant). Media elements named "game", "set" or "daily" play the replay-buffer clips; Highlight Replay elements with the list slippiReplayGame, slippiReplaySet or slippiReplayDaily redraw them from the replays (no OBS needed). Froggi never deletes the replay files.' },
 		},
 		{ id: 't-start', kind: 'trigger', position: { x: X(0), y: 0 }, data: { type: 'gameStart' } },
 		...column([{ id: 'settings', data: { type: 'obsReplayBufferSettings', seconds: 30, format: 'hybrid_mp4', fileName: 'Froggi game {{state.match.gameNumber}}' }, note: 'OBS replay buffer: 30 s, Hybrid MP4, started if it is off.' }], 3, 0),

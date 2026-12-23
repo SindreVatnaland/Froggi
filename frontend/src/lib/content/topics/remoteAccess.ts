@@ -22,7 +22,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 			{
 				type: 'list',
 				items: [
-					'Open the Tournament dashboard on your phone: the phone icon in Froggi\'s sidebar shows a QR code. "On this network" works on the venue Wi-Fi, "From anywhere" over Tailscale or ngrok (Settings → Remote access). Every other window with a link for another device ("Add to OBS", "Open on another screen", the Minigames page) offers the same two.',
+					'Open the Tournament dashboard on your phone: the phone icon in Froggi\'s sidebar shows a QR code. "On this network" works on the venue Wi-Fi, "From anywhere" over Tailscale or ngrok (Settings → Remote access). Every other window with a link for another device ("Add to OBS", "Get link" in an overlay\'s preview, "Open on another screen", the Minigames page) offers the same two.',
 					'Controlling Froggi needs the host password (Settings → Host password on the host PC); the phone asks for it the first time.',
 					'Players only need the QR code from the dashboard, no password.',
 				],

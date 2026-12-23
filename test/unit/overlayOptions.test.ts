@@ -103,7 +103,7 @@ describe('a picture of Froggi’s window', () => {
 		const places: [string, string][] = [
 			['lib/components/SecretUrl.svelte', '>{value}'], ['lib/components/QrReveal.svelte', 'class="qr"'], ['lib/components/HostCode.svelte', '>{code}'],
 			['routes/settings/+page.svelte', 'bind:value={authKey}'], ['routes/settings/+page.svelte', 'bind:value={ngrokAuthtoken}'],
-			['routes/obs/webhook/+page.svelte', '>{profile.url}'], ['routes/obs/webhook/+page.svelte', 'bind:value={editingProfile.url}'],
+			['routes/obs/webhook/+page.svelte', '>{@html keyHtml(profile.url)}'], ['routes/obs/webhook/+page.svelte', 'bind:value={editingProfile.url}'],
 			['routes/minigames/+page.svelte', 'bind:value={joinHash}'],
 			['lib/components/flows/KeyField.svelte', 'class="key-field"'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={d.url}'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={h.value}'],
 			['lib/components/secrets/SecretDialog.svelte', 'placeholder="A password, token or private address" bind:value'], ['lib/components/secrets/SecretInput.svelte', '{placeholder} bind:value'],

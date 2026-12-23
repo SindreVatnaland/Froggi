@@ -144,6 +144,9 @@ export interface PlayerStatDiff {
 export interface PlayerStatChangePayload {
 	p1: PlayerStatDiff | null;
 	p2: PlayerStatDiff | null;
+	/** Doubles: the partners (1 + 3 are team 1). */
+	p3?: PlayerStatDiff | null;
+	p4?: PlayerStatDiff | null;
 	currentPlayer: PlayerStatDiff | null;
 }
 
@@ -158,6 +161,8 @@ export interface PlayerStockDiff {
 export interface StockChangePayload {
 	p1: PlayerStockDiff | null;
 	p2: PlayerStockDiff | null;
+	p3?: PlayerStockDiff | null;
+	p4?: PlayerStockDiff | null;
 	currentPlayer: PlayerStockDiff | null;
 }
 

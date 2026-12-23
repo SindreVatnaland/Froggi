@@ -1,6 +1,6 @@
 import { delay, inject, singleton } from 'tsyringe';
 import Store from 'electron-store';
-import { debounce } from 'lodash';
+import { debounce, mapValues } from 'lodash';
 import type { ElectronLog } from 'electron-log';
 import type { Repository } from 'typeorm';
 import { scopedLog } from '../utils/logger';
@@ -23,14 +23,14 @@ import { StartggService } from './startggService';
 import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
-import { secondsLeft, stockPace, winChances } from '../../frontend/src/lib/utils/winProbability';
+import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
-import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { HIGHLIGHTS_FLOW, upgradeHighlightsFlow } from '../../frontend/src/lib/content/highlightsFlow';
 import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
@@ -39,6 +39,7 @@ import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, ty
 import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
+import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
 import { buildFroggiZip, FROGGI_EXT, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../utils/froggiFile';
 import { app, BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
@@ -57,6 +58,10 @@ const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV6';
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
 const COMBO_COOLDOWN_MS = 1000;
+/** A message says yes / no, as the editor does. A web request keeps true / false: programs read that. */
+const forPeople = (tokens: FlowTokens = {}): FlowTokens => mapValues(tokens, (v) => (v === true ? 'yes' : v === false ? 'no' : v));
+/** More cards than any flow runs in one go. */
+const MAX_STEPS = 1000;
 
 /**
  * Runs automation flows (see models/types/flow.ts). Events come from the backend — scene changes,
@@ -69,6 +74,8 @@ export class FlowService {
 	private flows: Flow[] = [];
 	private lastRun = new Map<string, number>();
 	private prevStocks: (number | undefined)[] = [];
+	/** Stocks each port had when they were last alive. */
+	private stoodWith: Record<number, number> = {};
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -104,7 +111,7 @@ export class FlowService {
 		this.repo = this.sqlite.getRepository(FlowEntity);
 		const rows = (await this.repo.find()) ?? [];
 		// migrateFlow: renamed {{state.…}} keys + old flow-level format (saved back below when needed).
-		this.flows = rows.map((r) => upgradeSceneFlow(migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined })));
+		this.flows = rows.map((r) => upgradeHighlightsFlow(upgradeSceneFlow(migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined }))));
 		// Flow-level singles/doubles → "Game format is" condition (one-time, saved back).
 		for (const flow of this.flows.filter((f) => f.format && f.format !== 'any')) await this.saveFlow(flow);
 		await this.hideOldSecrets();
@@ -174,7 +181,7 @@ export class FlowService {
 	/** Save (create or update). Returns validation problems instead of saving when there are any. Typed tokens and private
 	 *  addresses become secrets on the way, whoever saves it: the editor, a phone or an AI. */
 	async saveFlow(input: Flow): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
-		const flow = migrateFlow(input);
+		const flow = upgradeHighlightsFlow(migrateFlow(input));
 		const problems = validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
 		await this.sqlite.initializing;
@@ -259,7 +266,13 @@ export class FlowService {
 		this.localEmitter.on('LiveStatsSceneChange', (scene: LiveStatsScene) => this.handle({ type: 'sceneChange', scene, tokens: { scene } }));
 		this.localEmitter.on('MemoryControllerInput', (inputs: PlayerController) => this.handleController(inputs));
 		this.localEmitter.on('GameEvent', (event, payload) => this.handleGameEvent(event, payload));
-		this.localEmitter.on('GameFrame', (frame) => this.sequences.frame(frame));
+		this.localEmitter.on('GameFrame', (frame) => {
+			// The first frame, not the rules: Froggi can come in while a game is played.
+			if (!this.prevStocks.length) this.prevStocks = this.context().players.map((p) => p.stocks);
+			rememberStocks(this.stoodWith, frame);
+			this.sequences.frame(frame);
+		});
+		this.localEmitter.on('SidesSwapped', () => (this.prevStocks = [])); // by place: the next frame fills it
 		this.localEmitter.on('SetStarted', (set) => this.handle({ type: 'setStart', payload: set, tokens: { ...set } }));
 		this.localEmitter.on('DolphinConnectionState', (state) => {
 			if (state !== ConnectionState.Connected && state !== ConnectionState.Disconnected) return;
@@ -321,7 +334,8 @@ export class FlowService {
 			const sideOf = (s: number) => slots.flatMap((p, i) => {
 				if (!p || i % 2 !== s || !snap[p.playerIndex]) return [];
 				const set = fightSnap.match?.[playerKey(p)];
-				return [{ stocks: snap[p.playerIndex].stocks, percent: snap[p.playerIndex].percent, deaths: set?.deaths, deathPercent: set?.deathPercent }];
+				const fresh = snap === e.after && e.didKill && p.playerIndex === e.victimIndex; // the snapshot still has the percent they died at
+				return [{ stocks: snap[p.playerIndex].stocks, percent: fresh ? 0 : snap[p.playerIndex].percent, deaths: set?.deaths, deathPercent: set?.deathPercent }];
 			});
 			const left = secondsLeft(settings, frame);
 			const c = winChances(sideOf(0), sideOf(1), [score[0] ?? 0, score[1] ?? 0], this.storeLiveStats.getBestOf(), left != null ? { secondsLeft: left, stockSeconds } : null);
@@ -383,15 +397,15 @@ export class FlowService {
 			f.nodes.some((n) => n.kind === 'trigger' && triggerMatches(n.data, { type: 'controllerCombo', buttons: this.heldButtons ?? {} })),
 		);
 		this.comboHold.update(anyMatch ? comboKey(this.heldButtons) : null, () =>
-			this.handle({ type: 'controllerCombo', buttons: this.heldButtons ?? {}, tokens: { buttons: comboKey(this.heldButtons) } }),
+			this.handle({ type: 'controllerCombo', buttons: this.heldButtons ?? {}, tokens: { buttons: comboKey(this.heldButtons)?.replace(/is(\w+?)Pressed/g, '$1') ?? null } }),
 		);
 	}
 
 	private handleGameEvent(event: WebhookEvent, payload: unknown) {
 		switch (event) {
 			case WebhookEvent.GameStart: {
-				this.prevStocks = [];
 				const settings = this.storeLiveStats.getGameSettings();
+				this.prevStocks = [];
 				// Sequence detection only runs while an enabled flow listens for it.
 				if (settings && this.flows.some((f) => f.enabled && f.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'sequence'))) this.sequences.start(settings);
 				else this.sequences.stop();
@@ -404,10 +418,10 @@ export class FlowService {
 				return void this.handle({ type: 'rankChange', payload, tokens: this.rankTokens(payload as RankChangePayload) });
 			case WebhookEvent.PercentChange: {
 				const p = payload as PlayerStatChangePayload;
-				[p?.p1, p?.p2].forEach((diff, i) => {
+				[p?.p1, p?.p2, p?.p3, p?.p4].forEach((diff, i) => {
 					if (diff && diff.diff > 0) {
 						this.handle({
-							type: 'damageTaken', player: (i + 1) as 1 | 2, isCurrentPlayer: diff.isCurrentPlayer, damage: diff.diff, payload,
+							type: 'damageTaken', player: ((i % 2) + 1) as 1 | 2, isCurrentPlayer: diff.isCurrentPlayer, damage: diff.diff, payload,
 							tokens: { player: i + 1, playerName: diff.displayName || diff.connectCode || `Player ${i + 1}`, isCurrentPlayer: diff.isCurrentPlayer, damage: Math.round(diff.diff * 10) / 10, percent: Math.round(diff.current * 10) / 10 },
 						});
 					}
@@ -416,13 +430,17 @@ export class FlowService {
 			}
 			case WebhookEvent.StockChange: {
 				const p = payload as StockChangePayload;
-				[p?.p1, p?.p2].forEach((diff, i) => {
+				[p?.p1, p?.p2, p?.p3, p?.p4].forEach((diff, i) => {
 					if (!diff) return;
 					const before = this.prevStocks[i];
 					this.prevStocks[i] = diff.current;
 					if (before !== undefined && diff.current < before) {
+						// Online the last frames are played again (rollback), and the same stock is lost again.
+						const lost = `stock:${i}:${diff.current}`;
+						if (Date.now() - (this.lastRun.get(lost) ?? 0) < FLOW_COOLDOWN_MS) return;
+						this.lastRun.set(lost, Date.now());
 						this.handle({
-							type: 'stockLost', player: (i + 1) as 1 | 2, isCurrentPlayer: diff.isCurrentPlayer, payload,
+							type: 'stockLost', player: ((i % 2) + 1) as 1 | 2, isCurrentPlayer: diff.isCurrentPlayer, payload,
 							tokens: { player: i + 1, playerName: diff.displayName || diff.connectCode || `Player ${i + 1}`, isCurrentPlayer: diff.isCurrentPlayer, stocksLeft: diff.current },
 						});
 					}
@@ -463,13 +481,13 @@ export class FlowService {
 			if (!steps.length) continue;
 			// Per flow AND trigger type: throttles bursts (damage) without dropping a different trigger
 			// of the same flow (e.g. the Scene switching flow's game end right after a scene change).
-			// Sequences are never throttled (two doubles KOs can end in the same frame).
+			// Sequences and lost stocks are never throttled (two KOs can come in the same frame).
 			const runKey = `${flow.id}:${event.type}`;
-			if (event.type !== 'sequence' && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
+			if (event.type !== 'sequence' && event.type !== 'stockLost' && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
 			this.lastRun.set(runKey, Date.now());
 			ran = true;
 			// Own copy per flow (Calculate / List / error change its keys) with the flow's values.
-			void this.runSteps(flow, steps, { ...event, computed: new Set(), tokens: { ...event.tokens, ...this.valueTokens(flow) } });
+			void this.runSteps(flow, steps, { ...event, computed: new Set(), steps: { count: 0 }, tokens: { ...event.tokens, ...this.valueTokens(flow) } });
 		}
 		return ran;
 	}
@@ -478,6 +496,10 @@ export class FlowService {
 	 *  output from the result; the cards after it run with the keys as they are then (Calculate keys, {{error}}). */
 	private async runSteps(flow: Flow, steps: FlowStep[], event: FlowEventWithTokens) {
 		for (const step of steps) {
+			if (event.steps && ++event.steps.count > MAX_STEPS) {
+				if (event.steps.count === MAX_STEPS + 1) this.recordFailure(flow, step.action.type, new Error('Stopped: these cards lead back to each other. Put a Timer card between them.'));
+				return;
+			}
 			if (step.action.type === 'timer') {
 				this.startTimer(flow, step.nodeId, step.action, event);
 				continue;
@@ -508,9 +530,10 @@ export class FlowService {
 			scene: this.storeLiveStats.getStatsScene(),
 			mode,
 			isTeams: !!settings?.isTeams,
-			players: [0, 1].map((i) => {
+			players: [0, 1, 2, 3].map((i) => {
 				const post = frame?.players?.[players[i]?.playerIndex ?? i]?.post;
-				return { stocks: post?.stocksRemaining ?? undefined, percent: post?.percent ?? undefined };
+				// Doubles: whoever is out has no frames any more.
+				return { stocks: post?.stocksRemaining ?? (frame && settings?.isTeams && players[i] ? 0 : undefined), percent: post?.percent ?? undefined };
 			}),
 			currentPlayerSlot: slot >= 0 ? slot : undefined,
 			strikePhase: this.storeStrike.getStrikeState()?.phase,
@@ -642,7 +665,7 @@ export class FlowService {
 			const current = this.getFlow(flow.id); // edited or turned off meanwhile → use what is saved now
 			if (!current) return;
 			const tokens = { ...event.tokens, ...this.stateTokens(), ...this.valueTokens(current, event.computed) };
-			void this.runSteps(current, stepsAfter(current, nodeId, this.context(), tokens), { ...event, tokens });
+			void this.runSteps(current, stepsAfter(current, nodeId, this.context(), tokens), { ...event, steps: { count: 0 }, tokens });
 		}, Math.max(0, seconds) * 1000));
 	}
 
@@ -722,12 +745,12 @@ export class FlowService {
 				return this.cancelTimer(key) ? `Cancelled timer "${key}"` : `No timer "${key}" running`;
 			}
 			case 'notify': {
-				const message = fillTemplate(action.message ?? '', event.tokens, '–');
+				const message = fillTemplate(action.message ?? '', forPeople(event.tokens), '–');
 				this.notify(message, NotificationType.Info);
 				return `Shown: ${message}`;
 			}
 			case 'log': {
-				const message = fillTemplate(action.message ?? '', event.tokens, '–');
+				const message = fillTemplate(action.message ?? '', forPeople(event.tokens), '–');
 				this.log.info(`Flow "${flow.name}": ${message}`);
 				return `Logged: ${message}`;
 			}
@@ -826,6 +849,7 @@ export class FlowService {
 		const fight = this.storeLiveStats.fightStats.snapshot();
 		const isTeams = !!settings?.isTeams;
 		const round = (n: number | null | undefined) => (n != null ? Math.round(n * 10) / 10 : null);
+		const rounded = (stats: FightStats | undefined) => (stats ? mapValues(stats, (n) => Math.round(n * 10) / 10) : null);
 		const slots = players.map((p, i) => {
 			const post = p ? frame?.players?.[p.playerIndex]?.post : undefined;
 			const setting = settings?.players?.find((s) => s?.playerIndex === p?.playerIndex);
@@ -841,10 +865,10 @@ export class FlowService {
 				costume: p?.characterColor ?? null,
 				team: isTeams && p?.teamId != null ? (TEAM_COLORS[p.teamId] ?? null) : null,
 				isCurrentPlayer: ctx.currentPlayerSlot === i,
-				stocks: post?.stocksRemaining ?? null,
+				stocks: (p && ctx.players[i].stocks) ?? null,
 				percent: round(post?.percent),
 				rank: { rank: p?.rank?.current?.rank ?? null, rating: round(p?.rank?.current?.rating), leaderboardPlacement: p?.rank?.current?.leaderboardPlacement ?? null },
-				fight: { game: fight.game[key] ?? null, match: fight.match[key] ?? null },
+				fight: { game: rounded(fight.game[key]), match: rounded(fight.match[key]) },
 			};
 			return player;
 		});
@@ -896,8 +920,8 @@ export class FlowService {
 				// Slot order: Player 1's side = slots 1 + 3, Player 2's side = slots 2 + 4.
 				const side = (s: 0 | 1) => slots.flatMap((p, i) => {
 					if (!p || i % 2 !== s || p.stocks === null) return [];
-					const set = p.fight?.match;
-					return [{ stocks: p.stocks, percent: p.percent ?? 0, deaths: set?.deaths, deathPercent: set?.deathPercent }];
+					const set = p.fight?.match, index = players[i]!.playerIndex, post = frame?.players?.[index]?.post;
+					return [{ stocks: p.stocks, percent: post ? stockPercent(post, this.stoodWith[index]) : 0, deaths: set?.deaths, deathPercent: set?.deathPercent }];
 				});
 				const left = secondsLeft(settings, frame?.frame);
 				const stockSeconds = fight.stockSeconds?.match ?? [];
@@ -908,7 +932,7 @@ export class FlowService {
 					game: { 1: c.live ? pct(c.game[0]) : null, 2: c.live ? pct(c.game[1]) : null },
 					set: { 1: pct(c.set[0]), 2: pct(c.set[1]) },
 					secondsLeft: left != null ? Math.round(left) : null,
-					stockSeconds: { avg: round(pace.avg), min: round(pace.min), max: round(pace.max), count: stockSeconds.length },
+					stockSeconds: { avg: stockSeconds.length ? round(stockSeconds.reduce((a, b) => a + b, 0) / stockSeconds.length) : null, min: round(pace.min), max: round(pace.max), count: stockSeconds.length },
 				};
 			})(),
 			replay: { file: this.storeHighlights.liveReplayFile },

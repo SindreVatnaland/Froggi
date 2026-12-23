@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { electronEmitter, flowFailures, flows, secrets } from '$lib/utils/store.svelte';
 	import { SCENE_NAMES, flowProblems } from '$lib/utils/flowProblems';
+	import { keyHtml, wholeFlow } from '$lib/components/flows/keyText';
 
 	// Flows → Problems: scenes nothing switches to, enabled flows that don't validate, recent action failures.
 	onMount(() => {
@@ -30,7 +31,7 @@
 			{#each errors as p, i (i)}
 				<div class="row">
 					<span class="dot dot-danger" />
-					<span class="grow">{p.message}{#if p.at}<span class="note block">{time(p.at)}</span>{/if}</span>
+					<span class="grow">{@html keyHtml(p.message, wholeFlow($flows.find((f) => f.id === p.flowId)))}{#if p.at}<span class="note block">{time(p.at)}</span>{/if}</span>
 					{#if p.flowId && $flows.some((f) => f.id === p.flowId)}<a class="btn" href="/obs/flows/{p.flowId}">Open</a>{/if}
 				</div>
 			{/each}

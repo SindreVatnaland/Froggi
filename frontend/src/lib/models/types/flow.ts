@@ -188,8 +188,9 @@ export type FlowEvent =
 
 /** Event + the keys it exposes to actions. */
 /** One run of a flow (a trigger firing): its own copy of the keys, and the Calculate keys this run set itself
- *  — those stay the run's own across timers; other values are read as they are now. */
-export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string> };
+ *  — those stay the run's own across timers; other values are read as they are now. `steps`: how many cards ran since it began
+ *  or a Timer let it go on. */
+export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number } };
 
 /** Game state the conditions read. Players are Player 1 / Player 2 (slot order). */
 export interface FlowContext {

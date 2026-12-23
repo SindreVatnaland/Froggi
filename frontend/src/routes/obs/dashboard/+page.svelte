@@ -159,15 +159,10 @@
 
 	$: matchId = $gameSettings?.matchInfo?.matchId ?? '';
 	$: isOnline = ngrokRunning;
-	// Striking links: Tailscale's permanent address when it's on (public, works online and at the venue),
+	// The players' phones: Tailscale's permanent address when it's on (public, works online and at the venue),
 	// else ngrok when it runs, else this network's address.
 	$: strikeBase = $remoteAccess.tailscale ?? (isOnline ? $remoteAccess.ngrok : undefined) ?? $urls?.external ?? '';
-	// Player links carry each player's secret token (only the app window receives them).
-	// Swapped sides (Fix set…): each side's phone is the other link (phones keep their link).
-	$: linkOf = (side: 1 | 2) => ($strikeState?.sidesSwapped ? (side === 1 ? 2 : 1) : side);
-	$: strikeP1Url = strikeBase && $strikeTokens ? `${strikeBase}/set/p/${linkOf(1)}?t=${$strikeTokens[linkOf(1)]}` : '';
-	$: strikeP2Url = strikeBase && $strikeTokens ? `${strikeBase}/set/p/${linkOf(2)}?t=${$strikeTokens[linkOf(2)]}` : '';
-	// One code for this setup, whoever plays: each player taps their name.
+	// One code for this setup, whoever plays: each player taps their name. It carries a secret only the host gets.
 	$: stationUrl = strikeBase && $strikeTokens ? `${strikeBase}/set/station?k=${$strikeTokens.station}` : '';
 	onMount(() => $electronEmitter.emit('StrikePlayerTokensRequest'));
 	// Remote dashboards (TO's phone with the host password) get the links once authorized.
@@ -214,8 +209,8 @@
 	};
 
 	$: sides = [
-		{ name: p1Name, link: strikeP1Url, score: score0 },
-		{ name: p2Name, link: strikeP2Url, score: score1 },
+		{ name: p1Name, score: score0 },
+		{ name: p2Name, score: score1 },
 	];
 	$: fighters = [
 		{ name: p1Name, char: p1CharId, color: p1ColorId, stocks: p1Stocks, percent: p1Percent, hits: p1DamageTick, pose: 'vs-left' },
@@ -293,11 +288,6 @@
 			{#each sides as side, i}
 				<div class="side" class:right={i === 1}>
 					<button class="name" title="Change the names" on:click={editNames}>{side.name}</button>
-					{#if side.link}
-						<button class="btn-quiet" on:click={() => copy(side.link)}>{copied === side.link ? 'Copied' : 'Copy striking link'}</button>
-					{:else if ngrokLoading}
-						<span class="note">Getting the striking link…</span>
-					{/if}
 				</div>
 				{#if i === 0}
 					<div class="middle">
@@ -335,7 +325,7 @@
 			<button class="btn" on:click={() => (isSetGamesOpen = true)}>Fix set…</button>
 		</div>
 		{#if !strikeBase}
-			<p class="row note"><span>There is no address for striking links yet. <a class="underline" href="/settings#remote-access">Set up Tailscale or ngrok</a>.</span></p>
+			<p class="row note"><span>There is no address for the phones yet. <a class="underline" href="/settings#remote-access">Set up Tailscale or ngrok</a>.</span></p>
 		{/if}
 		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
 		{#each $recentGames as game, i}
@@ -547,7 +537,6 @@
 	.match { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0.75rem; padding: 0.875rem; }
 	.match + .row { border-top: 1px solid var(--line-color); }
 	.side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; min-width: 0; }
-	.side .btn-quiet { text-align: inherit; }
 	.name { max-width: 100%; overflow: hidden; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 	.name:hover, .score:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.right { align-items: flex-end; }

@@ -1,86 +1,50 @@
 <script lang="ts">
+	import { ArrowDownToLine, RotateCw } from 'lucide-svelte';
 	import { AutoUpdaterStatus } from '$lib/models/enum';
-	import { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
 	import { autoUpdater, electronEmitter, isElectron } from '$lib/utils/store.svelte';
 	import { tooltip } from 'svooltip';
 
-	/** Waiting for you, busy, or nothing to tell. */
-	const getDot = (autoUpdater: AutoUpdater) => {
-		switch (autoUpdater.status) {
-			case AutoUpdaterStatus.UpdateAvailable:
-				return 'dot-ok animate-pulse';
-			case AutoUpdaterStatus.DownloadComplete:
-				return 'dot-ok';
-			case AutoUpdaterStatus.LookingForUpdate:
-				return 'animate-pulse';
-			case AutoUpdaterStatus.Downloading:
-			case AutoUpdaterStatus.Installing:
-				return 'dot-warning';
-			default:
-				return '';
-		}
+	/** "2.0.0-beta.100" → Beta, 100. "2.1.0" → Version, 2.1.0. */
+	const parts = (version = '') => {
+		const [, number, kind, build] = version.match(/^([\d.]+)(?:-([a-z]+)\.?(\d*))?$/i) ?? [];
+		return kind ? [kind[0].toUpperCase() + kind.slice(1), build || number] : ['Version', number || version || '…'];
 	};
 
-	const fmtVersion = (v: string | undefined) => {
-		if (!v || v === 'dev') return 'dev';
-		const beta = v.match(/-beta\.(\d+)$/);
-		if (beta) return `β${beta[1]}`;
-		return `v${v}`;
+	/** What the button says, its dot (waiting for you, busy) and what it means. */
+	const LOOK: Record<AutoUpdaterStatus, { says?: string; icon?: typeof RotateCw; dot?: string; about: string }> = {
+		[AutoUpdaterStatus.UpToDate]: { about: 'Up to date' },
+		[AutoUpdaterStatus.LookingForUpdate]: { dot: 'animate-pulse', about: 'Looking for an update' },
+		[AutoUpdaterStatus.UpdateAvailable]: { says: 'Update', icon: ArrowDownToLine, dot: 'dot-ok animate-pulse', about: 'Click to download the new version' },
+		[AutoUpdaterStatus.Downloading]: { says: 'Update', dot: 'dot-warning animate-pulse', about: 'Downloading the new version' },
+		[AutoUpdaterStatus.DownloadComplete]: { says: 'Install', icon: RotateCw, dot: 'dot-ok', about: 'Click to restart with the new version' },
+		[AutoUpdaterStatus.Installing]: { says: 'Installing', dot: 'dot-warning animate-pulse', about: 'Installing the new version' },
 	};
+	$: look = LOOK[$autoUpdater.status] ?? LOOK[AutoUpdaterStatus.UpToDate];
+	$: [kind, number] = parts($autoUpdater.version);
 
-	const getContent = (autoUpdater: AutoUpdater) => {
-		switch (autoUpdater.status) {
-			case AutoUpdaterStatus.LookingForUpdate:
-				return 'Checking';
-			case AutoUpdaterStatus.UpdateAvailable:
-				return 'Update';
-			case AutoUpdaterStatus.Downloading:
-				return `${autoUpdater.progress}%`;
-			case AutoUpdaterStatus.DownloadComplete:
-				return 'Install';
-			case AutoUpdaterStatus.Installing:
-				return 'Installing';
-			case AutoUpdaterStatus.UpToDate:
-				return fmtVersion(autoUpdater.version);
-			default:
-				return fmtVersion(autoUpdater.version);
-		}
-	};
-
-	const installUpdate = () => {
-		switch ($autoUpdater.status) {
-			case AutoUpdaterStatus.UpdateAvailable:
-				$electronEmitter.emit('AutoUpdaterDownloadUpdate');
-				break;
-			case AutoUpdaterStatus.DownloadComplete:
-				$electronEmitter.emit('AutoUpdaterInstall');
-				break;
-			default:
-				$electronEmitter.emit('AutoUpdaterCheckForUpdate');
-				break;
-		}
-	};
+	const act = () =>
+		$electronEmitter.emit(
+			$autoUpdater.status === AutoUpdaterStatus.UpdateAvailable ? 'AutoUpdaterDownloadUpdate' : $autoUpdater.status === AutoUpdaterStatus.DownloadComplete ? 'AutoUpdaterInstall' : 'AutoUpdaterCheckForUpdate',
+		);
 </script>
 
-<div
-	use:tooltip={{
-		content: `<p>${$autoUpdater.status}</p><p>${$autoUpdater.version ?? ''}</p>`,
-		html: true,
-		placement: 'left',
-		delay: [1000, 0],
-		offset: 25,
-	}}
->
-	{#if $isElectron}
-		{@const dot = getDot($autoUpdater)}
-		<button class="version" on:click={installUpdate}>
-			{#if dot}<span class="dot {dot}" />{/if}
-			{getContent($autoUpdater)}
+{#if $isElectron}
+	<div use:tooltip={{ content: `<p>Froggi ${$autoUpdater.version ?? ''}</p><p>${look.about}</p>`, html: true, placement: 'right', delay: [1000, 0], offset: 25 }}>
+		<button class="version" on:click={act}>
+			{#if look.dot}<span class="dot {look.dot}" />{/if}
+			<span>{look.says ?? kind}</span>
+			{#if look.icon}<svelte:component this={look.icon} size={16} strokeWidth={2} />
+			{:else if $autoUpdater.status === AutoUpdaterStatus.Downloading}<b>{Math.round(Number($autoUpdater.progress ?? 0))}%</b>
+			{:else if !look.says}<b>{number}</b>{/if}
 		</button>
-	{/if}
-</div>
+	</div>
+{/if}
 
 <style>
-	.version { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.25rem; width: 3.75rem; height: 2.5rem; border-radius: 0.375rem; color: var(--muted-color); font-size: 0.75rem; line-height: 1; white-space: nowrap; }
-	.version:hover { background: var(--tint-color); color: var(--secondary-color); }
+	.version { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-width: 2.75rem; height: 2.75rem; padding: 0 0.25rem; border-radius: 0.375rem; color: var(--muted-color); font-size: 0.75rem; line-height: 1; white-space: nowrap; }
+	.version:hover { background: var(--tint-color); }
+	.version b { color: var(--secondary-color); font-size: 0.875rem; font-weight: 600; }
+	.version :global(svg) { color: var(--secondary-color); }
+	/* Above the word: beside it there is no room. */
+	.dot { position: absolute; top: -0.25rem; right: 0; }
 </style>

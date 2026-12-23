@@ -13,6 +13,8 @@
 	--success-color: #22c55e;
 	--warning-color: #ff9800;
 	--danger-color: #f44336;
+	/* The lock on a secret, in the colour of the text. */
+	--lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23450d21' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,6 +29,7 @@
 		--success-color: #0f5f2c;
 		--warning-color: #915801;
 		--danger-color: #a72d25;
+		--lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d1d1d1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
 	}
 }
 
@@ -333,6 +336,38 @@ main {
 		line-height: 1.25rem;
 		white-space: nowrap;
 	}
+	/* A value in a text: what a flow fills in there, by its name. keyHtml makes them (components/flows/keyText.ts). */
+	.value {
+		-webkit-appearance: none;
+		appearance: none;
+		display: inline-block;
+		max-width: 100%;
+		margin: 0 1px;
+		padding: 0 0.35rem;
+		border: 1px solid var(--line-color);
+		border-radius: 0.25rem;
+		background-color: var(--tint-color);
+		color: var(--secondary-color);
+		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1.35;
+		text-align: left;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.value-secret {
+		padding-left: 1.25rem;
+		background-image: var(--lock-icon);
+		background-position: 0.35rem center;
+		background-size: 0.7rem;
+		background-repeat: no-repeat;
+	}
+	.value-unknown {
+		border-color: var(--danger-color);
+		text-decoration: underline wavy var(--danger-color);
+	}
+
 	/* Status: a dot has the colour, the words beside it stay ink. */
 	.dot {
 		display: inline-block;

@@ -392,6 +392,19 @@ describe('Froggi with secrets', () => {
 		expect(froggi.seen.at(-1)).toBe(`"SecretAsk" ${JSON.stringify({ name: 'homey', sites: [mine.origin], why: 'Your Homey ID' })}`);
 		froggi.client.emit('SecretSave', 'homey', token(24), [mine.origin]);
 		expect(await tool('list_secrets')).toMatchObject({ secrets: [{ name: 'homey', sites: [mine.origin], added: true, usedBy: ['Lights'] }], missing: [] });
+		// A renewed token: the one that is there gets the new value, no second one beside it by accident.
+		const asked = froggi.seen.length;
+		expect(await tool('ask_for_secret', { name: 'homey_new', site: mine.origin })).toMatchObject({ asked: false, note: expect.stringContaining('"homey" for this site already') });
+		expect(froggi.seen.length).toBe(asked);
+		expect(await tool('ask_for_secret', { name: 'homey', site: mine.origin })).toMatchObject({ asked: true, replaces: 'homey' });
+		expect(await tool('ask_for_secret', { name: 'homey_two', site: mine.origin, another: true })).toMatchObject({ asked: true, use: '{{secret.homey_two}}' });
+		// "Another one" under the name of the first would replace it, and that value is gone for good.
+		expect(await tool('ask_for_secret', { name: 'homey', site: mine.origin, another: true })).toMatchObject({ asked: false, note: expect.stringContaining('"homey" is taken') });
+		// For another site it would take the place of the first value, which nobody can read back.
+		expect(await tool('ask_for_secret', { name: 'homey', site: 'https://other.example.com' })).toMatchObject({ asked: false, note: expect.stringContaining('is the secret for') });
+		// A card that is saved already waits for this one: it is a second secret, no slip.
+		await tool('save_webhook', { name: 'Kitchen', url: `${mine.origin}/{{secret.homey_kitchen}}`, events: ['GameStart'] });
+		expect(await tool('ask_for_secret', { name: 'homey_kitchen', site: mine.origin })).toMatchObject({ asked: true, use: '{{secret.homey_kitchen}}' });
 		froggi.client.emit('TestWebhookProfile', made.webhookId);
 		await wait(100);
 		expect(mine.got.map((g) => g.url)).toEqual([`/${token(24)}`]);

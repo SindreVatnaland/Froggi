@@ -9,6 +9,7 @@
 	import Clipboard from 'svelte-clipboard';
 	import { getOverlayById } from './OverlayHandler.svelte';
 
+	export let title = 'Add to OBS';
 	export let overlayId: string = $page.params.overlay;
 	$: path = `/obs/overlay/${overlayId}`;
 	$: localUrl = `${$urls?.local}${path}`;
@@ -29,7 +30,7 @@
 
 <Modal bind:open on:close={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 36rem); overflow-y: auto;">
-		<p class="dialog-title">Add to OBS</p>
+		<p class="dialog-title">{title}</p>
 		<div class="frame">
 			{#if $isElectron}
 				<div class="row">

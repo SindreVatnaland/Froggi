@@ -1,8 +1,9 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { electronEmitter, flows, isElectron, secretAsk, secrets, webhookProfiles } from '$lib/utils/store.svelte';
-	import { nameFor, secretProblem, secretsIn, siteOf, type SecretAsk } from '$lib/utils/secrets';
+	import { nameFor, secretProblem, secretsIn, siteOf } from '$lib/utils/secrets';
 	import { webSenders } from '$lib/utils/flowEngine';
+	import { activeKeyField } from '$lib/components/flows/KeyField.svelte';
 
 	// Adds a secret, gives one a new value, or picks one for the card that asked ($secretAsk). The value goes to Froggi's
 	// main process and never comes back. On other devices it only picks: values are typed on the computer Froggi runs on.
@@ -13,7 +14,11 @@
 	$: known = $secrets ?? [];
 	$: taken = [...known.map((s) => s.name), ...secretsIn(webSenders($flows, $webhookProfiles).flatMap((s) => s.requests))];
 	$: if ($secretAsk) start($secretAsk);
-	function start(ask: SecretAsk) {
+	/** Back to where somebody was typing when an AI asked. */
+	let back: (() => void) | undefined;
+	function start(ask: NonNullable<typeof $secretAsk>) {
+		const at = document.activeElement as HTMLElement | null;
+		back = ask.back ?? (at?.isContentEditable ? $activeKeyField?.focus : () => at?.focus());
 		typed = null;
 		value = /your|^<.*>$/i.test(ask.value ?? '') ? '' : ask.value ?? ''; // "YOUR-HOMEY-ID" only shows where it goes
 		site = '';
@@ -37,6 +42,8 @@
 	const close = () => {
 		value = '';
 		secretAsk.set(null);
+		back?.();
+		back = undefined;
 	};
 	const pick = (picked: string) => {
 		$secretAsk?.pick?.(picked);

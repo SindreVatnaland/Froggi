@@ -32,6 +32,7 @@ export function registerWebhookReadTools(server: McpServer) {
 					throttleMs: THROTTLE_MS[event] ?? 50,
 					samplePayload: DUMMY_PAYLOADS[event],
 				})),
+				doubles: 'PercentChange and StockChange also have p3 and p4, the partners (p1 + p3 are team 1).',
 				alternative: 'Every event is also broadcast live over WebSocket (ws://<host>:3100, read-only needs no auth) — see explain_topic "game-state-websocket".',
 				allOn: mcpContext.webhookStore?.getEnabled() ?? true,
 				webhooks: profiles.map(inShort),

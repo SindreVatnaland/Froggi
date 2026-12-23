@@ -44,7 +44,7 @@ export const tournamentTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'Both players scan **the same QR code** on the dashboard and tap their name. Each phone acts for that player (or team) only, and only on their turn. For the next set the phones ask again.' },
 				{ type: 'list', items: ['**Tailscale** (recommended): a permanent public address. The code works at the venue and online and never changes, so you can **print it**. It is used when its **Public link** is on.', '**ngrok**: a free temporary address for online sets, new each time ngrok starts. Turn it on with the **Online** switch on the dashboard.', '**Neither**: devices on the same Wi-Fi as your PC still work.'] },
-				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? **Copy striking link** under their name is their own link, for Discord.' },
+				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them the address, for example on Discord: **Copy link** under the code.' },
 			],
 		},
 		{
@@ -77,7 +77,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'During the set',
 			blocks: [
 				{ type: 'text', text: '**Results come in by themselves**: when a Slippi game ends, Froggi counts the winner and the phones move on. Online only the set\'s players count, and never ranked or unranked games.' },
-				{ type: 'list', items: ['**The set** at the top: the names, the score, the striking links and the set\'s games. **Edit games** is the one list of results: Slippi games, games you **add** by hand (characters, stage, winner, stocks left) or **from a replay**, delete, reorder, and **✎ change a winner** with a note (forfeit, DQ, LRAS by mistake). The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Fix set…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which colour and port.'] },
+				{ type: 'list', items: ['**The set** at the top: the names, the score, the QR code for the phones and the set\'s games. **Edit games** is the one list of results: Slippi games, games you **add** by hand (characters, stage, winner, stocks left) or **from a replay**, delete, reorder, and **✎ change a winner** with a note (forfeit, DQ, LRAS by mistake). The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Fix set…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which colour and port.'] },
 				{ type: 'note', text: 'A disconnect that starts a new Slippi session simply continues the set, and a ranked match in between doesn\'t touch it.' },
 			],
 		},
@@ -85,7 +85,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'Run it from your phone',
 			blocks: [
 				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Choose **On this network** for the venue Wi-Fi, or **From anywhere** (Tailscale or ngrok).', 'Scan the QR. The first time you control something, your phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
-				{ type: 'note', text: 'Keep the Remote link private: it\'s your control panel. The player links are the ones you share.' },
+				{ type: 'note', text: 'This code is for you: it opens your control panel. The players get the one on the **Tournament dashboard**.' },
 			],
 		},
 		{

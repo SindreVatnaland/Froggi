@@ -90,7 +90,7 @@ export class SequenceTracker {
 	private settings: GameStartType | null = null;
 	private snapshots = new Map<number, Record<number, PlayerSnapshot>>();
 	private times = new Map<number, number>();
-	private kills: { team: number; at: number }[] = [];
+	private kills: { team: number; victim: number; at: number }[] = [];
 	private latestFrame = 0;
 
 	constructor(
@@ -200,7 +200,9 @@ export class SequenceTracker {
 		let teamKills = 0;
 		if (didKill) {
 			const team = this.teamOf(attacker);
-			this.kills = [...this.kills.filter((k) => endTime - k.at < MULTI_KILL_MS), { team, at: endTime }];
+			// A KO can end a punish and a combo: that is one KO (nobody dies twice within a second).
+			const same = (k: { victim: number; at: number }) => k.victim === combo.playerIndex && Math.abs(endTime - k.at) < 1000;
+			this.kills = [...this.kills.filter((k) => endTime - k.at < MULTI_KILL_MS && !same(k)), { team, victim: combo.playerIndex, at: endTime }];
 			teamKills = this.kills.filter((k) => k.team === team).length;
 		}
 		// Victim activity: inputs over the sequence and the 3 s before it (from the first frame we have).

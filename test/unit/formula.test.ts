@@ -21,7 +21,7 @@ describe('flow formulas', () => {
 
 	it('clear errors, never eval', () => {
 		expect(() => evaluateFormula('{{name}} * 2', keys)).toThrow(/not a number/);
-		expect(() => evaluateFormula('{{missing}} + 1', keys)).toThrow(/unknown key/);
+		expect(() => evaluateFormula('{{missing}} + 1', keys)).toThrow('there is no {{missing}} here');
 		expect(() => evaluateFormula('process.exit(1)', keys)).toThrow(/unknown function process|unexpected/);
 		expect(() => evaluateFormula('(1 + 2', keys)).toThrow(/missing \)/);
 		expect(formulaProblem('{{a}} * 2 +', ['a'])).toMatch(/ends too early/);
@@ -52,7 +52,7 @@ describe('flow formulas', () => {
 
 	it('cannot run code: no eval, no globals, no prototype access, only listed functions', () => {
 		for (const attack of ['constructor', 'toString', '__proto__.polluted', 'globalThis.process', 'window.alert']) {
-			expect(() => evaluateFormula(attack, { total: 1 })).toThrow(/unknown key/);
+			expect(() => evaluateFormula(attack, { total: 1 })).toThrow(/there is no/);
 		}
 		for (const attack of ['eval("1")', 'Function("return 1")()', 'require("fs")', 'constructor.constructor("x")()', 'Math.random()', 'fetch("x")']) {
 			expect(() => evaluateFormula(attack, { total: 1 })).toThrow(/unknown function|unexpected/);

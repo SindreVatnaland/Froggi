@@ -134,7 +134,7 @@
 			<div class="frame">
 				<div class="row">
 					<b class="grow">Show in OBS or on another device</b>
-					<button class="btn" on:click={() => (isEmbedModalOpen = true)}>Add to OBS</button>
+					<button class="btn" on:click={() => (isEmbedModalOpen = true)}>Get link</button>
 				</div>
 				<label class="row">
 					<span class="grow">
@@ -181,7 +181,7 @@
 	<ConfirmModal bind:open={deleteOverlayModalOpen} on:confirm={handleDelete}>
 		Delete this overlay? You can bring it back under Deleted overlays.
 	</ConfirmModal>
-	<EmbedModal overlayId={overlay?.id} bind:open={isEmbedModalOpen} />
+	<EmbedModal title="Show in OBS or on another device" overlayId={overlay?.id} bind:open={isEmbedModalOpen} />
 </Modal>
 
 <style>

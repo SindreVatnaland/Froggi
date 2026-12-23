@@ -271,59 +271,25 @@ export class WebhookService {
 
 		this.localEmitter.on('GameFrame', (frame) => {
 			if (!frame) return;
-			const players = this.storePlayers.getCurrentPlayers();
-			if (!players?.length) return;
-
-			const p1 = players[0];
-			const p2 = players[1] ?? null;
-			const p1post = frame.players?.[p1?.playerIndex ?? 0]?.post;
-			const p2post = p2 ? frame.players?.[p2.playerIndex ?? 1]?.post : null;
-
-			const p1prev = this.prevFrameState.get(p1?.playerIndex ?? 0);
-			const p2prev = p2 ? this.prevFrameState.get(p2.playerIndex ?? 1) : null;
-			const p1curr = p1post ? { percent: p1post.percent ?? 0, stocks: p1post.stocksRemaining ?? 0 } : null;
-			const p2curr = p2post ? { percent: p2post.percent ?? 0, stocks: p2post.stocksRemaining ?? 0 } : null;
-
-			if (p1curr) this.prevFrameState.set(p1.playerIndex ?? 0, p1curr);
-			if (p2curr && p2) this.prevFrameState.set(p2.playerIndex ?? 1, p2curr);
-			if (!p1prev || !p1curr) return;
-
 			const ccCode = this.currentPlayerConnectCode;
-			const cpPlayer = ccCode ? ([p1, p2].find((p) => p?.connectCode === ccCode) ?? null) : null;
+			// Per slot (doubles: 1 + 3 are team 1): the player before and now, or nobody / out of the game.
+			const changes = (this.storePlayers.getCurrentPlayers() ?? []).slice(0, 4).map((player, i) => {
+				const index = player?.playerIndex ?? i;
+				const post = player && frame.players?.[index]?.post;
+				if (!post) return null;
+				const prev = this.prevFrameState.get(index);
+				const now = { percent: post.percent ?? 0, stocks: post.stocksRemaining ?? 0 };
+				this.prevFrameState.set(index, now);
+				return prev ? { player, prev, now, died: now.stocks !== prev.stocks ? (post.actionStateId ?? null) : null } : null;
+			});
+			type Change = (typeof changes)[number] | undefined;
+			const you = ccCode ? changes.find((c) => c?.player.connectCode === ccCode) : null;
+			const views = <T>(view: (c: Change) => T) => ({ p1: view(changes[0]), p2: view(changes[1]), ...(changes.length > 2 ? { p3: view(changes[2]), p4: view(changes[3]) } : {}), currentPlayer: view(you ?? undefined) });
 
-			const percentChanged =
-				Math.round(p1curr.percent * 10) !== Math.round(p1prev.percent * 10) ||
-				(p2curr && p2prev && Math.round(p2curr.percent * 10) !== Math.round(p2prev.percent * 10));
-
-			const p1StockChanged = p1curr.stocks !== p1prev.stocks;
-			const p2StockChanged = Boolean(p2curr && p2prev && p2curr.stocks !== p2prev.stocks);
-
-			if (percentChanged) {
-				const p1diff = this.buildDiff(p1, p1prev.percent, p1curr.percent, ccCode);
-				const p2diff = p2 && p2curr && p2prev ? this.buildDiff(p2, p2prev.percent, p2curr.percent, ccCode) : null;
-				const cpPrev = cpPlayer === p2 ? p2prev?.percent : p1prev.percent;
-				const cpCurr = cpPlayer === p2 ? p2curr?.percent : p1curr.percent;
-				const payload: PlayerStatChangePayload = {
-					p1: p1diff, p2: p2diff,
-					currentPlayer: cpPlayer && cpPrev != null && cpCurr != null
-						? this.buildDiff(cpPlayer, cpPrev, cpCurr, ccCode) : null,
-				};
-				this.dispatch(WebhookEvent.PercentChange, payload);
-			}
-
-			if (p1StockChanged || p2StockChanged) {
-				const p1StateId = p1StockChanged ? (p1post?.actionStateId ?? null) : null;
-				const p2StateId = p2StockChanged ? (p2post?.actionStateId ?? null) : null;
-				const cpStateId = cpPlayer === p2 ? p2StateId : p1StateId;
-				const payload: StockChangePayload = {
-					p1: this.buildStockDiff(p1, p1curr.stocks, ccCode, p1StateId),
-					p2: p2 && p2curr ? this.buildStockDiff(p2, p2curr.stocks, ccCode, p2StateId) : null,
-					currentPlayer: cpPlayer
-						? this.buildStockDiff(cpPlayer, cpPlayer === p2 ? (p2curr?.stocks ?? 0) : p1curr.stocks, ccCode, cpStateId)
-						: null,
-				};
-				this.dispatch(WebhookEvent.StockChange, payload);
-			}
+			if (changes.some((c) => c && Math.round(c.now.percent * 10) !== Math.round(c.prev.percent * 10)))
+				this.dispatch(WebhookEvent.PercentChange, views((c) => (c ? this.buildDiff(c.player, c.prev.percent, c.now.percent, ccCode) : null)) satisfies PlayerStatChangePayload);
+			if (changes.some((c) => c && c.now.stocks !== c.prev.stocks))
+				this.dispatch(WebhookEvent.StockChange, views((c) => (c ? this.buildStockDiff(c.player, c.now.stocks, ccCode, c.died) : null)) satisfies StockChangePayload);
 		});
 
 		this.localEmitter.on('BingoChallengeUpdates', (data: BingoChallengeUpdatePayload) => {

@@ -1,16 +1,21 @@
 <script lang="ts">
+	import { getContext } from 'svelte';
+	import type { Readable } from 'svelte/store';
 	import { Handle, Position } from '@xyflow/svelte';
 	import { FLOW_ERROR_ACTIONS, type FlowNode } from '$lib/models/types/flow';
 	import { describe } from './flowOptions';
+	import { keyHtml, type flowNames } from './keyText';
 
 	// Svelte Flow custom node: data = the Froggi flow node (kind + config).
 	export let data: { node: FlowNode };
 	export let selected = false;
+	/** What each card calls its values (the flow's page). */
+	const names = getContext<Readable<ReturnType<typeof flowNames>>>('flowNames');
 
 	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
 	$: isTimer = data.node.kind === 'action' && data.node.data.type === 'timer';
 	// Outputs: And cards → Yes (right) / No (bottom); actions → Continue (right) and, when they can fail,
-	// Error (bottom right, {{error}} = the reason).
+	// Error (bottom right; the cards after it get "What went wrong").
 	$: isCondition = data.node.kind === 'condition';
 	$: canFail = data.node.kind === 'action' && FLOW_ERROR_ACTIONS.includes(data.node.data.type);
 </script>
@@ -21,7 +26,7 @@
 		<Handle type="target" position={Position.Left} />
 	{/if}
 	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}</span>
-	<span class="text">{describe(data.node)}</span>
+	<span class="text">{@html keyHtml(describe(data.node), $names(data.node.id))}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
 	{/if}
@@ -31,7 +36,7 @@
 	{/if}
 	{#if canFail}
 		<Handle type="source" position={Position.Bottom} id="error" style="left: 75%; background: var(--warning-color);" />
-		<span class="out" style="left: 75%;" title="It failed. {'{{error}}'} holds the reason">Error</span>
+		<span class="out" style="left: 75%;" title="When it fails. The next card can use What went wrong">Error</span>
 	{/if}
 </div>
 
@@ -58,8 +63,9 @@
 	.flow-node--condition { --kind: #facc15; }
 	.flow-node--note { --kind: var(--muted-color); max-width: 20rem; }
 	.flow-node--timer { border-left-style: dashed; }
-	.flow-node--condition, .flow-node--action { padding-bottom: 1.1rem; }
+	.flow-node--condition, .flow-node--action { padding-bottom: 1.3rem; }
+	.text { line-height: 1.5; overflow-wrap: anywhere; }
 	.head, .out { font-size: 0.75rem; font-weight: 600; color: var(--muted-color); }
 	.out { position: absolute; bottom: 0.1rem; transform: translateX(-50%); pointer-events: none; }
-	.flow-node--note .text { white-space: pre-wrap; line-height: 1.35; }
+	.flow-node--note .text { white-space: pre-wrap; }
 </style>

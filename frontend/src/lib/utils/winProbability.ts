@@ -25,6 +25,18 @@ export interface SideState {
 	deathPercent?: number;
 }
 
+type Post = { actionStateId?: number | null; stocksRemaining?: number | null; percent?: number | null };
+/** Slippi's action states 0 to 10. */
+const isDead = (post: Post) => post.actionStateId != null && post.actionStateId <= 10;
+
+/** Notes in `stood` how many stocks each port has while they are alive (for `stockPercent`). */
+export function rememberStocks(stood: Record<number, number>, frame: { players?: Record<number, { post?: Post | null } | null | undefined> } | null | undefined): void {
+	for (const [port, p] of Object.entries(frame?.players ?? {})) if (p?.post && !isDead(p.post)) stood[+port] = p.post.stocksRemaining ?? 0;
+}
+
+/** The percent of the stock that counts: until the next one starts, the game still has the percent the last one was lost at. */
+export const stockPercent = (post: Post, stoodWith = 0): number => (isDead(post) && (post.stocksRemaining ?? 0) < stoodWith ? 0 : post.percent ?? 0);
+
 /** The percent this player loses a stock at: their set average, pulled toward KO_PERCENT by two virtual deaths. */
 export function playerKoPercent(s: Pick<SideState, 'deaths' | 'deathPercent'>): number {
 	const deaths = Math.max(0, s.deaths ?? 0);

@@ -100,7 +100,7 @@ const samplePlayer = (n: number, name: string, character: string, characterId: n
 /** Example state (a doubles game, so every path exists) — the picker shows it when no game is on,
  *  Test uses it for missing values, and validation checks {{state.…}} paths against it. */
 export const SAMPLE_GAME_STATE: FlowGameState = {
-	scene: 'InGame',
+	scene: 'inGame',
 	mode: 'direct',
 	format: 'doubles',
 	isTeams: true,
@@ -143,7 +143,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 		},
 	},
 	startgg: { ...SAMPLE_TOURNAMENT, standings: SAMPLE_TOURNAMENT.standings.slice(0, 2), set: SAMPLE_TOURNAMENT.set && { ...SAMPLE_TOURNAMENT.set, earlier: SAMPLE_TOURNAMENT.set.earlier.slice(0, 1) } },
-	lastGame: { score: [1, 0], stage: { id: 8, name: "Yoshi's Story" }, mode: 'direct', gameEndMethod: 'GAME', lrasInitiatorIndex: null, timestamp: '2026-10-06T18:04:12.000Z' },
+	lastGame: { score: [1, 0], stage: { id: 8, name: "Yoshi's Story" }, mode: 'direct', gameEndMethod: 'game', lrasInitiatorIndex: null, timestamp: '2026-10-06T18:04:12.000Z' },
 	obs: { scene: 'Game', replayBuffer: true },
 	odds: { game: { 1: 64, 2: 36 }, set: { 1: 82, 2: 18 }, secondsLeft: 214, stockSeconds: { avg: 38.5, min: 12.3, max: 71.0, count: 5 } },
 	replay: { file: '3f9a1c27b0e4' },

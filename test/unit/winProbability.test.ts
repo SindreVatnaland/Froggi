@@ -1,4 +1,4 @@
-import { playerKoPercent, gameWinChance, gameWinChanceWithClock, remainingLife, secondsLeft, setWinChance, stockPace, timeoutWinChance, winChances } from '../../frontend/src/lib/utils/winProbability';
+import { playerKoPercent, gameWinChance, gameWinChanceWithClock, rememberStocks, remainingLife, secondsLeft, setWinChance, stockPace, stockPercent, timeoutWinChance, winChances } from '../../frontend/src/lib/utils/winProbability';
 
 describe('win probability', () => {
 	it('remaining life: stocks minus progress into the current stock; teams sum', () => {
@@ -6,6 +6,19 @@ describe('win probability', () => {
 		expect(remainingLife([{ stocks: 2, percent: 60 }])).toBeCloseTo(1.5);
 		expect(remainingLife([{ stocks: 1, percent: 300 }])).toBeCloseTo(0.05); // never 0 while alive
 		expect(remainingLife([{ stocks: 0, percent: 50 }, { stocks: 3, percent: 0 }])).toBe(3);
+	});
+
+	it('a stock that was just lost: the next one is at 0 %, whatever the game still shows', () => {
+		const stood = {}, post = (actionStateId: number, stocksRemaining: number, percent: number) => ({ actionStateId, stocksRemaining, percent });
+		const shown = (now: ReturnType<typeof post>) => (rememberStocks(stood, { players: { 2: { post: now }, 3: null } }), stockPercent(now, stood[2 as never]));
+		expect(shown(post(4, 3, 140))).toBe(140); // Froggi was opened while they died
+		expect(shown(post(14, 4, 130))).toBe(130);
+		expect(shown(post(0, 4, 150))).toBe(150); // dying, the stock is still there
+		expect(shown(post(0, 3, 150))).toBe(0);
+		expect(shown(post(12, 3, 0))).toBe(0);
+		expect(shown(post(14, 3, 40))).toBe(40);
+		rememberStocks(stood, null);
+		expect(stood).toEqual({ 2: 3 });
 	});
 
 	it('even game is 50/50; a lead counts more than a plain ratio', () => {

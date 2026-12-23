@@ -1,17 +1,18 @@
 <script lang="ts">
 	import Page from '$lib/components/Page.svelte';
 	import { page } from '$app/stores';
-	import { onMount } from 'svelte';
+	import { onMount, setContext } from 'svelte';
 	import { writable } from 'svelte/store';
 	import { SvelteFlow, Background, Controls, type Node, type Edge } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
 	import { electronEmitter, flows, flowTestResult } from '$lib/utils/store.svelte';
 	import type { Flow, FlowNode } from '$lib/models/types/flow';
-	import { keyOrigins, keysBefore, knownKeyCheck, listFields, validateFlow, webRequests } from '$lib/utils/flowEngine';
+	import { keyOrigins, keysBefore, listFields, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
+	import { flowNames, keyHtml, keyWords, wholeFlow } from '$lib/components/flows/keyText';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 
@@ -58,7 +59,11 @@
 	$: if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
 	function storedChanged(s: Flow) {
 		const edited = baseline !== null && draft !== undefined && snap(draft) !== baseline;
-		if (!edited || snap(s) === snap(draft)) load(s);
+		if (edited && snap(s) === baseline) {
+			// The own save comes back and more was typed since, or an AI only wrote its note.
+			loadedAt = s.updatedAt;
+			if (flow) flow.aiNote = s.aiNote;
+		} else if (!edited || snap(s) === snap(draft)) load(s);
 		else {
 			loadedAt = s.updatedAt;
 			changedElsewhere = true;
@@ -75,8 +80,9 @@
 	let selectedId: string | null = null;
 	$: selected = $nodes.find((n) => n.id === selectedId)?.data.node as FlowNode | undefined;
 	$: triggerCount = $nodes.filter((n) => (n.data.node as FlowNode).kind === 'trigger').length;
-	// Every When card's type — their keys can all be used in the flow.
-	$: triggerTypes = [...new Set($nodes.flatMap((n) => { const fn = n.data.node as FlowNode; return fn.kind === 'trigger' ? [fn.data.type] : []; }))];
+
+	/** Backspace deletes a card for somebody who works on the canvas, not after a button or a window of the panel. */
+	let inPanel = false;
 
 	const refreshSelected = () => nodes.update((list) => list.map((n) => (n.id === selectedId ? { ...n, data: { node: n.data.node } } : n)));
 
@@ -124,13 +130,24 @@
 	$: draft = flow && $nodes && $edges ? current() : undefined;
 	$: if (baseline === null && draft) baseline = snap(draft);
 	$: problems = draft ? validateFlow(draft) : [];
-	$: isKnown = draft ? knownKeyCheck(draft) : () => true;
+
+	// What each card calls its values: new when a card or a line changed, not while one is dragged.
+	const names = writable(flowNames({ nodes: [], edges: [] }));
+	setContext('flowNames', names);
+	let named = '';
+	$: if (draft) nameValues(draft);
+	function nameValues(f: Flow) {
+		const now = JSON.stringify([f.nodes, f.edges], (key, value) => (key === 'position' ? undefined : value));
+		if (now === named) return;
+		named = now;
+		names.set(flowNames(f));
+	}
 
 	const save = () => {
 		const f = current();
 		if (!f) return;
 		const issues = validateFlow(f);
-		if (issues.length) return notifications.warning(issues.join('. '), 4000);
+		if (issues.length) return notifications.warning(keyWords(issues.join('. '), wholeFlow(f)), 4000);
 		$electronEmitter.emit('FlowSave', f);
 		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
@@ -170,13 +187,14 @@
 		<p class="note">Loading flow…</p>
 	{:else}
 		<div class="editor frame" class:narrow={editorWidth > 0 && editorWidth < 800} bind:clientWidth={editorWidth}>
-			<div class="canvas">
+			<div class="canvas" on:pointerdown|capture={() => (inPanel = false)} on:focusin={() => (inPanel = false)}>
 				<SvelteFlow
 					{nodes}
 					{edges}
 					{nodeTypes}
 					fitView
 					minZoom={0.2}
+					deleteKey={inPanel ? null : 'Backspace'}
 					on:nodeclick={(e) => (selectedId = e.detail.node.id)}
 					on:paneclick={() => (selectedId = null)}
 				>
@@ -185,16 +203,26 @@
 					<FitOnLoad />
 				</SvelteFlow>
 			</div>
-			<aside>
+			<aside on:pointerdown={() => (inPanel = true)} on:focusin={() => (inPanel = true)}>
 				<div class="add">
 					<button class="btn" on:click={() => addNode('trigger')}>+ When</button>
 					<button class="btn" on:click={() => addNode('condition')}>+ And</button>
 					<button class="btn" on:click={() => addNode('action')}>+ Then</button>
 					<button class="btn" on:click={() => addNode('note')}>+ Note</button>
 				</div>
-				{#if selected}
+				{#if selected && selectedId && draft}
 					{#key selectedId}
-						<FlowNodeConfig node={selected} {triggerTypes} available={draft && selectedId ? keysBefore(draft, selectedId) : []} origins={draft && selectedId ? keyOrigins(draft, selectedId) : {}} listItemFields={draft && selected?.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []} {isKnown} canRemove={selected.kind !== 'trigger' || triggerCount > 1} on:change={refreshSelected} on:delete={removeSelected} />
+						<FlowNodeConfig
+							node={selected}
+							names={$names(selectedId)}
+							triggers={triggersBefore(draft, selectedId)}
+							available={keysBefore(draft, selectedId)}
+							origins={keyOrigins(draft, selectedId)}
+							listItemFields={selected.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []}
+							canRemove={selected.kind !== 'trigger' || triggerCount > 1}
+							on:change={refreshSelected}
+							on:delete={removeSelected}
+						/>
 					{/key}
 				{:else}
 					<label class="prop"><span>Name</span><input class="field" bind:value={flow.name} /></label>
@@ -202,7 +230,7 @@
 				{/if}
 				{#if problems.length}
 					<div class="lines">
-						{#each problems as problem}<p class="line"><span class="dot dot-warning" /><span>{problem}</span></p>{/each}
+						{#each problems as problem}<p class="line"><span class="dot dot-warning" /><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
 					</div>
 				{/if}
 				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} /></div>{/if}
@@ -210,7 +238,7 @@
 					<div class="lines">
 						<p class="heading">Test result</p>
 						{#each testResult.results as r}
-							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}" /><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {r.detail}</span></p>
+							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}" /><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
 						{:else}
 							<p class="note">Nothing ran.</p>
 						{/each}

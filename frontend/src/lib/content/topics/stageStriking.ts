@@ -12,7 +12,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 				text: 'Flow (Melee ruleset):',
 				items: [
 					'Only the host (the Froggi app, or a browser with the host password) starts a set: Stream → Tournament dashboard → "Start set": names, Best of 3 or 5 (can be changed under the names at any time), the round ("Winners Final", shown by the overlay element "Round"), and whether players may agree to replay a stage DSR blocks (on by default). Sets of a start.gg tournament are started from its box on the dashboard instead (topic startgg).',
-					'One QR code for the setup, in the middle of the dashboard ("QR code for both phones", hidden until the host clicks it, so it doesn\'t end up on stream): both players scan it and tap their name. It stays the same for the next sets (with Tailscale also after a restart), so it can be printed, shown on a tablet or sent ("Copy link" under it); the phones ask again who they are when the next set starts. "Fix set…" → "New QR code" makes a new one, and the old one stops working. For players far away: "Copy striking link" under each name is that player\'s own link.',
+					'One QR code for the setup, in the middle of the dashboard ("QR code for both phones", hidden until the host clicks it, so it doesn\'t end up on stream): both players scan it and tap their name. It stays the same for the next sets (with Tailscale also after a restart), so it can be printed, shown on a tablet or sent to players far away ("Copy link" under it); the phones ask again who they are when the next set starts. "Fix set…" → "New QR code" makes a new one, and the old one stops working.',
 					'Players can type their own name on their phone (✎ next to their name); the host can change it by clicking the name on the dashboard. A phone can only act as its own player and only on its turn; when others play the next set, it gets no further. The phone keeps the screen on (HTTPS links) and reconnects by itself after being locked.',
 					'Who sits where: every game remembers who was Player 1 and 2, so a result stays with its person, also when somebody takes another port later. Whoever plays the next set too keeps their side. Froggi compares Slippi\'s names (online) or the characters picked on the phones (at one setup) with the set\'s names, and turns names and phones around by itself when they sit the other way. Wrong anyway? Click a name → "Swap" → "Save": said while they play or later, it holds for the whole set.',
 					'Game 1: characters double blind on the phones, then rock-paper-scissors (30s, random pick on timeout); the RPS winner chooses to strike first or second; the 5 starters are struck 1-2-1 and the last one is played.',
@@ -31,7 +31,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Doubles: choose Doubles on the dashboard (Auto follows the game being played), then Start set. One phone per team, with its own striking link; team names come from the dashboard. As in the rules, a team picks for both its players: the phone shows each teammate (tag, else "Port N") and Confirm sends both characters: blind in game 1, winning team first in game 2+. Game results count for the team. Doubles stages: starters Battlefield, Dream Land, Final Destination, Pokémon Stadium, Yoshi\'s Story; no counterpicks (Fountain of Dreams is not legal). Start set asks for both team names and each player\'s tag (team names left empty: "Tag & Tag" when both have a tag, else Team 1 / Team 2). Sides the wrong way round? Tournament dashboard → "Fix set…" → "Swap sides" (or "Swap its players" inside a team): names, score and overlays follow, and each phone keeps its link but now plays the other side.',
+				text: 'Doubles: choose Doubles on the dashboard (Auto follows the game being played), then Start set. One phone per team: it scans the same QR code and taps the team\'s name (team names come from the dashboard). As in the rules, a team picks for both its players: the phone shows each teammate (tag, else "Port N") and Confirm sends both characters: blind in game 1, winning team first in game 2+. Game results count for the team. Doubles stages: starters Battlefield, Dream Land, Final Destination, Pokémon Stadium, Yoshi\'s Story; no counterpicks (Fountain of Dreams is not legal). Start set asks for both team names and each player\'s tag (team names left empty: "Tag & Tag" when both have a tag, else Team 1 / Team 2). Sides the wrong way round? Tournament dashboard → "Fix set…" → "Swap sides" (or "Swap its players" inside a team): names, score and overlays follow, and each phone keeps its link but now plays the other side.',
 			},
 			{
 				type: 'paragraph',
@@ -100,7 +100,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 				text: 'Conditions (an element\'s "Shown when" → start.gg), for example for a text "Upset!":',
 				items: [
 					'It is an upset (the lower seed won the set), the lower seed is ahead (during the set), the two have played before, the set is from start.gg, there are top players.',
-					'Flows have the same values as {{state.startgg.…}}: flash a light on an upset.',
+					'Flows have the same values ("More…", start.gg): flash a light on an upset.',
 				],
 			},
 			{

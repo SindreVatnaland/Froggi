@@ -51,7 +51,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') handleCloseClick();
+		if (open && e.key === 'Escape') handleCloseClick();
 	}
 </script>
 

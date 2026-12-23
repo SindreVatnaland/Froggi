@@ -3,22 +3,21 @@ import { LiveStatsScene } from '../../models/enum';
 import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '../../models/types/flow';
 import { WebhookEvent } from '../../models/types/webhook';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
-import { secretNames } from '../../utils/secrets';
 
 /** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
-export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string; make: () => FlowTrigger }[] = [
-	{ type: 'sceneChange', group: 'Froggi', label: 'Scene changes', make: () => ({ type: 'sceneChange', scene: LiveStatsScene.InGame }) },
-	{ type: 'controllerCombo', group: 'Controller', label: 'Buttons held on a controller', make: () => ({ type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true } }) },
-	{ type: 'gameStart', group: 'Game', label: 'Game starts', make: () => ({ type: 'gameStart' }) },
-	{ type: 'gameEnd', group: 'Game', label: 'Game ends', make: () => ({ type: 'gameEnd' }) },
-	{ type: 'damageTaken', group: 'Game', label: 'A player takes damage', make: () => ({ type: 'damageTaken', player: 'any', minDamage: 0 }) },
-	{ type: 'stockLost', group: 'Game', label: 'A player loses a stock', make: () => ({ type: 'stockLost', player: 'any' }) },
-	{ type: 'sequence', group: 'Game', label: 'A punish or combo ends', make: () => ({ type: 'sequence', kind: 'punish', player: 'any' }) },
-	{ type: 'rankChange', group: 'Game', label: 'Rank changes', make: () => ({ type: 'rankChange' }) },
-	{ type: 'setStart', group: 'Froggi', label: 'A set starts', make: () => ({ type: 'setStart' }) },
-	{ type: 'obsReplaySaved', group: 'OBS', label: 'OBS saved a replay', make: () => ({ type: 'obsReplaySaved' }) },
-	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
-	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
+export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string; when: string; make: () => FlowTrigger }[] = [
+	{ type: 'sceneChange', group: 'Froggi', label: 'Scene changes', when: 'the scene changes', make: () => ({ type: 'sceneChange', scene: LiveStatsScene.InGame }) },
+	{ type: 'controllerCombo', group: 'Controller', label: 'Buttons held on a controller', when: 'buttons are held', make: () => ({ type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true } }) },
+	{ type: 'gameStart', group: 'Game', label: 'Game starts', when: 'a game starts', make: () => ({ type: 'gameStart' }) },
+	{ type: 'gameEnd', group: 'Game', label: 'Game ends', when: 'a game ends', make: () => ({ type: 'gameEnd' }) },
+	{ type: 'damageTaken', group: 'Game', label: 'A player takes damage', when: 'a player takes damage', make: () => ({ type: 'damageTaken', player: 'any', minDamage: 0 }) },
+	{ type: 'stockLost', group: 'Game', label: 'A player loses a stock', when: 'a player loses a stock', make: () => ({ type: 'stockLost', player: 'any' }) },
+	{ type: 'sequence', group: 'Game', label: 'A punish or combo ends', when: 'a punish or combo ends', make: () => ({ type: 'sequence', kind: 'punish', player: 'any' }) },
+	{ type: 'rankChange', group: 'Game', label: 'Rank changes', when: 'a rank changes', make: () => ({ type: 'rankChange' }) },
+	{ type: 'setStart', group: 'Froggi', label: 'A set starts', when: 'a set starts', make: () => ({ type: 'setStart' }) },
+	{ type: 'obsReplaySaved', group: 'OBS', label: 'OBS saved a replay', when: 'OBS saved a replay', make: () => ({ type: 'obsReplaySaved' }) },
+	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', when: 'something happens in stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
+	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', when: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
 ];
 
 export const CONDITIONS: { type: FlowCondition['type']; group: string; label: string; make: () => FlowCondition }[] = [
@@ -102,7 +101,12 @@ const who = (p?: string) => (p === 'current' ? 'You' : p === 'p1' ? 'Player 1' :
 const does = (p: string | undefined, you: string, other: string) => `${who(p)} ${p === 'current' ? you : other}`;
 const whose = (p?: string) => (p === 'current' ? 'Your' : who(p));
 
-/** One-line summary shown on a node. */
+/** Comparisons as people read them: "is" between texts, = between numbers. */
+const OP: Record<string, string> = { '==': 'is', '!=': 'is not', '>=': '≥', '<=': '≤' };
+const than = (op: string) => (op === '==' ? '=' : OP[op] ?? op);
+const yesNo = (text: string) => (/^\s*true\s*$/i.test(text) ? 'yes' : /^\s*false\s*$/i.test(text) ? 'no' : text);
+
+/** What a card does, in one line. {{keys}} stay in it: the canvas shows their names (keyHtml), the AI reads them as they are. */
 export function describe(node: FlowNode): string {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const d = node.data as Record<string, any>;
@@ -111,12 +115,12 @@ export function describe(node: FlowNode): string {
 		case 'controllerCombo': return `Hold ${BUTTONS.filter((b) => (d.buttons as Record<string, boolean>)?.[b.key]).map((b) => b.label).join(' + ') || '…'}`;
 		case 'gameStart': return 'Game starts';
 		case 'gameEnd': return 'Game ends';
-		case 'damageTaken': return `${does(d.player as string, 'take', 'takes')} ≥ ${d.minDamage ?? 0}% damage`;
+		case 'damageTaken': return `${does(d.player as string, 'take', 'takes')} ${d.minDamage ? `≥ ${d.minDamage}% ` : ''}damage`;
 		case 'stockLost': return `${does(d.player as string, 'lose', 'loses')} a stock`;
 		case 'rankChange': return 'Rank changes';
 		case 'setStart': return 'A set starts';
 		case 'obsReplaySaved': return 'OBS saved a replay';
-		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" ← ${d.path}${d.start || d.end ? ` (${d.start || '0'} to ${d.end || 'end'} s)` : ''}` : `Clear media "${d.key || 'game'}"`;
+		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
 		case 'calculate': return `${d.key || '…'} = ${d.formula || '…'}`;
 		case 'clearValues': return `Clear ${d.keys || '…'}`;
@@ -124,11 +128,11 @@ export function describe(node: FlowNode): string {
 		case 'list': {
 			const fields = ((d.fields as { name: string; value: string }[] | undefined) ?? []).filter((f) => f.name).map((f) => `${f.name}: ${f.value}`).join(', ');
 			const what =
-				d.op === 'add' ? `+ { ${fields || '…'} }`
-				: d.op === 'addList' ? `+ all of ${d.from || '…'}`
-				: d.op === 'sort' ? `sort by ${d.formula || '…'} (${d.order === 'low' ? 'low → high' : 'high → low'})`
+				d.op === 'add' ? `add ${fields || '…'}`
+				: d.op === 'addList' ? `add all of ${d.from || '…'}`
+				: d.op === 'sort' ? `sort by ${d.formula || '…'}, ${d.order === 'low' ? 'lowest' : 'highest'} first`
 				: d.op === 'filter' ? `keep where ${d.formula || '…'}`
-				: d.op === 'map' ? `every item: ${d.field || '…'} = ${d.formula || '…'}`
+				: d.op === 'map' ? `set ${d.field || '…'} to ${d.formula || '…'}`
 				: d.op === 'limit' ? `keep the first ${d.count ?? 0}`
 				: d.op === 'limitPer' ? `keep the first ${d.count ?? 0} per ${d.field || '…'}`
 				: 'shuffle';
@@ -138,24 +142,24 @@ export function describe(node: FlowNode): string {
 		case 'strikeAction': return `Stage striking: ${STRIKE_EVENTS.find((e) => e.value === (d.event ?? 'any'))?.label ?? 'Any event'}`;
 		case 'dolphinConnection': return d.connected === undefined ? 'Dolphin connects or disconnects' : d.connected ? 'Dolphin connects' : 'Dolphin disconnects';
 		case 'setScene': return `Scene → ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
-		case 'timer': return `Wait ${d.seconds ?? 0} s, key "${d.key || '…'}"`;
+		case 'timer': return `Wait ${d.seconds ?? 0} s, named "${d.key || '…'}"`;
 		case 'cancelTimer': return `Cancel timer "${d.key || '…'}"`;
 		case 'gameMode': return `Mode is ${(d.modes as string[]).join(' / ')}`;
 		case 'gameFormat': return d.format === 'doubles' ? 'Doubles games' : 'Singles games';
-		case 'compare': return `If ${d.left || '…'} ${d.op} ${d.right || '…'}`;
+		case 'compare': return `If ${d.left || '…'} ${OP[d.op as string] ?? d.op} ${yesNo(String(d.right ?? '')) || '…'}`;
 		case 'notify': return `Notify: ${d.message || '…'}`;
 		case 'log': return `Log: ${d.message || '…'}`;
 		case 'scene': return `Scene is ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
-		case 'playerStocks': return `${whose(d.player as string)} stocks ${d.compare} ${d.value}`;
-		case 'playerPercent': return `${whose(d.player as string)} percent ${d.compare} ${d.value}`;
+		case 'playerStocks': return `${whose(d.player as string)} stocks ${than(d.compare as string)} ${d.value}`;
+		case 'playerPercent': return `${whose(d.player as string)} percent ${than(d.compare as string)} ${d.value}`;
 		case 'strikePhase': return `Phase: ${STRIKE_PHASES[d.phase as string] ?? d.phase}`;
 		case 'obsScene': return node.kind === 'condition' ? `OBS scene is "${d.sceneName || '…'}"` : `Switch to "${d.sceneName || '…'}"`;
 		case 'obsReplayBuffer': return `Replay buffer is ${d.active ? 'on' : 'off'}`;
-		// Host only: an address often has a private part (and the canvas may be on stream). One that is a secret: its name.
-		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/([^/?#]+)/)?.[1] || secretNames(d.url as string)[0] || '…'}`;
+		// Host only: an address often has a private part (and the canvas may be on stream).
+		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/([^/?#]+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
-		case 'obsSaveReplay': return 'Save replay buffer → {{file}}';
+		case 'obsSaveReplay': return 'Save the replay buffer';
 		case 'note': return (d.text as string) || '…';
 	}
 	return '';

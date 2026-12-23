@@ -230,7 +230,7 @@
 				/>
 				{#if !media.file}<p class="note">A picture, or a video up to 50 MB</p>{/if}
 			{:else}
-				<label class="prop"><span>Key</span><input class="field" list="media-keys" value={media.key ?? 'game'} on:change={(e) => setMedia({ key: e.currentTarget.value.trim() || 'game' })} /></label>
+				<label class="prop"><span>Named</span><input class="field" list="media-keys" value={media.key ?? 'game'} on:change={(e) => setMedia({ key: e.currentTarget.value.trim() || 'game' })} /></label>
 				<datalist id="media-keys">{#each keysOf('media', filledKeys) as key}<option value={key} />{/each}</datalist>
 			{/if}
 			<label class="prop">

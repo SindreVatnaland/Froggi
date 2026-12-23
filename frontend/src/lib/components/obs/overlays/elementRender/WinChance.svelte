@@ -2,7 +2,7 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
 	import type { FrameEntryType } from '../../../../models/types/slippiTypes';
-	import { secondsLeft, winChances, type SideState } from '$lib/utils/winProbability';
+	import { rememberStocks, secondsLeft, stockPercent, winChances, type SideState } from '$lib/utils/winProbability';
 	import { liveFightStats } from '$lib/utils/store.svelte';
 	import type { FightStatsByPlayer } from '$lib/utils/fightStats';
 	import { playerKey } from '$lib/utils/teams';
@@ -21,6 +21,9 @@
 	export let bestOf: number;
 	export let gameSettings: GameStartType | null | undefined;
 
+	const stood: Record<number, number> = {};
+	$: rememberStocks(stood, frame);
+
 	const PREVIEW = { game: ['64%', '36%'], set: ['72%', '28%'] };
 
 	function textFor(id: number, players: Player[], f: FrameEntryType | null | undefined, sc: number[], bo: number, settings: GameStartType | null | undefined, stockSeconds: number[] | undefined, match: FightStatsByPlayer | undefined): string {
@@ -31,7 +34,7 @@
 			players.flatMap((p, i) => {
 				const post = p && i % 2 === s ? f?.players?.[p.playerIndex]?.post : undefined;
 				const set = match?.[playerKey(p)];
-				return post ? [{ stocks: post.stocksRemaining ?? 0, percent: post.percent ?? 0, deaths: set?.deaths, deathPercent: set?.deathPercent }] : [];
+				return post ? [{ stocks: post.stocksRemaining ?? 0, percent: stockPercent(post, stood[p.playerIndex]), deaths: set?.deaths, deathPercent: set?.deathPercent }] : [];
 			});
 		const left = secondsLeft(settings, f?.frame);
 		const chances = winChances(side(0), side(1), [sc[0] ?? 0, sc[1] ?? 0], bo, left != null ? { secondsLeft: left, stockSeconds } : null);

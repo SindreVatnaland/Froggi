@@ -6,7 +6,7 @@ import { itemTokens, resolveIndexKey, type ListItem } from './flowList';
  *   Froggi style  {{total}} >= 40 && {{didKill}}          JavaScript style  total >= 40 && didKill
  * Numbers, keys ({{key}} or a bare name / path: total, state.players.1.percent, gameList[-1].score,
  * gameList.length), "text" / 'text', + − * / %, ( ), == != === !== < <= > >= (→ 1 / 0; text compares as
- * text), && || !, a ? b : c, true / false / null, min max abs round floor ceil clamp(x, lo, hi) nth(k, …)
+ * text), && || !, a ? b : c, true / false (or yes / no) / null, min max abs round floor ceil clamp(x, lo, hi) nth(k, …)
  * (also as Math.min …). Lists: count(list[, where]), sum / avg / lowest / highest(list, value),
  * find(list, where, value) — where / value run per item: {{item.score}}, item.score or a lambda
  * `it => it.score`. A whole formula may be a lambda too: `item => item.score * 2`.
@@ -22,6 +22,9 @@ export interface FormulaOptions {
 	/** Collects every key the formula reads (for validation / editor chips). */
 	collect?: Set<string>;
 }
+
+/** Slippi says "Dream Land N64", stage striking "Dream Land": the same stage. */
+export const oneStage = (text: string) => text.replace(/\bdream land n64\b/i, 'Dream Land');
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const IDENT = /^[A-Za-z_$][\w$]*(?:\.(?:[A-Za-z_$][\w$]*|\d+)|\[(?:-?\d+|[A-Za-z_$][\w$]*)\])*/;
@@ -65,7 +68,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		opts.collect?.add(key);
 		// A list position that doesn't exist (yet): empty, like an unset value.
 		if (!own(tokens, key) && own(tokens, `${key.split('.')[0]}.count`)) return 0;
-		if (!own(tokens, key)) return opts.anyKey ? 1 : fail(`unknown key ${raw}`);
+		if (!own(tokens, key)) return opts.anyKey ? 1 : fail(`there is no {{${raw}}} here`);
 		const v = tokens[key];
 		if (v === null || v === undefined || v === '') return 0;
 		if (typeof v === 'boolean') return v ? 1 : 0;
@@ -178,8 +181,8 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		if (name) {
 			i += name.length;
 			const lower = name.toLowerCase();
-			if (lower === 'true') return 1;
-			if (lower === 'false' || lower === 'null' || lower === 'undefined') return 0;
+			if (lower === 'true' || (lower === 'yes' && !own(tokens, name))) return 1;
+			if (lower === 'false' || lower === 'null' || lower === 'undefined' || (lower === 'no' && !own(tokens, name))) return 0;
 			space();
 			if (src[i] === '(') {
 				const fnName = lower.startsWith('math.') ? lower.slice(5) : lower;
@@ -219,7 +222,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			else return v;
 		}
 	};
-	const same = (a: Val, b: Val) => (typeof a === 'string' || typeof b === 'string' ? String(a).toLowerCase() === String(b).toLowerCase() : a === b);
+	const same = (a: Val, b: Val) => (typeof a === 'string' || typeof b === 'string' ? oneStage(String(a)).toLowerCase() === oneStage(String(b)).toLowerCase() : a === b);
 	const compare = (): Val => {
 		const v = sum();
 		if (eat('===') || eat('==')) return Number(same(v, sum()));
