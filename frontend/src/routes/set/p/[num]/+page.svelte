@@ -1,8 +1,9 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { onMount, onDestroy } from 'svelte';
 	import { Pencil } from 'lucide-svelte';
-	import { strikeState, electronEmitter, urls } from '$lib/utils/store.svelte';
+	import { strikeState, strikeSeat, electronEmitter, urls } from '$lib/utils/store.svelte';
 	import { STAGE_DATA } from '$lib/models/constants/stageData';
 	import PhoneLiveGame from '$lib/components/set/PhoneLiveGame.svelte';
 	import CharPicker from '$lib/components/set/CharPicker.svelte';
@@ -40,12 +41,13 @@
 	const onVisibility = () => {
 		if (document.visibilityState !== 'visible') return;
 		requestWakeLock();
-		$electronEmitter.emit('StrikePlayerConnect', playerNum, token());
+		connect();
 	};
+	const connect = () => $electronEmitter.emit('StrikePlayerConnect', playerNum, token());
 
 	// No app chrome here: the root layout marks /set/p/ as an overlay page by its path.
 	onMount(() => {
-		$electronEmitter.emit('StrikePlayerConnect', playerNum, token());
+		connect();
 		requestWakeLock();
 		document.addEventListener('visibilitychange', onVisibility);
 		return () => {
@@ -76,6 +78,21 @@
 	$: myKey = playerNum === 1 ? 'p1' : 'p2';
 	$: s = $strikeState;
 	$: phase = s?.phase ?? 'lobby';
+
+	// Another set begins, or this one was closed: does this link still play? Else back to the setup's code, where the next
+	// players tap their names, if the phone came from there.
+	// Also when the host made a new code in the middle of a set: nobody is connected then. Only at a change: every message is
+	// answered with the whole state, so asking at each one never ends.
+	let step = '';
+	let listed = false;
+	$: if (s) {
+		const now = (s.connectedPlayers ?? []).includes(playerNum);
+		if ((phase !== step && (phase === 'lobby' || phase === 'charSelect')) || (listed && !now)) connect();
+		[step, listed] = [phase, now];
+	}
+	$: over = !!token() && $strikeSeat === null;
+	$: station = $page.url.searchParams.get('k');
+	$: if (over && station) goto(`/set/station?k=${station}`, { replaceState: true });
 
 	$: myName = playerNum === 1 ? (s?.p1Name ?? 'Player 1') : (s?.p2Name ?? 'Player 2');
 	$: oppName = playerNum === 1 ? (s?.p2Name ?? 'Player 2') : (s?.p1Name ?? 'Player 1');
@@ -165,6 +182,12 @@
 
 <div class="player-root">
 
+	{#if over}
+	<div class="waiting-screen">
+		<p class="app-name">This link is old</p>
+		<p class="waiting-hint">Ask for the new one.</p>
+	</div>
+	{:else}
 	{#if s?.paused && phase !== 'lobby'}
 	<div class="paused-bar">Paused by the TO, wait a moment</div>
 	{/if}
@@ -523,6 +546,7 @@
 		{/if}
 
 	</div>
+	{/if}
 </div>
 
 <style>

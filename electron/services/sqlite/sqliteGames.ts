@@ -35,8 +35,7 @@ export class SqliteGame {
     const game = this.gameStatsRepo.create(gameStats);
 
     try {
-      const savedStats = await this.gameStatsRepo.save(game);
-      await this.storeGames.setRecentGameId(savedStats.settings?.matchInfo.matchId ?? "");
+      await this.gameStatsRepo.save(game);
       await this.sendRecentGames();
       return gameStats;
     } catch (error) {
@@ -45,24 +44,19 @@ export class SqliteGame {
     }
   }
 
-  async addGameStatsBatch(gameStatsList: GameStats[]): Promise<GameStats[] | null> {
+  /** The stored games of a set are now exactly these. Goes out once: an empty list in between would end the set's striking. */
+  async replaceGames(matchId: string, games: GameStats[]): Promise<void> {
     await this.sqlite.initializing;
-
-    this.log.info(`Adding batch of ${gameStatsList.length} game stats`);
-
-    const games = gameStatsList.map((gameStats) => this.gameStatsRepo.create(gameStats));
-
     try {
-      await this.gameStatsRepo.save(games); // Bulk save
-      await this.storeGames.setRecentGameId(gameStatsList[0].settings?.matchInfo.matchId ?? "");
-      await this.sendRecentGames();
-      return gameStatsList;
+      const saved = await this.gameStatsRepo.save(games.map((game) => this.gameStatsRepo.create(game)));
+      const kept = new Set(saved.map((game) => game.id));
+      const stored = await this.gameStatsRepo.find({ where: { settings: { matchInfo: { matchId } } } });
+      await this.gameStatsRepo.remove(stored.filter((game) => !kept.has(game.id)));
     } catch (error) {
-      this.log.error("Error saving batch of game stats:", error);
-      return null;
+      this.log.error("Error saving a set's games:", error);
     }
+    await this.sendRecentGames();
   }
-
 
   async getGamesById(matchId: string, mode?: GameStartMode): Promise<GameStats[]> {
     await this.sqlite.initializing;
@@ -84,19 +78,6 @@ export class SqliteGame {
     } catch (error) {
       this.log.error("Error getting games by id:", error);
       return [];
-    }
-  }
-
-  async deleteGameStatsByMatchId(matchId: string): Promise<boolean> {
-    await this.sqlite.initializing;
-    try {
-      const games = await this.gameStatsRepo.find({ where: { settings: { matchInfo: { matchId: matchId } } } });
-      await this.gameStatsRepo.remove(games);
-      await this.sendRecentGames();
-      return true;
-    } catch (error) {
-      this.log.error("Error deleting game stats:", error);
-      return false
     }
   }
 

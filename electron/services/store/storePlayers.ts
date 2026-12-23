@@ -4,9 +4,11 @@ import type { ElectronLog } from 'electron-log';
 import { MessageHandler } from '../messageHandler';
 import type { PlayerType } from '../../../frontend/src/lib/models/types/slippiTypes';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { isNil } from 'lodash';
+import { isEqual, isNil } from 'lodash';
 import { createPlayer } from '../../utils/playerHelp';
 import { playerKey } from '../../../frontend/src/lib/utils/teams';
+import type { StrikeState } from '../../../frontend/src/lib/models/types/stageStriking';
+import { ElectronStrikeStore } from './storeStrike';
 
 
 @singleton()
@@ -19,9 +21,24 @@ export class ElectronPlayersStore {
         @inject("ElectronLog") private log: ElectronLog,
         @inject("ClientEmitter") private clientEmitter: TypedEmitter,
         @inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
+        @inject("LocalEmitter") private localEmitter: TypedEmitter,
+        @inject(delay(() => ElectronStrikeStore)) strikeStore: ElectronStrikeStore,
     ) {
         this.log.info("Initializing Players Store")
         this.initEventListeners();
+        this.setNames = namesOf(strikeStore.getStrikeState());
+        this.nameFromSet();
+    }
+
+    /** A singles set runs: who has no Slippi name (offline) is called what the set calls them. null = no such set. */
+    private setNames: [string, string] | null = null;
+
+    private nameFromSet(names = this.setNames) {
+        for (const i of [0, 1]) {
+            const player = this.players[i];
+            if (player && !player.connectCode && (names || this.setNames)) player.displayName = names?.[i] ?? '';
+        }
+        this.setNames = names;
     }
 
     /** Doubles team names set by the host ('' = use "Tag & Tag"). In memory; reset for new teams. */
@@ -53,6 +70,7 @@ export class ElectronPlayersStore {
             this.setTeamNames([this.teamNames[1], this.teamNames[0]]);
         } else if (isTeams) swap(kind === 'team1' ? 0 : 1, kind === 'team1' ? 2 : 3);
         this.players = p;
+        this.nameFromSet();
         this.messageHandler.sendMessage('CurrentPlayers', this.players);
     }
 
@@ -90,6 +108,7 @@ export class ElectronPlayersStore {
             player.connectCode ||= player.rank?.current?.connectCode ?? "";
             player.displayName ||= player.rank?.current?.displayName ?? "";
         });
+        this.nameFromSet();
         this.messageHandler.sendMessage("CurrentPlayers", this.players as Player[]);
     }
 
@@ -102,6 +121,12 @@ export class ElectronPlayersStore {
     }
 
     initEventListeners() {
+        this.localEmitter.on('StrikeState', (state) => {
+            const names = namesOf(state);
+            if (isEqual(names, this.setNames)) return;
+            this.nameFromSet(names);
+            this.messageHandler.sendMessage('CurrentPlayers', this.players);
+        });
         this.clientEmitter.on('SetTeamNames', (names) => this.setTeamNames(names));
         // Start Set (doubles): the typed team names now, the player tags from the set's first game on.
         this.clientEmitter.on('StartSet', (_p1, _p2, _bo, _agree, ruleset, teams) => {
@@ -122,3 +147,6 @@ export class ElectronPlayersStore {
         })
     }
 }
+
+const namesOf = (set: StrikeState | undefined): [string, string] | null =>
+    !set || set.phase === 'lobby' || set.ruleset === 'doubles' ? null : [set.p1Name === 'Player 1' ? '' : set.p1Name, set.p2Name === 'Player 2' ? '' : set.p2Name];

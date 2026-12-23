@@ -139,8 +139,12 @@
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
 	export const strikeState = writable<StrikeState | undefined>(undefined);
-	/** Host only: per-player tokens for the phone links (/set/p/N?t=…). */
-	export const strikeTokens = writable<{ 1: string; 2: string } | undefined>(undefined);
+	/** Host only: per-player tokens for the phone links (/set/p/N?t=…) and the setup's own code (/set/station?k=…). */
+	export const strikeTokens = writable<{ 1: string; 2: string; station: string } | undefined>(undefined);
+	/** This phone's place in the set. undefined = not answered yet, null = none (any more). */
+	export const strikeSeat = writable<import('$lib/models/types/stageStriking').StrikeSeat | undefined>(undefined);
+	/** Host only: start.gg on the dashboard. */
+	export const startgg = writable<import('$lib/models/types/startgg').StartggState | undefined>(undefined);
 	/** Automation flows (SQLite, run in Electron). */
 	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});

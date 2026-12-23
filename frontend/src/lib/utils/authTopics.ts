@@ -16,6 +16,7 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "SecretSave", "SecretAllow", "SecretDelete",
+    "StartggConnect", "StartggDisconnect",
 ] satisfies (keyof MessageEvents)[];
 
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
@@ -23,6 +24,7 @@ export const HOST_ONLY_TOPICS: string[] = [
 export const HOST_DATA_TOPICS: string[] = [
     "Flows", "FlowFailures", "FlowTestResult", "FlowState", "WebhookProfiles", "Secrets",
     "DirectState", // with the code a stranger could join
+    "StartggState",
     "StrikePlayerTokens", // the players' links
 ] satisfies (keyof MessageEvents)[];
 
@@ -31,10 +33,10 @@ export const forDevices = (topic: string, payload: unknown[], socketId?: string)
     JSON.stringify({ [topic]: payload, socketId }, topic.startsWith('Obs') ? (key, value) => (key === 'password' ? undefined : value) : undefined);
 
 /** Stage-striking actions a player's phone may send without the host password, and which argument is the player's link
- *  token. It must be in that very place: setService takes an action without a token for the host's, and otherwise checks
+ *  token (StationSeat: the setup's code). It must be in that very place: setService takes an action without a token for the host's, and otherwise checks
  *  it against the player and the turn. */
 export const STRIKE_PLAYER_TOPICS: { [topic in keyof MessageEvents]?: number } = {
-    StrikePlayerConnect: 1, RpsWinnerOrder: 1, StrikeStage: 1, PickStage: 1,
+    StrikePlayerConnect: 1, StationSeat: 1, RpsWinnerOrder: 1, StrikeStage: 1, PickStage: 1,
     RpsChoice: 2, SelectCharacter: 2, StrikeAgreeRequest: 2, StrikeAgreeResponse: 2, StrikeSetName: 2,
 };
 

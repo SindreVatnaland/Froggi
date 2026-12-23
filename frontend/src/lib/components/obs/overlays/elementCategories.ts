@@ -762,6 +762,7 @@ export const STRIKING_ELEMENTS = new Set<CustomElement>([
 	CustomElement.StrikeCurrentStriker,
 	CustomElement.StrikeFinalStageName,
 	CustomElement.StrikeFinalStageImage,
+	CustomElement.StrikeRound,
 	CustomElement.StrikeStageSlot1,
 	CustomElement.StrikeStageSlot2,
 	CustomElement.StrikeStageSlot3,

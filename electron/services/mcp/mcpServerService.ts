@@ -40,6 +40,7 @@ import { registerOnlinePlayReadTools, registerOnlinePlayWriteTools } from './too
 import { BingoService } from '../bingoService';
 import { DirectService } from '../directService';
 import { IronManService } from '../ironmanService';
+import { StartggService } from '../startggService';
 import { AssetPackService } from '../assetPackService';
 import { registerAssetPackReadTools, registerAssetPackWriteTools } from './tools/assetPacks';
 import { registerWebhookReadTools, registerWebhookWriteTools } from './tools/webhooks';
@@ -102,6 +103,7 @@ export class McpServerService {
 		@inject(delay(() => BingoService)) private bingoService: BingoService,
 		@inject(delay(() => IronManService)) private ironmanService: IronManService,
 		@inject(delay(() => DirectService)) private directService: DirectService,
+		@inject(delay(() => StartggService)) private startggService: StartggService,
 		@inject(delay(() => AssetPackService)) private assetPackService: AssetPackService,
 		@inject(delay(() => ElectronWebhookStore)) private webhookStore: ElectronWebhookStore,
 		@inject(delay(() => SecretService)) private secretService: SecretService,
@@ -133,6 +135,7 @@ export class McpServerService {
 		mcpContext.bingoService = this.bingoService;
 		mcpContext.ironmanService = this.ironmanService;
 		mcpContext.directService = this.directService;
+		mcpContext.startggService = this.startggService;
 		mcpContext.clientEmitter = this.clientEmitter;
 		mcpContext.statsDisplay = this.statsDisplay;
 		mcpContext.assetPackService = this.assetPackService;

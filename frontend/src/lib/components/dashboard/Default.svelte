@@ -101,6 +101,6 @@
 <ConfirmModal bind:open={isResetRecentGamesModalOpen} on:confirm={handleScoreReset}>
 	Reset Games?
 </ConfirmModal>
-<ScoreUpdateModal bind:open={isScoreModalOpen} />
+<ScoreUpdateModal bind:open={isScoreModalOpen} names={['Player 1', 'Player 2']} />
 <BestOfUpdateModal bind:open={isBestOfModalOpen} />
 <TagUpdateModal bind:open={isTagModalOpen} />

@@ -17,8 +17,25 @@ export const IRONMAN_TEXT_ELEMENTS = new Set<number>([
 ]);
 export const IRONMAN_BOX_ELEMENTS = new Set<number>([CustomElement.IronManPlayer1ProgressBar, CustomElement.IronManPlayer2ProgressBar]);
 
+/** The words, names and numbers of stage striking, among its boxes (7000 to 7999). */
+export const STRIKE_TEXT_ELEMENTS = new Set<number>([
+	CustomElement.StrikeRpsPlayer1Choice,
+	CustomElement.StrikeRpsPlayer2Choice,
+	CustomElement.StrikeRpsWinner,
+	CustomElement.StrikeCurrentStriker,
+	CustomElement.StrikeFinalStageName,
+	CustomElement.StrikeRound,
+	CustomElement.StrikePlayer1Name,
+	CustomElement.StrikePlayer2Name,
+	CustomElement.StrikePlayer1Score,
+	CustomElement.StrikePlayer2Score,
+	CustomElement.StrikeOrderDisplay,
+	CustomElement.StrikeBansRemaining,
+	CustomElement.StrikeTimerSeconds,
+]);
+
 export const getElementKind = (elementId: number): ElementKind | undefined => {
-	if (IRONMAN_TEXT_ELEMENTS.has(elementId)) return 'text';
+	if (IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId)) return 'text';
 	if (IRONMAN_BOX_ELEMENTS.has(elementId)) return 'box';
 	if ((elementId >= 1000 && elementId < 2000) || (elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString)
 		return 'text';

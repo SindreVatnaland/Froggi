@@ -1,9 +1,6 @@
 // https://www.npmjs.com/package/electron-store
 import Store from 'electron-store';
-import type {
-	GameStartTypeExtended,
-	GameStats,
-} from '../../../frontend/src/lib/models/types/slippiData';
+import type { GameStats } from '../../../frontend/src/lib/models/types/slippiData';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { MessageHandler } from '../messageHandler';
@@ -15,6 +12,7 @@ import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter
 import { ElectronLiveStatsStore } from './storeLiveStats';
 import { SqliteGame } from './../../services/sqlite/sqliteGames';
 import { isNil } from 'lodash';
+import crypto from 'crypto';
 import { dateTimeNow } from '../../utils/functions';
 
 @singleton()
@@ -52,12 +50,6 @@ export class ElectronGamesStore {
 		this.messageHandler.sendMessage('GameScore', this.gameScore);
 	}
 
-	async setGameMatch(gameStats: GameStats | null) {
-		if (!gameStats) return;
-		await this.setRecentGameId(gameStats.settings?.matchInfo.matchId ?? "");
-		await this.addMatchGame(gameStats);
-	}
-
 	getRecentGameId(): string {
 		return (this.store.get('game.recent.matchId') ?? "") as string;
 	}
@@ -77,52 +69,56 @@ export class ElectronGamesStore {
 		return recentGames
 	}
 
+	/** A finished game (or a replay the host adds) joins the set's games. */
 	async addMatchGame(newGame: GameStats) {
 		if (hasGameBombRain(newGame)) return;
-		let games = await this.sqliteGame.getGamesById(newGame.settings?.matchInfo.matchId ?? "", newGame.settings?.matchInfo.mode ?? "local");
-		if (!games) return;
+		await this.setRecentGameId(newGame.settings?.matchInfo.matchId ?? '');
+		const stored = await this.getRecentGames();
+		const time = (game: GameStats) => new Date(game.timestamp ?? 0).getTime();
+		const games = [...stored, newGame].sort((a, b) => time(a) - time(b));
+		if (games.at(-1) !== newGame) return this.saveGames(games, stored[0].sides); // an earlier one, from a replay
 		// The set's first game carries a swap the host made before it was stored.
-		if (!games.length && this.pendingSides) {
-			newGame.sides = this.pendingSides;
-			this.pendingSides = null;
-		}
-		games = [...games, newGame].sort((a, b) => (new Date(a.timestamp ?? 0).getTime()) - (new Date(b.timestamp ?? 0).getTime()));
-		const before = games.map((g) => JSON.stringify(g.score));
+		if (!stored.length) newGame.sides = this.takePendingSides() ?? newGame.sides;
+		const scores = stored.map((g) => JSON.stringify(g.score));
 		this.applyGamesScore(games);
 		// A tiebreaker unscores the tied game before it: save that game's corrected score too.
-		const changed = games.filter((g, i) => g !== newGame && JSON.stringify(g.score) !== before[i]);
+		const changed = stored.filter((g, i) => JSON.stringify(g.score) !== scores[i]);
 		if (changed.length) await this.sqliteGame.updateGameScores(changed);
-		await this.sqliteGame.addGameStats(games.at(-1) ?? newGame);
+		await this.sqliteGame.addGameStats(newGame);
 	}
 
+	/** A game the host adds by hand. */
 	async insertMockGame(newGame: GameStats, index: number) {
-		const recentGames = await this.getRecentGames()
-		const recentGame = recentGames.at(-1) ?? null
-
-		newGame = { ...newGame, isMock: true, settings: { ...newGame.settings, matchInfo: { ...(recentGame?.settings?.matchInfo ?? { gameNumber: null, matchId: "", tiebreakerNumber: 0, mode: "local" }), ...{ gameNumber: null, bestOf: this.storeLiveStats.getBestOf(), id: undefined } } } as GameStartTypeExtended }
-		let games = [...recentGames.slice(0, index), newGame, ...recentGames.slice(index)];
-
-		await this.sqliteGame.deleteGameStatsByMatchId(recentGame?.settings?.matchInfo.matchId ?? "");
-
-		games = this.applyGamesScore(games);
-
-		const timestamp = dateTimeNow();
-
-		games.forEach((game, index) => {
-			game.timestamp = new Date(timestamp.getTime() + index * 3 * 60 * 1000);
-		});
-
-		await this.sqliteGame.addGameStatsBatch(games)
+		const games = await this.getRecentGames();
+		const sides = games.length ? games[0].sides : this.takePendingSides();
+		if (!this.getRecentGameId()) this.store.set('game.recent.matchId', `local-${crypto.randomUUID()}`);
+		const matchInfo = games.at(-1)?.settings?.matchInfo ?? { matchId: this.getRecentGameId(), tiebreakerNumber: 0, mode: 'local' };
+		const settings = { ...newGame.settings, matchInfo: { ...matchInfo, gameNumber: null, bestOf: this.storeLiveStats.getBestOf() } };
+		// The settings are often a copy of a stored game's. With that game's row ids the two would share one row.
+		const ownRows = JSON.parse(JSON.stringify(settings, (key, value) => (key === 'id' ? undefined : value)));
+		games.splice(index, 0, { ...newGame, isMock: true, settings: ownRows });
+		this.stampInOrder(games);
+		await this.saveGames(games, sides);
 	}
 
 	/** Make `games` the set's games (host loaded them from replays): replaces any stored copy. */
 	async replaceRecentGames(games: GameStats[]) {
-		const matchId = games[0]?.settings?.matchInfo.matchId ?? '';
-		await this.sqliteGame.deleteGameStatsByMatchId(matchId);
-		await this.clearRecentGames();
-		this.store.set('game.recent.matchId', matchId);
+		await this.setRecentGameId(games[0]?.settings?.matchInfo.matchId ?? '');
+		await this.saveGames(games, games[0]?.sides);
+	}
+
+	/** The host changed the list. A swap of the sides is kept on the set's first game, whichever that is now. */
+	private async saveGames(games: GameStats[], sides: GameStats['sides'] | undefined) {
+		games.forEach((game, i) => (game.sides = i ? null : (sides ?? null)));
+		this.pendingSides = games.length ? null : (sides ?? null);
 		this.applyGamesScore(games);
-		await this.sqliteGame.addGameStatsBatch(games);
+		await this.sqliteGame.replaceGames(this.getRecentGameId(), games);
+	}
+
+	/** The list is in order of time. All of it in the past: the next game that is played comes last. */
+	private stampInOrder(games: GameStats[]) {
+		const now = dateTimeNow().getTime();
+		games.forEach((game, i) => (game.timestamp = new Date(now - (games.length - i) * 1000)));
 	}
 
 	/** Host fixed who is who in stored games: save the identities and recount the score. */
@@ -132,14 +128,24 @@ export class ElectronGamesStore {
 		await this.sqliteGame.updateGamesBatch(games);
 	}
 
-	/**
-	 * Host swap (Fix set…): store it on the set's first game, flip results set by hand (they name the side
-	 * as shown) and re-score — RecentGames goes out, so the score and the striking set follow.
-	 * Returns false without a stored game (nothing decides the sides yet).
-	 */
 	/** A swap made before the set's first game was stored. */
 	private pendingSides: GameStats['sides'] = null;
 
+	getPendingSides() {
+		return this.pendingSides;
+	}
+
+	private takePendingSides() {
+		const sides = this.pendingSides;
+		this.pendingSides = null;
+		return sides;
+	}
+
+	/**
+	 * Host swap (Fix set…): store it on the set's first game, flip results set by hand (they name the side
+	 * as shown) and re-score: RecentGames goes out, so the score and the striking set follow.
+	 * Returns false without a stored game (nothing decides the sides yet).
+	 */
 	async swapSides(kind: 'sides' | 'team1' | 'team2'): Promise<boolean> {
 		const games = await this.getRecentGames();
 		const first = games.find((g) => g?.settings?.players?.length) as (GameStats & { id?: number }) | undefined;
@@ -169,11 +175,18 @@ export class ElectronGamesStore {
 		return true;
 	}
 
-	async clearRecentGames() {
-		this.pendingSides = null;
+	/** `keepSides`: the host already swapped the sides for the set that begins. */
+	async clearRecentGames(keepSides = false) {
+		if (!keepSides) this.pendingSides = null;
 		await this.sqliteGame.deleteLocalGameStats();
 		this.setGameScore([0, 0]);
 		this.messageHandler.sendMessage('RecentGames', []);
+	}
+
+	/** The host starts a set: what was played before doesn't count, also earlier in the same online match. */
+	async startOver() {
+		await this.clearRecentGames();
+		await this.saveGames([], null);
 	}
 
 	private applyGamesScore(games: GameStats[]) {
@@ -185,12 +198,11 @@ export class ElectronGamesStore {
 	}
 
 	private async deleteRecentGame(gameIndex: number) {
-		let games = await this.getRecentGames();
-		this.sqliteGame.deleteLocalGameStats();
-		if (!games) return;
+		const games = await this.getRecentGames();
+		if (!games[gameIndex]) return;
+		const { sides } = games[0];
 		games.splice(gameIndex, 1);
-		games = this.applyGamesScore(games);
-		await this.sqliteGame.addGameStatsBatch(games);
+		await this.saveGames(games, sides);
 	}
 
 	/** Host override of game i's result (winner side or null = doesn't count) with a note; null clears it. */
@@ -204,23 +216,18 @@ export class ElectronGamesStore {
 	}
 
 	private async reorderRecentGame(fromIndex: number, toIndex: number) {
-		let games = await this.getRecentGames();
-		if (!games?.length || fromIndex === toIndex) return;
-		if (fromIndex < 0 || fromIndex >= games.length || toIndex < 0 || toIndex >= games.length) return;
-		const [moved] = games.splice(fromIndex, 1);
-		games.splice(toIndex, 0, moved);
-		games = this.applyGamesScore(games);
-		const timestamp = dateTimeNow();
-		games.forEach((game, index) => {
-			game.timestamp = new Date(timestamp.getTime() + index * 3 * 60 * 1000);
-		});
-		await this.sqliteGame.updateGamesBatch(games);
+		const games = await this.getRecentGames();
+		if (fromIndex === toIndex || !games[fromIndex] || !games[toIndex]) return;
+		const { sides } = games[0];
+		games.splice(toIndex, 0, ...games.splice(fromIndex, 1));
+		this.stampInOrder(games);
+		await this.saveGames(games, sides);
 	}
 
 	private initEventListeners() {
 		this.clientEmitter.on('SetContinueSetAcrossSessions', (enabled) => this.setContinueSetAcrossSessions(enabled));
 		this.clientEmitter.on('RecentGamesDelete', this.deleteRecentGame.bind(this));
-		this.clientEmitter.on('RecentGamesReset', this.clearRecentGames.bind(this));
+		this.clientEmitter.on('RecentGamesReset', () => this.startOver());
 		this.clientEmitter.on('RecentGamesMock', this.insertMockGame.bind(this));
 		this.clientEmitter.on('RecentGamesReorder', this.reorderRecentGame.bind(this));
 		this.clientEmitter.on('RecentGamesSetResult', this.setGameResult.bind(this));

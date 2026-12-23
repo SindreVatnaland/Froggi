@@ -31,6 +31,8 @@ import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
 jest.mock("../../electron/services/store/storeSession")
 describe('ElectronGamesStore', () => {
     let connectCode: string;
+    /** The host's set is running (setService.isPlaying). */
+    let playing = false;
     let electronGamesStore: ElectronGamesStore;
     let packetCapture: PacketCapture;
     let statsDisplay: StatsDisplay;
@@ -137,7 +139,7 @@ describe('ElectronGamesStore', () => {
         storeLiveStats = new ElectronLiveStatsStore(log, eventEmitter, messageHandler)
         storeLiveStats.setStatsSceneTimeout = (liveStatsScene) => { storeLiveStats.setStatsScene(liveStatsScene) }
 
-        storePlayers = new ElectronPlayersStore(log, eventEmitter, messageHandler)
+        storePlayers = new ElectronPlayersStore(log, eventEmitter, messageHandler, eventEmitter, { getStrikeState: () => undefined } as never)
 
         storeCurrentPlayer = new ElectronCurrentPlayerStore(log, store, storeSession, storeSettings, messageHandler, sqliteCurrentPlayer, storePlayers)
         storeCurrentPlayer.getCurrentPlayer = async (): Promise<CurrentPlayer | undefined> => {
@@ -160,7 +162,7 @@ describe('ElectronGamesStore', () => {
 
 
 
-        statsDisplay = new StatsDisplay(log, eventEmitter, slpParser, slpStream, api, electronGamesStore, storeLiveStats, storePlayers, storeCurrentPlayer, storeSettings, storeSession, messageHandler, packetCapture, { loadGames: jest.fn() } as never, { setLiveReplay: jest.fn() } as never)
+        statsDisplay = new StatsDisplay(log, eventEmitter, slpParser, slpStream, api, electronGamesStore, storeLiveStats, storePlayers, storeCurrentPlayer, storeSettings, storeSession, messageHandler, packetCapture, { loadGames: jest.fn(), gameStarted: jest.fn(), isPlaying: () => playing } as never, { setLiveReplay: jest.fn() } as never)
         statsDisplay["getCurrentPlayersWithRankStats"] = async (settings: GameStartType): Promise<Player[]> => (new Promise<Player[]>(resolve => {
             const players = settings.players.filter(player => player)
             resolve([{ connectCode: players.at(0)?.connectCode, rank: {}, playerIndex: players.at(0)?.playerIndex } as Player, { connectCode: players.at(1)?.connectCode, rank: {}, playerIndex: players.at(1)?.playerIndex } as Player])
@@ -226,6 +228,47 @@ describe('ElectronGamesStore', () => {
         const settings = storeLiveStats.getGameSettings()!;
         expect(settings.players.map((p) => p.playerIndex)).toEqual([1, 0]);
         expect([settings.isTeams, settings.matchInfo.bestOf]).toEqual([false, 3]);
+    });
+
+    describe('Live players of an offline game', () => {
+        const at = (port: number, characterId: number, more = {}) => ({ playerIndex: port - 1, port, characterId, connectCode: '', displayName: '', ...more });
+        const live = async (players: unknown[], isNewGame: boolean, isTeams = false) => {
+            const found: Player[] = await StatsDisplay.prototype["getCurrentPlayersWithRankStats"].call(statsDisplay, { players, isTeams } as unknown as GameStartType, isNewGame);
+            storePlayers.setCurrentPlayers(found);
+            return found.map((p) => [p.port, p.characterId ?? null, p.displayName]);
+        };
+        const games = (list: unknown[]) => jest.spyOn(electronGamesStore, 'getRecentGames').mockResolvedValue(list as GameStats[]);
+        afterEach(() => {
+            jest.restoreAllMocks();
+            electronGamesStore["pendingSides"] = null;
+        });
+
+        test('follow the ports that are used, a typed name stays with its side', async () => {
+            games([]);
+            expect(await live([at(1, 2), at(3, 9)], true)).toEqual([[1, 2, ''], [3, 9, '']]);
+            storePlayers.getCurrentPlayers()![1].displayName = 'Zain';
+            // Player 1 is on port 1 in the set's first game; later only the characters change.
+            games([{ settings: { players: [at(1, 2), at(3, 9)] } }]);
+            expect(await live([at(1, 20), at(3, 9)], false)).toEqual([[1, 20, ''], [3, 9, 'Zain']]);
+        });
+
+        test('forget who was online before', async () => {
+            games([]);
+            storePlayers.setCurrentPlayers([at(1, 2, { connectCode: 'A#1', displayName: 'a' }), at(2, 9, { connectCode: 'B#2', displayName: 'b' })] as never);
+            expect(await live([at(2, 5), at(4, 6)], true)).toEqual([[2, 5, ''], [4, 6, '']]);
+        });
+
+        test("sit where the host put them, also before the set's first game", async () => {
+            games([]);
+            expect(await electronGamesStore.swapSides('sides')).toBe(false);
+            expect(await live([at(1, 2), at(3, 9)], false)).toEqual([[3, 9, ''], [1, 2, '']]);
+            expect((await live([0, 1, 2, 3].map((i) => at(i + 1, i, { teamId: i % 2 })), false, true)).map(([port]) => port)).toEqual([2, 1, 4, 3]);
+        });
+
+        test('are two, also when somebody plays alone', async () => {
+            games([]);
+            expect((await live([at(3, 9)], true)).map(([port]) => port)).toEqual([3, 1]);
+        });
     });
 
     describe('Score Reset Between Sets', () => {
@@ -360,6 +403,11 @@ describe('ElectronGamesStore', () => {
             await playGame("direct-set-1/Replay 1 [W].slp");
             await playInNewSession("direct-set-1/Replay 2 [W].slp", "mode.direct-2099-01-01T00:00:00.00-0");
             expect(electronGamesStore.getGameScore()).toStrictEqual([0, 1]);
+            // Nor does it in a set the host started; only game 1 added by hand is no session of its own.
+            playing = true;
+            await playInNewSession("direct-set-1/Replay 2 [W].slp", "mode.direct-2099-01-02T00:00:00.00-0");
+            playing = false;
+            expect(electronGamesStore.getGameScore()).toStrictEqual([0, 1]);
             electronGamesStore.setContinueSetAcrossSessions(true);
         }, 30000);
 
@@ -390,6 +438,141 @@ describe('ElectronGamesStore', () => {
             const after = (await electronGamesStore.getRecentGames()).at(-1)!.settings!.players.filter((p) => p) as { playerIndex: number; froggiKey?: string }[];
             expect(after.find((p) => p.playerIndex === a.playerIndex)?.froggiKey).toBe(b.connectCode);
         }, 30000);
+
+        describe("The host changes the set's games", () => {
+            /** A game added by hand (AddGameModal.svelte). */
+            const byHand = (winner: number) => ({
+                gameEnd: { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, position: playerIndex === winner ? 0 : 1 })) },
+                isMock: true, isReplay: false, postGameStats: null, score: [0, 0], timestamp: null,
+                lastFrame: { frame: 0, followers: [], players: Object.fromEntries([0, 1].map((playerIndex) => [playerIndex, { pre: {}, post: { playerIndex, stocksRemaining: playerIndex === winner ? 1 : 0 } }])) },
+                settings: { players: [0, 1].map((playerIndex) => ({ playerIndex, port: playerIndex + 1, characterId: 0, connectCode: '', displayName: '', userId: '' })), matchInfo: {}, timerType: 2, stageId: 31, startingTimerSeconds: 480 },
+            }) as unknown as GameStats;
+            const list = async () => (await electronGamesStore.getRecentGames()).length;
+            beforeEach(async () => {
+                await sqlite.clearAllTables();
+                storeLiveStats["getBestOf"] = () => BestOf.BestOf5;
+            });
+            afterEach(() => {
+                connectCode = "";
+                playing = false;
+            });
+
+            test('online: a deleted game is gone', async () => {
+                connectCode = "FLCD#507";
+                await playSet(["direct-set-1/Replay 1 [W].slp", "direct-set-1/Replay 2 [W].slp"]);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([2, [0, 2]]);
+                await electronGamesStore["deleteRecentGame"](0);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([1, [0, 1]]);
+                await electronGamesStore["deleteRecentGame"](0);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([0, [0, 0]]);
+            }, 30000);
+
+            test('online: friendlies before the set was started do not count', async () => {
+                connectCode = "FLCD#507";
+                await playGame("direct-set-1/Replay 1 [W].slp");
+                await electronGamesStore.startOver(); // Start set
+                expect(await list()).toBe(0);
+                await playGame("direct-set-1/Replay 2 [W].slp"); // the same connection goes on
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([1, [0, 1]]);
+            }, 30000);
+
+            test('a game added by hand after an online set begins a new list', async () => {
+                connectCode = "FLCD#507";
+                await playGame("direct-set-1/Replay 1 [W].slp");
+                await electronGamesStore.startOver();
+                await electronGamesStore.insertMockGame(byHand(0), 0);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([1, [1, 0]]);
+            }, 30000);
+
+            test('offline: game 1 added by hand stays when game 2 is played', async () => {
+                await electronGamesStore.startOver();
+                await electronGamesStore.insertMockGame(byHand(0), 0);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([1, [1, 0]]);
+                await playGame("offline-set-1/Replay 1 [L].slp");
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([2, [1, 1]]);
+                await electronGamesStore["deleteRecentGame"](1);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([1, [1, 0]]);
+            }, 30000);
+
+            test('a game added by hand does not change the game its settings were copied from', async () => {
+                await playGame("offline-set-1/Replay 1 [L].slp");
+                const [first] = JSON.parse(JSON.stringify(await electronGamesStore.getRecentGames())) as GameStats[];
+                const copy = byHand(0);
+                await electronGamesStore.insertMockGame({ ...copy, settings: { ...first.settings!, stageId: 3, players: first.settings!.players.map((p) => ({ ...p, characterId: 25 })) } }, 1);
+                const [stored, added] = await electronGamesStore.getRecentGames();
+                expect([stored.settings?.stageId, stored.settings?.players.map((p) => p.characterId)]).toEqual([first.settings?.stageId, first.settings?.players.map((p) => p.characterId)]);
+                expect([added.settings?.stageId, added.isMock]).toEqual([3, 1]);
+            }, 30000);
+
+            test('the next game comes after the ones the host added or moved, and none is lost', async () => {
+                await playGame("offline-set-1/Replay 1 [L].slp");
+                await electronGamesStore.insertMockGame(byHand(0), 1);
+                await electronGamesStore.insertMockGame(byHand(0), 2);
+                await electronGamesStore["reorderRecentGame"](0, 2);
+                expect((await electronGamesStore.getRecentGames()).map((g) => !!g.isMock)).toEqual([true, true, false]);
+                await playGame("offline-set-1/Replay 4 [L].slp");
+                expect((await electronGamesStore.getRecentGames()).map((g) => !!g.isMock)).toEqual([true, true, false, false]);
+                expect(electronGamesStore.getGameScore()).toEqual([2, 2]);
+            }, 30000);
+
+            test('a game that was missed joins from its replay', async () => {
+                connectCode = "FLCD#507";
+                await playGame("direct-set-1/Replay 2 [W].slp");
+                const missed = `${__dirname}/../sample-games/direct-set-1/Replay 1 [W].slp`;
+                statsDisplay["getGameFiles"] = async () => [missed];
+                await statsDisplay.addSetGameFromReplay(missed);
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([2, [0, 2]]);
+                expect((await electronGamesStore.getRecentGames())[0].replayPath).toContain('Replay 1');
+            }, 30000);
+
+            test('online: game 1 added by hand stays when game 2 is played, while the host runs a set', async () => {
+                connectCode = "FLCD#507";
+                playing = true;
+                await electronGamesStore.startOver();
+                await electronGamesStore.insertMockGame(byHand(1), 0);
+                await playGame("direct-set-1/Replay 2 [W].slp");
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([2, [0, 2]]);
+                await playGame("direct-set-1/Replay 3 [L].slp");
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([3, [1, 2]]);
+            }, 30000);
+
+            test("online: a swap made before the set's first game counts", async () => {
+                connectCode = "FLCD#507";
+                await electronGamesStore.startOver();
+                await electronGamesStore.swapSides('sides');
+                await playGame("direct-set-1/Replay 1 [W].slp");
+                expect(electronGamesStore.getGameScore()).toEqual([1, 0]);
+            }, 30000);
+
+            test('a swap stays when the first game is deleted', async () => {
+                await electronGamesStore.startOver();
+                await electronGamesStore.insertMockGame(byHand(0), 0);
+                await electronGamesStore.insertMockGame(byHand(0), 1);
+                await electronGamesStore.swapSides('sides');
+                expect(electronGamesStore.getGameScore()).toEqual([0, 2]);
+                await electronGamesStore["deleteRecentGame"](0);
+                expect(electronGamesStore.getGameScore()).toEqual([0, 1]);
+                await electronGamesStore["deleteRecentGame"](0);
+                await electronGamesStore.insertMockGame(byHand(0), 0);
+                expect(electronGamesStore.getGameScore()).toEqual([0, 1]);
+            }, 30000);
+
+            test('offline: Froggi restarts in the middle of a set, the games before it stay', async () => {
+                await electronGamesStore.startOver();
+                await playGame("offline-set-1/Replay 1 [L].slp");
+                storeLiveStats.setLocalSetId(undefined);
+                storeLiveStats.setSetMatchId(undefined);
+                await playGame("offline-set-1/Replay 4 [L].slp");
+                expect([await list(), electronGamesStore.getGameScore()]).toEqual([2, [0, 2]]);
+            }, 30000);
+
+            test("offline: a swap made before the set also counts for a first game added by hand", async () => {
+                await electronGamesStore.startOver();
+                await electronGamesStore.swapSides('sides');
+                await electronGamesStore.insertMockGame(byHand(1), 0); // port 2 is Player 1 now
+                expect(electronGamesStore.getGameScore()).toEqual([1, 0]);
+            }, 30000);
+        });
 
         afterAll(() => {
             storeLiveStats["getBestOf"] = ElectronLiveStatsStore.prototype.getBestOf.bind(storeLiveStats);

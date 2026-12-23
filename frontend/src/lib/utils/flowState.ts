@@ -116,7 +116,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 		2: { color: 'Blue', players: 'Zain & Moky', stocks: 2, percent: 167, score: 0 },
 	},
 	strike: {
-		phase: 'stagePick', gameNumber: 2, bestOf: 3, score: { p1: 1, p2: 0 },
+		phase: 'stagePick', gameNumber: 2, bestOf: 3, round: 'Winners Final', score: { p1: 1, p2: 0 },
 		turn: { player: 'p2', name: 'Zain', action: 'pick' },
 		p1: { name: 'Mango', character: 'Falco', partnerCharacter: null, rps: 'rock', dsr: "Yoshi's Story" },
 		p2: { name: 'Zain', character: 'Marth', partnerCharacter: null, rps: 'scissors', dsr: '' },

@@ -46,6 +46,7 @@ import { AssetPackService } from './services/assetPackService';
 import { FlowService } from './services/flowService';
 import { IronManService } from './services/ironmanService';
 import { DirectService } from './services/directService';
+import { StartggService } from './services/startggService';
 import { LobbyService } from './services/lobbyService';
 import { HistoryService } from './services/history/historyService';
 import { ChatService } from './services/chat/chatService';
@@ -404,6 +405,7 @@ try {
 			container.resolve(BingoService);
 			container.resolve(IronManService);
 			container.resolve(DirectService);
+			container.resolve(StartggService);
 			container.resolve(LobbyService);
 			container.resolve(HistoryService);
 			container.resolve(ChatService);

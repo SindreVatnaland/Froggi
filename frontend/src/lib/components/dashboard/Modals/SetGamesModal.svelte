@@ -34,6 +34,13 @@
 	$: isTeams = !!$gameSettings?.isTeams;
 	const swap = (kind: 'sides' | 'team1' | 'team2') => $electronEmitter.emit('SwapSides', kind);
 
+	let renewed = false;
+	$: if (open) renewed = false;
+	const newCode = () => {
+		$electronEmitter.emit('StrikeNewCode');
+		renewed = true;
+	};
+
 	// Load previous games
 	let showReplays = false;
 	let selected = new Set<string>();
@@ -108,6 +115,16 @@
 					</div>
 				{/each}
 				<div class="row"><button class="btn" on:click={() => swap('sides')}>Swap sides</button></div>
+			</div>
+		</section>
+
+		<section>
+			<p class="heading">Phones</p>
+			<div class="frame">
+				<div class="row">
+					<span class="grow note">{renewed ? 'The old code and links no longer work' : 'After a new code the old one and its links stop working'}</span>
+					<button class="btn" disabled={renewed} on:click={newCode}>{renewed ? 'Done' : 'New QR code'}</button>
+				</div>
 			</div>
 		</section>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { electronEmitter, strikeState } from '$lib/utils/store.svelte';
+	import type { ComponentProps } from 'svelte';
+	import { electronEmitter, startgg, strikeState } from '$lib/utils/store.svelte';
 	import { STRIKE_STAGES, setWinnerOf, stageStatus, strikeTurn } from '$lib/utils/strikeStageStatus';
 	import type { StageStatus, StrikeState } from '$lib/models/types/stageStriking';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
@@ -68,10 +69,9 @@
 	let reportOpen = false;
 	let reportIndex = 0;
 	const liveStocks = (i: number) => $gameFrame?.players?.[$currentPlayers?.[i]?.playerIndex ?? -1]?.post?.stocksRemaining ?? 0;
-	$: reportPreset = s
-		? { chars: [s.characters.p1, s.characters.p2] as [number | null, number | null], stageId: s.finalStageId, stocks: [liveStocks(0), liveStocks(1)] as [number, number] }
-		: undefined;
+	let reportPreset: ComponentProps<AddGameModal>['preset'];
 	const openReport = () => {
+		if (s) reportPreset = { chars: [s.characters.p1, s.characters.p2], stageId: s.finalStageId, stocks: [liveStocks(0), liveStocks(1)] };
 		reportIndex = $recentGames.length;
 		reportOpen = true;
 	};
@@ -92,7 +92,7 @@
 				{#if turnText}<span class="note">{turnText}</span>{/if}
 			</span>
 			{#if s.paused}<span class="tag">Paused</span>{/if}
-			<span class="tag">Game {s.gameNum}, best of {s.bestOf}</span>
+			<span class="tag">{s.phase === 'setComplete' ? 'Best' : `Game ${s.gameNum}, best`} of {s.bestOf}</span>
 		</div>
 
 		{#if s.agreement}
@@ -157,7 +157,11 @@
 		{#if s.phase === 'setComplete'}
 			<div class="ask">
 				<b>{setResult(s)}</b>
-				<button class="btn btn-main" on:click={() => $electronEmitter.emit('ResetSet')}>Close set</button>
+				{#if $startgg?.link && !$startgg.link.done && !$startgg.link.sending}
+					<button class="btn" on:click={() => $electronEmitter.emit('ResetSet')}>Close without sending</button>
+				{:else}
+					<button class="btn btn-main" on:click={() => $electronEmitter.emit('ResetSet')}>Close set</button>
+				{/if}
 			</div>
 		{/if}
 
@@ -180,7 +184,7 @@
 	</div>
 {/if}
 
-<AddGameModal bind:open={reportOpen} bind:selectedGameIndex={reportIndex} preset={reportPreset} />
+<AddGameModal bind:open={reportOpen} selectedGameIndex={reportIndex} names={[s?.p1Name ?? '', s?.p2Name ?? '']} preset={reportPreset} />
 
 <style>
 	.strike { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.875rem; }

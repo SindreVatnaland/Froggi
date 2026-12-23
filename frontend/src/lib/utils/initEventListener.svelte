@@ -41,6 +41,8 @@
 		obsProcessStatus,
 		strikeState,
 		strikeTokens,
+		strikeSeat,
+		startgg,
 		flows,
 		flowTestResult,
 		flowGameState,
@@ -482,6 +484,12 @@
 				break;
 			case 'StrikePlayerTokens':
 				strikeTokens.set(payload[0] as Parameters<MessageEvents['StrikePlayerTokens']>[0]);
+				break;
+			case 'StrikeSeat':
+				strikeSeat.set(payload[0] as Parameters<MessageEvents['StrikeSeat']>[0]);
+				break;
+			case 'StartggState':
+				startgg.set(payload[0] as Parameters<MessageEvents['StartggState']>[0]);
 				break;
 			case 'StrikeState':
 				strikeState.set(payload[0] as Parameters<MessageEvents['StrikeState']>[0]);

@@ -21,6 +21,8 @@ export interface GameRecord {
 	/** Doubles: each team's second player (teamMembers[1]). */
 	p1PartnerChar?: number | null;
 	p2PartnerChar?: number | null;
+	/** Stocks left per side [1, 2] (a team's together). Missing when they don't show who won. */
+	stocks?: [number, number];
 	warmup: boolean;
 }
 
@@ -75,6 +77,12 @@ export interface StrikeState {
 
 	/** The host swapped sides (Fix set…): a phone link /set/p/N now plays side N's other one (tokens keep their link). */
 	sidesSwapped?: boolean;
+	/** A counted game or the host proved that the names sit on the right sides (utils/strikeSides.ts). */
+	sidesSure?: boolean;
+	/** "Winners Semi-Final": from start.gg, or typed at Start set. */
+	round?: string;
+	/** Another game began after the set was complete: the games list isn't this set's any more. */
+	over?: boolean;
 	/** Every strike, ban and pick of the set in order (game 1's left-over stage: a pick by nobody). */
 	stageLog?: StageLogEntry[];
 	/** Stages the previous winner banned for the current game (cleared when it is reported). */
@@ -83,7 +91,8 @@ export interface StrikeState {
 	allowAgreement?: boolean;
 	/** Pending agreement: the picker asked to play a DSR-blocked stage; the other player must accept. */
 	agreement?: { stageId: number; requestedBy: 1 | 2 } | null;
-	/** The set's players, taken from its first Slippi game — later games only count if they match. */
+	/** The set's players online, taken from its first Slippi game: later games only count if they match. Offline there is
+	 *  nothing to tell people apart by (a port isn't a person), so every game counts. */
 	setPlayers?: { connectCode: string; playerIndex: number }[] | null;
 	/** Stage list + wording: singles (players) or doubles (teams strike as one side). */
 	ruleset?: StrikeRuleset;
@@ -94,6 +103,9 @@ export interface StrikeState {
 	/** Last change (epoch ms) — a set idle for 3 hours ends on startup. */
 	updatedAt?: number;
 }
+
+/** A phone's place in the set: /set/p/<link>?t=<token>. null = none (any more). */
+export type StrikeSeat = { link: 1 | 2; token: string } | null;
 
 export type StrikeRuleset = 'singles' | 'doubles';
 

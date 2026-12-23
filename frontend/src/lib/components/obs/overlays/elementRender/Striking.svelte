@@ -163,6 +163,11 @@
 		{defaultPreview ? 'Battlefield' : finalStageName}
 	</TextElement>
 
+{:else if id === CustomElement.StrikeRound}
+	<TextElement {style} {dataItem}>
+		{defaultPreview ? 'Winners Final' : (strikeState?.round ?? '')}
+	</TextElement>
+
 {:else if id === CustomElement.StrikeFinalStageImage}
 	{@const sid = defaultPreview ? 31 : finalStageId}
 	{#if sid != null}

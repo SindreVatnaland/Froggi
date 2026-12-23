@@ -31,6 +31,7 @@ import { ElectronSettingsStore } from './store/storeSettings';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { dateTimeNow } from '../utils/functions';
 import { analyzeMatch } from '../utils/analyzeMatch';
+import { createPlayer } from '../utils/playerHelp';
 import { assignKeys, continuesSet as continuesSetAcrossSessions, type KeyedPlayer } from '../../frontend/src/lib/utils/playerIdentity';
 import os from 'os';
 import { debounce, isNil } from 'lodash';
@@ -44,7 +45,7 @@ import { ElectronSessionStore } from './store/storeSession';
 import { retryFunctionAsync } from './../utils/retryHelper';
 import { predictNewRating } from './../utils/rankPrediction';
 import { getPlayerRank } from '../../frontend/src/lib/utils/playerRankHelper';
-import { didPlayerWin, getGameMode, isDisconnectEnding, isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
+import { didPlayerWin, getGameMode, getPlayerSlot, isDisconnectEnding, isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { applyTeamOrder, orderTeams, setReference, slotOrder } from '../../frontend/src/lib/utils/teams';
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
 import { ElectronHighlightStore } from './store/storeHighlights';
@@ -205,7 +206,7 @@ export class StatsDisplay {
 		await this.storeSession.checkAndResetSessionStats();
 		const recentGames = await this.storeGames.getRecentGames();
 		const { settings: resolvedSettings, isNewGame } = await this.resolveReplaySettings(settings, recentGames);
-		await this.applyCurrentPlayers(resolvedSettings, isNewGame);
+		this.setService.gameStarted(await this.applyCurrentPlayers(resolvedSettings, isNewGame));
 		this.storeLiveStats.startFightStats(resolvedSettings, isNewGame);
 
 		this.storeLiveStats.setGameState(InGameState.Running);
@@ -214,7 +215,7 @@ export class StatsDisplay {
 		if (!isNewGame) return;
 		this.log.info("New game detected. Clearing recent games.");
 		this.messageHandler.sendMessage('NewSetDetected');
-		await this.storeGames.clearRecentGames();
+		await this.storeGames.clearRecentGames(!recentGames.length);
 	}
 
 	private async resolveReplaySettings(
@@ -244,17 +245,21 @@ export class StatsDisplay {
 		const prevGame = recentGames.at(-1);
 		const bestOf = this.storeLiveStats.getBestOf();
 		const prevSetEnded = prevGame?.score?.some(score => score >= Math.ceil(bestOf / 2));
-		// A new Slippi session (disconnect / restart) with the same online players continues the set:
-		// its games are stored under the set's match id, so score and stats carry on.
-		const continuesSet = !isFirstReplay && continuesSetAcrossSessions({
+		// A game of the same set is stored under the id of the games before it, so score and stats carry on, whatever id
+		// Slippi gives the match: offline there is none (and Froggi may have been restarted), a new Slippi session with the
+		// same online players has another one, and in a set the host started game 1 may have been added by hand.
+		// (Unless the host switched that off: then only a game after one that was added by hand goes on.)
+		const sameSet = () => this.setService.isPlaying(settings) && (this.storeGames.getContinueSetAcrossSessions() || prevMatchId.startsWith('local-'));
+		const goesOn = recentGames.length > 0 && !prevSetEnded && (!currentMatchId || sameSet());
+		const continuesSet = !isFirstReplay && (goesOn || continuesSetAcrossSessions({
 			enabled: this.storeGames.getContinueSetAcrossSessions(),
 			currentMatchId,
 			previousMatchId: prevMatchId,
 			previousSetEnded: !!prevSetEnded,
 			currentPlayers: settings.players,
 			previousPlayers: previousGameSettings?.players,
-		});
-		if (continuesSet) this.log.info(`New Slippi session with the same players — continuing set ${prevMatchId}`);
+		}));
+		if (continuesSet && isNewMatchId) this.log.info(`New Slippi session: set ${prevMatchId} goes on`);
 		this.storeLiveStats.setSetMatchId(continuesSet ? prevMatchId : undefined);
 		const isNewGame = Boolean((isNewMatchId && !continuesSet) || isFirstReplay || prevSetEnded);
 
@@ -448,7 +453,7 @@ export class StatsDisplay {
 
 	private async handleGameSetStats(gameStats: GameStats | null): Promise<GameStats | undefined> {
 		if (!gameStats) return;
-		await this.storeGames.setGameMatch(gameStats);
+		await this.storeGames.addMatchGame(gameStats);
 		const games = await this.storeGames.getRecentGames();
 		if (!games || !games?.length) return;
 
@@ -462,26 +467,34 @@ export class StatsDisplay {
 
 		const currentPlayers = settings.players.filter((player) => player);
 		const previousPlayers = this.storePlayers.getCurrentPlayers();
+		// Sides from the set's first game, with the host's swaps (Fix set…), also one made before that game.
+		const setGames = isNewGame ? [] : await this.storeGames.getRecentGames();
+		const first = setGames.find((g) => !!g.settings?.isTeams === !!settings.isTeams && g.settings?.players?.length);
+		const ref = setReference(first ?? ({ settings, sides: this.storeGames.getPendingSides() } as GameStats));
 
 		// Doubles: players in slot order (T1P1, T2P1, T1P2, T2P2) so Player 1/2 elements show each team's
 		// first player; teams keep their slot from the set's first game. No rating lookups in doubles.
 		if (settings.isTeams) {
 			if (isNewGame) this.storePlayers.newSet(); // new teams → back to "Tag & Tag" (unless Start Set named them)
-			const recent = isNewGame ? [] : await this.storeGames.getRecentGames();
-			const first = recent.find((g) => g.settings?.isTeams && g.settings.players?.length);
-			// Sides from the set's first game, with the host's swaps (Fix set…).
-			const ref = setReference(first);
 			return this.storePlayers.withSetTags(
-				slotOrder(applyTeamOrder(orderTeams(currentPlayers, first ? ref.teamRef : undefined), ref.teamOrder)).map(
+				slotOrder(applyTeamOrder(orderTeams(currentPlayers, ref.teamRef), ref.teamOrder)).map(
 					(p) => ({ ...p, rank: previousPlayers?.find((x) => x.connectCode && x.connectCode === p.connectCode)?.rank }) as Player,
 				),
 			);
 		}
 
-		if ((!isNewGame || currentPlayers.some((player) => !player.connectCode)) && previousPlayers) {
-			previousPlayers.forEach((player, i) => {
-				player.displayName ||= currentPlayers[i]?.displayName;
+		// Offline there are no codes: the port says who is who. A typed name stays with its side.
+		if (currentPlayers.some((player) => !player.connectCode)) {
+			const slot = (player: PlayerType) => getPlayerSlot({ settings } as GameStats, player.playerIndex, ref.players) ?? 0;
+			const players = [...currentPlayers].sort((a, b) => slot(a) - slot(b)).slice(0, 2);
+			return [0, 1].map((side) => {
+				const typed = previousPlayers?.[side]?.connectCode ? '' : previousPlayers?.[side]?.displayName;
+				const player = players[side] ?? createPlayer(players[0]?.playerIndex === 0 ? 1 : 0); // alone (Home-Run Contest)
+				return { ...player, displayName: player.displayName || typed || '', rank: { current: undefined } } as Player;
 			});
+		}
+
+		if (!isNewGame && previousPlayers) {
 			// Same players, maybe on other ports (a new Slippi session): refresh port/character by connect code.
 			return previousPlayers.map((prev) => {
 				const now = prev.connectCode ? currentPlayers.find((c) => c.connectCode === prev.connectCode) : undefined;

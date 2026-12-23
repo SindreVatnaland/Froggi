@@ -420,7 +420,8 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - Picks: StrikePlayer1Character / StrikePlayer2Character (7200/7210) and, in doubles, each team's
   second player's pick StrikePlayer1PartnerCharacter / StrikePlayer2PartnerCharacter (7201/7211);
   names StrikePlayer1Name/2Name (7220/7230; team names in doubles); set score as striking counts it
-  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250).
+  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250); the round
+  ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
 - Rock-paper-scissors: StrikeRpsPlayer1Icon / StrikeRpsPlayer2Icon (7001/7011) = the pick as a hand icon
   (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text colour, default) | "color" —
   or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image

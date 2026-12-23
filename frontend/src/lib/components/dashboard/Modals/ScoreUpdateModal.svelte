@@ -11,6 +11,8 @@
 	import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-svelte';
 
 	export let open: boolean;
+	/** Player/Team 1 and 2 as the dashboard shows them. */
+	export let names: string[];
 	let addGameModalOpen = false;
 	let deleteGameModalOpen = false;
 	let selectedGameIndex = 0;
@@ -21,11 +23,6 @@
 
 	$: p1Idx = $currentPlayers?.at(0)?.playerIndex ?? 0;
 	$: p2Idx = $currentPlayers?.at(1)?.playerIndex ?? 1;
-
-	const getName = (idx: number) => {
-		const name = $currentPlayers?.at(idx === p1Idx ? 0 : 1)?.displayName;
-		return name?.length ? name : `Player ${idx + 1}`;
-	};
 
 	const addGame = (i: number) => { selectedGameIndex = i; addGameModalOpen = true; };
 	const deleteGame = (i: number) => { selectedGameIndex = i; deleteGameModalOpen = true; };
@@ -70,9 +67,9 @@
 
 		<div class="frame">
 			<div class="row names">
-				<b>{getName(p1Idx)}</b>
+				<b>{names[0]}</b>
 				<span class="note">vs</span>
-				<b>{getName(p2Idx)}</b>
+				<b>{names[1]}</b>
 			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
 				{@const p1c = findSettingsPlayer(game.settings?.players, p1Idx)?.characterId ?? 0}
@@ -109,14 +106,14 @@
 					{#if game.isMock}<p class="note">Added by hand</p>{/if}
 					{#if game.resultOverride}
 						<p class="note">
-							{game.resultOverride.winnerSlot === null ? "Doesn't count" : `${getName(game.resultOverride.winnerSlot === 0 ? p1Idx : p2Idx)} won`}: {game.resultOverride.note}
+							{game.resultOverride.winnerSlot === null ? "Doesn't count" : `${names[game.resultOverride.winnerSlot]} won`}: {game.resultOverride.note}
 							<button class="underline" on:click={() => clearOverride(i)}>Use the game's result</button>
 						</p>
 					{/if}
 					{#if overrideIndex === i}
 						<div class="choices">
-							<button class="choice" aria-pressed={overrideWinner === '0'} on:click={() => (overrideWinner = '0')}>{getName(p1Idx)} won</button>
-							<button class="choice" aria-pressed={overrideWinner === '1'} on:click={() => (overrideWinner = '1')}>{getName(p2Idx)} won</button>
+							<button class="choice" aria-pressed={overrideWinner === '0'} on:click={() => (overrideWinner = '0')}>{names[0]} won</button>
+							<button class="choice" aria-pressed={overrideWinner === '1'} on:click={() => (overrideWinner = '1')}>{names[1]} won</button>
 							<button class="choice" aria-pressed={overrideWinner === 'none'} on:click={() => (overrideWinner = 'none')}>Doesn't count</button>
 						</div>
 						<input class="field" aria-label="Why" placeholder="Why? For example: quit by mistake" bind:value={overrideNote} />
@@ -153,7 +150,7 @@
 	</div>
 
 	<ConfirmModal bind:open={deleteGameModalOpen} on:confirm={handleDelete}>Delete this game?</ConfirmModal>
-	<AddGameModal bind:open={addGameModalOpen} bind:selectedGameIndex />
+	<AddGameModal bind:open={addGameModalOpen} {selectedGameIndex} {names} />
 </Modal>
 
 <style>

@@ -213,6 +213,7 @@ export const STRIKE_STATE_INFO: Record<string, string> = {
 	'state.strike.phase': 'Where the set is: charSelect, rps, rpsResult, striking, stageBan, stagePick, charLock, charPick, playing, setComplete.',
 	'state.strike.gameNumber': 'The game being played or set up (1, 2, 3…).',
 	'state.strike.bestOf': 'Best of 3 or 5.',
+	'state.strike.round': 'The round, e.g. "Winners Final" (from start.gg, or typed at Start set), else empty.',
 	'state.strike.score.p1': 'Games Player (team) 1 won.',
 	'state.strike.score.p2': 'Games Player (team) 2 won.',
 	'state.strike.turn.player': 'Who must act now: p1, p2, or empty (both / nobody).',

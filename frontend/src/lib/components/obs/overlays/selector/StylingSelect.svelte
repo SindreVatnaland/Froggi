@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IRONMAN_BOX_ELEMENTS, IRONMAN_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
+	import { IRONMAN_BOX_ELEMENTS, IRONMAN_TEXT_ELEMENTS, STRIKE_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
 	import { playerOptions, selectedPlayerOption } from '$lib/utils/playerVariants';
 	import { BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
 	import { PACK_CHARACTER_ELEMENTS, STRIKE_CHARACTER_ELEMENTS } from '../elementCategories';
@@ -55,11 +55,11 @@
 	$: percentSettings = customPercentSettings || (selectedElementId >= 1001 && selectedElementId <= 1006) || (selectedElementId >= 1013 && selectedElementId <= 1015);
 
 	const isStringSettings = (elementId: number) =>
-		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || IRONMAN_TEXT_ELEMENTS.has(elementId);
+		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
 	// Plain stage images for striking overlays (7600–7699) style like images.
 	const isStrikeStageImage = (elementId: number) => elementId >= 7600 && elementId < 7700;
 	const isBoxSettings = (elementId: number) =>
-		(elementId >= 7000 && elementId < 8000 && !isStrikeStageImage(elementId)) || elementId === CustomElement.CustomBox || IRONMAN_BOX_ELEMENTS.has(elementId);
+		(elementId >= 7000 && elementId < 8000 && !isStrikeStageImage(elementId) && !STRIKE_TEXT_ELEMENTS.has(elementId)) || elementId === CustomElement.CustomBox || IRONMAN_BOX_ELEMENTS.has(elementId);
 	const isImageSettings = (elementId: number) =>
 		(elementId >= 6000 && elementId < 7000) ||
 		isStrikeStageImage(elementId) ||
@@ -264,9 +264,10 @@
 		{/if}
 		{#if rpsIconSettings}
 			<Select label="Look" selected={payload.rpsIconStyle ?? 'outline'} on:change={(e) => (payload.rpsIconStyle = e.detail)}>
-				<option value="outline">Outline, in the text colour</option>
-				<option value="color">Colour</option>
+				<option value="outline">Outline</option>
+				<option value="color">Coloured</option>
 			</Select>
+			{#if (payload.rpsIconStyle ?? 'outline') === 'outline'}<ColorInput bind:valueConcat={payload.css.color} opacity />{/if}
 			{#each RPS_HANDS as { value, label } (value)}
 				<div class="hand">
 					<FileUpload fileName={`${selectedItemId}-${value}`} directory="image" {label} acceptedExtensions={PICTURES} on:change={(event) => (payload.rpsIcons = { ...payload.rpsIcons, [value]: event.detail })} />

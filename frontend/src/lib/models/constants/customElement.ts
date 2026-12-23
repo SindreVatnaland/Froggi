@@ -825,6 +825,8 @@ export enum CustomElement {
     StrikeCurrentStriker = 7030,
     StrikeFinalStageName = 7040,
     StrikeFinalStageImage = 7050,
+    /** "Winners Final": from start.gg, or typed at Start set */
+    StrikeRound = 7060,
 
     StrikeStageSlot1 = 7100,
     StrikeStageSlot2 = 7110,

@@ -13,6 +13,8 @@
 	import TeamNamesModal from '$lib/components/dashboard/Modals/TeamNamesModal.svelte';
 	import SetGamesModal from '$lib/components/dashboard/Modals/SetGamesModal.svelte';
 	import SetNamesModal from '$lib/components/dashboard/Modals/SetNamesModal.svelte';
+	import StartggConnectModal from '$lib/components/dashboard/Modals/StartggConnectModal.svelte';
+	import StartggCard from '$lib/components/dashboard/StartggCard.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { teamDisplayName } from '$lib/utils/teams';
 	import ScoreUpdateModal from '$lib/components/dashboard/Modals/ScoreUpdateModal.svelte';
@@ -37,6 +39,7 @@
 		isAuthorized,
 		tailscaleStatus,
 		strikeTokens,
+		startgg,
 		teamNames,
 		ngrokStatus,
 		urls,
@@ -161,6 +164,8 @@
 	$: linkOf = (side: 1 | 2) => ($strikeState?.sidesSwapped ? (side === 1 ? 2 : 1) : side);
 	$: strikeP1Url = strikeBase && $strikeTokens ? `${strikeBase}/set/p/${linkOf(1)}?t=${$strikeTokens[linkOf(1)]}` : '';
 	$: strikeP2Url = strikeBase && $strikeTokens ? `${strikeBase}/set/p/${linkOf(2)}?t=${$strikeTokens[linkOf(2)]}` : '';
+	// One code for this setup, whoever plays: each player taps their name.
+	$: stationUrl = strikeBase && $strikeTokens ? `${strikeBase}/set/station?k=${$strikeTokens.station}` : '';
 	onMount(() => $electronEmitter.emit('StrikePlayerTokensRequest'));
 	// Remote dashboards (TO's phone with the host password) get the links once authorized.
 	let tokensAsked = false;
@@ -226,7 +231,9 @@
 	let setP1Name = '';
 	let setP2Name = '';
 	let setBo: 3 | 5 = 3;
+	let setRound = '';
 	let setAllowAgreement = true;
+	let isStartggOpen = false;
 
 	// Doubles: each team's player tags (lower port first) — [Team 1: P1, P2], [Team 2: P1, P2].
 	let setTags: { p1: [string, string]; p2: [string, string] } = { p1: ['', ''], p2: ['', ''] };
@@ -241,6 +248,7 @@
 			setP2Name = p2Name;
 		}
 		setBo = 3;
+		setRound = '';
 		isStartSetModalOpen = true;
 	};
 	/** A team's name: typed, else "Tag & Tag" when both tags are typed, else Team N. */
@@ -252,9 +260,9 @@
 			$electronEmitter.emit('StartSet', typedTeamName(setP1Name, setTags.p1, 1), typedTeamName(setP2Name, setTags.p2, 2), setBo, setAllowAgreement, 'doubles', {
 				names: [setP1Name.trim(), setP2Name.trim()],
 				tags: setTags,
-			});
+			}, setRound);
 		} else {
-			$electronEmitter.emit('StartSet', setP1Name || p1Name, setP2Name || p2Name, setBo, setAllowAgreement, 'singles');
+			$electronEmitter.emit('StartSet', setP1Name || p1Name, setP2Name || p2Name, setBo, setAllowAgreement, 'singles', undefined, setRound);
 		}
 		isStartSetModalOpen = false;
 	};
@@ -283,19 +291,20 @@
 				<div class="side" class:right={i === 1}>
 					<button class="name" title="Change the names" on:click={editNames}>{side.name}</button>
 					{#if side.link}
-						<div class="phone">
-							<QrReveal value={side.link} size={72} />
-							<span>
-								<span class="note">Striking link</span>
-								<button class="btn-quiet" on:click={() => copy(side.link)}>{copied === side.link ? 'Copied' : 'Copy'}</button>
-							</span>
-						</div>
+						<button class="btn-quiet" on:click={() => copy(side.link)}>{copied === side.link ? 'Copied' : 'Copy striking link'}</button>
 					{:else if ngrokLoading}
 						<span class="note">Getting the striking link…</span>
 					{/if}
 				</div>
 				{#if i === 0}
-					<button class="score" title="Edit games" on:click={openEditGames}>{score0}<span>–</span>{score1}</button>
+					<div class="middle">
+						<button class="score" title="Edit games" on:click={openEditGames}>{score0}<span>–</span>{score1}</button>
+						{#if inSet && $strikeState?.round}<span class="note">{$strikeState.round}</span>{/if}
+						{#if stationUrl}
+							<QrReveal value={stationUrl} size={96} text="QR code for both phones" />
+							<button class="btn-quiet" on:click={() => copy(stationUrl)}>{copied === stationUrl ? 'Copied' : 'Copy link'}</button>
+						{/if}
+					</div>
 				{/if}
 			{/each}
 		</div>
@@ -328,6 +337,8 @@
 			</button>
 		{/each}
 	</div>
+
+	<StartggCard connect={() => (isStartggOpen = true)} />
 
 	<!-- ── Stage striking (live, with host overrides) ── -->
 	<StrikePreview />
@@ -460,15 +471,27 @@
 					<input type="checkbox" class="switch" aria-label="ngrok" checked={ngrokRunning} on:change={toggleNgrok} />
 				{/if}
 			</div>
+			<div class="row">
+				<span class="grow">
+					<b>start.gg</b>
+					<span class="note">{$startgg?.user ? `Connected as ${$startgg.user}` : 'Not connected'}</span>
+				</span>
+				{#if $startgg?.user}
+					<button class="btn" on:click={() => $electronEmitter.emit('StartggDisconnect')}>Disconnect</button>
+				{:else}
+					<button class="btn" on:click={() => (isStartggOpen = true)}>Connect</button>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </Page>
 
-<ScoreUpdateModal bind:open={isScoreModalOpen} />
+<ScoreUpdateModal bind:open={isScoreModalOpen} names={[p1Name, p2Name]} />
 <TagUpdateModal bind:open={isTagModalOpen} />
 <TeamNamesModal bind:open={isTeamNamesOpen} placeholders={[team1Auto, team2Auto]} />
-<SetGamesModal bind:open={isSetGamesOpen} names={[sides[0].name, sides[1].name]} />
+<SetGamesModal bind:open={isSetGamesOpen} names={[p1Name, p2Name]} />
 <SetNamesModal bind:open={isSetNamesOpen} />
+<StartggConnectModal bind:open={isStartggOpen} />
 
 <Modal bind:open={isStartSetModalOpen} on:close={() => (isStartSetModalOpen = false)}>
 	<form class="dialog" on:submit|preventDefault={confirmStartSet}>
@@ -495,6 +518,7 @@
 				<button type="button" class="choice" aria-pressed={setBo === bo} on:click={() => (setBo = bo)}>Best of {bo}</button>
 			{/each}
 		</div>
+		<label class="names">Round <input class="field" bind:value={setRound} maxlength="60" placeholder="Winners Final" /></label>
 		<label class="item">
 			<span>Players may agree to replay a stage DSR blocks</span>
 			<input type="checkbox" class="switch" bind:checked={setAllowAgreement} />
@@ -511,12 +535,11 @@
 	.match { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0.75rem; padding: 0.875rem; }
 	.match + .row { border-top: 1px solid var(--line-color); }
 	.side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; min-width: 0; }
+	.side .btn-quiet { text-align: inherit; }
 	.name { max-width: 100%; overflow: hidden; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 	.name:hover, .score:hover { text-decoration: underline; text-underline-offset: 3px; }
-	.phone { display: flex; align-items: center; gap: 0.625rem; }
-	.phone > span { display: flex; flex-direction: column; align-items: flex-start; }
-	.right, .right .phone > span { align-items: flex-end; }
-	.right .phone { flex-direction: row-reverse; }
+	.right { align-items: flex-end; }
+	.middle { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
 	/* The one big number of the page. */
 	.score { display: flex; gap: 0.5rem; font-size: 2.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 	.score span { color: var(--line-color); }

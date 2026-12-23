@@ -38,6 +38,7 @@ import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
 import { SecretService } from './secretService';
 import { DirectService } from './directService';
+import { StartggService } from './startggService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
 import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
@@ -48,7 +49,7 @@ import { IronManService } from './ironmanService';
 
 /** Messages that don't need the client's state sent again (see the Express WS message handler). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
-const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest']);
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook']);
 
 @singleton()
 export class MessageHandler {
@@ -96,6 +97,7 @@ export class MessageHandler {
 		@inject(delay(() => IronManService)) private ironManService: IronManService,
 		@inject(delay(() => SecretService)) private secrets: SecretService,
 		@inject(delay(() => DirectService)) private direct: DirectService,
+		@inject(delay(() => StartggService)) private startgg: StartggService,
 	) {
 		this.log = scopedLog(this.log, 'MessageHandler');
 		this.log.info('Initializing Message Handler');
@@ -316,7 +318,10 @@ export class MessageHandler {
 			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
 			const args = value as unknown[];
 			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
+			else if (topic === 'StationSeat') this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.takeSeat(args[0], args[1]));
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
+			// A phone asks whether its link still plays (the host's own pages have none).
+			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]));
 		}
 		this.sendAuthorizedMessage(socketId);
 	}
@@ -342,6 +347,7 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
 		this.sendInitMessage(socketId, 'Secrets', this.secrets.list());
 		this.sendInitMessage(socketId, 'DirectState', this.direct.state);
+		this.sendInitMessage(socketId, 'StartggState', this.startgg.getState());
 	}
 
 	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */

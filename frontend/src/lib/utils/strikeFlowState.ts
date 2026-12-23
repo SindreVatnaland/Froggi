@@ -43,6 +43,8 @@ export interface FlowStrikeState {
 	phase: string;
 	gameNumber: number;
 	bestOf: number;
+	/** "Winners Final": from start.gg, or typed at Start set; else empty. */
+	round: string | null;
 	score: { p1: number; p2: number };
 	/** Who must act now (empty = both or nobody) and what: pickCharacter · rps · chooseStrikeOrder · strike · ban · pick · answerAgreement · play · done. */
 	turn: { player: Side | null; name: string | null; action: string };
@@ -127,6 +129,7 @@ export function strikeFlowState(state: StrikeState | undefined, characterName: (
 		phase: state.phase,
 		gameNumber: state.gameNum,
 		bestOf: state.bestOf,
+		round: state.round || null,
 		score: { p1: state.score?.p1 ?? 0, p2: state.score?.p2 ?? 0 },
 		turn: { player: side(turn.player), name: nameOf(side(turn.player)), action: turn.action },
 		p1: player('p1'),

@@ -45,6 +45,7 @@ import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../mod
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
+import type { StartggState } from '../models/types/startgg';
 
 export interface MessageEvents {
 	Authorize: (isAuthorized: boolean) => void;
@@ -230,19 +231,27 @@ export interface MessageEvents {
 	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
 	SidesSwapped: (kind: 'sides' | 'team1' | 'team2') => void;
 	/** Dashboard Start Set. Doubles: `teams` = the typed team names and each team's player tags (lower port first; '' = none). */
-	StartSet: (p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement?: boolean, ruleset?: import('../models/types/stageStriking').StrikeRuleset, teams?: { names: [string, string]; tags: { p1: [string, string]; p2: [string, string] } }) => void;
+	StartSet: (p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement?: boolean, ruleset?: import('../models/types/stageStriking').StrikeRuleset, teams?: { names: [string, string]; tags: { p1: [string, string]; p2: [string, string] } }, round?: string) => void;
 	StrikeAgreeRequest: (player: 1 | 2, stageId: number, token?: string) => void;
 	StrikeAgreeResponse: (player: 1 | 2, accept: boolean, token?: string) => void;
 	/** Host ends the match: a winner completes the set with that result, null cancels it. */
 	StrikeEndMatch: (winner: 1 | 2 | null) => void;
+	/** The host knows who sits where, said as `StrikeState.sidesSwapped`: the same answer twice changes nothing. */
+	StrikePeople: (swapped: boolean) => void;
 	/** Host: step back one striking action (strike, ban, pick, character, RPS). */
 	StrikeUndoAction: () => void;
 	/** Host: start the current step over (e.g. all of game 1's strikes, or this game's ban + pick). */
 	StrikeRestartStep: () => void;
 	/** Host: pause/resume phone input. */
 	StrikePause: (paused: boolean) => void;
-	/** Host only (IPC): the per-player tokens for the phone links. */
-	StrikePlayerTokens: (tokens: { 1: string; 2: string }) => void;
+	/** The host only: the players' links, and the setup's own code (/set/station), where each player taps their name. */
+	StrikePlayerTokens: (tokens: { 1: string; 2: string; station: string }) => void;
+	/** Host: a new code for this setup and new links. The old ones stop working. */
+	StrikeNewCode: () => void;
+	/** A phone with the setup's code: who holds it. Answered with StrikeSeat, to that phone only. */
+	StationSeat: (player: 1 | 2, key: string) => void;
+	/** To one phone: its link, or null when that one doesn't play (any more). Also the answer to StrikePlayerConnect. */
+	StrikeSeat: (seat: import('../models/types/stageStriking').StrikeSeat) => void;
 	StrikePlayerTokensRequest: () => void;
 	/** Electron-local: a detected game change (same names/payloads as the webhooks) — drives flows. */
 	GameEvent: (event: WebhookEvent, payload: unknown) => void;
@@ -397,6 +406,21 @@ export interface MessageEvents {
 	IronManLeaderboard: (data: IronManLeaderboard) => void;
 	/** Fires when a new game starts — carries the char the local player queued with */
 	IronManCurrentChar: (data: { localCharId: number | null; oppCharId: number | null }) => void;
+
+	// ── start.gg on the Tournament dashboard (startggService) ──────────────────
+	/** The card is on screen: only then Froggi asks start.gg for the next sets. */
+	StartggLook: () => void;
+	/** The account's token, from Froggi's window only. */
+	StartggConnect: (token: string) => void;
+	StartggDisconnect: () => void;
+	/** From the list, or the tournament's address. */
+	StartggTournament: (slug: string) => void;
+	/** 'station:3', 'stream:12' or '' (the whole tournament). */
+	StartggFollow: (place: string) => void;
+	StartggStart: (setId: string, bestOf?: 3 | 5) => void;
+	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
+	StartggSend: (dq?: boolean) => void;
+	StartggState: (state: StartggState) => void;
 
 	// ── Playing a minigame with a friend by short code (directService) ─────────
 	DirectHost: () => void;

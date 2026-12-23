@@ -72,7 +72,7 @@
 		pathname.startsWith('/obs/game-preview') ||
 		pathname.startsWith('/obs/opponent') ||
 		pathname.startsWith('/live') ||
-		pathname.startsWith('/set/p/') ||
+		/^\/set\/(p|station)(\/|$)/.test(pathname) ||
 		pathname.startsWith('/client/');
 	/** The overlay's address is its editor in the app (and with ?edit on this computer), the overlay itself anywhere else. */
 	const isEditor = (url: URL, electron: boolean | undefined) =>

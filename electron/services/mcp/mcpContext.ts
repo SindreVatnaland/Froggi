@@ -22,6 +22,7 @@ import type { SecretService } from '../secretService';
 import type { ChatService } from '../chat/chatService';
 import type { DirectService } from '../directService';
 import type { IronManService } from '../ironmanService';
+import type { StartggService } from '../startggService';
 import type { StatsDisplay } from '../statsDisplay';
 import type { HistoryService } from '../history/historyService';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
@@ -60,6 +61,7 @@ export const mcpContext: {
 	flowService?: FlowService;
 	secretService?: SecretService;
 	chatService?: ChatService;
+	startggService?: StartggService;
 	statsDisplay?: StatsDisplay;
 	historyService?: HistoryService;
 } = {};

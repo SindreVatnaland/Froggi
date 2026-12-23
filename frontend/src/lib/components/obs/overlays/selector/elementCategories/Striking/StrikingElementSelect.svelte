@@ -23,8 +23,8 @@
 	<p class="heading">Rock paper scissors</p>
 	<SelectOption value={CustomElement.StrikeRpsPlayer1Choice} description="Rock, paper or scissors" on:select={select}>Player 1 pick, in words</SelectOption>
 	<SelectOption value={CustomElement.StrikeRpsPlayer2Choice} description="Rock, paper or scissors" on:select={select}>Player 2 pick, in words</SelectOption>
-	<SelectOption value={CustomElement.StrikeRpsPlayer1Icon} description="It shuffles when both have picked" on:select={select}>Player 1 pick, as an icon</SelectOption>
-	<SelectOption value={CustomElement.StrikeRpsPlayer2Icon} description="It shuffles when both have picked" on:select={select}>Player 2 pick, as an icon</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsPlayer1Icon} description="Rock, paper or scissors, shuffles when both have picked" on:select={select}>Player 1 pick, as an icon</SelectOption>
+	<SelectOption value={CustomElement.StrikeRpsPlayer2Icon} description="Rock, paper or scissors, shuffles when both have picked" on:select={select}>Player 2 pick, as an icon</SelectOption>
 	<SelectOption value={CustomElement.StrikeRpsWinner} on:select={select}>RPS winner</SelectOption>
 
 	<p class="heading">Striking</p>
@@ -38,6 +38,7 @@
 	{/each}
 
 	<p class="heading">The set</p>
+	<SelectOption value={CustomElement.StrikeRound} description="For example: Winners Final" on:select={select}>Round</SelectOption>
 	<SelectOption value={CustomElement.StrikeOrderDisplay} description="For example: P2 bans 1, P1 bans 2, P2 bans 1" on:select={select}>Strike order</SelectOption>
 	<SelectOption value={CustomElement.StrikeBansRemaining} description="For the player whose turn it is" on:select={select}>Bans left</SelectOption>
 	<SelectOption value={CustomElement.StrikeTimerSeconds} description="Seconds left in this phase" on:select={select}>Timer</SelectOption>

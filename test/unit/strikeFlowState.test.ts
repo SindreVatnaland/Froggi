@@ -43,6 +43,8 @@ describe('{{state.strike}} — the stage striking object for flows', () => {
 		expect(s.history[5]).toEqual({ order: 6, game: 2, action: 'ban', stage: 'Final Destination', stageKey: 'finalDestination', player: 'p1', name: 'Mango' });
 		expect(s).toMatchObject({ turn: { player: 'p2', name: 'Zain', action: 'pick' }, score: { p1: 1, p2: 0 }, stage: null });
 		expect(s.p2.dsr).toBe('Battlefield');
+		expect(s.round).toBeNull();
+		expect(strikeFlowState({ ...base, phase: 'rps', round: 'Winners Final' } as StrikeState, character)!.round).toBe('Winners Final');
 	});
 
 	it('no set → empty; stage keys', () => {

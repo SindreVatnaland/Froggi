@@ -5,13 +5,27 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { windowPicture } from '../windowPicture';
 import { computerName, inGameHelp } from '../computer';
+import type { StartggSet, StartggState } from '../../../../frontend/src/lib/models/types/startgg';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
+
+/** start.gg in short. The token is not part of its state. */
+const startggStatus = ({ user, problem, tournaments, tournament, places, follow, sets, link }: StartggState) => {
+	const about = ({ entrants, event, round, station, stream }: StartggSet) => ({ players: entrants.map((e) => e.name).join(' vs '), event, round, station, stream });
+	return {
+		connectedAs: user ?? 'not connected (explain_topic startgg)',
+		problem,
+		tournament: tournaments.find((t) => t.slug === tournament)?.name ?? tournament,
+		showsSetsOf: follow ? (places.find((p) => p.value === follow)?.label ?? follow) : 'the whole tournament',
+		nextSets: sets?.slice(0, 5).map(about),
+		setInFroggi: link && { ...about(link.set), gamesSent: link.sent, resultSent: link.done },
+	};
+};
 
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, ngrok/Tailscale remote access, whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
@@ -26,6 +40,7 @@ export function registerDiagnosticsTools(server: McpServer) {
 				injectedOverlayIds: mcpContext.overlayInjector!.injectedOverlayIds,
 				ngrok: mcpContext.ngrokService!.getStatus(),
 				tailscale: mcpContext.messageHandler!.getTailscaleStatus(),
+				startgg: startggStatus(mcpContext.startggService!.getState()),
 				// Whether remote devices can control Froggi at all (never the password itself). See explain_topic host-password.
 				hostPasswordSet: Boolean(mcpContext.storeSettings!.getAuthorizationKey()),
 				twitchName: mcpContext.storeSettings!.getTwitchUsername() || 'not set (Minigames → Bingo → Twitch chat votes)',

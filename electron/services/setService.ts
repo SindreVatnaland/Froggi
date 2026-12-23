@@ -8,9 +8,11 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import type { GameRecord, RpsChoice, StageLogEntry, StrikeRuleset, StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
 import { STRIKE_RULESETS } from '../../frontend/src/lib/models/types/stageStriking';
-import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
-import { getPlayerSlot, getWinnerIndex, isSettledByTiebreaker } from '../../frontend/src/lib/utils/gamePredicates';
+import type { GameStats, Player } from '../../frontend/src/lib/models/types/slippiData';
+import { getGameMode, getPlayerSlot, getWinnerIndex, isSettledByTiebreaker } from '../../frontend/src/lib/utils/gamePredicates';
 import { applyTeamOrder, getTeamWinnerIndex, orderTeams, setReference, type TeamsPlayer } from '../../frontend/src/lib/utils/teams';
+import { sidesFit } from '../../frontend/src/lib/utils/strikeSides';
+import type { GameStartType, PlayerType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { MessageHandler } from './messageHandler';
 import { CHARACTER_NAMES_BY_ID, STAGE_NAMES_BY_ID } from './webhookService';
 import crypto from 'crypto';
@@ -23,6 +25,9 @@ const RPS_DURATION_MS = 30000;
 /** A set nobody touched for this long is ended on startup. */
 export const SET_IDLE_MS = 3 * 60 * 60 * 1000;
 const RPS_CHOICES: RpsChoice[] = ['rock', 'paper', 'scissors'];
+
+/** Who can be picked: Captain Falcon (0) to Ganondorf (25). */
+const isCharacter = (id: unknown) => Number.isInteger(id) && (id as number) >= 0 && (id as number) <= 25;
 
 export function makeLobbyState(): StrikeState {
 	return {
@@ -62,39 +67,48 @@ const logStage = (s: StrikeState, action: StageLogEntry['action'], stageId: numb
 	s.stageLog = [...(s.stageLog ?? []), { game: s.gameNum, action, stageId, player }];
 };
 
-/**
- * A finished game seen from the set: winner side (0 = set Player/Team 1) and the characters per side
- * [p1, p2, p1 partner, p2 partner]. `first` = the set's first game (decides who is side 1).
- */
-export function setSlotResult(game: GameStats, first: GameStats | undefined): { winner: 0 | 1 | undefined; chars: (number | null)[] } {
+/** A game's players by side of the set: [1, 2], in doubles also the second player of team 1 and of team 2.
+ *  `first` = the set's first game (decides who is side 1). */
+function playersBySlot(game: GameStats, first: GameStats | undefined): (PlayerType | undefined)[] {
 	const players = (game.settings?.players ?? []).filter((p) => p);
-	const forced = game.resultOverride ? (game.resultOverride.winnerSlot ?? undefined) : null;
 	const ref = setReference(first);
 	if (game.settings?.isTeams) {
-		const reference = first?.settings?.isTeams ? ref.teamRef : undefined;
-		const teams = applyTeamOrder(orderTeams(players, reference), ref.teamOrder);
-		const w = getTeamWinnerIndex(game, reference);
-		const ch = (t: number, i: number) => teams[t]?.players[i]?.characterId ?? null;
-		const winner = forced !== null ? forced : w === 0 || w === 1 ? w : undefined;
-		return { winner, chars: [ch(0, 0), ch(1, 0), ch(0, 1), ch(1, 1)] };
+		const [one, two] = applyTeamOrder(orderTeams(players, first?.settings?.isTeams ? ref.teamRef : undefined), ref.teamOrder);
+		return [one?.players[0], two?.players[0], one?.players[1], two?.players[1]];
 	}
-	const reference = ref.players;
-	const bySlot: (number | null)[] = [null, null, null, null];
+	const slots: (PlayerType | undefined)[] = [undefined, undefined, undefined, undefined];
 	for (const p of players) {
-		const slot = getPlayerSlot(game, p.playerIndex, reference);
-		if (slot === 0 || slot === 1) bySlot[slot] = p.characterId ?? null;
+		const slot = getPlayerSlot(game, p.playerIndex, ref.players);
+		if (slot === 0 || slot === 1) slots[slot] = p;
 	}
-	const winnerIndex = getWinnerIndex(game);
-	const w = winnerIndex === undefined ? undefined : getPlayerSlot(game, winnerIndex, reference);
-	return { winner: forced !== null ? forced : w === 0 || w === 1 ? w : undefined, chars: bySlot };
+	return slots;
 }
 
-/** Each team's players for the phones: tag (display name / connect code) else "Port N", lower port first. */
+/** A finished game seen from the set: winner side (0 = set Player/Team 1), the characters as in playersBySlot, and the
+ *  stocks left per side when they show who won (not after a quit, or when the host changed the result). */
+export function setSlotResult(game: GameStats, first: GameStats | undefined): { winner: 0 | 1 | undefined; chars: (number | null)[]; stocks?: [number, number] } {
+	const slots = playersBySlot(game, first);
+	const ref = setReference(first);
+	const w = game.resultOverride
+		? game.resultOverride.winnerSlot
+		: game.settings?.isTeams
+			? getTeamWinnerIndex(game, first?.settings?.isTeams ? ref.teamRef : undefined)
+			: getPlayerSlot(game, getWinnerIndex(game), ref.players);
+	const winner = w === 0 || w === 1 ? w : undefined;
+	const left = (p: PlayerType | undefined) => (p && game.lastFrame?.players?.[p.playerIndex]?.post?.stocksRemaining) || 0;
+	const stocks: [number, number] = [left(slots[0]) + left(slots[2]), left(slots[1]) + left(slots[3])];
+	const shown = winner !== undefined && !game.resultOverride && !game.isMock && stocks[winner] > stocks[winner === 0 ? 1 : 0];
+	return { winner, chars: slots.map((p) => p?.characterId ?? null), ...(shown ? { stocks } : {}) };
+}
+
+/** On a phone and the dashboard: tag (display name / connect code), else "Port N". */
+const memberName = (p: TeamsPlayer | undefined, i: number) => (p ? p.displayName || p.connectCode || `Port ${p.port ?? p.playerIndex + 1}` : `Player ${i + 1}`);
+
+/** Each team's players for the phones, lower port first. */
 export function teamMembersOf(players: (TeamsPlayer | null | undefined)[] | undefined): StrikeState['teamMembers'] {
 	const teams = orderTeams(players ?? []);
 	if (teams.length < 2) return null;
-	const name = (p: TeamsPlayer | undefined, i: number) => (p ? p.displayName || p.connectCode || `Port ${p.port ?? p.playerIndex + 1}` : `Player ${i + 1}`);
-	const pair = (i: 0 | 1): [string, string] => [name(teams[i].players[0], 0), name(teams[i].players[1], 1)];
+	const pair = (i: 0 | 1): [string, string] => [memberName(teams[i].players[0], 0), memberName(teams[i].players[1], 1)];
 	return { p1: pair(0), p2: pair(1) };
 }
 
@@ -118,6 +132,35 @@ function rpsResolve(p1: RpsChoice, p2: RpsChoice): 1 | 2 | null {
 
 const key = (player: 1 | 2): 'p1' | 'p2' => (player === 1 ? 'p1' : 'p2');
 const other = (player: 1 | 2): 1 | 2 => (player === 1 ? 2 : 1);
+
+/** The set with everything on the other side: 1 is 2 and 2 is 1. */
+function flipped(s: StrikeState): StrikeState {
+	const flip = (n: 1 | 2 | null | undefined) => (n === 1 ? 2 : n === 2 ? 1 : (n ?? null));
+	const pair = <T,>(o: { p1: T; p2: T }) => ({ p1: o.p2, p2: o.p1 });
+	return {
+		...s,
+		p1Name: s.p2Name,
+		p2Name: s.p1Name,
+		score: pair(s.score),
+		characters: pair(s.characters),
+		partnerCharacters: s.partnerCharacters ? pair(s.partnerCharacters) : s.partnerCharacters,
+		teamMembers: s.teamMembers ? pair(s.teamMembers) : s.teamMembers,
+		rps: { p1: s.rps.p2, p2: s.rps.p1, winner: flip(s.rps.winner) },
+		dsrStages: pair(s.dsrStages),
+		lastWinner: flip(s.lastWinner),
+		currentStriker: flip(s.currentStriker),
+		strikeOrder: s.strikeOrder.map(([p, n]) => [other(p), n] as [1 | 2, number]),
+		connectedPlayers: s.connectedPlayers.map((p) => other(p)),
+		agreement: s.agreement ? { ...s.agreement, requestedBy: other(s.agreement.requestedBy) } : s.agreement,
+		setWinner: flip(s.setWinner ?? null),
+		stageLog: (s.stageLog ?? []).map((e) => ({ ...e, player: flip(e.player) })),
+		games: s.games.map((g) => ({
+			...g, winner: flip(g.winner), p1Char: g.p2Char, p2Char: g.p1Char, p1PartnerChar: g.p2PartnerChar, p2PartnerChar: g.p1PartnerChar,
+			...(g.stocks ? { stocks: [g.stocks[1], g.stocks[0]] as [number, number] } : {}),
+		})),
+		sidesSwapped: !s.sidesSwapped,
+	};
+}
 
 /**
  * Set flow (Melee ruleset):
@@ -154,6 +197,7 @@ export class ElectronSetService {
 			this.log.info('Ending a set that was idle for over 3 hours');
 			this.state = makeLobbyState();
 			this.strikeStore.setStrikeState(this.state);
+			this.newTokens();
 		}
 		this.resumeRpsTimer();
 		this.initListeners();
@@ -177,7 +221,7 @@ export class ElectronSetService {
 
 	/** To the host only: the window, and devices with the host password (HOST_DATA_TOPICS). */
 	private sendTokens(tokens = this.tokens()) {
-		this.messageHandler.sendMessage('StrikePlayerTokens', tokens);
+		this.messageHandler.sendMessage('StrikePlayerTokens', { ...tokens, station: this.strikeStore.getStation() });
 	}
 
 	/** Which player a token belongs to; undefined = no token (host). null = invalid token. */
@@ -205,28 +249,68 @@ export class ElectronSetService {
 			this.setState(s);
 			return;
 		}
-		const flip = (n: 1 | 2 | null | undefined) => (n === 1 ? 2 : n === 2 ? 1 : (n ?? null));
-		const pair = <T,>(o: { p1: T; p2: T }) => ({ p1: o.p2, p2: o.p1 });
+		this.setState(flipped(s));
+	}
+
+	/**
+	 * The people sit the other way round than the set has them: names, phones and what they chose change sides, the results
+	 * stay with the ports. (Fix set… → Swap sides moves both: who is shown as Player 1.)
+	 */
+	private swapPeople() {
+		const s = this.state;
+		const played = s.games.some((g) => !g.warmup);
+		const people = flipped(s);
 		this.setState({
-			...s,
-			p1Name: s.p2Name,
-			p2Name: s.p1Name,
-			score: pair(s.score),
-			characters: pair(s.characters),
-			partnerCharacters: s.partnerCharacters ? pair(s.partnerCharacters) : s.partnerCharacters,
-			teamMembers: s.teamMembers ? pair(s.teamMembers) : s.teamMembers,
-			rps: { p1: s.rps.p2, p2: s.rps.p1, winner: flip(s.rps.winner) },
-			dsrStages: pair(s.dsrStages),
-			lastWinner: flip(s.lastWinner),
-			currentStriker: flip(s.currentStriker),
-			strikeOrder: s.strikeOrder.map(([p, n]) => [other(p), n] as [1 | 2, number]),
-			connectedPlayers: s.connectedPlayers.map((p) => other(p)),
-			agreement: s.agreement ? { ...s.agreement, requestedBy: other(s.agreement.requestedBy) } : s.agreement,
-			setWinner: flip(s.setWinner ?? null),
-			stageLog: (s.stageLog ?? []).map((e) => ({ ...e, player: flip(e.player) })),
-			games: s.games.map((g) => ({ ...g, winner: flip(g.winner), p1Char: g.p2Char, p2Char: g.p1Char, p1PartnerChar: g.p2PartnerChar, p2PartnerChar: g.p1PartnerChar })),
-			sidesSwapped: !s.sidesSwapped,
+			...people,
+			score: s.score,
+			dsrStages: s.dsrStages,
+			games: s.games,
+			lastWinner: s.setWinner ? people.lastWinner : s.lastWinner, // the host named a person
+			currentStriker: played ? s.currentStriker : people.currentStriker,
+			agreement: null,
+			...(s.phase === 'setComplete' ? { characters: s.characters, partnerCharacters: s.partnerCharacters } : {}),
 		});
+		if (played) this.restartStepNow(); // the wrong one had the turn
+		this.log.info(`${people.p1Name} plays on the lower port: names and phones changed sides`);
+	}
+
+	/** What a game that counts tells about the people: names nobody typed, and whether they sit where the set has them. */
+	private meet(game: GameStats, first: GameStats | undefined) {
+		const slots = playersBySlot(game, first);
+		const players = slots.filter((p): p is PlayerType => !!p);
+		const s = this.state;
+		if (!s.setPlayers?.length) {
+			const named = (now: string, fallback: string, p: PlayerType | undefined) => (now === fallback ? p?.displayName || p?.connectCode || fallback : now);
+			const member = (side: 'p1' | 'p2', i: 0 | 1, p: PlayerType | undefined) => {
+				const now = s.teamMembers?.[side][i];
+				return !now || /^(Player|Port) \d$/.test(now) ? memberName(p, i) : now;
+			};
+			this.setState({
+				...s,
+				setPlayers: players.length && players.every((p) => p.connectCode) ? players.map(({ connectCode, playerIndex }) => ({ connectCode, playerIndex })) : null,
+				p1Name: named(s.p1Name, 'Player 1', slots[0]),
+				p2Name: named(s.p2Name, 'Player 2', slots[1]),
+				...(game.settings?.isTeams ? { teamMembers: { p1: [member('p1', 0, slots[0]), member('p1', 1, slots[2])], p2: [member('p2', 0, slots[1]), member('p2', 1, slots[3])] } } : {}),
+			});
+		}
+		if (this.state.sidesSure) return;
+		const fit = game.isMock ? true : sidesFit(this.state, slots); // added by hand: the host said who won
+		if (fit === false) this.swapPeople();
+		if (fit !== null) this.setState({ ...this.state, sidesSure: true });
+	}
+
+	/** A game starts. `players` by side, as in playersBySlot. */
+	gameStarted(players: Player[]) {
+		if (this.state.phase === 'setComplete' && !this.state.over) this.setState({ ...this.state, over: true });
+		// The names on stream are right from the first second. Proven only when the game counts: this can be a warm-up.
+		if (this.state.phase === 'playing' && !this.state.sidesSure && sidesFit(this.state, players) === false) this.swapPeople();
+	}
+
+	/** The host knows who sits where. */
+	private people(swapped: boolean) {
+		if (this.state.phase === 'lobby') return;
+		if (swapped !== !!this.state.sidesSwapped) this.swapPeople();
+		this.setState({ ...this.state, sidesSure: true });
 	}
 
 	/** Rename a side (players type their own tag; the host can overwrite it). Empty = the default name. */
@@ -341,7 +425,7 @@ export class ElectronSetService {
 		this.sendTokens(this.newTokens());
 	}
 
-	startSet(p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement = true, ruleset: StrikeRuleset = 'singles', tags?: { p1: [string, string]; p2: [string, string] }) {
+	startSet(p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement = true, ruleset: StrikeRuleset = 'singles', tags?: { p1: [string, string]; p2: [string, string] }, round = '') {
 		this.clearRpsTimer();
 		this.history = [];
 		const fallback = ruleset === 'doubles' ? ['Team 1', 'Team 2'] : ['Player 1', 'Player 2'];
@@ -350,12 +434,15 @@ export class ElectronSetService {
 			p1Name: p1Name || fallback[0],
 			p2Name: p2Name || fallback[1],
 			bestOf,
+			round: round.trim().slice(0, 60),
 			allowAgreement,
 			ruleset,
 			starters: [...STRIKE_RULESETS[ruleset].starters],
 			counterpicks: [...STRIKE_RULESETS[ruleset].counterpicks],
 			phase: 'charSelect',
+			// Whose links stay (a rematch): the same phones, each for the same name.
 			connectedPlayers: this.state.connectedPlayers ?? [],
+			sidesSwapped: this.state.sidesSwapped,
 			teamMembers: ruleset === 'doubles' ? withTypedTags(teamMembersOf(this.storeLiveStats.getGameSettings()?.players), tags) : null,
 		});
 		this.log.info(`Set started: ${p1Name} vs ${p2Name} BO${bestOf}`);
@@ -456,7 +543,7 @@ export class ElectronSetService {
 		this.setState(s);
 	}
 
-	reportWinner(player: 1 | 2, playedStageId?: number) {
+	reportWinner(player: 1 | 2, playedStageId?: number, stocks?: [number, number]) {
 		const s = { ...this.state };
 		if (s.phase !== 'playing') return;
 
@@ -479,6 +566,7 @@ export class ElectronSetService {
 			p2Char: s.characters.p2,
 			p1PartnerChar: s.partnerCharacters?.p1 ?? null,
 			p2PartnerChar: s.partnerCharacters?.p2 ?? null,
+			...(stocks ? { stocks } : {}),
 			warmup: false,
 		};
 		s.games = [...s.games, game];
@@ -546,8 +634,7 @@ export class ElectronSetService {
 	endMatch(winner: 1 | 2 | null) {
 		this.clearRpsTimer();
 		if (winner === null) {
-			this.setState({ ...makeLobbyState(), connectedPlayers: this.state.connectedPlayers ?? [] });
-			this.storeLiveStats.setBestOf(3);
+			this.closeSet();
 			this.log.info('Match cancelled by the host');
 			return;
 		}
@@ -562,18 +649,20 @@ export class ElectronSetService {
 		this.log.info(`Match ended by the host — winner: player ${winner}`);
 	}
 
+	/** The host's set is running, and a game that starts now is one of it. */
+	isPlaying(settings: GameStartType): boolean {
+		const { phase, over } = this.state;
+		return phase !== 'lobby' && phase !== 'setComplete' && !over && this.gameBelongsToSet({ settings } as GameStats);
+	}
+
 	/** Does this Slippi game belong to the running set? (same players; never ranked/unranked) */
 	private gameBelongsToSet(game: GameStats): boolean {
-		const mode = game.settings?.matchInfo?.mode;
+		const mode = game.settings?.matchInfo?.mode ?? getGameMode(game.settings); // a game that starts has no mode yet
 		if (mode === 'ranked' || mode === 'unranked') return false;
 		const players = (game.settings?.players ?? []).filter((p) => p);
 		const known = this.state.setPlayers;
 		if (!known?.length) return true;
-		return players.every((p) =>
-			p.connectCode
-				? known.some((k) => k.connectCode === p.connectCode)
-				: known.some((k) => !k.connectCode && k.playerIndex === p.playerIndex),
-		);
+		return players.every((p) => known.some((k) => k.connectCode === p.connectCode));
 	}
 
 	/** Run a striking action; if it changed the state, remember the state before it (host undo). */
@@ -663,7 +752,6 @@ export class ElectronSetService {
 	loadGames(games: GameStats[]) {
 		if (this.state.phase === 'lobby' || !games.length) return;
 		const first = games[0];
-		const players = (first.settings?.players ?? []).filter((p) => p);
 		this.history = [];
 		this.setState({
 			...this.state,
@@ -675,12 +763,13 @@ export class ElectronSetService {
 			bans: [],
 			agreement: null,
 			setWinner: null,
-			setPlayers: players.map((p) => ({ connectCode: p.connectCode ?? '', playerIndex: p.playerIndex })),
-			...(first.settings?.isTeams ? { teamMembers: teamMembersOf(players) } : {}),
+			setPlayers: null,
+			over: false,
 		});
+		this.meet(first, first);
 		for (const game of games) {
 			if (isSettledByTiebreaker(game, games)) continue;
-			const { winner, chars } = setSlotResult(game, first);
+			const { winner, chars, stocks } = setSlotResult(game, first);
 			if (winner === undefined) continue;
 			this.setState({
 				...this.state,
@@ -689,7 +778,7 @@ export class ElectronSetService {
 				characters: { p1: chars[0], p2: chars[1] },
 				partnerCharacters: { p1: chars[2], p2: chars[3] },
 			});
-			this.reportWinner(winner === 0 ? 1 : 2, game.settings?.stageId ?? undefined);
+			this.reportWinner(winner === 0 ? 1 : 2, game.settings?.stageId ?? undefined, stocks);
 			if (this.state.phase === 'setComplete') break;
 		}
 		if (!this.state.games.length) this.setState({ ...this.state, phase: 'charSelect', finalStageId: null });
@@ -703,24 +792,13 @@ export class ElectronSetService {
 			this.log.info('Ignoring a game that is not part of the running set');
 			return;
 		}
-		if (!this.state.setPlayers?.length) {
-			const players = (game.settings?.players ?? []).filter((p) => p);
-			const tag = (i: number, fallback: string) => players[i]?.displayName || players[i]?.connectCode || fallback;
-			this.setState({
-				...this.state,
-				setPlayers: players.map((p) => ({ connectCode: p.connectCode ?? '', playerIndex: p.playerIndex })),
-				// Names left at the default get the players' tags once Slippi knows them.
-				p1Name: this.state.p1Name === 'Player 1' ? tag(0, 'Player 1') : this.state.p1Name,
-				p2Name: this.state.p2Name === 'Player 2' ? tag(1, 'Player 2') : this.state.p2Name,
-				...(game.settings?.isTeams ? { teamMembers: teamMembersOf(players) } : {}),
-			});
-		}
 		const recentGames = await this.storeGames.getRecentGames();
-		const { winner: slot } = setSlotResult(game, recentGames.find((g) => g.settings?.players?.length));
+		const first = recentGames.find((g) => g.settings?.players?.length);
+		const { winner: slot, stocks } = setSlotResult(game, first);
 		if (slot === undefined) return; // tie / handwarmers / no result → TO decides
-		if (slot !== 0 && slot !== 1) return;
+		this.meet(game, first);
 		this.log.info(`Auto-reporting game winner: set player ${slot + 1}`);
-		this.act(() => this.reportWinner(slot === 0 ? 1 : 2, game.settings?.stageId ?? undefined));
+		this.act(() => this.reportWinner(slot === 0 ? 1 : 2, game.settings?.stageId ?? undefined, stocks));
 	}
 
 
@@ -730,24 +808,30 @@ export class ElectronSetService {
 	 * DSR, game number and the next step match. Nothing changes when the results are the same.
 	 */
 	syncFromGames(games: GameStats[]) {
-		if (this.state.phase === 'lobby') return;
+		if (this.state.phase === 'lobby' || this.state.over) return;
 		const setGames = games.filter((g) => this.gameBelongsToSet(g));
+		if (games.length && !setGames.length) return; // somebody else's games
 		const first = setGames[0];
 		const records: GameRecord[] = [];
+		let last: GameStats | undefined;
 		for (const g of setGames) {
 			if (isSettledByTiebreaker(g, setGames)) continue; // a tie Slippi replayed as a tiebreaker
-			const { winner, chars } = setSlotResult(g, first);
+			const { winner, chars, stocks } = setSlotResult(g, first);
 			if (winner === undefined) continue; // a tie / no result doesn't count
+			last = g;
 			records.push({
 				stageId: g.settings?.stageId ?? -1,
 				winner: winner === 0 ? 1 : 2,
 				p1Char: chars[0], p2Char: chars[1], p1PartnerChar: chars[2], p2PartnerChar: chars[3],
+				...(stocks ? { stocks } : {}),
 				warmup: false,
 			});
 		}
 		const key = (rs: GameRecord[]) => rs.filter((r) => !r.warmup).map((r) => `${r.winner}@${r.stageId}`).join(',');
 		if (key(records) === key(this.state.games)) return;
 		this.log.info(`Set games changed — rebuilding the set from ${records.length} result(s)`);
+		if (last) this.meet(last, first);
+		else this.setState({ ...this.state, setPlayers: null, sidesSure: false }); // the host took them all out
 		this.rebuildFromRecords(records);
 	}
 
@@ -775,7 +859,7 @@ export class ElectronSetService {
 				characters: { p1: r.p1Char, p2: r.p2Char },
 				partnerCharacters: { p1: r.p1PartnerChar ?? null, p2: r.p2PartnerChar ?? null },
 			});
-			this.reportWinner(r.winner, r.stageId >= 0 ? r.stageId : undefined);
+			this.reportWinner(r.winner, r.stageId >= 0 ? r.stageId : undefined, r.stocks);
 			if (this.state.phase === 'setComplete') break;
 		}
 		// Games were edited: keep the stage log of the games before the current one.
@@ -844,24 +928,25 @@ export class ElectronSetService {
 	}
 
 	playerConnect(player: 1 | 2) {
-		const s = { ...this.state };
-		const already = s.connectedPlayers ?? [];
-		if (!already.includes(player)) {
-			s.connectedPlayers = [...already, player];
-			this.maybeStartRpsTimer(s); // starts the 30s clock once both are in
-		}
+		const already = this.state.connectedPlayers ?? [];
+		if (already.includes(player)) return; // a phone that woke up: it gets the state anyway
+		const s = { ...this.state, connectedPlayers: [...already, player] };
+		this.maybeStartRpsTimer(s); // starts the 30s clock once both are in
 		this.setState(s);
 	}
 
 	private initListeners() {
-		this.clientEmitter.on('StartSet', async (p1Name, p2Name, bestOf, allowAgreement, ruleset, teams) => {
-			// Someone else's turn at this setup. A rematch keeps its links, and so does a set that is started over.
+		this.clientEmitter.on('StartSet', async (p1Name, p2Name, bestOf, allowAgreement, ruleset, teams, round) => {
+			// Someone else's turn at this setup: new links. A rematch keeps them, and so does a set that starts over, also when
+			// one of its names was wrong or it had none.
 			const last = this.state;
-			if (last.phase === 'setComplete' && (last.p1Name !== p1Name || last.p2Name !== p2Name)) this.closeSet();
+			const others = [last.p1Name !== p1Name, last.p2Name !== p2Name];
+			const running = last.phase !== 'lobby' && !/^(Player|Team) \d$/.test(last.p1Name);
+			if (last.phase === 'setComplete' ? others.some(Boolean) : running && others.every(Boolean)) this.closeSet();
 			// Start first so player actions right after the start aren't dropped while games clear.
-			this.startSet(p1Name, p2Name, bestOf, allowAgreement ?? true, ruleset ?? 'singles', teams?.tags);
+			this.startSet(p1Name, p2Name, bestOf, allowAgreement ?? true, ruleset ?? 'singles', teams?.tags, String(round ?? ''));
 			this.storeLiveStats.setBestOf(bestOf); // for overlays, win chances and when the set is over
-			await this.storeGames.clearRecentGames();
+			await this.storeGames.startOver();
 			this.localEmitter.emit('SetStarted', { p1Name: this.state.p1Name, p2Name: this.state.p2Name, bestOf, ruleset: ruleset ?? 'singles' });
 		});
 		// Player striking actions also bring the Strike Phase scene up (after Post Game).
@@ -880,14 +965,15 @@ export class ElectronSetService {
 			if (accepted === false) return; // rejected (wrong player / not their turn)
 			this.announce(what, who);
 		};
-		// Phones may only act as themselves (player-argument events) or on their own turn.
+		// Phones may only act as themselves (player-argument events) or on their own turn. What they send is checked before it is
+		// kept: a made-up value in the state breaks whatever reads it, also after a restart.
 		const own = (token: string | undefined, player: 1 | 2) => this.allowedAs(token, player);
 		const turn = (token: string | undefined) => this.allowedAs(token, this.state.currentStriker);
-		this.clientEmitter.on('RpsChoice', striking('rps', (player) => player, (player, choice, token) => own(token, player) && this.rpsChoice(player, choice)));
-		this.clientEmitter.on('RpsWinnerOrder', striking('order', () => this.state.rps.winner, (first, token) => this.allowedAs(token, this.state.rps.winner) && this.rpsWinnerOrder(first)));
+		this.clientEmitter.on('RpsChoice', striking('rps', (player) => player, (player, choice, token) => own(token, player) && RPS_CHOICES.includes(choice) && this.rpsChoice(player, choice)));
+		this.clientEmitter.on('RpsWinnerOrder', striking('order', () => this.state.rps.winner, (first, token) => this.allowedAs(token, this.state.rps.winner) && (first === 1 || first === 2) && this.rpsWinnerOrder(first)));
 		this.clientEmitter.on('StrikeStage', striking(() => (this.state.phase === 'stageBan' ? 'ban' : 'strike'), () => this.state.currentStriker, (stageId, token) => turn(token) && this.strikeStage(stageId)));
 		this.clientEmitter.on('PickStage', striking('pick', () => this.state.currentStriker, (stageId, token) => turn(token) && this.pickStage(stageId)));
-		this.clientEmitter.on('SelectCharacter', striking('character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && this.selectCharacter(player, charId, partnerCharId)));
+		this.clientEmitter.on('SelectCharacter', striking('character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && isCharacter(charId) && (this.state.ruleset !== 'doubles' || isCharacter(partnerCharId)) && this.selectCharacter(player, charId, partnerCharId)));
 		this.clientEmitter.on('StrikeSetName', (player, name, token) => {
 			const who = this.tokenPlayer(token);
 			if (who !== undefined && who !== player) return; // a phone may only rename itself
@@ -895,6 +981,7 @@ export class ElectronSetService {
 		});
 		this.clientEmitter.on('StrikeAgreeRequest', striking('agreement', (player) => player, (player, stageId, token) => own(token, player) && this.requestAgreement(player, stageId)));
 		this.clientEmitter.on('StrikeAgreeResponse', striking('agreement', (player) => player, (player, accept, token) => own(token, player) && this.answerAgreement(player, accept)));
+		this.clientEmitter.on('StrikePeople', (swapped) => this.people(swapped === true));
 		this.clientEmitter.on('StrikeEndMatch', (winner) => this.endMatch(winner));
 		this.clientEmitter.on('StrikeUndoAction', () => this.undoAction());
 		this.clientEmitter.on('StrikeRestartStep', () => this.restartStep());
@@ -906,6 +993,11 @@ export class ElectronSetService {
 		this.clientEmitter.on('UndoLastGame', () => this.undoLastGame());
 		this.clientEmitter.on('ResetSet', () => this.closeSet());
 		this.clientEmitter.on('StrikePlayerTokensRequest', () => this.sendTokens());
+		this.clientEmitter.on('StrikeNewCode', () => {
+			this.strikeStore.newStation();
+			this.sendTokens(this.newTokens());
+			this.setState({ ...this.state, connectedPlayers: [] });
+		});
 		this.localEmitter.on('SidesSwapped', (kind) => this.swapSides(kind));
 		this.clientEmitter.on('StrikePlayerConnect', (player, token) => {
 			if (this.allowedAs(token, player)) this.playerConnect(player);

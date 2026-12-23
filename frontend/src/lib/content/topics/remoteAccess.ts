@@ -24,7 +24,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 				items: [
 					'Open the Tournament dashboard on your phone: the phone icon in Froggi\'s sidebar shows a QR code. Local works on the venue Wi-Fi, Remote works from anywhere (Tailscale, Settings → Remote access).',
 					'Controlling Froggi needs the host password (Settings → Host password on the host PC); the phone asks for it the first time.',
-					'Players only need their own striking link from the dashboard, no password.',
+					'Players only need the QR code from the dashboard, no password.',
 				],
 			},
 		],
