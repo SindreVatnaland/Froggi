@@ -91,7 +91,7 @@
 				<b>{PHASE_TEXT[s.phase] ?? s.phase}</b>
 				{#if turnText}<span class="note">{turnText}</span>{/if}
 			</span>
-			{#if s.paused}<span class="tag">Paused</span>{/if}
+			{#if s.paused}<span class="tag tag-warning">Paused</span>{/if}
 			{#if s.phase !== 'setComplete'}<span class="tag">Game {s.gameNum}</span>{/if}
 		</div>
 

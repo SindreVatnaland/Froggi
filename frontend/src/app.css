@@ -13,6 +13,13 @@
 	--success-color: #22c55e;
 	--warning-color: #ff9800;
 	--danger-color: #f44336;
+	/* A state as a tag: its words, and 16 % of the colour on the paper under them. */
+	--success-ink: #14692f;
+	--success-tint: #d8e9cf;
+	--warning-ink: #8a4b00;
+	--warning-tint: #fce2c0;
+	--danger-ink: #a3221a;
+	--danger-tint: #fad4c9;
 	/* The lock on a secret, in the colour of the text. */
 	--lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23450d21' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
 }
@@ -29,6 +36,12 @@
 		--success-color: #0f5f2c;
 		--warning-color: #915801;
 		--danger-color: #a72d25;
+		--success-ink: #7fd69b;
+		--success-tint: #1b3224;
+		--warning-ink: #f2b866;
+		--warning-tint: #3a2c16;
+		--danger-ink: #f59b93;
+		--danger-tint: #39201e;
 		--lock-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d1d1d1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='11' x='3' y='11' rx='2'/%3E%3Cpath d='M7 11V7a5 5 0 0 1 10 0v4'/%3E%3C/svg%3E");
 	}
 }
@@ -335,6 +348,22 @@ main {
 		font-size: 0.75rem;
 		line-height: 1.25rem;
 		white-space: nowrap;
+	}
+	/* Good, waits for you, wrong. A tag that only says what something is has no colour. */
+	.tag-ok {
+		border-color: var(--success-tint);
+		background-color: var(--success-tint);
+		color: var(--success-ink);
+	}
+	.tag-warning {
+		border-color: var(--warning-tint);
+		background-color: var(--warning-tint);
+		color: var(--warning-ink);
+	}
+	.tag-danger {
+		border-color: var(--danger-tint);
+		background-color: var(--danger-tint);
+		color: var(--danger-ink);
 	}
 	/* A value in a text: what a flow fills in there, by its name. keyHtml makes them (components/flows/keyText.ts). */
 	.value {

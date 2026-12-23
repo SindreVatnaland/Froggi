@@ -21,6 +21,7 @@ One look for every page (user decision, 2026-12-22): paper, ink and thin lines. 
 | `--line-color` | thin lines, control borders, "theirs" |
 | `--tint-color` | hover, the area around the editor's canvas |
 | `--success-color` `--warning-color` `--danger-color` | dots only, words stay ink (an error message may be `--danger-color`) |
+| `--success-ink` on `--success-tint` (warning, danger alike) | a state as a tag (`.tag-ok` `.tag-warning` `.tag-danger`), a finished setup step |
 
 Never a hand-written colour, `opacity` as a text colour, a shadow or a gradient. Exceptions: brand marks (Discord, Buy Me a Coffee), flow card kinds, the game drawing, overlay elements (their colours belong to the overlay). No `color-mix()` or `:has()` in anything that shows on stream: OBS 30 is Chromium 103.
 
@@ -59,7 +60,7 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 - `.field` for text, numbers, lists. The label stands above as `.note`, or left in a `.prop` row (editor panels).
 - What folds out is a `<details>`: a whole row gets `ChevronDown` on its right, a line of text gets `class="fold"` with `ChevronRight` in front. The arrow turns by itself.
 - `.value` = a value inside a text (flows, webhooks): its name as a small label, with a lock for a secret (a background picture, `--lock-icon` per colour scheme: a button shows no `::before`), underlined in red when nothing makes it. Only `keyHtml` makes them (`flows.md`).
-- `.tag` = a short state or kind. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
+- `.tag` = a short state or kind. With a colour only when it means good (`.tag-ok`: set, up to date, playing now), waits for you (`.tag-warning`: update ready, called, paused) or wrong (`.tag-danger`); "Windows only", "singles" and the like stay plain. Not a tag and a dot for the same thing. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
 - Icons: lucide-svelte, 16 px in buttons, 18 to 20 px in rows, stroke 1.5 to 2.
 - Corners .25rem on controls, .375rem on frames. Focus is visible (ink outline), disabled is 45 %.
 

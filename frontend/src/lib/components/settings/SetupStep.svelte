@@ -20,5 +20,5 @@
 	.grow { min-width: 12rem; }
 	.locked { color: var(--muted-color); }
 	.number { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border: 1px solid currentColor; border-radius: 50%; font-size: 0.75rem; font-weight: 600; }
-	.done { border-color: var(--secondary-color); background: var(--secondary-color); color: var(--primary-color); }
+	.done { border-color: var(--success-tint); background: var(--success-tint); color: var(--success-ink); }
 </style>

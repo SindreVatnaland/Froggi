@@ -11,8 +11,10 @@
 	import { changePassword } from '$lib/components/auth/access';
 	import Locked from '$lib/components/auth/Locked.svelte';
 	import Unlock from '$lib/components/auth/Unlock.svelte';
+	import { AutoUpdaterStatus } from '$lib/models/enum';
 	import {
 		authorizationKey,
+		autoUpdater,
 		chatOpen,
 		electronEmitter,
 		froggiSettings,
@@ -39,7 +41,7 @@
 		}
 		const result = await changePassword(key);
 		if (result === 'noAnswer') notifications.danger('No answer. Is Froggi running?', 3000);
-		else if (result === 'wrong' || $authorizationKey !== key) notifications.danger('The password was not changed', 3000);
+		else if (result !== 'ok' || $authorizationKey !== key) notifications.danger('The password was not changed', 3000);
 		else notifications.success('Password saved', 1500);
 	};
 
@@ -49,6 +51,14 @@
 		authKey = Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => chars[n % chars.length]).join('');
 		return setKey();
 	};
+
+	/** What the version's tag says; nothing while it looks or downloads. */
+	const UPDATE: Partial<Record<AutoUpdaterStatus, { look: string; says: string }>> = {
+		[AutoUpdaterStatus.UpToDate]: { look: 'tag-ok', says: 'Up to date' },
+		[AutoUpdaterStatus.UpdateAvailable]: { look: 'tag-warning', says: 'Update ready' },
+		[AutoUpdaterStatus.DownloadComplete]: { look: 'tag-warning', says: 'Ready to install' },
+	};
+	$: update = UPDATE[$autoUpdater.status];
 
 	const saveLogs = () => $electronEmitter.emit('LogsSave');
 	const copyLogs = () => $electronEmitter.emit('LogsCopy');
@@ -145,7 +155,10 @@
 </script>
 
 <Page>
-	<h2 class="heading" id="host-password">Host password</h2>
+	<div class="head first">
+		<h2 class="heading" id="host-password">Host password</h2>
+		{#if $isElectron && $authorizationKey}<span class="tag tag-ok">Set</span>{/if}
+	</div>
 	<div class="frame">
 		{#if $isAuthorized}
 			{#if $isElectron && !$authorizationKey}<p class="row"><span class="dot dot-warning" /> Set one to control Froggi from your phone</p>{/if}
@@ -173,7 +186,7 @@
 	<Locked>
 	<h2 class="heading">Updates</h2>
 	<div class="frame">
-		<div class="row"><span class="grow"><b>Version</b></span><span class="note">{$froggiSettings?.version ?? ''}</span></div>
+		<div class="row"><span class="grow"><b>Version</b><span class="note">{$froggiSettings?.version ?? ''}</span></span>{#if update}<span class="tag {update.look}">{update.says}</span>{/if}</div>
 		<label class="row">
 			<span class="grow"><b>Get beta releases</b></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.betaOptIn} on:change={toggleBeta} />
@@ -187,7 +200,7 @@
 			</div>
 		</div>
 		<label class="row">
-			<span class="grow"><b>Send crash reports</b><span class="note">Errors and recent logs, without personal data</span></span>
+			<span class="grow"><b>Send crash reports</b><span class="note">Errors and recent logs. Names, codes and passwords are taken out</span></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.crashReportsEnabled === true} on:change={toggleCrashReports} />
 		</label>
 	</div>
@@ -212,7 +225,7 @@
 		<div class="frame">
 			<div class="row">
 				<span class="grow"><b>Tailscale</b><span class="note">Always the same address</span></span>
-				<span class="tag">Recommended</span>
+				<span class="tag tag-ok">Recommended</span>
 			</div>
 			<SetupStep n={1} label={tsInstalled ? 'Tailscale is installed' : 'Install Tailscale'} done={tsInstalled}>
 				{#if !tsInstalled}<button class="btn" on:click={openTailscaleDownload}>Download</button>{/if}
@@ -298,7 +311,7 @@
 							</div>
 						{/if}
 					{:else}
-						<div class="row"><span class="grow"><b>AI apps on your other devices</b></span><span class="tag">Needs Tailscale</span></div>
+						<div class="row"><span class="grow"><b>AI apps on your other devices</b></span><span class="tag tag-warning">Needs Tailscale</span></div>
 					{/if}
 				</details>
 			{/if}
@@ -325,7 +338,7 @@
 		{#if feedbackType === 'bug'}
 			<label class="logs">
 				<input type="checkbox" class="switch" bind:checked={includeLogs} />
-				<span>Add recent logs, without personal data</span>
+				<span>Add recent logs. Names, codes and passwords are taken out</span>
 			</label>
 		{/if}
 		<button class="btn btn-main" disabled={!feedbackMessage.trim()}>Send</button>
@@ -345,6 +358,7 @@
 <style>
 	.head { display: flex; align-items: baseline; justify-content: space-between; margin-top: 1.5rem; }
 	.head .heading { margin-top: 0; }
+	.first { margin-top: 0; }
 	.token { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.token .field { flex: 1 1 11rem; }
 	details { border-top: 1px solid var(--line-color); }

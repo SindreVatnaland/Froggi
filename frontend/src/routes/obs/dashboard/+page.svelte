@@ -366,7 +366,7 @@
 					<div class="stage">
 						{#if stageId}<img src="/image/stages/{stageId}.png" alt="" on:error={hideOnError} />{/if}
 						<span class="note">{stageName}</span>
-						<span class="tag">{$gameState}</span>
+						<span class="tag" class:tag-ok={$gameState === InGameState.Running} class:tag-warning={$gameState === InGameState.Paused}>{$gameState}</span>
 					</div>
 				{/if}
 			{/each}

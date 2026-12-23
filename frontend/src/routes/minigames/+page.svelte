@@ -1069,7 +1069,7 @@
 			<p class="dialog-title">Best times alone</p>
 			{#each times as { title, isCurrent, entries }}
 				<div>
-					<p><b>{title}</b> {#if isCurrent}<span class="tag">Chosen now</span>{/if}</p>
+					<p><b>{title}</b> {#if isCurrent}<span class="tag tag-ok">Chosen now</span>{/if}</p>
 					<table>
 						<tbody>
 							{#each entries as entry, i}

@@ -51,12 +51,12 @@
 	{/if}
 	<div class="more">
 		{#if favouriteScenes.length}<button class="btn-quiet" on:click={() => (showAll = !showAll)}>{showAll ? 'Hide other scenes' : 'All scenes'}</button>{/if}
-		<button class="btn-quiet" on:click={() => (pickOpen = true)}>{favouriteScenes.length ? 'Edit favourites' : 'Pick favourite scenes'}</button>
+		<button class="btn-quiet" on:click={() => (pickOpen = true)}>{favouriteScenes.length ? 'Edit favorites' : 'Pick favorite scenes'}</button>
 	</div>
 
 	<Modal bind:open={pickOpen} on:close={() => (pickOpen = false)}>
 		<div class="dialog">
-			<p class="dialog-title">Favourite scenes</p>
+			<p class="dialog-title">Favorite scenes</p>
 			<div class="frame list">
 				{#each scenes as name (name)}
 					<label class="row">

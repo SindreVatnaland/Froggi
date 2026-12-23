@@ -175,9 +175,9 @@
 							</span>
 							{#if where(set)}<span class="note">{where(set)}</span>{/if}
 							{#if $startgg.playing?.id === set.id}
-								<span class="tag"><span class="dot dot-ok" /> {$startgg.playing.sure ? 'Playing now' : 'Playing now?'}</span>
+								<span class="tag tag-ok">{$startgg.playing.sure ? 'Playing now' : 'Playing now?'}</span>
 							{:else if STATE[set.state]}
-								<span class="tag">{STATE[set.state]}</span>
+								<span class="tag {set.state === SET_CALLED ? 'tag-warning' : 'tag-ok'}">{STATE[set.state]}</span>
 							{/if}
 							{#if askLength === set.id}
 								<span class="note">start.gg doesn't say</span>
