@@ -16,7 +16,7 @@
 
 <script lang="ts">
 	import { createEventDispatcher, onMount, tick } from 'svelte';
-	import { templateKeys } from '$lib/utils/flowEngine';
+	import { keyInside, templateKeys } from '$lib/utils/flowEngine';
 	import { keyHtml, keyWords, PLAIN_NAMES, type KeyNames } from './keyText';
 
 	// A text field that shows each {{key}} as a small label with its name. `value` stays text with {{keys}}.
@@ -36,13 +36,15 @@
 	export let secret = false;
 	/** What to say about a value nothing fills in. */
 	export let unknownNote = '';
+	/** A pressed value can get a text for while it is empty: {{percent ?? 0}}. */
+	export let ifEmpty = true;
 
 	const dispatch = createEventDispatcher<{ change: void; input: void }>();
 	let box: HTMLElement;
 	/** The text the box shows, and the one it had when `change` was last sent. */
 	let shown = '';
 	let sent = '';
-	/** Where the cursor was: a button or a window that inserts something takes it away. */
+	/** Where the cursor was: a button or a window that inserts something takes it away. (`selectionchange` alone can come after that.) */
 	let cursor: Range | null = null;
 
 	/** What the box holds (or a piece of it), as text with {{keys}}. */
@@ -53,7 +55,7 @@
 	/** A new box each time: undo can't bring back a text from before. */
 	let drawn = 0;
 	const draw = async () => {
-		const typing = document.activeElement === box;
+		const typing = box.parentElement?.contains(document.activeElement);
 		const { scrollTop, style } = box;
 		drawn++;
 		await tick();
@@ -61,15 +63,18 @@
 		box.style.height = style.height; // dragged by its corner
 		// An empty last line needs one more line break, or the cursor can't be in it.
 		box.innerHTML = keyHtml(shown, names, true) + (shown.endsWith('\n') ? '\n' : '');
-		cursor = null;
+		cursor = pressed = null;
 		if (typing) focus();
 		box.scrollTop = scrollTop;
 	};
+	const labels = () => Array.from(box.querySelectorAll<HTMLInputElement>('[data-key]'));
+	/** The {{key}} of a label, as text. */
+	const keyOf = (label: HTMLElement) => `{{${label.dataset.key}}}`;
 	const rename = (now: KeyNames) => {
-		for (const part of Array.from(box.querySelectorAll<HTMLInputElement>('[data-key]'))) {
-			const key = part.dataset.key ?? '';
-			if (part.value !== now.label(key)) part.value = now.label(key);
-			part.classList.toggle('value-unknown', !now.known(key));
+		for (const label of labels()) {
+			const name = keyWords(keyOf(label), now);
+			if (label.value !== name) label.value = name;
+			label.classList.toggle('value-unknown', !now.known(templateKeys(keyOf(label))[0] ?? ''));
 		}
 	};
 	$: if (box && String(value ?? '') !== shown) {
@@ -84,7 +89,7 @@
 		now?.removeAllRanges();
 		now?.addRange(range);
 	};
-	const labelAt = (node: Node | null | undefined) => (node instanceof Element ? node : node?.parentElement)?.closest('[data-key]');
+	const labelAt = (node: Node | null | undefined) => (node instanceof Element ? node : node?.parentElement)?.closest<HTMLInputElement>('[data-key]');
 	/** The browser can put the cursor inside a label (a click under the text, a value just put in). Nothing can be typed there. */
 	const leaveLabel = (after = false) => {
 		const now = getSelection();
@@ -95,10 +100,11 @@
 		else beside.setStartBefore(label);
 		select(beside);
 	};
-	/** The key somebody means with {{key}}, or with a value's name: {{Player name}}. */
+	/** The key somebody means with {{key}}, or with a value's name: {{Player name}}. What comes after ?? stays with it. */
 	const keyMeant = (typed: string) => {
-		const [asKey] = templateKeys(typed);
-		return asKey && names.known(asKey) ? asKey : names.keyOf?.(typed.slice(2, -2).trim()) ?? asKey;
+		const [asKey] = templateKeys(typed), [name, ...other] = typed.slice(2, -2).split('??');
+		const key = asKey && names.known(asKey) ? asKey : names.keyOf?.(name.trim()) ?? asKey;
+		return key && keyInside(key, other.length ? other.join('??') : undefined);
 	};
 	const put = (text: string) => {
 		// An address that was wrapped over two lines goes on without a space.
@@ -106,6 +112,7 @@
 		if (!line) return;
 		// Line breaks at the end show nothing by themselves: Enter makes those.
 		const words = line.replace(/\n+$/, '');
+		pressed = null; // it takes the place of a marked value
 		const html = keyHtml(words.replace(/\{\{[^{}]*\}\}/g, (typed) => { const key = keyMeant(typed); return key ? `{{${key}}}` : typed; }), names, true);
 		document.execCommand('insertHTML', false, html);
 		for (let i = words.length; i < line.length; i++) document.execCommand('insertLineBreak');
@@ -138,8 +145,8 @@
 		const range = document.createRange();
 		range.setStart(taken.startContainer, taken.startOffset);
 		range.setEnd(taken.endContainer, taken.endOffset);
-		const labels = Array.from(box.querySelectorAll('[data-key]')).filter((label) => range.intersectsNode(label));
-		const forward = e.inputType === 'deleteWordForward', next = labels[forward ? 0 : labels.length - 1];
+		const beside = labels().filter((label) => range.intersectsNode(label));
+		const forward = e.inputType === 'deleteWordForward', next = beside[forward ? 0 : beside.length - 1];
 		if (!next || !getSelection()?.isCollapsed) return;
 		e.preventDefault();
 		if (forward) range.setEndBefore(next);
@@ -149,7 +156,12 @@
 		document.execCommand('delete');
 	};
 	const onBeforeInput = (e: InputEvent) => {
-		if (/^format/.test(e.inputType) || (!multiline && /^insert(Paragraph|LineBreak)$/.test(e.inputType))) e.preventDefault();
+		if (pressed && /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !/[\r\n]/.test(e.data ?? '')) {
+			// Typed right after the press: it is meant for the line that just opened. (Backspace and paste are for the value.)
+			e.preventDefault();
+			if (e.data) other = e.data, onOther();
+			tick().then(() => (input?.focus(), input?.setSelectionRange(input.value.length, input.value.length)));
+		} else if (/^format/.test(e.inputType) || (!multiline && /^insert(Paragraph|LineBreak)$/.test(e.inputType))) e.preventDefault();
 		else if (e.inputType === 'insertParagraph') {
 			e.preventDefault();
 			document.execCommand('insertLineBreak');
@@ -183,7 +195,7 @@
 		range.selectNode(part);
 		const isHere = box.contains(now?.anchorNode ?? null);
 		if (!isHere) select(range);
-		box.focus();
+		box.focus({ preventScroll: true }); // a box that is higher than its panel would jump away from under the mouse
 		if (e.shiftKey && isHere && now?.anchorNode) {
 			const before = range.comparePoint(now.anchorNode, now.anchorOffset) < 0;
 			return now.extend(before ? range.endContainer : range.startContainer, before ? range.endOffset : range.startOffset);
@@ -209,6 +221,76 @@
 		if (!box?.contains(getSelection()?.focusNode ?? null)) return;
 		leaveLabel();
 		cursor = getSelection()?.getRangeAt(0).cloneRange() ?? null;
+		if (pressed && !isMarked(pressed)) pressed = null;
+	};
+
+	/** The value that was pressed, what it uses while it is empty, and the line for that. */
+	let pressed: HTMLInputElement | null = null;
+	let other = '';
+	let line: HTMLElement;
+	let input: HTMLInputElement;
+	let under = 0;
+	/** It is all that is selected. */
+	const isMarked = (label: HTMLElement) => !!cursor && read(cursor.cloneContents()) === keyOf(label) && cursor.intersectsNode(label);
+	/** Under its value. Under the box when that is scrolled out of it. */
+	const place = () => {
+		if (!pressed) return;
+		const { top, height } = box.getBoundingClientRect(), at = pressed.getBoundingClientRect().bottom - top;
+		under = (at > 0 && at < height ? at : height) + 3;
+	};
+	const placed = (node: HTMLElement) => {
+		const size = new ResizeObserver(place);
+		size.observe(node);
+		return { destroy: () => size.disconnect() };
+	};
+	const openLine = async (label: HTMLInputElement | null | undefined) => {
+		const [key] = label ? templateKeys(keyOf(label)) : [];
+		if (!ifEmpty || !label || !key || key.startsWith('secret.') || !names.known(key) || !isMarked(label)) return;
+		pressed = label;
+		other = label.dataset.key?.split('??').slice(1).join('??').trim() ?? '';
+		place();
+		await tick();
+		line?.scrollIntoView({ block: 'nearest' });
+	};
+	const onClick = (e: MouseEvent) => {
+		remember();
+		openLine(labelAt(e.target as Node));
+	};
+	/** Marked with shift and an arrow key: Tab goes on to the line. */
+	const onKeyUp = (e: KeyboardEvent) => {
+		if (pressed || !(e.key === 'Shift' || (e.shiftKey && e.key.startsWith('Arrow')))) return;
+		remember();
+		openLine(labels().find(isMarked));
+	};
+	const onKeyDown = (e: KeyboardEvent) => {
+		if (!pressed || e.key !== 'Escape') return;
+		pressed = null;
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	/** The label itself changes, so the browser's undo goes on with the text around it. */
+	const onOther = () => {
+		if (!pressed) return;
+		const text = other.replace(/[{}]/g, '').trim();
+		pressed.dataset.key = keyInside(templateKeys(keyOf(pressed))[0], text || undefined);
+		rename(names);
+		value = shown = read(box).replace(/\n$/, '');
+		dispatch('input');
+		place();
+	};
+	/** Done with it: what comes next goes behind the value. */
+	const leaveOther = (back = false) => {
+		if (!pressed) return;
+		cursor = document.createRange();
+		cursor.setStartAfter(pressed);
+		pressed = null;
+		send();
+		if (back) focus();
+	};
+	const onLeave = (e: FocusEvent) => {
+		if ((e.currentTarget as Node).contains(e.relatedTarget as Node | null)) return;
+		if (e.target === box) pressed = null;
+		else leaveOther();
 	};
 
 	/** Back to where the cursor was, else to the end. The focus comes last: a box without a cursor scrolls to its start. */
@@ -253,7 +335,7 @@
 
 <div class="named">
 	{#if label}<span class="note" aria-hidden="true">{label}</span>{/if}
-	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined}>
+	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined} on:focusout={onLeave}>
 		{#if !shown}<div class="ghost" aria-hidden="true">{@html keyHtml(placeholder, names)}</div>{/if}
 		{#key drawn}
 		<div
@@ -267,7 +349,7 @@
 			aria-label={label || keyWords(placeholder, names)}
 			spellcheck="false"
 			on:focus={() => activeKeyField.set(field)}
-			on:blur={send}
+			on:blur={() => (remember(), send())}
 			on:beforeinput={onBeforeInput}
 			on:input={onInput}
 			on:copy={onCopy}
@@ -276,12 +358,25 @@
 			on:dragstart|preventDefault
 			on:drop={onDrop}
 			on:mousedown={onPress}
-			on:keydown
+			on:click={onClick}
+			on:keydown={onKeyDown}
+			on:keyup={onKeyUp}
+			on:scroll={place}
+			use:placed
 		/>
 		{/key}
+		{#if pressed}
+			<div bind:this={line} class="if-empty" style:top="{under}px">
+				<!-- A press on the words keeps the cursor where it is, and then goes to the field. -->
+				<label class="contents" on:mousedown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}>
+					If empty, use
+					<input bind:this={input} class="field" type="text" autocomplete="off" bind:value={other} on:input={onOther} on:keydown|stopPropagation={(e) => /^(Enter|Escape)$/.test(e.key) && (e.preventDefault(), leaveOther(true))} />
+				</label>
+			</div>
+		{/if}
 	</div>
 	{#if unknown.length}
-		<p class="note unknown">{unknownNote || `Nothing here is called ${unknown.map((key) => `"${names.label(key)}"`).join(' or ')}, so it stays empty.`}</p>
+		<p class="note unknown">{unknownNote || `Nothing here is called ${unknown.map((key) => `"${names.label(key)}"`).join(' or ')}. Pick a value under Insert.`}</p>
 	{/if}
 </div>
 
@@ -295,6 +390,9 @@
 	.ghost { position: absolute; inset: 0; overflow: hidden; color: var(--muted-color); }
 	.ghost :global(.value) { background: none; color: inherit; }
 	.multi .text { max-height: none; overflow: auto; resize: vertical; }
-	.code { font-family: ui-monospace, 'Cascadia Code', 'Fira Code', monospace; font-size: 0.75rem; }
+	.code .text, .code .ghost { font-family: ui-monospace, 'Cascadia Code', 'Fira Code', monospace; font-size: 0.75rem; }
 	.unknown { overflow-wrap: anywhere; color: var(--danger-color); }
+	/* Over what comes below: nothing moves when a value is pressed. One row, also when the field is narrow. */
+	.if-empty { position: absolute; z-index: 5; left: -1px; right: -1px; min-width: 12.5rem; scroll-margin: 0.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding: 0.35rem 0.5rem; border: 1px solid var(--secondary-color); border-radius: 0.25rem; background: var(--primary-color); }
+	.if-empty .field { flex: 1 1 5rem; width: 0; min-width: 0; }
 </style>

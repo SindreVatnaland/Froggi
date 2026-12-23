@@ -5,6 +5,7 @@
 	import { FLOW_ERROR_ACTIONS, type FlowNode } from '$lib/models/types/flow';
 	import { describe } from './flowOptions';
 	import { keyHtml, type flowNames } from './keyText';
+	import { overlays } from '$lib/utils/store.svelte';
 
 	// Svelte Flow custom node: data = the Froggi flow node (kind + config).
 	export let data: { node: FlowNode };
@@ -26,7 +27,7 @@
 		<Handle type="target" position={Position.Left} />
 	{/if}
 	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}</span>
-	<span class="text">{@html keyHtml(describe(data.node), $names(data.node.id))}</span>
+	<span class="text">{@html keyHtml(describe(data.node, (id) => $overlays[id]?.title), $names(data.node.id))}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
 	{/if}

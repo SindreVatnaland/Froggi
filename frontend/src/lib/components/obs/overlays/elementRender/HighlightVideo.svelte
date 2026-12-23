@@ -62,7 +62,11 @@
 	/** A clip's length before its video loaded: known when both ends are set. */
 	const knownLength = (clip: HighlightClip, i: number) =>
 		bounds[i] ? bounds[i]!.end - bounds[i]!.start : clip.start != null && clip.end != null ? Math.max(0, clip.end - clip.start) : null;
-	const elapsed = (r: HighlightReel) => (Date.now() + $serverClockOffset - (r.startedAt ?? 0)) / 1000;
+	/** A picture of the overlay (electron/utils/overlayPicture.ts) shows a clip nobody has seen yet from its start, without
+	 *  starting it for the viewers. */
+	const pictureAt = $page.url.searchParams.has('picture') ? Date.now() + $serverClockOffset : null;
+	const startOf = (r: HighlightReel) => r.startedAt ?? pictureAt;
+	const elapsed = (r: HighlightReel) => (Date.now() + $serverClockOffset - (startOf(r) ?? 0)) / 1000;
 
 	/** Drop the videos right away (reel replaced, cleared, or element gone) — frees the files. */
 	function reset() {
@@ -84,7 +88,7 @@
 		reelId = r?.id ?? null;
 		reset();
 		if (!r || preview) return;
-		if (r.startedAt === null && r.clips.length) $electronEmitter.emit('HighlightReelShown', r.key, r.id);
+		if (startOf(r) === null && r.clips.length) $electronEmitter.emit('HighlightReelShown', r.key, r.id);
 	}
 
 	const once = (v: HTMLVideoElement, event: string) =>
@@ -140,7 +144,7 @@
 	}
 
 	function tick() {
-		if (!reel || isImage || !reel.clips.length || reel.startedAt === null || preview || videos.filter(Boolean).length < SLOTS) return;
+		if (!reel || isImage || !reel.clips.length || startOf(reel) === null || preview || videos.filter(Boolean).length < SLOTS) return;
 		const lengths = reel.clips.map((c, i) => knownLength(c, i));
 		const n = reel.clips.length;
 		if (lengths.some((l) => l === null)) {

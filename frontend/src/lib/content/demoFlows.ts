@@ -93,6 +93,20 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		edges: [{ id: 'e1', source: 't', target: 'c' }, { id: 'e2', source: 'c', target: 'a' }],
 	},
 	{
+		id: 'demo-matchup-picture',
+		name: 'Take a picture of the matchup',
+		description: 'Saves your overlay as a picture when both players have picked a character',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'strikeAction', event: 'character' } },
+			{ id: 'c', kind: 'condition', position: { x: 300, y: 120 }, data: { type: 'strikePhase', phase: 'rps' } },
+			{ id: 'a', kind: 'action', position: { x: 560, y: 120 }, data: { type: 'overlayPicture', overlay: 'startgg' } },
+			{ id: 'm', kind: 'action', position: { x: 900, y: 120 }, data: { type: 'notify', message: 'Picture of the matchup saved' } },
+			{ id: 'n', kind: 'note', position: { x: 300, y: 260 }, data: { type: 'note', text: 'Rock paper scissors comes when both have picked: now the overlay shows who plays whom.\n\nChoose your own overlay and folder on the card "Picture of…". "OBS: take a picture" takes everything viewers see.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'c' }, { id: 'e2', source: 'c', target: 'a' }, { id: 'e3', source: 'a', target: 'm' }],
+	},
+	{
 		...HIGHLIGHTS_FLOW,
 		id: 'demo-highlights',
 		description: 'Finds the best moments and plays them on stream',

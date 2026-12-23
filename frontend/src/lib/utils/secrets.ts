@@ -3,13 +3,15 @@ import type { WebhookProfile } from '../models/types/webhook';
 
 /**
  * Passwords, tokens and private addresses of web requests. A card or webhook only holds the key {{secret.<name>}}; the
- * value stays in Froggi's main process (services/secretService.ts), encrypted, and only goes to the sites it was added
- * for. The window, other devices and AIs see names, so everything here works without values.
+ * value stays in Froggi's main process (services/secretService.ts), encrypted, and only goes to the sites the person uses
+ * it for. The window, other devices and AIs see names, so everything here works without values.
  */
 export interface SecretInfo {
 	name: string;
-	/** The only sites it is sent to ("https://webhook.homey.app"). */
+	/** The only sites it may go to ("https://webhook.homey.app"): the person used it there, or pressed "Allow". */
 	sites: string[];
+	/** Of a whole address: its own site, where it goes. null = it is no address. Missing = not known (kept since before beta.101 and not used after). */
+	own?: string | null;
 	/** false = Froggi has no value for it (any more), so it has to be added. */
 	added: boolean;
 }
@@ -18,7 +20,7 @@ export interface SecretInfo {
 export interface SecretAsk {
 	/** The name is decided already: a card waits for it, or its value is replaced. */
 	name?: string;
-	/** Where it will be sent. Empty = the value is a whole address, or the person says it. */
+	/** Where it will be sent, as far as that is known. "Save" allows it. */
 	sites: string[];
 	/** Text that was selected in the card. */
 	value?: string;
@@ -35,6 +37,16 @@ export interface WebRequest {
 	bearerToken?: string;
 	oauth?: FlowOAuth;
 }
+
+/** A webhook with all that is stored in it, also a sign-in it doesn't use right now. */
+const wholeWebhook = (p: WebhookProfile) => ({ url: p.url, bearerToken: p.bearerToken, oauth: { tokenUrl: p.loginUrl, clientId: p.clientId, clientSecret: p.clientSecret } });
+
+/**
+ * A stored request for `before` (ownSites): with a token beside a sign-in as well, and the own text of a body that isn't
+ * sent. What an AI left in a field that is switched off is not the person's own when they switch it on.
+ */
+export const asStored = (request: WebRequest): WebRequest[] => [request, { ...request, oauth: undefined }];
+export const storedWebhook = (p: WebhookProfile): WebRequest[] => asStored(wholeWebhook(p));
 
 export const webhookRequest = (p: WebhookProfile): WebRequest => ({
 	url: p.url,
@@ -65,19 +77,22 @@ export const secretIn = (text: string | undefined): string | undefined => text?.
 /** Only the secrets: for fields whose other {{keys}} aren't filled. */
 export const fillSecrets = (text: string | undefined, get: (name: string) => string): string => (text ?? '').replace(SECRET_KEY, (_, name: string) => get(name));
 
+/** Is this secret a part of the address, not all of it? Then a whole new address doesn't fit there. */
+export const isPartOf = (address: string, name: string) => secretNames(address).includes(name) && !new RegExp(`^\\s*\\{\\{\\s*secret\\.${name}\\s*\\}\\}`).test(address);
+
 /** A web address, or a secret that is one. */
 export const isAddress = (text: string | undefined) => /^(https?:\/\/|\{\{\s*secret\.\w+\s*\}\})/.test(text ?? '');
 
 /**
  * The site of an address ("https://webhook.homey.app"). null when it isn't one, or a key decides where it goes. With
- * `secrets` also of an address that is a secret itself: the one site that secret goes to.
+ * `secrets` also of an address that is a secret itself.
  */
 export function siteOf(address: string | undefined, secrets: SecretInfo[] = []): string | null {
 	const text = address?.trim() ?? '';
 	const [name] = /^\{\{\s*secret\./.test(text) ? secretNames(text) : [];
 	if (name) {
-		const sites = secrets.find((s) => s.name === name)?.sites ?? [];
-		return sites.length === 1 ? sites[0] : null;
+		const secret = secrets.find((s) => s.name === name);
+		return secret?.own !== undefined ? secret.own : secret?.sites.length === 1 ? secret.sites[0] : null;
 	}
 	if (!/^https?:\/\/[^/?#{}]+([/?#]|$)/i.test(text)) return null;
 	try {
@@ -86,6 +101,11 @@ export function siteOf(address: string | undefined, secrets: SecretInfo[] = []):
 		return null;
 	}
 }
+
+/** Where a secret may go once it has this value: a whole address always goes to its own site, instead of the one before. */
+export const sitesWith = (value: string, asked: string[], before?: Pick<SecretInfo, 'sites' | 'own'>): string[] => [
+	...new Set([...(before?.sites ?? []).filter((s) => s !== before?.own), ...asked.map((s) => siteOf(s)), siteOf(value)].filter((s): s is string => !!s)),
+];
 
 /** Every address a request goes to, with all that is sent there. A login's secrets also count for the address its token is for. */
 function destinations(request: WebRequest): { address: string; texts: (string | undefined)[] }[] {
@@ -100,6 +120,27 @@ function destinations(request: WebRequest): { address: string; texts: (string | 
 /** The names of the secrets in these requests. */
 export const secretsIn = (requests: WebRequest[]): string[] => [...new Set(requests.flatMap(destinations).flatMap((d) => d.texts.flatMap(secretNames)))];
 
+/** A secret, and a site it is sent to. */
+export interface SecretSite {
+	name: string;
+	site: string;
+}
+
+/** Every secret in these requests with where it goes. null = a {{key}} decides that when it is sent. */
+const sentTo = (requests: WebRequest[], secrets: SecretInfo[]): { name: string; site: string | null }[] =>
+	requests.flatMap(destinations).flatMap(({ address, texts }) => texts.flatMap(secretNames).map((name) => ({ name, site: siteOf(address, secrets) })));
+
+/**
+ * Where these requests send a secret for the first time, compared with how they were stored (`before`): the person put it
+ * there, so Froggi's own window allows it when they save. What an AI, an import or a phone put there was stored before.
+ */
+export function ownSites(requests: WebRequest[], before: WebRequest[], secrets: SecretInfo[]): SecretSite[] {
+	const had = sentTo(before, secrets);
+	return sentTo(requests, secrets).filter(
+		(s): s is SecretSite => s.site !== null && !secrets.find(({ name }) => name === s.name)?.sites.includes(s.site) && !had.some(({ name, site }) => name === s.name && site === s.site),
+	);
+}
+
 export interface SecretNeed {
 	name: string;
 	/** false = it has to be added, true = only `sites` are missing. */
@@ -108,18 +149,23 @@ export interface SecretNeed {
 	sites: string[];
 }
 
-/** What is missing before these requests can run: a secret's value, or a site it may go to. */
-export function secretNeeds(requests: WebRequest[], secrets: SecretInfo[]): SecretNeed[] {
+/**
+ * What is missing before these requests can run: a secret's value, or a site it may go to. In an editor without what the
+ * person's own "Save" allows (`before` = as they were stored). `asked`: sites that were only known when a flow ran.
+ */
+export function secretNeeds(requests: WebRequest[], secrets: SecretInfo[], { before, asked = [] }: { before?: WebRequest[]; asked?: SecretSite[] } = {}): SecretNeed[] {
+	const sent = sentTo(requests, secrets);
+	const own = before ? ownSites(requests, before, secrets) : [];
+	const late = asked.filter(({ name }) => sent.some((s) => s.name === name && s.site === null));
 	const needs = new Map<string, SecretNeed>();
-	for (const { address, texts } of requests.flatMap(destinations)) {
-		const site = siteOf(address, secrets);
-		for (const name of texts.flatMap(secretNames)) {
-			const secret = secrets.find((s) => s.name === name);
-			const isNew = site !== null && !secret?.sites.includes(site);
-			if (secret?.added && !isNew) continue;
-			const sites = new Set([...(needs.get(name)?.sites ?? []), ...(isNew ? [site] : [])]);
-			needs.set(name, { name, added: !!secret?.added, sites: [...sites] });
-		}
+	for (const { name, site } of [...sent, ...late]) {
+		const secret = secrets.find((s) => s.name === name);
+		// One that has no value yet can't be allowed: its site comes along when it is added.
+		const isOwn = !!secret?.added && own.some((o) => o.name === name && o.site === site);
+		const isNew = site !== null && !secret?.sites.includes(site) && !isOwn;
+		if (secret?.added && !isNew) continue;
+		const sites = new Set([...(needs.get(name)?.sites ?? []), ...(isNew ? [site] : [])]);
+		needs.set(name, { name, added: !!secret?.added, sites: [...sites] });
 	}
 	return [...needs.values()];
 }
@@ -128,11 +174,10 @@ export const needWords = ({ name, added, sites }: SecretNeed) =>
 	added ? `The secret "${name}" may not go to ${sites.join(' and ')} yet` : `The secret "${name}" isn't added yet`;
 
 /** What is wrong with a secret somebody types in. null = it can be stored. */
-export function secretProblem(name: string, value: string, sites: string[], secrets: SecretInfo[]): string | null {
+export function secretProblem(name: string, value: string): string | null {
 	if (!value.trim()) return 'Paste the value first';
 	if (/[\x00-\x1f\x7f]/.test(value.trim())) return 'The value has to be one line';
-	const known = [...sites, value].some((s) => siteOf(s)) || !!secrets.find((s) => s.name === name)?.sites.length;
-	if (!known) return 'Which site is it for? For example https://api.example.com';
+	if (!name) return 'Give it a name';
 	return SECRET_NAME.test(name) ? null : 'The name can have letters, digits and _, and starts with a letter';
 }
 
@@ -155,14 +200,20 @@ export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, 
 		const name = putAway(value.trim(), [...new Set(sites as string[])]);
 		return name ? secretKey(name) : value;
 	};
-	const inAddress = (address: string) =>
-		address.replace(/^(https?:\/\/[^/?#]+)([^?#]*)(\?[^#]*)?/i, (_, start: string, path: string, query = '') =>
-			start +
-			path.replace(/[^/]+/g, (part) => (looksRandom(part) ? hide(part, site) : part)) +
-			query.replace(/([?&])([^=&]+)=([^&]+)/g, (all: string, sign: string, name: string, value: string) =>
-				(SECRET_WORD.test(name) ? value.length >= 8 : looksRandom(value)) ? `${sign}${name}=${hide(value, site)}` : all,
-			),
-		);
+	const inAddress = (address: string) => {
+		// Its {{keys}} are set aside: what one uses while it is empty can have a #, / or & ("MANG#0").
+		const keys: string[] = [];
+		return address
+			.replace(/\{\{[^{}]*\}\}/g, (key) => `{{${keys.push(key) - 1}}}`)
+			.replace(/^(https?:\/\/[^/?#]+)([^?#]*)(\?[^#]*)?/i, (_, start: string, path: string, query = '') =>
+				start +
+				path.replace(/[^/]+/g, (part) => (looksRandom(part) ? hide(part, site) : part)) +
+				query.replace(/([?&])([^=&]+)=([^&]+)/g, (all: string, sign: string, name: string, value: string) =>
+					(SECRET_WORD.test(name) ? value.length >= 8 : looksRandom(value)) ? `${sign}${name}=${hide(value, site)}` : all,
+				),
+			)
+			.replace(/\{\{(\d+)\}\}/g, (_, i) => keys[i]);
+	};
 	return {
 		...request,
 		url: inAddress(request.url ?? ''),
@@ -180,14 +231,14 @@ export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, 
 
 /** The webhook with its secrets put away, also those of a sign-in it doesn't use right now. */
 export function hideWebhook(p: WebhookProfile, putAway: PutAway, secrets: SecretInfo[] = []): WebhookProfile {
-	const oauth = { tokenUrl: p.loginUrl, clientId: p.clientId, clientSecret: p.clientSecret };
-	const hidden = hideSecrets({ url: p.url, bearerToken: p.bearerToken, oauth }, putAway, secrets);
+	const hidden = hideSecrets(wholeWebhook(p), putAway, secrets);
 	return { ...p, url: hidden.url, bearerToken: hidden.bearerToken, clientSecret: hidden.oauth.clientSecret };
 }
 
 /** A request for a file that leaves this computer: names stay, and what couldn't be put away is left out. */
 export function withoutValues<T extends WebRequest>(request: T): T {
-	const safe = (value: string | undefined) => (value?.replace(/\{\{[^}]*\}\}/g, '').replace(/^\s*(bearer|basic|token)\b/i, '').trim() ? '' : value);
+	// What a {{key ?? text}} has after ?? is typed too.
+	const safe = (value: string | undefined) => (value?.replace(/\{\{[^}?]*\}\}/g, '').replace(/^\s*(bearer|basic|token)\b/i, '').trim() ? '' : value);
 	return {
 		...request,
 		bearerToken: safe(request.bearerToken) || undefined,
@@ -212,10 +263,13 @@ export function nameFor(site: string, taken: string[] = []): string {
 	return free(SECRET_NAME.test(name) ? name : `site_${name}`, taken);
 }
 
-/** Text from somebody else (an imported flow) whose secrets get names that nothing here has: it never gets one that is already here. */
-export function withFreeNames(text: string, taken: string[]): string {
-	const names = [...new Set(secretNames(text))];
+/** Cards from somebody else (an imported flow) whose secrets get names that nothing here has: they never get one that is already here. */
+export function withFreeNames<T>(cards: T, taken: string[]): T {
+	// Text by text: in JSON a line break inside the braces is written "\n", which is no space, and the name would stay.
+	const texts = (change: (text: string) => string): T => JSON.parse(JSON.stringify(cards), (_, v) => (typeof v === 'string' ? change(v) : v));
+	const names = new Set<string>();
+	texts((text) => (secretNames(text).forEach((name) => names.add(name)), text));
 	const next = new Map<string, string>();
-	for (const name of names) next.set(name, free(name, [...taken, ...next.values(), ...names.filter((n) => n !== name)]));
-	return text.replace(SECRET_KEY, (_, name: string) => secretKey(next.get(name)!));
+	for (const name of names) next.set(name, free(name, [...taken, ...next.values(), ...[...names].filter((n) => n !== name)]));
+	return texts((text) => text.replace(SECRET_KEY, (_, name: string) => secretKey(next.get(name)!)));
 }

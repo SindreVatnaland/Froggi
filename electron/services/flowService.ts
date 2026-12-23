@@ -1,10 +1,10 @@
 import { delay, inject, singleton } from 'tsyringe';
 import Store from 'electron-store';
-import { debounce, mapValues } from 'lodash';
+import { debounce, isEqual, mapValues } from 'lodash';
 import type { ElectronLog } from 'electron-log';
 import type { Repository } from 'typeorm';
 import { scopedLog } from '../utils/logger';
-import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { MessageEvents, TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { SqliteOrm } from './sqlite/initiSqlite';
 import { FlowEntity } from './sqlite/entities/flow/flowEntity';
 import { MessageHandler } from './messageHandler';
@@ -17,15 +17,16 @@ import { CHARACTER_NAMES_BY_ID, STAGE_NAMES_BY_ID, WebhookService } from './webh
 import { ElectronGamesStore } from './store/storeGames';
 import { ElectronHighlightStore } from './store/storeHighlights';
 import { ElectronObsStore } from './store/storeObs';
+import { ElectronOverlayStore } from './store/storeOverlay';
 import { ObsWebSocket } from './obs';
-import { SecretService } from './secretService';
+import { NotAllowed, SecretService } from './secretService';
 import { StartggService } from './startggService';
 import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
-import { applyListOp, fieldValue, itemTokens, listTokens, type ListItem } from '../../frontend/src/lib/utils/flowList';
+import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
@@ -35,11 +36,12 @@ import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
-import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
+import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
-import { secretsIn } from '../../frontend/src/lib/utils/secrets';
+import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
+import { overlayPicture } from '../utils/overlayPicture';
 import { buildFroggiZip, FROGGI_EXT, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../utils/froggiFile';
 import { app, BrowserWindow, dialog } from 'electron';
 import fs from 'fs';
@@ -68,6 +70,9 @@ const MAX_STEPS = 1000;
  * controller combos and the game changes the webhook service detects (GameEvent) — and are matched
  * against every flow's When; conditions read the live game state; actions POST or drive OBS.
  */
+/** No folders or characters a file name can't hold. */
+const forFile = (name: string) => name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+
 @singleton()
 export class FlowService {
 	private repo: Repository<FlowEntity> | undefined;
@@ -96,6 +101,7 @@ export class FlowService {
 		@inject(delay(() => ObsWebSocket)) private obs: ObsWebSocket,
 		@inject(delay(() => SecretService)) private secrets: SecretService,
 		@inject(delay(() => StartggService)) private startgg: StartggService,
+		@inject(delay(() => ElectronOverlayStore)) private storeOverlay: ElectronOverlayStore,
 	) {
 		this.log = scopedLog(this.log, 'Flows');
 		this.log.info('Initializing Flow Service');
@@ -185,8 +191,14 @@ export class FlowService {
 		const problems = validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
 		await this.sqlite.initializing;
+		const before = this.getFlow(flow.id);
 		const saved = await this.store(this.hide(flow));
 		this.emitFlows();
+		// Its web requests changed: where the earlier ones wanted to send a secret is no question any more.
+		if (before && !isEqual(webRequests(before), webRequests(saved)) && this.failures.some((f) => f.flowId === saved.id && f.secret)) {
+			this.failures = this.failures.map((f) => (f.flowId === saved.id ? { ...f, secret: undefined } : f));
+			this.messageHandler.sendMessage('FlowFailures', this.failures);
+		}
 		return { ok: true, flow: saved };
 	}
 
@@ -261,6 +273,10 @@ export class FlowService {
 		this.clientEmitter.on('FlowExport', (id) => void this.exportFlow(id));
 		this.clientEmitter.on('FlowImport', () => void this.importFlowFile());
 		this.clientEmitter.on('FlowTest', (id) => void this.testFlow(id));
+		this.clientEmitter.on('FolderChoose', async (current) => {
+			const { filePaths } = await dialog.showOpenDialog(this.mainWindow, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || app.getPath('pictures') });
+			this.messageHandler.sendHostMessage('FolderChosen', filePaths[0] ?? null);
+		});
 		this.clientEmitter.on('FlowStateRequest', () => this.messageHandler.sendMessage('FlowState', this.gameStateObject()));
 
 		this.localEmitter.on('LiveStatsSceneChange', (scene: LiveStatsScene) => this.handle({ type: 'sceneChange', scene, tokens: { scene } }));
@@ -459,12 +475,17 @@ export class FlowService {
 		const type = trigger?.kind === 'trigger' ? trigger.data.type : 'gameStart';
 		const live = Object.fromEntries(Object.entries(this.stateTokens()).filter(([, v]) => v !== null));
 		const event = { type, tokens: { ...SAMPLE_TOKENS, ...live } } as FlowEventWithTokens;
-		const results: { action: string; ok: boolean; detail: string }[] = [];
+		const known = this.secrets.list();
+		/** Does it go there without the example values too? A site made of those is none to allow. */
+		const isReal = (action: FlowAction, { site }: SecretSite) =>
+			action.type === 'httpPost' && [siteOf(action.url, known), siteOf(action.oauth?.tokenUrl, known), siteOf(fillTemplate(action.url, live, '', encodeURIComponent, () => 'x'))].includes(site);
+		const results: Parameters<MessageEvents['FlowTestResult']>[0]['results'] = [];
 		for (const action of flow.nodes.flatMap((n) => (n.kind === 'action' ? [n.data] : []))) {
 			try {
 				results.push({ action: action.type, ok: true, detail: (await this.runAction(flow, action, event)) ?? 'Done' });
 			} catch (err) {
-				results.push({ action: action.type, ok: false, detail: err instanceof Error ? err.message : String(err) });
+				const secret = err instanceof NotAllowed && err.secret && isReal(action, err.secret) ? err.secret : undefined;
+				results.push({ action: action.type, ok: false, detail: err instanceof Error ? err.message : String(err), ...(secret && { secret }) });
 			}
 		}
 		this.messageHandler.sendMessage('FlowTestResult', { flowId: id, at: new Date().toISOString(), results });
@@ -548,7 +569,7 @@ export class FlowService {
 	private recordFailure(flow: Flow, action: string, err: unknown) {
 		const message = err instanceof Error ? err.message : String(err);
 		this.log.error(`Flow "${flow.name}" action ${action} failed:`, message);
-		this.failures = [{ at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, action, message }, ...this.failures].slice(0, 30);
+		this.failures = [{ at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, action, message, ...(err instanceof NotAllowed && { secret: err.secret }) }, ...this.failures].slice(0, 30);
 		this.messageHandler.sendMessage('FlowFailures', this.failures);
 	}
 
@@ -575,7 +596,7 @@ export class FlowService {
 			if (n.data.type === 'calculate' && own?.has(n.data.key.trim())) continue;
 			if (n.data.type === 'calculate') {
 				const v = values[n.data.key.trim()];
-				tokens[n.data.key.trim()] = typeof v === 'number' ? v : '';
+				tokens[n.data.key.trim()] = typeof v === 'number' ? v : null;
 			}
 			if (n.data.type === 'list') Object.assign(tokens, listTokens(n.data.key.trim(), this.list(flow, n.data.key)));
 		}
@@ -585,6 +606,13 @@ export class FlowService {
 	/** Every list of the flow by name (empty when not set yet) — for list functions in formulas. */
 	private lists(flow: Flow): Record<string, ListItem[]> {
 		return Object.fromEntries(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'list' && n.data.key ? [[n.data.key.trim(), this.list(flow, n.data.key)]] : [])));
+	}
+
+	/** Works out the formulas of a flow's cards. */
+	private formulas(flow: Flow) {
+		const lists = this.lists(flow);
+		const isKey = knownKeyCheck(flow);
+		return (formula: string | number, tokens: FlowTokens = {}) => evaluateFormula(String(formula), tokens, lists, { isKey });
 	}
 
 	private list(flow: Flow, key: string): ListItem[] {
@@ -653,7 +681,7 @@ export class FlowService {
 		// A number, or a formula — e.g. {{clips.first.seconds}} to wait as long as a highlight plays.
 		let seconds = 0;
 		try {
-			seconds = evaluateFormula(String(timer.seconds ?? 0), { ...event.tokens, ...this.valueTokens(flow, event.computed) }, this.lists(flow));
+			seconds = this.formulas(flow)(timer.seconds ?? 0, { ...event.tokens, ...this.valueTokens(flow, event.computed) });
 		} catch (err) {
 			this.log.warn(`Flow "${flow.name}": timer "${key}" — ${err instanceof Error ? err.message : err}`);
 		}
@@ -685,9 +713,21 @@ export class FlowService {
 				// start / end (seconds, empty = all). Empty source = clear the key.
 				const key = action.key?.trim() || 'game';
 				const source = fillTemplate(action.path ?? '', event.tokens, '').trim();
+				const workOut = this.formulas(flow);
 				const seconds = (v: string | number | undefined) => {
-					const text = fillTemplate(String(v ?? ''), event.tokens, '').trim();
-					return text === '' ? null : evaluateFormula(text, event.tokens ?? {}, this.lists(flow));
+					const formula = String(v ?? '');
+					const filled = fillTemplate(formula, event.tokens, '').trim();
+					if (!filled) return null;
+					try {
+						return workOut(formula, event.tokens);
+					} catch (err) {
+						// A list can hold a calculation as a text: {{clips.last.start}} is "12.5 - 2".
+						try {
+							return workOut(filled, event.tokens);
+						} catch {
+							throw err;
+						}
+					}
 				};
 				const reel = await this.storeHighlights.setMedia(key, source, { start: seconds(action.start), end: seconds(action.end) });
 				return reel ? `Media "${key}": ${reel.kind === 'image' ? 'image' : 'video'} ${source}` : `Media "${key}" cleared`;
@@ -695,16 +735,16 @@ export class FlowService {
 			case 'list': {
 				const key = action.key.trim();
 				const before = this.list(flow, key);
-				const lists = this.lists(flow);
+				const workOut = this.formulas(flow);
 				const items = applyListOp(before, action.op, {
-					item: Object.fromEntries((action.fields ?? []).filter((f) => f.name?.trim()).map((f) => [f.name.trim(), fieldValue(fillTemplate(f.value ?? '', event.tokens, ''))])),
+					item: Object.fromEntries((action.fields ?? []).filter((f) => f.name?.trim()).map((f) => [f.name.trim(), fieldValue(fillTemplate(yesNoField(f.value ?? ''), event.tokens, ''))])),
 					from: action.from ? this.list(flow, action.from) : [],
 					formula: action.formula,
 					order: action.order,
 					field: action.field?.trim(),
 					// A number or a formula (e.g. 5% of the list, at least 10, at most 30).
-					count: action.count === undefined || action.count === '' ? undefined : evaluateFormula(String(action.count), event.tokens ?? {}, lists),
-					evaluate: (formula, item) => evaluateFormula(formula, { ...event.tokens, ...itemTokens(item) } as FlowTokens, lists),
+					count: action.count === undefined || action.count === '' ? undefined : workOut(action.count, event.tokens),
+					evaluate: (formula, item) => workOut(formula, { ...event.tokens, ...itemTokens(item) } as FlowTokens),
 				});
 				this.setValue(flow, key, items);
 				event.tokens = { ...event.tokens, ...listTokens(key, items) };
@@ -712,7 +752,7 @@ export class FlowService {
 			}
 			case 'calculate': {
 				const key = action.key.trim();
-				const value = Math.round(evaluateFormula(action.formula, event.tokens ?? {}, this.lists(flow)) * 1000) / 1000;
+				const value = Math.round(this.formulas(flow)(action.formula, event.tokens) * 1000) / 1000;
 				event.tokens = { ...event.tokens, [key]: value };
 				event.computed?.add(key);
 				this.setValue(flow, key, value);
@@ -722,7 +762,7 @@ export class FlowService {
 				const keys = clearKeys(action.keys);
 				for (const key of keys) {
 					this.setValue(flow, key, undefined);
-					event.tokens = { ...event.tokens, [key]: '', ...(event.tokens?.[`${key}.count`] !== undefined ? { [`${key}.count`]: 0 } : {}) };
+					event.tokens = { ...event.tokens, [key]: null, ...(event.tokens?.[`${key}.count`] !== undefined ? { [`${key}.count`]: 0 } : {}) };
 				}
 				return `Cleared ${keys.join(', ')}`;
 			}
@@ -730,9 +770,8 @@ export class FlowService {
 				this.storeHighlights.setVolume(action.key.trim() || 'game', Number(action.volume));
 				return `Video "${action.key}" volume ${action.volume}`;
 			case 'obsReplayBufferSettings': {
-				// No folders or characters a file name can't hold.
-				const fileName = fillTemplate(action.fileName ?? '', event.tokens, '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-				return this.obs.setReplayBufferSettings(Number(action.seconds) || undefined, action.format || undefined, fileName || undefined);
+				const name = forFile(fillTemplate(action.fileName ?? '', event.tokens, ''));
+				return this.obs.setReplayBufferSettings(Number(action.seconds) || undefined, action.format || undefined, name || undefined);
 			}
 			case 'setScene':
 				this.storeLiveStats.setStatsScene(action.scene);
@@ -769,9 +808,37 @@ export class FlowService {
 				event.tokens = { ...event.tokens, file: saved.file, path: saved.path, fileSeconds: saved.fileSeconds, savedAt: saved.savedAt };
 				return `Replay saved: ${path.basename(saved.path)} (${saved.fileSeconds ?? '?'} s)`;
 			}
+			case 'overlayPicture': {
+				const overlay = await this.storeOverlay.getOverlayById(action.overlay);
+				if (!overlay || overlay.deletedAt) throw new Error('That overlay is gone. Choose another one on the card.');
+				const { png, empty } = await overlayPicture(action.overlay, overlay.aspectRatio, { longSide: 1920, transparent: true });
+				if (empty) throw new Error(`"${overlay.title}" shows nothing right now`);
+				return this.keepPicture(png, overlay.title, action.folder, event);
+			}
+			case 'obsPicture': {
+				const { png, name } = await this.obs.picture(action.source);
+				return this.keepPicture(png, name, action.folder, event);
+			}
 			case 'httpPost':
 				return this.request(flow, action, event);
 		}
+	}
+
+	/** Saves a picture in the card's folder (none: Pictures/Froggi) and hands it on. */
+	private keepPicture(png: Buffer, name: string, folder: string | undefined, event: FlowEventWithTokens): string {
+		const dir = folder?.trim() || path.join(app.getPath('pictures'), 'Froggi');
+		const start = path.join(dir, `${forFile(name).slice(0, 80)} ${new Date().toLocaleString('sv').replace(/:/g, '.')}`); // 2026-12-23 19.42.10
+		let file = `${start}.png`;
+		try {
+			fs.mkdirSync(dir, { recursive: true });
+			for (let n = 2; fs.existsSync(file); n++) file = `${start} ${n}.png`; // two in the same second
+			fs.writeFileSync(file, png);
+		} catch (err) {
+			this.log.warn('Could not save a picture in', dir, err);
+			throw new Error(`Could not save the picture (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}). Check the folder on the card`);
+		}
+		event.tokens = { ...event.tokens, picture: this.storeHighlights.register(file), picturePath: file };
+		return `Picture saved: ${file}`;
 	}
 
 	/** OBS said no (or is not connected) → a failed action (the ✕ output). */
@@ -816,21 +883,19 @@ export class FlowService {
 	private async request(flow: Flow, action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens): Promise<string> {
 		const method = (action.method || 'POST').toUpperCase();
 		const request = this.secrets.request();
-		const url = fillTemplate(action.url, event.tokens, '', encodeURIComponent, request.inAddress);
 		// Custom body: the user's template with {{key}} filled — JSON when it parses, else plain text.
 		// Otherwise Froggi's envelope (never filled: it holds texts from outside).
 		const body =
 			hasNoBody(method)
 				? undefined
 				: action.body === 'custom'
-					? fillTemplate(action.template ?? '', event.tokens, 'null', undefined, request.inContent)
+					? fillBody(action.template ?? '', event.tokens, request.inContent)
 					: JSON.stringify({ flow: flow.name, trigger: event.type, timestamp: new Date().toISOString(), tokens: event.tokens ?? {}, payload: this.bodyFor(action, event) });
-		const isJson = body !== undefined && (() => { try { JSON.parse(body); return true; } catch { return false; } })();
-		return request.send(url, {
+		return request.send((secret) => fillTemplate(action.url, event.tokens, '', encodeURIComponent, secret), {
 			method,
 			// Custom headers last, so they can override Content-Type / Authorization.
 			headers: {
-				...(body !== undefined ? { 'Content-Type': isJson ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
+				...(body !== undefined ? { 'Content-Type': isJson(body) ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
 				...Object.fromEntries((action.headers ?? []).filter((h) => h.name?.trim()).map((h) => [h.name.trim(), fillTemplate(h.value ?? '', event.tokens, '', undefined, request.inContent)])),
 			},
 			body,

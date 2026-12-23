@@ -1,4 +1,4 @@
-import { applyListOp, fieldValue, itemTokens, listTokens, resolveIndexKey, type ListItem } from '../../frontend/src/lib/utils/flowList';
+import { applyListOp, fieldValue, itemTokens, listTokens, resolveIndexKey, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { fillTemplate } from '../../frontend/src/lib/utils/flowEngine';
 
@@ -61,6 +61,7 @@ describe('flow lists', () => {
 
 	it('field values: numbers and true/false as such, else text', () => {
 		expect([fieldValue('42'), fieldValue('4.5'), fieldValue('true'), fieldValue('h12'), fieldValue('')]).toEqual([42, 4.5, true, 'h12', '']);
+		expect(['{{won ?? no}}', '{{won??Yes}}', 'no', '{{who ?? nobody}}', '{{won ?? no}} way'].map(yesNoField)).toEqual(['{{won ?? false}}', '{{won??true}}', 'no', '{{who ?? nobody}}', '{{won ?? no}} way']);
 	});
 
 	it('items by position: .1 (1-based), first / last, and brackets [0] / [-1]', () => {

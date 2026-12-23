@@ -6,19 +6,24 @@ import { itemTokens, resolveIndexKey, type ListItem } from './flowList';
  *   Froggi style  {{total}} >= 40 && {{didKill}}          JavaScript style  total >= 40 && didKill
  * Numbers, keys ({{key}} or a bare name / path: total, state.players.1.percent, gameList[-1].score,
  * gameList.length), "text" / 'text', + − * / %, ( ), == != === !== < <= > >= (→ 1 / 0; text compares as
- * text), && || !, a ? b : c, true / false (or yes / no) / null, min max abs round floor ceil clamp(x, lo, hi) nth(k, …)
+ * text), && || !, a ? b : c, a ?? b (b while a is empty or not there, also {{a ?? b}} and {{a ?? some text}}), true / false (or yes / no) / null, min max abs round floor ceil clamp(x, lo, hi) nth(k, …)
  * (also as Math.min …). Lists: count(list[, where]), sum / avg / lowest / highest(list, value),
  * find(list, where, value) — where / value run per item: {{item.score}}, item.score or a lambda
- * `it => it.score`. A whole formula may be a lambda too: `item => item.score * 2`.
+ * `it => it.score`. A whole formula may be a lambda too: `item => item.score * 2`. Nothing found = empty.
  *
  * SAFE: a small recursive-descent parser — never eval / Function. Names only read the flow's own keys
  * (own properties, no prototype), and only the functions listed here can be called.
  */
-type Val = number | string;
+/** null = an empty value: 0 (or no), if ?? doesn't say something else. */
+type Val = number | string | null;
 
 export interface FormulaOptions {
 	/** Syntax check: unknown keys read as 1 instead of failing. */
 	anyKey?: boolean;
+	/** Is this word after ?? the name of a value? One that isn't there now is empty, not a text. */
+	isKey?: (word: string) => boolean;
+	/** The check once more, with every value empty that has a ?? behind it. */
+	empty?: boolean;
 	/** Collects every key the formula reads (for validation / editor chips). */
 	collect?: Set<string>;
 }
@@ -41,6 +46,8 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		src = src.slice(lambda[0].length).trim();
 	}
 	let i = 0;
+	/** Reading what stands behind ?? of a value that is there: it isn't used, so it can't fail either. */
+	let unused = false;
 	const fail = (msg: string): never => {
 		throw new Error(`Formula "${formula.trim()}": ${msg}`);
 	};
@@ -56,26 +63,39 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		return false;
 	};
 	const num = (v: Val): number => {
+		if (v === null) return 0;
 		if (typeof v === 'number') return v;
 		const n = Number(v);
-		return v.trim() !== '' && !Number.isNaN(n) ? n : fail(`"${v}" is text, not a number`);
+		return v.trim() !== '' && !Number.isNaN(n) ? n : unused ? 0 : fail(`"${v}" is text, not a number`);
 	};
-	const truthy = (v: Val) => (typeof v === 'string' ? v !== '' : v !== 0);
+	const truthy = (v: Val) => v !== '' && v !== 0 && v !== null;
+	const asNumber = (text: string): Val => (text.trim() !== '' && !Number.isNaN(Number(text)) ? Number(text) : text);
 
-	const keyValue = (raw: string): Val => {
+	const keyValue = (raw: string, canMiss = false): Val => {
 		let key = resolveIndexKey(raw, tokens);
 		if (key.endsWith('.length') && own(tokens, `${key.slice(0, -7)}.count`)) key = `${key.slice(0, -7)}.count`;
 		opts.collect?.add(key);
+		if (unused) return 1;
+		if (canMiss && opts.empty) return null;
 		// A list position that doesn't exist (yet): empty, like an unset value.
-		if (!own(tokens, key) && own(tokens, `${key.split('.')[0]}.count`)) return 0;
-		if (!own(tokens, key)) return opts.anyKey ? 1 : fail(`there is no {{${raw}}} here`);
+		if (!own(tokens, key) && own(tokens, `${key.split('.')[0]}.count`)) return null;
+		if (!own(tokens, key)) return opts.anyKey ? 1 : canMiss ? null : fail(`there is no {{${raw}}} here`);
 		const v = tokens[key];
-		if (v === null || v === undefined || v === '') return 0;
+		if (v === null || v === undefined || v === '') return null;
 		if (typeof v === 'boolean') return v ? 1 : 0;
 		if (typeof v === 'number') return v;
 		if (typeof v !== 'string') return fail(`${key} is not a value`);
-		const n = Number(v);
-		return v.trim() !== '' && !Number.isNaN(n) ? n : v;
+		return asNumber(v);
+	};
+	/** What stands behind ?? inside the braces: another value, yes / no, a number, or a text with or without quotes. */
+	const otherValue = (word: string, canMiss: boolean): Val => {
+		const quoted = /^(["'])(.*)\1$/.exec(word);
+		if (quoted) return quoted[2];
+		if (/^(true|yes)$/i.test(word)) return 1;
+		if (/^(false|no)$/i.test(word)) return 0;
+		const key = resolveIndexKey(word, tokens), [list, position] = key.split('.');
+		if (own(tokens, key) || (position && own(tokens, `${list}.count`)) || /^(state|item)\./.test(word) || opts.isKey?.(word)) return keyValue(word, canMiss);
+		return word ? asNumber(word) : null;
 	};
 	const FUNCS: Record<string, (...a: number[]) => number> = {
 		min: Math.min,
@@ -115,7 +135,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		return src.slice(start, i).trim();
 	};
 	const LIST_ARGS: Record<string, [number, number]> = { count: [0, 1], sum: [1, 1], avg: [1, 1], lowest: [1, 1], highest: [1, 1], find: [2, 2] };
-	const listFunction = (fn: string): number => {
+	const listFunction = (fn: string): Val => {
 		if (!eat('(')) fail(`${fn} needs (list, …)`);
 		space();
 		const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))?.[0] ?? fail(`${fn} needs a list name first`);
@@ -126,9 +146,9 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		const [lo, hi] = LIST_ARGS[fn];
 		if (args.length < lo || args.length > hi) fail(`${fn}(list${fn === 'find' ? ', where, value' : fn === 'count' ? '[, where]' : ', value'}): wrong number of parts`);
 		if (args.some((a) => !a)) fail(`${fn}: an empty part`);
-		if (!lists) {
+		if (!lists || unused) {
 			args.forEach((a) => evaluateFormula(a, tokens, undefined, { ...opts, anyKey: true })); // syntax only
-			return 0;
+			return opts.empty && fn !== 'count' && fn !== 'sum' ? null : 0;
 		}
 		const items = (own(lists, name) ? lists[name] : undefined) ?? fail(`unknown list ${name}`);
 		const per = (f: string, item: ListItem) => evaluateFormula(f, { ...tokens, ...itemTokens(item) } as FlowTokens, lists, opts);
@@ -138,14 +158,14 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			case 'sum':
 				return items.reduce((n, it) => n + per(args[0], it), 0);
 			case 'avg':
-				return items.length ? items.reduce((n, it) => n + per(args[0], it), 0) / items.length : 0;
+				return items.length ? items.reduce((n, it) => n + per(args[0], it), 0) / items.length : null;
 			case 'lowest':
-				return items.length ? Math.min(...items.map((it) => per(args[0], it))) : 0;
+				return items.length ? Math.min(...items.map((it) => per(args[0], it))) : null;
 			case 'highest':
-				return items.length ? Math.max(...items.map((it) => per(args[0], it))) : 0;
+				return items.length ? Math.max(...items.map((it) => per(args[0], it))) : null;
 			default: {
 				const hit = items.find((it) => per(args[0], it) !== 0);
-				return hit ? per(args[1], hit) : 0;
+				return hit ? per(args[1], hit) : null;
 			}
 		}
 	};
@@ -160,9 +180,13 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		if (eat('{{')) {
 			const end = src.indexOf('}}', i);
 			if (end < 0) fail('missing }}');
-			const key = src.slice(i, end).trim();
+			const [key, ...others] = src.slice(i, end).split('??').map((part) => part.trim());
 			i = end + 2;
-			return keyValue(key);
+			space();
+			const goesOn = src.startsWith('??', i);
+			let v = keyValue(key, others.length > 0 || goesOn);
+			others.forEach((word, n) => (v ??= otherValue(word, n < others.length - 1 || goesOn)));
+			return v;
 		}
 		const quote = src[i];
 		if (quote === '"' || quote === "'") {
@@ -182,8 +206,10 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			i += name.length;
 			const lower = name.toLowerCase();
 			if (lower === 'true' || (lower === 'yes' && !own(tokens, name))) return 1;
-			if (lower === 'false' || lower === 'null' || lower === 'undefined' || (lower === 'no' && !own(tokens, name))) return 0;
+			if (lower === 'false' || (lower === 'no' && !own(tokens, name))) return 0;
+			if (lower === 'null' || lower === 'undefined') return null;
 			space();
+			const canMiss = src.startsWith('??', i);
 			if (src[i] === '(') {
 				const fnName = lower.startsWith('math.') ? lower.slice(5) : lower;
 				if (fnName in LIST_ARGS && !lower.startsWith('math.')) return listFunction(fnName);
@@ -196,9 +222,9 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			}
 			if (alias && (name === alias || name.startsWith(`${alias}.`) || name.startsWith(`${alias}[`))) {
 				if (name === alias) fail(`use ${alias}.<field>`);
-				return keyValue(`item${name.slice(alias.length)}`);
+				return keyValue(`item${name.slice(alias.length)}`, canMiss);
 			}
-			return keyValue(name);
+			return keyValue(name, canMiss);
 		}
 		return fail(i >= src.length ? 'ends too early' : `unexpected "${src[i]}"`);
 	};
@@ -222,7 +248,8 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			else return v;
 		}
 	};
-	const same = (a: Val, b: Val) => (typeof a === 'string' || typeof b === 'string' ? oneStage(String(a)).toLowerCase() === oneStage(String(b)).toLowerCase() : a === b);
+	const same = (a: Val, b: Val) =>
+		(a ?? '') === (b ?? '') || (typeof a === 'string' || typeof b === 'string' ? oneStage(String(a ?? 0)).toLowerCase() === oneStage(String(b ?? 0)).toLowerCase() : (a ?? 0) === (b ?? 0));
 	const compare = (): Val => {
 		const v = sum();
 		if (eat('===') || eat('==')) return Number(same(v, sum()));
@@ -249,8 +276,19 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		}
 		return v;
 	};
+	const either = (): Val => {
+		let v = or();
+		while (eat('??')) {
+			const before = unused;
+			unused ||= v !== null;
+			const other = or();
+			unused = before;
+			v ??= other;
+		}
+		return v;
+	};
 	const ternary = (): Val => {
-		const c = or();
+		const c = either();
 		if (!eat('?')) return c;
 		const a = ternary();
 		if (!eat(':')) fail('missing : after ?');
@@ -265,10 +303,13 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 	return Number.isFinite(value) ? value : fail('result is not a number');
 }
 
-/** Problem with a formula's syntax (unknown keys read as 1), or null. */
-export function formulaProblem(formula: string, keys: string[] = []): string | null {
+/** The two ways a formula can go: with every value there (they read as 1), and with those empty that have a ?? behind them. */
+const checks = (isKey: (word: string) => boolean): FormulaOptions[] => [{ anyKey: true, isKey }, { anyKey: true, isKey, empty: true }];
+
+/** What is wrong with a formula, or null. `isKey`: is this word behind ?? a value's name? */
+export function formulaProblem(formula: string, isKey: (word: string) => boolean = () => false): string | null {
 	try {
-		evaluateFormula(formula, Object.fromEntries(keys.map((k) => [k, 1])), undefined, { anyKey: true });
+		for (const check of checks(isKey)) evaluateFormula(formula, {}, undefined, check);
 		return null;
 	} catch (err) {
 		return err instanceof Error ? err.message : String(err);
@@ -278,10 +319,11 @@ export function formulaProblem(formula: string, keys: string[] = []): string | n
 /** Every key a formula reads — {{key}} and JavaScript-style names (item fields as item.<field>). */
 export function formulaKeys(formula: string): string[] {
 	const collect = new Set<string>();
-	try {
-		evaluateFormula(formula, {}, undefined, { anyKey: true, collect });
-	} catch {
-		/* syntax errors are reported by formulaProblem */
-	}
+	for (const check of checks(() => false))
+		try {
+			evaluateFormula(formula, {}, undefined, { ...check, collect });
+		} catch {
+			/* reported by formulaProblem */
+		}
 	return [...collect];
 }

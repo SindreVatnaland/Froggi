@@ -32,7 +32,7 @@
 					<KeyRound size={16} />
 					<span class="grow">
 						<b>{s.name}</b>
-						<span class="note sites">{s.sites.join(', ')}</span>
+						{#if s.sites.length}<span class="note sites">{s.sites.join(', ')}</span>{/if}
 						<span class="note block">
 							{#each users(senders, s.name) as user, i}{i ? ', ' : 'Used by '}<a class="underline" href={user.path}>{user.name}</a>{:else}Not used yet{/each}
 						</span>

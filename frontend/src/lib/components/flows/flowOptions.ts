@@ -39,6 +39,7 @@ export const ACTIONS: { type: FlowAction['type']; group: string; label: string; 
 	{ type: 'obsToggleSource', group: 'OBS', label: 'OBS: show or hide a source', make: () => ({ type: 'obsToggleSource', sourceName: '' }) },
 	{ type: 'obsVolume', group: 'OBS', label: 'OBS: set volume', make: () => ({ type: 'obsVolume', inputName: '', volume: 1 }) },
 	{ type: 'obsSaveReplay', group: 'OBS', label: 'OBS: save replay', make: () => ({ type: 'obsSaveReplay' }) },
+	{ type: 'obsPicture', group: 'OBS', label: 'OBS: take a picture', make: () => ({ type: 'obsPicture', source: '' }) },
 	{ type: 'obsReplayBufferSettings', group: 'OBS', label: 'OBS: replay buffer settings', make: () => ({ type: 'obsReplayBufferSettings', seconds: 30, format: 'hybrid_mp4' }) },
 	{ type: 'calculate', group: 'Math', label: 'Calculate', make: () => ({ type: 'calculate', key: 'total', formula: '{{damage}} * 2' }) },
 	{ type: 'list', group: 'Math', label: 'List', make: () => ({ type: 'list', key: 'gameList', op: 'add', fields: [{ name: 'score', value: '{{total}}' }] }) },
@@ -46,6 +47,7 @@ export const ACTIONS: { type: FlowAction['type']; group: string; label: string; 
 	{ type: 'setHighlightVideo', group: 'Media', label: 'Set media', make: () => ({ type: 'setHighlightVideo', key: 'game', path: '{{file}}', start: '', end: '' }) },
 	{ type: 'setVideoVolume', group: 'Media', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
 	{ type: 'setScene', group: 'Froggi', label: 'Set Froggi scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) },
+	{ type: 'overlayPicture', group: 'Froggi', label: 'Take a picture of an overlay', make: () => ({ type: 'overlayPicture', overlay: '' }) },
 	{ type: 'timer', group: 'Timer', label: 'Timer', make: () => ({ type: 'timer', key: 'timer', seconds: 10 }) },
 	{ type: 'cancelTimer', group: 'Timer', label: 'Cancel timer', make: () => ({ type: 'cancelTimer', key: 'timer' }) },
 	{ type: 'notify', group: 'Debug', label: 'Show a message in Froggi', make: () => ({ type: 'notify', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
@@ -106,8 +108,12 @@ const OP: Record<string, string> = { '==': 'is', '!=': 'is not', '>=': '≥', '<
 const than = (op: string) => (op === '==' ? '=' : OP[op] ?? op);
 const yesNo = (text: string) => (/^\s*true\s*$/i.test(text) ? 'yes' : /^\s*false\s*$/i.test(text) ? 'no' : text);
 
-/** What a card does, in one line. {{keys}} stay in it: the canvas shows their names (keyHtml), the AI reads them as they are. */
-export function describe(node: FlowNode): string {
+/** The folder on a picture card, by its own name. */
+const savedIn = (folder?: string) => (folder?.trim() ? `, saved in "${folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}"` : '');
+
+/** What a card does, in one line. {{keys}} stay in it: the canvas shows their names (keyHtml), the AI reads them as they are.
+ *  A card knows an overlay by its id: `titleOf` gives the name people see. */
+export function describe(node: FlowNode, titleOf: (overlayId: string) => string | undefined = (id) => id): string {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const d = node.data as Record<string, any>;
 	switch (d.type) {
@@ -147,7 +153,7 @@ export function describe(node: FlowNode): string {
 		case 'gameMode': return `Mode is ${(d.modes as string[]).join(' / ')}`;
 		case 'gameFormat': return d.format === 'doubles' ? 'Doubles games' : 'Singles games';
 		case 'compare': return `If ${d.left || '…'} ${OP[d.op as string] ?? d.op} ${yesNo(String(d.right ?? '')) || '…'}`;
-		case 'notify': return `Notify: ${d.message || '…'}`;
+		case 'notify': return `Message in Froggi: ${d.message || '…'}`;
 		case 'log': return `Log: ${d.message || '…'}`;
 		case 'scene': return `Scene is ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
 		case 'playerStocks': return `${whose(d.player as string)} stocks ${than(d.compare as string)} ${d.value}`;
@@ -156,10 +162,12 @@ export function describe(node: FlowNode): string {
 		case 'obsScene': return node.kind === 'condition' ? `OBS scene is "${d.sceneName || '…'}"` : `Switch to "${d.sceneName || '…'}"`;
 		case 'obsReplayBuffer': return `Replay buffer is ${d.active ? 'on' : 'off'}`;
 		// Host only: an address often has a private part (and the canvas may be on stream).
-		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/([^/?#]+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}`;
+		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save the replay buffer';
+		case 'overlayPicture': return `Picture of "${titleOf(d.overlay as string) || '…'}"${savedIn(d.folder as string)}`;
+		case 'obsPicture': return `Picture of ${d.source ? `"${d.source}"` : 'what viewers see'}${savedIn(d.folder as string)}`;
 		case 'note': return (d.text as string) || '…';
 	}
 	return '';

@@ -44,7 +44,7 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 };
 
 /** After "OBS: save replay", and behind an Error output. */
-const RUN_NAMES: Record<string, string> = { error: 'What went wrong', file: 'Saved replay', path: 'File path', fileSeconds: 'Saved seconds', savedAt: 'Saved at' };
+const RUN_NAMES: Record<string, string> = { error: 'What went wrong', file: 'Saved replay', path: 'File path', fileSeconds: 'Saved seconds', savedAt: 'Saved at', picture: 'Saved picture', picturePath: 'Picture path' };
 
 /**
  * The game state: [key below "state.", its group in "Insert a value", its name there, its name on a card (when that needs
@@ -268,7 +268,7 @@ export interface ValueRow {
 }
 export interface ValueGroup {
 	name: string;
-	/** What is in it right now: "Mango", "Battlefield, game 2". */
+	/** What is in it right now: "Nova", "Battlefield, game 2". */
 	hint: string;
 	rows: ValueRow[];
 	groups: ValueGroup[];

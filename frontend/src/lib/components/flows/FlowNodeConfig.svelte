@@ -2,9 +2,9 @@
 	import { createEventDispatcher } from 'svelte';
 	import { ChevronRight } from 'lucide-svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
-	import { obsConnection, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
+	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
-	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, templateKeys, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
+	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
@@ -47,8 +47,8 @@
 	};
 	// Node types with {{key}} fields show the key chips.
 	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'calculate', 'obsReplayBufferSettings', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
-	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, templateKeys(d.formula)) : null;
-	$: formulaError = d.type === 'calculate' ? formulaProblem(d.formula ?? '', templateKeys(d.formula)) : null;
+	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, names.known) : null;
+	$: formulaError = d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null;
 	$: pretty = d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null;
 	// "What it hands on": the values the cards after this one can use.
 	let outputOpen = false;
@@ -140,6 +140,19 @@
 		{ value: 'ranked', label: 'Ranked', tip: 'Slippi online ranked.' },
 	];
 	$: obsScenes = ($obsConnection?.scenes?.scenes ?? []).map((s) => s.sceneName);
+	$: obsSources = [...new Set(($obsConnection?.items ?? []).map((i) => i.sourceName))];
+
+	// The picture cards: which overlay, and where the picture goes.
+	const titleOf = (id: string) => $overlays[id]?.title;
+	$: pictured = d.type === 'overlayPicture' ? Object.values($overlays).filter((o) => !o.deletedAt).sort((a, b) => a.title.localeCompare(b.title)) : [];
+	const chooseFolder = () => {
+		$localEmitter.once('FolderChosen', (folder) => {
+			if (!folder) return;
+			d.folder = folder;
+			changed();
+		});
+		$electronEmitter.emit('FolderChoose', d.folder ?? '');
+	};
 
 	const toggleMode = (mode: string) => {
 		d.modes = d.modes.includes(mode) ? d.modes.filter((m: string) => m !== mode) : [...d.modes, mode];
@@ -159,7 +172,7 @@
 		{/if}
 	</div>
 	{#if node.kind === 'note'}
-		<KeyField multiline bind:value={d.text} {names} on:input={changed} placeholder="Write a note for this flow…" />
+		<KeyField multiline ifEmpty={false} bind:value={d.text} {names} on:input={changed} placeholder="Write a note for this flow…" />
 	{:else}
 	<select class="field" value={d.type} on:change={(e) => setType(e.currentTarget.value)}>
 		{#each grouped(choices) as g (g.group)}
@@ -244,7 +257,7 @@
 				{#each NUMBER_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 			</select>
 			<input class="field flex-1" type="number" min="0" aria-label={d.type === 'playerPercent' ? 'Percent' : 'Stocks'} bind:value={d.value} on:change={changed} />
-			{#if d.type === 'playerPercent'}%{/if}
+			{#if d.type === 'playerPercent'}<span class="self-center">%</span>{/if}
 		</div>
 	{/if}
 
@@ -316,7 +329,7 @@
 				<div class="pair">
 					<input class="field field-name" bind:value={f.name} on:change={changed} placeholder="score" />
 					<div><KeyField bind:value={f.value} {names} placeholder={'{{total}}'} on:change={changed} /></div>
-					<button class="btn-quiet px-1" title="Remove field" on:click={() => removeField(i)}>✕</button>
+					<button class="btn-quiet self-center px-1" title="Remove field" on:click={() => removeField(i)}>✕</button>
 				</div>
 			{/each}
 			<button class="btn-quiet self-start" on:click={addField}>+ Field</button>
@@ -427,7 +440,7 @@
 			{#if d.body === 'custom'}
 				<KeyField bind:value={d.template} {names} multiline code rows={7} placeholder={'{ "who": "{{playerName}}", "percent": {{percent}} }'} on:change={changed} />
 				{#if pretty !== null}
-					<button class="btn-quiet self-start" disabled={pretty === d.template} on:click={() => { d.template = pretty; changed(); }}>Tidy up</button>
+					{#if pretty !== d.template}<button class="btn self-start" on:click={() => { d.template = pretty; changed(); }}>Format JSON</button>{/if}
 				{:else if /^\s*[{[]/.test(d.template ?? '')}
 					<p class="note error">Not valid JSON yet. A value that is text needs quotes around it.</p>
 				{/if}
@@ -463,6 +476,26 @@
 			<datalist id="flow-obs-scenes">{#each obsScenes as s}<option value={s} />{/each}</datalist>
 		</label>
 	{/if}
+	{#if d.type === 'overlayPicture'}
+		<label>Overlay
+			<select class="field" bind:value={d.overlay} on:change={changed}>
+				<option value="" disabled>Choose an overlay</option>
+				{#each pictured as o (o.id)}<option value={o.id}>{o.title}</option>{/each}
+			</select>
+		</label>
+	{/if}
+	{#if d.type === 'obsPicture'}
+		<label>Scene or source
+			<input class="field" list="flow-obs-sources" placeholder="What viewers see" bind:value={d.source} on:change={changed} />
+			<datalist id="flow-obs-sources">{#each [...obsScenes, ...obsSources] as s}<option value={s} />{/each}</datalist>
+		</label>
+	{/if}
+	{#if d.type === 'overlayPicture' || d.type === 'obsPicture'}
+		<div class="pair">
+			<label>Save in<input class="field" placeholder="Pictures/Froggi" title={d.folder || undefined} bind:value={d.folder} on:change={changed} /></label>
+			{#if $isElectron}<button class="btn self-end" on:click={chooseFolder}>Choose…</button>{/if}
+		</div>
+	{/if}
 	{#if d.type === 'obsToggleSource'}
 		<label>Source name<input class="field" bind:value={d.sourceName} on:change={changed} /></label>
 	{/if}
@@ -477,13 +510,14 @@
 </div>
 
 <StateKeysModal bind:open={stateOpen} {names} {triggers} {own} on:pick={(e) => insertKey(e.detail)} on:close={() => ($activeKeyField ?? firstKeyField())?.focus()} />
-<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
+<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
 
 <style>
 	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }
 	label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted-color); }
-	.pair { display: flex; align-items: center; gap: 0.4rem; }
+	.pair { display: flex; align-items: start; gap: 0.4rem; }
 	.pair > label, .pair > div { flex: 1; min-width: 0; }
+	.pair > * + * :global(.if-empty), .header-row > * + * :global(.if-empty) { left: auto; }
 	input[type='range'] { accent-color: var(--secondary-color); }
 	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 	.error { color: var(--danger-color); }

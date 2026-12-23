@@ -74,7 +74,7 @@ describe('plain names for the values of flows', () => {
 		const rows = (list: ValueGroup[]): string[] => list.flatMap((g) => [...g.rows.map((r) => r.key), ...rows(g.groups)]);
 		expect(rows(groups).sort()).toEqual(Object.keys(state).sort());
 		expect(groups.map((g) => g.name)).toEqual(['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'start.gg', 'Last game', 'Froggi and OBS']);
-		expect(groups.slice(0, 2).map((g) => g.hint)).toEqual(['Mango', 'Zain']);
+		expect(groups.slice(0, 2).map((g) => g.hint)).toEqual(['Nova', 'Kite']);
 		expect(groups[0].rows.slice(0, 4).map((r) => [r.name, r.label])).toEqual([['Name', 'Player 1 name'], ['Character', 'Player 1 character'], ['Percent', 'Player 1 percent'], ['Stocks left', 'Player 1 stocks left']]);
 		// A game with other players than the example: what is empty now is there too.
 		const now = stateValues({ ...SAMPLE_GAME_STATE, players: { 1: { ...SAMPLE_GAME_STATE.players[1], name: 'Cody' } }, strike: null, startgg: null });
@@ -84,7 +84,7 @@ describe('plain names for the values of flows', () => {
 	it('a When card shows its first values, the rest folds out', () => {
 		const long = triggerValues(triggerSchema('sequence', SAMPLE_TOKENS));
 		expect([long.rows.length, long.groups[0].name, long.rows.length + long.groups[0].rows.length]).toEqual([8, 'More', TRIGGER_TOKENS.sequence.length]);
-		expect(triggerValues(triggerSchema('damageTaken', SAMPLE_TOKENS))).toMatchObject({ rows: [{ name: 'Player name', value: 'Mango' }, { name: 'Percent' }, { name: 'Damage' }, { name: 'Player' }, { name: 'Is it you', value: true }], groups: [] });
+		expect(triggerValues(triggerSchema('damageTaken', SAMPLE_TOKENS))).toMatchObject({ rows: [{ name: 'Player name', value: 'Nova' }, { name: 'Percent' }, { name: 'Damage' }, { name: 'Player' }, { name: 'Is it you', value: true }], groups: [] });
 		expect(triggerValues(triggerSchema('gameStart', SAMPLE_TOKENS)).rows.filter((r) => r.key.includes('.'))).toEqual([]); // the players are under "The game now"
 		expect([true, false, null, '', 0, 87.5].map(showValue)).toEqual(['yes', 'no', 'empty', 'empty', '0', '87.5']);
 	});
@@ -115,6 +115,11 @@ describe('plain names for the values of flows', () => {
 		expect(keyHtml('at {{x}}%, {{x}} %')).toBe('at <span class="whitespace-nowrap"><span class="value">x</span>%,</span> <span class="value">x</span> %');
 		// In a field a label is a button that knows its key.
 		expect(keyHtml('{{x}}"', { ...PLAIN_NAMES, label: () => '"<i>' }, true)).toBe('<input type="button" tabindex="-1" class="value" data-key="x" value="&quot;&lt;i&gt;">&quot;');
+		// What it uses while it is empty.
+		expect([keyWords('{{percent ?? 0}}% {{playerName??a <b>}} {{percent ??}}'), keyHtml('{{playerName ?? <b>}}!')]).toEqual([
+			'Percent, or 0% Player name, or a <b> Percent, or nothing', '<span class="whitespace-nowrap"><span class="value">Player name, or &lt;b&gt;</span>!</span>',
+		]);
+		expect(keyHtml('{{ percent??"0" }} {{x}}', PLAIN_NAMES, true)).toMatch(/^<input [^>]*data-key="percent \?\? &quot;0&quot;" value="Percent, or &quot;0&quot;"> <input [^>]*data-key="x" value="x">$/);
 		expect([keyHtml(undefined), keyHtml('{{not a key}} {{}}'), keyWords('Unknown value: {{state.players.1.percent}}')]).toEqual(['', '{{not a key}} {{}}', 'Unknown value: Player 1 percent']);
 	});
 

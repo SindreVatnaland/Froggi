@@ -611,6 +611,6 @@ export class WebhookService {
 		};
 		const { url, bearerToken, oauth } = webhookRequest(profile);
 		const request = this.secrets.request();
-		await request.send(fillSecrets(url, request.inAddress).trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), bearerToken, oauth, seconds: 30 });
+		await request.send((secret) => fillSecrets(url, secret), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), bearerToken, oauth, seconds: 30 });
 	}
 }

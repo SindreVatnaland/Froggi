@@ -5,8 +5,8 @@
 	import { keyHtml, PLAIN_NAMES } from '$lib/components/flows/keyText';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
-	import { electronEmitter, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
-	import { siteOf, webhookProblems, webhookRequest } from '$lib/utils/secrets';
+	import { electronEmitter, isElectron, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
+	import { ownSites, siteOf, storedWebhook, webhookProblems, webhookRequest, type WebRequest } from '$lib/utils/secrets';
 	import { WebhookEvent, type WebhookAuthType, type WebhookProfile } from '$lib/models/types/webhook';
 	import { fly } from 'svelte/transition';
 
@@ -211,17 +211,21 @@
 
 	let showModal = false;
 	let editingProfile: WebhookProfile = emptyProfile();
+	/** Its request as it was stored: what an AI put there, "Save" doesn't allow. */
+	let before: WebRequest[] = [];
 	let deleteConfirmId: string | null = null;
 	let expandedSchema: WebhookEvent | null = null;
 	let testingId: string | null = null;
 
 	const openCreate = () => {
 		editingProfile = emptyProfile();
+		before = [];
 		showModal = true;
 	};
 
 	const openEdit = (profile: WebhookProfile) => {
 		editingProfile = { ...profile, events: [...profile.events] };
+		before = storedWebhook(profile);
 		showModal = true;
 	};
 
@@ -230,6 +234,7 @@
 	const save = () => {
 		if (problems.length) return;
 		if (!editingProfile.id) editingProfile.id = crypto.randomUUID();
+		if ($isElectron) for (const { name, site } of ownSites([webhookRequest(editingProfile)], before, $secrets ?? [])) $electronEmitter.emit('SecretAllow', name, site);
 		$electronEmitter.emit('SetWebhookProfile', editingProfile);
 		showModal = false;
 	};
@@ -380,7 +385,7 @@
 				</div>
 			</div>
 
-			<SecretLines requests={[webhookRequest(editingProfile)]} />
+			<SecretLines requests={[webhookRequest(editingProfile)]} {before} />
 			<div class="dialog-actions items-center">
 				{#if problems.length}<p class="note mr-auto">Needs {problems.join(', ')}</p>{/if}
 				<button class="btn" on:click={closeModal}>Cancel</button>

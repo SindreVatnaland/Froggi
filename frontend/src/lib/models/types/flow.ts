@@ -1,6 +1,7 @@
 import type { LiveStatsScene } from '../enum';
 import type { ControllerButtons } from './controller';
 import type { StrikePhase } from './stageStriking';
+import type { SecretSite } from '../../utils/secrets';
 import type { WebhookEvent } from './webhook';
 
 /**
@@ -111,7 +112,11 @@ export type FlowAction =
 	| { type: 'obsVolume'; inputName: string; volume: number }
 	/** Saves the replay buffer, waits for OBS's file and hands on SAVE_KEYS: {{file}} (its id), {{path}},
 	 *  {{fileSeconds}} (its length) and {{savedAt}} (when it ends — the save request, wall clock ms). */
-	| { type: 'obsSaveReplay' };
+	| { type: 'obsSaveReplay' }
+	/** A PNG of an overlay as it is on stream at that moment, transparent around it; of a scene or source in OBS ('' = what
+	 *  viewers see). Kept in `folder` (none: Pictures/Froggi). Hands on PICTURE_KEYS. */
+	| { type: 'overlayPicture'; overlay: string; folder?: string }
+	| { type: 'obsPicture'; source: string; folder?: string };
 
 export type FlowNode =
 	| { id: string; kind: 'trigger'; position: { x: number; y: number }; data: FlowTrigger }
@@ -137,21 +142,26 @@ export interface FlowFailure {
 	flowName: string;
 	action: string;
 	message: string;
+	/** It would send a secret to a site nobody allowed yet: the flow's page asks. */
+	secret?: SecretSite;
 }
 
 /** OBS replay-buffer formats a browser source can play (OBS profile value → name). */
 export const REPLAY_FORMATS: Record<string, string> = { hybrid_mp4: 'Hybrid MP4', mp4: 'MP4', hybrid_mov: 'Hybrid MOV', mov: 'MOV' };
 
 /** Actions that can fail: an Error output ({{error}} = the reason). */
-export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay'];
+export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture'];
 /** Actions that change {{keys}} for the cards after them. */
 export const FLOW_TOKEN_ACTIONS: FlowAction['type'][] = ['calculate', 'list', 'clearValues'];
 
 /** What "OBS: save replay" hands on. */
 export const SAVE_KEYS = ['file', 'path', 'fileSeconds', 'savedAt'];
+/** What the two picture cards hand on. */
+export const PICTURE_KEYS = ['picture', 'picturePath'];
+export const HANDS_ON: { [type in FlowAction['type']]?: string[] } = { obsSaveReplay: SAVE_KEYS, overlayPicture: PICTURE_KEYS, obsPicture: PICTURE_KEYS };
 /** Keys every flow can use besides its triggers' and Calculate / List cards' keys: the last error, and
- *  what OBS: save replay hands on. */
-export const FLOW_RUN_KEYS = ['error', ...SAVE_KEYS];
+ *  what the cards above hand on. */
+export const FLOW_RUN_KEYS = ['error', ...SAVE_KEYS, ...PICTURE_KEYS];
 
 
 /** A Calculate card's key: a plain name (letters, digits, _), not a {{state.…}} path. */

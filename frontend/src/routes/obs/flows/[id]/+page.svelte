@@ -5,9 +5,10 @@
 	import { writable } from 'svelte/store';
 	import { SvelteFlow, Background, Controls, type Node, type Edge } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
-	import { electronEmitter, flows, flowTestResult } from '$lib/utils/store.svelte';
-	import type { Flow, FlowNode } from '$lib/models/types/flow';
-	import { keyOrigins, keysBefore, listFields, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
+	import { electronEmitter, flowFailures, flows, flowTestResult, isElectron, secrets } from '$lib/utils/store.svelte';
+	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
+	import { ownSites, type WebRequest } from '$lib/utils/secrets';
+	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
@@ -16,7 +17,10 @@
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 
-	onMount(() => $electronEmitter.emit('FlowsRequest'));
+	onMount(() => {
+		$electronEmitter.emit('FlowsRequest');
+		$electronEmitter.emit('FlowFailuresRequest');
+	});
 
 	$: flowId = $page.params.id;
 	let flow: Flow | undefined;
@@ -32,12 +36,15 @@
 	let loadedAt: string | undefined;
 	let baseline: string | null = null;
 	let changedElsewhere = false;
+	/** Its web requests as they came: with what an AI or an import put there, which "Save" doesn't allow. */
+	let before: WebRequest[] = [];
 	function load(f: Flow | undefined) {
 		if (!f) return;
 		loadedId = f.id;
 		loadedAt = f.updatedAt;
 		baseline = null;
 		changedElsewhere = false;
+		before = storedRequests(f);
 		flow = structuredClone(f);
 		nodes.set(f.nodes.map((n) => ({ id: n.id, type: 'flow', position: n.position, data: { node: structuredClone(n) } })));
 		edges.set(f.edges.map((e) => ({ ...e })));
@@ -143,11 +150,24 @@
 		names.set(flowNames(f));
 	}
 
+	/** JSON gets its lines and indents by itself. */
+	const formatJson = () => {
+		for (const { data } of $nodes) {
+			const action = (data.node as FlowNode).data as FlowAction;
+			if (action.type === 'httpPost' && action.body === 'custom') action.template = prettifyTemplate(action.template ?? '') ?? action.template;
+		}
+		refreshSelected();
+	};
+
 	const save = () => {
+		formatJson();
 		const f = current();
 		if (!f) return;
 		const issues = validateFlow(f);
 		if (issues.length) return notifications.warning(keyWords(issues.join('. '), wholeFlow(f)), 4000);
+		if ($isElectron) for (const { name, site } of ownSites(webRequests(f), before, $secrets ?? [])) $electronEmitter.emit('SecretAllow', name, site);
+		// What the last test asked for was about the requests before.
+		if (stored && JSON.stringify(webRequests(stored)) !== JSON.stringify(webRequests(f))) flowTestResult.set(undefined);
 		$electronEmitter.emit('FlowSave', f);
 		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
@@ -163,6 +183,7 @@
 	};
 	$: if ($flowTestResult?.flowId === flowId) testing = false;
 	$: testResult = $flowTestResult?.flowId === flowId ? $flowTestResult : undefined;
+	$: asked = [...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []);
 </script>
 
 <!-- The frame of the overlay editor: what you build in the middle, its settings at the right. -->
@@ -233,7 +254,7 @@
 						{#each problems as problem}<p class="line"><span class="dot dot-warning" /><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
 					</div>
 				{/if}
-				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} /></div>{/if}
+				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} {before} {asked} /></div>{/if}
 				{#if testResult}
 					<div class="lines">
 						<p class="heading">Test result</p>

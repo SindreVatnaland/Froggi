@@ -40,6 +40,9 @@ export const fieldValue = (text: string): ListValue => {
 	return t !== '' && !Number.isNaN(Number(t)) ? Number(t) : t;
 };
 
+/** "If empty, use: no" is a no, as the value itself would be, and not the word: {{won ?? no}} → {{won ?? false}}. */
+export const yesNoField = (text: string) => text.replace(/^(\s*\{\{[^{}]*\?\?\s*)(yes|no)(\s*\}\}\s*)$/i, (_m, before: string, word: string, after: string) => `${before}${/yes/i.test(word)}${after}`);
+
 /** The list after one List card. `evaluate` runs a formula for one item (with {{item.…}} keys). */
 export function applyListOp(
 	list: ListItem[],

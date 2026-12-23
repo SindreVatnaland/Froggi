@@ -7,7 +7,7 @@ import { scopedLog } from '../utils/logger';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import type { FlowOAuth } from '../../frontend/src/lib/models/types/flow';
-import { fillSecrets, looksRandom, nameFor, needWords, secretKey, secretProblem, siteOf, type PutAway, type SecretInfo } from '../../frontend/src/lib/utils/secrets';
+import { fillSecrets, looksRandom, nameFor, needWords, secretKey, secretProblem, siteOf, sitesWith, type PutAway, type SecretInfo, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { MessageHandler } from './messageHandler';
 
 const KEY = 'secrets';
@@ -15,10 +15,20 @@ const KEY = 'secrets';
 interface Secret {
 	value: string;
 	sites: string[];
+	own?: string | null;
 }
+/** An address, with what `secret` gives in the place of each of its secrets. */
+type Address = (secret: (name: string) => string) => string;
 interface Login {
 	token: string;
 	until: number;
+}
+
+/** A secret that may not go there (yet). `secret` = what the person can allow. */
+export class NotAllowed extends Error {
+	constructor(readonly secret?: SecretSite) {
+		super(secret ? needWords({ name: secret.name, added: true, sites: [secret.site] }) : `A secret can't be a part of the site's name. Put a "/" after the site, or make the whole address the secret`);
+	}
 }
 
 /**
@@ -48,7 +58,7 @@ export class SecretService {
 		this.stored = new Map(Object.entries((this.store.get(KEY) ?? {}) as Record<string, Secret>));
 		// All three only from Froggi's own window (HOST_ONLY_TOPICS).
 		clientEmitter.on('SecretSave', (name, value, sites) => {
-			const problem = secretProblem(name, value, sites, this.list());
+			const problem = secretProblem(name, value);
 			if (problem) this.messageHandler.sendHostMessage('Notification', problem, NotificationType.Warning, 5000);
 			else {
 				this.save(name, value, sites);
@@ -61,7 +71,7 @@ export class SecretService {
 
 	list(): SecretInfo[] {
 		return [...this.stored]
-			.map(([name, { value, sites }]) => ({ name, sites, added: this.unsaved.has(name) || (!!value && !this.unreadable.has(name)) }))
+			.map(([name, { value, sites, own }]) => ({ name, sites, own, added: this.unsaved.has(name) || (!!value && !this.unreadable.has(name)) }))
 			.sort((a, b) => a.name.localeCompare(b.name));
 	}
 
@@ -82,13 +92,11 @@ export class SecretService {
 
 	save(name: string, value: string, sites: string[], locked = this.encrypt(value.trim())) {
 		const text = value.trim();
-		const given = sites.map((s) => siteOf(s)).filter((s): s is string => !!s);
-		const own = siteOf(text); // a whole address is only for its own site
-		const all = new Set([...(this.stored.get(name)?.sites ?? []), ...(given.length || !own ? given : [own])]);
+		const all = sitesWith(text, sites, this.stored.get(name));
 		this.unsaved.delete(name);
 		this.unreadable.delete(name);
 		if (!locked) this.unsaved.set(name, text);
-		this.stored.set(name, { value: locked ?? '', sites: [...all] });
+		this.stored.set(name, { value: locked ?? '', sites: all, own: siteOf(text) });
 		this.changed();
 	}
 
@@ -130,7 +138,12 @@ export class SecretService {
 	private open = (name: string): Secret => {
 		const value = this.valueOf(name);
 		if (!value) throw new Error(needWords({ name, added: false, sites: [] }));
-		return { value, sites: this.stored.get(name)!.sites };
+		const secret = this.stored.get(name)!;
+		if (secret.own === undefined) {
+			secret.own = siteOf(value); // kept since before beta.101
+			this.changed();
+		}
+		return { ...secret, value };
 	};
 
 	/** For hideFlow / hideWebhook: a typed value becomes a secret, or gets the name of the one that holds it already. */
@@ -162,7 +175,7 @@ export class SecretService {
 
 /**
  * One web request of a flow or webhook, and the only place that uses the values of secrets. The caller fills them in with
- * `inAddress` and `inContent`. `send` refuses a site that one of them wasn't added for, and what comes back has their
+ * `inContent`, `send` in the address. It refuses a site that one of them may not go to, and what comes back has their
  * names where it repeats their values.
  */
 export class SecretRequest {
@@ -176,7 +189,7 @@ export class SecretRequest {
 		private logins: Map<string, Login>,
 	) {}
 
-	readonly inAddress = (name: string): string => {
+	private inAddress = (name: string): string => {
 		const secret = this.open(name);
 		this.used.set(name, secret);
 		return secret.value;
@@ -190,15 +203,17 @@ export class SecretRequest {
 
 	/** Returns the answer in short. Throws when it isn't a good one. */
 	async send(
-		address: string,
+		to: Address,
 		{ method, headers = {}, body, bearerToken, oauth, seconds = 5 }: { method: string; headers?: Record<string, string>; body?: string; bearerToken?: string; oauth?: FlowOAuth; seconds?: number },
 	): Promise<string> {
+		const address = to(this.inAddress);
+		const other = to(() => 'x');
 		let signal: AbortSignal | undefined;
 		const call = async (newLogin: boolean) => {
 			signal = AbortSignal.timeout(seconds * 1000);
 			const bearer = oauth ? '' : fillSecrets(bearerToken, this.inAddress);
-			this.check(address);
-			const token = oauth ? await this.login(oauth, address, newLogin, signal) : bearer;
+			this.check(address, other);
+			const token = oauth ? await this.login(oauth, address, other, newLogin, signal) : bearer;
 			return fetch(address, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers }, body, signal, redirect: this.follow ? 'follow' : 'manual' });
 		};
 		try {
@@ -207,30 +222,37 @@ export class SecretRequest {
 			if (res.status === 401 && oauth) res = await call(true);
 			if (!this.follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
 			const text = this.clean(await res.text().catch(() => '')).slice(0, 500);
-			const answer = `${res.status} ${res.statusText}${text ? `: ${text}` : ''}`;
+			const answer = `${res.status} ${this.clean(res.statusText)}${text ? `: ${text}` : ''}`;
 			if (!res.ok) throw new Error(answer);
 			return answer;
 		} catch (err) {
+			if (err instanceof NotAllowed) throw err;
 			// "fetch failed" says nothing by itself: with what the computer says (ECONNREFUSED = nothing there answers).
 			const { message = String(err), cause } = err as { message?: string; cause?: { code?: string } };
 			throw new Error(signal?.aborted ? `No answer within ${seconds}s` : this.clean(cause?.code ? `${message} (${cause.code})` : message));
 		}
 	}
 
-	/** Nothing of the address in the words: it can hold a value. */
-	private check(address: string) {
+	/**
+	 * The words only name a site that no secret is a part of: with other text in their place (`other`) it stays the same. Or
+	 * the own site of a whole address, which everybody sees anyway.
+	 */
+	private check(address: string, other: string) {
 		const site = siteOf(address);
 		if (!site) throw new Error('That is no web address. It has to start with http:// or https://');
-		for (const [name, { sites }] of this.used) if (!sites.includes(site)) throw new Error(`The secret "${name}" may only go to ${sites.join(' and ')}`);
+		const isSeen = site === siteOf(other) || [...this.used.values()].some(({ own }) => own === site);
+		for (const [name, { sites }] of this.used) if (!sites.includes(site)) throw new NotAllowed(isSeen ? { name, site } : undefined);
 	}
 
 	/** An OAuth 2 access token (client credentials), kept until shortly before it runs out. */
-	private async login(oauth: FlowOAuth, address: string, again: boolean, signal: AbortSignal): Promise<string> {
+	private async login(oauth: FlowOAuth, address: string, other: string, again: boolean, signal: AbortSignal): Promise<string> {
 		const own = new SecretRequest(this.open, this.logins);
 		const [tokenUrl, clientId, clientSecret, scope] = [oauth.tokenUrl, oauth.clientId, oauth.clientSecret, oauth.scope?.trim()].map((text) => fillSecrets(text, own.inContent));
-		// Checked with a token at hand too: it opens what the secret opens, so it only goes where the secret may go.
-		own.check(tokenUrl);
-		own.check(address);
+		own.check(tokenUrl, fillSecrets(oauth.tokenUrl, () => 'x'));
+		// From here they are this request's too. Checked with a token at hand as well: it opens what the secret opens, so it only
+		// goes where the secret may go. And their values are taken out of what the address answers.
+		for (const [name, secret] of own.used) this.used.set(name, secret);
+		this.check(address, other);
 		const key = JSON.stringify([tokenUrl, clientId, clientSecret, scope, oauth.credentials]);
 		const known = this.logins.get(key);
 		if (!again && known && known.until > Date.now()) {
@@ -238,7 +260,7 @@ export class SecretRequest {
 			return known.token;
 		}
 		const basic = oauth.credentials === 'basic' && Buffer.from(`${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`).toString('base64');
-		if (basic) own.made.push(basic);
+		if (basic) [own, this].forEach((r) => r.made.push(basic));
 		try {
 			const res = await fetch(tokenUrl, {
 				method: 'POST',

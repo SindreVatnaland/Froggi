@@ -375,12 +375,12 @@ export class IronManService {
 			this.log.info('Game does not count:', reason);
 			this.notify(`${reason} This game does not count.`);
 		}
-		this.messageHandler.sendMessage('IronManCurrentChar', { localCharId: this.game.myChar, oppCharId: this.game.oppChar });
+		this.messageHandler.sendMessage('IronManCurrentChar', this.getCurrentChars());
 	}
 
 	private endGame() {
 		this.game = null;
-		this.messageHandler.sendMessage('IronManCurrentChar', { localCharId: null, oppCharId: null });
+		this.messageHandler.sendMessage('IronManCurrentChar', this.getCurrentChars());
 	}
 
 	/** Carry-over is pending until the winner is down to the stocks they kept (SDs at the start of the game). */
@@ -510,6 +510,11 @@ export class IronManService {
 
 	private sendLobby() {
 		this.messageHandler.sendMessage('IronManLobbyState', this.lobby && { ...this.lobby });
+	}
+
+	/** Who is played now. */
+	public getCurrentChars() {
+		return { localCharId: this.game?.myChar ?? null, oppCharId: this.game?.oppChar ?? null };
 	}
 
 	public getSession(): IronManSession | null {

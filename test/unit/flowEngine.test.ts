@@ -1,5 +1,5 @@
-import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, stepsAfter, stepsToRun, compareValues, conditionPasses, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
-import type { Flow, FlowContext, FlowEventWithTokens } from '../../frontend/src/lib/models/types/flow';
+import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, stepsAfter, stepsToRun, compareValues, conditionPasses, fillBody, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import type { Flow, FlowAction, FlowContext, FlowEventWithTokens } from '../../frontend/src/lib/models/types/flow';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
@@ -183,11 +183,86 @@ describe('flow engine', () => {
 		expect(fillTemplate('https://x/?who={{playerName}}', { playerName: 'A & B' }, '', encodeURIComponent)).toBe('https://x/?who=A%20%26%20B');
 	});
 
+	it('{{key ?? text}} is the text while the value is empty', () => {
+		const t = { percent: null, name: '', damage: 0, won: false };
+		expect(fillTemplate('{"pct": {{percent ?? 0}}, "who": "{{ name??nobody yet }}"}', t)).toBe('{"pct": 0, "who": "nobody yet"}');
+		expect(fillTemplate('{{damage ?? 5}} {{won ?? x}} {{other ?? a ?? b}} {{percent ??}}|{{percent}}', t, '–')).toBe('0 false a ?? b |–');
+		expect(fillTemplate('https://x/{{name ?? a b}}', t, '', encodeURIComponent)).toBe('https://x/a%20b');
+		expect(fillTemplate('{{secret.homey ?? x}} {{secret.homey}}', t, '', undefined, () => 'VALUE')).toBe('{{secret.homey ?? x}} VALUE');
+		expect(prettifyTemplate('{"pct":{{percent??0}},"who":"{{name ?? x}}","or":{{name ?? "x"}}}')).toBe('{\n  "pct": {{percent ?? 0}},\n  "who": "{{name ?? x}}",\n  "or": {{name ?? "x"}}\n}');
+		// What takes the place of a value has to be JSON too, or the request is broken only while the value is empty.
+		expect(['{"pct": {{percent ?? none}}}', '{"pct": {{percent ??}}}'].map(prettifyTemplate)).toEqual([null, null]);
+		expect(conditionPasses({ type: 'compare', left: '{{percent ?? 999}}', op: '<', right: '50' }, ctx(), t)).toBe(false);
+		// Without one an empty value is less than anything: a cleared counter is less than 3.
+		expect(conditionPasses({ type: 'compare', left: '{{percent}}', op: '<', right: '50' }, ctx(), t)).toBe(true);
+
+		const f = flow();
+		const problems = (text: string) => (Object.assign(f.nodes[2].data, { body: 'custom', template: text }), validateFlow(f));
+		expect([problems('{{percent ?? 0}} {{playerName ?? player}}'), problems('{{nope ?? 0}}')]).toEqual([[], ['Unknown value: {{nope}}']]);
+		expect(problems('{{playerName ?? state.players.1.name}}')).toEqual(['"state.players.1.name" after ?? is used as a text, not as a value']);
+		expect(problems('{{playerName ?? {{percent}}}}')).toEqual(['"{{percent}}" after ?? is used as a text, not as a value']);
+		expect(problems('{{secret.homey ?? x}}')).toEqual(["A secret can't have a text after ??"]);
+		// Not read as a key, so the site would get it word for word.
+		for (const text of ['{"last": {{percent ?? {}}}}', '{{percent ?? {"none": true}}}', '{{percent ?? a\nb}}']) expect(problems(text)).toEqual(["What comes after ?? can't have {, } or a line break in it"]);
+		f.nodes[2].data = { type: 'calculate', key: 'left', formula: '{{percent ?? state.players.1.percent}} + (nope ?? 1)' };
+		expect(validateFlow(f)).toEqual(['Unknown value: {{nope}}']);
+		const calculate = (formula: string) => ((f.nodes[2].data = { type: 'calculate', key: 'left', formula }), validateFlow(f));
+		expect([calculate('{{percent ?? damage}} * 2'), calculate('{{percent ?? 5}} * 2')]).toEqual([[], []]);
+		expect(calculate('{{percent ?? none}} * 2')).toEqual(['Formula "{{percent ?? none}} * 2": "none" is text, not a number']);
+		expect(calculate('{{percent ?? state.players.1.precent}}')).toEqual(['Unknown value: {{state.players.1.precent}}']);
+	});
+
+	it('an own body: an empty value alone in JSON is null, in a text it is nothing', () => {
+		const t = { won: 1, lost: null, name: null, tag: 'a"b' };
+		expect(fillBody('{"score": {{lost}}, "text": "Won: {{won}}, lost: {{lost}}", "say": "\\"{{name}}\\"", "next": [{{lost}}]}', t)).toBe('{"score": null, "text": "Won: 1, lost: ", "say": "\\"\\"", "next": [null]}');
+		expect(['Score: {{lost}}', '{{lost}}', 'text={{lost}}&x=1', '{"or": {{lost ?? 0}}}', '{"tag": "{{tag}}", "lost": "{{lost}}"}'].map((body) => fillBody(body, t))).toEqual(['Score: ', '', 'text=&x=1', '{"or": 0}', '{"tag": "a"b", "lost": ""}']);
+		// Only a part of it is JSON: a form, one per line, a query.
+		expect(['payload={"best": {{lost}}}', '{"a": 1}\n{"best": {{lost}}, "b": [1, {{ lost }}]}', '{ set(best: {{lost}}, x: 1) { id } }'].map((body) => fillBody(body, t))).toEqual(['payload={"best": null}', '{"a": 1}\n{"best": null, "b": [1, null]}', '{ set(best: null, x: 1) { id } }']);
+		// JSON or a query that is a text of it (MQTT, GraphQL), but not a text for people that only has brackets.
+		const inside = { '{"payload": "{\\"best\\": {{lost}}, \\"who\\": \\"{{name}}\\"}"}': '{"payload": "{\\"best\\": null, \\"who\\": \\"\\"}"}', '{"query": "mutation { set(best: {{lost}}, all: [{{lost}}]) { id } }"}': '{"query": "mutation { set(best: null, all: [null]) { id } }"}', '{"content": "[{{name}}] won, {{lost}}"}': '{"content": "[] won, "}' };
+		expect(Object.keys(inside).map((body) => fillBody(body, t))).toEqual(Object.values(inside));
+	});
+
+	it('every formula of a card is checked, and a file is no value of a list with the same name', () => {
+		const card = (data: FlowAction) => validateFlow({ ...flow(), nodes: [...flow().nodes, { id: 'l', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'list', key: 'clips', op: 'shuffle' } }, { id: 'x', kind: 'action', position: { x: 0, y: 0 }, data }] });
+		const media = (path: string, start = '') => card({ type: 'setHighlightVideo', key: 'game', path, start });
+		expect([media('{{clips[0].file ?? clips.mp4}}'), media('x', '{{percent}} ?? 5'), card({ type: 'timer', key: 'k', seconds: 10 }), card({ type: 'list', key: 'clips', op: 'limit', count: '5' })]).toEqual([[], [], [], []]);
+		expect(media('{{clips[0].file ?? clips.last.file}}')).toEqual(['"clips.last.file" after ?? is used as a text, not as a value']);
+		expect([media('x', '5 +'), card({ type: 'timer', key: 'k', seconds: '10s' }), card({ type: 'list', key: 'clips', op: 'limit', count: '5 +' })]).toEqual([
+			['Formula "5 +": ends too early'], ['Formula "10s": unexpected "s"'], ['Formula "5 +": ends too early'],
+		]);
+		// Left from another choice in "Do", and not on the card any more.
+		expect(card({ type: 'list', key: 'clips', op: 'limit', count: '5', formula: '{{item.score ?? clips.count}} + {{nope}}' })).toEqual([]);
+	});
+
 	it('prettify keeps keys, quoted or bare; null when not JSON', () => {
 		expect(prettifyTemplate('{"who":"{{playerName}}","pct":{{percent}},"s":[{{state.score.1}}]}')).toBe(
 			'{\n  "who": "{{playerName}}",\n  "pct": {{percent}},\n  "s": [\n    {{state.score.1}}\n  ]\n}',
 		);
 		expect(prettifyTemplate('hello {{playerName}}')).toBeNull();
+		// What somebody typed stays: two lines with one name, their order, and signs written as a code (an empty Discord field).
+		const typed = '{\n  "2": "{{p1Name}}",\n  "1": "\\u200b",\n  "text": "a",\n  "text": "\\u007b\\u007b b }}"\n}';
+		expect(prettifyTemplate(typed)).toBe(typed);
+		expect(prettifyTemplate('{"text": "never closed}')).toBeNull();
+		// It happens by itself when a flow is saved, so nothing may get another meaning: a long number, 1.0, a number in a text.
+		const written = '{\n  "id": 12345678901234567890,\n  "x": 1.0,\n  "big": -1e5,\n  "text": "10 of 20",\n  "list": [\n    1,\n    {{percent ?? 0}}\n  ]\n}';
+		expect(prettifyTemplate(written.replace(/\s*\n\s*/g, ''))).toBe(written);
+		expect(prettifyTemplate(written)).toBe(written);
+		expect(['{"x": 01}', '{"x": 1.}', '{"x": 1 2}'].map(prettifyTemplate)).toEqual([null, null, null]);
+	});
+
+	it('picture cards: what they hand on, what they need, and a folder stays on this computer', () => {
+		const demo = DEMO_FLOWS.find((f) => f.id === 'demo-matchup-picture')!;
+		const having = (data: object) => ({ ...demo, nodes: demo.nodes.map((n) => (n.id === 'a' ? { ...n, data: { ...n.data, ...data } } : n)) }) as Flow;
+		expect(keysBefore(demo, 'm')).toEqual(expect.arrayContaining(['picture', 'picturePath']));
+		expect(keyOrigins(demo, 'm').picture).toMatchObject({ kind: 'action', type: 'overlayPicture' });
+		expect(validateFlow(having({ overlay: '' }))).toEqual(['Choose the overlay to take a picture of']);
+		for (const folder of ['', ' ', '/Users/x/Pictures', 'D:\\Stream', 'd:/Stream', '\\\\nas\\stream']) expect([folder, validateFlow(having({ folder }))]).toEqual([folder, []]);
+		for (const folder of ['Stream', '~/Stream', './x', 'C:']) expect([folder, validateFlow(having({ folder }))]).toEqual([folder, ['The folder for the picture needs its whole path']]);
+		for (const flow of [flowForSharing(having({ folder: '/Users/x' })), flowForImport(having({ folder: '/Users/x' }), [], () => 'x')]) {
+			expect(JSON.stringify(flow)).not.toContain('/Users/x');
+			expect(validateFlow(flow)).toEqual([]);
+		}
 	});
 
 	it('every demo flow is valid (and ships disabled)', () => {

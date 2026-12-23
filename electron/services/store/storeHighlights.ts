@@ -155,7 +155,10 @@ export class ElectronHighlightStore {
 		if (/^https?:\/\//i.test(src)) return set(src, kindOf(src));
 		const file = MEDIA_ID.test(src) ? await this.path(src) : src;
 		if (!file) throw new Error(`No file with id ${src}`);
-		if (!fs.existsSync(file)) throw new Error(`No file at ${file}`);
+		if (!fs.existsSync(file)) {
+			this.log.warn('No media file at', file);
+			throw new Error(`No file "${path.basename(file)}" at that place`); // everyone with the link can see it
+		}
 		const ext = path.extname(file).toLowerCase();
 		if (!IMAGE.includes(ext) && !PLAYABLE.includes(ext)) throw new Error(`${ext || 'This format'} can't play in a browser source — set OBS → Settings → Output → Recording format to MP4 or Hybrid MP4`);
 		return set(`/media/${this.register(file)}`, kindOf(file));

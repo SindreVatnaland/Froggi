@@ -10,9 +10,9 @@ import { EventEmitter } from 'events';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import type { Flow, FlowAction } from '../../frontend/src/lib/models/types/flow';
 import { WebhookEvent, type WebhookProfile } from '../../frontend/src/lib/models/types/webhook';
-import { flowForImport, flowForSharing, hideFlow, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
+import { flowForImport, flowForSharing, hideFlow, storedRequests, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flowProblems } from '../../frontend/src/lib/utils/flowProblems';
-import { hideSecrets, looksRandom, nameFor, secretNeeds, secretProblem, secretsIn, siteOf, webhookProblems, type SecretInfo, type WebRequest } from '../../frontend/src/lib/utils/secrets';
+import { hideSecrets, isPartOf, looksRandom, nameFor, ownSites, secretNeeds, secretProblem, secretsIn, siteOf, sitesWith, storedWebhook, webhookProblems, webhookRequest, type SecretInfo, type WebRequest } from '../../frontend/src/lib/utils/secrets';
 
 const encryption = { on: true, refused: false };
 jest.mock('electron', () => ({
@@ -76,6 +76,9 @@ describe('what counts as a secret', () => {
 		[`http://192.168.1.50:8123/api/webhook/-${token(32)}`, 'http://192.168.1.50:8123/api/webhook/{{secret.local}}'],
 		['https://hook.example.co.uk/5f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8', 'https://hook.example.co.uk/{{secret.example}}'],
 		['https://api.example.com/hit?api_key=12345678&player={{playerName}}', 'https://api.example.com/hit?api_key={{secret.example}}&player={{playerName}}'],
+		// What a value uses while it is empty can have a #, a / or an & in it.
+		['https://api.example.com/hit?who={{connectCode ?? MANG#0}}&token=my-own-token-1', 'https://api.example.com/hit?who={{connectCode ?? MANG#0}}&token={{secret.example}}'],
+		[`https://api.example.com/{{who ?? a/${token(20)}?b&token=12345678}}/${token(24)}?x={{y}}`, `https://api.example.com/{{who ?? a/${token(20)}?b&token=12345678}}/{{secret.example}}?x={{y}}`],
 	])('the private part of %s', (url, expected) => {
 		const { hidden, values } = taken({ url });
 		expect(hidden.url).toBe(expected);
@@ -117,8 +120,8 @@ describe('what counts as a secret', () => {
 		expect(siteOf('https://good.com@evil.com/x')).toBe('https://evil.com');
 		expect(['good.com', 'ftp://good.com', 'https://{{playerName}}.com', 'https://', undefined].map((s) => siteOf(s))).toEqual([null, null, null, null, null]);
 		expect(['stock-lost', 'aaaaaaaaaaaaaaaaaaaaaaaa', 'abcdefghijklmnopqrstuvwxyz', token(16)].map(looksRandom)).toEqual([false, false, false, true]);
-		expect(secretProblem('homey', 'x', ['https://homey.app'], [])).toBeNull();
-		expect([secretProblem('1x', 'x', ['https://homey.app'], []), secretProblem('x', ' ', [], []), secretProblem('x', 'a\nb', [], []), secretProblem('x', 'abc', [], [])].every(Boolean)).toBe(true);
+		expect(secretProblem('homey', 'x')).toBeNull();
+		expect([secretProblem('1x', 'x'), secretProblem('x', ' '), secretProblem('x', 'a\nb'), secretProblem('', 'x')].every(Boolean)).toBe(true);
 	});
 });
 
@@ -146,6 +149,58 @@ describe('flows with secrets', () => {
 		expect([invalid(true), invalid(false)]).toEqual([['"Test": The secret "new" isn\'t added yet'], []]);
 	});
 
+	it('what the person puts in a card is theirs, what was there already is asked for', () => {
+		const requests = (request: Partial<Request>) => webRequests(flowOf(request));
+		const [api, other] = ['https://api.example.com', 'https://other.example.com'];
+		const [plain, theirs] = [requests({}), requests({ bearerToken: '{{secret.homey}}' })];
+		// A new card, the same one with another address, and one an AI wrote.
+		expect(ownSites(theirs, [], secrets)).toEqual([{ name: 'homey', site: api }]);
+		expect(ownSites(theirs, plain, secrets)).toEqual([{ name: 'homey', site: api }]);
+		expect(ownSites(theirs, theirs, secrets)).toEqual([]);
+		expect(ownSites(requests({ url: `${other}/x`, bearerToken: '{{secret.homey}}' }), theirs, secrets)).toEqual([{ name: 'homey', site: other }]);
+		// Only the rest of the address or another field changed: still the AI's.
+		expect(ownSites(requests({ url: `${api}/new?x=1`, bearerToken: '', headers: [{ name: 'X', value: '{{secret.homey}}' }] }), theirs, secrets)).toEqual([]);
+		// Allowed already, or nobody knows yet where it goes.
+		expect(ownSites(requests({ url: 'https://webhook.homey.app/{{secret.homey}}' }), [], secrets)).toEqual([]);
+		expect(ownSites(requests({ url: 'https://{{my}}.com/{{secret.homey}}' }), [], secrets)).toEqual([]);
+		// The lines of an editor: nothing about what is theirs, but a value that is missing.
+		expect(secretNeeds(theirs, secrets, { before: plain })).toEqual([]);
+		expect(secretNeeds(theirs, secrets, { before: theirs })).toEqual([{ name: 'homey', added: true, sites: [api] }]);
+		expect(secretNeeds(requests({ bearerToken: '{{secret.new}}' }), secrets, { before: plain })).toEqual([{ name: 'new', added: false, sites: [api] }]);
+	});
+
+	it('a secret an AI left in a field that is switched off is not theirs when they switch it on', () => {
+		const api = 'https://api.example.com';
+		const asked = [{ name: 'homey', added: true, sites: [api] }];
+		const login = { tokenUrl: `${api}/token`, clientId: 'froggi', clientSecret: 'x' };
+		// A flow: the token stands under a sign-in, and a body in a request that has none.
+		for (const [off, on] of [[{ bearerToken: '{{secret.homey}}', oauth: login }, { bearerToken: '{{secret.homey}}' }], [{ method: 'GET', body: 'custom', template: '{{secret.homey}}' }, { method: 'POST', body: 'custom', template: '{{secret.homey}}' }]] as Partial<Request>[][])
+			expect(secretNeeds(webRequests(flowOf(on)), secrets, { before: storedRequests(flowOf(off)) })).toEqual(asked);
+		// A webhook without a sign-in, whose token is still there.
+		const profile = profileOf({ authType: 'none', url: `${api}/hook`, bearerToken: '{{secret.homey}}' });
+		expect(secretNeeds([webhookRequest({ ...profile, authType: 'bearer' })], secrets, { before: storedWebhook(profile) })).toEqual(asked);
+	});
+
+	it('a whole address as a secret: its own site goes with it, the others stay', () => {
+		const [a, b, c] = ['https://a.example.com', 'https://b.example.com', 'https://c.example.com'];
+		expect(sitesWith(`${b}/new`, [], { sites: [a, c], own: a })).toEqual([c, b]);
+		expect(sitesWith('token', [c], { sites: [a], own: null })).toEqual([a, c]);
+		// A token beside it goes to the address's own site, also when it may go to more.
+		const lamp: SecretInfo = { name: 'lamp', sites: [a, b], own: b, added: true };
+		expect(siteOf('{{secret.lamp}}', [lamp])).toBe(b);
+		expect(siteOf('{{secret.lamp}}', [{ ...lamp, own: null }])).toBeNull();
+		// A new address doesn't fit where the old one was only a part.
+		expect([isPartOf(`${a}/{{secret.lamp}}`, 'lamp'), isPartOf('{{ secret.lamp }}', 'lamp'), isPartOf('{{secret.lamp}}/x', 'lamp'), isPartOf(a, 'lamp')]).toEqual([true, false, false, false]);
+	});
+
+	it('a site that was only known when the flow ran is asked for, as long as the card is like that', () => {
+		const asked = [{ name: 'homey', site: 'http://192.168.1.9' }];
+		const needs = (url: string, known = secrets) => secretNeeds(webRequests(flowOf({ url, bearerToken: '{{secret.homey}}' })), known, { before: [], asked });
+		expect(needs('http://{{my}}/hit')).toEqual([{ name: 'homey', added: true, sites: ['http://192.168.1.9'] }]);
+		expect(needs('https://webhook.homey.app/hit')).toEqual([]);
+		expect(needs('http://{{my}}/hit', [{ name: 'homey', sites: ['http://192.168.1.9'], added: true }])).toEqual([]);
+	});
+
 	it('what a webhook needs before it can be saved', () => {
 		expect(webhookProblems(profileOf({ url: '{{secret.discord}}', authType: 'bearer', bearerToken: '{{secret.mine}}' }))).toEqual([]);
 		expect(webhookProblems(profileOf({ name: ' ', url: 'example.com', authType: 'bearer', events: [] }))).toEqual(['a name', 'an address that starts with http:// or https://', 'the token', 'an event']);
@@ -153,27 +208,29 @@ describe('flows with secrets', () => {
 	});
 
 	it('a shared file has names only, and an imported one never gets a secret that is already here', () => {
-		const shared = flowForSharing(flowOf({ url: `https://webhook.homey.app/${token(24)}/x`, bearerToken: token(30), headers: [{ name: 'Authorization', value: 'Bearer {{secret.homey}}' }, { name: 'X-Key', value: 'k{{playerName}}' }] }));
-		expect(JSON.stringify(shared)).not.toMatch(/aB3x|k\{\{/);
+		const shared = flowForSharing(flowOf({ url: `https://webhook.homey.app/${token(24)}/x`, bearerToken: token(30), headers: [{ name: 'Authorization', value: 'Bearer {{secret.homey}}' }, { name: 'X-Key', value: 'k{{playerName}}' }, { name: 'X-Token', value: '{{playerName ?? typed}}' }] }));
+		expect(JSON.stringify(shared)).not.toMatch(/aB3x|k\{\{|typed/);
 		expect(secretsIn(webRequests(shared))).toEqual(['homey_2', 'homey', 'homey_3']);
 		const imported = flowForImport(shared, [], () => 'x', ['homey', 'homey_2', 'homey_4']);
 		expect(secretsIn(webRequests(imported)).filter((name) => ['homey', 'homey_2', 'homey_4'].includes(name))).toEqual([]);
 		expect(new Set(secretsIn(webRequests(imported))).size).toBe(3);
+		// A line break inside the braces is no way around it.
+		expect(secretsIn(webRequests(flowForImport(flowOf({ bearerToken: '{{\nsecret.homey\n}}' }), [], () => 'x', ['homey'])))).toEqual(['homey_2']);
 	});
 });
 
-// The real services with a real web server: a value may only be seen by the site it was added for.
+// The real services with a real web server: a value may only be seen by the sites it may go to.
 describe('Froggi with secrets', () => {
 	const value = `${token(20)}/+"&`;
 	const servers: http.Server[] = [];
 	/** What this site got, and what it answers. */
-	const site = async (answer: (req: { url: string; headers: http.IncomingHttpHeaders; body: string }) => { status?: number; headers?: Record<string, string>; text?: string } = () => ({})) => {
+	const site = async (answer: (req: { url: string; headers: http.IncomingHttpHeaders; body: string }) => { status?: number; reason?: string; headers?: Record<string, string>; text?: string } = () => ({})) => {
 		const got: { method: string; url: string; headers: http.IncomingHttpHeaders; body: string }[] = [];
 		const server = http.createServer(async (req, res) => {
 			const body = Buffer.concat(await req.toArray()).toString();
 			got.push({ method: req.method!, url: req.url!, headers: req.headers, body });
-			const { status = 200, headers, text = 'ok' } = answer({ url: req.url!, headers: req.headers, body });
-			res.writeHead(status, headers).end(text);
+			const { status = 200, reason, headers, text = 'ok' } = answer({ url: req.url!, headers: req.headers, body });
+			res.writeHead(status, reason ?? http.STATUS_CODES[status], headers).end(text);
 		});
 		servers.push(server);
 		await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -198,7 +255,7 @@ describe('Froggi with secrets', () => {
 		const secrets = new SecretService(log, store, client as never, messageHandler);
 		const webhooks = new ElectronWebhookStore(log, store, client as never, messageHandler, sqlite, secrets);
 		const webhook = new WebhookService(log, new EventEmitter() as never, client as never, webhooks, {} as never, secrets, messageHandler);
-		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, {} as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets, {} as never);
+		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, {} as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets, {} as never, {} as never);
 		Object.assign(flows, { stateTokens: () => ({}) });
 		await wait(150);
 		/** Saves the flow, runs its request once and gives the result as the editor sees it. */
@@ -207,7 +264,7 @@ describe('Froggi with secrets', () => {
 			if (!saved.ok) throw new Error(saved.problems.join());
 			Object.assign(flows, { stateTokens: () => tokens });
 			await flows.testFlow('f1');
-			return (JSON.parse(seen.filter((s) => s.startsWith('"FlowTestResult"')).at(-1)!.slice('"FlowTestResult" '.length)) as { results: { ok: boolean; detail: string }[] }).results[0];
+			return (JSON.parse(seen.filter((s) => s.startsWith('"FlowTestResult"')).at(-1)!.slice('"FlowTestResult" '.length)) as { results: { ok: boolean; detail: string; secret?: { name: string; site: string } }[] }).results[0];
 		};
 		/** Not in any message, the log, the settings file, the database file or what an AI reads. */
 		const nowhere = async (...values: string[]) => {
@@ -230,7 +287,22 @@ describe('Froggi with secrets', () => {
 		expect(got[0].headers.authorization).toBe(`Bearer ${value}`);
 		expect(got[0].body).toBe(`I say {{secret.mine}}: ${value}`);
 		await froggi.nowhere(value);
-		expect(froggi.secrets.list()).toEqual([{ name: 'mine', sites: [origin], added: true }]);
+		expect(froggi.secrets.list()).toEqual([{ name: 'mine', sites: [origin], own: null, added: true }]);
+	});
+
+	it('what was cleared is null in a JSON body, nothing in a text of it, and "–" in a message', async () => {
+		const { got, origin } = await site();
+		const froggi = await start();
+		const card = (id: string, data: FlowAction) => ({ id, kind: 'action' as const, position: { x: 0, y: 0 }, data });
+		const flow = flowOf({ url: origin, body: 'custom', template: '{"total": {{total}}, "or": {{total ?? 0}}, "text": "Total: {{total}}"}' });
+		flow.nodes = [...flow.nodes, card('c', { type: 'calculate', key: 'total', formula: '5' }), card('x', { type: 'clearValues', keys: 'total' }), card('n', { type: 'notify', message: 'Total: {{total}}' })];
+		flow.edges = [{ id: '1', source: flow.nodes[0].id, target: 'x' }, { id: '2', source: 'x', target: flow.nodes[1].id }, { id: '3', source: flow.nodes[1].id, target: 'n' }];
+		expect(await froggi.flows.saveFlow(flow)).toMatchObject({ ok: true });
+		Object.assign(froggi.flows, { context: () => ({ players: [] }) });
+		froggi.flows['handle']({ type: 'gameStart', payload: undefined, tokens: {} } as never);
+		for (let i = 0; i < 40 && !froggi.seen.join().includes('Total: –'); i++) await wait(50);
+		expect(got[0]).toMatchObject({ body: '{"total": null, "or": 0, "text": "Total: "}', headers: { 'content-type': expect.stringContaining('application/json') } });
+		expect(froggi.seen.join()).toContain('Total: –');
 	});
 
 	it("a changed address doesn't get it, and the words about it don't have it", async () => {
@@ -241,24 +313,66 @@ describe('Froggi with secrets', () => {
 		froggi.secrets.save('hook', `${mine.origin}/hook/${token(24)}`, []);
 		for (const request of [
 			{ url: `${other.origin}/{{secret.mine}}` }, { url: other.origin, bearerToken: '{{secret.mine}}' }, { url: other.origin, headers: [{ name: 'X-Any', value: '{{secret.mine}}' }] },
-			{ url: other.origin, body: 'custom' as const, template: '{{secret.mine}}' }, { url: 'http://{{secret.mine}}.example.com' }, { url: `${other.origin}?to={{secret.hook}}` },
+			{ url: other.origin, body: 'custom' as const, template: '{{secret.mine}}' }, { url: `${other.origin}?to={{secret.hook}}` },
 		]) {
-			const { ok, detail } = await froggi.run(request);
-			expect([ok, detail]).toEqual([false, expect.stringMatching(/^The secret "(mine|hook)" may only go to http:\/\/127\.0\.0\.1:\d+$/)]);
+			const { ok, detail, secret } = await froggi.run(request);
+			const name = JSON.stringify(request).match(/secret\.(\w+)/)![1];
+			// With what the person can allow.
+			expect({ ok, detail, secret }).toEqual({ ok: false, detail: `The secret "${name}" may not go to ${other.origin} yet`, secret: { name, site: other.origin } });
 		}
+		// As a part of the site's name it would be in the words.
+		const part = 'A secret can\'t be a part of the site\'s name. Put a "/" after the site, or make the whole address the secret';
+		expect(await froggi.run({ url: 'http://{{secret.mine}}.example.com' })).toEqual({ action: 'httpPost', ok: false, detail: part });
+		expect(await froggi.run({ url: 'http://{{state.stage.name ?? a}}{{secret.mine}}.example.com' })).toMatchObject({ detail: part });
+		// Also when the address starts with another secret, which alone would be fine.
+		froggi.secrets.save('start', `${other.origin}@`, []);
+		froggi.secrets.save('http', 'http://', []);
+		for (const url of ['{{secret.http}}{{secret.mine}}/x', '{{secret.http}}{{secret.mine}}.example.com', '{{secret.start}}{{secret.mine}}/x']) expect(await froggi.run({ url })).toMatchObject({ ok: false, detail: part });
 		expect(other.got).toEqual([]);
 		// A whole address as a secret works, and only the person can allow another site.
 		expect(await froggi.run({ url: '{{secret.hook}}' })).toMatchObject({ ok: true });
 		expect(mine.got[0].url).toBe(`/hook/${token(24)}`);
 		froggi.client.emit('SecretAllow', 'mine', `${other.origin}/anything`);
 		expect(await froggi.run({ url: other.origin, bearerToken: '{{secret.mine}}' })).toMatchObject({ ok: true });
-		await froggi.nowhere(token(20), token(24));
+		// Added with only a name and a value: it goes nowhere until the person uses it. A value of the flow decides the site here.
+		froggi.client.emit('SecretSave', 'new', token(22), []);
+		const request = { url: other.origin.replace('127.0.0.1', '{{state.stage.name}}'), bearerToken: '{{secret.new}}' };
+		const { secret } = await froggi.run(request, { 'state.stage.name': '127.0.0.1' });
+		expect(secret).toEqual({ name: 'new', site: other.origin });
+		// In a real run too: the flow's page asks.
+		Object.assign(froggi.flows, { context: () => ({ players: [] }) });
+		froggi.flows['handle']({ type: 'gameStart', payload: undefined, tokens: {} } as never);
+		await wait(50);
+		expect(froggi.flows.getFailures()[0]).toMatchObject({ flowId: 'f1', secret });
+		froggi.client.emit('SecretAllow', secret!.name, secret!.site);
+		expect(await froggi.run(request, { 'state.stage.name': '127.0.0.1' })).toMatchObject({ ok: true });
+		expect(other.got.at(-1)!.headers.authorization).toBe(`Bearer ${token(22)}`);
+		// A site made of a test's example values is none to allow. One that comes from the live values is.
+		froggi.client.emit('SecretSave', 'late', token(23), []);
+		const late = { url: 'http://{{state.players.3.name ?? 127.0.0.1}}:1/x', bearerToken: '{{secret.late}}' };
+		expect(await froggi.run(late)).toEqual({ action: 'httpPost', ok: false, detail: expect.stringMatching(/^The secret "late" may not go to http:\/\/(?!127)\S+:1 yet$/) });
+		expect((await froggi.run(late, { 'state.players.3.name': 'localhost' })).secret).toEqual({ name: 'late', site: 'http://localhost:1' });
+		// Refused in a real run, then the address is corrected: nobody asks for the old site any more. (Moving the card changes nothing.)
+		const failed = () => froggi.flows.getFailures().filter((f) => f.secret?.name === 'late');
+		Object.assign(froggi.flows, { stateTokens: () => ({}) });
+		await froggi.flows.saveFlow(flowOf(late));
+		await wait(300);
+		froggi.flows['handle']({ type: 'gameStart', payload: undefined, tokens: {} } as never);
+		await wait(50);
+		expect(failed().map((f) => f.secret!.site)).toEqual(['http://127.0.0.1:1']);
+		await froggi.flows.saveFlow(flowOf(late, { name: 'New name' }));
+		expect(failed()).toHaveLength(1);
+		await froggi.flows.saveFlow(flowOf({ ...late, url: 'http://{{state.players.3.name ?? 127.0.0.1}}:2/x' }));
+		expect(failed()).toEqual([]);
+		expect(froggi.flows.getFailures()[0].message).toContain('may not go to http://127.0.0.1:1');
+		await froggi.nowhere(token(20), token(22), token(23), token(24));
 	});
 
 	it('answers and errors never have the value, whatever a site does with it', async () => {
 		const long = 'x'.repeat(490);
 		const { origin } = await site(({ url }) => ({
 			status: url.includes('fail') ? 500 : 200,
+			reason: value,
 			text: url.includes('cut') ? long + value : [value, encodeURIComponent(value), JSON.stringify({ value }), value.toUpperCase(), value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')].join(' | '),
 		}));
 		const froggi = await start();
@@ -296,15 +410,38 @@ describe('Froggi with secrets', () => {
 		const froggi = await start();
 		const oauth = { tokenUrl: `${login.origin}/token`, clientId: 'froggi', clientSecret: 's3cret!' };
 		expect(await froggi.run({ url: api.origin, oauth })).toMatchObject({ ok: true, detail: '200 OK: got Bearer •••' });
-		expect(froggi.secrets.list()).toEqual([{ name: 'local', sites: [login.origin, api.origin], added: true }]);
+		expect(froggi.secrets.list()).toEqual([{ name: 'local', sites: [login.origin, api.origin], own: null, added: true }]);
 		// It was taken back: a new one, once.
 		expect(await froggi.run({ url: api.origin, oauth })).toMatchObject({ ok: true });
 		expect(login.got).toHaveLength(2);
 		const hidden = { ...oauth, clientSecret: '{{secret.local}}' };
-		expect((await froggi.run({ url: other.origin, oauth: hidden })).detail).toMatch(/^The secret "local" may only go to/);
-		expect((await froggi.run({ url: api.origin, oauth: { ...hidden, tokenUrl: other.origin } })).detail).toMatch(/^The secret "local" may only go to/);
+		expect((await froggi.run({ url: other.origin, oauth: hidden })).secret).toEqual({ name: 'local', site: other.origin });
+		expect((await froggi.run({ url: api.origin, oauth: { ...hidden, tokenUrl: other.origin } })).secret).toEqual({ name: 'local', site: other.origin });
 		expect(other.got).toEqual([]);
-		await froggi.nowhere('s3cret!', 'access-1', 'access-2');
+		// A site that repeats the sign-in: neither the secret nor the two together.
+		const loud = await site(({ headers }) => ({ status: 401, text: JSON.stringify({ error_description: `Who is ${headers.authorization}, froggi and s3cret!?` }) }));
+		froggi.client.emit('SecretAllow', 'local', loud.origin);
+		expect((await froggi.run({ url: api.origin, oauth: { ...hidden, tokenUrl: loud.origin, credentials: 'basic' } })).detail).toBe('OAuth token request failed: 401 Who is Basic •••, froggi and {{secret.local}}?');
+		await froggi.nowhere('s3cret!', 'access-1', 'access-2', Buffer.from('froggi:s3cret!').toString('base64'), Buffer.from('froggi:s3cret%21').toString('base64'));
+	});
+
+	it('a whole address: the new one goes to its own site and no longer to the old one', async () => {
+		const [old, now] = [await site(), await site()];
+		const froggi = await start();
+		froggi.client.emit('SecretSave', 'hook', `${old.origin}/hook/${token(24)}`, []);
+		expect(await froggi.run({ url: '{{secret.hook}}' })).toMatchObject({ ok: true });
+		froggi.client.emit('SecretSave', 'hook', `${now.origin}/hook/${token(26)}`, []);
+		expect(froggi.secrets.list()).toEqual([{ name: 'hook', sites: [now.origin], own: now.origin, added: true }]);
+		expect(await froggi.run({ url: '{{secret.hook}}' })).toMatchObject({ ok: true });
+		expect([old.got.length, now.got.length]).toEqual([1, 1]);
+		// Kept since beta.100, when Froggi didn't write down whose address it is: known after its first use.
+		const kept = froggi.data.secrets as Record<string, { own?: string }>;
+		delete kept.hook.own;
+		const next = await start({ folder: froggi.folder, data: froggi.data });
+		expect(next.secrets.list()[0]).toEqual({ name: 'hook', sites: [now.origin], added: true });
+		await next.run({ url: '{{secret.hook}}' });
+		expect(next.secrets.list()[0].own).toBe(now.origin);
+		await next.nowhere(token(24), token(26));
 	});
 
 	it('what is typed in moves over by itself, and the same value is stored once', async () => {
@@ -351,7 +488,7 @@ describe('Froggi with secrets', () => {
 		expect(got.map((r) => r.headers.authorization)).toEqual(['Bearer typed-token', 'Bearer by-hand']);
 		expect(JSON.stringify(froggi.data)).not.toContain('by-hand');
 		const next = await start({ folder: froggi.folder, data: froggi.data });
-		expect(next.secrets.list()).toEqual([{ name: 'mine', sites: [origin], added: false }]);
+		expect(next.secrets.list()).toEqual([{ name: 'mine', sites: [origin], own: null, added: false }]);
 		expect((await next.run({ url: origin, bearerToken: '{{secret.mine}}' })).detail).toBe('The secret "mine" isn\'t added yet');
 	});
 
@@ -366,7 +503,8 @@ describe('Froggi with secrets', () => {
 		froggi.client.emit('SecretSave', 'mine', 'two', []); // replaced: keeps its sites
 		froggi.client.emit('SecretSave', 'bad name', 'x', [origin]);
 		froggi.client.emit('SecretSave', 'nowhere', 'x', []);
-		expect(froggi.secrets.list().map((s) => [s.name, s.sites])).toEqual([['homey_2', ['https://webhook.homey.app']], ['mine', [origin]]]);
+		expect(froggi.secrets.list().map((s) => [s.name, s.sites])).toEqual([['homey_2', ['https://webhook.homey.app']], ['mine', [origin]], ['nowhere', []]]);
+		froggi.client.emit('SecretDelete', 'nowhere');
 		froggi.client.emit('SecretDelete', 'mine');
 		expect(froggi.data.secrets).toEqual({ homey_2: expect.anything() });
 	});
@@ -402,6 +540,10 @@ describe('Froggi with secrets', () => {
 		expect(await tool('ask_for_secret', { name: 'homey', site: mine.origin, another: true })).toMatchObject({ asked: false, note: expect.stringContaining('"homey" is taken') });
 		// For another site it would take the place of the first value, which nobody can read back.
 		expect(await tool('ask_for_secret', { name: 'homey', site: 'https://other.example.com' })).toMatchObject({ asked: false, note: expect.stringContaining('is the secret for') });
+		// A whole address says so, not where it was added for.
+		froggi.client.emit('SecretSave', 'hook', `${mine.origin}/${token(28)}`, []);
+		expect((await tool('list_secrets')).secrets.map((s: object) => ('wholeAddress' in s ? s : { ...s, usedBy: 0 }))).toEqual([{ name: 'homey', sites: [mine.origin], added: true, usedBy: 0 }, { name: 'hook', sites: [mine.origin], wholeAddress: true, added: true, usedBy: [] }]);
+		froggi.client.emit('SecretDelete', 'hook');
 		// A card that is saved already waits for this one: it is a second secret, no slip.
 		await tool('save_webhook', { name: 'Kitchen', url: `${mine.origin}/{{secret.homey_kitchen}}`, events: ['GameStart'] });
 		expect(await tool('ask_for_secret', { name: 'homey_kitchen', site: mine.origin })).toMatchObject({ asked: true, use: '{{secret.homey_kitchen}}' });

@@ -12,14 +12,14 @@ export function registerSecretReadTools(server: McpServer) {
 		'list_secrets',
 		{
 			description:
-				'The stored passwords, tokens and private addresses of flows and webhooks: name, the only sites each is sent to, whether it has a value (added), who uses it, and what is still missing (missing). Nobody can read a value, not even the user. Use one by writing {{secret.name}} in a web request card or webhook (address, header, token, client secret or own body), never in another card. A secret that isn\'t there yet: ask_for_secret.',
+				'The stored passwords, tokens and private addresses of flows and webhooks: name, the only sites each may go to (none = not allowed anywhere yet), whether it is a whole address, for the whole url of a card (wholeAddress), whether it has a value (added), who uses it, and what is still missing (missing). Nobody can read a value, not even the user. Use one by writing {{secret.name}} in a web request card or webhook (address, header, token, client secret or own body), never in another card. A secret that isn\'t there yet: ask_for_secret.',
 			inputSchema: {},
 		},
 		async () => {
 			const secrets = mcpContext.secretService!.list();
 			const senders = webSenders(mcpContext.flowService?.getFlows() ?? [], mcpContext.webhookStore?.getProfiles() ?? []);
 			return text({
-				secrets: secrets.map((s) => ({ ...s, usedBy: senders.filter((u) => secretsIn(u.requests).includes(s.name)).map((u) => u.name) })),
+				secrets: secrets.map(({ own, ...s }) => ({ ...s, ...(own && { wholeAddress: true }), usedBy: senders.filter((u) => secretsIn(u.requests).includes(s.name)).map((u) => u.name) })),
 				missing: senders.flatMap((u) => secretNeeds(u.requests, secrets).map((need) => ({ usedBy: u.name, problem: needWords(need) }))),
 				page: '/obs/secrets',
 			});
@@ -32,10 +32,10 @@ export function registerSecretWriteTools(server: McpServer) {
 		'ask_for_secret',
 		{
 			description:
-				'Opens a small window in Froggi where the user types a password, token or private address. You only get to use it by its name, {{secret.name}}: the value never goes through the chat, so never ask for it there. The user has a new value (a changed or renewed token)? Look in list_secrets and use the same name: everything that uses it goes on with the new value. Tell the user in a few words where they find it (e.g. "in the Homey app under …"). Returns at once; list_secrets shows when it is added.',
+				'Opens a small window in Froggi where the user types a password, token or private address. You only get to use it by its name, {{secret.name}}: the value never goes through the chat, so never ask for it there. The user has a new value (a changed or renewed token)? Look in list_secrets and use the same name: everything that uses it goes on with the new value. The new value is a whole address (a new Discord webhook), but the secret has no wholeAddress? Then it is only a part of the address in the card: write {{secret.name}} as the whole url there first. Tell the user in a few words where they find it (e.g. "in the Homey app under …"). Returns at once; list_secrets shows when it is added.',
 			inputSchema: {
 				name: z.string().regex(SECRET_NAME).describe('Short and telling, e.g. "homey" or "discord_alerts".'),
-				site: z.string().optional().describe('The site it is sent to, e.g. "https://webhook.homey.app". It is never sent anywhere else. Leave out when the value is a whole private address: then it only goes to that address\' own site.'),
+				site: z.string().optional().describe('The site it is sent to, e.g. "https://webhook.homey.app". Give it whenever you know it: the user sees it and allows it with "Save", any other site needs their "Allow". Leave out when the value is a whole private address: then it goes to that address\' own site.'),
 				why: z.string().max(200).optional().describe('What it is for, in the user\'s everyday words.'),
 				another: z.boolean().optional().describe('true = a second secret for a site that has one already, on purpose (e.g. another Discord channel).'),
 			},
@@ -50,7 +50,12 @@ export function registerSecretWriteTools(server: McpServer) {
 			// A new value would take the place of the first one, which nobody can read back.
 			const own = known.find((s) => s.name === name && s.added);
 			if (own && origin && !own.sites.includes(origin))
-				return text({ asked: false, note: `"${name}" is the secret for ${own.sites.join(' and ')}. Another value for ${origin}: ask with a name of its own. The same value there too: write {{secret.${name}}} in the card, the user presses "Allow" on it.` });
+				return text({
+					asked: false,
+					note: own.sites.length
+						? `"${name}" is the secret for ${own.sites.join(' and ')}. Another value for ${origin}: ask with a name of its own. The same value there too: write {{secret.${name}}} in the card, the user presses "Allow" on it.`
+						: `"${name}" has a value already. With {{secret.${name}}} in the card, the user presses "Allow" there. A new value for it: call this again without site.`,
+				});
 			// A name a saved card already waits for is meant.
 			if (!isThere && same.length && !another && !mcpContext.secretService!.takenNames().includes(name))
 				return text({ asked: false, note: `Froggi has ${same.map((s) => `"${s}"`).join(' and ')} for this site already. The same value: write {{secret.<that name>}}, nothing to ask. A new value for it: call this again with that name, and everything that uses it goes on. A second one on purpose: another = true.` });

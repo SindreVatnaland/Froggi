@@ -28,13 +28,13 @@ export const flowsTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'Most smart home systems, like **Homey**, **Home Assistant** and **IFTTT**, can start an automation from a **webhook** (a web address you POST to). Froggi\'s **Send a web request** card calls it.' },
 				{ type: 'list', ordered: true, items: ['In your smart home app, create an automation started by a webhook and copy its URL.', 'In Froggi: **When** "A player loses a stock" → **And** "Player stocks: at most 1" → **Then** "Send a web request" with that URL.', 'Is a part of it private, like your Homey ID? Select it and press **Secret…**. Froggi stores it encrypted and shows only its name.', 'Pick what to send: the event, a game-state snapshot, or your own text. A name under **Insert**, like **Player name** or **Stocks left**, puts that value in your text. **More…** has everything else about the game.', 'Press **Test**: Froggi sends it once and shows the answer it got back.'] },
-				{ type: 'text', text: 'Now your lights flash red on your last stock. More ideas: dim the room when a game starts, a sound when a set ends, a light in the winner\'s colour.' },
+				{ type: 'text', text: 'Now your lights flash red on your last stock. More ideas: dim the room when a game starts, a sound when a set ends, a light in the winner\'s color.' },
 			],
 		},
 		{
 			title: 'Share flows, and let the AI build them',
 			blocks: [
-				{ type: 'list', items: ['**Examples**, on the Flows page: save a replay with a combo, lights on a lost stock, game scenes for singles and doubles, stage striking for your own website or app.', '**Share**: **Export** saves a flow as a `.froggi` file; **Import .froggi** loads one. Your secrets stay with you: the file only has their names. Imported flows start off.', '**Ask the AI**: "make a flow that switches OBS to my Game scene when a game starts, and to my big camera scene when it ends". It explains the flow first and saves it switched off for you to test.'] },
+				{ type: 'list', items: ['**Examples**, on the Flows page: save a replay with a combo, lights on a lost stock, game scenes for singles and doubles, stage striking for your own website or app, a picture of the matchup.', '**Share**: **Export** saves a flow as a `.froggi` file; **Import .froggi** loads one. Your secrets stay with you: the file only has their names. Imported flows start off.', '**Ask the AI**: "make a flow that switches OBS to my Game scene when a game starts, and to my big camera scene when it ends". It explains the flow first and saves it switched off for you to test.'] },
 				{ type: 'text', text: 'Want every event sent somewhere, no conditions? [Webhooks](/obs/tutorial/webhook) (Stream → Automation → Webhooks) post all game events to one address.' },
 			],
 		},

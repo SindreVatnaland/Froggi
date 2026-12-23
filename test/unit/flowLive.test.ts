@@ -34,7 +34,7 @@ const flows = (f: Froggi, me = '', ...list: Flow[]) => {
 	const players = { getCurrentPlayers: () => f.live1() } as never;
 	const webhooks = new WebhookService(none, events, none, { getEnabled: () => false } as never, players, none, none);
 	const service = new FlowService(none, events, none, none, { initializing: new Promise(() => undefined) } as never, Object.assign(Object.create(messages), { getTailscaleUrl: () => null, getNgrokUrl: () => null }) as never,
-		f.live, players, { getCurrentPlayerConnectCode: () => me } as never, f.set['strikeStore'], none, webhooks, none, f.games, { liveReplayFile: null } as never, none, { usedNames: [] } as never, { getInfo: () => null } as never);
+		f.live, players, { getCurrentPlayerConnectCode: () => me } as never, f.set['strikeStore'], none, webhooks, none, f.games, { liveReplayFile: null } as never, none, { usedNames: [] } as never, { getInfo: () => null } as never, none);
 	webhooks['currentPlayerConnectCode'] = me || null;
 	running.push(service);
 	service['flows'] = list;

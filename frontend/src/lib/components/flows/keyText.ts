@@ -1,6 +1,6 @@
 // Relative imports: the tests use this file too.
 import type { Flow } from '../../models/types/flow';
-import { KEY_RE, keyOrigins, keysBefore, knownKeyCheck, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
+import { KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
 import { inShort, keyInfo } from '../../utils/flowKeys';
 import { keyLabel, stateAbout } from '../../utils/flowLabels';
 
@@ -53,6 +53,9 @@ export function flowNames(flow: Pick<Flow, 'nodes' | 'edges'>): (nodeId: string)
 	};
 }
 
+/** "Percent", or "Percent, or 0" for {{percent ?? 0}}. */
+const nameOf = (names: KeyNames, key: string, other?: string) => names.label(key) + (other === undefined ? '' : `, or ${other.trim() || 'nothing'}`);
+
 const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /**
@@ -62,14 +65,15 @@ const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&am
 export const keyHtml = (text: string | null | undefined, names: KeyNames = PLAIN_NAMES, field = false): string => {
 	const html = String(text ?? '')
 		.split(KEY_RE)
-		.map((part, i) => {
-			if (i % 2 === 0) return escapeHtml(part);
+		.map((part, i, parts) => {
+			if (i % 3 === 0) return escapeHtml(part);
+			if (i % 3 === 2) return ''; // what the key before it uses while it is empty
 			const secret = part.startsWith('secret.');
 			const kind = (secret ? ' value-secret' : '') + (names.known(part) ? '' : ' value-unknown');
 			const about = secret ? 'A stored password, token or address' : names.about(part);
 			const looks = `class="value${kind}"${about ? ` title="${escapeHtml(about)}"` : ''}`;
-			const name = escapeHtml(names.label(part));
-			return field ? `<input type="button" tabindex="-1" ${looks} data-key="${escapeHtml(part)}" value="${name}">` : `<span ${looks}>${name}</span>`;
+			const name = escapeHtml(nameOf(names, part, parts[i + 1]));
+			return field ? `<input type="button" tabindex="-1" ${looks} data-key="${escapeHtml(keyInside(part, parts[i + 1]))}" value="${name}">` : `<span ${looks}>${name}</span>`;
 		})
 		.join('');
 	// "Percent%" stays on one line.
@@ -77,4 +81,4 @@ export const keyHtml = (text: string | null | undefined, names: KeyNames = PLAIN
 };
 
 /** The same as plain words, for a message that can't show labels. */
-export const keyWords = (text: string, names: KeyNames = PLAIN_NAMES): string => String(text ?? '').replace(KEY_RE, (_, key: string) => names.label(key));
+export const keyWords = (text: string, names: KeyNames = PLAIN_NAMES): string => String(text ?? '').replace(KEY_RE, (_, key: string, other?: string) => nameOf(names, key, other));

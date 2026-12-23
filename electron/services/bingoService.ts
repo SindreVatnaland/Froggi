@@ -27,6 +27,7 @@ import type { CurrentPlayer, GameStartTypeExtended, GameStats } from '../../fron
 import { getMoveCategory } from '../../frontend/src/lib/models/constants/moveCategories';
 import { CHALLENGE_DEFINITIONS } from '../../frontend/src/lib/models/constants/bingoChallenges';
 import { generateReplacementTile } from '../../frontend/src/lib/utils/bingoGenerator';
+import { slimFrame } from '../../frontend/src/lib/utils/viewer/slimFrames';
 import { TwitchChatService } from './twitchChatService';
 import { DirectService } from './directService';
 
@@ -605,7 +606,7 @@ export class BingoService {
 		this.lastOpponentStreamAt = now;
 		this.link.send({
 			type: 'OpponentFrame',
-			opponent: { settings: this.slimSettings(this.latestGameSettings), frame: this.slimFrame(frame), score: this.latestGameScore },
+			opponent: { settings: this.slimSettings(this.latestGameSettings), frame: slimFrame(frame as never), score: this.latestGameScore },
 		});
 	}
 
@@ -620,38 +621,6 @@ export class BingoService {
 				playerIndex: p.playerIndex, characterId: p.characterId, teamId: p.teamId ?? null,
 			})),
 		};
-	}
-
-	/** Strip the frame down to just what GameStateRender + LiveHud read, rounding floats. */
-	private slimFrame(frame: FrameEntryType) {
-		const r = (n: number | null | undefined) => (n == null ? n : Math.round(n * 100) / 100);
-		const players: Record<number, unknown> = {};
-		for (const [idx, p] of Object.entries(frame.players)) {
-			const post = p?.post;
-			if (!post) continue;
-			const pre = p?.pre;
-			players[Number(idx)] = {
-				post: {
-					playerIndex: post.playerIndex, internalCharacterId: post.internalCharacterId,
-					actionStateId: post.actionStateId, actionStateCounter: r(post.actionStateCounter),
-					positionX: r(post.positionX), positionY: r(post.positionY), facingDirection: post.facingDirection,
-					shieldSize: r(post.shieldSize), lCancelStatus: post.lCancelStatus,
-					hurtboxCollisionState: post.hurtboxCollisionState, percent: r(post.percent),
-					stocksRemaining: post.stocksRemaining,
-				},
-				pre: pre ? { joystickX: r(pre.joystickX), joystickY: r(pre.joystickY), trigger: r(pre.trigger) } : undefined,
-			};
-		}
-		const items = (frame.items ?? []).map((it) => ({
-			typeId: it.typeId, state: it.state, facingDirection: it.facingDirection,
-			velocityX: r(it.velocityX), velocityY: r(it.velocityY), positionX: r(it.positionX), positionY: r(it.positionY),
-			missileType: it.missileType, turnipFace: it.turnipFace, chargePower: it.chargePower, owner: it.owner, spawnId: it.spawnId,
-		}));
-		const stageEvents = (frame.stageEvents ?? [])
-			.map((e) => e as { platform?: number | null; height?: number | null })
-			.filter((e) => e && e.platform != null && e.height != null)
-			.map((e) => ({ platform: e.platform, height: r(e.height) }));
-		return { frame: frame.frame, players, items, stageEvents };
 	}
 
 	/** The first frames never count: the game also puts them before rolls and dodges. */

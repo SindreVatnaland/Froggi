@@ -25,7 +25,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 			[1, 2, 3, 4].flatMap((n) => [
 				[`players.${n}.name`, `Who plays as Player ${n}. ${PORT_NAME}`],
 				[`players.${n}.character`, `Player ${n}'s character name. E.g. "Fox".`],
-				[`players.${n}.connectCode`, `Player ${n}'s code on Slippi. Online only, e.g. "MANGO#123".`],
+				[`players.${n}.connectCode`, `Player ${n}'s code on Slippi. Online only, e.g. "NOVA#123".`],
 				[`players.${n}.port`, `Player ${n}'s controller port. 1 to 4.`],
 				[`players.${n}.team`, `Player ${n}'s team in doubles. Red, Blue or Green.`],
 			]),
@@ -134,6 +134,8 @@ export const RUN_KEY_INFO: Record<string, string> = {
 	path: 'Where the file is on this computer. Its full path.',
 	fileSeconds: 'How long the saved file is. In seconds: the buffer length, shorter early in a game.',
 	savedAt: 'When the saved file ends, in milliseconds. Wall clock: the moment Froggi asked OBS to save.',
+	picture: 'The saved picture, for a list or Set media. The id of its file: store this in a list, never the path.',
+	picturePath: 'Where the picture is on this computer. Its full path.',
 };
 
 /** The part of a meaning people see: its first sentence, without the full stop. */
@@ -206,6 +208,8 @@ export function actionSchema(action: { type: string; key?: string }, itemFields:
 			row('fileSeconds', 'number', RUN_KEY_INFO.fileSeconds, 30),
 			row('savedAt', 'number', RUN_KEY_INFO.savedAt, 1791753170000),
 		];
+	if (action.type === 'overlayPicture' || action.type === 'obsPicture')
+		return [row('picture', 'text', RUN_KEY_INFO.picture, '8b2e4d90c1fa'), row('picturePath', 'text', RUN_KEY_INFO.picturePath, 'C:/Pictures/Froggi/Tournament 2026-10-30 19.42.10.png')];
 	if (action.type === 'calculate' && k) return [row(k, 'number', 'The result of the formula. Stays until a Clear values card clears it.', 42)];
 	if (action.type === 'list' && k) {
 		const field = itemFields.find((f) => f !== 'added') ?? 'score';

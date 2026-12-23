@@ -432,6 +432,14 @@ export class ObsWebSocket {
 		}
 	};
 
+	/** A PNG of one scene or source by name, or of what viewers see. */
+	picture = async (source?: string): Promise<{ png: Buffer; name: string }> => {
+		if (this.storeObs.getConnectionState() !== ConnectionState.Connected) throw new Error('OBS is not connected');
+		const name = source?.trim() || (await this.obs.call('GetCurrentProgramScene')).currentProgramSceneName;
+		const { imageData } = await this.obs.call('GetSourceScreenshot', { sourceName: name, imageFormat: 'png' });
+		return { name, png: Buffer.from(imageData.slice(imageData.indexOf(',') + 1), 'base64') };
+	};
+
 	private startPreview = () => {
 		clearInterval(this.obsPreviewInterval);
 		this.obsPreviewInterval = setInterval(async () => {

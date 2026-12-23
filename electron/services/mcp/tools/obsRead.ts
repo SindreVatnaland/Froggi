@@ -138,7 +138,7 @@ export function registerObsReadTools(server: McpServer) {
 							text:
 								`OBS ${source ? `"${sourceName}"` : `program scene "${sourceName}"`}` +
 								(blank
-									? ' — the image is a single colour: the scene is empty or its sources are not producing video (camera/screen capture not started or blocked by OS permissions, e.g. macOS Screen Recording / Camera for OBS, or a game/window capture whose target is closed). Check the sources with get_obs_layout.'
+									? ' — the image is a single color: the scene is empty or its sources are not producing video (camera/screen capture not started or blocked by OS permissions, e.g. macOS Screen Recording / Camera for OBS, or a game/window capture whose target is closed). Check the sources with get_obs_layout.'
 									: ''),
 						},
 					],

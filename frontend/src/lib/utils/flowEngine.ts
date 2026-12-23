@@ -3,8 +3,8 @@ import { formulaKeys, formulaProblem, oneStage } from './formula';
 import { resolveIndexKey } from './flowList';
 import { inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
 import type { WebhookProfile } from '../models/types/webhook';
-import { hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
-import { CALC_KEY, SAVE_KEYS, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
+import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
+import { CALC_KEY, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, HANDS_ON, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
 
 const playerMatches = (wanted: FlowPlayer | undefined, player: 1 | 2, isCurrentPlayer: boolean) =>
 	!wanted || wanted === 'any' || (wanted === 'current' ? isCurrentPlayer : wanted === `p${player}`);
@@ -184,6 +184,8 @@ export function validateFlow(flow: Flow): string[] {
 		// A time: a number over 0, or a formula (checked when it runs) — e.g. {{clips.first.seconds}}.
 		if (n.kind === 'action' && n.data.type === 'timer' && (!n.data.key?.trim() || (typeof n.data.seconds === 'number' ? !(n.data.seconds > 0) : !String(n.data.seconds ?? '').trim()))) problems.push('The timer needs a name and a time over 0 seconds');
 		if (n.kind === 'action' && n.data.type === 'cancelTimer' && !n.data.key?.trim()) problems.push('Cancel timer needs the name of a timer');
+		if (n.kind === 'action' && n.data.type === 'overlayPicture' && !n.data.overlay) problems.push('Choose the overlay to take a picture of');
+		if (n.kind === 'action' && 'folder' in n.data && n.data.folder?.trim() && !/^(\/|\\\\|[a-z]:[\\/])/i.test(n.data.folder.trim())) problems.push('The folder for the picture needs its whole path');
 		if (n.kind === 'action' && (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key?.trim() === 'secret') problems.push('The name "secret" is taken by stored passwords and tokens');
 		if (n.kind === 'action' && n.data.type === 'calculate' && !CALC_KEY.test(n.data.key ?? '')) problems.push(`Calculate needs a name (letters, digits, _): "${n.data.key ?? ''}"`);
 		if (n.kind === 'action' && n.data.type === 'calculate' && !n.data.formula?.trim()) problems.push(`Calculate ${n.data.key || ''} needs a formula`);
@@ -197,8 +199,6 @@ export function validateFlow(flow: Flow): string[] {
 			if (d.op === 'limitPer' && !d.field?.trim()) problems.push(`List ${d.key}: name the field to group by`);
 			if (d.op === 'map' && !CALC_KEY.test(d.field ?? '')) problems.push(`List ${d.key}: name the field to set`);
 			if ((d.op === 'sort' || d.op === 'filter' || d.op === 'map') && !d.formula?.trim()) problems.push(`List ${d.key}: ${d.op} needs a formula`);
-			const problem = (d.op === 'sort' || d.op === 'filter' || d.op === 'map') && d.formula?.trim() ? formulaProblem(d.formula, templateKeys(d.formula)) : null;
-			if (problem) problems.push(problem);
 		}
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = clearKeys(n.data.keys);
@@ -206,8 +206,8 @@ export function validateFlow(flow: Flow): string[] {
 			const known = new Set(calcKeys(flow));
 			for (const k of keys) if (!known.has(k)) problems.push(`Clear values: no Calculate or List card in this flow sets "${k}"`);
 		}
-		for (const f of n.kind === 'action' && n.data.type === 'calculate' ? [n.data.formula] : []) {
-			const problem = f?.trim() ? formulaProblem(f, templateKeys(f)) : null;
+		for (const f of n.kind === 'action' ? formulasOf(n.data) : []) {
+			const problem = f.trim() ? formulaProblem(f, isKnown) : null;
 			if (problem) problems.push(problem);
 		}
 		if (n.kind === 'action' && (n.data.type === 'notify' || n.data.type === 'log') && !n.data.message?.trim()) problems.push(`${n.data.type === 'log' ? 'Log' : 'Notification'} needs a message`);
@@ -218,11 +218,19 @@ export function validateFlow(flow: Flow): string[] {
 		}
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.headers?.some((h) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(h.name ?? ''))) problems.push('Header names may only use letters, numbers and - _ .');
 		// Formulas may also name keys JavaScript-style (total, item.score) — check those too.
-		const formulas = n.kind !== 'action' ? [] : n.data.type === 'calculate' ? [n.data.formula] : n.data.type === 'list' ? [n.data.formula, typeof n.data.count === 'string' ? n.data.count : ''] : n.data.type === 'timer' && typeof n.data.seconds === 'string' ? [n.data.seconds] : n.data.type === 'setHighlightVideo' ? [String(n.data.start ?? ''), String(n.data.end ?? '')] : [];
-		const missing = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f?.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
+		const formulas = n.kind === 'action' ? formulasOf(n.data) : [];
+		const missing = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
 		const isSecret = (k: string) => k.startsWith('secret.') && SECRET_NAME.test(k.slice(7));
 		const unknown = missing.filter((k) => !isSecret(k));
 		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Send a web request"');
+		// As in JavaScript, but a text has no second key (a formula does), and without a secret nothing may be sent.
+		const texts = nodeTexts(n).filter((t) => t && !formulas.includes(t));
+		// Not only a text that starts like one: with a list "clips", clips.first.file is a value and clips.mp4 a file.
+		const isValue = (t = '') => t.includes('.') && isKnown(t) && (/^\w+(\.(\d+|first|last)\.|\.count$|\[)/.test(t) || !isKnown(`${t.split('.')[0]}.-`));
+		const asText = texts.map((t) => t.match(/\{\{[^{}]*\?\?\s*(\{\{[^{}]*\}\})/)?.[1]).find(Boolean) ?? texts.flatMap((t) => [...t.matchAll(KEY_RE)].map((m) => m[2]?.trim())).find(isValue);
+		if (asText) problems.push(`"${asText}" after ?? is used as a text, not as a value`);
+		else if (texts.some((t) => /\{\{\s*(?!secret\.)[\w.]+(\[-?\w+\][\w.]*)?\s*\?\?/.test(t.replace(KEY_RE, '')))) problems.push("What comes after ?? can't have {, } or a line break in it");
+		if (n.kind !== 'note' && /\{\{\s*secret\.\w+\s*\?\?/.test(JSON.stringify(n.data))) problems.push("A secret can't have a text after ??");
 		if (unknown.length) problems.push(`Unknown value${new Set(unknown).size > 1 ? 's' : ''}: ${[...new Set(unknown)].map((k) => `{{${k}}}`).join(', ')}`);
 	}
 	return problems;
@@ -233,23 +241,59 @@ export const TRIGGER_TOKENS = Object.fromEntries(Object.entries(KEY_INFO).map(([
 /** Those of "A punish or combo ends" (flowService.sequenceTokens). Win chance in percent for the attacker's side. */
 export const SEQUENCE_KEYS = TRIGGER_TOKENS.sequence;
 
+/** The formulas a card runs. */
+const formulasOf = (d: FlowAction): string[] => {
+	if (d.type === 'calculate') return [d.formula ?? ''];
+	if (d.type === 'timer') return [String(d.seconds ?? '')];
+	if (d.type === 'setHighlightVideo') return [String(d.start ?? ''), String(d.end ?? '')];
+	if (d.type !== 'list') return [];
+	return ['sort', 'filter', 'map'].includes(d.op) ? [d.formula ?? ''] : ['limit', 'limitPer'].includes(d.op) ? [String(d.count ?? '')] : [];
+};
+
 /** Methods that never carry a body. */
 export const hasNoBody = (method: string | undefined) => /^(GET|HEAD)$/i.test(method ?? 'POST');
 
-/** {{key}}, {{a.b.1}}, and list positions {{list[-1].score}}. */
-export const KEY_RE = /\{\{\s*([\w.]+(?:\[(?:-?\d+|[A-Za-z_]\w*)\][\w.]*)?)\s*\}\}/g;
+/** {{key}}, {{a.b.1}}, and list positions {{list[-1].score}}. The second part of {{key ?? text}} is used while the key is
+ *  empty. A secret has none: without its value nothing may be sent. */
+export const KEY_RE = /\{\{\s*(?!secret\.\w+\s*\?\?)([\w.]+(?:\[(?:-?\d+|[A-Za-z_]\w*)\][\w.]*)?)\s*(?:\?\?([^{}\r\n]*))?\}\}/g;
+/** The two parts of a KEY_RE match as they are stored. */
+export const keyInside = (key: string, other?: string) => (other === undefined ? key : `${key} ?? ${other.trim()}`);
 
 /** Fill {{key}} placeholders. Strings are inserted as-is (put quotes in the template for JSON strings).
- *  `missing` = what an unknown/empty key becomes (null for JSON bodies). `secret` = the value of a {{secret.name}}, only
+ *  `missing` = what an unknown/empty key becomes, when it doesn't say so itself (or a function that gets the template up to there). `secret` = the value of a {{secret.name}}, only
  *  given for web requests: anywhere else the key stays as text. One pass, so a key inside a value is never filled: a value
  *  can come from outside (a chat message, a player's tag) and must not get a secret. */
-export function fillTemplate(template: string, tokens: FlowTokens = {}, missing = 'null', encode?: (v: string) => string, secret?: (name: string) => string): string {
-	return template.replace(KEY_RE, (whole, key: string) => {
+export function fillTemplate(template: string, tokens: FlowTokens = {}, missing: string | ((before: string) => string) = 'null', encode?: (v: string) => string, secret?: (name: string) => string): string {
+	return template.replace(KEY_RE, (whole, key: string, other: string | undefined, at: number) => {
 		if (key.startsWith('secret.')) return secret?.(key.slice(7)) ?? whole;
-		const value = tokens[resolveIndexKey(key, tokens)];
-		const text = value === undefined || value === null ? missing : String(value);
+		const value = tokens[resolveIndexKey(key, tokens)] ?? null;
+		const text = (value === null || value === '') && other !== undefined ? other.trim() : String(value ?? (typeof missing === 'string' ? missing : missing(template.slice(0, at))));
 		return encode ? encode(text) : text;
 	});
+}
+
+export const isJson = (text: string) => {
+	try {
+		JSON.parse(text);
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+/** An own body of a web request, filled. An empty value is null where a JSON value stands ({"score": {{score}}}, also when only a
+ *  part of the body is JSON, and in JSON or a query that is a text of it) and nothing in a text, so nobody reads "Lost: null". */
+export function fillBody(template: string, tokens: FlowTokens = {}, secret?: (name: string) => string): string {
+	const unescaped = (text: string) => text.replace(/\\([^])/g, (_, c: string) => (/["\\/]/.test(c) ? c : ' '));
+	const isValue = (before: string, inText = false): boolean => {
+		const outside = before.replace(/"(?:[^"\\]|\\[^])*"/g, ''); // without the texts in it
+		const text = /"((?:[^"\\]|\\[^])*)$/.exec(outside)?.[1]; // the one it stands in
+		if (text !== undefined) return isValue(unescaped(text), true);
+		if (!/[:,[]\s*$/.test(outside)) return false;
+		const isOpen = (open: string, close: string) => outside.split(open).length > outside.split(close).length;
+		return isOpen('{', '}') || (!inText && isOpen('[', ']')); // people write "[{{tag}}] {{name}}" in a text
+	};
+	return fillTemplate(template, tokens, (before) => (isValue(before) ? 'null' : ''), undefined, secret);
 }
 
 /** The {{keys}} a template uses. */
@@ -264,7 +308,7 @@ const nodeTexts = (n: FlowNode): string[] => {
 	if (d.type === 'timer') return [String(d.seconds ?? ''), d.key as string];
 	if (d.type === 'cancelTimer') return [d.key as string];
 	if (d.type === 'calculate') return [d.formula as string];
-	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : [d.formula as string, String(d.count ?? '')];
+	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : formulasOf(n.data as FlowAction);
 	if (d.type === 'obsReplayBufferSettings') return [d.fileName as string];
 	if (d.type === 'compare') return [d.left as string, d.right as string];
 	return [];
@@ -272,8 +316,8 @@ const nodeTexts = (n: FlowNode): string[] => {
 
 /**
  * The keys a card can use, from the cards before it (its ancestors): the When cards' keys, the values of
- * Calculate / List cards ({{list}}, {{list.count}}), {{file}} etc. after OBS: save replay, {{error}} behind
- * an Error output. A Calculate card also sees its own key (its value from the last run).
+ * Calculate / List cards ({{list}}, {{list.count}}), {{file}} etc. after OBS: save replay, {{picture}} after a
+ * picture card, {{error}} behind an Error output. A Calculate card also sees its own key (its value from the last run).
  */
 export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string): string[] {
 	const byId = new Map(flow.nodes.map((n) => [n.id, n]));
@@ -283,7 +327,7 @@ export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		if (n.kind === 'trigger') (TRIGGER_TOKENS[n.data.type] ?? []).forEach((k) => keys.add(k));
 		else if (n.kind === 'action' && n.data.type === 'calculate' && n.data.key) keys.add(n.data.key.trim());
 		else if (n.kind === 'action' && n.data.type === 'list' && n.data.key) (keys.add(n.data.key.trim()), keys.add(`${n.data.key.trim()}.count`));
-		else if (n.kind === 'action' && n.data.type === 'obsSaveReplay') SAVE_KEYS.forEach((k) => keys.add(k));
+		else if (n.kind === 'action') HANDS_ON[n.data.type]?.forEach((k) => keys.add(k));
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') produced(self);
@@ -363,7 +407,7 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 			put(list, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: d.description?.trim() || 'A list this flow keeps' });
 			put(`${list}.count`, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: `How many items "${list}" has` });
 		}
-		if (d.type === 'obsSaveReplay') for (const k of SAVE_KEYS) put(k, { kind: 'action', type: 'obsSaveReplay', meaning: inShort(RUN_KEY_INFO[k]) });
+		for (const k of HANDS_ON[d.type] ?? []) put(k, { kind: 'action', type: d.type, meaning: inShort(RUN_KEY_INFO[k]) });
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') made(self);
@@ -435,27 +479,29 @@ export const gameStartTokens = (state: FlowGameState): FlowTokens => ({
  *  where the live state has nothing. */
 export const SAMPLE_TOKENS: FlowTokens = {
 	scene: 'inGame', buttons: 'L+R', method: 'GAME', score: '1-0', total: 120, newSet: false, error: 'OBS did not accept the command. Is OBS connected?',
-	kind: 'punish', character: 'Fox', victim: 2, victimName: 'Zain', victimCharacter: 'Marth', hits: 5, startPercent: 32, endPercent: 118, seconds: 3.2, hitsPerSecond: 1.6,
+	kind: 'punish', character: 'Fox', victim: 2, victimName: 'Kite', victimCharacter: 'Marth', hits: 5, startPercent: 32, endPercent: 118, seconds: 3.2, hitsPerSecond: 1.6,
 	didKill: true, gameEnding: false, teamKills: 1, victimIsCpu: false, victimInputsPerSecond: 6.4, openingType: 'neutral-win', moves: 'Nair, Uthrow, Uair, Uair, Uair', lastMove: 'Uair', offstage: false, victimStocksLeft: 1, gameStocksLeft: 3, gameStocksTotal: 8,
 	winChanceBefore: 52, winChanceAfter: 71, winChanceSwing: 19, setChanceSwing: 12, startTime: 1791753170000, endTime: 1791753173200, startFrame: 4210, endFrame: 4402,
-	player: 1, playerName: 'Mango', isCurrentPlayer: true, damage: 14.2, percent: 87.5, stocksLeft: 2,
-	p1Name: 'Mango', p2Name: 'Zain', bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
-	rank: 'Platinum 1', rating: 1662.7, ratingChange: 12.3, rankChanged: true, connectCode: 'MANGO#123',
+	player: 1, playerName: 'Nova', isCurrentPlayer: true, damage: 14.2, percent: 87.5, stocksLeft: 2,
+	p1Name: 'Nova', p2Name: 'Kite', bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
+	rank: 'Platinum 1', rating: 1662.7, ratingChange: 12.3, rankChanged: true, connectCode: 'NOVA#123',
 	'before.rank': 'Gold 3', 'before.rating': 1650.4, 'before.wins': 41, 'before.losses': 30, 'before.leaderboardPlacement': null,
 	'after.rank': 'Platinum 1', 'after.rating': 1662.7, 'after.wins': 42, 'after.losses': 30, 'after.leaderboardPlacement': null, action: 'strike', event: 'strike', phase: 'striking', rps: 'rock',
 	...gameStartTokens(SAMPLE_GAME_STATE),
 	...flattenState(SAMPLE_GAME_STATE, 'state'),
 };
 
-/** Pretty-printed JSON template ({{keys}} kept), or null when it is not JSON. */
+/** JSON template with lines and indents, or null when it is not JSON. It says the same as before: texts, {{keys}} and numbers are kept as written. */
 export function prettifyTemplate(template: string): string | null {
-	const keys: string[] = [];
-	// Keys inside "strings" stay as they are; bare keys (numbers) become placeholder strings while parsing.
-	const masked = template.replace(new RegExp(`("(?:[^"\\\\]|\\\\.)*")|${KEY_RE.source}`, 'g'), (_m, str: string | undefined, key: string) =>
-		str ? str : `"@@K${keys.push(key) - 1}@@"`,
+	const kept: string[] = [];
+	const keep = (text: string) => `"@@K${kept.push(text) - 1}@@"`;
+	// Texts, numbers and bare keys become placeholder strings while parsing. What such a key
+	// uses while it is empty has to be JSON too: {{percent ?? 0}}, not {{percent ?? none}}.
+	const masked = template.replace(new RegExp(`("(?:[^"\\\\]|\\\\.)*(?:"|\\\\?$))|${KEY_RE.source}|(-?\\d[\\d.eE+-]*)`, 'g'), (_m, str: string | undefined, key: string, other?: string, number?: string) =>
+		str ? (isJson(str) ? keep(str) : '@') : number !== undefined ? (isJson(number) ? keep(number) : '@') : other !== undefined && !isJson(other) ? '@' : keep(`{{${keyInside(key, other)}}}`),
 	);
 	try {
-		return JSON.stringify(JSON.parse(masked), null, 2).replace(/"@@K(\d+)@@"/g, (_, i: string) => `{{${keys[Number(i)]}}}`);
+		return JSON.stringify(JSON.parse(masked), null, 2).replace(/"@@K(\d+)@@"/g, (_, i: string) => kept[Number(i)]);
 	} catch {
 		return null;
 	}
@@ -536,6 +582,9 @@ export function migrateFlow(input: Flow): Flow {
 export const webRequests = (flow: Pick<Flow, 'nodes'>): WebRequest[] =>
 	flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? [{ ...n.data, template: n.data.body === 'custom' && !hasNoBody(n.data.method) ? n.data.template : undefined }] : []));
 
+/** The same as they are stored, for `ownSites`. */
+export const storedRequests = (flow: Pick<Flow, 'nodes'>): WebRequest[] => flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? asStored(n.data) : []));
+
 /** Everything that sends web requests, for the Secrets page and the AI: who uses which secret. */
 export const webSenders = (flows: Flow[], webhooks: WebhookProfile[]) => [
 	...flows.map((f) => ({ name: f.name, path: `/obs/flows/${f.id}`, requests: webRequests(f) })),
@@ -552,6 +601,7 @@ export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[]): 
 
 /** A flow made safe to share: secrets go along as names only, also those that are still typed out. */
 export function flowForSharing(flow: Flow): Flow {
+	flow = withoutFolders(flow);
 	const names = new Map<string, string>();
 	const named: PutAway = (value, [site]) => {
 		if (!names.has(value)) names.set(value, nameFor(site, [...secretsIn(webRequests(flow)), ...names.values()]));
@@ -560,10 +610,12 @@ export function flowForSharing(flow: Flow): Flow {
 	return { ...eachRequest(hideFlow(flow, named), withoutValues), updatedAt: undefined };
 }
 
+/** Another computer has other folders, and the path of one can say who somebody is. */
+const withoutFolders = (flow: Flow): Flow => ({ ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && 'folder' in n.data ? { ...n, data: { ...n.data, folder: undefined } } : n)) });
+
 /** An imported/copied flow: fresh id when it would clash, and disabled until the user turns it on
  *  (it may POST your game data somewhere — check it first). It never gets a secret that is already here:
  *  its own get names that aren't in `takenSecrets`. */
 export function flowForImport(flow: Flow, existingIds: string[], newId: () => string, takenSecrets: string[] = []): Flow {
-	const nodes = JSON.parse(withFreeNames(JSON.stringify(flow.nodes), takenSecrets)) as FlowNode[];
-	return { ...migrateFlow({ ...flow, nodes }), id: existingIds.includes(flow.id) ? newId() : flow.id, enabled: false, updatedAt: undefined };
+	return { ...migrateFlow({ ...withoutFolders(flow), nodes: withFreeNames(withoutFolders(flow).nodes, takenSecrets) }), id: existingIds.includes(flow.id) ? newId() : flow.id, enabled: false, updatedAt: undefined };
 }
