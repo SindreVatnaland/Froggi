@@ -84,51 +84,48 @@
 		/* An overlay element's text outline (-webkit-text-stroke) is inherited — on fonts whose glyphs overlap
 		   inside (6, 9 …) it draws lines through the numbers. The HUD has its own shadows instead. */
 		-webkit-text-stroke: 0;
+		/* The look of Froggi's HUD overlays, close to the game's own: white numbers with a black edge and a hard shadow. */
+		--edge: 0.05em 0 #000, -0.05em 0 #000, 0 0.05em #000, 0 -0.05em #000, 0.035em 0.035em #000, -0.035em 0.035em #000,
+			0.035em -0.035em #000, -0.035em -0.035em #000, 0.1em 0.09em #000;
+		font-family: 'Roboto Bold Italic', system-ui, sans-serif; font-weight: 800; font-synthesis: none; color: #fff; line-height: 1; text-shadow: var(--edge);
 	}
 	.hud-top {
 		position: absolute; top: 2cqmin; left: 0; right: 0;
-		display: flex; flex-direction: column; align-items: center; gap: 0.3cqmin;
-		font-family: 'Rajdhani', system-ui, sans-serif;
+		display: flex; flex-direction: column; align-items: center; gap: 0.8cqmin;
 	}
 	/* Players stay within a 73:60 (the game's) width in the middle — a wide box doesn't scatter them. */
 	.hud-bottom {
 		position: absolute; left: 50%; transform: translateX(-50%); width: min(100cqw, calc(100cqh * 73 / 60));
-		bottom: 2.5cqmin; height: 15cqmin; font-family: 'Rajdhani', system-ui, sans-serif;
+		bottom: 2.5cqmin; height: 15cqmin;
 	}
 	.hud-player {
 		position: absolute; bottom: 0; transform: translateX(-50%);
 		display: flex; flex-direction: column; align-items: center; gap: 0.4cqmin;
 	}
 	.hud-name {
-		font-size: 2cqmin; font-weight: 800; color: var(--c); letter-spacing: 0.02em;
-		text-shadow: 0 0 0.9cqmin rgba(0,0,0,0.6), 0 0.3cqmin 0.6cqmin rgba(0,0,0,0.45);
+		font-size: 2.4cqmin; color: var(--c); padding: 0.15em 0.2em; text-shadow: var(--edge);
 		max-width: 22cqmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 	}
 	.hud-percent {
-		font-size: 6cqmin; font-weight: 800; color: #fff; line-height: 1;
-		text-shadow: 0 0 0.6cqmin var(--c), 0 0.3cqmin 0.8cqmin rgba(0,0,0,0.6);
+		font-size: 7cqmin; text-shadow: var(--edge);
 		display: inline-block; transform-origin: center; animation: pct-pop 0.32s ease-out;
 	}
-	.hud-pct-sign { font-size: 3cqmin; opacity: 0.75; }
+	.hud-pct-sign { font-size: 0.55em; text-shadow: var(--edge); }
 	.hud-stocks { display: flex; gap: 0.5cqmin; }
 	.stock-icon { width: 2.6cqmin; height: 2.6cqmin; object-fit: contain; }
 	.stock-icon--lost { opacity: 0.2; filter: grayscale(1); }
 	.stock-dot { width: 1.4cqmin; height: 1.4cqmin; border-radius: 50%; background: rgba(255,255,255,0.15); }
 	.stock-dot--on { background: var(--c); box-shadow: 0 0 1.2cqmin var(--c); }
 	.hud-timer {
-		font-size: 4cqmin; font-weight: 800; color: #fff; line-height: 1; font-variant-numeric: tabular-nums;
-		text-shadow: 0 0 0.9cqmin rgba(0,0,0,0.6), 0 0.3cqmin 0.6cqmin rgba(0,0,0,0.45);
+		font-size: 5cqmin; font-variant-numeric: tabular-nums; text-shadow: var(--edge);
 	}
 	.hud-score {
-		font-size: 2.6cqmin; font-weight: 700; opacity: 0.95; color: #fff;
-		font-variant-numeric: tabular-nums; letter-spacing: 0.08em;
-		text-shadow: 0 0 0.8cqmin rgba(0,0,0,0.6);
+		font-size: 3cqmin; font-variant-numeric: tabular-nums; text-shadow: var(--edge);
 	}
 
 	.hud-countdown {
 		position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
-		font-family: 'Rajdhani', system-ui, sans-serif; font-size: 18cqmin; font-weight: 800; color: #fff; line-height: 1;
-		text-shadow: 0 0 2cqmin rgba(0,0,0,0.6), 0 0.6cqmin 1.2cqmin rgba(0,0,0,0.5);
+		font-size: 18cqmin; text-shadow: var(--edge);
 		animation: countdown-pop 1s ease-out forwards;
 	}
 	@keyframes countdown-pop {

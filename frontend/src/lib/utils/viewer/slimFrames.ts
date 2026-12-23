@@ -39,6 +39,7 @@ const slimItem = (i: Raw): MinimalItem => ({
 	velocityY: r(n(i.velocityY)),
 	positionX: r(n(i.positionX)),
 	positionY: r(n(i.positionY)),
+	expirationTimer: n(i.expirationTimer),
 	missileType: n(i.missileType),
 	turnipFace: n(i.turnipFace),
 	chargePower: n(i.chargePower),
@@ -46,16 +47,17 @@ const slimItem = (i: Raw): MinimalItem => ({
 	spawnId: n(i.spawnId),
 });
 
+type Bodies = Record<string, { pre?: Raw | null; post?: Raw | null } | null | undefined> | null;
+const slimBodies = (list: Bodies | undefined): ViewerFrame['players'] =>
+	Object.fromEntries(Object.entries(list ?? {}).flatMap(([i, p]) => (p?.post ? [[i, { post: slimPost(p.post), pre: p.pre ? slimPre(p.pre) : null }]] : [])));
+
 /** One frame, slimmed. */
-export function slimFrame(frame: { frame?: Num; players?: Record<string, { pre?: Raw | null; post?: Raw | null } | null | undefined> | null; items?: Raw[] | null; stageEvents?: Raw[] | null }): ViewerFrame {
-	const players: ViewerFrame['players'] = {};
-	for (const [index, p] of Object.entries(frame.players ?? {})) {
-		if (!p?.post) continue;
-		players[Number(index)] = { post: slimPost(p.post), pre: p.pre ? slimPre(p.pre) : null };
-	}
+export function slimFrame(frame: { frame?: Num; players?: Bodies; followers?: Bodies; items?: Raw[] | null; stageEvents?: Raw[] | null }): ViewerFrame {
+	const followers = slimBodies(frame.followers);
 	return {
 		frame: frame.frame ?? null,
-		players,
+		players: slimBodies(frame.players),
+		...(Object.keys(followers).length ? { followers } : {}),
 		items: (frame.items ?? []).map(slimItem),
 		...(frame.stageEvents?.length ? { stageEvents: frame.stageEvents.map((e) => ({ frame: n(e.frame), platform: n(e.platform), height: n(e.height) })) } : {}),
 	};

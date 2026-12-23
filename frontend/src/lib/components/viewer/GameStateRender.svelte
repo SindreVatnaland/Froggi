@@ -14,7 +14,9 @@
 	import ViewerItem from './ViewerItem.svelte';
 	import { fetchAnimations, prefetchAnimations, type CharacterAnimations } from '$lib/utils/viewer/animationCache';
 	import {
+		bodies,
 		computeRenderData,
+		FOLLOWER,
 		resolveFetchExternalId,
 		toViewerState,
 		type RenderData,
@@ -201,26 +203,27 @@
 		getStateOnFrame,
 	} as RenderOptions;
 
-	/** A star-KO'd player also carries where the flight has them (`starPlace`) and the spin (degrees). */
-	type DrawData = RenderData & { starPlace?: string; starSpin?: number };
+	/** `key`: the player's index, or the second Ice Climber's (renderData.ts `bodies`). A star-KO'd player also
+	 *  carries where the flight has them (`starPlace`) and the spin (degrees). */
+	type DrawData = RenderData & { key: number; starPlace?: string; starSpin?: number };
 	$: renderDatas = ((): DrawData[] => {
 		if (!frame) return [];
 		const out: DrawData[] = [];
-		for (const [idxStr, player] of Object.entries(frame.players ?? {})) {
-			if (!player?.post) continue;
-			const playerIndex = Number(idxStr);
+		for (const player of bodies(frame)) {
+			const { key, playerIndex } = player;
 			const anims = animationsByPlayer[playerIndex];
 			if (!anims) continue;
 			const teamId = settings?.players?.find((p) => p?.playerIndex === playerIndex)?.teamId ?? undefined;
 			const dying = koKind(player.post.actionStateId) === 'star';
-			const start = starStartOf(playerIndex);
+			const start = starStartOf(key);
 			const t = (frame.frame ?? 0) - (start?.frame ?? 0);
 			// Star KO: not drawn once the star has twinkled (until the respawn), nor when the flight's start wasn't seen.
 			if (dying && (!start || t >= STAR_FRAMES)) continue;
-			const raw = toViewerState(player.post, player.pre ?? undefined, frame.frame ?? 0);
+			const raw = toViewerState(player.post, player.pre, frame.frame ?? 0);
 			// The flight has no animation here: a still tumble pose (DamageFlyN, 88) that spins like a wheel instead.
 			const state = dying ? { ...raw, actionStateId: 88, actionStateFrameCounter: 0 } : raw;
-			const rd: DrawData | null | undefined = computeRenderData(state, anims, { ...renderOptions, teamId: teamId ?? undefined });
+			const drawn = computeRenderData(state, anims, { ...renderOptions, teamId: teamId ?? undefined, ...(key >= FOLLOWER && { getStateOnFrame: undefined }) });
+			const rd: DrawData | null = drawn && { ...drawn, key };
 			if (rd && dying && start) {
 				const x = player.post.positionX ?? 0;
 				const y = player.post.positionY ?? 0;
@@ -288,9 +291,7 @@
 	})();
 
 	$: if (frame && koEffects) {
-		const players = Object.entries(frame.players ?? {})
-			.filter(([, p]) => p?.post)
-			.map(([i, p]) => ({ playerIndex: Number(i), actionStateId: p!.post!.actionStateId ?? -1, x: p!.post!.positionX ?? 0, y: p!.post!.positionY ?? 0, stocks: p!.post!.stocksRemaining ?? null }));
+		const players = bodies(frame).map(({ key, post }) => ({ playerIndex: key, actionStateId: post.actionStateId ?? -1, x: post.positionX ?? 0, y: post.positionY ?? 0, stocks: post.stocksRemaining ?? null }));
 		const now = frame.frame ?? 0;
 		const due: KoStart[] = [];
 		for (const ko of detectKos(prevActions, players)) {
@@ -324,7 +325,7 @@
 		for (const ko of due) {
 			const at = koPlacement(ko, visible, blastZone);
 			// The player's own colour (team colour in doubles) as last drawn — a KO'd player isn't drawn any more.
-			const color = renderDatas.find((rd) => rd.playerState.playerIndex === ko.playerIndex)?.innerColor ?? lastColors[ko.playerIndex] ?? PALETTE[ko.playerIndex] ?? '#ffffff';
+			const color = renderDatas.find((rd) => rd.key === ko.playerIndex)?.innerColor ?? lastColors[ko.playerIndex] ?? PALETTE[ko.playerIndex % FOLLOWER] ?? '#ffffff';
 			// Blasts are world-sized (like Melee's beam from the blast zone); stars keep one size on screen.
 			const size = ko.kind === 'blast' ? 0.65 : ((visible.xMax - visible.xMin) / 700) * 0.64;
 			const effect: Effect = { id: ++effectId, kind: ko.kind, ...at, color, size };
@@ -335,7 +336,7 @@
 			}, KO_DURATION_MS[ko.kind]);
 			timers.add(t);
 		}
-		for (const rd of renderDatas) if (rd.innerColor && !rd.starPlace) lastColors[rd.playerState.playerIndex] = rd.innerColor;
+		for (const rd of renderDatas) if (rd.innerColor && !rd.starPlace) lastColors[rd.key] = rd.innerColor;
 		prevActions = Object.fromEntries(players.map((p) => [p.playerIndex, p.actionStateId]));
 		prevStocks = Object.fromEntries(players.map((p) => [p.playerIndex, p.stocks]));
 		prevPositions = Object.fromEntries(players.map((p) => [p.playerIndex, { x: p.x, y: p.y }]));
@@ -355,7 +356,7 @@
 			// The game's own state (a star KO is drawn with a stand-in pose): gone the moment the player is KO'd, and
 			// none while they come back on the respawn platform (Rebirth 12 / RebirthWait 13, above the screen).
 			const own = frame?.players?.[s.playerIndex]?.post?.actionStateId;
-			if (!rd.path || isDead(own) || own === 12 || own === 13) return [];
+			if (!rd.path || rd.key >= FOLLOWER || isDead(own) || own === 12 || own === 13) return [];
 			const x = s.xPosition;
 			const y = s.yPosition;
 			const off = x + BODY.halfWidth < visible.xMin || x - BODY.halfWidth > visible.xMax || y + BODY.height < visible.yMin || y > visible.yMax;
@@ -387,7 +388,7 @@
 				</g>
 			{/if}
 
-			{#each renderDatas as rd (rd.playerState.playerIndex)}
+			{#each renderDatas as rd (rd.key)}
 				{#if rd.playerState.actionStateId === 12 || rd.playerState.actionStateId === 13}
 					<!-- The respawn platform: under the player's feet while they stand on it -->
 					<g transform={`translate(${rd.playerState.xPosition} ${rd.playerState.yPosition})`}>
@@ -405,6 +406,7 @@
 				{:else if rd.path}
 					<path
 						class:char-invuln={rd.invulnerable}
+						opacity={rd.key >= FOLLOWER ? 0.7 : 1}
 						transform={rd.transforms.join(' ')}
 						d={rd.path}
 						fill={rd.innerColor}
@@ -414,6 +416,9 @@
 				{/if}
 				{#if rd.shield}
 					<circle cx={rd.shield.cx} cy={rd.shield.cy} r={rd.shield.r} fill={rd.shield.color} opacity="0.6" />
+				{/if}
+				{#if rd.shine}
+					<path d="M0 7L6.06 3.5V-3.5L0 -7L-6.06 -3.5V3.5Z" transform={`translate(${rd.shine.x} ${rd.shine.y})`} fill="#8abce9" fill-opacity="0.35" stroke="#8abce9" stroke-width="1.8" />
 				{/if}
 			{/each}
 

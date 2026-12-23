@@ -69,6 +69,8 @@ export interface MinimalItem {
 	velocityY?: number | null;
 	positionX?: number | null;
 	positionY?: number | null;
+	/** Frames the item has left; an explosion counts down from 80. */
+	expirationTimer?: number | null;
 	missileType?: number | null;
 	turnipFace?: number | null;
 	chargePower?: number | null;
@@ -81,6 +83,8 @@ export interface MinimalItem {
 export interface ViewerFrame {
 	frame?: number | null;
 	players: { [index: number]: { post?: MinimalPost | null; pre?: MinimalPre | null } | null | undefined };
+	/** The second Ice Climber, by their player's index. */
+	followers?: ViewerFrame['players'] | null;
 	items?: MinimalItem[] | null;
 	/** Stage events (FoD platform heights, Whispy, Stadium) — drives moving platforms. */
 	stageEvents?: { frame?: number | null; platform?: number | null; height?: number | null }[] | null;
@@ -92,6 +96,16 @@ export interface ViewerSettings {
 	isTeams?: boolean | null;
 	startingTimerSeconds?: number | null;
 	players: ({ playerIndex?: number | null; characterId?: number | null; teamId?: number | null } | null | undefined)[];
+}
+
+/** The second Ice Climber's key = their player's index + this. */
+export const FOLLOWER = 10;
+
+/** Everyone to draw: the followers first (behind), then the players. `key` tells them apart. */
+export function bodies(frame: ViewerFrame): { key: number; playerIndex: number; post: MinimalPost; pre?: MinimalPre }[] {
+	return [[frame.followers, FOLLOWER] as const, [frame.players, 0] as const].flatMap(([list, add]) =>
+		Object.entries(list ?? {}).flatMap(([i, p]) => (p?.post ? [{ key: Number(i) + add, playerIndex: Number(i), post: p.post, pre: p.pre ?? undefined }] : [])),
+	);
 }
 
 /** Build a ViewerPlayerState from a (post, pre, frameNumber). Shared by the live and demo paths. */
@@ -128,6 +142,8 @@ export interface RenderData {
 	characterData: Character;
 	/** Translucent shield bubble while guarding; null otherwise. */
 	shield?: { cx: number; cy: number; r: number; color: string } | null;
+	/** Fox's and Falco's shine, while it is out. */
+	shine?: { x: number; y: number } | null;
 	/** True when invulnerable/intangible (hurtbox not vulnerable) — drives a blink. */
 	invulnerable?: boolean;
 }
@@ -202,6 +218,7 @@ export function computeRenderData(
 		path,
 		innerColor,
 		shield: computeShield(state, startState, characterData, animationName, innerColor),
+		shine: isShining(state) ? { x: state.xPosition, y: state.yPosition + characterData.shieldOffset[1] * characterData.scale } : null,
 		outerColor:
 			startState.lCancelStatus === 2
 				? 'red'
@@ -279,9 +296,15 @@ function getDamageFlyRollRotation(state: ViewerPlayerState, opts: RenderOptions)
 	return (Math.atan2(dy, dx) * 180) / Math.PI - 90;
 }
 
+const isSpacie = (state: ViewerPlayerState) => ['Fox', 'Falco'].includes(characterNameByInternalId[state.internalCharacterId]);
+
 function isSpacieUpB(state: ViewerPlayerState): boolean {
-	const character = characterNameByInternalId[state.internalCharacterId];
-	return ['Fox', 'Falco'].includes(character) && [355, 356].includes(state.actionStateId);
+	return isSpacie(state) && [355, 356].includes(state.actionStateId);
+}
+
+/** 360 to 369: the shine on the ground and in the air (start, held, reflecting, turning), without its two endings. */
+function isShining(state: ViewerPlayerState): boolean {
+	return isSpacie(state) && state.actionStateId >= 360 && state.actionStateId <= 369 && ![363, 368].includes(state.actionStateId);
 }
 
 function getSpacieUpBRotation(startState: ViewerPlayerState): number {
