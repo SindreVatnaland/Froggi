@@ -54,7 +54,7 @@ describe('BingoService vote logic', () => {
 			clientEmitter,
 			{ sendMessage, bingoPeerWss: { on: jest.fn() } } as any,
 			{ getBingoLeaderboard: jest.fn().mockReturnValue({}), setBingoLeaderboard: jest.fn() } as any,
-			{ connect: jest.fn(), disconnect: jest.fn() } as any,
+			{ connect: jest.fn(), connectSecond: jest.fn(), disconnect: jest.fn(), disconnectSecond: jest.fn() } as any,
 		);
 	});
 

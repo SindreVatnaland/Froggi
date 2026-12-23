@@ -10,7 +10,7 @@ import {
 	GameStats,
 	MatchStats,
 } from '../../../frontend/src/lib/models/types/slippiData';
-import { isNil, merge } from 'lodash';
+import { isNil, mergeWith } from 'lodash';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { FightStatsTracker } from '../../../frontend/src/lib/utils/fightStats';
 
@@ -104,7 +104,8 @@ export class ElectronLiveStatsStore {
 
 	setGameSettings(settings: GameStartTypeExtended | GameStartType) {
 		const prevSettings = this.getGameSettings();
-		this.gameSettings = merge(prevSettings, settings)
+		// Lists (players) are replaced: a doubles game before this one must not leave its players 3 and 4 behind.
+		this.gameSettings = mergeWith(prevSettings, settings, (_prev, next) => (Array.isArray(next) ? next : undefined));
 		this.messageHandler.sendMessage('GameSettings', this.gameSettings);
 	}
 

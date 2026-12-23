@@ -30,7 +30,7 @@
 {#if url}
 	<div class="overlay-row border-secondary">
 		<div class="overlay-row-info">
-			<span class="overlay-label">Display on device / OBS</span>
+			<span class="overlay-label">{title}: OBS or another screen</span>
 			<SecretUrl class="overlay-url" value={url} />
 		</div>
 		<div class="overlay-row-actions">

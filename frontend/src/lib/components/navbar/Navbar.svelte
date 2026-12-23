@@ -21,7 +21,8 @@
 	import { tooltip } from 'svooltip';
 	import BuyMeACoffee from './BuyMeACoffee.svelte';
 	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
-	import { House, Smartphone, Settings, FlaskConical, Gamepad2, MessageCircle } from 'lucide-svelte';
+	import { House, Smartphone, Settings, FlaskConical, Gamepad2 } from 'lucide-svelte';
+	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 
 	// Non-overlay pages: Electron always on, browser timer-based.
 	// Overlay pages: timer-based for both (auto-hide, reveal on activity).
@@ -109,7 +110,7 @@
 							}}
 						>
 							<NavButton click={() => showChat(!$chatOpen)}>
-								<MessageCircle size={22} strokeWidth={1.5} fill={$chatOpen ? 'currentColor' : 'none'} />
+								<ChatIcon active={$chatOpen} />
 							</NavButton>
 							<!-- Still writing while the chat is closed. -->
 							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-accent-color" />{/if}

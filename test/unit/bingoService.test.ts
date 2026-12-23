@@ -60,8 +60,10 @@ describe('BingoService', () => {
 	let localEmitter: TypedEmitter;
 	let clientEmitter: TypedEmitter;
 	let sendMessage: jest.Mock;
+	let connectCode: string | undefined;
 
 	beforeEach(() => {
+		connectCode = undefined;
 		localEmitter = new TypedEmitter();
 		clientEmitter = new TypedEmitter();
 		sendMessage = jest.fn();
@@ -72,8 +74,8 @@ describe('BingoService', () => {
 			localEmitter,
 			clientEmitter,
 			{ sendMessage, bingoPeerWss: { on: jest.fn() } } as any,
-			{ getBingoLeaderboard: jest.fn().mockReturnValue({}), setBingoLeaderboard: jest.fn() } as any,
-			{ connect: jest.fn(), disconnect: jest.fn() } as any,
+			{ getBingoLeaderboard: jest.fn().mockReturnValue({}), setBingoLeaderboard: jest.fn(), getCurrentPlayerConnectCode: () => connectCode } as any,
+			{ connect: jest.fn(), connectSecond: jest.fn(), disconnect: jest.fn(), disconnectSecond: jest.fn() } as any,
 		);
 	});
 
@@ -291,6 +293,74 @@ describe('BingoService', () => {
 			localEmitter.emit('GameFrame', frame(1, 13, 3));
 			localEmitter.emit('GameFrame', frame(2, 13, 2, { lastHitBy: OPP_IDX }));
 			expect(lastChallengeUpdate()?.completed).toBeFalsy();
+		});
+	});
+
+	// ── Only what I did counts ───────────────────────────────────────────────
+	describe('an opponent who falls on their own', () => {
+		it.each([
+			['spike_meteor_total', 0], ['star_ko', 4], ['screen_ko', 6], ['blast_zone_direction', 1], ['stocks_under_percent', 0], ['zero_death', 0],
+		] as [BingoChallengeId, number][])('is no %s for me', (challengeId, oppActionState) => {
+			const tile = () => makeTile(challengeId, { params: { difficulty: 'medium', target: 1, percent: 60, direction: 'left' }, target: 1 });
+			const fall = (lastHitBy: number) => {
+				startSession([tile()]);
+				setupGame();
+				localEmitter.emit('GameFrame', frame(1, 13, 3, { oppPercent: 0, lastHitBy }));
+				localEmitter.emit('GameFrame', frame(2, 13, 3, { oppPercent: 20, lastHitBy }));
+				localEmitter.emit('GameFrame', frame(3, 13, 2, { oppPercent: 20, lastHitBy, oppActionState }));
+				return !!lastChallengeUpdate()?.completed;
+			};
+			expect(fall(6)).toBe(false); // Slippi: hit by nobody
+			expect(fall(MY_IDX)).toBe(true);
+		});
+	});
+
+	describe('who I am and who won', () => {
+		const winsTile = () => makeTile('win_in_a_row', { target: 3, params: { difficulty: 'hard', target: 3 }, hasProgress: true });
+		const progress = () => {
+			const calls = sendMessage.mock.calls.filter(([topic]) => topic === 'BingoState');
+			return (calls.at(-1)?.[1] as any)?.session?.board.tiles[0].progress ?? 0;
+		};
+		const end = (stocks: [number, number], gameEnd: object, extra: object = {}) => localEmitter.emit('PostGameStats', {
+			gameEnd: { placements: [], lrasInitiatorIndex: -1, ...gameEnd },
+			postGameStats: { overall: [{ playerIndex: 0, totalDamage: 200 }, { playerIndex: 1, totalDamage: 200 }], stocks: [0, 0, 0, 1, 1, 1].map((playerIndex) => ({ playerIndex })), actionCounts: [] },
+			lastFrame: { players: { 0: { post: { playerIndex: 0, stocksRemaining: stocks[0], percent: 5 } }, 1: { post: { playerIndex: 1, stocksRemaining: stocks[1], percent: 50 } } } },
+			settings: { players: [{ playerIndex: 0, characterId: 2 }, { playerIndex: 1, characterId: 9 }], matchInfo: {} },
+			...extra,
+		} as any);
+
+		it('an opponent who quits late has lost; a tie, a warm-up or a dropped connection leaves the streak alone', () => {
+			startSession([winsTile()]);
+			setupGame(); end([2, 0], { gameEndMethod: 2 });
+			setupGame(); end([2, 1], { gameEndMethod: 7, lrasInitiatorIndex: OPP_IDX });
+			expect(progress()).toBe(2);
+			setupGame(); end([2, 1], { gameEndMethod: 7 }); // dropped connection
+			setupGame(); end([0, 0], { gameEndMethod: 2 }); // tie
+			setupGame(); emitLras(false); // they left in the warm-up
+			setupGame(); end([2, 1], { gameEndMethod: 1 }); // time: more stocks wins
+			expect(progress()).toBe(3);
+		});
+
+		it('finds me by connect code when the port changed since my last game', () => {
+			startSession([winsTile()]);
+			connectCode = 'FROG#1';
+			localEmitter.emit('CurrentPlayer', { playerIndex: 0, displayName: 'Frog' } as any);
+			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 2, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 9, connectCode: 'FROG#1' }], matchInfo: {} } as any);
+			end([0, 2], { gameEndMethod: 2 });
+			expect(progress()).toBe(1);
+		});
+
+		it('doubles do not count, and the same game sent again does not start over', () => {
+			startSession([makeTile('same_blast_zone_game', { target: 2, params: { difficulty: 'easy', target: 2 } })]);
+			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 2 })), matchInfo: {} } as any);
+			emitKill(13, 1);
+			expect(lastChallengeUpdate()).toBeNull();
+			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 2 }, { playerIndex: 1, characterId: 9 }], matchInfo: {} } as any;
+			localEmitter.emit('GameSettings', start);
+			emitKill(13, 1);
+			localEmitter.emit('GameSettings', start);
+			localEmitter.emit('GameFrame', frame(3, 13, 1, { oppActionState: 1 }));
+			expect(lastChallengeUpdate()?.completed).toBe(true);
 		});
 	});
 

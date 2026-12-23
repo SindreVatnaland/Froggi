@@ -5,27 +5,27 @@ import type { App } from 'electron';
 import { GameEndMethod } from '@slippi/slippi-js';
 import type { FrameEntryType, GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { StatsType } from '../../frontend/src/lib/models/types/slippiTypes';
-import WebSocket from 'ws';
 import { TypedEmitter, type MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
+import { completeLines, controlledLines, getWinState, isExclusive, isMine, isTheirs } from '../../frontend/src/lib/utils/bingoWinCondition';
 import { decryptUrl, isEncryptedHash } from '../../frontend/src/lib/utils/urlCrypto';
+import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
 import { scopedLog } from '../utils/logger';
+import { PeerLink } from '../utils/peerLink';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
 import type {
+	BingoBoard,
 	BingoSession,
-	BingoChallengeUpdate,
 	BingoLobbyPayload,
 	BingoSettings,
-	BingoSoloWinPayload,
 	BingoLeaderboardEntry,
 	BingoTile,
 	BingoDifficulty,
 	BingoChallengeId,
 	BingoVoteState,
 	BingoVoteActionType,
-	BingoWinState,
 } from '../../frontend/src/lib/models/types/bingo';
-import type { CurrentPlayer, GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import type { CurrentPlayer, GameStartTypeExtended, GameStats } from '../../frontend/src/lib/models/types/slippiData';
 import { getMoveCategory } from '../../frontend/src/lib/models/constants/moveCategories';
 import {
 	CHALLENGE_DEFINITIONS,
@@ -58,7 +58,7 @@ interface SessionSnapshot {
 	sessionGwmJudgeKills: number;
 	sessionTurnipHeld: boolean;
 	sessionEggLays: number;
-	tileStates: Map<string, { progress: number; completed: boolean; completedBy: 'local' | 'opponent' | 'both' | null }>;
+	progress: Map<string, number>;
 }
 
 interface ZeroDeathAttempt {
@@ -68,17 +68,45 @@ interface ZeroDeathAttempt {
 }
 
 interface BingoPeerMessage {
-	type: 'BingoJoin' | 'BingoWelcome' | 'BingoStart' | 'BingoRestart' | 'BingoComplete' | 'BingoPing' | 'BingoSync' | 'BingoSettingsUpdate' | 'OpponentFrame';
+	type:
+		| 'BingoJoin' // guest → host
+		| 'BingoWelcome' // host → guest: the lobby
+		| 'BingoSettingsUpdate' // host → guest
+		| 'BingoStart' // host → guest: a new game, or back into the one being played
+		| 'BingoTiles' // guest → host: the tiles I have done
+		| 'BingoSync' // host → guest: who has what, as the guest sees it
+		| 'BingoShow' // host → guest: the chat votes and what they do on the board
+		| 'BingoStop' // host → guest
+		| 'OpponentFrame'; // both ways: watch each other
 	version?: string;
-	board?: BingoSession['board'];
-	settings?: BingoSession['settings'];
-	instanceId?: string;
-	timestamp?: number;
 	playerName?: string;
 	twitchUsername?: string;
+	settings?: BingoSettings;
+	board?: BingoBoard;
+	done?: string[];
+	topic?: string;
+	payload?: unknown;
 	/** Watch-opponent: slimmed live game state streamed to the peer. */
 	opponent?: { settings: unknown; frame: unknown; score: number[] };
 }
+
+/** What a host may show in the guest's window. */
+const SHOWN = ['BingoVoteState', 'BingoVoteActionExecuted', 'BingoTilesRolling', 'BingoTilesSwapped', 'BingoTilesShuffled'] as const;
+type Shown = (typeof SHOWN)[number];
+
+/** A board from the other Froggi: checked, because it comes from outside. */
+const isBoard = (board: BingoBoard | undefined): board is BingoBoard =>
+	[3, 4, 5].includes(board?.size as number) && Array.isArray(board!.tiles) && board!.tiles.length === board!.size ** 2
+	&& board!.tiles.every((tile) => typeof tile?.instanceId === 'string' && CHALLENGE_DEFINITIONS.some(({ id }) => id === tile.challengeId));
+
+/** The board as the friend sees it. */
+const flipped = (board: BingoBoard): BingoBoard => ({
+	...board,
+	tiles: board.tiles.map((tile) => ({ ...tile, completedBy: tile.completedBy === 'local' ? 'opponent' : tile.completedBy === 'opponent' ? 'local' : tile.completedBy })),
+});
+
+/** Chat may reroll a tile during a game: then it is another challenge in the same place. */
+const tileKey = (tile: BingoTile) => `${tile.instanceId}:${tile.challengeId}`;
 
 @singleton()
 export class BingoService {
@@ -87,7 +115,6 @@ export class BingoService {
 	private localPlayerIndex: number | null = null;
 	private opponentPlayerIndex: number | null = null;
 	private localPlayerName: string = 'Player 1';
-	private pendingOpponentName: string | null = null;
 	private opponentTwitchUsername: string | null = null;
 
 	// Watch-opponent: latest local game settings/score + a throttle for streaming frames.
@@ -95,8 +122,9 @@ export class BingoService {
 	private latestGameScore: number[] = [0, 0];
 	private lastOpponentStreamAt = 0;
 
-	// Peer connection state
-	private peerSocket: WebSocket | null = null; // active peer WS (either as host or guest)
+	private link: PeerLink<BingoPeerMessage>;
+	/** The tiles the friend has done, as their Froggi says. */
+	private theirTiles: Set<string> = new Set();
 
 	// Per-game state (reset on GameSettings)
 	private effectiveLocalIndex: number | null = null;
@@ -109,7 +137,7 @@ export class BingoService {
 	private gameDurationFrames: number = 0;
 	private prevFramePercents: Map<number, number> = new Map();
 	private prevFrameStocks: Map<number, number> = new Map();
-	private lastWarmupGameId: string | null = null;
+	private gameStartId: string | undefined;
 	private myDamageTakenThisGame: number = 0;
 	private myAirborneFrames: number = 0;
 	private myTotalGameFrames: number = 0;
@@ -141,10 +169,7 @@ export class BingoService {
 	private sessionEggLays: number = 0;
 	private winStreak: number = 0;
 	private characterWins: Map<number, number> = new Map();
-	private lastGameWasWin: boolean = false;
 	private sessionSnapshot: SessionSnapshot | null = null;
-	private opponentCompletedTiles: Set<string> = new Set();
-	private readonly revertEnabled: boolean = true;
 
 	// Vote state
 	private voteStates: Map<'host' | 'guest', BingoVoteState> = new Map();
@@ -168,80 +193,164 @@ export class BingoService {
 	) {
 		this.log = scopedLog(this.log, 'Bingo');
 		this.log.info('Initializing Bingo Service');
+		this.link = new PeerLink(this.log, this.app.getVersion(), {
+			fromGuest: (message) => this.onGuestMessage(message),
+			fromHost: (message) => this.onHostMessage(message),
+			gone: () => this.onPeerGone(),
+			failed: (reason) => this.notify(reason),
+		});
+		this.link.host(this.messageHandler.bingoPeerWss, () => this.lobby !== null || this.session?.role === 'host');
 		this.initEventListeners();
-		this.initPeerServer();
 	}
 
-	private initPeerServer() {
-		this.messageHandler.bingoPeerWss.on('connection', (ws: WebSocket) => {
-			this.log.info('Bingo: incoming peer connection');
-			const isHosting = this.lobby !== null || this.session?.role === 'host';
-			if (!isHosting) {
-				ws.close(1008, 'Not hosting');
-				return;
-			}
-			if (this.peerSocket && this.peerSocket.readyState === WebSocket.OPEN) {
-				ws.close(1008, 'Slot taken');
-				return;
-			}
+	// ── A friend ──────────────────────────────────────────────────────────────
 
-			ws.on('message', (raw) => {
-				try {
-					const msg: BingoPeerMessage = JSON.parse(raw.toString());
-					if (msg.type === 'BingoJoin') {
-						const theirVersion = msg.version ?? '';
-						const myVersion = this.app.getVersion();
-						if (!this.versionsCompatible(myVersion, theirVersion)) {
-							ws.send(JSON.stringify({ type: 'BingoError', reason: `Version mismatch: host ${myVersion}, guest ${theirVersion}` }));
-							ws.close(1008, 'Version mismatch');
-							return;
-						}
-						this.peerSocket = ws;
-						const myTwitch = this.settingsStore.getTwitchUsername();
-						if (this.lobby) {
-							// Lobby mode: exchange names, no board yet
-							this.lobby.opponentConnected = true;
-							this.lobby.opponentName = msg.playerName ?? null;
-							this.opponentTwitchUsername = msg.twitchUsername ?? null;
-							this.lobby.localTwitchUsername = myTwitch || undefined;
-							this.lobby.opponentTwitchUsername = this.opponentTwitchUsername ?? undefined;
-							ws.send(JSON.stringify({ type: 'BingoWelcome', version: myVersion, playerName: this.localPlayerName, settings: this.lobby.settings, twitchUsername: myTwitch }));
-							this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
-						} else {
-							// Active session host (reconnect scenario)
-							this.pendingOpponentName = msg.playerName ?? null;
-							this.opponentTwitchUsername = msg.twitchUsername ?? null;
-							ws.send(JSON.stringify({ type: 'BingoWelcome', version: myVersion, board: this.session!.board, settings: this.session!.settings, playerName: this.localPlayerName, twitchUsername: myTwitch }));
-							if (this.session) this.session.opponentName = this.pendingOpponentName;
-							this.updatePeerConnected(true);
-						}
-						this.log.info('Bingo: guest joined, version', theirVersion);
-					} else if (msg.type === 'BingoComplete' && msg.instanceId) {
-						this.applyOpponentCompletion(msg.instanceId);
-					} else if (msg.type === 'BingoPing') {
-						ws.send(JSON.stringify({ type: 'BingoPing' }));
-					} else if (msg.type === 'OpponentFrame' && msg.opponent) {
-						this.messageHandler.sendMessage('OpponentGameState', msg.opponent as Parameters<MessageEvents['OpponentGameState']>[0]);
-					}
-				} catch (err) {
-					this.log.error('Bingo peer message error:', err);
-				}
-			});
+	private get introduction() {
+		return { version: this.app.getVersion(), playerName: this.localPlayerName, twitchUsername: this.settingsStore.getTwitchUsername() || undefined };
+	}
 
-			ws.on('close', () => {
-				if (this.peerSocket === ws) {
-					this.peerSocket = null;
-					if (this.lobby) {
-						this.lobby.opponentConnected = false;
-						this.lobby.opponentName = null;
-						this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
-					} else {
-						this.updatePeerConnected(false);
-					}
-					this.log.info('Bingo: peer disconnected');
+	/** Host: from the friend who joined. */
+	private onGuestMessage(message: BingoPeerMessage) {
+		switch (message.type) {
+			case 'BingoJoin': {
+				const opponentName = message.playerName ?? 'Guest';
+				this.opponentTwitchUsername = message.twitchUsername ?? null;
+				if (this.lobby) {
+					this.lobby = { ...this.lobby, opponentConnected: true, opponentName, opponentTwitchUsername: message.twitchUsername };
+					this.sendLobby();
+					this.sendWelcome();
+				} else if (this.session) {
+					Object.assign(this.session, { opponentConnected: true, opponentName });
+					this.sendBingoState();
+					this.sendGame();
 				}
-			});
-		});
+				this.log.info('A friend joined');
+				break;
+			}
+			case 'BingoTiles':
+				if (this.session?.role !== 'host' || !Array.isArray(message.done)) return;
+				if (!this.session.winState?.hasWon) {
+					this.theirTiles = new Set(message.done);
+					this.updateOwners();
+				}
+				this.syncPeer(); // also when nothing changed: the host's board counts
+				break;
+			case 'OpponentFrame':
+				this.showOpponent(message);
+				break;
+		}
+	}
+
+	/** Guest: from the host. */
+	private onHostMessage(message: BingoPeerMessage) {
+		switch (message.type) {
+			case 'BingoWelcome':
+				this.opponentTwitchUsername = message.twitchUsername ?? null;
+				this.endGame();
+				this.openLobby('guest', { opponentConnected: true, opponentName: message.playerName ?? null, opponentTwitchUsername: message.twitchUsername, settings: message.settings });
+				break;
+			case 'BingoSettingsUpdate':
+				if (!this.lobby || !message.settings) return;
+				this.lobby = { ...this.lobby, settings: message.settings };
+				this.sendLobby();
+				break;
+			case 'BingoStart': {
+				const { board, settings } = message;
+				if (!isBoard(board) || !settings) return;
+				if (this.session?.board.id === board.id) {
+					// Back after a lost connection: the game goes on.
+					this.session.opponentConnected = true;
+					this.onHostBoard(board);
+					this.syncPeer();
+					return;
+				}
+				this.startSession({
+					board, settings, startedAt: Date.now(), localPlayerIndex: this.localPlayerIndex, role: 'guest',
+					opponentConnected: true, localName: this.localPlayerName, opponentName: message.playerName ?? null,
+				});
+				break;
+			}
+			case 'BingoSync':
+				if (isBoard(message.board)) this.onHostBoard(message.board);
+				break;
+			case 'BingoShow':
+				if (this.session && SHOWN.includes(message.topic as Shown)) this.messageHandler.sendMessage(message.topic as Shown, message.payload as never);
+				break;
+			case 'BingoStop':
+				this.stopSession();
+				break;
+			case 'OpponentFrame':
+				this.showOpponent(message);
+				break;
+		}
+	}
+
+	private showOpponent({ opponent }: BingoPeerMessage) {
+		if (opponent) this.messageHandler.sendMessage('OpponentGameState', opponent as Parameters<MessageEvents['OpponentGameState']>[0]);
+	}
+
+	private onPeerGone() {
+		this.log.info('The friend is gone');
+		if (this.session) {
+			this.session.opponentConnected = false;
+			this.sendBingoState();
+		} else if (this.lobby) {
+			this.lobby = this.lobby.role === 'host' ? { ...this.lobby, opponentConnected: false, opponentName: null, opponentTwitchUsername: undefined } : null;
+			this.sendLobby();
+		}
+	}
+
+	private openLobby(role: 'host' | 'guest', lobby: Partial<BingoLobbyPayload> = {}) {
+		this.lobby = { opponentConnected: false, opponentName: null, ...lobby, role, localName: this.localPlayerName, localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
+		if (role === 'host') this.messageHandler.lobbyGame = 'bingo';
+		this.sendLobby();
+	}
+
+	private sendLobby() {
+		this.messageHandler.sendMessage('BingoLobbyState', this.lobby && { ...this.lobby });
+	}
+
+	private sendWelcome() {
+		this.link.send({ type: 'BingoWelcome', ...this.introduction, settings: this.lobby?.settings });
+	}
+
+	private sendGame() {
+		if (this.session?.role === 'host') this.link.send({ type: 'BingoStart', ...this.introduction, board: flipped(this.session.board), settings: this.session.settings });
+	}
+
+	/** The guest says what they have done, the host answers with who has what. */
+	private syncPeer() {
+		if (this.session?.role === 'host') this.link.send({ type: 'BingoSync', board: flipped(this.session.board) });
+		if (this.session?.role === 'guest') this.link.send({ type: 'BingoTiles', done: this.session.board.tiles.filter((tile) => tile.progress >= tile.target).map((tile) => tile.instanceId) });
+	}
+
+	/** Guest: the host's board decides who has what and where it lies. My progress is my own. */
+	private onHostBoard(board: BingoBoard) {
+		if (this.session?.role !== 'guest') return;
+		const before = new Map(this.session.board.tiles.map((tile) => [tileKey(tile), tile]));
+		const tiles = board.tiles.map((tile) => ({ ...tile, progress: before.get(tileKey(tile))?.progress ?? 0 }));
+		this.session.board = { ...board, tiles };
+		this.theirTiles = new Set(tiles.filter(isTheirs).map((tile) => tile.instanceId));
+		this.sendChallengeUpdates(tiles.filter((tile) => tile.completedBy !== before.get(tileKey(tile))?.completedBy));
+	}
+
+	/** Whose a tile is: mine when my progress is there, theirs when their Froggi says so. In Lockout and Row Control the first one keeps it. */
+	private setOwner(tile: BingoTile) {
+		const mine = tile.progress >= tile.target, theirs = this.theirTiles.has(tile.instanceId);
+		if (!mine || !theirs) tile.completedBy = mine ? 'local' : theirs ? 'opponent' : null;
+		else if (!isExclusive(this.session!.settings.winCondition)) tile.completedBy = 'both';
+		else tile.completedBy ??= 'local';
+		tile.completed = tile.completedBy !== null;
+	}
+
+	/** After a change of progress or of the friend's tiles: whose is what now? */
+	private updateOwners(changed: Set<BingoTile> = new Set(), reverted = false) {
+		for (const tile of this.session!.board.tiles) {
+			const before = tile.completedBy;
+			this.setOwner(tile);
+			if (tile.completedBy !== before) changed.add(tile);
+		}
+		if (changed.size) this.sendChallengeUpdates([...changed], reverted);
 	}
 
 	private initEventListeners() {
@@ -254,17 +363,19 @@ export class BingoService {
 			if (score) this.latestGameScore = score;
 		});
 
-		this.localEmitter.on('GameSettings', (settings: GameStartType | undefined) => {
+		this.localEmitter.on('GameSettings', (settings: GameStartTypeExtended | undefined) => {
 			this.latestGameSettings = settings ?? null;
+			// Sent again during and after a game (best of, who is who): only a new game starts the counting over.
+			if (settings?.gameStartId && settings.gameStartId === this.gameStartId) return;
+			this.gameStartId = settings?.gameStartId;
 			this.sessionSnapshot = this.takeSessionSnapshot();
 			this.resetGameState();
-			if (!settings || !settings.players?.length) return;
-			// Fall back to port 0 when no ranked CurrentPlayer (offline/dev games)
-			this.effectiveLocalIndex = this.localPlayerIndex ?? settings.players[0].playerIndex;
-			const otherPlayer = settings.players.find(p => p.playerIndex !== this.effectiveLocalIndex);
-			this.opponentPlayerIndex = otherPlayer?.playerIndex ?? null;
-			const rawCharId = settings.players.find(p => p.playerIndex === this.effectiveLocalIndex)?.characterId ?? -1;
-			this.currentGameLocalCharId = rawCharId === 19 ? 18 : rawCharId;
+			const players = (settings?.players ?? []).filter(Boolean);
+			if (players.length !== 2) return; // one on one only
+			const me = findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.localPlayerIndex)!;
+			this.effectiveLocalIndex = me.playerIndex;
+			this.opponentPlayerIndex = players.find((player) => player !== me)!.playerIndex;
+			this.currentGameLocalCharId = me.characterId === 19 ? 18 : (me.characterId ?? -1);
 		});
 
 		this.localEmitter.on('GameFrame', (frame: FrameEntryType | undefined | null) => {
@@ -282,125 +393,51 @@ export class BingoService {
 
 		// User-initiated events come via clientEmitter
 		this.clientEmitter.on('BingoStartLobby', () => {
-			this.closePeerConnection();
+			this.link.close();
 			this.opponentTwitchUsername = null;
-			this.session = null;
-			const myTwitch = this.settingsStore.getTwitchUsername();
-			this.lobby = { opponentConnected: false, opponentName: null, localName: this.localPlayerName, localTwitchUsername: myTwitch || undefined };
-			this.messageHandler.lobbyGame = 'bingo';
-			this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
+			this.endGame();
+			this.openLobby('host');
 		});
 
 		this.clientEmitter.on('BingoEndToLobby', () => {
-			if (!this.session) return;
-			const savedPeer = this.peerSocket;
-			const prevOpponentName = this.session.opponentName;
-			this.stopVote();
-			this.clearFrozenTimers();
-			this.twitchChatService.disconnect();
-			this.twitchChatService.disconnectSecond();
-			this.session = null;
-			this.peerSocket = null;
-			this.messageHandler.sendMessage('BingoState', { session: null });
-			const peerAlive = savedPeer?.readyState === WebSocket.OPEN;
-			const myTwitch = this.settingsStore.getTwitchUsername();
-			this.lobby = {
-				opponentConnected: peerAlive,
-				opponentName: peerAlive ? prevOpponentName : null,
-				localName: this.localPlayerName,
-				localTwitchUsername: myTwitch || undefined,
-				opponentTwitchUsername: peerAlive ? (this.opponentTwitchUsername ?? undefined) : undefined,
-			};
-			this.messageHandler.lobbyGame = 'bingo';
-			if (peerAlive) this.peerSocket = savedPeer;
-			this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
+			if (this.session?.role !== 'host') return;
+			const { opponentName, settings } = this.session;
+			this.endGame();
+			this.openLobby('host', this.link.open ? { opponentConnected: true, opponentName, opponentTwitchUsername: this.opponentTwitchUsername ?? undefined, settings } : { settings });
+			this.sendWelcome();
 		});
 
 		this.clientEmitter.on('BingoUpdateLobbySettings', (settings: BingoSettings) => {
-			if (!this.lobby) return;
-			const myTwitch = this.settingsStore.getTwitchUsername();
-			this.lobby.settings = settings;
-			this.lobby.localTwitchUsername = myTwitch || undefined;
-			this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
-			if (this.peerSocket?.readyState === WebSocket.OPEN) {
-				this.peerSocket.send(JSON.stringify({ type: 'BingoSettingsUpdate', settings }));
-			}
+			if (this.lobby?.role !== 'host') return;
+			this.lobby = { ...this.lobby, settings, localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
+			this.sendLobby();
+			this.link.send({ type: 'BingoSettingsUpdate', settings });
 		});
 
-		this.clientEmitter.on('StartBingo', (session: BingoSession) => {
-			if (this.lobby?.opponentConnected && this.peerSocket?.readyState === WebSocket.OPEN) {
-				// Send board to waiting guest (perspectives flipped)
-				const guestBoard = {
-					...session.board,
-					tiles: session.board.tiles.map((tile) => ({
-						...tile,
-						completedBy: tile.completedBy === 'local' ? 'opponent'
-							: tile.completedBy === 'opponent' ? 'local'
-								: tile.completedBy,
-					})),
-				};
-				session.opponentName = this.lobby.opponentName;
-				this.peerSocket.send(JSON.stringify({ type: 'BingoStart', board: guestBoard, settings: session.settings, playerName: this.localPlayerName }));
-			}
-			this.lobby = null;
-			this.messageHandler.sendMessage('BingoLobbyState', null);
+		for (const start of ['StartBingo', 'BingoRestart'] as const) this.clientEmitter.on(start, (session: BingoSession) => {
+			if (session.role === 'guest') return; // the host starts
+			session.opponentName = this.lobby?.opponentName ?? this.session?.opponentName ?? null;
 			this.startSession(session);
+			this.sendGame();
 		});
 
-		this.clientEmitter.on('StopBingo', () => {
-			this.stopSession();
-		});
-
-		this.clientEmitter.on('BingoRestart', (session: BingoSession) => {
-			if (!this.session) return;
-			const prevOpponentName = this.session.opponentName;
-			const savedPeer = this.peerSocket;
-
-			// Soft stop — preserve savedPeer by nulling this.peerSocket before startSession
-			this.stopVote();
-			this.clearFrozenTimers();
-
-			this.session = null;
-			this.peerSocket = null; // prevents startSession's closePeerConnection from closing savedPeer
-
-			if (savedPeer?.readyState === WebSocket.OPEN) {
-				session.opponentName = prevOpponentName;
-				session.opponentConnected = true;
-			}
-
-			this.startSession(session);
-
-			if (savedPeer?.readyState === WebSocket.OPEN) {
-				this.peerSocket = savedPeer;
-				const guestBoard = {
-					...session.board,
-					tiles: session.board.tiles.map(tile => ({
-						...tile,
-						completedBy: tile.completedBy === 'local' ? 'opponent' as const
-							: tile.completedBy === 'opponent' ? 'local' as const
-								: tile.completedBy,
-					})),
-				};
-				savedPeer.send(JSON.stringify({ type: 'BingoRestart', board: guestBoard, settings: session.settings, playerName: this.localPlayerName }));
-				// Re-send state so frontend knows opponent is still connected
-				this.sendBingoState();
-			}
-		});
+		this.clientEmitter.on('StopBingo', () => this.stopSession());
 
 		this.clientEmitter.on('BingoPeerConnect', (hostUrl: string) => {
 			// May be a raw URL (frontend already decrypted) or an encrypted connect code
-			// (Discord ACTIVITY_JOIN passes the code straight through) — decrypt the latter.
+			// (Discord ACTIVITY_JOIN passes the code straight through): decrypt the latter.
 			const url = isEncryptedHash(hostUrl) ? decryptUrl(hostUrl, this.app.getVersion()) : hostUrl;
-			this.connectToHost(url);
+			if (this.session && this.session.role !== 'guest') this.endGame();
+			this.link.connect(url.replace(/^http/, 'ws').replace(/\/$/, '') + '/bingo-peer', { type: 'BingoJoin', ...this.introduction });
 		});
 
 		this.clientEmitter.on('BingoDevSimulate', (instanceId: string, player: 'local' | 'opponent') => {
-			if (!this.session) return;
-			if (player === 'opponent') {
-				this.applyOpponentCompletion(instanceId);
-			} else {
-				this.devCompleteLocal(instanceId);
-			}
+			const tile = this.session?.board.tiles.find((b) => b.instanceId === instanceId);
+			if (!tile) return;
+			if (player === 'opponent') this.theirTiles.add(instanceId);
+			else if (!this.isFrozenForMe(tile)) tile.progress = tile.target;
+			this.updateOwners();
+			this.syncPeer();
 		});
 
 		this.clientEmitter.on('BingoDevSimulateOpponent', () => {
@@ -439,10 +476,6 @@ export class BingoService {
 			this.processActionQueue();
 		});
 
-		this.clientEmitter.on('BingoSoloWin', (data: BingoSoloWinPayload) => {
-			this.saveSoloRecord(data);
-		});
-
 		this.clientEmitter.on('GetBingoLeaderboard', () => {
 			this.emitLeaderboard();
 		});
@@ -452,11 +485,11 @@ export class BingoService {
 		});
 	}
 
-	private saveSoloRecord(data: BingoSoloWinPayload) {
-		const key = `${data.boardSize}_${data.winCondition}_${data.difficulty}`;
+	private saveSoloRecord({ board, settings, startedAt, endedAt }: BingoSession) {
+		const key = `${board.size}_${settings.winCondition}_${settings.difficulty}`;
 		const entry: BingoLeaderboardEntry = {
-			timeSeconds: data.timeSeconds,
-			completedAt: Date.now(),
+			timeSeconds: Math.floor((endedAt! - startedAt) / 1000),
+			completedAt: endedAt!,
 			version: this.app.getVersion(),
 		};
 		const all = this.settingsStore.getBingoLeaderboard();
@@ -476,220 +509,37 @@ export class BingoService {
 		});
 	}
 
-	private sendChallengeUpdates(updates: BingoChallengeUpdate[], reverted: boolean = false): void {
+	private notify(text: string) {
+		this.messageHandler.sendMessage('Notification', text, NotificationType.Warning, 5000);
+	}
+
+	/** Tells the window, the webhooks and the flows which tiles changed. */
+	private sendChallengeUpdates(changed: BingoTile[], reverted = false) {
 		if (!this.session) return;
-		const tiles = this.session.board.tiles;
-		const totalCheckedLocal = tiles.filter(b => b.completedBy === 'local' || b.completedBy === 'both').length;
-		const totalCheckedOpponent = tiles.filter(b => b.completedBy === 'opponent' || b.completedBy === 'both').length;
-		const completedUpdate = updates.find(u => u.completed) ?? updates[updates.length - 1] ?? null;
-		const latestTile = completedUpdate ? tiles.find(b => b.instanceId === completedUpdate.instanceId) : null;
-		const latestUpdate = completedUpdate && latestTile ? {
-			instanceId: completedUpdate.instanceId,
-			label: latestTile.label,
-			completedBy: completedUpdate.completedBy ?? null,
+		const { tiles } = this.session.board;
+		const latest = changed.find((tile) => tile.completed) ?? changed.at(-1);
+		if (latest) this.messageHandler.sendMessage('BingoChallengeUpdates', {
+			updates: changed.map(({ instanceId, progress, completed, completedBy }) => ({ instanceId, progress, completed, completedBy: completedBy ?? undefined })),
 			reverted,
-		} : null;
-		this.messageHandler.sendMessage('BingoChallengeUpdates', {
-			updates,
-			reverted,
-			webhookData: { totalCheckedLocal, totalCheckedOpponent, latestUpdate },
+			webhookData: {
+				totalCheckedLocal: tiles.filter(isMine).length,
+				totalCheckedOpponent: tiles.filter(isTheirs).length,
+				latestUpdate: { instanceId: latest.instanceId, label: latest.label, completedBy: latest.completedBy, reverted },
+			},
 		});
 		this.sendBingoState();
 	}
 
-	private devCompleteLocal(instanceId: string) {
-		if (!this.session) return;
-		const tile = this.session.board.tiles.find((b) => b.instanceId === instanceId);
-		if (!tile) return;
-		if (tile.frozen && !tile.frozenForOpponent) return;
-		const isExclusive = this.session.settings.winCondition === 'lockout' || this.session.settings.winCondition === 'rowcontrol';
-		// Already fully claimed by local (or shared) — no stealing back
-		if (tile.completedBy === 'local' || tile.completedBy === 'both') return;
-		if (isExclusive && tile.completedBy) return;
-		if (!isExclusive && tile.completedBy === 'opponent') {
-			tile.completedBy = 'both';
-		} else {
-			tile.completed = true;
-			tile.completedBy = 'local';
-			tile.progress = tile.target;
-			this.sendCompletionToPeer(instanceId);
-		}
-		this.sendChallengeUpdates([{ instanceId, progress: tile.target, completed: true, completedBy: tile.completedBy ?? undefined }]);
-		this.sendBoardToPeer(this.session.board);
-	}
-
-	// ── Peer: guest side ──────────────────────────────────────────────────────
-
-	private connectToHost(hostUrl: string) {
-		if (this.peerSocket) {
-			this.peerSocket.close();
-			this.peerSocket = null;
-		}
-
-		const wsUrl = hostUrl.replace(/^http/, 'ws').replace(/\/$/, '') + '/bingo-peer';
-		this.log.info('Bingo: connecting to host', wsUrl);
-
-		const ws = new WebSocket(wsUrl);
-		this.peerSocket = ws;
-
-		ws.on('open', () => {
-			const myTwitch = this.settingsStore.getTwitchUsername();
-			ws.send(JSON.stringify({ type: 'BingoJoin', version: this.app.getVersion(), playerName: this.localPlayerName, twitchUsername: myTwitch }));
-		});
-
-		ws.on('message', (raw) => {
-			try {
-				const msg: BingoPeerMessage = JSON.parse(raw.toString());
-				if (msg.type === 'BingoWelcome' && !msg.board) {
-					// Lobby: host acknowledged connection, no board yet — wait for BingoStart
-					const myTwitch = this.settingsStore.getTwitchUsername();
-					this.opponentTwitchUsername = msg.twitchUsername ?? null;
-					this.lobby = {
-						opponentConnected: true,
-						opponentName: msg.playerName ?? null,
-						localName: this.localPlayerName,
-						settings: msg.settings,
-						localTwitchUsername: myTwitch || undefined,
-						opponentTwitchUsername: this.opponentTwitchUsername ?? undefined,
-					};
-					this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
-				} else if (msg.type === 'BingoSettingsUpdate' && msg.settings) {
-					if (this.lobby) {
-						this.lobby.settings = msg.settings;
-						this.messageHandler.sendMessage('BingoLobbyState', { ...this.lobby });
-					}
-				} else if (msg.type === 'BingoStart' && msg.board) {
-					// Host started the game
-					const session: BingoSession = {
-						board: msg.board,
-						settings: msg.settings ?? { mode: 'lockout', boardSize: msg.board.size as 3 | 4 | 5, difficulty: msg.board.difficulty, winCondition: 3, lines: { rows: true, columns: true, diagonals: true }, requireQueueAfterGame: false, timer: { enabled: false, durationMinutes: 60 }, twitchEnabled: false, twitchChannel: '' },
-						startedAt: Date.now(),
-						localPlayerIndex: this.localPlayerIndex,
-						role: 'guest',
-						opponentConnected: true,
-						localName: this.localPlayerName,
-						opponentName: msg.playerName ?? null,
-					};
-					this.lobby = null;
-					this.messageHandler.sendMessage('BingoLobbyState', null);
-					this.startSession(session);
-				} else if (msg.type === 'BingoRestart' && msg.board) {
-					// Host soft-restarted — reset session without closing socket
-					const session: BingoSession = {
-						board: msg.board,
-						settings: msg.settings ?? { mode: 'lockout', boardSize: msg.board.size as 3 | 4 | 5, difficulty: msg.board.difficulty, winCondition: 3, lines: { rows: true, columns: true, diagonals: true }, requireQueueAfterGame: false, timer: { enabled: false, durationMinutes: 60 }, twitchEnabled: false, twitchChannel: '' },
-						startedAt: Date.now(),
-						localPlayerIndex: this.localPlayerIndex,
-						role: 'guest',
-						opponentConnected: true,
-						localName: this.localPlayerName,
-						opponentName: msg.playerName ?? null,
-					};
-					// Preserve the peer socket through startSession (same pattern as host restart)
-					const savedPeer = this.peerSocket;
-					this.peerSocket = null;
-					this.startSession(session);
-					this.peerSocket = savedPeer;
-					this.lobby = null;
-					this.messageHandler.sendMessage('BingoLobbyState', null);
-				} else if (msg.type === 'BingoComplete' && msg.instanceId) {
-					this.applyOpponentCompletion(msg.instanceId);
-				} else if (msg.type === 'BingoSync' && msg.board) {
-					this.applyHostBoard(msg.board);
-				} else if (msg.type === 'OpponentFrame' && msg.opponent) {
-					this.messageHandler.sendMessage('OpponentGameState', msg.opponent as Parameters<MessageEvents['OpponentGameState']>[0]);
-				}
-			} catch (err) {
-				this.log.error('Bingo peer message error:', err);
-			}
-		});
-
-		ws.on('close', () => {
-			if (this.peerSocket === ws) {
-				this.peerSocket = null;
-				if (this.lobby) {
-					this.lobby = null;
-					this.messageHandler.sendMessage('BingoLobbyState', null);
-				} else {
-					this.updatePeerConnected(false);
-				}
-			}
-		});
-
-		ws.on('error', (err) => {
-			this.log.error('Bingo peer connect error:', err);
-			this.peerSocket = null;
-		});
-	}
-
-	private applyOpponentCompletion(instanceId: string) {
-		if (!this.session) return;
-		const tile = this.session.board.tiles.find((b) => b.instanceId === instanceId);
-		const isExclusive = this.session.settings.winCondition === 'lockout' || this.session.settings.winCondition === 'rowcontrol';
-
-		if (tile) {
-			if (isExclusive && tile.completedBy) {
-				// Exclusive mode: tile already taken — reject silently, send authoritative board back
-			} else if (!tile.completedBy) {
-				tile.completed = true;
-				tile.completedBy = 'opponent';
-				tile.progress = tile.target;
-				this.opponentCompletedTiles.add(instanceId);
-				this.sendChallengeUpdates([{ instanceId, progress: tile.target, completed: true, completedBy: 'opponent' }]);
-			} else if (!isExclusive && tile.completedBy === 'local') {
-				// Non-exclusive: both players completed the same tile
-				tile.completedBy = 'both';
-				this.opponentCompletedTiles.add(instanceId);
-				this.sendChallengeUpdates([{ instanceId, progress: tile.target, completed: true, completedBy: 'both' }]);
-			}
-		}
-		this.sendBoardToPeer(this.session.board);
-	}
-
-	private applyHostBoard(board: BingoSession['board']) {
-		if (!this.session) return;
-		this.session.board = board;
-		this.sendBingoState();
-	}
-
-	private updatePeerConnected(connected: boolean) {
-		if (!this.session) return;
-		this.session.opponentConnected = connected;
-		this.sendBingoState();
-	}
-
-	private sendCompletionToPeer(instanceId: string) {
-		if (this.peerSocket?.readyState === WebSocket.OPEN) {
-			this.peerSocket.send(JSON.stringify({ type: 'BingoComplete', instanceId }));
-		}
-	}
-
-	// Send authoritative board to peer with completedBy flipped to their perspective
-	private sendBoardToPeer(board: BingoSession['board']) {
-		if (this.peerSocket?.readyState !== WebSocket.OPEN) return;
-		const guestBoard = {
-			...board,
-			tiles: board.tiles.map((tile) => ({
-				...tile,
-				completedBy: tile.completedBy === 'local' ? 'opponent'
-					: tile.completedBy === 'opponent' ? 'local'
-						: tile.completedBy === 'both' ? 'both'
-							: null,
-			})),
-		};
-		this.peerSocket.send(JSON.stringify({ type: 'BingoSync', board: guestBoard }));
-	}
-
-	private versionsCompatible(a: string, b: string): boolean {
-		const [aMaj, aMin] = a.split('.').map(Number);
-		const [bMaj, bMin] = b.split('.').map(Number);
-		return aMaj === bMaj && aMin === bMin;
+	/** Chat froze this tile for me. Alone, the chat plays against you. */
+	private isFrozenForMe(tile: BingoTile): boolean {
+		return !!tile.frozen && (this.session!.role === 'solo' || (this.session!.role === 'guest') === !!tile.frozenForOpponent);
 	}
 
 	// ── Game tracking ─────────────────────────────────────────────────────────
 
 	private resetGameState() {
 		this.effectiveLocalIndex = null;
+		this.opponentPlayerIndex = null;
 		this.currentGameLocalCharId = -1;
 		this.peakOpponentPercent = 0;
 		this.zerodeathAttempt = null;
@@ -718,20 +568,14 @@ export class BingoService {
 
 	/** Throttled (~30fps) stream of this player's game to the peer for live viewing. */
 	private streamFrameToPeer(frame: FrameEntryType) {
-		if (this.peerSocket?.readyState !== WebSocket.OPEN) return;
+		if (!this.link.open) return;
 		const now = Date.now();
 		if (now - this.lastOpponentStreamAt < 33) return;
 		this.lastOpponentStreamAt = now;
-		try {
-			this.peerSocket.send(JSON.stringify({
-				type: 'OpponentFrame',
-				opponent: {
-					settings: this.slimSettings(this.latestGameSettings),
-					frame: this.slimFrame(frame),
-					score: this.latestGameScore,
-				},
-			} satisfies BingoPeerMessage));
-		} catch { /* ignore */ }
+		this.link.send({
+			type: 'OpponentFrame',
+			opponent: { settings: this.slimSettings(this.latestGameSettings), frame: this.slimFrame(frame), score: this.latestGameScore },
+		});
 	}
 
 	/** Keep only the settings fields the live viewer needs. */
@@ -803,14 +647,16 @@ export class BingoService {
 		const oppStocks = oppPost.stocksRemaining ?? 0;
 		const prevOppStocks = this.prevFrameStocks.get(oppIdx) ?? oppStocks;
 		const oppStockLost = oppStocks < prevOppStocks;
+		// The game credits nobody when they fell on their own: that is no stock I took.
+		const tookStock = oppStockLost && oppPost.lastHitBy === myIdx;
 
-		if (oppStockLost) {
+		if (tookStock) {
 			const stateId = oppPost.actionStateId ?? -1;
 			const direction = BingoService.DEATH_DIRECTION_MAP[stateId] ?? null;
+			if (prevOppPercent <= this.getStocksUnderPercentThreshold()) this.sessionStocksUnderPercent++;
 
-			const killedByMe = oppPost.lastHitBy === myIdx;
 			const moveId = myPost.lastAttackLanded ?? null;
-			if (killedByMe && moveId != null) {
+			if (moveId != null) {
 				const cat = getMoveCategory(moveId);
 				this.sessionKillsByMove.set(cat, (this.sessionKillsByMove.get(cat) ?? 0) + 1);
 				this.gameKillMoveCategories.add(cat);
@@ -862,7 +708,7 @@ export class BingoService {
 			if (myDamageThisFrame > 0) {
 				this.zerodeathAttempt = null;
 			} else if (oppStockLost) {
-				this.sessionZeroDeaths++;
+				if (tookStock) this.sessionZeroDeaths++;
 				this.zerodeathAttempt = null;
 				this.checkChallenges();
 			}
@@ -908,56 +754,20 @@ export class BingoService {
 		this.checkChallenges();
 	}
 
-	private reapplyOpponentCompletions(): void {
-		if (!this.session) return;
-		for (const instanceId of this.opponentCompletedTiles) {
-			const tile = this.session.board.tiles.find(b => b.instanceId === instanceId);
-			if (!tile) continue;
-			if (!tile.completedBy) {
-				tile.completed = true;
-				tile.completedBy = 'opponent';
-				tile.progress = tile.target;
-			} else if (tile.completedBy === 'local') {
-				tile.completedBy = 'both';
-			}
-		}
-	}
-
-	private applyProgressRevert(message: string): void {
-		if (!this.revertEnabled) {
-			this.resetGameState();
-			this.messageHandler.sendMessage('Notification', message, NotificationType.Warning, 5000);
-			this.messageHandler.sendMessage('BingoRevert', message);
-			return;
-		}
-		if (this.sessionSnapshot && this.session) {
-			const preRevert = new Map(
-				this.session.board.tiles.map(b => [b.instanceId, { progress: b.progress, completed: b.completed, completedBy: b.completedBy }])
-			);
+	/** I quit, or fell off on purpose: what this game gave is taken back. */
+	private revertGame(message: string) {
+		if (!this.session || this.session.winState?.hasWon) return this.resetGameState();
+		const changed = new Set<BingoTile>();
+		if (this.sessionSnapshot) {
+			const before = new Map(this.session.board.tiles.map((tile) => [tile, tile.progress]));
 			this.restoreSessionSnapshot(this.sessionSnapshot);
-			this.reapplyOpponentCompletions();
-			this.winStreak = 0;
-			this.resetGameState();
-			const revertUpdates: BingoChallengeUpdate[] = [];
-			for (const tile of this.session.board.tiles) {
-				const pre = preRevert.get(tile.instanceId);
-				if (!pre) continue;
-				if (tile.progress !== pre.progress || tile.completed !== pre.completed || tile.completedBy !== pre.completedBy) {
-					revertUpdates.push({
-						instanceId: tile.instanceId,
-						progress: tile.progress,
-						completed: tile.completed,
-						completedBy: tile.completedBy ?? undefined,
-					});
-				}
-			}
-			if (revertUpdates.length) {
-				this.sendChallengeUpdates(revertUpdates, true);
-			}
-		} else {
-			this.resetGameState();
+			for (const [tile, progress] of before) if (tile.progress !== progress) changed.add(tile);
 		}
-		this.messageHandler.sendMessage('Notification', message, NotificationType.Warning, 5000);
+		this.winStreak = 0;
+		this.resetGameState();
+		this.updateOwners(changed, true);
+		this.syncPeer();
+		this.notify(message);
 		this.messageHandler.sendMessage('BingoRevert', message);
 	}
 
@@ -972,7 +782,6 @@ export class BingoService {
 		if (myIdx == null || oppIdx == null || !stats) return;
 
 		const gameId = settings?.matchInfo?.matchId ?? null;
-		if (gameId && gameId === this.lastWarmupGameId) return;
 
 		// Offline: findCurrentGameStats can load wrong replay (same randomSeed). Compare replay's
 		// last frame against live frame count — mismatch > 30s means wrong file was loaded.
@@ -987,15 +796,15 @@ export class BingoService {
 		}
 
 		const myFinalStocks = game.lastFrame?.players?.[myIdx]?.post?.stocksRemaining ?? 0;
-		const oppFinalStocks = game.lastFrame?.players?.[oppIdx]?.post?.stocksRemaining ?? 0;
-		const didWin = myFinalStocks > 0 && oppFinalStocks === 0;
+		const winner = getDuelWinner(game, myIdx, oppIdx);
+		const didWin = winner === myIdx;
 
 		// If local player quit mid-game (LRAS without winning), revert game-accumulated session state
 		const isLocalQuit = game.gameEnd?.gameEndMethod === GameEndMethod.NO_CONTEST
 			&& game.gameEnd?.lrasInitiatorIndex === myIdx
 			&& !didWin;
 		if (isLocalQuit) {
-			this.applyProgressRevert('LRAS Detected — reverting progress');
+			this.revertGame('You quit the game. What it gave you is taken back.');
 			return;
 		}
 
@@ -1007,7 +816,7 @@ export class BingoService {
 			for (let i = 1; i < myStockDeaths.length; i++) {
 				if ((myStockDeaths[i].endFrame ?? 0) - (myStockDeaths[i - 1].endFrame ?? 0) <= 900) {
 					this.log.warn('Bingo: aggressive SD detected — reverting progress');
-					this.applyProgressRevert('SD Detected — reverting progress');
+					this.revertGame('Two quick self-destructs. What this game gave you is taken back.');
 					return;
 				}
 			}
@@ -1023,8 +832,8 @@ export class BingoService {
 				this.characterWins.set(myCharacterId, (this.characterWins.get(myCharacterId) ?? 0) + 1);
 			}
 			if (myFinalStocks === 4) this.sessionFourStocks++;
-		} else {
-			this.winStreak = 0;
+		} else if (winner === oppIdx) {
+			this.winStreak = 0; // a game without a result (tie, warm-up, dropped connection) leaves the streak alone
 		}
 
 		const myActionCounts = stats.actionCounts?.find((a) => a.playerIndex === myIdx);
@@ -1055,13 +864,6 @@ export class BingoService {
 
 		const myOverall = stats.overall?.find((o) => o.playerIndex === myIdx);
 		const totalDamage = myOverall?.totalDamage ?? 0;
-
-		const oppStocksData = stats.stocks?.filter((s) => s.playerIndex === oppIdx) ?? [];
-		for (const stock of oppStocksData) {
-			if (stock.endPercent != null && stock.endPercent <= this.getStocksUnderPercentThreshold()) {
-				this.sessionStocksUnderPercent++;
-			}
-		}
 
 		// Best single combo damage this game (from PostGame conversions)
 		const conversions: Array<{ playerIndex: number; startPercent: number; currentPercent: number }> =
@@ -1098,14 +900,10 @@ export class BingoService {
 		bestComboDamage?: number;
 		myApm?: number | null;
 	}) {
-		if (!this.session) return;
-		const updates: BingoChallengeUpdate[] = [];
-
-		const isExclusive = this.session.settings.winCondition === 'lockout' || this.session.settings.winCondition === 'rowcontrol';
+		if (!this.session || this.session.winState?.hasWon) return;
+		const changed = new Set<BingoTile>();
 		for (const tile of this.session.board.tiles) {
-			if (tile.completedBy === 'local' || tile.completedBy === 'both') continue;
-			if (isExclusive && tile.completedBy === 'opponent') continue;
-			if (tile.frozen && !tile.frozenForOpponent) continue;
+			if (tile.progress >= tile.target || this.isFrozenForMe(tile)) continue; // done stays done
 			const prev = tile.progress;
 			let next = prev;
 
@@ -1251,27 +1049,14 @@ export class BingoService {
 					break;
 			}
 
-			if (next !== prev || next >= tile.target) {
-				tile.progress = Math.min(next, tile.target);
-				const wasCompleted = tile.completed;
-				const prevCompletedBy = tile.completedBy;
-				tile.completed = tile.progress >= tile.target;
-				if (tile.completed && !wasCompleted) {
-					tile.completedBy = 'local';
-					this.sendCompletionToPeer(tile.instanceId);
-				} else if (tile.completed && wasCompleted && prevCompletedBy === 'opponent') {
-					tile.completedBy = 'both';
-					this.sendCompletionToPeer(tile.instanceId);
-				}
-				if (tile.completed !== wasCompleted || next !== prev || tile.completedBy !== prevCompletedBy) {
-					updates.push({ instanceId: tile.instanceId, progress: tile.progress, completed: tile.completed, completedBy: tile.completedBy ?? undefined });
-				}
-			}
+			next = Math.min(next, tile.target);
+			if (next === prev) continue;
+			tile.progress = next;
+			changed.add(tile);
 		}
-
-		if (updates.length > 0) {
-			this.sendChallengeUpdates(updates);
-		}
+		if (!changed.size) return;
+		this.updateOwners(changed);
+		this.syncPeer();
 	}
 
 	private checkChallenges() {
@@ -1283,38 +1068,28 @@ export class BingoService {
 		});
 	}
 
-	markLastGameWarmup() {
-		if (this.lastGameWasWin) {
-			this.winStreak = Math.max(0, this.winStreak - 1);
-		}
-	}
-
 	private startSession(session: BingoSession) {
-		this.closePeerConnection();
+		if (session.role === 'solo') this.link.close();
+		this.clearGame();
+		this.lobby = null;
+		this.sendLobby();
 		session.localName = this.localPlayerName;
+		session.opponentConnected = this.link.open;
 		this.session = session;
 		this.resetGameState();
 		this.resetSessionAccumulators();
-		this.opponentCompletedTiles.clear();
 		this.localPlayerIndex = session.localPlayerIndex;
 		this.log.info(`Bingo session started: ${session.board.id}, role: ${session.role}`);
 		this.sendBingoState();
 
-		if (session.settings.twitchEnabled && session.settings.twitchChannel) {
-			const isMultiplayer = session.role === 'host' || session.role === 'guest';
-			const localHasTwitch = !!this.settingsStore.getTwitchUsername();
-			const opponentHasTwitch = !isMultiplayer || !!this.opponentTwitchUsername;
-			if (localHasTwitch && opponentHasTwitch) {
-				this.twitchChatService.connect(session.settings.twitchChannel);
-				if (isMultiplayer && this.opponentTwitchUsername) {
-					this.twitchChatService.connectSecond(this.opponentTwitchUsername);
-				}
-				this.scheduleNextVote();
-			} else {
-				this.log.info('Bingo: Twitch skipped — both players need a Twitch username set');
-				this.messageHandler.sendMessage('Notification', 'Twitch polls disabled — both players must have a Twitch username configured', NotificationType.Warning, 5000);
-			}
+		const { twitchEnabled, twitchChannel } = session.settings;
+		if (!twitchEnabled || !twitchChannel || session.role === 'guest') return; // the host reads both chats
+		if (session.role === 'host') {
+			if (!this.opponentTwitchUsername) return this.notify('Chat votes are off: your friend has no Twitch name in Froggi.');
+			this.twitchChatService.connectSecond(this.opponentTwitchUsername);
 		}
+		this.twitchChatService.connect(twitchChannel);
+		this.scheduleNextVote();
 	}
 
 	private resetSessionAccumulators() {
@@ -1366,12 +1141,7 @@ export class BingoService {
 			sessionEggLays: this.sessionEggLays,
 			winStreak: this.winStreak,
 			characterWins: new Map(this.characterWins),
-			tileStates: new Map(
-				(this.session?.board.tiles ?? []).map(b => [
-					b.instanceId,
-					{ progress: b.progress, completed: b.completed, completedBy: b.completedBy },
-				])
-			),
+			progress: new Map((this.session?.board.tiles ?? []).map((tile) => [tileKey(tile), tile.progress])),
 		};
 	}
 
@@ -1398,15 +1168,7 @@ export class BingoService {
 		this.sessionEggLays = s.sessionEggLays;
 		this.winStreak = s.winStreak;
 		this.characterWins = new Map(s.characterWins);
-		if (this.session) {
-			for (const tile of this.session.board.tiles) {
-				const saved = s.tileStates.get(tile.instanceId);
-				if (!saved) continue;
-				tile.progress = saved.progress;
-				tile.completed = saved.completed;
-				tile.completedBy = saved.completedBy;
-			}
-		}
+		for (const tile of this.session?.board.tiles ?? []) tile.progress = s.progress.get(tileKey(tile)) ?? 0;
 	}
 
 	getSession() {
@@ -1423,221 +1185,58 @@ export class BingoService {
 		return this.lobby;
 	}
 
-	private stopSession() {
-		this.closePeerConnection();
+	private clearGame() {
 		this.stopVote();
 		this.clearFrozenTimers();
 		this.twitchChatService.disconnect();
 		this.twitchChatService.disconnectSecond();
-		this.opponentTwitchUsername = null;
-		this.lobby = null;
-		this.session = null;
-		if (this.messageHandler.lobbyGame === 'bingo') this.messageHandler.lobbyGame = null;
-		this.messageHandler.sendMessage('BingoLobbyState', null);
-		this.messageHandler.sendMessage('BingoState', { session: null });
-		this.messageHandler.sendMessage('BingoVoteState', null);
+		this.theirTiles.clear();
+		this.sessionSnapshot = null;
 	}
 
-	private closePeerConnection() {
-		if (this.peerSocket && this.peerSocket.readyState === WebSocket.OPEN) {
-			this.peerSocket.close();
-		}
-		this.peerSocket = null;
+	/** Ends the game, not the connection. */
+	private endGame() {
+		this.clearGame();
+		if (!this.session) return;
+		this.session = null;
+		this.messageHandler.sendMessage('BingoState', { session: null });
+	}
+
+	private stopSession() {
+		if (this.session?.role === 'host' || this.lobby?.role === 'host') this.link.send({ type: 'BingoStop' });
+		this.link.close();
+		this.endGame();
+		this.opponentTwitchUsername = null;
+		this.lobby = null;
+		if (this.messageHandler.lobbyGame === 'bingo') this.messageHandler.lobbyGame = null;
+		this.sendLobby();
 	}
 
 	// ── Twitch vote system ────────────────────────────────────────────────────
 
-	private getWinTileIndices(filter: (b: BingoTile) => boolean): Set<number> {
-		if (!this.session) return new Set();
-		const tiles = this.session.board.tiles;
-		const size = this.session.board.size;
-		const done = new Set(tiles.map((b, i) => (filter(b) ? i : -1)).filter(i => i >= 0));
-		const win = new Set<number>();
-		for (let r = 0; r < size; r++) {
-			const row = Array.from({ length: size }, (_, c) => r * size + c);
-			if (row.every(i => done.has(i))) row.forEach(i => win.add(i));
-		}
-		for (let c = 0; c < size; c++) {
-			const col = Array.from({ length: size }, (_, r) => r * size + c);
-			if (col.every(i => done.has(i))) col.forEach(i => win.add(i));
-		}
-		const d1 = Array.from({ length: size }, (_, i) => i * size + i);
-		if (d1.every(i => done.has(i))) d1.forEach(i => win.add(i));
-		const d2 = Array.from({ length: size }, (_, i) => i * size + (size - 1 - i));
-		if (d2.every(i => done.has(i))) d2.forEach(i => win.add(i));
-		return win;
-	}
-
-	private computeWinState(): BingoWinState | null {
-		if (!this.session) return null;
-		const tiles = this.session.board.tiles;
-		const size = this.session.board.size;
-		const wc = this.session.settings.winCondition;
-		const isSolo = this.session.role === 'solo';
-
-		const localFilter = (b: BingoTile) => b.completedBy === 'local' || b.completedBy === 'both';
-		const oppFilter = (b: BingoTile) => b.completedBy === 'opponent' || b.completedBy === 'both';
-
-		const getLineWinIndices = (filter: (b: BingoTile) => boolean): number[] => {
-			const done = new Set(tiles.map((b, i) => filter(b) ? i : -1).filter(i => i >= 0));
-			const win = new Set<number>();
-			for (let r = 0; r < size; r++) {
-				const row = Array.from({ length: size }, (_, c) => r * size + c);
-				if (row.every(i => done.has(i))) row.forEach(i => win.add(i));
-			}
-			for (let c = 0; c < size; c++) {
-				const col = Array.from({ length: size }, (_, r) => r * size + c);
-				if (col.every(i => done.has(i))) col.forEach(i => win.add(i));
-			}
-			const d1 = Array.from({ length: size }, (_, i) => i * size + i);
-			if (d1.every(i => done.has(i))) d1.forEach(i => win.add(i));
-			const d2 = Array.from({ length: size }, (_, i) => i * size + (size - 1 - i));
-			if (d2.every(i => done.has(i))) d2.forEach(i => win.add(i));
-			return [...win];
-		};
-
-		const getControlledLines = (filter: (b: BingoTile) => boolean): { type: 'row' | 'col'; index: number }[] => {
-			const required = Math.floor(size / 2) + 1;
-			const lines: { type: 'row' | 'col'; index: number }[] = [];
-			for (let r = 0; r < size; r++) {
-				const line = Array.from({ length: size }, (_, c) => r * size + c);
-				if (line.filter(i => filter(tiles[i])).length >= required) lines.push({ type: 'row', index: r });
-			}
-			for (let c = 0; c < size; c++) {
-				const line = Array.from({ length: size }, (_, r) => r * size + c);
-				if (line.filter(i => filter(tiles[i])).length >= required) lines.push({ type: 'col', index: c });
-			}
-			return lines;
-		};
-
-		const countLines = (filter: (b: BingoTile) => boolean): number => {
-			const done = new Set(tiles.map((b, i) => filter(b) ? i : -1).filter(i => i >= 0));
-			let n = 0;
-			for (let r = 0; r < size; r++) {
-				if (Array.from({ length: size }, (_, c) => r * size + c).every(i => done.has(i))) n++;
-			}
-			for (let c = 0; c < size; c++) {
-				if (Array.from({ length: size }, (_, r) => r * size + c).every(i => done.has(i))) n++;
-			}
-			if (Array.from({ length: size }, (_, i) => i * size + i).every(i => done.has(i))) n++;
-			if (Array.from({ length: size }, (_, i) => i * size + (size - 1 - i)).every(i => done.has(i))) n++;
-			return n;
-		};
-
-		const countControlled = (filter: (b: BingoTile) => boolean): number => {
-			const required = Math.floor(size / 2) + 1;
-			let n = 0;
-			for (let r = 0; r < size; r++) {
-				const line = Array.from({ length: size }, (_, c) => r * size + c);
-				if (line.filter(i => filter(tiles[i])).length >= required) n++;
-			}
-			for (let c = 0; c < size; c++) {
-				const line = Array.from({ length: size }, (_, r) => r * size + c);
-				if (line.filter(i => filter(tiles[i])).length >= required) n++;
-			}
-			return n;
-		};
-
-		let localWinTileIndices: number[];
-		let oppWinTileIndices: number[];
-		let localScore: number;
-		let oppScore: number;
-		let scoreTarget: number;
-		let scoreUnit: BingoWinState['scoreUnit'];
-		let localWinner: boolean;
-		let oppWinner: boolean;
-
-		if (wc === 'lockout') {
-			const total = tiles.length;
-			scoreTarget = Math.floor(total / 2) + 1;
-			scoreUnit = 'tiles';
-			localScore = tiles.filter(localFilter).length;
-			oppScore = tiles.filter(oppFilter).length;
-			localWinner = localScore >= scoreTarget;
-			oppWinner = oppScore >= scoreTarget;
-			localWinTileIndices = localWinner ? tiles.map((_, i) => i).filter(i => localFilter(tiles[i])) : [];
-			oppWinTileIndices = oppWinner ? tiles.map((_, i) => i).filter(i => oppFilter(tiles[i])) : [];
-		} else if (wc === 'full') {
-			const total = tiles.length;
-			scoreTarget = total;
-			scoreUnit = 'tiles';
-			localScore = tiles.filter(localFilter).length;
-			oppScore = tiles.filter(oppFilter).length;
-			const allDone = tiles.every(b => b.completed);
-			localWinner = allDone && localScore >= oppScore;
-			oppWinner = allDone && oppScore > localScore;
-			localWinTileIndices = localWinner ? tiles.map((_, i) => i) : [];
-			oppWinTileIndices = oppWinner ? tiles.map((_, i) => i) : [];
-		} else if (wc === 'rowcontrol') {
-			scoreTarget = 3;
-			scoreUnit = 'lines';
-			localScore = countControlled(localFilter);
-			oppScore = countControlled(oppFilter);
-			localWinner = localScore >= 3;
-			oppWinner = oppScore >= 3;
-			localWinTileIndices = [];
-			oppWinTileIndices = [];
-		} else {
-			const n = wc as number;
-			scoreTarget = n;
-			scoreUnit = 'lines';
-			localScore = countLines(localFilter);
-			oppScore = countLines(oppFilter);
-			localWinner = localScore >= n;
-			oppWinner = oppScore >= n;
-			localWinTileIndices = getLineWinIndices(localFilter);
-			oppWinTileIndices = getLineWinIndices(oppFilter);
-		}
-
-		return {
-			localWinTileIndices,
-			oppWinTileIndices,
-			...(wc === 'rowcontrol' ? {
-				localControlledLines: getControlledLines(localFilter),
-				oppControlledLines: getControlledLines(oppFilter),
-			} : {}),
-			localScore,
-			oppScore: isSolo ? null : oppScore,
-			scoreTarget,
-			scoreUnit,
-			hasWon: localWinner || oppWinner,
-			localWinner,
-			oppWinner,
-		};
-	}
-
 	private sendBingoState() {
 		if (!this.session) return;
-		this.session.winState = this.computeWinState() ?? undefined;
+		const { board, settings, role, winState } = this.session;
+		this.session.winState = getWinState(board, settings.winCondition, role === 'solo');
+		const justWon = this.session.winState.hasWon && !winState?.hasWon;
+		if (justWon) {
+			// The board is final: no more votes, nothing stays frozen.
+			this.session.endedAt = Date.now();
+			this.stopVote();
+			this.clearFrozenTimers();
+			for (const tile of board.tiles) tile.frozen = false;
+			if (role === 'solo') this.saveSoloRecord(this.session);
+		}
 		this.messageHandler.sendMessage('BingoState', { session: this.session });
 	}
 
+	/** Tiles in a finished line (Row Control: in a line somebody holds): chat leaves them alone. */
 	private getLockedBoxIndices(): Set<number> {
 		if (!this.session) return new Set();
-		const wc = this.session.settings.winCondition;
-		if (wc === 'rowcontrol') {
-			const tiles = this.session.board.tiles;
-			const size = this.session.board.size;
-			const required = Math.floor(size / 2) + 1;
-			const locked = new Set<number>();
-			const localFilter = (b: BingoTile) => b.completedBy === 'local' || b.completedBy === 'both';
-			const oppFilter = (b: BingoTile) => b.completedBy === 'opponent' || b.completedBy === 'both';
-			const check = (line: number[], filter: (b: BingoTile) => boolean) => {
-				if (line.filter(i => filter(tiles[i])).length >= required) line.forEach(i => locked.add(i));
-			};
-			for (let r = 0; r < size; r++) {
-				const line = Array.from({ length: size }, (_, c) => r * size + c);
-				check(line, localFilter); check(line, oppFilter);
-			}
-			for (let c = 0; c < size; c++) {
-				const line = Array.from({ length: size }, (_, r) => r * size + c);
-				check(line, localFilter); check(line, oppFilter);
-			}
-			return locked;
-		}
-		const localWin = this.getWinTileIndices(b => b.completedBy === 'local' || b.completedBy === 'both');
-		const oppWin = this.getWinTileIndices(b => b.completedBy === 'opponent' || b.completedBy === 'both');
-		return new Set([...localWin, ...oppWin]);
+		const { board: { tiles, size }, settings } = this.session;
+		return new Set([isMine, isTheirs].flatMap((owns) => settings.winCondition === 'rowcontrol'
+			? controlledLines(tiles, size, owns).flatMap((line) => line.tiles)
+			: completeLines(tiles, size, owns).flat()));
 	}
 
 	private scheduleNextVote() {
@@ -1658,41 +1257,6 @@ export class BingoService {
 			return;
 		}
 		this.startVote();
-	}
-
-	private countOpponentLines(simIdx?: number): number {
-		if (!this.session) return 0;
-		const tiles = this.session.board.tiles;
-		const size = this.session.board.size;
-		const wc = this.session.settings.winCondition;
-		if (wc === 'lockout' || wc === 'full') return 0;
-		const oppAt = (i: number) =>
-			tiles[i].completedBy === 'opponent' || tiles[i].completedBy === 'both' || (simIdx !== undefined && i === simIdx);
-		if (wc === 'rowcontrol') {
-			const required = Math.floor(size / 2) + 1;
-			let n = 0;
-			for (let r = 0; r < size; r++) {
-				const line = Array.from({ length: size }, (_, c) => r * size + c);
-				if (line.filter(i => oppAt(i)).length >= required) n++;
-			}
-			for (let c = 0; c < size; c++) {
-				const line = Array.from({ length: size }, (_, r) => r * size + c);
-				if (line.filter(i => oppAt(i)).length >= required) n++;
-			}
-			return n;
-		}
-		const done = new Set<number>();
-		for (let i = 0; i < tiles.length; i++) { if (oppAt(i)) done.add(i); }
-		let n = 0;
-		for (let r = 0; r < size; r++) {
-			if (Array.from({ length: size }, (_, c) => r * size + c).every(i => done.has(i))) n++;
-		}
-		for (let c = 0; c < size; c++) {
-			if (Array.from({ length: size }, (_, r) => r * size + c).every(i => done.has(i))) n++;
-		}
-		if (Array.from({ length: size }, (_, i) => i * size + i).every(i => done.has(i))) n++;
-		if (Array.from({ length: size }, (_, i) => i * size + (size - 1 - i)).every(i => done.has(i))) n++;
-		return n;
 	}
 
 	private canFreeze(): boolean {
@@ -1822,9 +1386,9 @@ export class BingoService {
 			if (this.session) {
 				if (action === 'randomize_opponent_tile') this.executeRandomize();
 				else if (action === 'freeze_tile') this.executeFreeze(role);
-				else if (action === 'swap_tiles') this.executeSwap();
+				else if (action === 'swap_tiles') this.executeSwap(role);
 				else if (action === 'shuffle_untouched') this.executeShuffle();
-				this.messageHandler.sendMessage('BingoVoteActionExecuted', { action, channel: channelName });
+				this.show('BingoVoteActionExecuted', { action, channel: channelName });
 			}
 			// 3. Clear popup, then process next item
 			// 1500ms covers max shuffle animation (4 swaps × 280ms step + 250ms flip = ~1090ms)
@@ -1845,11 +1409,18 @@ export class BingoService {
 	private sendVoteStates(override?: { role: 'host' | 'guest'; state: BingoVoteState | null }) {
 		const host = override?.role === 'host' ? override.state : (this.voteStates.get('host') ?? null);
 		const guest = override?.role === 'guest' ? override.state : (this.voteStates.get('guest') ?? null);
-		if (!host && !guest) {
-			this.messageHandler.sendMessage('BingoVoteState', null);
-		} else {
-			this.messageHandler.sendMessage('BingoVoteState', { host, guest });
-		}
+		this.show('BingoVoteState', host || guest ? { host, guest } : null);
+	}
+
+	/** Shows the votes and what they do in this window, and in the friend's. */
+	private show<T extends Shown>(topic: T, ...payload: Parameters<MessageEvents[T]>) {
+		this.messageHandler.sendMessage(topic, ...payload);
+		if (this.session?.role === 'host') this.link.send({ type: 'BingoShow', topic, payload: payload[0] });
+	}
+
+	private showBoard() {
+		this.syncPeer();
+		this.sendBingoState();
 	}
 
 	private executeRandomize(): string {
@@ -1885,16 +1456,14 @@ export class BingoService {
 			rolls.push({ instanceId: target.instanceId, frames });
 		}
 		if (rolls.length > 0) {
-			this.messageHandler.sendMessage('BingoTilesRolling', { rolls, delayMs: ROLL_DELAY_MS });
+			this.show('BingoTilesRolling', { rolls, delayMs: ROLL_DELAY_MS });
 			const totalMs = ROLL_FRAMES * ROLL_DELAY_MS + 100;
 			setTimeout(() => {
 				if (!this.session) return;
-				this.sendBoardToPeer(this.session.board);
-				this.sendBingoState();
+				this.showBoard();
 			}, totalMs);
 		} else {
-			this.sendBoardToPeer(this.session.board);
-			this.sendBingoState();
+			this.showBoard();
 		}
 		return `Randomized ${count} tile(s)`;
 	}
@@ -1930,66 +1499,46 @@ export class BingoService {
 				this.messageHandler.sendMessage('BingoChallengeUpdates', {
 					updates: [{ instanceId: tile.instanceId, progress: tile.progress, completed: tile.completed, frozen: false, frozenUntil: undefined, frozenForOpponent: undefined }],
 				});
-				this.sendBoardToPeer(this.session.board);
-				this.sendBingoState();
+				this.showBoard();
 			}, durationMs);
 			this.frozenTimers.set(target.instanceId, timer);
 			return { instanceId: target.instanceId, progress: target.progress, completed: false, frozen: true, frozenUntil, frozenForOpponent };
 		});
 		this.messageHandler.sendMessage('BingoChallengeUpdates', { updates });
-		this.sendBoardToPeer(this.session.board);
-		this.sendBingoState();
+		this.showBoard();
 		return `Froze ${count} tile(s)`;
 	}
 
-	private executeSwap(): string {
+	/** Moves a tile the other player has (each chat plays for its own streamer) to a place where it gives them no line. */
+	private executeSwap(voteRole: 'host' | 'guest' = 'host'): string {
 		if (!this.session) return 'No active session';
-		const tiles = this.session.board.tiles;
+		const { tiles, size } = this.session.board, { winCondition } = this.session.settings;
 		const locked = this.getLockedBoxIndices();
-		// Pick one of the opponent's completed tiles and move it to a random uncompleted spot
-		const oppTiles = tiles
-			.map((b, i) => ({ b, i }))
-			.filter(({ b, i }) => b.completedBy === 'opponent' && !b.frozen && !locked.has(i));
-		const openTiles = tiles
-			.map((b, i) => ({ b, i }))
-			.filter(({ b, i }) => !b.completed && !b.frozen && !locked.has(i));
-		let ai: number, bi: number;
-		if (oppTiles.length && openTiles.length) {
-			ai = oppTiles[Math.floor(Math.random() * oppTiles.length)].i;
-			const pool = openTiles.filter(({ i }) => i !== ai);
-			if (!pool.length) {
-				// Edge case: the only open tile is the opponent tile itself (shouldn't happen)
-				const fallback = tiles.map((b, i) => ({ b, i })).filter(({ b, i }) => !b.frozen && !locked.has(i) && i !== ai);
-				if (!fallback.length) return 'No tiles to swap with';
-				bi = fallback[Math.floor(Math.random() * fallback.length)].i;
-			} else {
-				const currentLines = this.countOpponentLines();
-				const wc = this.session.settings.winCondition;
-				const winTarget = wc === 'rowcontrol' ? 3 : typeof wc === 'number' ? wc : Infinity;
-				const noLinePool = pool.filter(({ i }) => this.countOpponentLines(i) <= currentLines);
-				const noWinPool = pool.filter(({ i }) => this.countOpponentLines(i) < winTarget);
-				const biPool = noLinePool.length > 0 ? noLinePool : noWinPool.length > 0 ? noWinPool : pool;
-				bi = biPool[Math.floor(Math.random() * biPool.length)].i;
-			}
-		} else {
-			// Fallback (solo or opponent hasn't completed anything): any 2 eligible tiles
-			const eligible = tiles.map((b, i) => ({ b, i })).filter(({ b, i }) => !b.frozen && !locked.has(i));
-			if (eligible.length < 2) {
-				const msg = 'Not enough unprotected tiles to swap';
-				this.messageHandler.sendMessage('Notification', msg, NotificationType.Warning, 3000);
-				return msg;
-			}
-			const shuffled = [...eligible].sort(() => Math.random() - 0.5);
-			ai = shuffled[0].i;
-			bi = shuffled[1].i;
+		const free = tiles.map((_, i) => i).filter((i) => !tiles[i].frozen && !locked.has(i));
+		if (free.length < 2) {
+			this.messageHandler.sendMessage('Notification', 'Not enough unprotected tiles to swap', NotificationType.Warning, 3000);
+			return 'Not enough unprotected tiles to swap';
 		}
-		const temp = tiles[ai];
-		tiles[ai] = tiles[bi];
-		tiles[bi] = temp;
-		this.messageHandler.sendMessage('BingoTilesSwapped', { indexA: ai, indexB: bi });
-		this.sendBoardToPeer(this.session.board);
-		this.sendBingoState();
-		return `Moved opponent's tile from position ${ai} to ${bi}`;
+		const pick = (from: number[]) => from[Math.floor(Math.random() * from.length)];
+		const owner = voteRole === 'guest' ? 'local' : 'opponent';
+		const owned = free.filter((i) => tiles[i].completedBy === owner), open = free.filter((i) => !tiles[i].completed);
+		const from = owned.length && open.length ? pick(owned) : pick(free);
+		let to = free.filter((i) => i !== from);
+		if (owned.length && open.length) {
+			const score = (i: number) => {
+				const after = [...tiles];
+				[after[from], after[i]] = [after[i], after[from]];
+				const win = getWinState({ tiles: after, size }, winCondition);
+				return owner === 'local' ? win.localScore : win.oppScore!;
+			};
+			const lowest = Math.min(...open.map(score));
+			to = open.filter((i) => score(i) === lowest);
+		}
+		const at = pick(to);
+		[tiles[from], tiles[at]] = [tiles[at], tiles[from]];
+		this.show('BingoTilesSwapped', { indexA: from, indexB: at });
+		this.showBoard();
+		return `Moved a tile from position ${from} to ${at}`;
 	}
 
 	private canRandomize(): boolean {
@@ -2027,9 +1576,8 @@ export class BingoService {
 		// Apply to board
 		const snapshot = [...tiles];
 		selected.forEach((pos, k) => { tiles[pos] = snapshot[positions[k]]; });
-		this.messageHandler.sendMessage('BingoTilesShuffled', { newOrder });
-		this.sendBoardToPeer(this.session.board);
-		this.sendBingoState();
+		this.show('BingoTilesShuffled', { newOrder });
+		this.showBoard();
 		return `Shuffled ${selected.length} untouched tiles`;
 	}
 
@@ -2063,6 +1611,7 @@ export class BingoService {
 	}
 
 	private stopVote() {
+		const showing = this.voteStates.size > 0 || this.actionQueueRunning;
 		for (const timer of this.voteTimers.values()) clearTimeout(timer);
 		this.voteTimers.clear();
 		if (this.voteScheduleTimer) { clearTimeout(this.voteScheduleTimer); this.voteScheduleTimer = null; }
@@ -2074,6 +1623,7 @@ export class BingoService {
 		this.chatVotesByRole.get('guest')?.clear();
 		this.pendingActions.length = 0;
 		this.actionQueueRunning = false;
+		if (showing) this.sendVoteStates();
 	}
 
 	private clearFrozenTimers() {

@@ -2,12 +2,14 @@ import { delay, inject, singleton } from 'tsyringe';
 import { ElectronSettingsStore } from './store/storeSettings';
 import type { ElectronLog } from 'electron-log';
 import type { App } from 'electron';
-import { GameEndMethod } from '@slippi/slippi-js';
-import WebSocket from 'ws';
+import { isEqual } from 'lodash';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
 import { scopedLog } from '../utils/logger';
+import { PeerLink } from '../utils/peerLink';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
+import { IRONMAN_CHAR_NAMES, IRONMAN_CHARS } from '../../frontend/src/lib/models/types/ironman';
 import type {
 	IronManSession,
 	IronManRoster,
@@ -15,47 +17,59 @@ import type {
 	IronManLobbyPayload,
 	IronManLeaderboardEntry,
 } from '../../frontend/src/lib/models/types/ironman';
-import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import type { GameStartTypeExtended, GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
 
 interface IronManPeerMessage {
 	type:
-		| 'IronManJoin'
-		| 'IronManWelcome'
-		| 'IronManStart'
-		| 'IronManRosterUpdate'
-		| 'IronManPing'
-		| 'IronManStop'
-		| 'IronManSettingsUpdate';
+		| 'IronManJoin' // guest → host
+		| 'IronManWelcome' // host → guest: the rules, and the host's roster once it has started
+		| 'IronManSettingsUpdate' // host → guest
+		| 'IronManStart' // both ways: "I have chosen", with the roster
+		| 'IronManRosterUpdate' // both ways, after every game: each Froggi keeps its own player's roster
+		| 'IronManStop'; // host → guest
 	version?: string;
 	playerName?: string;
+	connectCode?: string;
 	settings?: IronManSettings;
 	roster?: IronManRoster;
-	timestamp?: number;
 }
+
+/** The running game, from its start: which port is whose, and who they play. */
+interface CurrentGame {
+	my: number;
+	opp: number | null;
+	myChar: number;
+	oppChar: number | null;
+	/** The opponent is the friend we are connected to (their connect code), or P2 in a local game. */
+	againstFriend: boolean;
+	counts: boolean;
+}
+
+/** A roster from the other Froggi: checked, because it comes from outside. */
+const isRoster = (roster: IronManRoster | undefined): roster is IronManRoster =>
+	Array.isArray(roster?.slots) && roster!.slots.length > 0 && roster!.slots.length <= IRONMAN_CHARS.length
+	&& roster!.slots.every((slot) => IRONMAN_CHARS.some((id) => id === slot?.characterId));
 
 @singleton()
 export class IronManService {
 	private session: IronManSession | null = null;
 	private lobby: IronManLobbyPayload | null = null;
 
-	private localPlayerIndex: number | null = null;
-	private peerSocket: WebSocket | null = null;
+	private playerName = 'Player';
+	/** The port of my last online game, for games without connect codes. */
+	private lastIndex: number | null = null;
 
-	// Current game tracking
-	private currentGameLocalCharId: number | null = null;
-	private currentGameOppCharId: number | null = null;
-	private currentGameValid = true;
-	/** Carry-over: the last winner SDs down to the stocks they kept; `armed` once the next game starts. */
-	private carry: { playerIndex: number; stocks: number; armed: boolean } | null = null;
+	private link: PeerLink<IronManPeerMessage>;
+	private peerCode: string | null = null;
+	/** The friend has started and I have not: their roster waits here. */
+	private peerRoster: IronManRoster | null = null;
 
-	// Solo run tracking
-	private challengeStartTime: number | null = null;
-	private fullRosterStartTime: number | null = null;
-	private standardStartTime: number | null = null;
-	private sessionWins = 0;
-
-	// Ping interval
-	private pingInterval: ReturnType<typeof setInterval> | null = null;
+	private game: CurrentGame | null = null;
+	private gameStartId: string | undefined;
+	/** Carry-over: the last winner SDs down to the stocks they kept. */
+	private carry: { winner: 'my' | 'opp'; stocks: number } | null = null;
+	private wins = 0;
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -66,589 +80,392 @@ export class IronManService {
 		@inject(delay(() => ElectronSettingsStore)) private settingsStore: ElectronSettingsStore,
 	) {
 		this.log = scopedLog(this.log, 'IronMan');
-		this.initPeerServer();
+		this.link = new PeerLink(this.log, this.app.getVersion(), {
+			fromGuest: (message) => this.onGuestMessage(message),
+			fromHost: (message) => this.onHostMessage(message),
+			gone: () => this.onPeerGone(),
+			failed: (reason) => this.notify(reason),
+		});
+		this.link.host(this.messageHandler.ironManPeerWss, () => !!this.lobby || this.session?.role === 'host');
 		this.initEventListeners();
 	}
 
-	private get localPlayerName(): string {
-		return this.session?.localName ?? 'Player';
+	// ── A friend ──────────────────────────────────────────────────────────────
+
+	private get introduction() {
+		return { version: this.app.getVersion(), playerName: this.playerName, connectCode: this.settingsStore.getCurrentPlayerConnectCode() };
 	}
 
-	private get effectiveLocalIndex(): number | null {
-		return this.localPlayerIndex;
-	}
-
-	private get opponentPlayerIndex(): number | null {
-		const li = this.effectiveLocalIndex;
-		if (li == null) return null;
-		return li === 0 ? 1 : 0;
-	}
-
-	// ── Peer server (host side) ──────────────────────────────────────────────
-
-	private initPeerServer() {
-		this.messageHandler.ironManPeerWss.on('connection', (ws: WebSocket) => {
-			this.log.info('IronMan: incoming peer connection');
-
-			if (this.peerSocket && this.peerSocket.readyState === WebSocket.OPEN) {
-				ws.close(1008, 'Already have a peer');
-				return;
-			}
-
-			ws.on('message', (raw) => {
-				try {
-					const msg: IronManPeerMessage = JSON.parse(raw.toString());
-					if (msg.type === 'IronManJoin') {
-						this.peerSocket = ws;
-						const guestName = msg.playerName ?? 'Guest';
-						if (this.lobby) {
-							this.lobby.opponentConnected = true;
-							this.lobby.opponentName = guestName;
-							this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
-						}
-						ws.send(JSON.stringify({
-							type: 'IronManWelcome',
-							playerName: this.localPlayerName,
-							settings: this.session?.settings ?? this.pendingSettings,
-						} as IronManPeerMessage));
-					} else if (msg.type === 'IronManRosterUpdate' && msg.roster) {
-						this.applyOpponentRosterUpdate(msg.roster);
-					} else if (msg.type === 'IronManPing') {
-						ws.send(JSON.stringify({ type: 'IronManPing', timestamp: Date.now() } as IronManPeerMessage));
-					}
-				} catch (err) {
-					this.log.error('IronMan peer message error:', err);
-				}
-			});
-
-			ws.on('close', () => {
-				if (this.peerSocket === ws) {
-					this.peerSocket = null;
-					if (this.lobby) {
-						this.lobby.opponentConnected = false;
-						this.lobby.opponentName = null;
-						this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
-					} else if (this.session) {
-						this.session.opponentConnected = false;
-						this.emitState();
-					}
-					this.log.info('IronMan: peer disconnected');
-				}
-			});
-
-			ws.on('error', (err) => this.log.error('IronMan peer error:', err));
-		});
-	}
-
-	// Temporary settings store before a session starts (host selects settings before guest arrives)
-	private pendingSettings: IronManSettings | null = null;
-
-	// ── Guest side ───────────────────────────────────────────────────────────
-
-	private connectToHost(hostUrl: string) {
-		if (this.peerSocket) {
-			this.peerSocket.close();
-			this.peerSocket = null;
-		}
-		const wsUrl = hostUrl.replace(/^http/, 'ws').replace(/\/$/, '') + '/ironman-peer';
-		this.log.info('IronMan: connecting to host', wsUrl);
-
-		const ws = new WebSocket(wsUrl);
-		this.peerSocket = ws;
-
-		ws.on('open', () => {
-			ws.send(JSON.stringify({
-				type: 'IronManJoin',
-				version: this.app.getVersion(),
-				playerName: this.localPlayerName,
-			} as IronManPeerMessage));
-		});
-
-		ws.on('message', (raw) => {
-			try {
-				const msg: IronManPeerMessage = JSON.parse(raw.toString());
-				if (msg.type === 'IronManWelcome') {
-					this.pendingSettings = msg.settings ?? null;
-					this.lobby = {
-						opponentConnected: true,
-						opponentName: msg.playerName ?? null,
-						localName: this.localPlayerName,
-						settings: msg.settings,
-					};
-					this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
-				} else if (msg.type === 'IronManSettingsUpdate' && msg.settings) {
-					this.pendingSettings = msg.settings;
-					if (this.lobby) {
-						this.lobby.settings = msg.settings;
-						this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
-					}
-				} else if (msg.type === 'IronManStart' && msg.roster) {
-					if (!this.session &&
-						this.pendingSettings?.charSelection === 'random' &&
-						this.pendingSettings?.randomSync === 'shared') {
-						// Shared-random: auto-start guest with host's roster
-						const guestSession: IronManSession = {
-							settings: this.pendingSettings,
-							localRoster: { slots: msg.roster.slots.map(s => ({ ...s, depleted: false, completed: false, stocksRemaining: this.pendingSettings!.stocksPerChar })), currentIndex: 0 },
-							opponentRoster: null,
-							role: 'guest',
-							localName: this.localPlayerName,
-							opponentName: this.lobby?.opponentName ?? null,
-							localPlayerIndex: this.localPlayerIndex,
-							opponentConnected: true,
-							startedAt: Date.now(),
-							winner: null,
-							pendingCarryStocks: null,
-						};
-						this.startSession(guestSession);
-						this.lobby = null;
-						this.messageHandler.sendMessage('IronManLobbyState', null);
-					} else {
-						// Normal: guest already started their own session; receive opponent roster
-						this.applyOpponentRosterUpdate(msg.roster);
-						if (this.session) {
-							this.lobby = null;
-							this.messageHandler.sendMessage('IronManLobbyState', null);
-							this.emitState();
-						}
-					}
-				} else if (msg.type === 'IronManRosterUpdate' && msg.roster) {
-					this.applyOpponentRosterUpdate(msg.roster);
-				} else if (msg.type === 'IronManStop') {
-					this.stopSession();
-				}
-			} catch (err) {
-				this.log.error('IronMan peer message error:', err);
-			}
-		});
-
-		ws.on('close', () => {
-			if (this.peerSocket === ws) {
-				this.peerSocket = null;
+	/** Host: from the friend who joined. */
+	private onGuestMessage(message: IronManPeerMessage) {
+		switch (message.type) {
+			case 'IronManJoin': {
+				this.peerCode = message.connectCode ?? null;
+				const opponentName = message.playerName ?? 'Guest';
 				if (this.lobby) {
-					this.lobby = null;
-					this.messageHandler.sendMessage('IronManLobbyState', null);
+					Object.assign(this.lobby, { opponentConnected: true, opponentName });
+					this.sendLobby();
 				} else if (this.session) {
-					this.session.opponentConnected = false;
+					Object.assign(this.session, { opponentConnected: true, opponentName });
 					this.emitState();
 				}
+				this.link.send({ type: 'IronManWelcome', ...this.introduction, settings: this.session?.settings ?? this.lobby?.settings, roster: this.session?.localRoster });
+				this.log.info('A friend joined');
+				break;
 			}
-		});
+			case 'IronManStart': this.onPeerStart(message.roster); break;
+			case 'IronManRosterUpdate': this.onPeerRoster(message.roster); break;
+		}
+	}
 
-		ws.on('error', (err) => {
-			this.log.error('IronMan peer connect error:', err);
-			this.peerSocket = null;
-		});
+	/** Guest: from the host. */
+	private onHostMessage(message: IronManPeerMessage) {
+		switch (message.type) {
+			case 'IronManWelcome': this.onWelcome(message); break;
+			case 'IronManSettingsUpdate': this.onHostSettings(message.settings); break;
+			case 'IronManStart': this.onPeerStart(message.roster); break;
+			case 'IronManRosterUpdate': this.onPeerRoster(message.roster); break;
+			case 'IronManStop': this.stopSession(); break;
+		}
+	}
+
+	private connectToHost(hostUrl: string) {
+		if (this.session && this.session.role !== 'guest') {
+			this.session = null;
+			this.emitState();
+		}
+		this.forgetPeer();
+		this.link.connect(hostUrl.replace(/^http/, 'ws').replace(/\/$/, '') + '/ironman-peer', { type: 'IronManJoin', ...this.introduction });
+	}
+
+	private onWelcome({ playerName, connectCode, settings, roster }: IronManPeerMessage) {
+		this.peerCode = connectCode ?? null;
+		if (this.session && isRoster(roster) && isEqual(this.session.settings, settings)) {
+			// Back after a lost connection: the run goes on.
+			this.session.opponentConnected = true;
+			this.link.send({ type: 'IronManStart', roster: this.session.localRoster });
+			this.onPeerStart(roster);
+			return;
+		}
+		this.openGuestLobby(playerName ?? null, settings);
+		this.onPeerStart(roster);
+	}
+
+	/** The host changed the rules: a guest who was ready chooses again. */
+	private onHostSettings(settings: IronManSettings | undefined) {
+		if (!settings || this.session?.opponentRoster || isEqual(this.session?.settings, settings)) return;
+		const hostName = this.session?.opponentName ?? this.lobby?.opponentName ?? null;
+		if (this.session) this.notify(`${hostName ?? 'The host'} changed the rules. Choose again.`);
+		this.openGuestLobby(hostName, settings);
+	}
+
+	private openGuestLobby(opponentName: string | null, settings: IronManSettings | undefined) {
+		if (this.session) {
+			this.session = null;
+			this.emitState();
+		}
+		this.peerRoster = null;
+		this.lobby = { role: 'guest', opponentConnected: true, opponentName, localName: this.playerName, settings };
+		this.sendLobby();
+	}
+
+	/** The friend pressed Start or Ready. The run begins when both have. */
+	private onPeerStart(roster: IronManRoster | undefined) {
+		if (!isRoster(roster)) return;
+		if (this.session) {
+			if (!this.session.opponentRoster) this.session.startedAt = Date.now();
+			this.onPeerRoster(roster);
+			return;
+		}
+		if (!this.lobby) return;
+		this.peerRoster = roster;
+		const { settings } = this.lobby;
+		if (settings?.charSelection === 'random' && settings.randomSync === 'shared') {
+			// The host drew one roster for both.
+			this.startSession({
+				settings,
+				localRoster: { slots: roster.slots.map((slot) => ({ ...slot, depleted: false, completed: false, stocksRemaining: settings.stocksPerChar })), currentIndex: 0 },
+				opponentRoster: roster,
+				role: 'guest',
+				localName: this.playerName,
+				opponentName: this.lobby.opponentName,
+				localPlayerIndex: this.lastIndex,
+				opponentConnected: true,
+				startedAt: Date.now(),
+				winner: null,
+				pendingCarryStocks: null,
+			});
+			return;
+		}
+		this.lobby.opponentReady = true;
+		this.sendLobby();
+	}
+
+	private onPeerRoster(roster: IronManRoster | undefined) {
+		if (!this.session || !isRoster(roster)) return;
+		this.session.opponentRoster = roster;
+		this.checkWinner();
+		this.emitState();
+	}
+
+	private onPeerGone() {
+		this.peerRoster = null;
+		this.log.info('The friend is gone');
+		if (this.session) {
+			// A guest who was ready for a run that never began goes back to waiting for the host.
+			if (this.session.role === 'guest' && !this.session.opponentRoster) this.session = null;
+			else this.session.opponentConnected = false;
+			this.emitState();
+		}
+		if (!this.lobby) return;
+		this.lobby = this.lobby.role === 'host' ? { ...this.lobby, opponentConnected: false, opponentName: null, opponentReady: false } : null;
+		this.sendLobby();
+	}
+
+	private forgetPeer() {
+		this.link.close();
+		this.peerRoster = null;
+		this.peerCode = null;
 	}
 
 	// ── Event listeners ──────────────────────────────────────────────────────
 
 	private initEventListeners() {
-		this.localEmitter.on('CurrentPlayer', (player: any) => {
-			this.localPlayerIndex = player?.playerIndex ?? null;
-			if (this.session) this.session.localPlayerIndex = this.localPlayerIndex;
+		this.localEmitter.on('CurrentPlayer', (player) => {
+			this.lastIndex = player?.playerIndex ?? null;
+			if (player?.displayName) this.playerName = player.displayName;
 		});
 
 		this.clientEmitter.on('IronManStartLobby', (settings: IronManSettings) => {
-			this.closePeerConnection();
+			this.forgetPeer();
 			this.session = null;
-			this.pendingSettings = settings;
-			this.lobby = {
-				opponentConnected: false,
-				opponentName: null,
-				localName: this.localPlayerName,
-				settings,
-			};
+			this.lobby = { role: 'host', opponentConnected: false, opponentName: null, localName: this.playerName, settings };
 			this.messageHandler.lobbyGame = 'ironman';
-			this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
+			this.sendLobby();
 			this.emitState();
 		});
 
 		this.clientEmitter.on('IronManUpdateLobbySettings', (settings: IronManSettings) => {
 			if (!this.lobby) return;
-			this.pendingSettings = settings;
+			if (!isEqual(this.lobby.settings, settings)) {
+				this.peerRoster = null;
+				this.lobby.opponentReady = false;
+			}
 			this.lobby.settings = settings;
-			this.messageHandler.sendMessage('IronManLobbyState', { ...this.lobby });
-			if (this.peerSocket?.readyState === WebSocket.OPEN) {
-				this.peerSocket.send(JSON.stringify({ type: 'IronManSettingsUpdate', settings } as IronManPeerMessage));
-			}
+			this.sendLobby();
+			this.link.send({ type: 'IronManSettingsUpdate', settings });
 		});
 
-		this.clientEmitter.on('StartIronMan', (session: IronManSession) => {
-			this.startSession(session);
-		});
+		this.clientEmitter.on('StartIronMan', (session: IronManSession) => this.startSession(session));
+		this.clientEmitter.on('StopIronMan', () => this.stopSession());
+		this.clientEmitter.on('IronManPeerConnect', (hostUrl: string) => this.connectToHost(hostUrl));
+		this.clientEmitter.on('GetIronManLeaderboard', () => this.emitLeaderboard());
 
-		this.clientEmitter.on('StopIronMan', () => {
-			this.stopSession();
-		});
-
-		this.clientEmitter.on('IronManPeerConnect', (hostUrl: string) => {
-			this.connectToHost(hostUrl);
-		});
-
-		this.clientEmitter.on('GetIronManLeaderboard', () => {
-			this.emitLeaderboard();
-		});
-
-		this.clientEmitter.on('IronManChallengeWin', (data) => {
-			this.saveChallengeRecord(data.timeSeconds, data.rosterSize);
-		});
-
-		this.localEmitter.on('GameSettings', (settings: any) => {
-			if (!this.session) return;
-			let myIdx = this.effectiveLocalIndex;
-			if (myIdx == null) {
-				const connectCode = this.settingsStore.getCurrentPlayerConnectCode() ?? '';
-				const players = settings?.players ?? [];
-				const found = connectCode ? players.find((p: any) => p.connectCode === connectCode) : null;
-				myIdx = found?.playerIndex ?? players[0]?.playerIndex ?? null;
-				if (myIdx != null) {
-					this.localPlayerIndex = myIdx;
-					if (this.session) this.session.localPlayerIndex = myIdx;
-				}
-			}
-			if (myIdx == null) return;
-
-			const players = settings?.players ?? [];
-			this.currentGameLocalCharId = players.find((p: any) => p.playerIndex === myIdx)?.characterId ?? null;
-			const oppIdx = this.opponentPlayerIndex;
-			this.currentGameOppCharId = oppIdx != null
-				? (players.find((p: any) => p.playerIndex === oppIdx)?.characterId ?? null)
-				: null;
-
-			this.currentGameValid = this.validateCurrentGame();
-			if (this.carry) this.carry.armed = true;
-
-			// Broadcast to frontend so roster grids can highlight the active char
-			this.messageHandler.sendMessage('IronManCurrentChar', {
-				localCharId: this.currentGameLocalCharId,
-				oppCharId: this.currentGameOppCharId,
-			});
-
-			if (!this.currentGameValid) {
-				this.log.info(`IronMan: invalid char ${this.currentGameLocalCharId} for variant ${this.session.settings.variant}`);
-				this.messageHandler.sendMessage('IronManGameResult', { valid: false, reason: 'Wrong character — game will be discarded' });
-			}
-		});
-
-		// Carry-over is pending until the winner is down to the stocks they kept (SDs at the start of the game).
-		this.localEmitter.on('GameFrame', (frame: any) => {
-			if (!this.session || !this.carry?.armed) return;
-			const stocks = frame?.players?.[this.carry.playerIndex]?.post?.stocksRemaining;
-			if (stocks == null || stocks > this.carry.stocks) return;
-			this.carry = null;
-			this.session.pendingCarryStocks = null;
-			this.emitState();
-		});
-
-		this.localEmitter.on('PostGameStats', (game: GameStats | undefined) => {
-			if (!game || !this.session) return;
-			this.processGameEnd(game);
-		});
+		this.localEmitter.on('GameSettings', (settings) => this.onGameStart(settings));
+		this.localEmitter.on('GameFrame', (frame) => this.onFrame(frame));
+		this.localEmitter.on('PostGameStats', (game) => this.onGameEnd(game));
 	}
 
-	// ── Session management ────────────────────────────────────────────────────
+	// ── Session ───────────────────────────────────────────────────────────────
 
 	private startSession(session: IronManSession) {
+		if (session.role === 'host' || session.role === 'guest') {
+			session.opponentRoster = this.peerRoster ?? session.opponentRoster;
+			session.opponentName = this.lobby?.opponentName ?? session.opponentName;
+			session.opponentConnected = this.link.open;
+		}
+		session.startedAt = Date.now();
 		this.session = session;
+		this.lastIndex = session.localPlayerIndex ?? this.lastIndex;
+		this.peerRoster = null;
 		this.carry = null;
-		this.localPlayerIndex = session.localPlayerIndex;
-		this.pendingSettings = null;
-		this.currentGameLocalCharId = null;
-		this.currentGameOppCharId = null;
-		this.currentGameValid = true;
-
-		this.challengeStartTime = null;
-		this.fullRosterStartTime = null;
-		this.standardStartTime = null;
-		this.sessionWins = 0;
-
-		if (session.role === 'solo') {
-			if (session.settings.variant === 'challenge') this.challengeStartTime = Date.now();
-			else if (session.settings.variant === 'full_roster') this.fullRosterStartTime = Date.now();
-			else if (session.settings.variant === 'standard') this.standardStartTime = Date.now();
-		}
-
-		// Host: send session start to peer if connected
-		if (session.role === 'host' && this.peerSocket?.readyState === WebSocket.OPEN) {
-			this.lobby = null;
-			this.messageHandler.sendMessage('IronManLobbyState', null);
-			if (session.opponentRoster) {
-				this.peerSocket.send(JSON.stringify({
-					type: 'IronManStart',
-					roster: session.localRoster,
-				} as IronManPeerMessage));
-			}
-		}
-
+		this.wins = 0;
+		this.endGame();
+		this.lobby = null;
+		this.sendLobby();
+		this.link.send({ type: 'IronManStart', roster: session.localRoster });
 		this.emitState();
-		this.log.info(`IronMan: session started (${session.settings.variant}, ${session.settings.rosterSize} chars, ${session.role})`);
+		this.log.info(`Session started (${session.settings.variant}, ${session.localRoster.slots.length} chars, ${session.role})`);
 	}
 
 	private stopSession() {
-		if (this.session?.role === 'host' && this.peerSocket?.readyState === WebSocket.OPEN) {
-			this.peerSocket.send(JSON.stringify({ type: 'IronManStop' } as IronManPeerMessage));
-		}
-		this.closePeerConnection();
+		if (this.session?.role === 'host') this.link.send({ type: 'IronManStop' });
+		this.forgetPeer();
 		this.session = null;
 		this.carry = null;
 		this.lobby = null;
 		if (this.messageHandler.lobbyGame === 'ironman') this.messageHandler.lobbyGame = null;
-		this.challengeStartTime = null;
-		this.currentGameLocalCharId = null;
-		this.currentGameOppCharId = null;
-		this.messageHandler.sendMessage('IronManLobbyState', null);
+		this.endGame();
+		this.sendLobby();
 		this.emitState();
 	}
 
-	private closePeerConnection() {
-		if (this.pingInterval) {
-			clearInterval(this.pingInterval);
-			this.pingInterval = null;
-		}
-		if (this.peerSocket) {
-			this.peerSocket.close();
-			this.peerSocket = null;
-		}
+	// ── A game ────────────────────────────────────────────────────────────────
+
+	private isDone(slot: IronManRoster['slots'][number]): boolean {
+		return this.session?.settings.variant === 'standard' ? slot.depleted : slot.completed;
 	}
 
-	// ── Game validation ───────────────────────────────────────────────────────
-
-	private validateCurrentGame(): boolean {
-		if (!this.session) return false;
-		const charId = this.currentGameLocalCharId;
-		if (charId == null) return false;
-		const { variant } = this.session.settings;
-
-		let localValid: boolean;
-		if (variant === 'full_roster' || variant === 'challenge') {
-			const activeSlot = this.session.localRoster.slots[this.session.localRoster.currentIndex];
-			localValid = activeSlot != null && !activeSlot.completed && activeSlot.characterId === charId;
-		} else {
-			localValid = this.session.localRoster.slots.some(s => s.characterId === charId && !s.depleted);
-		}
-
-		if (!localValid) return false;
-
-		if (this.session.role === 'local' && this.session.opponentRoster) {
-			const oppCharId = this.currentGameOppCharId;
-			if (oppCharId == null) return false;
-			if (variant === 'full_roster') {
-				const oppRoster = this.session.opponentRoster;
-				const activeSlot = oppRoster.slots[oppRoster.currentIndex];
-				return activeSlot != null && !activeSlot.completed && activeSlot.characterId === oppCharId;
-			}
-			return this.session.opponentRoster.slots.some(s => s.characterId === oppCharId && !s.depleted);
-		}
-
-		return localValid;
+	/** Free: any character that is left. Fixed and Random: the next one. */
+	private canPlay(roster: IronManRoster, characterId: number | null): boolean {
+		if (this.session?.settings.charOrder !== 'free') return roster.slots[roster.currentIndex]?.characterId === characterId;
+		return roster.slots.some((slot) => slot.characterId === characterId && !this.isDone(slot));
 	}
 
-	// ── Game processing ───────────────────────────────────────────────────────
-
-	private processGameEnd(game: GameStats) {
-		if (!this.session || !this.currentGameValid) {
-			this.currentGameLocalCharId = null;
-			this.currentGameOppCharId = null;
-			this.currentGameValid = true;
-			return;
+	/** Why the game that starts does not count, or null when it does. */
+	private whyNotCounted(game: CurrentGame): string | null {
+		const { localRoster, opponentRoster, role, settings, opponentName } = this.session!;
+		if ((role === 'host' || role === 'guest') && !opponentRoster) return `${opponentName ?? 'Your friend'} has not started yet.`;
+		if (!this.canPlay(localRoster, game.myChar)) {
+			const next = localRoster.slots[localRoster.currentIndex];
+			return settings.charOrder === 'free' ? 'Pick a character that is left.' : `Next up is ${IRONMAN_CHAR_NAMES[next?.characterId]}.`;
 		}
+		// Against each other, the other one's character counts too. In an online race they may play anyone.
+		const together = role === 'local' || (settings.variant === 'standard' && game.againstFriend);
+		if (together && opponentRoster && !this.canPlay(opponentRoster, game.oppChar)) return `${opponentName ?? 'Your friend'} plays the wrong character.`;
+		return null;
+	}
 
-		const myIdx = this.effectiveLocalIndex;
-		const oppIdx = this.opponentPlayerIndex;
-		if (myIdx == null) return;
-
-		const myFinalStocks = game.lastFrame?.players?.[myIdx]?.post?.stocksRemaining ?? 0;
-		const oppFinalStocks = oppIdx != null
-			? (game.lastFrame?.players?.[oppIdx]?.post?.stocksRemaining ?? 0)
-			: 0;
-		const didWin = myFinalStocks > 0 && (oppIdx == null || oppFinalStocks === 0);
-
-		// LRAS: if local player quit intentionally (no win), revert
-		const isLocalQuit = game.gameEnd?.gameEndMethod === GameEndMethod.NO_CONTEST
-			&& (game.gameEnd as any)?.lrasInitiatorIndex === myIdx
-			&& !didWin;
-		if (isLocalQuit) {
-			this.log.info('IronMan: LRAS detected — ignoring game');
-			this.resetCurrentGame();
-			return;
+	private onGameStart(settings: GameStartTypeExtended | undefined) {
+		// Sent again during and after a game (best of, who is who): only a new game counts.
+		if (settings?.gameStartId && settings.gameStartId === this.gameStartId) return;
+		this.gameStartId = settings?.gameStartId;
+		if (!this.session || this.session.winner) return;
+		this.endGame();
+		const players = (settings?.players ?? []).filter(Boolean).sort((a, b) => a.playerIndex - b.playerIndex);
+		if (!players.length || players.length > 2) return; // doubles and free for all do not count
+		const local = this.session.role === 'local';
+		const me = local ? players[0] : findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.lastIndex)!;
+		const other = players.find((player) => player !== me);
+		this.game = {
+			my: me.playerIndex,
+			opp: other?.playerIndex ?? null,
+			myChar: me.characterId ?? -1,
+			oppChar: other?.characterId ?? null,
+			againstFriend: local || (!!this.peerCode && other?.connectCode === this.peerCode),
+			counts: true,
+		};
+		const reason = this.whyNotCounted(this.game);
+		if (reason) {
+			this.game.counts = false;
+			this.log.info('Game does not count:', reason);
+			this.notify(`${reason} This game does not count.`);
 		}
+		this.messageHandler.sendMessage('IronManCurrentChar', { localCharId: this.game.myChar, oppCharId: this.game.oppChar });
+	}
 
-		const variant = this.session.settings.variant;
+	private endGame() {
+		this.game = null;
+		this.messageHandler.sendMessage('IronManCurrentChar', { localCharId: null, oppCharId: null });
+	}
 
-		if (variant === 'standard') {
-			this.processStandard(didWin, myFinalStocks, oppFinalStocks);
-			// Carry-over (rule): the winner keeps the stocks they lost → SDs that many at the start of the next game.
-			const winnerIdx = didWin ? myIdx : oppIdx;
-			const kept = didWin ? myFinalStocks : oppFinalStocks;
-			const toSd = this.session.settings.carryOver && winnerIdx != null && kept > 0 ? this.session.settings.stocksPerChar - kept : 0;
-			this.carry = toSd > 0 ? { playerIndex: winnerIdx!, stocks: kept, armed: false } : null;
-			this.session.pendingCarryStocks = toSd > 0 ? toSd : null;
-		} else if (variant === 'full_roster') {
-			this.processFullRoster(didWin);
-		} else if (variant === 'challenge') {
-			this.processChallenge(didWin);
-		}
-
-		this.resetCurrentGame();
+	/** Carry-over is pending until the winner is down to the stocks they kept (SDs at the start of the game). */
+	private onFrame(frame: FrameEntryType | undefined | null) {
+		if (!this.session || !this.carry || !this.game?.counts) return;
+		const index = this.game[this.carry.winner];
+		const stocks = index == null ? null : frame?.players?.[index]?.post?.stocksRemaining;
+		if (stocks == null || stocks > this.carry.stocks) return;
+		this.carry = null;
+		this.session.pendingCarryStocks = null;
 		this.emitState();
-		this.syncWithPeer();
 	}
 
-	private processStandard(didWin: boolean, myFinalStocks: number, oppFinalStocks: number) {
-		if (!this.session) return;
-		const localRoster = this.session.localRoster;
-		const charId = this.currentGameLocalCharId!;
+	private onGameEnd(result: GameStats | undefined) {
+		const game = this.game;
+		if (!result || !this.session || !game) return;
+		this.endGame();
+		if (!game.counts) return;
 
-		const mySlot = localRoster.slots.find(s => s.characterId === charId && !s.depleted);
-		if (!mySlot) return;
-
-		if (didWin) {
-			mySlot.stocksRemaining = myFinalStocks;
-			// Deplete opponent's char
-			const oppCharId = this.currentGameOppCharId;
-			if (this.session.opponentRoster && oppCharId != null) {
-				const oppSlot = this.session.opponentRoster.slots.find(s => s.characterId === oppCharId && !s.depleted);
-				if (oppSlot) oppSlot.depleted = true;
-			}
-		} else {
-			mySlot.depleted = true;
-			// Update opponent's carry stocks
-			const oppCharId = this.currentGameOppCharId;
-			if (this.session.opponentRoster && oppCharId != null) {
-				const oppSlot = this.session.opponentRoster.slots.find(s => s.characterId === oppCharId && !s.depleted);
-				if (oppSlot) oppSlot.stocksRemaining = oppFinalStocks;
-			}
-		}
-
-		if (didWin) this.sessionWins++;
-
-		// Check win/loss condition
-		const localAllDepleted = localRoster.slots.every(s => s.depleted);
-		const oppAllDepleted = this.session.opponentRoster?.slots.every(s => s.depleted) ?? false;
-		if (oppAllDepleted) this.session.winner = 'local';
-		else if (localAllDepleted) {
-			if (this.session.role === 'solo') {
-				// Solo run complete — all chars used up
-				this.session.winner = 'local';
-				if (this.standardStartTime != null) {
-					const timeSeconds = Math.floor((Date.now() - this.standardStartTime) / 1000);
-					this.saveStandardRecord(timeSeconds, localRoster.slots.length, this.sessionWins);
-				}
-			} else {
-				this.session.winner = 'opponent';
-			}
-		}
-	}
-
-	private processFullRoster(didWin: boolean) {
-		if (!this.session) return;
-
-		if (this.session.role === 'local' && this.session.opponentRoster) {
-			const advanceRoster = didWin ? this.session.localRoster : this.session.opponentRoster;
-			const slot = advanceRoster.slots[advanceRoster.currentIndex];
-			if (slot) {
-				slot.completed = true;
-				advanceRoster.currentIndex++;
-				while (advanceRoster.currentIndex < advanceRoster.slots.length && advanceRoster.slots[advanceRoster.currentIndex].completed) {
-					advanceRoster.currentIndex++;
-				}
-			}
-			// Check winner regardless — currentIndex may already be past end if all slots completed
-			if (this.session.localRoster.slots.every(s => s.completed)) this.session.winner = 'local';
-			else if (this.session.opponentRoster.slots.every(s => s.completed)) this.session.winner = 'opponent';
+		const stocksOf = (index: number | null | undefined) => result.lastFrame?.players?.[index ?? -1]?.post?.stocksRemaining ?? 0;
+		const winner = game.opp == null ? (stocksOf(game.my) > 0 ? game.my : null) : getDuelWinner(result, game.my, game.opp);
+		// Quitting your own game takes it back. At one setup that goes for both players.
+		const quitter = result.gameEnd?.lrasInitiatorIndex;
+		const quit = winner !== quitter && (quitter === game.my || (this.session.role === 'local' && quitter === game.opp));
+		if (winner === undefined || quit) {
+			this.log.info('Game does not count: no winner, or quit');
 			return;
 		}
+		const didWin = winner === game.my;
+		if (didWin) this.wins++;
+		const kept = stocksOf(winner);
 
-		if (!didWin) return; // Loss: stay on same char
-
-		const roster = this.session.localRoster;
-		const slot = roster.slots[roster.currentIndex];
-		if (!slot) return;
-
-		slot.completed = true;
-		roster.currentIndex++;
-
-		while (roster.currentIndex < roster.slots.length && roster.slots[roster.currentIndex].completed) {
-			roster.currentIndex++;
+		const { settings, localRoster, opponentRoster } = this.session;
+		// Online, the friend's Froggi sends their roster after the same game. Without a connection it is kept here.
+		const theirs = game.againstFriend || !this.peerCode ? (this.link.open ? null : opponentRoster) : null;
+		if (settings.variant === 'standard') {
+			if (didWin) this.finish(theirs, game.oppChar);
+			else this.finish(localRoster, game.myChar);
+			this.setCarry(didWin, kept, game);
+		} else if (didWin) {
+			this.finish(localRoster, game.myChar);
+		} else if (settings.variant === 'challenge') {
+			localRoster.slots.forEach((slot) => { slot.completed = false; });
+			localRoster.currentIndex = 0;
+			this.notify('Iron Man Challenge reset!');
+		} else if (this.session.role === 'local') {
+			this.finish(theirs, game.oppChar);
 		}
 
-		if (roster.slots.every(s => s.completed)) {
-			this.session.winner = 'local';
-			if (this.fullRosterStartTime != null) {
-				const timeSeconds = Math.floor((Date.now() - this.fullRosterStartTime) / 1000);
-				this.saveFullRosterRecord(timeSeconds, roster.slots.length);
-			}
-		}
-	}
-
-	private processChallenge(didWin: boolean) {
-		if (!this.session) return;
-		const roster = this.session.localRoster;
-
-		if (!didWin) {
-			// Reset all progress
-			roster.slots.forEach(s => { s.completed = false; });
-			roster.currentIndex = 0;
-			this.messageHandler.sendMessage('Notification', 'Iron Man Challenge reset!', NotificationType.Warning);
-			return;
-		}
-
-		const slot = roster.slots[roster.currentIndex];
-		if (!slot) return;
-		slot.completed = true;
-		roster.currentIndex++;
-
-		// Win: all completed
-		if (roster.slots.every(s => s.completed)) {
-			this.session.winner = 'local';
-			if (this.challengeStartTime != null) {
-				const timeSeconds = Math.floor((Date.now() - this.challengeStartTime) / 1000);
-				this.saveChallengeRecord(timeSeconds, roster.slots.length);
-			}
-		}
-	}
-
-	// ── Peer sync ─────────────────────────────────────────────────────────────
-
-	private syncWithPeer() {
-		if (!this.session || this.peerSocket?.readyState !== WebSocket.OPEN) return;
-
-		this.peerSocket.send(JSON.stringify({
-			type: 'IronManRosterUpdate',
-			roster: this.session.localRoster,
-		} as IronManPeerMessage));
-	}
-
-	private applyOpponentRosterUpdate(roster: IronManRoster) {
-		if (!this.session) return;
-		this.session.opponentRoster = roster;
+		this.checkWinner();
 		this.emitState();
+		this.link.send({ type: 'IronManRosterUpdate', roster: localRoster });
+	}
+
+	/** Mark a character as done and move on to the next one. */
+	private finish(roster: IronManRoster | null, characterId: number | null) {
+		const slot = roster?.slots.find((s) => s.characterId === characterId && !this.isDone(s));
+		if (!roster || !slot) return;
+		if (this.session!.settings.variant === 'standard') slot.depleted = true;
+		else slot.completed = true;
+		const next = roster.slots.findIndex((s) => !this.isDone(s));
+		roster.currentIndex = next < 0 ? roster.slots.length : next;
+	}
+
+	/** Carry-over (rule): the winner keeps the stocks they lost and SDs that many at the start of the next game. */
+	private setCarry(didWin: boolean, kept: number, game: CurrentGame) {
+		const { settings, localRoster, opponentRoster } = this.session!;
+		const lost = settings.carryOver && kept > 0 ? settings.stocksPerChar - kept : 0;
+		this.carry = lost > 0 ? { winner: didWin ? 'my' : 'opp', stocks: kept } : null;
+		this.session!.pendingCarryStocks = lost > 0 ? lost : null;
+		if (!settings.carryOver) return;
+		const slot = (didWin ? localRoster : opponentRoster)?.slots.find((s) => s.characterId === (didWin ? game.myChar : game.oppChar));
+		if (slot) slot.stocksRemaining = kept;
+	}
+
+	private checkWinner() {
+		const session = this.session!;
+		if (session.winner) return;
+		const done = (roster: IronManRoster | null) => !!roster && roster.slots.every((slot) => this.isDone(slot));
+		if (session.settings.variant === 'standard') {
+			if (done(session.opponentRoster)) session.winner = 'local';
+			else if (done(session.localRoster)) session.winner = session.role === 'solo' ? 'local' : 'opponent'; // solo: the run is complete
+		} else if (done(session.localRoster)) session.winner = 'local';
+		else if (done(session.opponentRoster)) session.winner = 'opponent';
+		if (!session.winner) return;
+		session.endedAt = Date.now();
+		if (session.role === 'solo') this.saveRecord(session);
 	}
 
 	// ── Leaderboard ───────────────────────────────────────────────────────────
 
-	private saveChallengeRecord(timeSeconds: number, rosterSize: number) {
-		const entry: IronManLeaderboardEntry = { timeSeconds, completedAt: Date.now(), version: this.app.getVersion(), rosterSize };
-		const updated = [...this.settingsStore.getIronManLeaderboard(), entry]
-			.sort((a, b) => a.timeSeconds - b.timeSeconds).slice(0, 10);
-		this.settingsStore.setIronManLeaderboard(updated);
-		this.emitLeaderboard();
-	}
-
-	private saveFullRosterRecord(timeSeconds: number, rosterSize: number) {
-		const entry: IronManLeaderboardEntry = { timeSeconds, completedAt: Date.now(), version: this.app.getVersion(), rosterSize };
-		const updated = [...this.settingsStore.getIronManFullRosterLeaderboard(), entry]
-			.sort((a, b) => a.timeSeconds - b.timeSeconds).slice(0, 10);
-		this.settingsStore.setIronManFullRosterLeaderboard(updated);
-		this.emitLeaderboard();
-	}
-
-	private saveStandardRecord(timeSeconds: number, rosterSize: number, wins: number) {
-		const entry: IronManLeaderboardEntry = { timeSeconds, completedAt: Date.now(), version: this.app.getVersion(), rosterSize, wins };
-		const updated = [...this.settingsStore.getIronManStandardLeaderboard(), entry]
-			.sort((a, b) => (b.wins ?? 0) - (a.wins ?? 0) || a.timeSeconds - b.timeSeconds).slice(0, 10);
-		this.settingsStore.setIronManStandardLeaderboard(updated);
+	private saveRecord({ settings, startedAt, endedAt, localRoster }: IronManSession) {
+		const entry: IronManLeaderboardEntry = {
+			timeSeconds: Math.floor((endedAt! - startedAt) / 1000),
+			completedAt: endedAt!,
+			version: this.app.getVersion(),
+			rosterSize: localRoster.slots.length,
+			...(settings.variant === 'standard' ? { wins: this.wins } : {}),
+		};
+		// Ten per roster size: a short run must not push the long ones out.
+		const top = (entries: IronManLeaderboardEntry[]) => {
+			const same = [...entries.filter((e) => e.rosterSize === entry.rosterSize), entry]
+				.sort((a, b) => (b.wins ?? 0) - (a.wins ?? 0) || a.timeSeconds - b.timeSeconds).slice(0, 10);
+			return [...entries.filter((e) => e.rosterSize !== entry.rosterSize), ...same];
+		};
+		const store = this.settingsStore;
+		if (settings.variant === 'challenge') store.setIronManLeaderboard(top(store.getIronManLeaderboard()));
+		else if (settings.variant === 'full_roster') store.setIronManFullRosterLeaderboard(top(store.getIronManFullRosterLeaderboard()));
+		else store.setIronManStandardLeaderboard(top(store.getIronManStandardLeaderboard()));
 		this.emitLeaderboard();
 	}
 
@@ -663,11 +480,12 @@ export class IronManService {
 
 	// ── Helpers ───────────────────────────────────────────────────────────────
 
-	private resetCurrentGame() {
-		this.currentGameLocalCharId = null;
-		this.currentGameOppCharId = null;
-		this.currentGameValid = true;
-		this.messageHandler.sendMessage('IronManCurrentChar', { localCharId: null, oppCharId: null });
+	private notify(text: string) {
+		this.messageHandler.sendMessage('Notification', text, NotificationType.Warning, 6000);
+	}
+
+	private sendLobby() {
+		this.messageHandler.sendMessage('IronManLobbyState', this.lobby && { ...this.lobby });
 	}
 
 	public getSession(): IronManSession | null {

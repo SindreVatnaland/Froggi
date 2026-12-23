@@ -42,8 +42,8 @@ import { Froggi } from '../models/types/froggiConfigTypes';
 import type { WebhookProfile, RankChangeDiff, WebhookEvent } from '../models/types/webhook';
 import type { SecretAsk, SecretInfo } from './secrets';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
-import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoSoloWinPayload, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
-import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManGameResultPayload, IronManLeaderboard } from '../models/types/ironman';
+import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
+import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { LobbyState, MinigameType, LobbyPlayer } from '../models/types/lobby';
 
 export interface MessageEvents {
@@ -376,7 +376,6 @@ export interface MessageEvents {
 	BingoRevert: (message: string) => void;
 	BingoPeerConnect: (hostUrl: string) => void;
 	BingoDevSimulate: (instanceId: string, player: 'local' | 'opponent') => void;
-	BingoSoloWin: (data: BingoSoloWinPayload) => void;
 	GetBingoLeaderboard: () => void;
 	BingoLeaderboard: (data: BingoLeaderboard) => void;
 	BingoVoteState: (state: BingoVoteStates | null) => void;
@@ -399,12 +398,9 @@ export interface MessageEvents {
 	StopIronMan: () => void;
 	IronManState: (data: IronManStatePayload) => void;
 	IronManLobbyState: (data: IronManLobbyPayload | null) => void;
-	IronManGameResult: (data: IronManGameResultPayload) => void;
 	IronManPeerConnect: (hostUrl: string) => void;
-	IronManGuestRoster: (slots: IronManSession['localRoster']['slots']) => void;
 	GetIronManLeaderboard: () => void;
 	IronManLeaderboard: (data: IronManLeaderboard) => void;
-	IronManChallengeWin: (data: { timeSeconds: number; rosterSize: number }) => void;
 	/** Fires when a new game starts — carries the char the local player queued with */
 	IronManCurrentChar: (data: { localCharId: number | null; oppCharId: number | null }) => void;
 

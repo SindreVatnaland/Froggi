@@ -219,6 +219,15 @@ describe('ElectronGamesStore', () => {
         10000
     );
 
+    test('a singles game after a doubles game has two players', () => {
+        const player = (playerIndex: number) => ({ playerIndex, characterId: playerIndex, connectCode: `P#${playerIndex}` });
+        storeLiveStats.setGameSettings({ isTeams: true, players: [0, 1, 2, 3].map(player), matchInfo: { mode: "direct", bestOf: 3 } } as any);
+        storeLiveStats.setGameSettings({ isTeams: false, players: [player(1), player(0)] } as any);
+        const settings = storeLiveStats.getGameSettings()!;
+        expect(settings.players.map((p) => p.playerIndex)).toEqual([1, 0]);
+        expect([settings.isTeams, settings.matchInfo.bestOf]).toEqual([false, 3]);
+    });
+
     describe('Score Reset Between Sets', () => {
         async function playGame(file: string) {
             statsDisplay["getGameFiles"] = async () => [`${__dirname}/../sample-games/${file}`];

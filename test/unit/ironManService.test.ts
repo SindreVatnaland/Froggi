@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { EventEmitter } from 'events';
 import { IronManService } from '../../electron/services/ironmanService';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import type {
@@ -46,6 +47,16 @@ function makeSession(overrides: Partial<IronManSession> = {}): IronManSession {
 	};
 }
 
+/** A finished game as Slippi reports it: who placed first, ports of choice. */
+function makeResult(ports: [number, number], winner: number | null, extra: { method?: number; lras?: number; stocks?: [number, number]; percent?: [number, number] } = {}): any {
+	const { method = GM_GAME, lras = -1, stocks = [winner === ports[0] ? 2 : 0, winner === ports[1] ? 2 : 0], percent = [10, 20] } = extra;
+	return {
+		gameEnd: { gameEndMethod: method, lrasInitiatorIndex: lras, placements: winner == null ? [] : ports.map((playerIndex) => ({ playerIndex, position: playerIndex === winner ? 0 : 1 })) },
+		lastFrame: { frame: 9000, players: Object.fromEntries(ports.map((port, i) => [port, { post: { playerIndex: port, stocksRemaining: stocks[i], percent: percent[i] } }])) },
+		settings: { players: ports.map((playerIndex) => ({ playerIndex, characterId: 0, startStocks: 4 })), matchInfo: {} },
+	} as any;
+}
+
 function makePostGame(localStocks: number, oppStocks: number, lrasInitiator = -1): any {
 	return {
 		gameEnd: {
@@ -89,17 +100,30 @@ function makeGameSettings(localCharId: number, oppCharId?: number): any {
 
 // ── Test setup ────────────────────────────────────────────────────────────────
 
+/** One end of a connection between two services: what one sends, the other gets. */
+class FakeSocket extends EventEmitter {
+	static OPEN = 1;
+	readyState = 1;
+	other: FakeSocket | null = null;
+	send(text: string) { this.other?.emit('message', text); }
+	close() { if (this.readyState !== 1) return; this.readyState = 3; this.emit('close'); const other = this.other; this.other = null; other?.close(); }
+}
+let mockDial: ((url: string) => FakeSocket) | null = null;
+jest.mock('ws', () => Object.assign(function (url: string) { return mockDial!(url); }, { OPEN: 1 }));
+
 describe('IronManService', () => {
 	let localEmitter: TypedEmitter;
 	let clientEmitter: TypedEmitter;
 	let sendMessage: jest.Mock;
 	let saveLeaderboard: jest.Mock;
+	let connectCode: string | undefined;
 
 	beforeEach(() => {
 		localEmitter = new TypedEmitter();
 		clientEmitter = new TypedEmitter();
 		sendMessage = jest.fn();
 		saveLeaderboard = jest.fn();
+		connectCode = undefined;
 
 		void new IronManService(
 			{ info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
@@ -112,6 +136,7 @@ describe('IronManService', () => {
 				lobbyGame: null,
 			} as any,
 			{
+				getCurrentPlayerConnectCode: () => connectCode,
 				getIronManLeaderboard: jest.fn().mockReturnValue([]),
 				setIronManLeaderboard: saveLeaderboard,
 				getIronManFullRosterLeaderboard: jest.fn().mockReturnValue([]),
@@ -219,7 +244,7 @@ describe('IronManService', () => {
 		});
 
 		it("loss → the opponent's carry-over is pending", () => {
-			startSession(session({ carryOver: true }));
+			startSession(session({ carryOver: true, charOrder: 'free' }));
 			// First win (sets pending)
 			localEmitter.emit('GameSettings', makeGameSettings(1, 4));
 			localEmitter.emit('PostGameStats', makePostGame(2, 0));
@@ -232,7 +257,7 @@ describe('IronManService', () => {
 		});
 
 		it('all opponent chars depleted → local wins', () => {
-			startSession(session());
+			startSession(session({ charOrder: 'free' }));
 			playVsGame(1, 4, true);
 			playVsGame(2, 5, true);
 			playVsGame(3, 6, true);
@@ -433,6 +458,238 @@ describe('IronManService', () => {
 
 			const s = lastState()!;
 			expect(s.localRoster.currentIndex).toBe(0);
+		});
+	});
+
+	// ── Who won, and which games count ────────────────────────────────────────
+
+	describe('results', () => {
+		const solo = (variant: IronManSettings['variant'], rules: Partial<IronManSettings> = {}) => makeSession({ settings: makeSettings(variant, rules), opponentRoster: null, role: 'solo' });
+		const play = (localChar: number, result: any, ports: [number, number] = [0, 1]) => {
+			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: i ? 5 : localChar })) } as any);
+			localEmitter.emit('PostGameStats', result);
+		};
+
+		it('an opponent who quits with stocks left has lost', () => {
+			startSession(solo('challenge'));
+			play(1, makeResult([0, 1], null, { method: GM_NO_CONTEST, lras: 1, stocks: [3, 2] }));
+			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
+		});
+
+		it('time runs out: the one with more stocks wins', () => {
+			startSession(solo('full_roster'));
+			play(1, makeResult([0, 1], null, { method: 1, stocks: [2, 1] }));
+			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
+			play(2, makeResult([0, 1], null, { method: 1, stocks: [1, 2] }));
+			expect(lastState()!.localRoster.slots[1].completed).toBe(false);
+		});
+
+		it('a dropped connection or a tie is not a loss', () => {
+			startSession(solo('challenge'));
+			play(1, makeResult([0, 1], 0));
+			play(2, makeResult([0, 1], null, { method: GM_NO_CONTEST, stocks: [2, 3] }));
+			play(2, makeResult([0, 1], null, { stocks: [0, 0] }));
+			expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([true, false, false]);
+		});
+
+		it('a game that was already running at the start does not count', () => {
+			startSession(solo('full_roster'));
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
+			expect(lastState()!.localRoster.currentIndex).toBe(0);
+		});
+
+		it('games after the win change nothing', () => {
+			startSession(solo('challenge'));
+			for (const char of [1, 2, 3]) play(char, makeResult([0, 1], 0));
+			const won = lastState()!;
+			expect(won.winner).toBe('local');
+			expect(won.endedAt).toBeGreaterThanOrEqual(won.startedAt);
+			sendMessage.mockClear();
+			play(1, makeResult([0, 1], 1));
+			expect(sendMessage.mock.calls).toEqual([]);
+			expect(saveLeaderboard).toHaveBeenCalledTimes(1);
+		});
+
+		it('the playing character is cleared after a game with the wrong character too', () => {
+			startSession(solo('challenge'));
+			play(3, makeResult([0, 1], 0));
+			const shown = sendMessage.mock.calls.filter((c: any[]) => c[0] === 'IronManCurrentChar').map((c: any[]) => c[1]);
+			expect(shown.at(-1)).toEqual({ localCharId: null, oppCharId: null });
+		});
+
+		it('says why a game does not count', () => {
+			const said = () => sendMessage.mock.calls.filter((c: any[]) => c[0] === 'Notification').map((c: any[]) => c[1]);
+			startSession(solo('challenge'));
+			play(3, makeResult([0, 1], 0));
+			startSession(solo('challenge', { charOrder: 'free' }));
+			play(9, makeResult([0, 1], 0));
+			expect(said()).toEqual(['Next up is Donkey Kong. This game does not count.', 'Pick a character that is left. This game does not count.']);
+		});
+
+		it('the same game sent again (best of, who is who) is not a new game', () => {
+			startSession(solo('full_roster'));
+			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 1 }, { playerIndex: 1, characterId: 5 }] };
+			localEmitter.emit('GameSettings', start as any);
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
+			localEmitter.emit('GameSettings', start as any);
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
+			expect(lastState()!.localRoster.currentIndex).toBe(1);
+		});
+
+		it('doubles games do not count', () => {
+			startSession(solo('full_roster'));
+			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 1 })) } as any);
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
+			expect(lastState()!.localRoster.currentIndex).toBe(0);
+		});
+	});
+
+	describe('ports and order', () => {
+		const local = (rules: Partial<IronManSettings> = {}, variant: IronManSettings['variant'] = 'standard') => makeSession({ settings: makeSettings(variant, rules), role: 'local' });
+		const play = (ports: [number, number], chars: [number, number], winner: number) => {
+			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: chars[i] })) } as any);
+			localEmitter.emit('PostGameStats', makeResult(ports, winner));
+		};
+
+		it('Local: works on any two ports, the lowest is P1', () => {
+			startSession(local());
+			play([1, 3], [1, 4], 1);
+			expect(lastState()!.opponentRoster!.slots[0].depleted).toBe(true);
+			play([1, 3], [1, 5], 3);
+			expect(lastState()!.localRoster.slots[0].depleted).toBe(true);
+		});
+
+		it("Local: the signed-in player's port does not swap P1 and P2", () => {
+			startSession(local());
+			localEmitter.emit('CurrentPlayer', { playerIndex: 1, displayName: 'Frog' } as any);
+			play([0, 1], [1, 4], 0);
+			expect(lastState()!.opponentRoster!.slots[0].depleted).toBe(true);
+		});
+
+		it('finds me by connect code, also when the port changed since my last game', () => {
+			startSession(makeSession({ settings: makeSettings('full_roster'), opponentRoster: null, role: 'solo', localPlayerIndex: 0 }));
+			connectCode = 'FROG#1';
+			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 1, connectCode: 'FROG#1' }] } as any);
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 1));
+			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
+		});
+
+		it('against a CPU, the only person is me', () => {
+			startSession(makeSession({ settings: makeSettings('full_roster'), opponentRoster: null, role: 'solo', localPlayerIndex: null }));
+			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, type: 1 }, { playerIndex: 1, characterId: 1, type: 0 }] } as any);
+			localEmitter.emit('PostGameStats', makeResult([0, 1], 1));
+			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
+		});
+
+		it('Free: any character that is left counts, in every mode', () => {
+			for (const variant of ['full_roster', 'challenge'] as const) {
+				startSession(makeSession({ settings: makeSettings(variant, { charOrder: 'free' }), opponentRoster: null, role: 'solo' }));
+				play([0, 1], [3, 9], 0);
+				expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([false, false, true]);
+				play([0, 1], [3, 9], 0); // done already
+				expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([false, false, true]);
+				play([0, 1], [1, 9], 0);
+				play([0, 1], [2, 9], 0);
+				expect(lastState()!.winner).toBe('local');
+			}
+		});
+
+		it('Standard with a fixed order: the winner stays on, the loser sends the next', () => {
+			startSession(local());
+			play([0, 1], [2, 4], 0); // P1 must begin with 1
+			expect(lastState()!.opponentRoster!.slots.some((s) => s.depleted)).toBe(false);
+			play([0, 1], [1, 4], 0);
+			expect([lastState()!.localRoster.currentIndex, lastState()!.opponentRoster!.currentIndex]).toEqual([0, 1]);
+			play([0, 1], [1, 5], 1);
+			expect([lastState()!.localRoster.currentIndex, lastState()!.opponentRoster!.currentIndex]).toEqual([1, 1]);
+		});
+	});
+
+	// ── Online: two services joined by a fake connection ──────────────────────
+
+	describe('online', () => {
+		function side(name: string, code: string) {
+			const local = new TypedEmitter(), client = new TypedEmitter(), sent = jest.fn(), wss = new EventEmitter();
+			void new IronManService(
+				{ info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
+				{ getVersion: () => '1.0.0' } as any, local, client,
+				{ sendMessage: sent, ironManPeerWss: wss, lobbyGame: null } as any,
+				{ getCurrentPlayerConnectCode: () => code, getIronManLeaderboard: () => [], setIronManLeaderboard: jest.fn(), getIronManFullRosterLeaderboard: () => [], setIronManFullRosterLeaderboard: jest.fn(), getIronManStandardLeaderboard: () => [], setIronManStandardLeaderboard: jest.fn() } as any,
+			);
+			local.emit('CurrentPlayer', { playerIndex: 0, displayName: name } as any);
+			const last = (topic: string) => sent.mock.calls.filter((c: any[]) => c[0] === topic).at(-1)?.[1];
+			return { local, client, wss, session: () => last('IronManState')?.session as IronManSession, lobby: () => last('IronManLobbyState') };
+		}
+		function join(settings: IronManSettings) {
+			const host = side('Frog', 'FROG#1'), guest = side('Toad', 'TOAD#2');
+			mockDial = () => {
+				const [a, b] = [new FakeSocket(), new FakeSocket()]; a.other = b; b.other = a;
+				setImmediate(() => { host.wss.emit('connection', b); a.emit('open'); });
+				return a;
+			};
+			host.client.emit('IronManStartLobby', settings);
+			guest.client.emit('IronManPeerConnect', 'http://host');
+			return new Promise<{ host: typeof host; guest: typeof guest }>((done) => setTimeout(() => done({ host, guest }), 10));
+		}
+		const start = (role: 'host' | 'guest', settings: IronManSettings, chars: number[]) => makeSession({ settings, role, localRoster: makeRoster(chars), opponentRoster: null, localPlayerIndex: null, opponentConnected: true });
+		/** Both Froggis see the same game: the host on port 1, the guest on port 2. */
+		const game = (sides: { local: TypedEmitter }[], chars: [number, number], winner: number) => sides.forEach(({ local }) => {
+			local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: chars[0], connectCode: 'FROG#1' }, { playerIndex: 1, characterId: chars[1], connectCode: 'TOAD#2' }] } as any);
+			local.emit('PostGameStats', makeResult([0, 1], winner));
+		});
+
+		it('both see the name of the other in the lobby', async () => {
+			const { host, guest } = await join(makeSettings());
+			expect([host.lobby().opponentName, guest.lobby().opponentName]).toEqual(['Toad', 'Frog']);
+		});
+
+		it('both see the roster of the other as soon as both have started, in any order', async () => {
+			for (const first of ['host', 'guest'] as const) {
+				const settings = makeSettings(), { host, guest } = await join(settings);
+				const go = { host: () => host.client.emit('StartIronMan', start('host', settings, [1, 2, 3])), guest: () => guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6])) };
+				go[first](); (first === 'host' ? guest : host).lobby(); expect((first === 'host' ? guest : host).lobby().opponentReady).toBe(true);
+				go[first === 'host' ? 'guest' : 'host']();
+				expect(host.session().opponentRoster!.slots.map((s) => s.characterId)).toEqual([4, 5, 6]);
+				expect(guest.session().opponentRoster!.slots.map((s) => s.characterId)).toEqual([1, 2, 3]);
+			}
+		});
+
+		it('a shared random roster starts the guest too', async () => {
+			const settings = makeSettings('full_roster', { charSelection: 'random', randomSync: 'shared' }), { host, guest } = await join(settings);
+			host.client.emit('StartIronMan', start('host', settings, [7, 8, 9]));
+			expect(guest.session().localRoster.slots.map((s) => s.characterId)).toEqual([7, 8, 9]);
+			expect(host.session().opponentRoster!.slots.map((s) => s.characterId)).toEqual([7, 8, 9]);
+		});
+
+		it('the host changes the rules after the guest was ready: the guest chooses again', async () => {
+			const settings = makeSettings(), { host, guest } = await join(settings);
+			guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
+			host.client.emit('IronManUpdateLobbySettings', { ...settings });
+			expect(guest.session()).not.toBeNull(); // the same rules
+			host.client.emit('IronManUpdateLobbySettings', { ...settings, rosterSize: 5 });
+			expect(guest.session()).toBeNull();
+			expect(guest.lobby().settings.rosterSize).toBe(5);
+			expect(host.lobby().opponentReady).toBe(false);
+		});
+
+		it('both agree on who won, in Standard and in Full Roster', async () => {
+			for (const variant of ['standard', 'full_roster'] as const) {
+				const settings = makeSettings(variant), { host, guest } = await join(settings);
+				host.client.emit('StartIronMan', start('host', settings, [1, 2, 3]));
+				guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
+				if (variant === 'standard') for (const char of [4, 5, 6]) game([host, guest], [1, char], 0);
+				else for (const char of [1, 2, 3]) game([host, guest], [char, 4], 0);
+				expect([host.session().winner, guest.session().winner]).toEqual(['local', 'opponent']);
+			}
+		});
+
+		it("a game against someone else leaves the friend's roster alone", async () => {
+			const settings = makeSettings(), { host, guest } = await join(settings);
+			host.client.emit('StartIronMan', start('host', settings, [1, 2, 3]));
+			guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
+			host.local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 1, connectCode: 'FROG#1' }, { playerIndex: 1, characterId: 4, connectCode: 'ELSE#9' }] } as any);
+			host.local.emit('PostGameStats', makeResult([0, 1], 0));
+			expect(host.session().opponentRoster!.slots[0].depleted).toBe(false);
 		});
 	});
 

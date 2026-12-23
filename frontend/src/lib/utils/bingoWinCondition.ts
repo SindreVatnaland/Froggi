@@ -1,81 +1,67 @@
-import type { BingoTile, BingoControlledLine, BingoWinCondition } from '../models/types/bingo';
+import type { BingoBoard, BingoControlledLine, BingoTile, BingoWinCondition, BingoWinState } from '../models/types/bingo';
 
-export function countLines(tiles: BingoTile[], sz: number, filter: (b: BingoTile) => boolean): number {
-	const done = new Set(tiles.map((b, i) => (filter(b) ? i : -1)).filter(i => i >= 0));
-	let n = 0;
-	for (let r = 0; r < sz; r++) {
-		if (Array.from({ length: sz }, (_, c) => r * sz + c).every(i => done.has(i))) n++;
-	}
-	for (let c = 0; c < sz; c++) {
-		if (Array.from({ length: sz }, (_, r) => r * sz + c).every(i => done.has(i))) n++;
-	}
-	if (Array.from({ length: sz }, (_, i) => i * sz + i).every(i => done.has(i))) n++;
-	if (Array.from({ length: sz }, (_, i) => i * sz + (sz - 1 - i)).every(i => done.has(i))) n++;
-	return n;
+type Owns = (tile: BingoTile) => boolean;
+export const isMine: Owns = (tile) => tile.completedBy === 'local' || tile.completedBy === 'both';
+export const isTheirs: Owns = (tile) => tile.completedBy === 'opponent' || tile.completedBy === 'both';
+
+/** Lockout and Row Control: whoever has a tile first keeps it. */
+export const isExclusive = (wc: BingoWinCondition) => wc === 'lockout' || wc === 'rowcontrol';
+
+const owned = (tiles: BingoTile[], owns: Owns) => new Set(tiles.flatMap((tile, i) => (owns(tile) ? [i] : [])));
+const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+const rows = (size: number) => range(size).map((r) => range(size).map((c) => r * size + c));
+const columns = (size: number) => range(size).map((c) => range(size).map((r) => r * size + c));
+const diagonals = (size: number) => [range(size).map((i) => i * size + i), range(size).map((i) => i * size + size - 1 - i)];
+
+/** Complete rows, columns and diagonals, as tile positions. */
+export function completeLines(tiles: BingoTile[], size: number, owns: Owns): number[][] {
+	const done = owned(tiles, owns);
+	return [...rows(size), ...columns(size), ...diagonals(size)].filter((line) => line.every((i) => done.has(i)));
 }
 
-export function countControlledLines(tiles: BingoTile[], sz: number, player: 'local' | 'opponent'): number {
-	const mine = (b: BingoTile) =>
-		player === 'local'
-			? b.completedBy === 'local' || b.completedBy === 'both'
-			: b.completedBy === 'opponent' || b.completedBy === 'both';
-	const required = Math.floor(sz / 2) + 1;
-	let n = 0;
-	for (let r = 0; r < sz; r++) {
-		const line = Array.from({ length: sz }, (_, c) => r * sz + c);
-		if (line.filter(i => mine(tiles[i])).length >= required) n++;
-	}
-	for (let c = 0; c < sz; c++) {
-		const line = Array.from({ length: sz }, (_, r) => r * sz + c);
-		if (line.filter(i => mine(tiles[i])).length >= required) n++;
-	}
-	// Main diagonal (top-left → bottom-right)
-	const d1 = Array.from({ length: sz }, (_, i) => i * sz + i);
-	if (d1.filter(i => mine(tiles[i])).length >= required) n++;
-	// Anti-diagonal (top-right → bottom-left)
-	const d2 = Array.from({ length: sz }, (_, i) => i * sz + (sz - 1 - i));
-	if (d2.filter(i => mine(tiles[i])).length >= required) n++;
-	return n;
+/** Rows and columns held with more than half of their tiles. */
+export function controlledLines(tiles: BingoTile[], size: number, owns: Owns): (BingoControlledLine & { tiles: number[] })[] {
+	const done = owned(tiles, owns);
+	return [
+		...rows(size).map((line, index) => ({ type: 'row' as const, index, tiles: line })),
+		...columns(size).map((line, index) => ({ type: 'col' as const, index, tiles: line })),
+	].filter((line) => line.tiles.filter((i) => done.has(i)).length > size / 2);
 }
 
-export function getControlledLines(tiles: BingoTile[], sz: number, player: 'local' | 'opponent'): BingoControlledLine[] {
-	const mine = (b: BingoTile) =>
-		player === 'local'
-			? b.completedBy === 'local' || b.completedBy === 'both'
-			: b.completedBy === 'opponent' || b.completedBy === 'both';
-	const required = Math.floor(sz / 2) + 1;
-	const lines: BingoControlledLine[] = [];
-	for (let r = 0; r < sz; r++) {
-		const line = Array.from({ length: sz }, (_, c) => r * sz + c);
-		if (line.filter(i => mine(tiles[i])).length >= required) lines.push({ type: 'row', index: r });
-	}
-	for (let c = 0; c < sz; c++) {
-		const line = Array.from({ length: sz }, (_, r) => r * sz + c);
-		if (line.filter(i => mine(tiles[i])).length >= required) lines.push({ type: 'col', index: c });
-	}
-	return lines;
-}
-
-export function hasWon(tiles: BingoTile[], size: number, wc: BingoWinCondition): boolean {
-	if (wc === 'full') return tiles.every(b => b.completed);
-	if (wc === 'lockout') {
-		const total = tiles.length;
-		const localCount = tiles.filter(b => b.completedBy === 'local' || b.completedBy === 'both').length;
-		const oppCount = tiles.filter(b => b.completedBy === 'opponent' || b.completedBy === 'both').length;
-		return localCount > total / 2 || oppCount > total / 2;
-	}
-	if (wc === 'rowcontrol') {
-		return countControlledLines(tiles, size, 'local') >= 3 || countControlledLines(tiles, size, 'opponent') >= 3;
-	}
-	const n = wc as number;
-	const localLines = countLines(tiles, size, b => b.completedBy === 'local' || b.completedBy === 'both');
-	const oppLines = countLines(tiles, size, b => b.completedBy === 'opponent' || b.completedBy === 'both');
-	return localLines >= n || oppLines >= n;
-}
-
-export function scoreTarget(tiles: BingoTile[], _size: number, wc: BingoWinCondition): number {
+/** The score that wins: lines, or tiles for Lockout (more than half) and Full Board (every one). */
+export function scoreTarget(tileCount: number, wc: BingoWinCondition): number {
 	if (wc === 'rowcontrol') return 3;
-	if (wc === 'lockout') return Math.floor(tiles.length / 2) + 1;
-	if (wc === 'full') return tiles.length;
-	return wc as number;
+	if (wc === 'lockout') return Math.floor(tileCount / 2) + 1;
+	if (wc === 'full') return tileCount;
+	return wc;
+}
+
+/** The score of both, and who has won. The only place that knows the rules: the service, the page and the overlays read this. */
+export function getWinState({ tiles, size }: Pick<BingoBoard, 'tiles' | 'size'>, wc: BingoWinCondition, solo = false): BingoWinState {
+	const target = scoreTarget(tiles.length, wc);
+	const side = (owns: Owns) => {
+		if (wc === 'rowcontrol') {
+			const lines = controlledLines(tiles, size, owns);
+			return { score: lines.length, won: lines.length >= target, tiles: [], lines: lines.map(({ type, index }) => ({ type, index })) };
+		}
+		if (wc === 'lockout' || wc === 'full') {
+			const done = [...owned(tiles, owns)], won = done.length >= target;
+			return { score: done.length, won, tiles: won ? done : [] };
+		}
+		const lines = completeLines(tiles, size, owns);
+		return { score: lines.length, won: lines.length >= target, tiles: [...new Set(lines.flat())] };
+	};
+	const mine = side(isMine), theirs = side(isTheirs);
+	return {
+		localWinTileIndices: mine.tiles,
+		oppWinTileIndices: theirs.tiles,
+		...(wc === 'rowcontrol' ? { localControlledLines: mine.lines, oppControlledLines: theirs.lines } : {}),
+		localScore: mine.score,
+		oppScore: solo ? null : theirs.score,
+		scoreTarget: target,
+		scoreUnit: wc === 'lockout' || wc === 'full' ? 'tiles' : 'lines',
+		hasWon: mine.won || theirs.won,
+		localWinner: mine.won,
+		oppWinner: theirs.won,
+	};
 }

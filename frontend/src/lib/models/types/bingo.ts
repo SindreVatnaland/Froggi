@@ -117,6 +117,8 @@ export interface BingoSession {
 	board: BingoBoard;
 	settings: BingoSettings;
 	startedAt: number;
+	/** When somebody won: the clock stops there. */
+	endedAt?: number;
 	localPlayerIndex: number | null;
 	role: BingoRole;
 	opponentConnected: boolean;
@@ -181,6 +183,7 @@ export interface BingoTilesRollingPayload {
 }
 
 export interface BingoLobbyPayload {
+	role: 'host' | 'guest';
 	opponentConnected: boolean;
 	opponentName: string | null;
 	localName: string;
@@ -213,13 +216,6 @@ export interface BingoWinState {
 
 export interface BingoStatePayload {
 	session: BingoSession | null;
-}
-
-export interface BingoSoloWinPayload {
-	timeSeconds: number;
-	boardSize: 3 | 4 | 5;
-	winCondition: BingoWinCondition;
-	difficulty: BingoDifficulty;
 }
 
 export interface BingoLeaderboardEntry {

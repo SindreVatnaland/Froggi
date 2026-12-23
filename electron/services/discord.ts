@@ -5,7 +5,7 @@ import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { BingoStatePayload, BingoSession, BingoLobbyPayload } from '../../frontend/src/lib/models/types/bingo';
-import type { IronManStatePayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
+import type { IronManLobbyPayload, IronManStatePayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { ElectronGamesStore } from './store/storeGames';
@@ -24,7 +24,8 @@ export class DiscordRpc {
 	rpc: Client = new Client({ transport: 'ipc' });
 	activity: Presence;
 	private activeBingoSession: BingoSession | null = null;
-	private activeBingoLobby: BingoLobbyPayload | null = null;
+	/** An open minigame lobby: friends join it with Discord's Join button. */
+	private activeLobby: { game: 'Bingo' | 'Iron Man'; lobby: BingoLobbyPayload | IronManLobbyPayload } | null = null;
 	private activeIronManSession: IronManSession | null = null;
 	private ngrokUrl: string | undefined = undefined;
 
@@ -58,7 +59,7 @@ export class DiscordRpc {
 				await (this.rpc as Client & { subscribe: (event: string, cb: (data: unknown) => void) => Promise<unknown> })
 					.subscribe('ACTIVITY_JOIN', (data: unknown) => {
 						const secret = (data as { secret?: string })?.secret;
-						this.log.info('Discord ACTIVITY_JOIN received, secret:', secret);
+						this.log.info('Discord ACTIVITY_JOIN received');
 						// Route through the normal connect-code join (detects bingo/ironman via /lobby-info).
 						if (secret) this.messageHandler.sendMessage('JoinWithCode', secret);
 					});
@@ -158,14 +159,17 @@ export class DiscordRpc {
 			if (provider === 'ngrok') this.ngrokUrl = url || undefined;
 		});
 
-		this.localEmitter.on('BingoLobbyState', (data: BingoLobbyPayload | null) => {
-			this.activeBingoLobby = data;
-			if (data) {
-				this.setLobbyActivity(data);
-			} else if (!this.activeBingoSession && !this.activeIronManSession) {
-				this.setNonGameActivity('Menu');
+		const onLobby = (game: 'Bingo' | 'Iron Man', lobby: BingoLobbyPayload | IronManLobbyPayload | null) => {
+			if (lobby) {
+				this.activeLobby = { game, lobby };
+				this.setLobbyActivity();
+			} else if (this.activeLobby?.game === game) {
+				this.activeLobby = null;
+				if (!this.activeBingoSession && !this.activeIronManSession) this.setNonGameActivity('Menu');
 			}
-		});
+		};
+		this.localEmitter.on('BingoLobbyState', (lobby: BingoLobbyPayload | null) => onLobby('Bingo', lobby));
+		this.localEmitter.on('IronManLobbyState', (lobby: IronManLobbyPayload | null) => onLobby('Iron Man', lobby));
 
 		// ── Minigame presence ────────────────────────────────────────────────────
 
@@ -218,16 +222,15 @@ export class DiscordRpc {
 		};
 	}
 
-	private setLobbyActivity(lobby: BingoLobbyPayload) {
-		// Only the host has an ngrok URL, so its presence is the joinable one.
-		const role = this.ngrokUrl ? 'host' : 'guest';
-		const party = this.buildPartyJoin('bingo-lobby', role, lobby.opponentConnected);
+	private setLobbyActivity() {
+		const { game, lobby } = this.activeLobby!;
+		const party = this.buildPartyJoin(`${game.replace(' ', '').toLowerCase()}-lobby`, lobby.role, lobby.opponentConnected);
 		const state = lobby.opponentConnected
 			? `${shortName(lobby.opponentName)} connected`
 			: 'Waiting for opponent…';
 		this.activity = {
 			...this.activity,
-			details: 'Bingo · Lobby',
+			details: `${game} · Lobby`,
 			state,
 			startTimestamp: undefined,
 			endTimestamp: undefined,
@@ -321,8 +324,8 @@ export class DiscordRpc {
 			this.setBingoActivity(this.activeBingoSession);
 			return;
 		}
-		if (!state && this.activeBingoLobby) {
-			this.setLobbyActivity(this.activeBingoLobby);
+		if (!state && this.activeLobby) {
+			this.setLobbyActivity();
 			return;
 		}
 		if (!state && this.activeIronManSession) {

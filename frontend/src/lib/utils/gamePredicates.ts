@@ -14,6 +14,19 @@ export const findSettingsPlayer = <T extends { playerIndex: number }>(
     return players?.find((player) => player?.playerIndex === playerIndex) ?? undefined;
 }
 
+/** Which player is "me" in a game that starts: my connect code (online), the only person (against a CPU), the port
+ *  of my last game, else the first. The `CurrentPlayer` event comes after `GameSettings`, so its port is the last game's. */
+export const findLocalPlayer = <T extends { playerIndex: number; connectCode?: string | null; type?: number | null }>(
+    players: (T | null | undefined)[] | null | undefined,
+    connectCode: string | null | undefined,
+    lastIndex: number | null | undefined,
+): T | undefined => {
+    const all = (players ?? []).filter((player): player is T => !!player);
+    const mine = connectCode ? all.find((player) => player.connectCode === connectCode) : undefined;
+    const people = all.filter((player) => player.type !== 1);
+    return mine ?? (people.length === 1 ? people[0] : findSettingsPlayer(all, lastIndex)) ?? all[0];
+}
+
 /** Winning player's port index (playerIndex), or undefined for ties / handwarmers / no result. */
 export const getWinnerIndex = (game: GameStats | undefined): number | undefined => {
     if (!game) return;
@@ -29,9 +42,17 @@ export const getWinnerIndex = (game: GameStats | undefined): number | undefined 
     }
 
     if (game.gameEnd.gameEndMethod === TIME) return timeoutWinnerIndex(game)
-    const placements = game.gameEnd.placements;
+    const placements = game.gameEnd.placements ?? [];
     if (placements.filter(placement => placement.position === 0).length >= 2) return
     return placements.find(placement => placement.position === 0)?.playerIndex
+}
+
+/** Who won a one on one (minigames). undefined = no result: a tie, a warm-up, a dropped connection. The last stock
+ *  decides: leaving right after it is not quitting. */
+export const getDuelWinner = (game: GameStats, a: number, b: number): number | undefined => {
+    const hasStocks = (index: number) => (game.lastFrame?.players?.[index]?.post?.stocksRemaining ?? 0) > 0;
+    if (hasStocks(a) !== hasStocks(b)) return hasStocks(a) ? a : b;
+    return game.gameEnd ? getWinnerIndex(game) : undefined;
 }
 
 const TIME = 1 // GameEndMethod.TIME

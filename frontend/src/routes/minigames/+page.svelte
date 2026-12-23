@@ -1,21 +1,29 @@
+<script context="module" lang="ts">
+	/** The friend whose next game I wait for. Kept while other pages are open. */
+	let waitingFor = '';
+</script>
+
 <script lang="ts">
 	import {
 		bingoSession, bingoLobby, electronEmitter, currentPlayer,
-		urls, remoteAccess, ngrokStatus, tailscaleStatus, bingoRevertMessage, bingoLeaderboard,
+		urls, remoteAccess, ngrokStatus, tailscaleStatus, bingoLeaderboard,
 		ironManSession, ironManLobby, ironManLeaderboard, ironManCurrentChar,
-		froggiSettings, twitchUsername, bingoVoteState, pendingJoinCode,
+		froggiSettings, twitchUsername, bingoVoteStates, pendingJoinCode,
 	} from '$lib/utils/store.svelte';
+	import { dev } from '$app/environment';
+	import { groupBy, shuffle } from 'lodash';
 	import { encryptUrl, decryptUrl, isEncryptedHash } from '$lib/utils/urlCrypto';
 	import { fly } from 'svelte/transition';
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { generateBoard } from '$lib/utils/bingoGenerator';
-	import { countLines, countControlledLines, getControlledLines, hasWon as bingoHasWon, scoreTarget as bingoScoreTarget } from '$lib/utils/bingoWinCondition';
-	import type { BingoSettings, BingoTile, BingoRole, BingoDifficulty, BingoWinCondition, BingoVoteActionType } from '$lib/models/types/bingo';
-	import type { IronManSettings, IronManRoster, IronManCharSelection, IronManRandomSync } from '$lib/models/types/ironman';
+	import { getWinState } from '$lib/utils/bingoWinCondition';
+	import type { BingoSettings, BingoRole, BingoDifficulty, BingoWinCondition, BingoVoteActionType } from '$lib/models/types/bingo';
+	import type { IronManSettings, IronManRoster, IronManCharSelection, IronManRandomSync, IronManSession } from '$lib/models/types/ironman';
 	import { IRONMAN_CHARS, IRONMAN_CHAR_NAMES, IRONMAN_CHAR_FALLBACK } from '$lib/models/types/ironman';
 	import { tooltip } from 'svooltip';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
 	import IronManRosterGrid from '$lib/components/ironman/IronManRosterGrid.svelte';
+	import IronManPicker from '$lib/components/ironman/IronManPicker.svelte';
 	import ScoreProgressBar from '$lib/components/ScoreProgressBar.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
 	import OverlayRow from '$lib/components/OverlayRow.svelte';
@@ -25,25 +33,128 @@
 	import { hostSetup } from '$lib/utils/hostSetup';
 
 	type Game = 'bingo' | 'ironman';
-	type Mode = 'solo' | 'host' | 'guest';
-	type ImMode = 'solo' | 'host' | 'guest' | 'local';
 
 	let selectedGame: Game | null = null;
 
-	function selectGame(game: Game) {
-		selectedGame = game;
+	// ── Alone, hosting, joined, or two players at this computer ──────────────
+	let connMode: 'idle' | 'host' | 'guest' | 'local' = waitingFor ? 'guest' : 'idle';
+	$: mode = (connMode === 'idle' ? 'solo' : connMode) as 'solo' | 'host' | 'guest' | 'local';
+	$: open = $bingoSession ?? $bingoLobby ?? $ironManSession ?? $ironManLobby;
+
+	// Opened again while hosting or playing: back to where it was, with the same rules.
+	let restored = false;
+	$: if (open && !restored) {
+		restored = true;
+		if (connMode === 'idle' && open.role !== 'solo') connMode = open.role;
+		selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
+		settings = ($bingoSession ?? $bingoLobby)?.settings ?? settings;
+		imSettings = ($ironManSession ?? $ironManLobby)?.settings ?? imSettings;
 	}
 
-	// ── Global connection state ────────────────────────────────────────────
-	let connMode: 'idle' | 'host' | 'guest' | 'local' = 'idle';
-	let guestPersistUrl = '';
-	let waitingForHostLobby = false;
-	let isPollingForHost = false;
-	let hostPollTimer: ReturnType<typeof setInterval> | null = null;
+	// ── Joining a friend ──────────────────────────────────────────────────────
+	let guestPersistUrl = waitingFor;
 	let showJoinView = false;
-	// Public-invite toggle state — owned here so it survives HostInviteRow's remount
+	let joinHash = '';
+	let joinConnecting = false;
+	let joinError = '';
+	/** On the way to the host: until the game opens here, or ten seconds have passed. */
+	let connecting = false;
+	let connectTimer: ReturnType<typeof setTimeout> | undefined;
+	let hostPollTimer: ReturnType<typeof setInterval> | null = null;
+
+	function join(game: Game, url: string) {
+		connecting = true;
+		clearTimeout(connectTimer);
+		connectTimer = setTimeout(() => (connecting = false), 10000);
+		selectedGame = game;
+		$electronEmitter.emit(game === 'bingo' ? 'BingoPeerConnect' : 'IronManPeerConnect', url);
+	}
+
+	async function openGameOf(url: string): Promise<Game | null> {
+		const res = await fetch(url + '/lobby-info', { headers: { 'ngrok-skip-browser-warning': 'true' } });
+		if (!res.ok) throw new Error(`lobby-info ${res.status}`);
+		return (await res.json()).game;
+	}
+
+	/** The host has not chosen a game, or is between two: join when the next one opens. */
+	function waitForGame(url: string) {
+		if (hostPollTimer) return;
+		const timer = setInterval(async () => {
+			const game = await openGameOf(url).catch(() => null);
+			if (!game || hostPollTimer !== timer) return;
+			stopWaiting();
+			join(game, url);
+		}, 2000);
+		hostPollTimer = timer;
+	}
+
+	function stopWaiting() {
+		if (hostPollTimer) clearInterval(hostPollTimer);
+		hostPollTimer = null;
+	}
+
+	$: if (open) {
+		connecting = false;
+		stopWaiting();
+	}
+	// A guest is where the host is.
+	$: if (open && connMode === 'guest') selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
+	$: if (connMode === 'guest' && !open && !connecting && !joinConnecting) {
+		selectedGame = null;
+		if (guestPersistUrl) waitForGame(guestPersistUrl);
+		else connMode = 'idle';
+	}
+
+	async function joinGame() {
+		const raw = joinHash.trim();
+		if (!raw) return;
+		joinConnecting = true;
+		joinError = '';
+		try {
+			const url = (isEncryptedHash(raw) ? decryptUrl(raw, $froggiSettings?.version ?? 'froggi') : raw).replace(/\/$/, '');
+			const own = [$remoteAccess?.ngrok, $remoteAccess?.tailscale, $urls?.external, $urls?.local].map((u) => u?.replace(/\/$/, ''));
+			if (own.includes(url)) {
+				joinError = 'This is your own code. Send it to a friend, and they join you.';
+			} else {
+				const game = await openGameOf(url);
+				connMode = 'guest';
+				guestPersistUrl = waitingFor = url;
+				showJoinView = false;
+				if (game) join(game, url);
+			}
+		} catch (err) {
+			console.warn('[Froggi] Join failed:', err);
+			joinError = 'Could not connect. Check the code, and that you both have the same version of Froggi.';
+		}
+		joinConnecting = false;
+	}
+
+	function disconnectGuest() {
+		stopWaiting();
+		connecting = false;
+		confirmingEnd = false;
+		guestPersistUrl = waitingFor = '';
+		connMode = 'idle';
+		selectedGame = null;
+		$electronEmitter.emit('StopBingo');
+		$electronEmitter.emit('StopIronMan');
+	}
+
+	// A froggi://join/<code> link or Discord "Join" landed here.
+	$: if ($pendingJoinCode) {
+		joinHash = $pendingJoinCode;
+		pendingJoinCode.set(null);
+		showJoinView = true;
+		void joinGame();
+	}
+
+	// ── Hosting ───────────────────────────────────────────────────────────────
+
+	// Public-invite toggle state: owned here so it survives HostInviteRow's remount
 	// when the host picks a game (host entry → per-game block).
 	let invitePublic = false;
+	// Game start clears the public invite backend-side; keep the host UI toggle in sync.
+	$: if (isActive || imIsActive) invitePublic = false;
 
 	function resetInvite() {
 		if (!invitePublic) return;
@@ -67,158 +178,61 @@
 		hostSetupOpen = true;
 	}
 
-	function leaveHostMode() {
-		if (inLobby || isActive) { connecting = false; showingRestartSettings = false; $electronEmitter.emit('StopBingo'); }
-		if (imInLobby || imIsActive) { imConnecting = false; $electronEmitter.emit('StopIronMan'); }
-		resetInvite();
-		hostSetupOpen = false;
-		connMode = 'idle';
-		selectedGame = null;
-	}
-
 	function enterLocalMode() {
 		connMode = 'local';
 		selectedGame = 'ironman';
 	}
 
-	function leaveLocalMode() {
-		if (imIsActive) { imConnecting = false; $electronEmitter.emit('StopIronMan'); }
-		connMode = 'idle';
-		selectedGame = null;
+	function closeGame() {
+		showingRestartSettings = false;
+		confirmingEnd = false;
+		if (inLobby || isActive) $electronEmitter.emit('StopBingo');
+		if (imInLobby || imIsActive) $electronEmitter.emit('StopIronMan');
 	}
 
-	function hostBackFromGame() {
-		if (selectedGame === 'bingo') { connecting = false; showingRestartSettings = false; $electronEmitter.emit('StopBingo'); }
-		else if (selectedGame === 'ironman') { imConnecting = false; $electronEmitter.emit('StopIronMan'); }
+	/** Back to choosing a game. A friend stays, and joins the next one. */
+	function backToGames() {
+		closeGame();
 		resetInvite();
 		selectedGame = null;
+		if (connMode === 'local') connMode = 'idle';
 	}
 
-	function hostSelectBingo() {
-		if (imInLobby || imIsActive) { imConnecting = false; $electronEmitter.emit('StopIronMan'); }
-		selectedGame = 'bingo';
-		enterLobby();
-	}
-
-	function hostSelectIronMan() {
-		if (inLobby || isActive) { connecting = false; showingRestartSettings = false; $electronEmitter.emit('StopBingo'); }
-		selectedGame = 'ironman';
-		imHostLobby();
-	}
-
-	function disconnectGuest() {
-		stopGuestPolling();
-		connecting = false;
-		imConnecting = false;
-		$electronEmitter.emit('StopBingo');
-		$electronEmitter.emit('StopIronMan');
+	function leaveHostMode() {
+		backToGames();
+		hostSetupOpen = false;
 		connMode = 'idle';
-		guestPersistUrl = '';
-		waitingForHostLobby = false;
-		selectedGame = null;
 	}
 
-	function startGuestPolling(url: string) {
-		if (isPollingForHost) return;
-		isPollingForHost = true;
-		hostPollTimer = setInterval(async () => {
-			try {
-				const r = await fetch(url + '/lobby-info', { headers: { 'ngrok-skip-browser-warning': 'true' } });
-				if (!r.ok) return;
-				const { game } = await r.json() as { game: 'bingo' | 'ironman' | null };
-				if (game === 'bingo') {
-					stopGuestPolling();
-					waitingForHostLobby = false;
-					selectedGame = 'bingo';
-					guestUrl = url;
-					joinAsGuest();
-				} else if (game === 'ironman') {
-					stopGuestPolling();
-					waitingForHostLobby = false;
-					selectedGame = 'ironman';
-					imGuestUrl = url;
-					imJoinGuest();
-				}
-			} catch { /* network error — retry next tick */ }
-		}, 2000);
+	function hostGame(game: Game) {
+		closeGame();
+		selectedGame = game;
+		if (game === 'bingo') $electronEmitter.emit('BingoStartLobby');
+		else $electronEmitter.emit('IronManStartLobby', imSettings);
 	}
 
-	function stopGuestPolling() {
-		if (hostPollTimer) { clearInterval(hostPollTimer); hostPollTimer = null; }
-		isPollingForHost = false;
-	}
+	// Where a friend reaches this host: ngrok first, else Tailscale with Funnel on.
+	$: setup = hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess);
+	$: shareUrl = setup.state === 'ready' ? setup.url : '';
+	$: usesTailscale = setup.state === 'ready' && setup.via === 'tailscale';
+	$: shareCode = shareUrl ? encryptUrl(shareUrl, $froggiSettings?.version ?? 'froggi') : '';
+	$: overlayBase = ($remoteAccess?.tailscale ?? $urls?.external ?? $urls?.local ?? '').replace(/\/$/, '');
+	$: overlayUrl = overlayBase && `${overlayBase}/obs/game-preview`;
+	// Watch-opponent overlay (their live game streamed over the peer).
+	$: opponentOverlayUrl = overlayBase && `${overlayBase}/obs/opponent`;
 
-	// Unified join flow
-	let joinHash = '';
-	let joinConnecting = false;
-	let joinError = '';
-
-	async function joinGame() {
-		if (!joinHash.trim()) return;
-		joinConnecting = true;
-		joinError = '';
-		const raw = joinHash.trim();
-		const version = $froggiSettings?.version ?? 'froggi';
-		let baseUrl: string;
-		try {
-			baseUrl = isEncryptedHash(raw) ? decryptUrl(raw, version) : raw;
-			baseUrl = baseUrl.replace(/\/$/, '');
-			console.log('[Froggi] Join decrypt — input:', raw, '→ url:', baseUrl);
-			// You can't join your own lobby — bail if the code resolves to one of our own URLs.
-			const ownBases = [$remoteAccess?.ngrok, $remoteAccess?.tailscale, $urls?.external, $urls?.local]
-				.filter((u): u is string => !!u)
-				.map((u) => u.replace(/\/$/, ''));
-			if (ownBases.includes(baseUrl)) {
-				joinError = "That's your own invite link — send it to someone else to join.";
-				joinConnecting = false;
-				return;
-			}
-			const res = await fetch(baseUrl + '/lobby-info', {
-				headers: { 'ngrok-skip-browser-warning': 'true' },
-			});
-			if (!res.ok) throw new Error(`lobby-info ${res.status}`);
-			const { game } = await res.json() as { game: 'bingo' | 'ironman' | null };
-			console.log('[Froggi] Join lobby-info response:', { game });
-			if (game === 'bingo') {
-				connMode = 'guest';
-				guestPersistUrl = baseUrl;
-				selectGame('bingo');
-				guestUrl = baseUrl;
-				joinAsGuest();
-			} else if (game === 'ironman') {
-				connMode = 'guest';
-				guestPersistUrl = baseUrl;
-				selectGame('ironman');
-				imGuestUrl = baseUrl;
-				imJoinGuest();
-			} else {
-				// No lobby open yet — connect and wait for host to pick a game
-				connMode = 'guest';
-				guestPersistUrl = baseUrl;
-				joinConnecting = false;
-				showJoinView = false;
-				startGuestPolling(baseUrl);
-			}
-		} catch (err) {
-			console.warn('[Froggi] Join failed:', err, '— decoded url:', baseUrl!);
-			joinError = 'Could not connect — check the share code. If the host is on a different Froggi version, both players may need to update.';
-		}
-		joinConnecting = false;
-	}
-
-	// Bingo
+	// ── Bingo ─────────────────────────────────────────────────────────────────
 	const difficulties: BingoDifficulty[] = ['easy', 'medium', 'hard'];
 	const boardSizes: (3 | 4 | 5)[] = [3, 4, 5];
-	// modes array removed — mode is derived from connMode
 	const winConditions: { value: BingoWinCondition; label: string; tip: string }[] = [
 		{ value: 1, label: '1', tip: 'First to complete 1 line (row, column, or diagonal)' },
 		{ value: 2, label: '2', tip: 'First to complete 2 lines' },
 		{ value: 3, label: '3', tip: 'First to complete 3 lines' },
 		{ value: 4, label: '4', tip: 'First to complete 4 lines' },
 		{ value: 5, label: '5', tip: 'First to complete 5 lines' },
-		{ value: 'full',       label: 'Full Board',  tip: 'Complete every tile on the board to win' },
-		{ value: 'lockout',    label: 'Lockout',     tip: 'Each tile can only be claimed by one player. First to the majority wins.' },
-		{ value: 'rowcontrol', label: 'Row Control', tip: 'Control a row or column by holding the majority of its tiles (2 of 3, or 3 of 4–5). First to control 3 lines wins. Block opponents by contesting the same rows.' },
+		{ value: 'full', label: 'Full Board', tip: 'Complete every tile yourself' },
+		{ value: 'lockout', label: 'Lockout', tip: 'The first to complete a tile keeps it.\nHold more than half of the board to win.' },
+		{ value: 'rowcontrol', label: 'Row Control', tip: 'The first to complete a tile keeps it.\nHold most of the tiles in a row or column to control it.\nControl 3 to win.' },
 	];
 
 	const devVoteActions: { id: BingoVoteActionType; label: string }[] = [
@@ -227,11 +241,6 @@
 		{ id: 'swap_tiles', label: 'Swap' },
 		{ id: 'shuffle_untouched', label: 'Shuffle' },
 	];
-
-	let mode: Mode = 'solo';
-	$: mode = (connMode === 'guest' ? 'guest' : connMode === 'host' ? 'host' : 'solo') as Mode;
-	let guestUrl = '';
-	let connecting = false;
 
 	let settings: BingoSettings = {
 		mode: 'solo',
@@ -245,98 +254,40 @@
 		twitchChannel: '',
 	};
 
-	let previewBoard = generateBoard(settings);
-	let _boardHash = `${settings.boardSize}|${settings.difficulty}|${settings.winCondition}|${JSON.stringify(settings.lines)}`;
-	$: {
-		const h = `${settings.boardSize}|${settings.difficulty}|${settings.winCondition}|${JSON.stringify(settings.lines)}`;
-		if (h !== _boardHash) { _boardHash = h; previewBoard = generateBoard(settings); }
-	}
+	/** A new preview only when these change, not with the timer or Twitch. */
+	const previewOf = (boardSize: BingoSettings['boardSize'], difficulty: BingoDifficulty, winCondition: BingoWinCondition) =>
+		generateBoard({ ...settings, boardSize, difficulty, winCondition });
+	$: ({ boardSize, difficulty, winCondition } = settings);
+	$: previewBoard = previewOf(boardSize, difficulty, winCondition);
 
-	function enterLobby() {
-		$electronEmitter.emit('BingoStartLobby');
-	}
+	// The host's rules go to the friend, who sees the same.
+	$: if (inLobby && mode === 'host') $electronEmitter.emit('BingoUpdateLobbySettings', settings);
+	$: if (mode === 'guest' && $bingoLobby?.settings) settings = $bingoLobby.settings;
 
-	function start() {
-		const board = generateBoard(settings);
+	/** A new board. The service knows the names and the connection. */
+	function startBingo(role: BingoRole) {
+		showingRestartSettings = false;
 		$electronEmitter.emit('StartBingo', {
-			board,
-			settings,
+			board: generateBoard(settings),
+			settings: { ...settings, mode: role === 'solo' ? 'solo' : settings.mode },
 			startedAt: Date.now(),
 			localPlayerIndex: $currentPlayer?.playerIndex ?? null,
-			role: 'host' as BingoRole,
-			opponentConnected: $bingoLobby?.opponentConnected ?? false,
-			localName: $currentPlayer?.displayName || 'Player 1',
-			opponentName: $bingoLobby?.opponentName ?? null,
-		});
-	}
-
-	function startSolo() {
-		const board = generateBoard(settings);
-		$electronEmitter.emit('StartBingo', {
-			board,
-			settings: { ...settings, mode: 'solo' as const },
-			startedAt: Date.now(),
-			localPlayerIndex: $currentPlayer?.playerIndex ?? null,
-			role: 'solo' as BingoRole,
+			role,
 			opponentConnected: false,
 			localName: $currentPlayer?.displayName || 'Player 1',
-			opponentName: null as string | null,
+			opponentName: null,
 		});
-	}
-
-	function joinAsGuest() {
-		if (!guestUrl.trim()) return;
-		connecting = true;
-		$electronEmitter.emit('BingoPeerConnect', guestUrl.trim());
-	}
-
-	function stop() {
-		connecting = false;
-		showingRestartSettings = false;
-		confirmingEnd = false;
-		$electronEmitter.emit('StopBingo');
-		selectedGame = null;
 	}
 
 	let confirmingEnd = false;
-
-	function endToLobby() {
-		confirmingEnd = false;
-		showingRestartSettings = false;
-		$electronEmitter.emit('BingoEndToLobby');
-		selectedGame = null;
-	}
-
 	let showingRestartSettings = false;
 
-	function restart() {
-		if (!$bingoSession) { stop(); return; }
+	/** Alone: back to the games. With a friend: back to the lobby, still together. */
+	function endBingo() {
+		confirmingEnd = false;
+		if (role === 'solo') return backToGames();
 		showingRestartSettings = false;
-		const board = generateBoard(settings);
-		$electronEmitter.emit('BingoRestart', {
-			board,
-			settings,
-			startedAt: Date.now(),
-			localPlayerIndex: $currentPlayer?.playerIndex ?? null,
-			role: $bingoSession.role,
-			opponentConnected: $bingoSession.opponentConnected,
-			localName: $currentPlayer?.displayName || 'Player 1',
-			opponentName: $bingoSession.opponentName,
-		});
-	}
-
-	$: if ($bingoLobby) connecting = false;
-	$: if ($bingoSession?.role === 'guest') connecting = false;
-	$: if (!$bingoSession && !$bingoLobby) { connecting = false; showingRestartSettings = false; }
-
-	// Guest auto-reconnect: when lobby/session clears, start polling for next game
-	$: if (connMode === 'guest' && guestPersistUrl
-			&& !$bingoLobby && !$bingoSession
-			&& !$ironManLobby && !$ironManSession
-			&& !joinConnecting && !isPollingForHost) {
-		waitingForHostLobby = true;
-		selectedGame = null;
-		startGuestPolling(guestPersistUrl);
+		$electronEmitter.emit('BingoEndToLobby');
 	}
 
 	$: inLobby = !!$bingoLobby && !$bingoSession;
@@ -348,55 +299,38 @@
 	$: opponentConnected = session?.opponentConnected ?? false;
 	$: completedCount = board.tiles.filter((b) => b.completed).length;
 	$: activeWinCondition = session?.settings?.winCondition ?? settings.winCondition;
+	$: win = getWinState(board, activeWinCondition, role === 'solo');
+	$: hasWon = win.hasWon;
+	$: localPlayerName = session?.localName ?? 'You';
+	$: opponentPlayerName = session?.opponentName ?? 'Opponent';
 
-	// If session already active when page loads, jump into it
-	$: if (isActive && !selectedGame) {
-		selectedGame = 'bingo';
-		
-	}
-
-	function winConditionLabel(wc: BingoWinCondition): string {
+	function winConditionLabel(wc: BingoWinCondition | string): string {
 		if (wc === 'lockout') return 'Lockout';
 		if (wc === 'full') return 'Full Board';
 		if (wc === 'rowcontrol') return 'Row Control';
-		return `${wc} line${wc > 1 ? 's' : ''}`;
+		return `${wc} line${Number(wc) > 1 ? 's' : ''}`;
 	}
 
+	// ── The clock of the game that runs ───────────────────────────────────────
 	let now = Date.now();
-	let timerInterval: ReturnType<typeof setInterval> | null = null;
-
-	$: if (session?.startedAt) now = Date.now();
-	$: if (isActive && !hasWon) {
-		if (!timerInterval) timerInterval = setInterval(() => (now = Date.now()), 1000);
-	} else {
-		if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+	let clock: ReturnType<typeof setInterval> | undefined;
+	$: running = session ? !session.endedAt : !!imSession && !imSession.endedAt;
+	$: {
+		clearInterval(clock);
+		now = Date.now();
+		if (running) clock = setInterval(() => (now = Date.now()), 1000);
 	}
+	const secondsOf = (game: { startedAt: number; endedAt?: number } | null, now: number) =>
+		game ? Math.max(0, Math.floor(((game.endedAt ?? now) - game.startedAt) / 1000)) : 0;
+	$: secondsLeft = session?.settings?.timer?.enabled
+		? Math.max(0, session.settings.timer.durationMinutes * 60 - secondsOf(session, now))
+		: null;
 
-	$: timerSecondsElapsed = isActive ? Math.floor((now - (session?.startedAt ?? now)) / 1000) : 0;
-	$: timerSecondsLeft = (() => {
-		if (!session?.settings?.timer?.enabled) return null;
-		const end = session!.startedAt + session!.settings.timer.durationMinutes * 60 * 1000;
-		return Math.max(0, Math.floor((end - now) / 1000));
-	})();
-
-	function formatTimer(s: number): string {
+	function formatTime(s: number): string {
 		const h = Math.floor(s / 3600);
-		const m = Math.floor((s % 3600) / 60);
-		const sec = s % 60;
-		if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-		return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+		const rest = [Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+		return h > 0 ? `${h}:${rest}` : rest;
 	}
-
-	// Where a friend reaches this host: ngrok first, else Tailscale with Funnel on.
-	$: setup = hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess);
-	$: shareUrl = setup.state === 'ready' ? setup.url : '';
-	$: usesTailscale = setup.state === 'ready' && setup.via === 'tailscale';
-	$: tailscaleBase = $remoteAccess?.tailscale ?? $urls?.external ?? '';
-	$: _localOverlayUrl = $urls?.local ? `${$urls.local.replace(/\/$/, '')}/obs/game-preview` : '';
-	$: localOverlayUrl = tailscaleBase ? `${tailscaleBase.replace(/\/$/, '')}/obs/game-preview` : _localOverlayUrl;
-	// Watch-opponent overlay (their live game streamed over the peer).
-	$: _opponentOverlayUrl = $urls?.local ? `${$urls.local.replace(/\/$/, '')}/obs/opponent` : '';
-	$: opponentOverlayUrl = tailscaleBase ? `${tailscaleBase.replace(/\/$/, '')}/obs/opponent` : _opponentOverlayUrl;
 
 	// Win ad (SlippiAd after 10s)
 	let showWinAd = false;
@@ -408,63 +342,6 @@
 		showWinAd = false;
 	}
 
-	// Solo win recording
-	let recordedWin = false;
-	$: if (hasWon && !recordedWin && role === 'solo' && session) {
-		recordedWin = true;
-		$electronEmitter.emit('BingoSoloWin', {
-			timeSeconds: timerSecondsElapsed,
-			boardSize: session.board.size as 3 | 4 | 5,
-			winCondition: session.settings.winCondition,
-			difficulty: session.settings.difficulty,
-		});
-	}
-	$: if (!isActive) recordedWin = false;
-
-	// Leaderboard popup
-	let showLeaderboard = false;
-	let showImLeaderboard = false;
-
-	// Rules popup
-	let showBingoRules = false;
-	let showImRules = false;
-
-	function rulesetKey(boardSize: number, winCondition: unknown, difficulty: string): string {
-		return `${boardSize}_${winCondition}_${difficulty}`;
-	}
-
-	function rulesetLabel(key: string): string {
-		const parts = key.split('_');
-		const size = parts[0];
-		const diff = parts[parts.length - 1];
-		const winParts = parts.slice(1, -1);
-		const wc = winParts.join('_');
-		const winLabel = wc === 'full' ? 'Full Board' : wc === 'lockout' ? 'Lockout' : wc === 'rowcontrol' ? 'Row Control' : `${wc} line${Number(wc) > 1 ? 's' : ''}`;
-		return `${size}×${size} · ${winLabel} · ${diff}`;
-	}
-
-	function formatTime(s: number): string {
-		const h = Math.floor(s / 3600);
-		const m = Math.floor((s % 3600) / 60);
-		const sec = s % 60;
-		if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-		return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-	}
-
-	function formatDate(ts: number): string {
-		return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
-	}
-
-	$: currentKey = rulesetKey(settings.boardSize, settings.winCondition, settings.difficulty);
-
-	$: sortedRulesets = (() => {
-		const keys = Object.keys($bingoLeaderboard.records);
-		return [
-			...(keys.includes(currentKey) ? [currentKey] : []),
-			...keys.filter(k => k !== currentKey),
-		];
-	})();
-
 	onMount(() => {
 		startNgrok();
 		$electronEmitter.emit('GetBingoLeaderboard');
@@ -472,42 +349,25 @@
 		$electronEmitter.emit('GetTwitchUsername');
 	});
 
-	// A froggi://join/<code> deep link or Discord "Join" landed here — run the normal
-	// connect-code join (which detects bingo/ironman via /lobby-info).
-	$: if ($pendingJoinCode) acceptPendingJoin($pendingJoinCode);
-	function acceptPendingJoin(code: string) {
-		pendingJoinCode.set(null);
-		joinHash = code;
-		showJoinView = true;
-		void joinGame();
-	}
+	onDestroy(() => {
+		stopWaiting();
+		clearTimeout(connectTimer);
+		clearInterval(clock);
+		if (winAdTimer) clearTimeout(winAdTimer);
+		if (teaserTimer) clearTimeout(teaserTimer);
+	});
 
-	// Game start clears the public invite backend-side; keep the host UI toggle in sync.
-	$: if (isActive || imIsActive) invitePublic = false;
-
-	// ── Vote banner ──────────────────────────────────────────────────────────
-	$: vote = $bingoVoteState;
-	$: voteActive = vote?.active ?? false;
-	$: voteResult = !vote?.active && !!vote?.result;
-	$: isMyVote = !vote || vote.forRole === 'all' || vote.forRole === role;
-
-	function voteTimeLeft(v: typeof $bingoVoteState): number {
-		if (!v?.active) return 0;
-		return Math.max(0, Math.ceil((v.durationMs - (Date.now() - v.startedAt)) / 1000));
-	}
-	let voteTick = 0;
-	let _voteTickInterval: ReturnType<typeof setInterval> | null = null;
+	// ── Chat votes ────────────────────────────────────────────────────────────
+	$: vote = role === 'guest' ? $bingoVoteStates?.guest : $bingoVoteStates?.host;
+	$: theirVote = role === 'solo' ? null : role === 'guest' ? $bingoVoteStates?.host : $bingoVoteStates?.guest;
+	let voteNow = Date.now();
+	let voteClock: ReturnType<typeof setInterval> | undefined;
 	$: {
-		if (voteActive && !_voteTickInterval) {
-			_voteTickInterval = setInterval(() => voteTick++, 1000);
-		} else if (!voteActive && _voteTickInterval) {
-			clearInterval(_voteTickInterval);
-			_voteTickInterval = null;
-			voteTick = 0;
-		}
+		clearInterval(voteClock);
+		voteNow = Date.now();
+		if (vote?.active) voteClock = setInterval(() => (voteNow = Date.now()), 1000);
 	}
-	$: voteSecondsLeft = vote ? voteTimeLeft(vote) : 0;
-	$: if (voteTick) voteSecondsLeft = vote ? voteTimeLeft(vote) : 0;
+	$: voteSecondsLeft = vote?.active ? Math.max(0, Math.ceil((vote.durationMs - (voteNow - vote.startedAt)) / 1000)) : 0;
 
 	// Teaser: typewriter for opponent watching a vote
 	const teaserWords = ['cooking', 'scheming', 'plotting', 'brewing', 'thinking', 'buzzing', 'at it', 'deciding'];
@@ -537,10 +397,12 @@
 		}
 	}
 
-	$: if (voteActive && !isMyVote) {
+	$: if (theirVote?.active) {
 		if (!teaserTimer) { teaserDisplayed = ''; teaserTyping = true; teaserStep(); }
-	} else if (!voteActive || isMyVote) {
-		if (teaserTimer) { clearTimeout(teaserTimer); teaserTimer = null; teaserDisplayed = ''; }
+	} else if (teaserTimer) {
+		clearTimeout(teaserTimer);
+		teaserTimer = null;
+		teaserDisplayed = '';
 	}
 
 	// Keep settings in sync with saved Twitch username (only pre-fill, don't re-verify here)
@@ -582,60 +444,6 @@
 		}
 	}
 
-
-
-	function getWinTilesFiltered(tiles: BingoTile[], sz: number, filter: (b: BingoTile) => boolean): Set<number> {
-		const done = new Set(tiles.map((b, i) => (filter(b) ? i : -1)).filter((i) => i >= 0));
-		const win = new Set<number>();
-		for (let r = 0; r < sz; r++) {
-			const row = Array.from({ length: sz }, (_, c) => r * sz + c);
-			if (row.every((i) => done.has(i))) row.forEach((i) => win.add(i));
-		}
-		for (let c = 0; c < sz; c++) {
-			const col = Array.from({ length: sz }, (_, r) => r * sz + c);
-			if (col.every((i) => done.has(i))) col.forEach((i) => win.add(i));
-		}
-		const d1 = Array.from({ length: sz }, (_, i) => i * sz + i);
-		if (d1.every((i) => done.has(i))) d1.forEach((i) => win.add(i));
-		const d2 = Array.from({ length: sz }, (_, i) => i * sz + (sz - 1 - i));
-		if (d2.every((i) => done.has(i))) d2.forEach((i) => win.add(i));
-		return win;
-	}
-
-	$: localWinTiles = activeWinCondition === 'rowcontrol'
-		? new Set<number>()
-		: getWinTilesFiltered(board.tiles, size, b => b.completedBy === 'local' || b.completedBy === 'both');
-	$: oppWinTiles = activeWinCondition === 'rowcontrol'
-		? new Set<number>()
-		: getWinTilesFiltered(board.tiles, size, b => b.completedBy === 'opponent' || b.completedBy === 'both');
-	$: localControlledLines = activeWinCondition === 'rowcontrol' ? getControlledLines(board.tiles, size, 'local') : [];
-	$: oppControlledLines = activeWinCondition === 'rowcontrol' ? getControlledLines(board.tiles, size, 'opponent') : [];
-
-	$: hasWon = bingoHasWon(board.tiles, size, activeWinCondition);
-
-	$: localScore = (() => {
-		const wc = activeWinCondition;
-		const tiles = board.tiles;
-		if (wc === 'rowcontrol') return countControlledLines(tiles, size, 'local');
-		if (wc === 'lockout' || wc === 'full') return tiles.filter(b => b.completedBy === 'local' || b.completedBy === 'both').length;
-		return countLines(tiles, size, b => b.completedBy === 'local' || b.completedBy === 'both');
-	})();
-
-	$: oppScore = (() => {
-		const wc = activeWinCondition;
-		const tiles = board.tiles;
-		if (wc === 'rowcontrol') return countControlledLines(tiles, size, 'opponent');
-		if (wc === 'lockout' || wc === 'full') return tiles.filter(b => b.completedBy === 'opponent' || b.completedBy === 'both').length;
-		return countLines(tiles, size, b => b.completedBy === 'opponent' || b.completedBy === 'both');
-	})();
-
-	$: scoreTarget = bingoScoreTarget(board.tiles, size, activeWinCondition);
-
-	$: scoreUnit = activeWinCondition === 'lockout' || activeWinCondition === 'full' ? 'tiles' : 'lines';
-
-	$: localPlayerName = session?.localName ?? 'You';
-	$: opponentPlayerName = session?.opponentName ?? 'Opponent';
-
 	// ── Iron Man ──────────────────────────────────────────────────────────────
 
 	const defaultIronManSettings: IronManSettings = {
@@ -650,9 +458,9 @@
 	};
 	let imSettings = { ...defaultIronManSettings };
 	const imVariants: { value: IronManSettings['variant']; label: string; tip: string }[] = [
-		{ value: 'standard', label: 'Standard', tip: 'Lose a game → that character is depleted.\nLast player with characters remaining wins.' },
-		{ value: 'full_roster', label: 'Full Roster', tip: 'Win with each character to complete it.\nFirst to finish your entire roster wins.' },
-		{ value: 'challenge', label: 'Challenge', tip: 'Solo: beat every character without a single loss.\nAny loss resets all progress. Fastest time recorded.' },
+		{ value: 'standard', label: 'Standard', tip: 'Crew battle: lose a game, and that character is out.\nThe last player with characters left wins.' },
+		{ value: 'full_roster', label: 'Full Roster', tip: 'Win a game with every character.\nThe first to finish wins.' },
+		{ value: 'challenge', label: 'Challenge', tip: 'Win with every character in a row.\nOne loss, and you start over.' },
 	];
 	$: imAvailableVariants = connMode === 'idle' ? imVariants.filter(v => v.value !== 'standard') :
 		connMode === 'local' ? imVariants.filter(v => v.value !== 'challenge') :
@@ -660,235 +468,147 @@
 	$: if (connMode === 'idle' && imSettings.variant === 'standard') imSettings = { ...imSettings, variant: 'full_roster' };
 	$: if (connMode === 'local' && imSettings.variant === 'challenge') imSettings = { ...imSettings, variant: 'standard' };
 	const imOrderOptions: { value: IronManSettings['charOrder']; label: string; tip: string }[] = [
-		{ value: 'free', label: 'Free', tip: 'Play any remaining character each game.\nThe active character updates when a game starts.' },
-		{ value: 'fixed', label: 'Fixed', tip: 'Play in the exact order you set.\nThe next character is shown before each game.' },
-		{ value: 'random', label: 'Random', tip: 'Order is randomised when you start.\nThe next character is shown before each game.' },
+		{ value: 'free', label: 'Free', tip: 'Play any character that is left.' },
+		{ value: 'fixed', label: 'Fixed', tip: 'Play them in the order you set.' },
+		{ value: 'random', label: 'Random', tip: 'The order is drawn when you start.' },
 	];
 	const imCharSelections: { value: IronManCharSelection; label: string; tip: string }[] = [
-		{ value: 'pick', label: 'Pick', tip: 'Choose your characters manually before starting' },
-		{ value: 'random', label: 'Random', tip: 'Characters are selected randomly when the game starts' },
+		{ value: 'pick', label: 'Pick', tip: 'Choose your characters yourself' },
+		{ value: 'random', label: 'Random', tip: 'Your characters are drawn when you start' },
 	];
 	const imRandomSyncOptions: { value: IronManRandomSync; label: string; tip: string }[] = [
-		{ value: 'shared', label: 'Shared', tip: 'Both players receive the same randomly-selected roster' },
-		{ value: 'independent', label: 'Independent', tip: 'Each player gets their own random roster' },
+		{ value: 'shared', label: 'Shared', tip: 'You both get the same characters' },
+		{ value: 'independent', label: 'Independent', tip: 'You each get your own characters' },
 	];
 	const imRosterSizes = [5, 7, 11, 15, 25, 26] as const;
-	// Melee CSS rows: row1=9, row2=10, row3=7
-	const imCharRows: [number, number][] = [[0, 9], [9, 19], [19, 26]];
-	let imMode: ImMode = 'solo';
-	$: imMode = (connMode === 'guest' ? 'guest' : connMode === 'host' ? 'host' : connMode === 'local' ? 'local' : 'solo') as ImMode;
+
 	let imSelectedChars: number[] = [];
 	let imSelectedCharsP2: number[] = [];
-	let imGuestUrl = '';
-	let imConnecting = false;
 
-	// Auto-select all when size 26
-	$: if (imSettings.rosterSize === 26 && imSelectedChars.length !== IRONMAN_CHARS.length) {
-		imSelectedChars = [...IRONMAN_CHARS];
-	}
-	$: if (imSettings.rosterSize === 26 && imSelectedCharsP2.length !== IRONMAN_CHARS.length && connMode === 'local') {
-		imSelectedCharsP2 = [...IRONMAN_CHARS];
-	}
-
-	// Drag-to-reorder (P1)
-	let imDragFrom: number | null = null;
-	function imDragStart(i: number) { imDragFrom = i; }
-	function imDragOver(e: DragEvent) { e.preventDefault(); }
-	function imDrop(i: number) {
-		if (imDragFrom === null || imDragFrom === i) return;
-		const arr = [...imSelectedChars];
-		const [moved] = arr.splice(imDragFrom, 1);
-		arr.splice(i, 0, moved);
-		imSelectedChars = arr;
-		imDragFrom = null;
-	}
-	function imDragEnd() { imDragFrom = null; }
-
-	// Drag-to-reorder (P2)
-	let imDragFromP2: number | null = null;
-	function imDragStartP2(i: number) { imDragFromP2 = i; }
-	function imDragOverP2(e: DragEvent) { e.preventDefault(); }
-	function imDropP2(i: number) {
-		if (imDragFromP2 === null || imDragFromP2 === i) return;
-		const arr = [...imSelectedCharsP2];
-		const [moved] = arr.splice(imDragFromP2, 1);
-		arr.splice(i, 0, moved);
-		imSelectedCharsP2 = arr;
-		imDragFromP2 = null;
-	}
-	function imDragEndP2() { imDragFromP2 = null; }
-
-	$: imPreviewNextCharId = (imSettings.charOrder === 'fixed' || imSettings.charOrder === 'random') && imSelectedChars.length > 0
-		? imSelectedChars[0]
-		: null;
+	// The host's rules go to the friend, who sees the same. A running game keeps its own.
+	$: if (imInLobby && mode === 'host') $electronEmitter.emit('IronManUpdateLobbySettings', imSettings);
+	$: if (mode === 'guest' && $ironManLobby?.settings) imSettings = $ironManLobby.settings;
+	$: if (imSession) imSettings = imSession.settings;
 
 	$: imSession = $ironManSession;
 	$: imIsActive = !!imSession;
 	$: imInLobby = !!$ironManLobby && !imSession;
-	$: imLocalRoster = imSession?.localRoster ?? null;
-	$: imOpponentRoster = imSession?.opponentRoster ?? null;
-	$: imWinner = imSession?.winner ?? null;
 	$: imRole = imSession?.role ?? 'solo';
+	$: imOnline = imRole === 'host' || imRole === 'guest';
+	$: imWinner = imSession?.winner ?? null;
 	$: imLocalName = imSession?.localName ?? 'You';
 	$: imOpponentName = imSession?.opponentName ?? 'Opponent';
-	$: imPendingCarry = imSession?.pendingCarryStocks ?? null;
-	$: imCanStart = imSettings.charSelection === 'random' || imSettings.rosterSize === 26 ||
-		(imSelectedChars.length === imSettings.rosterSize &&
-		 (connMode !== 'local' || imSelectedCharsP2.length === imSettings.rosterSize));
-	$: imIsSharedRandom = imSettings.charSelection === 'random' && imSettings.randomSync === 'shared';
+	$: imRandomChars = imSettings.charSelection === 'random';
+	$: imIsSharedRandom = imRandomChars && imSettings.randomSync === 'shared';
+	$: imCanStart = imRandomChars || (imSelectedChars.length === imSettings.rosterSize
+		&& (connMode !== 'local' || imSelectedCharsP2.length === imSettings.rosterSize));
 
-	$: imLocalProgress = (() => {
-		if (!imLocalRoster) return { score: 0, target: 0 };
-		const slots = imLocalRoster.slots;
-		if (imSettings.variant === 'standard') {
-			return { score: slots.filter(s => !s.depleted).length, target: slots.length };
-		}
-		return { score: slots.filter(s => s.completed).length, target: slots.length };
-	})();
+	$: imDone = (roster: IronManRoster | null) =>
+		roster?.slots.filter((slot) => (imSettings.variant === 'standard' ? !slot.depleted : slot.completed)).length ?? 0;
 
-	$: imOppProgress = (() => {
-		if (!imOpponentRoster || imRole === 'solo') return null;
-		const slots = imOpponentRoster.slots;
-		if (imSettings.variant === 'standard') {
-			return { score: slots.filter(s => !s.depleted).length, target: slots.length };
-		}
-		return { score: slots.filter(s => s.completed).length, target: slots.length };
-	})();
+	$: imLobbyText = ((lobby) => {
+		const name = lobby?.opponentName ?? 'Your friend';
+		if (!lobby?.opponentConnected) return 'Waiting for your friend to join.';
+		if (mode === 'guest' && imIsSharedRandom) return `You both get the same characters when ${name} presses Start.`;
+		const status = !lobby.opponentReady ? 'is here' : mode === 'host' ? 'is ready' : 'has started';
+		return `${name} ${status}. ${imRandomChars ? 'Press' : 'Choose your characters and press'} ${mode === 'host' ? 'Start' : 'Ready'}.`;
+	})($ironManLobby);
 
-	$: imProgressUnit = imSettings.variant === 'standard' ? 'alive' : 'completed';
-
-	$: if ($ironManLobby) imConnecting = false;
-	$: if ($ironManSession?.role === 'guest') imConnecting = false;
-	$: if (!$ironManSession && !$ironManLobby) imConnecting = false;
-
-	$: if (imIsActive && !selectedGame) { selectedGame = 'ironman'; }
-	$: if (imInLobby && !selectedGame) { selectedGame = 'ironman'; }
-
-	let imTimerSeconds = 0;
-	let imTimerInterval: ReturnType<typeof setInterval> | null = null;
-	$: if (imIsActive && !imTimerInterval) {
-		imTimerSeconds = 0;
-		imTimerInterval = setInterval(() => imTimerSeconds++, 1000);
-	}
-	$: if (!imIsActive && imTimerInterval) {
-		clearInterval(imTimerInterval);
-		imTimerInterval = null;
-		imTimerSeconds = 0;
+	function imBuildRoster(chosen: number[]): IronManRoster {
+		const chars = imRandomChars ? shuffle(IRONMAN_CHARS).slice(0, imSettings.rosterSize) : chosen;
+		return {
+			slots: (imSettings.charOrder === 'random' ? shuffle(chars) : chars).map((characterId) => ({
+				characterId, depleted: false, completed: false, stocksRemaining: imSettings.stocksPerChar,
+			})),
+			currentIndex: 0,
+		};
 	}
 
-	function imBuildRoster(charIds: number[]): IronManRoster {
-		let slots = charIds.map(id => ({
-			characterId: id,
-			depleted: false,
-			completed: false,
-			stocksRemaining: imSettings.stocksPerChar,
-		}));
-		if (imSettings.charOrder === 'random') {
-			for (let i = slots.length - 1; i > 0; i--) {
-				const j = Math.floor(Math.random() * (i + 1));
-				[slots[i], slots[j]] = [slots[j], slots[i]];
-			}
-		}
-		return { slots, currentIndex: 0 };
-	}
-
-	function imToggleChar(id: number) {
-		if (imSettings.rosterSize === 26) return;
-		if (imSelectedChars.includes(id)) {
-			imSelectedChars = imSelectedChars.filter(c => c !== id);
-		} else if (imSelectedChars.length < imSettings.rosterSize) {
-			imSelectedChars = [...imSelectedChars, id];
-		}
-	}
-
-	function imToggleCharP2(id: number) {
-		if (imSettings.rosterSize === 26) return;
-		if (imSelectedCharsP2.includes(id)) {
-			imSelectedCharsP2 = imSelectedCharsP2.filter(c => c !== id);
-		} else if (imSelectedCharsP2.length < imSettings.rosterSize) {
-			imSelectedCharsP2 = [...imSelectedCharsP2, id];
-		}
-	}
-
-	function imStart(role: 'solo' | 'host' | 'guest' | 'local') {
-		function pickChars(seed: number[]): number[] {
-			if (imSettings.rosterSize === 26) return [...IRONMAN_CHARS];
-			if (imSettings.charSelection === 'random') {
-				const all = [...IRONMAN_CHARS] as number[];
-				for (let i = all.length - 1; i > 0; i--) {
-					const j = Math.floor(Math.random() * (i + 1));
-					[all[i], all[j]] = [all[j], all[i]];
-				}
-				return all.slice(0, imSettings.rosterSize);
-			}
-			return seed.slice(0, imSettings.rosterSize);
-		}
-
-		const chars = pickChars(imSelectedChars);
-		if (chars.length < 1) return;
-		const localRoster = imBuildRoster(chars);
-
-		let opponentRoster = null;
-		if (role === 'local') {
-			const charsP2 = pickChars(imSelectedCharsP2);
-			if (charsP2.length < 1) return;
-			opponentRoster = imBuildRoster(charsP2);
-		}
-
+	function imStart(role: IronManSession['role']) {
+		const local = role === 'local';
 		$electronEmitter.emit('StartIronMan', {
 			settings: imSettings,
-			localRoster,
-			opponentRoster,
+			localRoster: imBuildRoster(imSelectedChars),
+			opponentRoster: local ? imBuildRoster(imSelectedCharsP2) : null,
 			role,
-			localName: role === 'local' ? 'P1' : ($currentPlayer?.displayName || 'Player'),
-			opponentName: role === 'local' ? 'P2' : ($ironManLobby?.opponentName ?? null),
-			localPlayerIndex: role === 'local' ? 0 : ($currentPlayer?.playerIndex ?? null),
-			opponentConnected: role === 'local' ? true : (role === 'host' ? ($ironManLobby?.opponentConnected ?? false) : (role === 'guest')),
+			localName: local ? 'P1' : ($currentPlayer?.displayName || 'Player'),
+			opponentName: local ? 'P2' : ($ironManLobby?.opponentName ?? null),
+			localPlayerIndex: local ? 0 : ($currentPlayer?.playerIndex ?? null),
+			opponentConnected: local,
 			startedAt: Date.now(),
 			winner: null,
 			pendingCarryStocks: null,
 		});
 	}
 
-	function imHostLobby() {
-		$electronEmitter.emit('IronManStartLobby', imSettings);
+	/** Alone: back to the games. Two at one computer, or a host: ready for another run. */
+	function endIronMan() {
+		confirmingEnd = false;
+		if (connMode === 'local') $electronEmitter.emit('StopIronMan');
+		else if (connMode === 'host') hostGame('ironman');
+		else backToGames();
 	}
 
-	function imJoinGuest() {
-		if (!imGuestUrl.trim()) return;
-		imConnecting = true;
-		$electronEmitter.emit('IronManPeerConnect', imGuestUrl.trim());
+	const imVariantLabel = (variant: IronManSettings['variant']) => imVariants.find(({ value }) => value === variant)?.label;
+
+	// ── Best times (solo) ─────────────────────────────────────────────────────
+	interface Times {
+		title: string;
+		isCurrent: boolean;
+		entries: { timeSeconds: number; completedAt: number; version: string }[];
+	}
+	let showTimes = false;
+
+	$: bingoTimes = Object.entries($bingoLeaderboard.records).map(([key, entries]): Times => {
+		const [boardSize, winCondition, difficulty] = key.split('_');
+		return {
+			title: `${boardSize}×${boardSize}, ${winConditionLabel(winCondition)}, ${difficulty}`,
+			isCurrent: key === `${settings.boardSize}_${settings.winCondition}_${settings.difficulty}`,
+			entries,
+		};
+	});
+	$: ironManTimes = Object.entries(groupBy(imSettings.variant === 'challenge' ? $ironManLeaderboard.records : $ironManLeaderboard.fullRosterRecords, 'rosterSize'))
+		.map(([rosterSize, entries]): Times => ({
+			title: `${imVariantLabel(imSettings.variant)}, ${rosterSize} characters`,
+			isCurrent: Number(rosterSize) === imSettings.rosterSize,
+			entries,
+		}));
+	$: times = (selectedGame === 'ironman' ? ironManTimes : bingoTimes).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+
+	function formatDate(ts: number): string {
+		return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
 	}
 
-	function imStop() {
-		imConnecting = false;
-		$electronEmitter.emit('StopIronMan');
-		if (connMode !== 'local') selectedGame = null;
-	}
-
-	function imVariantLabel(v: IronManSettings['variant']): string {
-		if (v === 'standard') return 'Standard';
-		if (v === 'full_roster') return 'Full Roster';
-		return 'Challenge';
-	}
-
-	// Bingo lobby: host syncs settings to guest; guest mirrors host's settings
-	$: if (inLobby && mode === 'host') $electronEmitter.emit('BingoUpdateLobbySettings', settings);
-	$: if (mode === 'guest' && $bingoLobby?.settings) settings = $bingoLobby.settings;
-
-	// Iron Man lobby: host syncs settings to guest; guest mirrors host's settings
-	$: if (imInLobby && imMode === 'host') $electronEmitter.emit('IronManUpdateLobbySettings', imSettings);
-	$: if (imMode === 'guest' && $ironManLobby?.settings) imSettings = $ironManLobby.settings;
-
-	$: imLocalOverlayUrl = tailscaleBase
-		? tailscaleBase.replace(/\/$/, '') + '/obs/game-preview'
-		: ($urls?.local ? $urls.local.replace(/\/$/, '') + '/obs/game-preview' : '');
-	$: shareCode = (() => {
-		if (!shareUrl) return '';
-		const version = $froggiSettings?.version ?? 'froggi';
-		return encryptUrl(shareUrl, version);
-	})();
-	$: localUrlForCopy = $urls?.local?.replace(/\/$/, '') ?? '';
+	// ── Rules ─────────────────────────────────────────────────────────────────
+	let showRules = false;
+	const rules: Record<Game, { title: string; text?: string; list?: [string, string][] }[]> = {
+		bingo: [
+			{ title: 'Goal', text: 'Play your own games on Slippi and complete the challenges on the board. A friend plays the same board, and the first to reach the goal wins.' },
+			{ title: 'Completing a tile', text: 'Froggi watches your games and checks the tiles off for you. Every one on one game counts. Quit a game, and what it gave you is taken back.' },
+			{ title: 'Ways to win', list: [
+				['1 to 5 lines', 'Complete that many rows, columns or diagonals.'],
+				['Full Board', 'Complete every tile yourself.'],
+				['Lockout', 'The first to complete a tile keeps it. Hold more than half of the board to win.'],
+				['Row Control', 'The first to complete a tile keeps it. Hold most of the tiles in a row or column to control it. Control 3 to win.'],
+			] },
+			{ title: 'Chat votes', text: 'Turn on Twitch, and your chat votes every few minutes: freeze, swap, shuffle or change tiles.' },
+		],
+		ironman: [
+			{ title: 'Goal', text: 'Play through a whole roster of characters. Froggi follows your games on Slippi and keeps score.' },
+			{ title: 'Variants', list: [
+				['Standard', 'Crew battle. Lose a game, and that character is out. The last player with characters left wins.'],
+				['Full Roster', 'Win a game with every character. The first to finish wins.'],
+				['Challenge', 'Win with every character in a row. One loss, and you start over.'],
+			] },
+			{ title: 'Order', list: [
+				['Free', 'Play any character that is left.'],
+				['Fixed', 'Play them in the order you set.'],
+				['Random', 'The order is drawn when you start.'],
+			] },
+			{ title: 'Which games count', text: 'One on one games with a character that is next. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
+			{ title: 'Carry-over', text: 'In Standard, the winner keeps the stocks they lost: they SD down to the stocks they had left when the next game starts.' },
+		],
+	};
 </script>
 
 <HostSetupModal bind:open={hostSetupOpen} {setup} />
@@ -900,126 +620,112 @@
 		<div class="flex items-start justify-between gap-4 flex-wrap">
 			<div>
 				<div class="flex items-center gap-2">
-					{#if selectedGame && !isActive && !imIsActive}
-						<button class="back-btn" on:click={
-							connMode === 'idle' ? () => (selectedGame = null) :
-							connMode === 'local' ? leaveLocalMode :
-							hostBackFromGame
-						}>← Back</button>
-					{:else if connMode !== 'idle' && !selectedGame && !isActive && !imIsActive}
-						<button class="back-btn" on:click={
-							connMode === 'host' ? leaveHostMode :
-							connMode === 'local' ? leaveLocalMode :
-							disconnectGuest
-						}>← Disconnect</button>
+					{#if !isActive && !imIsActive && (selectedGame || connMode !== 'idle')}
+						<button class="back-btn" on:click={connMode === 'guest' ? disconnectGuest : selectedGame ? backToGames : leaveHostMode}>
+							← {connMode === 'guest' ? 'Leave' : 'Back'}
+						</button>
 					{/if}
 					<h1 class="font-bold text-3xl">
-						{#if selectedGame === 'bingo'}Bingo{:else if selectedGame === 'ironman'}Iron Man{:else if connMode === 'host'}Hosting{:else if connMode === 'guest'}Connected{:else if connMode === 'local'}Local VS{:else}Minigames{/if}
+						{#if selectedGame === 'bingo'}Bingo{:else if selectedGame === 'ironman'}Iron Man{:else if connMode === 'host'}Hosting{:else if connMode === 'guest'}Joined{:else}Minigames{/if}
 					</h1>
 				</div>
-				{#if selectedGame === 'bingo' && isActive}
-					<p class="text-sm opacity-50 mt-1">
-						{completedCount}/{board.tiles.length} · {board.difficulty} · {winConditionLabel(activeWinCondition)}
-						{#if role !== 'solo'}
-							· {role === 'host' ? 'Hosting' : 'Guest'}
-							{#if opponentConnected}
-								<span class="text-green-400">● Connected</span>
-							{:else}
-								<span class="opacity-40">○ Waiting</span>
-							{/if}
-						{/if}
+				<p class="text-sm opacity-50 mt-1">
+					{#if selectedGame === 'bingo' && isActive}
+						{completedCount} of {board.tiles.length} tiles, {winConditionLabel(activeWinCondition)}, {board.difficulty}
+					{:else if selectedGame === 'ironman' && imSession}
+						{imVariantLabel(imSettings.variant)}, {imSession.localRoster.slots.length} characters, {formatTime(secondsOf(imSession, now))}
+					{:else if selectedGame === 'bingo'}
+						Complete challenges while you play
+					{:else if selectedGame === 'ironman'}
+						Win with a whole roster of characters
+					{:else if connMode === 'host'}
+						Share the code with a friend, then choose a game
+					{:else if connMode === 'guest'}
+						Your friend chooses the game
+					{:else}
+						Choose a minigame to play
+					{/if}
+				</p>
+				{#if (isActive && role !== 'solo') || (imIsActive && imOnline)}
+					{@const isHere = isActive ? opponentConnected : imSession?.opponentConnected}
+					<p class="text-sm mt-1" class:text-green-400={isHere} class:opacity-50={!isHere}>
+						{isHere ? '●' : '○'} {isActive ? opponentPlayerName : imOpponentName} {isHere ? 'is connected' : 'lost the connection. Froggi keeps trying.'}
 					</p>
-				{:else if selectedGame === 'bingo'}
-					<p class="text-sm opacity-50 mt-1">Challenge yourself across a session</p>
-				{:else}
-					<p class="text-sm opacity-50 mt-1">Choose a minigame to play</p>
 				{/if}
 			</div>
 
-			{#if selectedGame === 'bingo'}
-				{#if isActive}
-					<div class="flex gap-2">
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showBingoRules = true)}>Rules</button>
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showLeaderboard = true)}>Best Times</button>
-						{#if confirmingEnd}
-							<span class="text-sm opacity-60">End game?</span>
-							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={() => (confirmingEnd = false)}>Cancel</button>
-							<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={role === 'solo' ? stop : endToLobby}>Confirm</button>
-						{:else if showingRestartSettings}
-							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={() => (showingRestartSettings = false)}>Cancel</button>
-							<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={restart}>Restart</button>
-						{:else}
-							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showingRestartSettings = true)}>New Game</button>
-							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (confirmingEnd = true)}>End</button>
+			{#if selectedGame}
+				<div class="flex gap-2 items-center">
+					{#if confirmingEnd}
+						<span class="text-sm opacity-60">{connMode === 'guest' ? 'Leave' : 'End'} the game?</span>
+						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={() => (confirmingEnd = false)}>Cancel</button>
+						<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={connMode === 'guest' ? disconnectGuest : selectedGame === 'bingo' ? endBingo : endIronMan}>
+							{connMode === 'guest' ? 'Leave' : 'End'}
+						</button>
+					{:else if showingRestartSettings}
+						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={() => (showingRestartSettings = false)}>Cancel</button>
+						<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={() => startBingo(role)}>Restart</button>
+					{:else}
+						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showRules = true)}>Rules</button>
+						{#if connMode === 'idle'}
+							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showTimes = true)}>Best Times</button>
 						{/if}
-					</div>
-				{:else if inLobby && connMode === 'host'}
-					<div class="flex gap-2">
-						<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40" on:click={start} disabled={!$bingoLobby?.opponentConnected}>Start</button>
-					</div>
-				{:else if inLobby && connMode === 'guest'}
-					<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={disconnectGuest}>Leave</button>
-				{:else if connMode === 'idle'}
-					<div class="flex gap-2">
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showBingoRules = true)}>Rules</button>
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showLeaderboard = true)}>Best Times</button>
-						<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={startSolo}>Start</button>
-					</div>
-				{/if}
-			{:else if selectedGame === 'ironman'}
-				<div class="flex gap-2">
-					{#if imIsActive}
-						<button class="btn text-sm h-9 px-4 border-secondary rounded" on:click={imStop}>End</button>
-					{:else if imInLobby && connMode === 'host'}
-						{#if $ironManLobby?.opponentConnected}
-							<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40" disabled={!imCanStart} on:click={() => imStart('host')}>Start</button>
+						{#if isActive || imIsActive}
+							{#if isActive && connMode !== 'guest'}
+								<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showingRestartSettings = true)}>New Game</button>
+							{/if}
+							<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (confirmingEnd = true)}>{connMode === 'guest' ? 'Leave' : 'End'}</button>
+						{:else if selectedGame === 'bingo' && connMode !== 'guest'}
+							<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40"
+								disabled={connMode === 'host' && !$bingoLobby?.opponentConnected}
+								on:click={() => startBingo(connMode === 'host' ? 'host' : 'solo')}>Start</button>
+						{:else if selectedGame === 'ironman' && !(connMode === 'guest' && imIsSharedRandom)}
+							<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40"
+								disabled={!imCanStart || ((connMode === 'host' || connMode === 'guest') && !$ironManLobby?.opponentConnected)}
+								on:click={() => imStart(mode)}>{connMode === 'guest' ? 'Ready' : 'Start'}</button>
 						{/if}
-					{:else if imInLobby && connMode === 'guest'}
-						{#if !imIsSharedRandom}
-							<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40" disabled={!imCanStart} on:click={() => imStart('guest')}>Ready</button>
-						{/if}
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-50" on:click={disconnectGuest}>Leave</button>
-					{:else if connMode === 'local'}
-						<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40" disabled={!imCanStart} on:click={() => imStart('local')}>Start</button>
-					{:else if connMode === 'idle'}
-						<button class="btn text-sm h-9 px-4 border-secondary rounded disabled:opacity-40" disabled={!imCanStart} on:click={() => imStart('solo')}>Start</button>
-						<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showImLeaderboard = true)}>Best Times</button>
 					{/if}
-					<button class="btn text-sm h-9 px-4 border-secondary rounded opacity-60" on:click={() => (showImRules = true)}>Rules</button>
 				</div>
 			{/if}
 		</div>
 
-		<!-- Game selector -->
-		{#if !selectedGame}
-			{#if connMode === 'idle'}
-				<!-- Solo: game cards + Host/Join actions -->
-				<div class="game-grid">
-					<button class="game-card border-secondary" on:click={() => selectGame('bingo')}>
-						<span class="game-card-title">Bingo</span>
-						<span class="game-card-desc">Complete challenges in unranked play and race to be the first to get a bingo.</span>
-					</button>
-					<div class="game-card game-card--soon border-secondary">
-						<span class="game-card-title">Races</span>
-						<span class="game-card-badge">Coming soon</span>
-					</div>
-					<button class="game-card border-secondary" on:click={() => selectGame('ironman')}>
-						<span class="game-card-title">Iron Man</span>
-						<span class="game-card-desc">Play through a roster of characters — standard crew battle or race to complete all.</span>
-					</button>
+		<!-- Host: the code for a friend, until the game runs -->
+		{#if connMode === 'host' && !isActive && !imIsActive}
+			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
+			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
+		{/if}
+
+		<!-- Choosing a game -->
+		{#if !selectedGame && connMode === 'guest'}
+			<div class="note border-secondary">Joined. Waiting for your friend to choose a game.</div>
+		{:else if !selectedGame}
+			<div class="game-grid">
+				<button class="game-card border-secondary" on:click={() => (connMode === 'host' ? hostGame('bingo') : (selectedGame = 'bingo'))}>
+					<span class="game-card-title">Bingo</span>
+					<span class="game-card-desc">Complete challenges in your own games. The first to get a bingo wins.</span>
+				</button>
+				<div class="game-card game-card--soon border-secondary">
+					<span class="game-card-title">Races</span>
+					<span class="game-card-badge">Coming soon</span>
 				</div>
+				<button class="game-card border-secondary" on:click={() => (connMode === 'host' ? hostGame('ironman') : (selectedGame = 'ironman'))}>
+					<span class="game-card-title">Iron Man</span>
+					<span class="game-card-desc">Play through a roster of characters. A crew battle, or a race to finish them all.</span>
+				</button>
+			</div>
+			{#if connMode === 'idle'}
 				<div class="conn-separator"><span class="conn-separator-label">play with a friend</span></div>
 				{#if showJoinView}
 					<div class="join-section border-secondary">
 						<div class="flex items-center gap-3">
 							<button class="back-btn" on:click={() => (showJoinView = false)}>← Back</button>
-							<p class="selector-subtitle">Join a game</p>
+							<p class="dash-label">Join a game</p>
 						</div>
 						<div class="join-row">
 							<input
 								class="url-input border-secondary background-primary-color text-secondary-color join-input"
 								data-secret
-								placeholder="Paste share code or URL…"
+								placeholder="Paste the code from your friend"
 								bind:value={joinHash}
 								on:keydown={(e) => e.key === 'Enter' && joinGame()}
 							/>
@@ -1032,55 +738,29 @@
 						{/if}
 					</div>
 				{:else}
-					<div class="conn-card-grid conn-card-grid--3">
+					<div class="game-grid">
 						<button class="game-card border-secondary" on:click={enterLocalMode}>
 							<span class="game-card-title">Local VS</span>
-							<span class="game-card-desc">Play Iron Man against a friend on the same machine.</span>
+							<span class="game-card-desc">Play Iron Man against a friend at the same computer.</span>
 						</button>
 						<button class="game-card border-secondary" on:click={enterHostMode}>
 							<span class="game-card-title">Host</span>
-							<span class="game-card-desc">Generate a share code and invite a friend to your session.</span>
+							<span class="game-card-desc">Get a code and invite a friend.</span>
 						</button>
 						<button class="game-card border-secondary" on:click={() => (showJoinView = true)}>
 							<span class="game-card-title">Join</span>
-							<span class="game-card-desc">Paste a share code to join a friend's session.</span>
+							<span class="game-card-desc">Paste the code from your friend.</span>
 						</button>
 					</div>
 				{/if}
-
-			{:else if connMode === 'host'}
-				<!-- Host: share code + game cards -->
-				<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
-				<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
-				<p class="conn-hint">Share the code with a friend, then pick a game below.</p>
-				<div class="game-grid">
-					<button class="game-card border-secondary" on:click={hostSelectBingo}>
-						<span class="game-card-title">Bingo</span>
-						<span class="game-card-desc">Complete challenges in unranked play and race to be the first to get a bingo.</span>
-					</button>
-					<div class="game-card game-card--soon border-secondary">
-						<span class="game-card-title">Races</span>
-						<span class="game-card-badge">Coming soon</span>
-					</div>
-					<button class="game-card border-secondary" on:click={hostSelectIronMan}>
-						<span class="game-card-title">Iron Man</span>
-						<span class="game-card-desc">Play through a roster of characters — standard crew battle or race to complete all.</span>
-					</button>
-				</div>
-
-			{:else if connMode === 'guest'}
-				<!-- Guest: waiting for host to select a game -->
-				<div class="conn-status-row border-secondary">
-					<span class="conn-status-dot">●</span>
-					<span class="text-sm">Connected — waiting for host to select a game…</span>
-					<button class="btn text-sm h-8 px-3 border-secondary rounded opacity-50 ml-auto" on:click={disconnectGuest}>Disconnect</button>
-				</div>
 			{/if}
+		{:else if connMode === 'guest' && !open}
+			<div class="note border-secondary">Connecting…</div>
 		{/if}
 
-		<!-- Bingo: settings (idle + lobby + restart) -->
-		{#if selectedGame === 'bingo' && (!isActive && (mode !== 'guest' || inLobby) || showingRestartSettings)}
-			<div class="settings-row border-secondary" class:settings-row--readonly={mode === 'guest' && inLobby && !showingRestartSettings}>
+		<!-- Bingo: rules of the game (the host's, for a guest) -->
+		{#if selectedGame === 'bingo' && (showingRestartSettings || (!isActive && (mode !== 'guest' || inLobby)))}
+			<div class="settings-row border-secondary" class:settings-row--readonly={mode === 'guest'}>
 					<div class="settings-group">
 					<span class="settings-label">Size</span>
 					<div class="pill-group">
@@ -1112,7 +792,7 @@
 						{/each}
 					</div>
 				</div>
-				{#if !(mode === 'guest' && inLobby)}
+				{#if mode !== 'guest'}
 				<div class="settings-group">
 					<span class="settings-label">Timer</span>
 					<div class="pill-group">
@@ -1133,14 +813,14 @@
 					{/if}
 				</div>
 				{/if}
-				{#if mode === 'host'}
+				{#if mode !== 'guest'}
 				<div class="settings-group twitch-group">
 					<span class="settings-label">Twitch</span>
 					<div class="pill-group">
 						<button class="pill" class:pill--active={!settings.twitchEnabled}
 							on:click={() => { settings = { ...settings, twitchEnabled: false }; twitchChannelStatus = 'idle'; }}>Off</button>
 						<button class="pill" class:pill--active={settings.twitchEnabled}
-							use:tooltip={{ content: 'Let your Twitch chat participate in the bingo — viewers vote to randomize, freeze, or swap tiles during the session.', placement: 'bottom', delay: [400, 0] }}
+							use:tooltip={{ content: 'Your Twitch chat votes every few minutes: freeze, swap, shuffle or change tiles.', placement: 'bottom', delay: [400, 0] }}
 							on:click={() => { settings = { ...settings, twitchEnabled: true }; if (settings.twitchChannel) verifyTwitchChannel(settings.twitchChannel); }}>On</button>
 					</div>
 					{#if settings.twitchEnabled}
@@ -1165,22 +845,17 @@
 			</div>
 		{/if}
 
-		<!-- Bingo: lobby status -->
+		<!-- Bingo: lobby -->
 		{#if selectedGame === 'bingo' && inLobby}
-			<div class="settings-row border-secondary flex-col gap-2">
+			<div class="note border-secondary flex-col">
 				<div class="flex items-center gap-3">
 					{#if $bingoLobby?.opponentConnected}
-						<span class="text-green-400 text-sm font-semibold">● {$bingoLobby.opponentName ?? 'Opponent'} connected</span>
-						{#if mode === 'host'}
-							<span class="text-sm opacity-50">— ready to start</span>
-						{:else}
-							<span class="text-sm opacity-50">— waiting for host to start…</span>
-						{/if}
+						<span class="text-green-400 font-semibold">● {$bingoLobby.opponentName ?? 'Your friend'} is here</span>
+						<span class="opacity-50">{mode === 'host' ? 'Press Start when you are ready.' : 'The game starts when they press Start.'}</span>
 					{:else}
-						<span class="text-sm opacity-50">○ Waiting for opponent to join…</span>
-						{#if mode === 'host'}
-							<button class="btn text-xs h-6 px-2 border-secondary rounded opacity-40"
-								on:click={() => $electronEmitter.emit('BingoDevSimulateOpponent')}>
+						<span class="opacity-50">○ Waiting for your friend to join.</span>
+						{#if dev && mode === 'host'}
+							<button class="btn text-xs h-6 px-2 border-secondary rounded opacity-40" on:click={() => $electronEmitter.emit('BingoDevSimulateOpponent')}>
 								Simulate opponent
 							</button>
 						{/if}
@@ -1190,181 +865,22 @@
 					<div class="twitch-status-row">
 						<span class="settings-label">Twitch</span>
 						<span class="twitch-status-pill" class:twitch-status-pill--ok={!!$bingoLobby.localTwitchUsername}>
-							{mode === 'host' ? 'You' : 'Guest'}: {$bingoLobby.localTwitchUsername ? `@${$bingoLobby.localTwitchUsername}` : '—'}
+							You: {$bingoLobby.localTwitchUsername || 'no name yet'}
 						</span>
 						<span class="twitch-status-pill" class:twitch-status-pill--ok={!!$bingoLobby.opponentTwitchUsername}>
-							{mode === 'host' ? 'Guest' : 'Host'}: {$bingoLobby.opponentTwitchUsername ? `@${$bingoLobby.opponentTwitchUsername}` : '—'}
+							{$bingoLobby.opponentName ?? 'Your friend'}: {$bingoLobby.opponentTwitchUsername || 'no name yet'}
 						</span>
 						{#if !$bingoLobby.localTwitchUsername || !$bingoLobby.opponentTwitchUsername}
-							<span class="text-xs" style="opacity:0.45">Polls require both players to set a username</span>
-						{:else}
-							<span class="text-xs" style="color:#4ade80;opacity:0.8">✓ Twitch polls ready</span>
+							<span class="text-xs opacity-50">Chat votes start when you both have a Twitch name in Froggi.</span>
 						{/if}
 					</div>
 				{/if}
 			</div>
 		{/if}
 
-		<!-- Bingo: host share code -->
-		{#if selectedGame === 'bingo' && !isActive && connMode === 'host'}
-			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
-			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
-		{/if}
-
-		<!-- Bingo: OBS / device overlay row -->
-		{#if selectedGame === 'bingo' && localOverlayUrl}
-			<OverlayRow url={localOverlayUrl} qrUrl={localOverlayUrl} title="Game Preview" obsWidth={800} obsHeight={1100} popupWidth={800} popupHeight={1100} active={isActive} />
-		{/if}
-
-		<!-- Bingo: watch the opponent's live game (popup + add-to-OBS, 73:60) -->
-		{#if selectedGame === 'bingo' && opponentOverlayUrl && ($bingoLobby?.opponentConnected || (isActive && opponentConnected))}
-			<OverlayRow url={opponentOverlayUrl} qrUrl={opponentOverlayUrl} title="Watch opponent" obsWidth={730} obsHeight={600} popupWidth={730} popupHeight={600} active={isActive} />
-		{/if}
-
-		<!-- Bingo: guest waiting — OBS options + localhost URL -->
-		{#if selectedGame === 'bingo' && inLobby && mode === 'guest' && localOverlayUrl}
-			<OverlayRow url={localOverlayUrl} qrUrl={localOverlayUrl} title="Game Preview" obsWidth={800} obsHeight={1100} popupWidth={800} popupHeight={1100} active={isActive} />
-			{#if localUrlForCopy}
-				<div class="local-url-row border-secondary">
-					<span class="settings-label">Localhost URL</span>
-					<span class="local-url-text">{localUrlForCopy}</span>
-					<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => navigator.clipboard.writeText(localUrlForCopy)}>Copy</button>
-				</div>
-			{/if}
-		{/if}
-
-		<!-- Bingo: timer -->
-		{#if selectedGame === 'bingo' && isActive}
-			<div class="timer-bar border-secondary" class:timer-bar--urgent={timerSecondsLeft !== null && timerSecondsLeft <= 300}>
-				{#if timerSecondsLeft === 0}
-					<span>⏱ Time's up!</span>
-				{:else if timerSecondsLeft !== null}
-					<span>⏱ {formatTimer(timerSecondsLeft)}</span>
-				{:else}
-					<span>⏱ {formatTimer(timerSecondsElapsed)}</span>
-				{/if}
-			</div>
-		{/if}
-
-		<!-- Bingo: win banner -->
-		{#if selectedGame === 'bingo' && hasWon}
-			<div class="win-banner border-secondary">
-				<span>Bingo!</span>
-				{#if role !== 'solo'}
-					<span class="win-score">{localPlayerName} {localScore} – {oppScore} {opponentPlayerName}</span>
-				{:else}
-					<span class="win-score">{localScore}/{scoreTarget} {scoreUnit}</span>
-				{/if}
-			</div>
-			{#if showWinAd}
-				<div class="dash-card border-secondary" in:fly={{ y: 16, duration: 400 }}>
-					<SlippiAd compact />
-				</div>
-			{/if}
-		{/if}
-
-		<!-- Bingo: revert notification -->
-		{#if selectedGame === 'bingo' && $bingoRevertMessage}
-			<div class="revert-banner" in:fly={{ y: -20, duration: 250 }} out:fly={{ y: -20, duration: 200 }}>
-				⚠ {$bingoRevertMessage}
-			</div>
-		{/if}
-
-		<!-- Bingo: vote banner -->
-		{#if selectedGame === 'bingo' && isActive}
-			{#if vote && voteActive && isMyVote}
-				<div class="vote-banner border-secondary" class:vote-banner--special={vote.special} in:fly={{ y: -20, duration: 280 }} out:fly={{ y: -16, duration: 200 }}>
-					<div class="vote-header">
-						<span class="vote-title">{vote.question ?? 'Chat Vote'}</span>
-						<span class="vote-timer">{voteSecondsLeft}s</span>
-					</div>
-					<div class="vote-options">
-						{#each vote.options as opt, i}
-							{@const total = vote.options.reduce((s, o) => s + o.votes, 0)}
-							{@const pct = total > 0 ? Math.round((opt.votes / total) * 100) : 0}
-							<div class="vote-option">
-								<span class="vote-key">{i + 1}</span>
-								<span class="vote-label">{opt.label}</span>
-								<div class="vote-bar-wrap">
-									<div class="vote-bar" style="width:{pct}%"></div>
-								</div>
-								<span class="vote-pct">{opt.votes}</span>
-							</div>
-						{/each}
-					</div>
-				</div>
-			{/if}
-			{#if selectedGame === 'bingo' && isActive && vote && voteActive && !isMyVote}
-				<div class="vote-teaser border-secondary" in:fly={{ y: 10, duration: 300 }} out:fly={{ y: -10, duration: 220 }}>
-					<span class="vote-teaser-channel">{session?.settings.twitchChannel ?? 'Opponent'}</span>
-					<span class="vote-teaser-text"> chat is <span class="vote-teaser-word">{teaserDisplayed}</span><span class="vote-teaser-cursor">|</span></span>
-				</div>
-			{/if}
-		{/if}
-
-		<!-- Bingo: board -->
-		{#if selectedGame === 'bingo' && !inLobby}
-			<div style="aspect-ratio:1/1; width:100%;">
-				<BingoBoardGrid
-					tiles={board.tiles}
-					{size}
-					{role}
-					{localWinTiles}
-					{oppWinTiles}
-					{localControlledLines}
-					{oppControlledLines}
-					devMode={isActive}
-					on:devsimulate={(e) => $electronEmitter.emit('BingoDevSimulate', e.detail.instanceId, e.detail.player)}
-				/>
-			</div>
-			{#if isActive}
-				<ScoreProgressBar
-					{localScore}
-					localName={localPlayerName}
-					oppScore={role !== 'solo' ? oppScore : null}
-					oppName={opponentPlayerName}
-					target={scoreTarget}
-					unit={scoreUnit}
-					localWinner={hasWon && localScore >= scoreTarget}
-					oppWinner={hasWon && oppScore >= scoreTarget}
-				/>
-				<div class="dev-vote-row">
-					<button class="btn text-xs h-7 px-3 border-secondary rounded opacity-50"
-						on:click={() => {
-							window.open('/obs/bingo?devRole=host', 'bingo-host-view', 'width=480,height=680');
-							window.open('/obs/bingo?devRole=guest', 'bingo-guest-view', 'width=480,height=680');
-						}}>
-						⚙ Open Simulation
-					</button>
-					{#if settings.twitchEnabled}
-						<button class="btn text-xs h-7 px-3 border-secondary rounded opacity-50"
-							on:click={() => $electronEmitter.emit('BingoDevStartVote')}>
-							Start Vote
-						</button>
-						{#each devVoteActions as action}
-							<button class="btn text-xs h-7 px-3 border-secondary rounded opacity-50"
-								on:click={() => $electronEmitter.emit('BingoDevResolveVote', action.id)}>
-								{action.label}
-							</button>
-						{/each}
-					{/if}
-				</div>
-			{/if}
-		{/if}
-
-		<!-- ── Iron Man sections ──────────────────────────────────────────── -->
-
-		<!-- Iron Man: header extras -->
-		{#if selectedGame === 'ironman' && imIsActive}
-			<p class="text-sm opacity-50 -mt-4">
-				{imVariantLabel(imSettings.variant)} · {imLocalRoster?.slots.length ?? 0} chars · ⏱ {formatTimer(imTimerSeconds)}
-			</p>
-		{/if}
-
-		<!-- Iron Man: settings strip (always visible when not active) -->
-		{#if selectedGame === 'ironman' && !imIsActive}
-			<div class="settings-row border-secondary" class:settings-row--readonly={imMode === 'guest' && imInLobby}>
-				{#if imMode !== 'guest' || imInLobby}
+		<!-- Iron Man: rules of the run (the host's, for a guest) -->
+		{#if selectedGame === 'ironman' && !imIsActive && (mode !== 'guest' || imInLobby)}
+			<div class="settings-row border-secondary" class:settings-row--readonly={mode === 'guest'}>
 					<div class="settings-group">
 						<span class="settings-label">Variant</span>
 						<div class="pill-group">
@@ -1373,7 +889,7 @@
 									class="pill"
 									class:pill--active={imSettings.variant === value}
 									on:click={() => imSettings = { ...imSettings, variant: value }}
-									use:tooltip={{ content: tip, placement: 'bottom', delay: [400, 0], allowHTML: false }}
+									use:tooltip={{ content: tip, placement: 'bottom', delay: [400, 0] }}
 								>{label}</button>
 							{/each}
 						</div>
@@ -1387,10 +903,6 @@
 									class:pill--active={imSettings.rosterSize === size}
 									on:click={() => {
 										imSettings = { ...imSettings, rosterSize: size };
-										if (size < 26) {
-											imSelectedChars = imSelectedChars.slice(0, size);
-											imSelectedCharsP2 = imSelectedCharsP2.slice(0, size);
-										}
 									}}
 								>{size === 26 ? 'All' : size}</button>
 							{/each}
@@ -1404,7 +916,7 @@
 									class="pill"
 									class:pill--active={imSettings.charOrder === value}
 									on:click={() => imSettings = { ...imSettings, charOrder: value }}
-									use:tooltip={{ content: tip, placement: 'bottom', delay: [400, 0], allowHTML: false }}
+									use:tooltip={{ content: tip, placement: 'bottom', delay: [400, 0] }}
 								>{label}</button>
 							{/each}
 						</div>
@@ -1422,7 +934,7 @@
 							{/each}
 						</div>
 					</div>
-					{#if imSettings.charSelection === 'random' && imMode !== 'solo' && imMode !== 'local'}
+					{#if imRandomChars && (mode === 'host' || mode === 'guest')}
 						<div class="settings-group">
 							<span class="settings-label">Sync</span>
 							<div class="pill-group">
@@ -1437,7 +949,7 @@
 							</div>
 						</div>
 					{/if}
-					{#if imMode !== 'solo' && imMode !== 'local'}
+					{#if mode === 'host' || mode === 'guest'}
 						<div class="settings-group">
 							<span class="settings-label">Hide characters</span>
 							<div class="pill-group">
@@ -1463,326 +975,254 @@
 							</div>
 						</div>
 					{/if}
-				{/if}
 			</div>
 		{/if}
 
-		<!-- Iron Man: host share code (before char picker) -->
-		{#if selectedGame === 'ironman' && connMode === 'host' && !imIsActive}
-			<NgrokShareRow shareUrl={shareCode} label="Share Code" copyLabel="Copy Code" ngrok={setup.state === 'ready' && setup.via === 'ngrok'} onSetup={() => (hostSetupOpen = true)} />
-			<HostInviteRow code={shareCode} bind:isPublic={invitePublic} canPublish={!usesTailscale} />
+		{#if selectedGame === 'ironman' && imInLobby}
+			<div class="note border-secondary" class:note--ready={$ironManLobby?.opponentReady}>{imLobbyText}</div>
 		{/if}
 
-		<!-- Iron Man: OBS / device overlay — under rules -->
-		{#if selectedGame === 'ironman' && imLocalOverlayUrl && imMode !== 'guest'}
-			<OverlayRow url={imLocalOverlayUrl} qrUrl={imLocalOverlayUrl} title="Game Preview" obsWidth={800} obsHeight={1100} popupWidth={800} popupHeight={1100} active={imIsActive} />
+		<!-- The overlay of the game, and the friend's live game -->
+		{#if selectedGame && overlayUrl}
+			<OverlayRow url={overlayUrl} qrUrl={overlayUrl} title="Game Preview" obsWidth={800} obsHeight={1100} popupWidth={800} popupHeight={1100} active={isActive || imIsActive} />
+		{/if}
+		{#if selectedGame === 'bingo' && opponentOverlayUrl && ($bingoLobby?.opponentConnected || (isActive && opponentConnected))}
+			<OverlayRow url={opponentOverlayUrl} qrUrl={opponentOverlayUrl} title="Watch opponent" obsWidth={730} obsHeight={600} popupWidth={730} popupHeight={600} active={isActive} />
 		{/if}
 
-		<!-- Iron Man: guest waiting — OBS options + localhost URL -->
-		{#if selectedGame === 'ironman' && imInLobby && imMode === 'guest' && imLocalOverlayUrl}
-			<OverlayRow url={imLocalOverlayUrl} qrUrl={imLocalOverlayUrl} title="Game Preview" obsWidth={800} obsHeight={1100} popupWidth={800} popupHeight={1100} active={imIsActive} />
-			{#if localUrlForCopy}
-				<div class="local-url-row border-secondary">
-					<span class="settings-label">Localhost URL</span>
-					<span class="local-url-text">{localUrlForCopy}</span>
-					<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => navigator.clipboard.writeText(localUrlForCopy)}>Copy</button>
+		<!-- Bingo: timer -->
+		{#if selectedGame === 'bingo' && isActive}
+			<div class="timer-bar border-secondary" class:timer-bar--urgent={secondsLeft !== null && secondsLeft <= 300}>
+				{secondsLeft === 0 ? "Time's up!" : formatTime(secondsLeft ?? secondsOf(session, now))}
+			</div>
+		{/if}
+
+		<!-- Bingo: win banner -->
+		{#if selectedGame === 'bingo' && isActive && hasWon}
+			<div class="win-banner border-secondary">
+				<span>{win.localWinner && win.oppWinner ? 'Bingo for both!' : win.localWinner ? 'Bingo!' : `Bingo for ${opponentPlayerName}!`}</span>
+				<span class="win-score">
+					{#if role === 'solo'}
+						{formatTime(secondsOf(session, now))}
+					{:else}
+						{localPlayerName} {win.localScore} – {win.oppScore} {opponentPlayerName}
+					{/if}
+				</span>
+			</div>
+			{#if showWinAd}
+				<div class="dash-card border-secondary" in:fly={{ y: 16, duration: 400 }}>
+					<SlippiAd compact />
 				</div>
 			{/if}
 		{/if}
 
-		<!-- Iron Man: main content -->
-		{#if selectedGame === 'ironman' && !imIsActive && !imInLobby && imMode !== 'guest'}
-			<!-- Solo/Host/Local: char picker setup -->
-			{#if imMode === 'local'}
-				<div class="local-pickers-row">
-					<!-- P1 picker -->
-					<div class="dash-card border-secondary flex flex-col gap-4 flex-1 min-w-0">
-						{#if imSettings.charSelection === 'random'}
-							<p class="dash-label">P1 — random at start</p>
-						{:else if imSettings.rosterSize < 26}
-							<p class="dash-label">P1 — {imSelectedChars.length}/{imSettings.rosterSize} selected</p>
-						{:else}
-							<p class="dash-label">P1 — all 26</p>
-						{/if}
-						{#if imSettings.charSelection !== 'random'}
-						<div class="char-picker">
-							{#each imCharRows as [start, end]}
-								<div class="char-row">
-									{#each IRONMAN_CHARS.slice(start, end) as charId}
-										<button
-											class="char-btn"
-											class:char-btn--selected={imSelectedChars.includes(charId)}
-											class:char-btn--full={imSettings.rosterSize < 26 && !imSelectedChars.includes(charId) && imSelectedChars.length >= imSettings.rosterSize}
-											on:click={() => imToggleChar(charId)}
-											title={IRONMAN_CHAR_NAMES[charId]}
-										>
-											<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="char-btn-img" />
-										</button>
-									{/each}
-								</div>
-							{/each}
-						</div>
-						{/if}
-						{#if imSettings.charSelection !== 'random' && imSelectedChars.length > 0 && imSettings.charOrder !== 'free' && imSettings.rosterSize < 26}
-							<div class="order-strip-wrap">
-								<span class="order-strip-label">P1 play order — drag to rearrange</span>
-								<div class="order-strip">
-									{#each imSelectedChars as charId, i}
-										<!-- svelte-ignore a11y-no-static-element-interactions -->
-										<div class="order-slot" class:order-slot--first={i === 0} draggable="true"
-											on:dragstart={() => imDragStart(i)} on:dragover={imDragOver}
-											on:drop={() => imDrop(i)} on:dragend={imDragEnd}
-											title={IRONMAN_CHAR_NAMES[charId]}>
-											<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="order-icon" />
-											{#if i === 0}<span class="order-badge">1st</span>{/if}
-										</div>
-									{/each}
-								</div>
-							</div>
-						{/if}
+		<!-- Bingo: my chat votes, and a hint that the friend's chat does -->
+		{#if selectedGame === 'bingo' && isActive}
+			{#if vote?.active}
+				{@const total = vote.options.reduce((sum, option) => sum + option.votes, 0)}
+				<div class="vote-banner border-secondary" in:fly={{ y: -20, duration: 280 }} out:fly={{ y: -16, duration: 200 }}>
+					<div class="vote-header">
+						<span class="vote-title">Your chat votes</span>
+						<span class="vote-timer">{voteSecondsLeft}s</span>
 					</div>
-					<!-- P2 picker -->
-					<div class="dash-card border-secondary flex flex-col gap-4 flex-1 min-w-0">
-						{#if imSettings.charSelection === 'random'}
-							<p class="dash-label">P2 — random at start</p>
-						{:else if imSettings.rosterSize < 26}
-							<p class="dash-label">P2 — {imSelectedCharsP2.length}/{imSettings.rosterSize} selected</p>
-						{:else}
-							<p class="dash-label">P2 — all 26</p>
-						{/if}
-						{#if imSettings.charSelection !== 'random'}
-						<div class="char-picker">
-							{#each imCharRows as [start, end]}
-								<div class="char-row">
-									{#each IRONMAN_CHARS.slice(start, end) as charId}
-										<button
-											class="char-btn"
-											class:char-btn--selected={imSelectedCharsP2.includes(charId)}
-											class:char-btn--full={imSettings.rosterSize < 26 && !imSelectedCharsP2.includes(charId) && imSelectedCharsP2.length >= imSettings.rosterSize}
-											on:click={() => imToggleCharP2(charId)}
-											title={IRONMAN_CHAR_NAMES[charId]}
-										>
-											<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="char-btn-img" />
-										</button>
-									{/each}
+					<div class="vote-options">
+						{#each vote.options as option, i}
+							<div class="vote-option">
+								<span class="vote-key">{i + 1}</span>
+								<span class="vote-label">{option.label}</span>
+								<div class="vote-bar-wrap">
+									<div class="vote-bar" style="width:{total ? Math.round((option.votes / total) * 100) : 0}%"></div>
 								</div>
-							{/each}
-						</div>
-						{/if}
-						{#if imSettings.charSelection !== 'random' && imSelectedCharsP2.length > 0 && imSettings.charOrder !== 'free' && imSettings.rosterSize < 26}
-							<div class="order-strip-wrap">
-								<span class="order-strip-label">P2 play order — drag to rearrange</span>
-								<div class="order-strip">
-									{#each imSelectedCharsP2 as charId, i}
-										<!-- svelte-ignore a11y-no-static-element-interactions -->
-										<div class="order-slot" class:order-slot--first={i === 0} draggable="true"
-											on:dragstart={() => imDragStartP2(i)} on:dragover={imDragOverP2}
-											on:drop={() => imDropP2(i)} on:dragend={imDragEndP2}
-											title={IRONMAN_CHAR_NAMES[charId]}>
-											<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="order-icon" />
-											{#if i === 0}<span class="order-badge">1st</span>{/if}
-										</div>
-									{/each}
-								</div>
+								<span class="vote-pct">{option.votes}</span>
 							</div>
-						{/if}
+						{/each}
+					</div>
+				</div>
+			{/if}
+			{#if theirVote?.active}
+				<div class="vote-teaser border-secondary" in:fly={{ y: 10, duration: 300 }} out:fly={{ y: -10, duration: 220 }}>
+					<span class="vote-teaser-text"><span class="vote-teaser-channel">{opponentPlayerName}'s</span> chat is <span class="vote-teaser-word">{teaserDisplayed}</span><span class="vote-teaser-cursor">|</span></span>
+				</div>
+			{/if}
+		{/if}
+
+		<!-- Bingo: board -->
+		{#if selectedGame === 'bingo' && !inLobby && (isActive || mode !== 'guest')}
+			<div style="aspect-ratio:1/1; width:100%;">
+				<BingoBoardGrid
+					tiles={board.tiles}
+					{size}
+					{role}
+					localWinTiles={new Set(win.localWinTileIndices)}
+					oppWinTiles={new Set(win.oppWinTileIndices)}
+					localControlledLines={win.localControlledLines ?? []}
+					oppControlledLines={win.oppControlledLines ?? []}
+					devMode={dev && isActive}
+					on:devsimulate={(e) => $electronEmitter.emit('BingoDevSimulate', e.detail.instanceId, e.detail.player)}
+				/>
+			</div>
+			{#if isActive}
+				<ScoreProgressBar
+					localScore={win.localScore}
+					localName={localPlayerName}
+					oppScore={win.oppScore}
+					oppName={opponentPlayerName}
+					target={win.scoreTarget}
+					unit={win.scoreUnit}
+					localWinner={win.localWinner}
+					oppWinner={win.oppWinner}
+				/>
+				{#if dev && settings.twitchEnabled}
+					<div class="flex justify-center flex-wrap gap-2">
+						<button class="btn text-xs h-7 px-3 border-secondary rounded opacity-50" on:click={() => $electronEmitter.emit('BingoDevStartVote')}>Start Vote</button>
+						{#each devVoteActions as action}
+							<button class="btn text-xs h-7 px-3 border-secondary rounded opacity-50" on:click={() => $electronEmitter.emit('BingoDevResolveVote', action.id)}>{action.label}</button>
+						{/each}
+					</div>
+				{/if}
+			{/if}
+		{/if}
+
+		<!-- Iron Man: choosing characters -->
+		{#if selectedGame === 'ironman' && !imIsActive && (mode !== 'guest' || imInLobby)}
+			{@const ordered = imSettings.charOrder === 'fixed'}
+			{#if imRandomChars}
+				<div class="note border-secondary">
+					{imSettings.rosterSize} random characters, drawn at the start{imInLobby || mode === 'local' ? (imIsSharedRandom && mode !== 'local' ? ': the same for you both' : ' for each of you') : ''}.
+				</div>
+			{:else if mode === 'local'}
+				<div class="local-pickers-row">
+					<div class="dash-card border-secondary flex-1 min-w-0">
+						<IronManPicker bind:chars={imSelectedChars} size={imSettings.rosterSize} {ordered} title="P1" />
+					</div>
+					<div class="dash-card border-secondary flex-1 min-w-0">
+						<IronManPicker bind:chars={imSelectedCharsP2} size={imSettings.rosterSize} {ordered} title="P2" />
 					</div>
 				</div>
 			{:else}
-			<div class="dash-card border-secondary flex flex-col gap-4">
-				{#if imSettings.charSelection === 'random'}
-					<p class="dash-label">Characters selected randomly at start — {imSettings.rosterSize === 26 ? 'all 26' : imSettings.rosterSize + ' random'}</p>
-				{:else if imSettings.rosterSize < 26}
-					<p class="dash-label">Select {imSettings.rosterSize} characters ({imSelectedChars.length}/{imSettings.rosterSize})</p>
-				{:else}
-					<p class="dash-label">All 26 characters — full roster</p>
-				{/if}
-				{#if imSettings.charSelection !== 'random'}
-				<div class="char-picker">
-					{#each imCharRows as [start, end]}
-						<div class="char-row">
-							{#each IRONMAN_CHARS.slice(start, end) as charId}
-								<button
-									class="char-btn"
-									class:char-btn--selected={imSelectedChars.includes(charId)}
-									class:char-btn--full={imSettings.rosterSize < 26 && !imSelectedChars.includes(charId) && imSelectedChars.length >= imSettings.rosterSize}
-									class:char-btn--next={imPreviewNextCharId === charId}
-									on:click={() => imToggleChar(charId)}
-									title={IRONMAN_CHAR_NAMES[charId]}
-								>
-									<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="char-btn-img" />
-								</button>
-							{/each}
-						</div>
-					{/each}
+				<div class="dash-card border-secondary">
+					<IronManPicker bind:chars={imSelectedChars} size={imSettings.rosterSize} {ordered} />
 				</div>
-				{/if}
-				{#if imSettings.charSelection !== 'random' && imSelectedChars.length > 0 && imSettings.charOrder !== 'free' && imSettings.rosterSize < 26}
-					<div class="order-strip-wrap">
-						<span class="order-strip-label">Play order — drag to rearrange</span>
-						<div class="order-strip">
-							{#each imSelectedChars as charId, i}
-								<!-- svelte-ignore a11y-no-static-element-interactions -->
-								<div
-									class="order-slot"
-									class:order-slot--first={i === 0}
-									draggable="true"
-									on:dragstart={() => imDragStart(i)}
-									on:dragover={imDragOver}
-									on:drop={() => imDrop(i)}
-									on:dragend={imDragEnd}
-									title={IRONMAN_CHAR_NAMES[charId]}
-								>
-									<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="order-icon" />
-									{#if i === 0}<span class="order-badge">1st</span>{/if}
-								</div>
-							{/each}
-						</div>
-					</div>
-				{/if}
-			</div>
 			{/if}
-
-		{:else if selectedGame === 'ironman' && imInLobby}
-			<!-- Lobby: waiting or char picker after opponent connects -->
-			<div class="dash-card border-secondary flex flex-col gap-4">
-				{#if imMode === 'guest' && imIsSharedRandom}
-					<p class="text-sm opacity-50">Waiting for host to start — your roster will be selected automatically…</p>
-				{:else if $ironManLobby?.opponentConnected}
-					<span class="text-green-400 text-sm font-semibold" in:fly={{ y: -8, duration: 150 }}>● {$ironManLobby.opponentName ?? 'Guest'} connected</span>
-					{#if imSettings.charSelection !== 'random' && imSettings.rosterSize < 26}
-						<p class="dash-label">Select your {imSettings.rosterSize} characters ({imSelectedChars.length}/{imSettings.rosterSize})</p>
-						<div class="char-picker">
-							{#each imCharRows as [start, end]}
-								<div class="char-row">
-									{#each IRONMAN_CHARS.slice(start, end) as charId}
-										<button class="char-btn"
-											class:char-btn--selected={imSelectedChars.includes(charId)}
-											class:char-btn--full={!imSelectedChars.includes(charId) && imSelectedChars.length >= imSettings.rosterSize}
-											on:click={() => imToggleChar(charId)} title={IRONMAN_CHAR_NAMES[charId]}>
-											<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[charId] ?? charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="char-btn-img" />
-										</button>
-									{/each}
-								</div>
-							{/each}
-						</div>
-					{:else if imSettings.charSelection === 'random'}
-						<p class="text-sm opacity-50">Characters will be selected randomly at start{imIsSharedRandom ? ' — same roster for both players' : ' — each player gets their own'}</p>
-					{/if}
-				{:else}
-					<p class="text-sm opacity-50">Waiting for opponent to connect…</p>
-				{/if}
-			</div>
 		{/if}
 
-		<!-- Iron Man: active game -->
-		{#if selectedGame === 'ironman' && imIsActive && imLocalRoster}
-			{#if imPendingCarry && imPendingCarry > 0}
+		<!-- Iron Man: the run -->
+		{#if selectedGame === 'ironman' && imSession}
+			{@const { localRoster, opponentRoster } = imSession}
+			{#if imSession.pendingCarryStocks}
 				<div class="carry-banner border-secondary" in:fly={{ y: -8, duration: 200 }}>
-					⚡ Carry-over: the last winner SDs down to the stocks they kept at the start of the next game
+					Carry-over: the last winner SDs down to the stocks they had left.
 				</div>
 			{/if}
 
 			{#if imWinner}
 				<div class="win-banner border-secondary" in:fly={{ y: -16, duration: 300 }}>
-					{imWinner === 'local' ? '🏆 You win!' : `${imOpponentName} wins!`}
+					{#if imRole === 'solo'}
+						Iron Man complete!
+						<span class="win-score">{formatTime(secondsOf(imSession, now))}</span>
+					{:else}
+						{imRole === 'local' ? `${imWinner === 'local' ? imLocalName : imOpponentName} wins!` : imWinner === 'local' ? 'You win!' : `${imOpponentName} wins!`}
+					{/if}
 				</div>
+			{:else if imOnline && !opponentRoster}
+				<div class="note border-secondary">Waiting for {imOpponentName} to choose their characters. Games count once they are ready.</div>
 			{/if}
 
 			<div class="rosters-row">
 				<div class="roster-col">
 					<IronManRosterGrid
-						roster={imLocalRoster}
+						roster={localRoster}
 						settings={imSettings}
 						isLocal={true}
 						label={imLocalName}
 						variant={imSettings.variant}
 						activeGameCharId={$ironManCurrentChar.localCharId}
+						showActiveMarker={imSettings.charOrder !== 'free'}
 					/>
 				</div>
-				{#if imOpponentRoster && imRole !== 'solo'}
+				{#if opponentRoster && imRole !== 'solo'}
 					<div class="roster-divider">VS</div>
 					<div class="roster-col">
 						<IronManRosterGrid
-							roster={imOpponentRoster}
+							roster={opponentRoster}
 							settings={imSettings}
 							isLocal={false}
 							label={imOpponentName}
-							obscured={imSettings.hideOpponent}
+							obscured={imSettings.hideOpponent && imOnline}
 							variant={imSettings.variant}
 							activeGameCharId={$ironManCurrentChar.oppCharId}
+							showActiveMarker={imSettings.charOrder !== 'free'}
 						/>
 					</div>
 				{/if}
 			</div>
 
-			{#if (imSettings.variant === 'full_roster' || imSettings.variant === 'challenge') && imSettings.charOrder !== 'free' && imLocalRoster.currentIndex < imLocalRoster.slots.length}
-				{@const activeSlot = imLocalRoster.slots[imLocalRoster.currentIndex]}
+			{#if !imWinner && imSettings.charOrder !== 'free' && localRoster.slots[localRoster.currentIndex]}
+				{@const next = localRoster.slots[localRoster.currentIndex].characterId}
 				<div class="active-char border-secondary" in:fly={{ y: 8, duration: 200 }}>
-					<img
-						src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[activeSlot.characterId] ?? activeSlot.characterId}.png"
-						alt={IRONMAN_CHAR_NAMES[activeSlot.characterId]}
-						class="active-char-icon"
-					/>
+					<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[next] ?? next}.png" alt="" class="active-char-icon" />
 					<div>
-						<p class="active-char-label">Play next</p>
-						<p class="active-char-name">{IRONMAN_CHAR_NAMES[activeSlot.characterId]}</p>
+						<p class="active-char-label">{imRole === 'local' ? 'P1 plays next' : 'Play next'}</p>
+						<p class="active-char-name">{IRONMAN_CHAR_NAMES[next]}</p>
 					</div>
 				</div>
 			{/if}
 
 			<ScoreProgressBar
-				localScore={imLocalProgress.score}
+				localScore={imDone(localRoster)}
 				localName={imLocalName}
-				oppScore={imOppProgress ? imOppProgress.score : null}
+				oppScore={opponentRoster && imRole !== 'solo' ? imDone(opponentRoster) : null}
 				oppName={imOpponentName}
-				target={imLocalProgress.target}
-				unit={imProgressUnit}
+				target={localRoster.slots.length}
+				unit={imSettings.variant === 'standard' ? 'left' : 'done'}
 				localWinner={imWinner === 'local'}
 				oppWinner={imWinner === 'opponent'}
 			/>
 		{/if}
-
-
 	</div>
 </main>
 
-<!-- Leaderboard popup -->
-{#if showLeaderboard}
+<svelte:window on:keydown={(e) => { if (e.key === 'Escape') showTimes = showRules = false; }} />
+
+{#if selectedGame && (showTimes || showRules)}
 	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div class="selector-backdrop" on:click={() => (showLeaderboard = false)}>
-		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-		<div class="leaderboard-modal background-primary-color border-secondary" on:click|stopPropagation in:fly={{ y: 20, duration: 180 }}>
+	<div class="selector-backdrop" on:click|self={() => (showTimes = showRules = false)}>
+		<div class="leaderboard-modal background-primary-color border-secondary" role="dialog" aria-modal="true" in:fly={{ y: 20, duration: 180 }}>
 			<div class="leaderboard-header">
-				<p class="selector-title">Best Times — Solo Bingo</p>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (showLeaderboard = false)}>✕</button>
+				<p class="selector-title">{selectedGame === 'bingo' ? 'Bingo' : 'Iron Man'}: {showRules ? 'how to play' : 'best times alone'}</p>
+				<button class="btn text-xs h-7 px-3 border-secondary rounded" aria-label="Close" on:click={() => (showTimes = showRules = false)}>✕</button>
 			</div>
-			{#if sortedRulesets.length === 0}
-				<p class="text-sm opacity-40 text-center py-6">No records yet. Complete a solo game to set a time.</p>
+			{#if showRules}
+				<div class="leaderboard-body rules-body">
+					{#each rules[selectedGame] as { title, text, list }}
+						<div class="rules-section">
+							<p class="rules-heading">{title}</p>
+							{#if text}<p class="rules-text">{text}</p>{/if}
+							{#each list ?? [] as [key, value]}
+								<div class="rules-entry"><span class="rules-key">{key}</span><span class="rules-val">{value}</span></div>
+							{/each}
+						</div>
+					{/each}
+				</div>
+			{:else if !times.length}
+				<p class="text-sm opacity-40 text-center py-6">Finish a game alone to set a time.</p>
 			{:else}
+				{@const version = selectedGame === 'bingo' ? $bingoLeaderboard.currentVersion : $ironManLeaderboard.currentVersion}
 				<div class="leaderboard-body">
-					{#each sortedRulesets as key}
-						{@const entries = $bingoLeaderboard.records[key] ?? []}
-						{@const isCurrent = key === currentKey}
+					{#each times as { title, isCurrent, entries }}
 						<div class="lb-section" class:lb-section--current={isCurrent}>
-							<p class="lb-ruleset">{rulesetLabel(key)}{#if isCurrent} <span class="lb-current-badge">current</span>{/if}</p>
+							<p class="lb-ruleset">{title}{#if isCurrent} <span class="lb-current-badge">chosen now</span>{/if}</p>
 							<table class="lb-table">
 								<thead>
-									<tr>
-										<th>#</th>
-										<th>Time</th>
-										<th>Date</th>
-										<th>Ver</th>
-									</tr>
+									<tr><th>#</th><th>Time</th><th>Date</th><th>Froggi</th></tr>
 								</thead>
 								<tbody>
 									{#each entries as entry, i}
-										{@const isOldVersion = entry.version !== $bingoLeaderboard.currentVersion}
-										<tr class:lb-row--old={isOldVersion}>
-											<td class="lb-rank">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`}</td>
+										<tr class:lb-row--old={entry.version !== version}>
+											<td class="lb-rank">{i + 1}</td>
 											<td class="lb-time">{formatTime(entry.timeSeconds)}</td>
 											<td class="lb-date">{formatDate(entry.completedAt)}</td>
-											<td class="lb-ver" title={isOldVersion ? `Set on v${entry.version}` : ''}>{entry.version}</td>
+											<td class="lb-ver">{entry.version}</td>
 										</tr>
 									{/each}
 								</tbody>
@@ -1791,146 +1231,6 @@
 					{/each}
 				</div>
 			{/if}
-		</div>
-	</div>
-{/if}
-
-<!-- Iron Man leaderboard popup -->
-{#if showImLeaderboard}
-	{@const imLbVariant = imSettings.variant}
-	{@const imLbRecords = imLbVariant === 'full_roster' ? $ironManLeaderboard.fullRosterRecords : imLbVariant === 'standard' ? $ironManLeaderboard.standardRecords : $ironManLeaderboard.records}
-	{@const imLbTitle = imLbVariant === 'full_roster' ? 'Best Times — Full Roster' : imLbVariant === 'standard' ? 'Best Runs — Standard' : 'Best Times — Challenge'}
-	{@const imLbEmpty = imLbVariant === 'full_roster' ? 'No records yet. Complete a Full Roster solo run.' : imLbVariant === 'standard' ? 'No records yet. Play through all characters in Standard solo.' : 'No records yet. Complete a Challenge run to set a time.'}
-	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div class="selector-backdrop" on:click={() => (showImLeaderboard = false)}>
-		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-		<div class="leaderboard-modal background-primary-color border-secondary" on:click|stopPropagation in:fly={{ y: 20, duration: 180 }}>
-			<div class="leaderboard-header">
-				<p class="selector-title">{imLbTitle}</p>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (showImLeaderboard = false)}>✕</button>
-			</div>
-			{#if imLbRecords.length === 0}
-				<p class="text-sm opacity-40 text-center py-6">{imLbEmpty}</p>
-			{:else}
-				<div class="leaderboard-body">
-					<table class="lb-table" style="width:100%">
-						<thead>
-							{#if imLbVariant === 'standard'}
-								<tr><th>#</th><th>Wins</th><th>Time</th><th>Chars</th><th>Date</th><th>Ver</th></tr>
-							{:else}
-								<tr><th>#</th><th>Time</th><th>Chars</th><th>Date</th><th>Ver</th></tr>
-							{/if}
-						</thead>
-						<tbody>
-							{#each imLbRecords as entry, i}
-								{@const isOld = entry.version !== $ironManLeaderboard.currentVersion}
-								<tr class:lb-row--old={isOld}>
-									<td class="lb-rank">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}`}</td>
-									{#if imLbVariant === 'standard'}
-										<td class="lb-time">{entry.wins ?? 0}/{entry.rosterSize}</td>
-									{/if}
-									<td class="lb-time">{formatTime(entry.timeSeconds)}</td>
-									<td class="lb-date">{entry.rosterSize}</td>
-									<td class="lb-date">{formatDate(entry.completedAt)}</td>
-									<td class="lb-ver" title={isOld ? `Set on v${entry.version}` : ''}>{entry.version}</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-		</div>
-	</div>
-{/if}
-
-<!-- Bingo rules popup -->
-{#if showBingoRules}
-	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div class="selector-backdrop" on:click={() => (showBingoRules = false)}>
-		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-		<div class="leaderboard-modal rules-modal background-primary-color border-secondary" on:click|stopPropagation in:fly={{ y: 20, duration: 180 }}>
-			<div class="leaderboard-header">
-				<p class="selector-title">Bingo — How to play</p>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (showBingoRules = false)}>✕</button>
-			</div>
-			<div class="leaderboard-body rules-body">
-				<div class="rules-section">
-					<p class="rules-heading">Goal</p>
-					<p class="rules-text">Each player gets a randomized board of Melee challenges. Complete challenges during unranked games. Score lines and reach the target to win.</p>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Completing a tile</p>
-					<p class="rules-text">A tile is completed when you perform the described action during a game — e.g. "Play as Fox", "Win with a back aerial", "Taunt". Tiles auto-complete when your game ends and the action was performed.</p>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Win conditions</p>
-					<div class="rules-list">
-						<div class="rules-entry"><span class="rules-key">1–5 lines</span><span class="rules-val">First to complete N lines (rows, columns, diagonals) wins.</span></div>
-						<div class="rules-entry"><span class="rules-key">Full Board</span><span class="rules-val">Complete every tile on the board.</span></div>
-						<div class="rules-entry"><span class="rules-key">Lockout</span><span class="rules-val">Each tile can only be claimed by one player. First to hold the majority of tiles wins.</span></div>
-						<div class="rules-entry"><span class="rules-key">Row Control</span><span class="rules-val">Control a line by holding the majority of its tiles. First to control 3 lines wins. Contest your opponent's lines to block them.</span></div>
-					</div>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Difficulty</p>
-					<div class="rules-list">
-						<div class="rules-entry"><span class="rules-key">Easy</span><span class="rules-val">Common actions — play characters, basic moves, win conditions.</span></div>
-						<div class="rules-entry"><span class="rules-key">Medium</span><span class="rules-val">Specific moves, multi-stock games, stage interactions.</span></div>
-						<div class="rules-entry"><span class="rules-key">Hard</span><span class="rules-val">Technical feats, rare conditions, precise situations.</span></div>
-					</div>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Twitch integration</p>
-					<p class="rules-text">When enabled, your Twitch chat votes every few minutes to shuffle, freeze, randomize, or swap tiles on the board — affecting both players.</p>
-				</div>
-			</div>
-		</div>
-	</div>
-{/if}
-
-<!-- Iron Man rules popup -->
-{#if showImRules}
-	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div class="selector-backdrop" on:click={() => (showImRules = false)}>
-		<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-		<div class="leaderboard-modal rules-modal background-primary-color border-secondary" on:click|stopPropagation in:fly={{ y: 20, duration: 180 }}>
-			<div class="leaderboard-header">
-				<p class="selector-title">Iron Man — How to play</p>
-				<button class="btn text-xs h-7 px-3 border-secondary rounded" on:click={() => (showImRules = false)}>✕</button>
-			</div>
-			<div class="leaderboard-body rules-body">
-				<div class="rules-section">
-					<p class="rules-heading">Goal</p>
-					<p class="rules-text">Play through a roster of characters in unranked games. How you progress and what winning means depends on the variant.</p>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Variants</p>
-					<div class="rules-list">
-						<div class="rules-entry"><span class="rules-key">Standard</span><span class="rules-val">Crew battle. Lose a game and that character is depleted. The last player with characters remaining wins.</span></div>
-						<div class="rules-entry"><span class="rules-key">Full Roster</span><span class="rules-val">Win with each character to complete it. First to complete their entire roster wins.</span></div>
-						<div class="rules-entry"><span class="rules-key">Challenge</span><span class="rules-val">Solo only. Complete every character without a single loss. Any loss resets all progress — fastest run is recorded on the leaderboard.</span></div>
-					</div>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Character order</p>
-					<div class="rules-list">
-						<div class="rules-entry"><span class="rules-key">Free</span><span class="rules-val">Pick any remaining character before each game. The overlay updates when a game starts.</span></div>
-						<div class="rules-entry"><span class="rules-key">Fixed</span><span class="rules-val">Play in the exact order you set up. The next character is shown on the overlay before each game.</span></div>
-						<div class="rules-entry"><span class="rules-key">Random</span><span class="rules-val">Order is randomised at the start of the session. The next character is shown before each game.</span></div>
-					</div>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Roster size</p>
-					<p class="rules-text">Choose how many characters are in your roster (5–26). "All" uses all 26 Melee characters. Smaller rosters are faster to complete.</p>
-				</div>
-				<div class="rules-section">
-					<p class="rules-heading">Characters</p>
-					<div class="rules-list">
-						<div class="rules-entry"><span class="rules-key">Pick</span><span class="rules-val">Manually choose which characters to include before starting.</span></div>
-						<div class="rules-entry"><span class="rules-key">Random</span><span class="rules-val">Characters are drawn randomly at session start. In host mode, choose whether both players get the same roster or independent ones.</span></div>
-					</div>
-				</div>
-			</div>
 		</div>
 	</div>
 {/if}
@@ -1954,14 +1254,6 @@
 		line-height: 1.5;
 	}
 	.back-btn:hover { opacity: 0.85; }
-
-	.dev-vote-row {
-		display: flex;
-		justify-content: center;
-		padding-top: 0.4rem;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
 
 	.selector-backdrop {
 		position: fixed;
@@ -2021,8 +1313,6 @@
 		overflow: hidden;
 	}
 
-	.rules-modal { max-width: 520px; }
-
 	.rules-body { gap: 1.4rem; }
 
 	.rules-section {
@@ -2044,12 +1334,6 @@
 		opacity: 0.75;
 		line-height: 1.55;
 		margin: 0;
-	}
-
-	.rules-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
 	}
 
 	.rules-entry {
@@ -2201,16 +1485,6 @@
 		opacity: 0.7;
 	}
 
-	.conn-card-grid {
-		display: grid;
-		grid-template-columns: repeat(2, 1fr);
-		gap: 0.75rem;
-	}
-
-	.conn-card-grid--3 {
-		grid-template-columns: repeat(3, 1fr);
-	}
-
 	.local-pickers-row {
 		display: flex;
 		gap: 1rem;
@@ -2239,24 +1513,15 @@
 		white-space: nowrap;
 	}
 
-	.conn-status-row {
+	.note {
 		display: flex;
-		align-items: center;
-		gap: 0.75rem;
+		gap: 0.5rem;
 		padding: 0.75rem 1.1rem;
 		border-radius: 0.375rem;
+		font-size: 0.875rem;
 	}
 
-	.conn-status-dot {
-		color: #4ade80;
-		font-size: 0.7rem;
-	}
-
-	.conn-hint {
-		font-size: 0.75rem;
-		opacity: 0.45;
-		margin: -0.5rem 0 0;
-	}
+	.note--ready { font-weight: 600; }
 
 	.join-section {
 		padding: 0.9rem 1.1rem;
@@ -2264,15 +1529,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
-	}
-
-	.selector-subtitle {
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		opacity: 0.45;
-		font-weight: 600;
-		margin: 0;
 	}
 
 	.join-row {
@@ -2293,35 +1549,6 @@
 		margin: 0;
 	}
 
-	.local-url-row {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.6rem 0.9rem;
-		border-radius: 0.375rem;
-		flex-wrap: wrap;
-	}
-
-	.local-url-text {
-		flex: 1;
-		font-size: 0.72rem;
-		opacity: 0.55;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		min-width: 0;
-	}
-
-	.revert-banner {
-		background: rgba(220, 120, 0, 0.92);
-		color: #fff;
-		font-weight: 700;
-		font-size: 0.9rem;
-		padding: 0.6rem 1rem;
-		border-radius: 0.375rem;
-		text-align: center;
-	}
-
 	/* ── Vote banner (local player — my chat) ── */
 	.vote-banner {
 		border-radius: 0.375rem;
@@ -2329,12 +1556,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
-	}
-	.vote-banner--special {
-		border-color: var(--secondary-color) !important;
-		box-shadow: 0 0 8px 1px color-mix(in srgb, var(--secondary-color) 30%, transparent);
-	}
-	.vote-header {
+	}	.vote-header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -2344,9 +1566,7 @@
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		opacity: 0.6;
-	}
-	.vote-banner--special .vote-title { opacity: 1; color: var(--secondary-color); font-weight: 700; }
-	.vote-timer {
+	}	.vote-timer {
 		font-size: 0.78rem;
 		font-variant-numeric: tabular-nums;
 		font-weight: 700;
@@ -2376,9 +1596,7 @@
 		background: var(--secondary-color);
 		border-radius: 2px;
 		transition: width 0.4s ease;
-	}
-	.vote-banner--special .vote-bar { background: var(--secondary-color); }
-	.vote-pct {
+	}	.vote-pct {
 		font-size: 0.7rem;
 		opacity: 0.55;
 		font-variant-numeric: tabular-nums;
@@ -2524,114 +1742,7 @@
 	}
 
 	/* Iron Man */
-	.char-picker {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding: 1rem 0.75rem;
-	}
-
-	.char-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		justify-content: center;
-	}
-
-	.char-btn {
-		border-radius: 6px;
-		padding: 2px;
-		opacity: 0.4;
-		transition: opacity 0.15s, box-shadow 0.15s, background 0.15s;
-		background: transparent;
-		border: none;
-	}
-
-	.char-btn:hover:not(.char-btn--full) {
-		opacity: 0.75;
-	}
-
-	.char-btn--selected {
-		opacity: 1;
-		box-shadow: 0 0 0 2px var(--secondary-color);
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
-	}
-
-	.char-btn--full {
-		opacity: 0.15;
-		cursor: not-allowed;
-	}
-
-	.char-btn--next {
-		box-shadow: 0 0 0 2px #fbbf24, 0 0 8px 2px rgba(251,191,36,0.3);
-	}
-
 	/* ── Iron Man order strip ── */
-	.order-strip-wrap {
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-
-	.order-strip-label {
-		font-size: 0.65rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		opacity: 0.4;
-	}
-
-	.order-strip {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		padding: 0.4rem 0.25rem;
-		border-radius: 0.375rem;
-		background: color-mix(in srgb, var(--secondary-color) 4%, transparent);
-		border: 1px solid color-mix(in srgb, var(--secondary-color) 15%, transparent);
-	}
-
-	.order-slot {
-		position: relative;
-		border-radius: 6px;
-		padding: 3px;
-		cursor: grab;
-		transition: opacity 0.12s, box-shadow 0.12s;
-		user-select: none;
-	}
-
-	.order-slot:hover {
-		background: color-mix(in srgb, var(--secondary-color) 10%, transparent);
-	}
-
-	.order-slot--first {
-		box-shadow: 0 0 0 2px #fbbf24;
-	}
-
-	.order-icon {
-		width: 32px;
-		height: 32px;
-		object-fit: contain;
-		display: block;
-	}
-
-	.order-badge {
-		position: absolute;
-		bottom: 1px;
-		right: 2px;
-		font-size: 0.5rem;
-		font-weight: 700;
-		color: #fbbf24;
-		text-shadow: 0 0 3px #000;
-		line-height: 1;
-	}
-
-	.char-btn-img {
-		width: 40px;
-		height: 40px;
-		object-fit: contain;
-		display: block;
-	}
-
 	.rosters-row {
 		display: flex;
 		gap: 1.5rem;

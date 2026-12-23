@@ -1,11 +1,12 @@
 ---
 paths:
   - "electron/services/{bingoService,ironmanService,lobbyService,twitchChatService,discord}.ts"
+  - "electron/utils/peerLink.ts"
   - "electron/services/mcp/tools/onlinePlay.ts"
   - "frontend/src/lib/content/topics/minigames.ts"
   - "frontend/src/lib/models/types/{bingo,ironman,lobby}.ts"
   - "frontend/src/lib/models/constants/bingoChallenges.ts"
-  - "frontend/src/lib/utils/{bingoGenerator,bingoWinCondition,hostSetup,ironmanElements}.ts"
+  - "frontend/src/lib/utils/{bingoGenerator,bingoWinCondition,gamePredicates,hostSetup,ironmanElements}.ts"
   - "frontend/src/lib/components/{bingo,ironman,lobby}/**"
   - "frontend/src/lib/components/{HostInviteRow,HostSetupModal,ScoreProgressBar,SlippiAd}.svelte"
   - "frontend/src/lib/components/obs/overlays/elementRender/{BingoBoard,IronMan*}.svelte"
@@ -13,6 +14,7 @@ paths:
   - "frontend/src/routes/obs/{bingo,ironman,game-preview}/**"
   - "docs/join.html"
   - "test/unit/{bingo*,ironMan*,ironman*,hostSetup}.test.ts"
+  - "test/unit/helpers/peers.ts"
 ---
 
 # Minigames, lobby, invites, Discord
@@ -59,7 +61,7 @@ const variants: { value: MyType; label: string; tip?: string }[] = [...];
 - Use this for the **minigames settings page** (has `border-secondary` which needs theme CSS vars)
 - OBS overlays use their own inline progress bar CSS (vmin units, no theme vars) — see `.im-pb-*` in `obs/game-preview/+page.svelte`
 
-**Character picker grid** (Iron Man setup):
+**Character picker** (Iron Man setup): `components/ironman/IronManPicker.svelte`, one component for every place (alone, P1, P2, host, guest): `chars` (bind), `size`, `ordered` (shows the play order, drag to change it), `title`. All 26 fills itself in.
 - `.char-btn`: opacity 0.4, no border, border-radius 6px
 - `.char-btn--selected`: `box-shadow: 0 0 0 2px var(--secondary-color)`, tinted bg via color-mix
 - `.char-btn--full`: opacity 0.15, cursor not-allowed
@@ -80,29 +82,18 @@ const variants: { value: MyType; label: string; tip?: string }[] = [...];
 <button use:tooltip={{ content: 'Rule description', placement: 'top', delay: [400, 0] }}>
 ```
 
-**Guest join flow** — separate section with `← Back` button (not mixed into the same settings card):
-```html
-{#if mode === 'guest'}
-  <div class="settings-row border-secondary items-center gap-3">
-    <button ... on:click={() => mode = 'solo'}>← Back</button>
-  </div>
-  <div class="dash-card border-secondary flex flex-col gap-4">
-    <input class="url-input border-secondary" ... />
-    <button class="btn ...">Join</button>
-  </div>
-{/if}
-```
+**Same header in every state** (`minigames/+page.svelte`): Back (a guest: Leave) beside the title, a line under it that says what goes on, buttons on the right in this order: Rules, Best Times (alone), New Game, End / Start. A guest has no Start, New Game or End: the host decides. Developer buttons and a click that completes a tile only exist with `dev`.
 
-**Lobby waiting state** — inside `dash-card`, use `SlippiAd compact` while waiting, QR code row for share URL.
+**A line of status** (lobby, waiting, random characters) is a `.note.border-secondary`.
 
 ### Discord RPC
 
-`electron/services/discord.ts` — active in all modes (dev included). `updateActivity()` is throttled to 1 call/2s via lodash `throttle`. While hosting a minigame lobby with a spot open, the presence carries a `joinSecret` (the encrypted **ngrok** connect code, built in `buildPartyJoin`) so Discord shows a native **Join** button; otherwise it shows a single **Get Froggi** button (`FROGGI_URL`). A friend clicking Join fires `ACTIVITY_JOIN` → `messageHandler.sendMessage('JoinWithCode', code)` (see Lobby & invites). Iron Man follows the same pattern.
+`electron/services/discord.ts` — active in all modes (dev included). `updateActivity()` is throttled to 1 call/2s via lodash `throttle`. While hosting a minigame lobby with a spot open, the presence carries a `joinSecret` (the encrypted **ngrok** connect code, built in `buildPartyJoin`) so Discord shows a native **Join** button; otherwise it shows a single **Get Froggi** button (`FROGGI_URL`). The lobby (`activeLobby`, Bingo or Iron Man) stays on the profile between games; `lobby.role` says who hosts. A friend clicking Join fires `ACTIVITY_JOIN` → `messageHandler.sendMessage('JoinWithCode', code)` (see Lobby & invites).
 
 ### Lobby & public invites
 
 Two distinct host paths exist — do not conflate them:
-- **Per-minigame host** (`bingoService` / `ironmanService`, events `BingoStartLobby` / `IronManStartLobby`): what the minigames page actually uses. Host owns all state; guests join by connect code and report their own progress. Each owns its own peer WebSocket.
+- **Per-minigame host** (`bingoService` / `ironmanService`, events `BingoStartLobby` / `IronManStartLobby`): what the minigames page actually uses. Guests join by connect code. Both services hold the connection through `PeerLink` (see Playing against a friend).
 - **Generic lobby** (`lobbyService`, `StartLobby` + `/peer` transport): game-agnostic, reachable only from the unlinked `/lobby` route. Its `LobbyStartMinigame` handoff is **not** wired to the minigame services — today `lobbyService` matters as the **invite owner**, not an active hosting path.
 
 **Connect code** = `encryptUrl(url, app.getVersion())`. Share Code + `froggi://join` link: `hostSetup()` (`frontend/src/lib/utils/hostSetup.ts`, `test/unit/hostSetup.test.ts`; also the MCP `get_online_play_status` canHost / hostsVia) → ngrok when it has an address, else Tailscale **with Funnel on** (user decision). The public Discord post and the RPC join secret stay **ngrok only** (`messageHandler.getNgrokUrl()`; a Tailscale address is permanent, strangers must not get it — `HostInviteRow canPublish` greys the toggle out); do **not** use `getRemoteAccessUrl()` (prefers Tailscale).
@@ -121,11 +112,15 @@ These conventions apply to **all** minigames (Bingo, Iron Man, and any future ad
 
 **All game modes use the same event pipeline.** Solo, Local VS, Host, and Guest all emit and receive the same events. Game events (game start/end, stats) are applied to the board/roster regardless of how the session was started. No special-casing per mode. Local VS simply sets `role: 'local'` and provides `opponentRoster` upfront; the service processes game results the same way as online.
 
-**All game logic lives in Electron.** Services (`bingoService.ts`, `ironmanService.ts`) own every state transition, timer, win condition, and side-effect. The frontend is display-only — it never drives game state. When a new client connects, the service sends the full current state via `MessageHandler.initData()` so the overlay is always in sync regardless of when it connected.
+**All game logic lives in Electron.** Services (`bingoService.ts`, `ironmanService.ts`) own every state transition, timer, win condition, record (best times are saved when the game is won, page open or not) and side-effect. The frontend is display-only: it draws the board or roster to start with, then only shows what the service sends. The rules of Bingo are in one place, `utils/bingoWinCondition.ts` (`getWinState`): lines are rows, columns and diagonals; Full Board = every tile yourself; Lockout and Row Control (rows and columns only) = the first to complete a tile keeps it. When a new client connects, the service sends the full current state via `MessageHandler.initData()` so the overlay is always in sync regardless of when it connected.
 
-**Twitch vote system (Bingo).** Both host and guest chats vote simultaneously on separate option sets (host gets options 0-1, guest gets 2-3 from a single shuffled pool). Guest vote starts with a 0–10s random offset. Resolved votes go into `pendingActions`; `processActionQueue()` drives the popup→action sequence: show result popup for 3s → execute action → 1s pause → clear popup → process next. The frontend reflects state directly from `bingoVoteStates` — no client-side queue.
+**Which games count (both).** One on one only, once per `gameStartId` (`GameSettings` is sent several times per game). Who is me: `findLocalPlayer` (connect code, else the last port); who won: `getDuelWinner` (`gamePredicates.ts`). Bingo takes back what a game gave when you quit it, or when you SD twice right after the start. Iron Man: the character must be next (Free: any that is left), both must have started; a game that does not count says why in a toast, and quitting your own game does not count.
 
-**Ending a Bingo session.** `StopBingo` (full teardown, closes peer) vs `BingoEndToLobby` (soft stop — preserves peer WebSocket, reopens lobby with `opponentConnected: true`). Use `BingoEndToLobby` when the host wants to return to the mini-game selector while keeping the opponent connected for a future game.
+**Playing against a friend.** `electron/utils/peerLink.ts` (`PeerLink`) is the one connection of each service, to host (`/bingo`, `/ironman` on the Express server) or to join: the place where another kind of connection goes in. It pings every 5 s, so a dead line is noticed, and the guest tries again every 3 s for two minutes. Both need exactly the same Froggi version, else both are told. **The host decides:** Bingo's host board says who has which tile; each Froggi keeps its own progress, the guest sends its done tiles and gets the board back with the sides swapped. After a win the board is final. Iron Man: each Froggi keeps its own player's roster and sends it. A guest can't start, restart or end; when the host ends, both are back in the lobby. Tests with two services on one line: `test/unit/helpers/peers.ts`, `bingoOnline.test.ts`.
+
+**Twitch vote system (Bingo).** Votes run on the host's Froggi only (it reads both chats; the guest just shows them) and also alone, on your own board. Both chats vote simultaneously on separate option sets (host gets options 0-1, guest gets 2-3 from a single shuffled pool). Guest vote starts with a 0–10s random offset. Resolved votes go into `pendingActions`; `processActionQueue()` drives the popup→action sequence: show result popup for 3s → execute action → 1s pause → clear popup → process next. The frontend reflects state directly from `bingoVoteStates` — no client-side queue.
+
+**Ending a Bingo session.** `StopBingo` (full teardown, closes peer) vs `BingoEndToLobby` (soft stop — preserves peer WebSocket, reopens lobby with `opponentConnected: true`). The host's End button does this, so the friend stays for the next game (Iron Man: `IronManStartLobby` again).
 
 **Overlay aspect ratio.** The OBS browser source is square (1:1). The overlay container uses `width: min(100vw, 100vh); height: min(100vw, 100vh)` to stay square across any viewport. All measurements inside use `vmin` units so they scale with the container. Do not use `px` for layout-critical sizes in the overlay.
 

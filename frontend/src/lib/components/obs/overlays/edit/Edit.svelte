@@ -34,7 +34,8 @@
 	import ExternalPreviewSettings from '../preview/ExternalPreviewSettings.svelte';
 	import { goto } from '$app/navigation';
 	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
-	import { House, MessageCircle, Redo2, Undo2 } from 'lucide-svelte';
+	import { House, Redo2, Undo2 } from 'lucide-svelte';
+	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 
 	const overlayId = $page.params.overlay;
 
@@ -218,7 +219,7 @@
 					</button>
 					{#if $isElectron}
 						<button class="toolbar-btn shrink-0" title="AI chat" aria-label="AI chat" class:active-toggle={$chatOpen} on:click={() => showChat(!$chatOpen)}>
-							<MessageCircle size={16} strokeWidth={1.5} />
+							<ChatIcon size={18} />
 						</button>
 					{/if}
 					<span class="font-semibold text-sm truncate flex-1 min-w-0">{overlay.title}</span>

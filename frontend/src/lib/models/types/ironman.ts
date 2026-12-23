@@ -37,7 +37,8 @@ export interface IronManCharSlot {
 
 export interface IronManRoster {
 	slots: IronManCharSlot[];
-	/** For full_roster/challenge: index of char that must be played next */
+	/** The first character that is still to be played (= how many there are when none is). With the order Free any
+	 *  character that is left may be played. */
 	currentIndex: number;
 }
 
@@ -67,6 +68,8 @@ export interface IronManSession {
 	localPlayerIndex: number | null;
 	opponentConnected: boolean;
 	startedAt: number;
+	/** When the winner was decided: the clock stops there. */
+	endedAt?: number;
 	winner: 'local' | 'opponent' | null;
 	/** Carry-over: stocks the last winner still has to SD (null = nothing pending). Cleared once they're down. */
 	pendingCarryStocks: number | null;
@@ -77,16 +80,13 @@ export interface IronManStatePayload {
 }
 
 export interface IronManLobbyPayload {
+	role: 'host' | 'guest';
 	opponentConnected: boolean;
 	opponentName: string | null;
 	localName: string;
 	settings?: IronManSettings;
-}
-
-export interface IronManGameResultPayload {
-	valid: boolean;
-	reason?: string;
-	carryStocks?: number;
+	/** The other one has chosen and pressed Ready (the guest) or Start (the host). */
+	opponentReady?: boolean;
 }
 
 export interface IronManLeaderboardEntry {

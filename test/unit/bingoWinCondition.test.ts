@@ -1,5 +1,9 @@
-import { countLines, countControlledLines, hasWon, scoreTarget } from '../../frontend/src/lib/utils/bingoWinCondition';
-import type { BingoTile } from '../../frontend/src/lib/models/types/bingo';
+import { completeLines, controlledLines, getWinState, isMine, isTheirs, scoreTarget } from '../../frontend/src/lib/utils/bingoWinCondition';
+import type { BingoTile, BingoWinCondition } from '../../frontend/src/lib/models/types/bingo';
+
+const countLines = (tiles: BingoTile[], size: number, owns: (tile: BingoTile) => boolean) => completeLines(tiles, size, owns).length;
+const countControlledLines = (tiles: BingoTile[], size: number, player: 'local' | 'opponent') => controlledLines(tiles, size, player === 'local' ? isMine : isTheirs).length;
+const hasWon = (tiles: BingoTile[], size: number, wc: BingoWinCondition) => getWinState({ tiles, size }, wc).hasWon;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -109,21 +113,9 @@ describe('countControlledLines (3×3, required=2)', () => {
 		expect(countControlledLines(tiles, 3, 'local')).toBe(1);
 	});
 
-	it('counts main diagonal when controlled', () => {
-		// Main diagonal: 0,4,8 — local has all 3 (>= 2 required)
-		const tiles = mark(makeTiles(3), [0, 4, 8], 'local');
-		expect(countControlledLines(tiles, 3, 'local')).toBe(1);
-	});
-
-	it('counts anti-diagonal when controlled', () => {
-		// Anti-diagonal: 2,4,6 — local has 2 of 3
-		const tiles = mark(makeTiles(3), [2, 4], 'local');
-		expect(countControlledLines(tiles, 3, 'local')).toBe(1);
-	});
-
-	it('partial diagonal (1/3 tiles) does not count', () => {
-		const tiles = mark(makeTiles(3), [0], 'local'); // only top-left of main diagonal
-		expect(countControlledLines(tiles, 3, 'local')).toBe(0);
+	it('diagonals do not count: the board marks rows and columns', () => {
+		expect(countControlledLines(mark(makeTiles(3), [0, 4, 8], 'local'), 3, 'local')).toBe(0);
+		expect(countControlledLines(mark(makeTiles(3), [2, 4, 6], 'local'), 3, 'local')).toBe(0);
 	});
 
 	it('opponent independently controlled', () => {
@@ -199,11 +191,11 @@ describe('hasWon — full board', () => {
 		expect(hasWon(tiles, 3, 'full')).toBe(true);
 	});
 
-	it('wins with mixed completedBy (full is board-level)', () => {
-		// all 9 marked, some by each player
-		let tiles = markAll(makeTiles(3), 'local');
-		tiles = tiles.map((b, i) => i % 2 === 0 ? { ...b, completedBy: 'opponent' } : b);
-		expect(hasWon(tiles, 3, 'full')).toBe(true);
+	it('every tile has to be yours: a board you filled together is no win', () => {
+		const shared = markAll(makeTiles(3), 'local').map((b, i) => (i % 2 === 0 ? { ...b, completedBy: 'opponent' as const } : b));
+		expect(hasWon(shared, 3, 'full')).toBe(false);
+		const state = getWinState({ tiles: shared.map((b, i) => (i % 2 === 1 ? { ...b, completedBy: 'both' as const } : b)), size: 3 }, 'full');
+		expect([state.localWinner, state.oppWinner, state.localScore, state.oppScore]).toEqual([false, true, 4, 9]);
 	});
 });
 
@@ -256,8 +248,8 @@ describe('hasWon — rowcontrol (5×5, needs 3 controlled lines)', () => {
 		expect(hasWon(tiles, 5, 'rowcontrol')).toBe(true);
 	});
 
-	it('3×3 rowcontrol: wins with 3+ controlled lines (rows, cols, or diagonals)', () => {
-		// [0,1,3,4]: row0[0,1]=2✓, row1[3,4]=2✓, col0[0,3]=2✓, col1[1,4]=2✓, diag[0,4]=2✓ → 5 lines
+	it('3×3 rowcontrol: wins with 3+ controlled rows and columns', () => {
+		// [0,1,3,4]: row0[0,1]=2✓, row1[3,4]=2✓, col0[0,3]=2✓, col1[1,4]=2✓ → 4 lines
 		const tiles = mark(makeTiles(3), [0, 1, 3, 4], 'local');
 		expect(hasWon(tiles, 3, 'rowcontrol')).toBe(true);
 	});
@@ -273,25 +265,25 @@ describe('hasWon — rowcontrol (5×5, needs 3 controlled lines)', () => {
 
 describe('scoreTarget', () => {
 	it('rowcontrol always 3', () => {
-		expect(scoreTarget(makeTiles(3), 3, 'rowcontrol')).toBe(3);
-		expect(scoreTarget(makeTiles(5), 5, 'rowcontrol')).toBe(3);
+		expect(scoreTarget(9, 'rowcontrol')).toBe(3);
+		expect(scoreTarget(25, 'rowcontrol')).toBe(3);
 	});
 
 	it('lockout 3×3 = 5', () => {
-		expect(scoreTarget(makeTiles(3), 3, 'lockout')).toBe(5);
+		expect(scoreTarget(9, 'lockout')).toBe(5);
 	});
 
 	it('lockout 4×4 = 9', () => {
-		expect(scoreTarget(makeTiles(4), 4, 'lockout')).toBe(9);
+		expect(scoreTarget(16, 'lockout')).toBe(9);
 	});
 
 	it('full = total tiles', () => {
-		expect(scoreTarget(makeTiles(3), 3, 'full')).toBe(9);
-		expect(scoreTarget(makeTiles(5), 5, 'full')).toBe(25);
+		expect(scoreTarget(9, 'full')).toBe(9);
+		expect(scoreTarget(25, 'full')).toBe(25);
 	});
 
 	it('n_lines returns n', () => {
-		expect(scoreTarget(makeTiles(3), 3, 2)).toBe(2);
-		expect(scoreTarget(makeTiles(5), 5, 4)).toBe(4);
+		expect(scoreTarget(9, 2)).toBe(2);
+		expect(scoreTarget(25, 4)).toBe(4);
 	});
 });

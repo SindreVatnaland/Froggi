@@ -262,7 +262,7 @@
 					<div class="win-crown">{imWinner === 'local' ? '🏆' : '💀'}</div>
 					<div class="win-title" class:win-title--loser={imWinner !== 'local'}>IRON MAN!</div>
 					<div class="win-subtitle">
-						{imWinner === 'local' ? `${imLocalName} wins!` : `${imOpponentName} wins!`}
+						{imWinner !== 'local' ? `${imOpponentName} wins!` : imLocalName === 'You' ? 'You win!' : `${imLocalName} wins!`}
 					</div>
 				</div>
 			{:else}
@@ -346,7 +346,7 @@
 				<div class="win-screen" class:win-screen--winner={isLocalWinner} in:scale={{ duration: 400, start: 0.75, easing: backOut }}>
 					<div class="win-crown">{isLocalWinner ? '🏆' : '💀'}</div>
 					<div class="win-title" class:win-title--loser={!isLocalWinner}>BINGO!</div>
-					<div class="win-subtitle">{isLocalWinner ? `${localName} wins!` : 'Opponent wins'}</div>
+					<div class="win-subtitle">{!isLocalWinner ? 'Opponent wins' : localName === 'You' ? 'You win!' : `${localName} wins!`}</div>
 					<div class="win-time">Completed in {formatTime(winElapsedSeconds)}</div>
 				</div>
 			</div>
