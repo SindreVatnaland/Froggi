@@ -17,6 +17,7 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "SecretSave", "SecretAllow", "SecretDelete",
     "StartggConnect", "StartggDisconnect",
+    "FolderChoose", // opens a window on this computer
 ] satisfies (keyof MessageEvents)[];
 
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS

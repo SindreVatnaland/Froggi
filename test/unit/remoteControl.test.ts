@@ -1,9 +1,12 @@
+import os from 'os';
+import { inspect } from 'util';
 import 'reflect-metadata';
+import fs from 'fs';
 import path from 'path';
-import { withoutAccess } from '../../electron/services/errorReporter';
+import { scrub, withoutAccess } from '../../electron/services/errorReporter';
 import { FUNNEL_OFF, isFroggiPublic } from '../../electron/services/mcp/tailscaleServe';
 import { mayFetch } from '../../electron/utils/devFiles';
-import { DeviceAccess } from '../../electron/utils/deviceAccess';
+import { DeviceAccess, visitorOf } from '../../electron/utils/deviceAccess';
 import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { DevicePassword } from '../../frontend/src/lib/utils/devicePassword';
 
@@ -11,7 +14,11 @@ jest.mock('electron', () => ({ app: {} }));
 
 // Anyone with a public link (Tailscale Funnel / ngrok) can connect, so this decides who controls Froggi.
 describe('what another device may do', () => {
-	const goesThrough = (key: string, password: string, topic: string, value: unknown[] = []) => isAllowed(topic, value, new DeviceAccess(() => password).isRight(key));
+	const goesThrough = (key: string, password: string, topic: string, value: unknown[] = []) => {
+		const access = new DeviceAccess(() => password);
+		access.note('phone', key);
+		return isAllowed(topic, value, access.has('phone'));
+	};
 
 	it('commands need the host password, and one must be set', () => {
 		for (const [key, password] of [['', ''], ['', 'secret'], ['wrong', 'secret'], ['anything', '']]) {
@@ -85,6 +92,103 @@ describe('a device keeps its access', () => {
 	});
 });
 
+describe('the password cannot be guessed by trying', () => {
+	const MINUTE = 60_000, id = (n: number) => String(n).padStart(32, '0');
+	/** One connection per try, as a script would do it. */
+	const setup = () => {
+		let time = 0, password = 'right', socket = 0;
+		const access = new DeviceAccess(() => password, () => time);
+		const tries = (key: string, who: string, { link = true, device = undefined as string | undefined } = {}) => {
+			const name = `s${++socket}`;
+			access.arrived(name, { who, link });
+			access.note(name, key, device);
+			return { in: access.has(name), wait: Math.ceil(access.wait(name) / 1000) };
+		};
+		return { access, tries, later: (ms: number) => (time += ms), change: (to: string) => { password = to; access.startOver(); } };
+	};
+
+	it('five wrong ones, then a pause that doubles, and in it not even the right one is looked at', () => {
+		const { tries, later } = setup();
+		for (let n = 1; n < 5; n++) expect(tries(`wrong ${n}`, 'a')).toEqual({ in: false, wait: 0 });
+		expect(tries('wrong 5', 'a')).toEqual({ in: false, wait: 30 });
+		expect(tries('right', 'a')).toEqual({ in: false, wait: 30 });
+		expect(tries('right', 'b').in).toBe(true); // somebody else
+		later(30_000);
+		expect(tries('wrong 6', 'a').wait).toBe(60);
+		for (let n = 7; n < 40; n++) { later(60 * MINUTE); expect(tries(`wrong ${n}`, 'a').wait).toBeLessThanOrEqual(3600); }
+		later(60 * MINUTE);
+		expect(tries('right', 'a').in).toBe(true);
+	});
+
+	it('the same wrong one again is no new try: a phone sends what it knows with every message', () => {
+		const { tries } = setup();
+		for (let n = 0; n < 50; n++) expect(tries(n % 2 ? 'from yesterday' : 'from before', 'a').wait).toBe(0);
+	});
+
+	it('spaces around it make no new password, and a huge one is not kept', () => {
+		const { access, tries } = setup();
+		for (let n = 0; n < 5; n++) tries(`${[' ', '\t', '\u00a0'][n % 3].repeat(300)}guess ${n}`, 'a');
+		expect(tries('right', 'a')).toEqual({ in: false, wait: 30 });
+		for (let n = 0; n < 50; n++) tries(`${n}${'x'.repeat(5000)}`, 'b');
+		expect([access['wrong'].length, tries('right', 'b').in]).toEqual([5, true]);
+	});
+
+	it('a new password ends the pause: guesses at the old one say nothing about it', () => {
+		const { tries, change } = setup();
+		for (let n = 0; n < 9; n++) tries(`wrong ${n}`, 'home');
+		expect(tries('right', 'home').in).toBe(false);
+		change('easier');
+		expect(tries('easier', 'home')).toEqual({ in: true, wait: 0 });
+	});
+
+	it('many people together, each way in by itself', () => {
+		const { tries, later } = setup();
+		for (let n = 0; n < 30; n++) tries(`wrong ${n}`, `stranger ${n}`);
+		expect(tries('right', 'new')).toEqual({ in: false, wait: 30 });
+		expect(tries('right', '192.168.1.20', { link: false }).in).toBe(true); // at home
+		// A day of trying from everywhere: about 60 passwords.
+		let looked = 0;
+		for (let n = 0; n < 24 * 60; n++) { later(MINUTE); if (tries(`next ${n}`, `other ${n}`).wait > 0 && n % 60 === 0) looked++; }
+		expect(looked).toBeLessThan(40);
+	});
+
+	it('a device that had access gets in all the same, until the password is another one', () => {
+		const { access, tries, change } = setup();
+		expect(tries('right', 'venue', { device: id(1) }).in).toBe(true);
+		for (let n = 0; n < 9; n++) tries(`wrong ${n}`, 'venue', { device: id(2) });
+		expect(tries('right', 'venue', { device: id(2) }).in).toBe(false);
+		expect(tries('right', 'venue', { device: id(1) }).in).toBe(true);
+		change('another');
+		for (let n = 0; n < 9; n++) tries(`next ${n}`, 'venue', { device: id(2) });
+		expect(tries('another', 'venue', { device: id(1) }).in).toBe(false);
+		// The one that changes it keeps its access, pause or not.
+		access.arrived('it', { who: 'venue', link: true });
+		access.note('it', 'x', id(3));
+		access.knows('it', 'another');
+		expect(access.has('it')).toBe(true);
+		expect(tries('another', 'venue', { device: id(3) }).in).toBe(true);
+	});
+
+	it('knows a person by the address the tunnel wrote, not by one they made up', () => {
+		const from = (remoteAddress: string, forwarded?: string) => visitorOf({ socket: { remoteAddress }, headers: forwarded ? { 'x-forwarded-for': forwarded } : {} });
+		expect(from('127.0.0.1', '203.0.113.7')).toEqual({ who: '203.0.113.7', link: true });
+		expect(from('::ffff:127.0.0.1', '1.1.1.1, 203.0.113.7')).toEqual({ who: '203.0.113.7', link: true });
+		expect(from('127.0.0.1', '::ffff:203.0.113.7').who).toBe('203.0.113.7');
+		expect(from('::1', '2001:db8::1').who).toBe(from('::1', '2001:db8:0:0:ffff::2').who);
+		expect(from('::1', '2001:db8:0:1::1').who).not.toBe(from('::1', '2001:db8::1').who);
+		expect(from('192.168.1.20', '203.0.113.7')).toEqual({ who: '192.168.1.20', link: false }); // no tunnel: the header is made up
+		expect(from('fe80::1%en0')).toEqual({ who: 'fe80::1%en0', link: false });
+		expect(from('127.0.0.1')).toEqual({ who: '127.0.0.1', link: true });
+	});
+
+	it('a browser makes up its id once', () => {
+		const kept = new Map<string, string>(), storage = { getItem: (name: string) => kept.get(name) ?? null, setItem: (name: string, value: string) => void kept.set(name, value) };
+		const { id: made } = new DevicePassword(storage);
+		expect(made).toMatch(/^[0-9a-f]{32}$/);
+		expect(new DevicePassword(storage).id).toBe(made);
+	});
+});
+
 describe('what another device gets', () => {
 	it('everything about OBS except its password', () => {
 		const obs = { auth: { ipAddress: '127.0.0.1', port: '4455', password: 'hunter2' }, connection: { state: 'Connected' } };
@@ -107,6 +211,18 @@ describe('what another device gets', () => {
 		expect(withoutAccess(useful)).toBe(useful);
 	});
 
+	it('nobody can be recognized in a log that is sent', () => {
+		const people = { players: [{ displayName: "Nova O'Hara", connectCode: 'NOVA#123', userId: 'abcDEF123uid', nametag: 'NOVA' }, { displayName: 'The "Kite"', connectCode: 'KITE#7' }] };
+		const log = [
+			'Game start:\n' + JSON.stringify(people, null, 2), inspect(people), `cannot open ${os.homedir()}/Slippi/Game.slp`,
+			'connect ETIMEDOUT 2a02:2121:abc:12::7:443, 2001:db8:1:2:3:4:5:6, 84.12.33.4', `Webhook failed: https://webhook.homey.app/${'3f9a8b7c'.repeat(4)}/froggi`,
+		].join('\n');
+		const sent = scrub(log);
+		for (const word of ['Nova', 'NOVA', 'Hara', 'Kite', 'KITE', 'abcDEF', os.homedir(), '2a02', '2001:db8', '84.12', '3f9a8b7c']) expect(sent).not.toContain(word);
+		const useful = '2026-12-23 20:15:33.120 [info] at http://127.0.0.1:3200/x.js:12:345, 1:2:3, displayName is empty, Set started: singles, best of 3';
+		expect(scrub(useful)).toBe(useful);
+	});
+
 	it('Funnel for another app is not Froggi being public', () => {
 		const status = (proxy: string) => ({ Web: { 'pc.ts.net:443': { Handlers: { '/': { Proxy: proxy }, '/eb': { Proxy: 'http://127.0.0.1:5080' } } } }, AllowFunnel: { 'pc.ts.net:443': true } });
 		expect(isFroggiPublic(status('http://127.0.0.1:3200'))).toBe(true);
@@ -121,5 +237,22 @@ describe('what another device gets', () => {
 		const at = `/@fs/${root.replace(/\\/g, '/').replace(/^\//, '')}`; // Windows: /@fs/C:/home/…
 		for (const ok of ['/', '/src/routes/+page.svelte', '/@id/virtual', `${at}/frontend/.svelte-kit/generated/client/app.js`]) expect([ok, mayFetch(ok, root)]).toEqual([ok, true]);
 		for (const no of ['/@fs/etc/hosts', '/@fs//etc/hosts', '/%40fs/etc/hosts', '//@fs/etc/hosts', `${at}/../.ssh/id_rsa`, `${at}%2F..%2F.ssh/id_rsa`, `${at}-other/a`, '/%']) expect([no, mayFetch(no, root)]).toEqual([no, false]);
+	});
+
+	it('in development nobody can send code or leave the project', () => {
+		const root = path.resolve('/home/me/froggi');
+		const [external, peer] = ['/@id/__vite-browser-external', '/@id/__vite-optional-peer-dep'];
+		for (const ok of [external, `${external}:fs`, `${external}:node:fs?import`, `${peer}:@scope/a.b:c&t=1`, '/obs/overlay/1?name=..&q=a%5Cb', '/src/routes/obs/flows/[id]/+page.svelte?t=1', '/image/a..b.png'])
+			expect([ok, mayFetch(ok, root)]).toEqual([ok, true]);
+		const code = '`);import%20"/etc/hosts";(`';
+		for (const no of [`${external}:${code}`, `${external}%3A${code}`, `${external}:fs?x=${code}`, `${external}:fs?${encodeURIComponent('${1}')}`, `${peer}:a:${code}`, `/%5F%5Fvite-browser-external:%60`, `//x${external}:fs%0A1`, `${external}:%2560`,
+			'/node_modules/.vite/deps/../../../a.map', '/node_modules/.vite/deps/%2e%2e/%2E./a.map', '/a%2F..%2Fb', '/..', '/.env%5C', '/a\\..\\b'])
+			expect([no, mayFetch(no, root, true)]).toEqual([no, false]);
+		// The editor opens for whoever sits at this computer only.
+		expect([mayFetch('/__open-in-editor?file=a', root, true), mayFetch('/__open-in-editor?file=a', root), mayFetch('/%5F_open-in-editor?file=a', root)]).toEqual([true, false, false]);
+		// Both ways in, and in front of everything of Vite's.
+		const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../..', file), 'utf8');
+		expect(read('electron/services/messageHandler.ts')).toContain('if (!mayFetch(req.url, this.rootDir)) return void res.status(403).end();');
+		expect(read('frontend/vite.config.js')).toContain('plugins: [guard, sveltekit()]');
 	});
 });

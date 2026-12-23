@@ -40,7 +40,7 @@ import localEmitter from 'eventemitter2';
 import { LogType } from 'vite';
 import { Froggi } from '../models/types/froggiConfigTypes';
 import type { WebhookProfile, RankChangeDiff, WebhookEvent } from '../models/types/webhook';
-import type { SecretAsk, SecretInfo } from './secrets';
+import type { SecretAsk, SecretInfo, SecretSite } from './secrets';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
@@ -48,7 +48,8 @@ import type { DirectState } from '../models/types/direct';
 import type { StartggState, TournamentInfo } from '../models/types/startgg';
 
 export interface MessageEvents {
-	Authorize: (isAuthorized: boolean) => void;
+	/** `wait`: seconds until a password from this device is looked at again (deviceAccess.ts). */
+	Authorize: (isAuthorized: boolean, wait?: number) => void;
 	AutoUpdaterProgress: (progress: string | undefined) => void;
 	AutoUpdaterStatus: (status: AutoUpdaterStatus) => void;
 	AutoUpdaterVersion: (version: string | undefined) => void;
@@ -159,7 +160,7 @@ export interface MessageEvents {
 	ObsProcessStatus: (status: { running: boolean; websocketEnabled?: boolean; port?: string; password?: string }) => void;
 	ObsCreateBrowserSource: (url: string, inputName: string, aspectRatio: AspectRatio) => void;
 	Overlays: (overlays: Record<string, Overlay> | undefined) => void;
-	OverlayCreate: (aspectRatio: AspectRatio) => void;
+	OverlayCreate: (aspectRatio: AspectRatio, title?: string) => void;
 	OverlayDelete: (overlayId: string) => void;
 	AssetPacks: (packs: AssetPack[]) => void;
 	AssetPackCreate: (title: string) => void;
@@ -281,6 +282,10 @@ export interface MessageEvents {
 	SetContinueSetAcrossSessions: (enabled: boolean) => void;
 	SetTeamNames: (names: [string, string]) => void;
 	FlowImport: () => void;
+	/** The system's window to choose a folder in, open at `current`: only from Froggi's own window, and only that one gets the
+	 *  answer (null = nothing chosen). */
+	FolderChoose: (current: string) => void;
+	FolderChosen: (folder: string | null) => void;
 	/** Run a flow's actions now (editor "Test" button), skipping trigger and conditions. */
 	FlowTest: (flowId: string) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
@@ -308,7 +313,7 @@ export interface MessageEvents {
 	/** The live flow game state ({{state.…}}) for the editor's key picker. */
 	FlowState: (state: import('./flowState').FlowGameState) => void;
 	/** Result of every action from the editor's Test button (HTTP status + response text, or the error). */
-	FlowTestResult: (result: { flowId: string; at: string; results: { action: string; ok: boolean; detail: string }[] }) => void;
+	FlowTestResult: (result: { flowId: string; at: string; results: { action: string; ok: boolean; detail: string; secret?: SecretSite }[] }) => void;
 	RpsChoice: (player: 1 | 2, choice: RpsChoice, token?: string) => void;
 	RpsWinnerOrder: (firstStriker: 1 | 2, token?: string) => void;
 	StrikeStage: (stageId: number, token?: string) => void;

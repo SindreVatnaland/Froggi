@@ -27,6 +27,7 @@
 		isAuthorized,
 		authPromptOpen,
 		accessAnswers,
+		accessWait,
 		authorizationKey,
 		sceneSwitch,
 		controller,
@@ -64,6 +65,7 @@
 		chatMessages,
 		previewFrozen,
 		recentReplays,
+		nextSecretAsks,
 		secretAsk,
 		secrets,
 		webhookProfiles,
@@ -119,7 +121,7 @@
 	);
 
 	// While a screenshot preview shows a frozen replay moment, live game data must not replace it.
-	const FROZEN_TOPICS = new Set<string>(['GameFrame', 'GameSettings', 'CurrentPlayers', 'PostGameStats', 'GameScore', 'RecentGames', 'LiveFightStats', 'GameState', 'CurrentMatch', 'MatchStats']);
+	const FROZEN_TOPICS = new Set<string>(['GameFrame', 'GameSettings', 'CurrentPlayers', 'PostGameStats', 'GameScore', 'RecentGames', 'LiveFightStats', 'GameState', 'CurrentMatch']);
 
 	async function messageDataHandler<J extends keyof MessageEvents>(
 		topic: J,
@@ -143,13 +145,15 @@
 				break;
 			case 'Authorize':
 				(async () => {
-					const yes = Boolean(payload[0]) || (await getIsElectron());
+					const yes = Boolean(payload[0]) || (await getIsElectron()), wait = Number(payload[1] ?? 0);
 					if (yes) device.startOver();
-					else if (device.another()) {
+					else if (!wait && (get(accessWait) || device.another())) {
+						accessWait.set(0); // the pause is over: only now Froggi looks at the password
 						authorizationKey.set(device.now);
 						return void (await getElectronEmitter()).emit('Ping');
 					}
 					isAuthorized.set(yes);
+					accessWait.set(wait);
 					accessAnswers.update((n) => n + 1);
 				})();
 				break;
@@ -504,9 +508,12 @@
 			case 'Secrets':
 				secrets.set(payload[0] as Parameters<MessageEvents['Secrets']>[0]);
 				break;
-			case 'SecretAsk':
-				secretAsk.set(payload[0] as Parameters<MessageEvents['SecretAsk']>[0]);
+			case 'SecretAsk': {
+				const ask = payload[0] as Parameters<MessageEvents['SecretAsk']>[0], open = get(secretAsk);
+				if (!open) secretAsk.set(ask);
+				else if (![open, ...get(nextSecretAsks)].some(({ name }) => name === ask.name)) nextSecretAsks.update((asks) => [...asks, ask]);
 				break;
+			}
 			case 'WebhooksEnabled':
 				webhooksEnabled.set(payload[0] as Parameters<MessageEvents['WebhooksEnabled']>[0]);
 				break;
@@ -781,7 +788,7 @@
 		const isHttps = window.location.protocol === 'https:';
 		const wsUrl = isHttps
 			? `wss://${window.location.host}`
-			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}`;
+			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}${_page.url.searchParams.has('picture') ? '/?picture' : ''}`;
 		const socket = new WebSocket(wsUrl);
 		wsOpenedAt = Date.now();
 		listenForRevive();
@@ -805,7 +812,7 @@
 			// user just clicked / typed (userActivation), so OBS browser sources and automatic requests never prompt.
 			// Not over a page that asks for it itself: what that page requests as it opens comes right after the tap.
 			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive && !needsPassword(pathOf(window.location.pathname))) authPromptOpen.set(true);
-			const message = JSON.stringify({ [event as string]: data, AuthorizationKey: get(authorizationKey) });
+			const message = JSON.stringify({ [event as string]: data, AuthorizationKey: get(authorizationKey), AuthorizationDevice: device.id });
 			if (socket.readyState === WebSocket.CONNECTING) waiting.push(message);
 			else socket.send(message);
 		};

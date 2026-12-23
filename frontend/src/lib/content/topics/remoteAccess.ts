@@ -40,7 +40,8 @@ export const remoteAccessTopics: ContentTopic[] = [
 				text: 'How it works:',
 				items: [
 					'On the host PC: Froggi → Settings → Host password. Type one and press Save, or press Generate, which saves it too. Without one, no other device can control Froggi.',
-					'On the other device, what needs the password is greyed out with a lock: Minigames, the Tournament dashboard, OBS connection, Automation, the scene buttons and most of the Settings. Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is checked right away and remembered on that device.',
+					'On the other device, what needs the password is grayed out with a lock: Minigames, the Tournament dashboard, OBS connection, Automation, the scene buttons and most of the Settings. Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is checked right away and remembered on that device.',
+					'Nobody can guess it by trying: after 5 wrong passwords the same person has to wait, 30 seconds at first and longer after each further one, up to an hour. After 30 in a day everyone who comes the same way (the public link, or your own network) has to wait too. A device that had access since Froggi started is let in all the same, until the password is changed.',
 					'Without the password a device can still watch: overlays, the live game, OBS browser sources. Players\' stage-striking phone links work without it (they carry their own token).',
 					'Your flows and webhooks only go to devices with the host password, and their secrets by name only. The OBS password never leaves the host PC.',
 					'You can change it on the host PC or on a device that already has access. The device you change it on keeps its access, every other device has to enter the new one.',

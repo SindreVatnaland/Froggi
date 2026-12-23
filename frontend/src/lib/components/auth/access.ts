@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { DevicePassword } from '$lib/utils/devicePassword';
-import { accessAnswers, authorizationKey, electronEmitter, isAuthorized } from '$lib/utils/store.svelte';
+import { accessAnswers, accessWait, authorizationKey, electronEmitter, isAuthorized } from '$lib/utils/store.svelte';
 
 // What this device does with the host password. Not for Froggi's own window: that one always has access.
 const storage = {
@@ -9,14 +9,15 @@ const storage = {
 };
 export const device = new DevicePassword(storage);
 
+type Answer = 'ok' | 'wrong' | 'wait' | 'noAnswer';
 /** Asks Froggi whether this device may control it. */
 const ask = () =>
-	new Promise<'ok' | 'wrong' | 'noAnswer'>((done) => {
+	new Promise<Answer>((done) => {
 		const before = get(accessAnswers);
 		let stop = () => {};
-		const finish = (result: 'ok' | 'wrong' | 'noAnswer') => { stop(); clearTimeout(timer); done(result); };
+		const finish = (result: Answer) => { stop(); clearTimeout(timer); done(result); };
 		const timer = setTimeout(() => finish('noAnswer'), 5000);
-		stop = accessAnswers.subscribe((n) => { if (n !== before) finish(get(isAuthorized) ? 'ok' : 'wrong'); });
+		stop = accessAnswers.subscribe((n) => { if (n !== before) finish(get(isAuthorized) ? 'ok' : get(accessWait) ? 'wait' : 'wrong'); });
 		get(electronEmitter).emit('Ping');
 	});
 

@@ -3,6 +3,7 @@ import { WEBSOCKET_PORT } from '../../../frontend/src/lib/models/const';
 import type { MessageEvents } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { parentPort } from 'worker_threads';
 import { newId } from '../../utils/functions';
+import { visitorOf } from '../../utils/deviceAccess';
 import { NotificationType } from '../../../frontend/src/lib/models/enum';
 
 const webSocketServer = new WebSocketServer({ port: WEBSOCKET_PORT, perMessageDeflate: true });
@@ -15,11 +16,15 @@ const MAX_LOCAL_CLIENTS = 10;
 interface Connection {
     socket: WebSocket,
     id: string,
+    /** Froggi's own hidden page that a picture is taken of (utils/overlayPicture.ts): open for a few seconds, and not counted. */
+    picture: boolean,
 }
 
-webSocketServer.on('connection', (socket: WebSocket) => {
+webSocketServer.on('connection', (socket: WebSocket, request) => {
     socket.on('error', (err) => console.log('WebSocket error:', err.message)); // without a listener the end of Froggi
-    if (connections.length >= MAX_LOCAL_CLIENTS) {
+    const visitor = visitorOf(request);
+    const picture = visitor.link && request.url === '/?picture'; // from this computer
+    if (!picture && connections.filter((connection) => !connection.picture).length >= MAX_LOCAL_CLIENTS) {
         console.log('Local WS rejected — connection limit reached');
         try {
             socket.send(JSON.stringify({ Notification: [`Froggi is at its local connection limit (${MAX_LOCAL_CLIENTS}).`, NotificationType.Warning] }));
@@ -28,10 +33,11 @@ webSocketServer.on('connection', (socket: WebSocket) => {
         return;
     }
     console.log('New WebSocket Connection');
-    const connection: Connection = { socket: socket, id: newId() };
+    const connection: Connection = { socket: socket, id: newId(), picture };
     (socket as WebSocket & { isAlive?: boolean }).isAlive = true;
     socket.on('pong', () => { (socket as WebSocket & { isAlive?: boolean }).isAlive = true; });
     connections.push(connection);
+    parentPort?.postMessage({ opened: connection.id, visitor });
     initSocket(socket);
     initData(connection.id);
     console.log("Websocket connections:", connections.length);

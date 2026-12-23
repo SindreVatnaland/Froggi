@@ -50,6 +50,8 @@
 	export const authPromptOpen = writable<boolean>(false);
 	/** Counts Froggi's answers about access: whoever asked waits for the next one (components/auth/access.ts). */
 	export const accessAnswers = writable<number>(0);
+	/** Seconds until Froggi looks at a password from this device again, after too many wrong ones. */
+	export const accessWait = writable<number>(0);
 	/** Counts the times the person unlocked this device: the open page starts over, so it gets what it was refused before. */
 	export const unlocks = writable<number>(0);
 	export const isBrowser = writable<boolean>(!window.electron && browser);
@@ -174,6 +176,8 @@
 	export const secrets = writable<import('$lib/utils/secrets').SecretInfo[] | undefined>(undefined);
 	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it. */
 	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void }) | null>(null);
+	/** What an AI asked for while that dialog was open: it comes after, somebody may be typing in this one. */
+	export const nextSecretAsks = writable<import('$lib/utils/secrets').SecretAsk[]>([]);
 
 	export const techniqueEvents = writable<Record<number, TechniqueDetectedPayload | null>>({});
 	export const actionStateHistories = writable<Record<number, ActionStateHistoryEntry[]>>({});
