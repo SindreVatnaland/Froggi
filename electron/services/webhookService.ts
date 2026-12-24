@@ -1,5 +1,6 @@
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
+import { isEqual } from 'lodash';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 export const CHARACTER_NAMES_BY_ID = [
@@ -262,7 +263,9 @@ export class WebhookService {
 
 		this.localEmitter.on('StrikeState', (state: StrikeState | undefined) => {
 			if (!state) return;
-			this.dispatch(WebhookEvent.StrikeState, this.stripStrikeState(state));
+			const payload = this.stripStrikeState(state);
+			// A phone that comes or goes and the timer change nothing in it.
+			if (!isEqual(payload, this.getLatestPayload(WebhookEvent.StrikeState))) this.dispatch(WebhookEvent.StrikeState, payload);
 		});
 
 		this.localEmitter.on('RankChange', (diff: RankChangeDiff) => {

@@ -215,12 +215,31 @@ describe('flow engine', () => {
 	it('an own body: an empty value alone in JSON is null, in a text it is nothing', () => {
 		const t = { won: 1, lost: null, name: null, tag: 'a"b' };
 		expect(fillBody('{"score": {{lost}}, "text": "Won: {{won}}, lost: {{lost}}", "say": "\\"{{name}}\\"", "next": [{{lost}}]}', t)).toBe('{"score": null, "text": "Won: 1, lost: ", "say": "\\"\\"", "next": [null]}');
-		expect(['Score: {{lost}}', '{{lost}}', 'text={{lost}}&x=1', '{"or": {{lost ?? 0}}}', '{"tag": "{{tag}}", "lost": "{{lost}}"}'].map((body) => fillBody(body, t))).toEqual(['Score: ', '', 'text=&x=1', '{"or": 0}', '{"tag": "a"b", "lost": ""}']);
+		expect(['Score: {{lost}}', '{{lost}}', 'text={{lost}}&x=1', '{"or": {{lost ?? 0}}}', '{"tag": "{{tag}}", "lost": "{{lost}}"}'].map((body) => fillBody(body, t))).toEqual(['Score: ', '', 'text=&x=1', '{"or": 0}', '{"tag": "a\\"b", "lost": ""}']);
 		// Only a part of it is JSON: a form, one per line, a query.
 		expect(['payload={"best": {{lost}}}', '{"a": 1}\n{"best": {{lost}}, "b": [1, {{ lost }}]}', '{ set(best: {{lost}}, x: 1) { id } }'].map((body) => fillBody(body, t))).toEqual(['payload={"best": null}', '{"a": 1}\n{"best": null, "b": [1, null]}', '{ set(best: null, x: 1) { id } }']);
 		// JSON or a query that is a text of it (MQTT, GraphQL), but not a text for people that only has brackets.
 		const inside = { '{"payload": "{\\"best\\": {{lost}}, \\"who\\": \\"{{name}}\\"}"}': '{"payload": "{\\"best\\": null, \\"who\\": \\"\\"}"}', '{"query": "mutation { set(best: {{lost}}, all: [{{lost}}]) { id } }"}': '{"query": "mutation { set(best: null, all: [null]) { id } }"}', '{"content": "[{{name}}] won, {{lost}}"}': '{"content": "[] won, "}' };
 		expect(Object.keys(inside).map((body) => fillBody(body, t))).toEqual(Object.values(inside));
+	});
+
+	it('an example is laid out as saving does it: opening and saving one changes nothing', () => {
+		const bodies = DEMO_FLOWS.flatMap((f) => f.nodes).flatMap(({ data }) => ('template' in data && data.template ? [data.template] : []));
+		expect(bodies.length).toBeGreaterThan(0);
+		expect(bodies.map((body) => prettifyTemplate(body) ?? body)).toEqual(bodies);
+	});
+
+	it('a value stays inside its text in JSON, also in JSON that is a text itself', () => {
+		const name = 'The "Nova" \\o/\n", "content": "@everyone';
+		const said = (body: string) => JSON.parse(fillBody(body, { name, n: 3, list: '[1, 2]' }, () => 'a"b'));
+		expect(said('{"content": "Now: {{name}}, {{n}}", "n": {{n}}, "all": {{list}}, "key": "{{secret.x}}", "{{name}}": "{{gone ?? "none"}}"}')).toEqual({ content: `Now: ${name}, 3`, n: 3, all: [1, 2], key: 'a"b', [name]: '"none"' });
+		expect(JSON.parse(said('{"payload": "{\\"who\\": \\"{{name}}\\", \\"n\\": {{n}}}"}').payload)).toEqual({ who: name, n: 3 });
+		// Quotation marks around a name in a text for people are only that.
+		expect(said('{"content": "He said \\"{{name}}\\""}')).toEqual({ content: `He said "${name}"` });
+		// Anything else is sent as it was written, and a value never brings another key along.
+		expect(fillBody('who={{name}}', { name })).toBe(`who=${name}`);
+		expect(said('{"a": "{{name}}", "b": "\uE0001\uE000"}').b).toBe('\uE0001\uE000');
+		expect(JSON.parse(fillBody('{"a": "{{tag}}", "b": "{{secret.x}}"}', { tag: '\uE0001\uE000' }, () => 'key')).a).toBe('\uE0001\uE000');
 	});
 
 	it('every formula of a card is checked, and a file is no value of a list with the same name', () => {

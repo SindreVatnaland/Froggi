@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { electronEmitter, flows, isElectron, nextSecretAsks, secretAsk, secrets, webhookProfiles } from '$lib/utils/store.svelte';
+	import { electronEmitter, flows, isElectron, nextSecretAsks, secretAsk, secrets, startgg, webhookProfiles } from '$lib/utils/store.svelte';
 	import { isPartOf, nameFor, secretProblem, secretsIn, siteOf, sitesWith } from '$lib/utils/secrets';
 	import { webSenders } from '$lib/utils/flowEngine';
 	import { activeKeyField } from '$lib/components/flows/KeyField.svelte';
@@ -13,7 +13,8 @@
 	let opened = 0;
 
 	$: known = $secrets ?? [];
-	$: senders = webSenders($flows, $webhookProfiles);
+	$: choices = known.filter($secretAsk?.fits ?? Boolean);
+	$: senders = webSenders($flows, $webhookProfiles, $startgg?.discord.secret);
 	$: taken = [...known.map((s) => s.name), ...secretsIn(senders.flatMap((s) => s.requests))];
 	$: if ($secretAsk) start($secretAsk);
 	/** Back to where somebody was typing when an AI asked. */
@@ -63,20 +64,21 @@
 	<Modal open={!!$secretAsk} on:close={close}>
 		{#key opened}
 		<form class="dialog" on:submit|preventDefault={save}>
-			<p class="dialog-title">{existing?.added && $secretAsk?.name ? `New value for "${name}"` : $secretAsk?.name ? `Add the secret "${name}"` : $secretAsk?.pick && known.length ? 'Secrets' : 'Add a secret'}</p>
+			<p class="dialog-title">{$secretAsk?.title ? $secretAsk.title : existing?.added && $secretAsk?.name ? `New value for "${name}"` : $secretAsk?.name ? `Add the secret "${name}"` : $secretAsk?.pick && choices.length ? 'Secrets' : 'Add a secret'}</p>
 			{#if $secretAsk?.why}<p>Your AI asks for this: “{$secretAsk.why}” It only sees the name.</p>{/if}
+			{#if $secretAsk?.where}<p>{$secretAsk.where}</p>{/if}
 
-			{#if $secretAsk?.pick && known.length}
+			{#if $secretAsk?.pick && choices.length}
 				<div class="labelled">
 					<p class="note">Use one you have</p>
 					<div class="choices">
-						{#each known as s (s.name)}<button type="button" class="choice" on:click={() => pick(s.name)}>{s.name}</button>{/each}
+						{#each choices as s (s.name)}<button type="button" class="choice" on:click={() => pick(s.name)}>{s.name}</button>{/each}
 					</div>
 				</div>
 			{/if}
 
 			{#if $isElectron}
-				{#if $secretAsk?.pick && known.length}<p>Or add one</p>{/if}
+				{#if $secretAsk?.pick && choices.length}<p>Or add one</p>{/if}
 				{#if !$secretAsk?.name}
 					<label class="labelled">
 						<span class="note">Name</span>

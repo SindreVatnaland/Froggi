@@ -33,10 +33,14 @@ export type FlowTrigger =
 	| { type: 'sequence'; kind?: 'punish' | 'combo'; player?: FlowPlayer }
 	| { type: 'rankChange' }
 	| { type: 'setStart' }
+	| { type: 'setEnd' }
 	| { type: 'dolphinConnection'; connected?: boolean }
 	/** Stage Striking: event `all` = every change, `any` (default) = any player choice, else that event. */
 	| { type: 'strikeAction'; event?: StrikeEvent | 'any' | 'all' }
-	| { type: 'obsReplaySaved' };
+	| { type: 'obsReplaySaved' }
+	/** Another program calls the card's own address (http://…/in/<token>). `example`: what it sends, for Test and for the
+	 *  values to insert. The address is never in the flow (flowService.addresses). */
+	| { type: 'appCall'; example?: string };
 
 export type FlowCondition =
 	| { type: 'gameMode'; modes: FlowGameMode[] }
@@ -77,11 +81,14 @@ export type FlowTokens = Record<string, string | number | boolean | null>;
 export type FlowAction =
 	/** HTTP request (type name kept from when it was POST-only). method: POST (default), GET, or any
 	 *  other (PUT, PATCH, DELETE…). GET/HEAD send no body; {{keys}} in the URL are filled. */
-	| { type: 'httpPost'; method?: string; url: string; bearerToken?: string; oauth?: FlowOAuth; headers?: FlowHeader[]; body: FlowPostBody; template?: string }
+	| { type: 'httpPost'; method?: string; url: string; bearerToken?: string; oauth?: FlowOAuth; headers?: FlowHeader[]; body: FlowPostBody; template?: string; file?: string }
 	/** "Set media": ONE thing on media key `key` — `path` = a file id ({{file}} from OBS: save replay), a file
 	 *  path or a web link (http/https); `start` / `end` = seconds into the video (empty = all; numbers or
 	 *  formulas). Empty path = clear the key. Images show as images. */
 	| { type: 'setHighlightVideo'; key?: string; path: string; start?: string | number; end?: string | number }
+	/** "Set text": what the "Text from a flow" elements named `key` show ({{keys}} filled). Empty = clear it.
+	 *  isLive: the {{state.…}} in it follow the game until another text comes on the name or the flow is off. */
+	| { type: 'setText'; key: string; text: string; isLive?: boolean }
 	/** List card (utils/flowList.ts): change list `key` — add an item (`fields`, {{keys}} filled), add all of
 	 *  list `from`, sort by / keep where (`formula` over {{item.<field>}}, sort `order`), set `field` of
 	 *  every item to `formula` (map), keep the first `count`, or shuffle. Lists stay until Clear values. */
@@ -116,7 +123,10 @@ export type FlowAction =
 	/** A PNG of an overlay as it is on stream at that moment, transparent around it; of a scene or source in OBS ('' = what
 	 *  viewers see). Kept in `folder` (none: Pictures/Froggi). Hands on PICTURE_KEYS. */
 	| { type: 'overlayPicture'; overlay: string; folder?: string }
-	| { type: 'obsPicture'; source: string; folder?: string };
+	| { type: 'obsPicture'; source: string; folder?: string }
+	| { type: 'obsStartRecording' }
+	/** fileName: without it the file keeps the name OBS gave it. */
+	| { type: 'obsStopRecording'; fileName?: string };
 
 export type FlowNode =
 	| { id: string; kind: 'trigger'; position: { x: number; y: number }; data: FlowTrigger }
@@ -150,18 +160,20 @@ export interface FlowFailure {
 export const REPLAY_FORMATS: Record<string, string> = { hybrid_mp4: 'Hybrid MP4', mp4: 'MP4', hybrid_mov: 'Hybrid MOV', mov: 'MOV' };
 
 /** Actions that can fail: an Error output ({{error}} = the reason). */
-export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture'];
+export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture', 'obsStartRecording', 'obsStopRecording'];
 /** Actions that change {{keys}} for the cards after them. */
 export const FLOW_TOKEN_ACTIONS: FlowAction['type'][] = ['calculate', 'list', 'clearValues'];
 
 /** What "OBS: save replay" hands on. */
 export const SAVE_KEYS = ['file', 'path', 'fileSeconds', 'savedAt'];
+/** What "OBS: stop recording" hands on. */
+export const RECORDING_KEYS = ['recording', 'recordingPath'];
 /** What the two picture cards hand on. */
 export const PICTURE_KEYS = ['picture', 'picturePath'];
-export const HANDS_ON: { [type in FlowAction['type']]?: string[] } = { obsSaveReplay: SAVE_KEYS, overlayPicture: PICTURE_KEYS, obsPicture: PICTURE_KEYS };
+export const HANDS_ON: { [type in FlowAction['type']]?: string[] } = { obsSaveReplay: SAVE_KEYS, overlayPicture: PICTURE_KEYS, obsPicture: PICTURE_KEYS, obsStopRecording: RECORDING_KEYS };
 /** Keys every flow can use besides its triggers' and Calculate / List cards' keys: the last error, and
  *  what the cards above hand on. */
-export const FLOW_RUN_KEYS = ['error', ...SAVE_KEYS, ...PICTURE_KEYS];
+export const FLOW_RUN_KEYS = ['error', ...SAVE_KEYS, ...PICTURE_KEYS, ...RECORDING_KEYS];
 
 
 /** A Calculate card's key: a plain name (letters, digits, _), not a {{state.…}} path. */
@@ -192,15 +204,17 @@ export type FlowEvent =
 	| { type: 'sequence'; kind: 'punish' | 'combo'; player: 1 | 2; isCurrentPlayer: boolean; payload?: unknown }
 	| { type: 'rankChange'; payload?: unknown }
 	| { type: 'setStart'; payload?: unknown }
+	| { type: 'setEnd'; payload?: unknown }
 	| { type: 'dolphinConnection'; connected: boolean; payload?: unknown }
 	| { type: 'strikeAction'; event: StrikeEvent; payload?: unknown }
-	| { type: 'obsReplaySaved'; payload?: unknown };
+	| { type: 'obsReplaySaved'; payload?: unknown }
+	| { type: 'appCall'; payload?: unknown };
 
 /** Event + the keys it exposes to actions. */
 /** One run of a flow (a trigger firing): its own copy of the keys, and the Calculate keys this run set itself
  *  — those stay the run's own across timers; other values are read as they are now. `steps`: how many cards ran since it began
- *  or a Timer let it go on. */
-export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number } };
+ *  or a Timer let it go on. `card`: only this When card fired. */
+export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; card?: string };
 
 /** Game state the conditions read. Players are Player 1 / Player 2 (slot order). */
 export interface FlowContext {

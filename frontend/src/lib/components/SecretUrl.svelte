@@ -1,8 +1,10 @@
 <script lang="ts">
 	// Tailscale (*.ts.net) and ngrok links reach this machine from the internet — never shown until the host clicks (Copy still works).
 	export let value: string;
+	/** Hidden whatever address it is: a part of it is secret. */
+	export let always = false;
 	let shown = false;
-	$: secret = /\.ts\.net\b|ngrok(-free)?\.(app|io|dev)\b/i.test(value ?? "");
+	$: secret = always || /\.ts\.net\b|ngrok(-free)?\.(app|io|dev)\b/i.test(value ?? "");
 </script>
 
 {#if secret}

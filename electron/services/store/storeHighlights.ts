@@ -3,6 +3,7 @@ import type { ElectronLog } from 'electron-log';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { omit } from 'lodash';
 import { MessageHandler } from '../messageHandler';
 import { videoDuration } from '../../utils/videoDuration';
 import { MAX_REPLAY_FRAMES, MEDIA_ID, type HighlightFrames, type HighlightReel, type HighlightReels } from '../../../frontend/src/lib/utils/highlightReel';
@@ -15,10 +16,16 @@ import type { ViewerFrame } from '../../../frontend/src/lib/utils/viewer/renderD
 
 /** Formats a browser (OBS browser source) can play. */
 const PLAYABLE = ['.mp4', '.webm', '.mov', '.m4v'];
+/** What a web request says a file is. */
+const TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mkv': 'video/x-matroska' };
 /** Images a media key can show. */
 const IMAGE = ['.png', '.jpg', '.jpeg', '.gif', '.webp'];
 /** Fountain of Dreams (moving side platforms). */
 const FOD_STAGE_ID = 2;
+/** More than any overlay can show: another app may send a whole page. */
+const MAX_TEXT = 1000;
+/** What a web request may send at most: a Discord webhook takes no more either way. */
+const MAX_SENT_MB = 25;
 /** How long "OBS: save replay" waits for OBS's file. */
 const SAVE_WAIT_MS = 15000;
 
@@ -27,6 +34,15 @@ interface Save {
 	file: string;
 	requestedAt: number;
 }
+
+/** Links followed: what lies there now is what counts. */
+const realPath = (file: string) => {
+	try {
+		return fs.realpathSync(file);
+	} catch {
+		return path.resolve(file); // gone, or on the computer OBS runs on
+	}
+};
 
 /**
  * Files flows use, by id (/media/<id>, replay windows): OBS replay-buffer clips, the games' .slp files and
@@ -37,6 +53,7 @@ interface Save {
 export class ElectronHighlightStore {
 	private paths = new Map<string, string>();
 	private reels: HighlightReels = {};
+	private texts: Record<string, string> = {};
 	/** Save requests OBS hasn't answered yet, oldest first (OBS saves in order). */
 	private pendingSaves: number[] = [];
 	private saves: Save[] = [];
@@ -51,6 +68,7 @@ export class ElectronHighlightStore {
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		// Optional: without it (unit tests) ids live in memory only.
 		@inject(delay(() => SqliteOrm)) private sqlite?: SqliteOrm,
+		@inject('AppDir') private appDir?: string,
 	) {}
 
 	private async repo() {
@@ -71,6 +89,32 @@ export class ElectronHighlightStore {
 			.then((r) => r?.upsert({ id, path: file }, ['id']))
 			.catch((err) => this.log.warn(`Could not save media file ${id}`, err));
 		return id;
+	}
+
+	/** Files Froggi made or OBS just wrote for it. */
+	private own = new Set<string>();
+
+	made(file: string): string {
+		this.own.add(realPath(file));
+		return this.register(file);
+	}
+
+	/**
+	 * A file for a web request, by path or id. Only one Froggi or OBS made, or one in Froggi's public folder: a flow somebody
+	 * shared, or one an AI wrote, must not send anything else from this computer. The reasons name no folder.
+	 */
+	async fileToSend(source: string): Promise<{ name: string; data: Blob }> {
+		const src = source.trim();
+		if (!src) throw new Error('There is no file to send: the value on the card is empty');
+		const file = realPath((MEDIA_ID.test(src) && (await this.path(src))) || src);
+		const inPublic = this.appDir ? path.relative(realPath(path.join(this.appDir, 'public')), file) : '..';
+		if (!this.own.has(file) && (/^\.\.($|[\\/])/.test(inPublic) || path.isAbsolute(inPublic)))
+			throw new Error('Only pictures, clips and recordings that Froggi or OBS just made can be sent, not other files');
+		const name = path.basename(file);
+		const size = await fs.promises.stat(file).then((s) => (s.isFile() ? s.size : null), () => null);
+		if (size === null) throw new Error(`The file "${name}" is gone`);
+		if (size > MAX_SENT_MB * 1e6) throw new Error(`"${name}" is too big to send: ${Math.ceil(size / 1e6)} MB, at most ${MAX_SENT_MB} MB`);
+		return { name, data: new Blob([await fs.promises.readFile(file)], { type: TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream' }) };
 	}
 
 	/** The file behind an id, or undefined (unknown ids are refused). */
@@ -104,6 +148,7 @@ export class ElectronHighlightStore {
 		this.pendingSaves = this.pendingSaves.filter((at) => Date.now() - at < 60000);
 		// ponytail: a save Froggi didn't ask for (OBS hotkey) is timed by this event, ~0.6 s late per 20 MB.
 		const requestedAt = this.pendingSaves.shift() ?? Date.now();
+		this.made(file);
 		this.saves = [...this.saves, { file, requestedAt }].slice(-50);
 		this.saveWaiters.splice(0).forEach((done) => done());
 	}
@@ -162,6 +207,18 @@ export class ElectronHighlightStore {
 		const ext = path.extname(file).toLowerCase();
 		if (!IMAGE.includes(ext) && !PLAYABLE.includes(ext)) throw new Error(`${ext || 'This format'} can't play in a browser source — set OBS → Settings → Output → Recording format to MP4 or Hybrid MP4`);
 		return set(`/media/${this.register(file)}`, kindOf(file));
+	}
+
+	/** "Set text": what the "Text from a flow" elements named `key` show. Nothing → cleared. Sent only when it changed. */
+	setText(key: string, text: string) {
+		const shown = text.trim().slice(0, MAX_TEXT);
+		if ((this.texts[key] ?? '') === shown) return;
+		this.texts = { ...omit(this.texts, key), ...(shown && { [key]: shown }) };
+		this.messageHandler.sendMessage('FlowTexts', this.texts);
+	}
+
+	currentTexts(): Record<string, string> {
+		return this.texts;
 	}
 
 	setVolume(key: string, volume: number) {

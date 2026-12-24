@@ -4,7 +4,8 @@
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
 	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
-	import { hasNoBody, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
+	import { exampleOf, hasNoBody, isJson, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
+	import { SENT_KEY } from '$lib/utils/appCall';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
@@ -12,6 +13,7 @@
 	import FlowOutputModal from './FlowOutputModal.svelte';
 	import { tooltip } from 'svooltip';
 	import type { FlowTrigger } from '$lib/models/types/flow';
+	import AppAddress from './AppAddress.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
 	import { keyHtml, keyWords, type KeyNames } from './keyText';
 	import StateKeysModal from './StateKeysModal.svelte';
@@ -36,7 +38,8 @@
 	// The Insert row: the nearest values. Everything else is behind "More…".
 	$: ofTriggers = triggers.flatMap((t) => TRIGGER_TOKENS[t] ?? []);
 	$: own = available.filter((k) => origins[k]?.kind !== 'trigger'); // a Calculate card can be named like a When value
-	$: keys = [...new Set([...own, ...ofTriggers])].filter((k) => !k.includes('.') || k.endsWith('.count') || k.startsWith('item.')).slice(0, 8);
+	$: sent = available.filter((k) => SENT_KEY.test(k)); // what another app sends is on its card, not the same for all
+	$: keys = [...new Set([...own, ...sent, ...ofTriggers])].filter((k) => !k.includes('.') || sent.includes(k) || k.endsWith('.count') || k.startsWith('item.')).slice(0, 8);
 	let stateOpen = false;
 	const insertKey = (key: string) => ($activeKeyField ?? firstKeyField())?.insert(key);
 	$: site = d.type === 'httpPost' ? siteOf(d.url, $secrets) : null;
@@ -46,13 +49,13 @@
 		secretAsk.set({ sites: site ? [site] : [], value: field.selected(), pick: (name) => field.insert(`secret.${name}`), back: field.focus });
 	};
 	// Node types with {{key}} fields show the key chips.
-	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'calculate', 'obsReplayBufferSettings', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
+	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
 	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, names.known) : null;
 	$: formulaError = d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null;
 	$: pretty = d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null;
 	// "What it hands on": the values the cards after this one can use.
 	let outputOpen = false;
-	$: output = node.kind === 'trigger' ? triggerSchema(node.data.type, SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : [];
+	$: output = node.kind === 'trigger' ? triggerSchema(node.data.type, d.type === 'appCall' ? exampleOf(d) : SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : [];
 
 	/** On an Insert button: which card it comes from, what it is, an example. */
 	const chipTip = (key: string) => {
@@ -82,7 +85,7 @@
 	// What Froggi sends on its own (flowService.request) — shown so they can be edited (= overridden).
 	$: overridden = new Set(((d.headers ?? []) as { name: string }[]).map((h) => h.name.trim().toLowerCase()));
 	$: defaultHeaders = d.type !== 'httpPost' ? [] : [
-		...(!hasNoBody(d.method) ? [{ name: 'Content-Type', value: d.body !== 'custom' || pretty !== null ? 'application/json' : 'text/plain; charset=utf-8' }] : []),
+		...(!hasNoBody(d.method) ? [{ name: 'Content-Type', value: d.file?.trim() ? 'multipart/form-data' : d.body !== 'custom' || pretty !== null ? 'application/json' : 'text/plain; charset=utf-8' }] : []),
 		...(d.oauth ? [{ name: 'Authorization', value: 'Bearer {OAuth access token}' }] : d.bearerToken ? [{ name: 'Authorization', value: 'Bearer {token}' }] : []),
 	].filter((h) => !overridden.has(h.name.toLowerCase()));
 	// Method: POST / GET, or any other typed in (PUT, PATCH, DELETE…).
@@ -98,6 +101,10 @@
 		d.bearerToken = mode === 'bearer' ? '' : undefined;
 		changed();
 	};
+	// Not bound to the card: a card without a file would get an empty one just by being opened.
+	let file = '';
+	$: file = d.file ?? '';
+	const setFile = () => (d.file = file.trim() ? file : undefined);
 	const editDefault = (h: { name: string; value: string }) => addHeader(h.name, h.name === 'Authorization' ? `Bearer ${d.bearerToken}` : h.value);
 	const removeHeader = (i: number) => {
 		d.headers = d.headers.filter((_: unknown, j: number) => j !== i);
@@ -200,6 +207,12 @@
 		</label>
 	{/if}
 
+	{#if d.type === 'appCall'}
+		<AppAddress card={node.id} />
+		<label>Example of what it sends<textarea class="field" rows="4" spellcheck="false" bind:value={d.example} on:input={changed} /></label>
+		{#if /^\s*[{[]/.test(d.example ?? '') && !isJson(d.example)}<p class="note error">This JSON has a mistake</p>
+		{:else}<p class="note">"Test" uses it, and the next cards offer its values.</p>{/if}
+	{/if}
 	{#if d.type === 'dolphinConnection'}
 		<select class="field" value={d.connected === undefined ? 'any' : String(d.connected)} on:change={(e) => { const v = e.currentTarget.value; d.connected = v === 'any' ? undefined : v === 'true'; changed(); }}>
 			<option value="true">connects</option>
@@ -307,6 +320,12 @@
 			</div>
 		</div>
 	{/if}
+	{#if d.type === 'setText'}
+		<label>On the texts named<input class="field" bind:value={d.key} on:change={changed} placeholder="title" /></label>
+		<KeyField label="Text" bind:value={d.text} {names} on:change={changed} />
+		<label class="live">Keep it up to date<input type="checkbox" class="switch" bind:checked={d.isLive} on:change={changed} /></label>
+		{#if d.isLive}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
+	{/if}
 	{#if d.type === 'calculate'}
 		<label>Name<input class="field" bind:value={d.key} on:change={changed} placeholder="total" /></label>
 		<KeyField label="Formula" bind:value={d.formula} {names} placeholder={'{{damage}} * 2 + 50'} on:change={changed} />
@@ -359,6 +378,9 @@
 	{/if}
 	{#if d.type === 'clearValues'}
 		<label>Names<input class="field" bind:value={d.keys} on:change={changed} placeholder="gameList, total" /></label>
+	{/if}
+	{#if d.type === 'obsStopRecording'}
+		<KeyField label="Name of the file" bind:value={d.fileName} {names} placeholder="As OBS names it" on:change={changed} />
 	{/if}
 	{#if d.type === 'obsReplayBufferSettings'}
 		<div class="pair">
@@ -419,7 +441,7 @@
 				<div class="header-row header-row--auto">
 					<span class="h-name">{h.name}</span>
 					<span class="h-value">{h.value}</span>
-					{#if !(h.name === 'Authorization' && d.oauth)}<button class="btn-quiet" on:click={() => editDefault(h)}>Edit</button>{:else}<span />{/if}
+					{#if !(h.name === 'Authorization' && d.oauth) && !(h.name === 'Content-Type' && d.file?.trim())}<button class="btn-quiet" on:click={() => editDefault(h)}>Edit</button>{:else}<span />{/if}
 				</div>
 			{/each}
 			{#each d.headers ?? [] as h, i}
@@ -445,6 +467,8 @@
 					<p class="note error">Not valid JSON yet. A value that is text needs quotes around it.</p>
 				{/if}
 			{/if}
+			<KeyField label="File" bind:value={file} {names} placeholder="Optional" on:input={setFile} on:change={() => { setFile(); changed(); }} />
+			<p class="note">A picture, clip or recording from a card before.</p>
 		{/if}
 	{/if}
 
@@ -509,12 +533,13 @@
 	{/if}
 </div>
 
-<StateKeysModal bind:open={stateOpen} {names} {triggers} {own} on:pick={(e) => insertKey(e.detail)} on:close={() => ($activeKeyField ?? firstKeyField())?.focus()} />
+<StateKeysModal bind:open={stateOpen} {names} {triggers} own={[...own, ...sent]} on:pick={(e) => insertKey(e.detail)} on:close={() => ($activeKeyField ?? firstKeyField())?.focus()} />
 <FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
 
 <style>
 	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }
 	label { display: flex; flex-direction: column; gap: 0.25rem; color: var(--muted-color); }
+	.live { flex-direction: row; align-items: center; justify-content: space-between; }
 	.pair { display: flex; align-items: start; gap: 0.4rem; }
 	.pair > label, .pair > div { flex: 1; min-width: 0; }
 	.pair > * + * :global(.if-empty), .header-row > * + * :global(.if-empty) { left: auto; }

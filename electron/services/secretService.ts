@@ -204,23 +204,24 @@ export class SecretRequest {
 	/** Returns the answer in short. Throws when it isn't a good one. */
 	async send(
 		to: Address,
-		{ method, headers = {}, body, bearerToken, oauth, seconds = 5 }: { method: string; headers?: Record<string, string>; body?: string; bearerToken?: string; oauth?: FlowOAuth; seconds?: number },
+		{ method, headers = {}, body, bearerToken, oauth, seconds = 5 }: { method: string; headers?: Record<string, string>; body?: string | FormData; bearerToken?: string; oauth?: FlowOAuth; seconds?: number },
 	): Promise<string> {
 		const address = to(this.inAddress);
 		const other = to(() => 'x');
+		const follow = this.follow && !(body instanceof FormData); // nor does a file go along to the next site
 		let signal: AbortSignal | undefined;
 		const call = async (newLogin: boolean) => {
 			signal = AbortSignal.timeout(seconds * 1000);
 			const bearer = oauth ? '' : fillSecrets(bearerToken, this.inAddress);
 			this.check(address, other);
 			const token = oauth ? await this.login(oauth, address, other, newLogin, signal) : bearer;
-			return fetch(address, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers }, body, signal, redirect: this.follow ? 'follow' : 'manual' });
+			return fetch(address, { method, headers: { ...(token && { Authorization: `Bearer ${token}` }), ...headers }, body, signal, redirect: follow ? 'follow' : 'manual' });
 		};
 		try {
 			let res = await call(false);
 			// The access token ran out or was taken back: a new one, and once more.
 			if (res.status === 401 && oauth) res = await call(true);
-			if (!this.follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
+			if (!follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
 			const text = this.clean(await res.text().catch(() => '')).slice(0, 500);
 			const answer = `${res.status} ${this.clean(res.statusText)}${text ? `: ${text}` : ''}`;
 			if (!res.ok) throw new Error(answer);

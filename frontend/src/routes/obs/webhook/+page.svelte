@@ -297,7 +297,7 @@
 							<span class="tag">{EVENT_LABELS[event]}</span>
 						{/each}
 					</div>
-					<SecretLines requests={[webhookRequest(profile)]} />
+					<SecretLines requests={[webhookRequest(profile)]} on={profile.enabled && $webhooksEnabled} />
 				</div>
 				{#if deleteConfirmId === profile.id}
 					<button class="btn" on:click={() => (deleteConfirmId = null)}>Cancel</button>

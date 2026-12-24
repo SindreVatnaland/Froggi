@@ -17,7 +17,7 @@ export function registerSecretReadTools(server: McpServer) {
 		},
 		async () => {
 			const secrets = mcpContext.secretService!.list();
-			const senders = webSenders(mcpContext.flowService?.getFlows() ?? [], mcpContext.webhookStore?.getProfiles() ?? []);
+			const senders = webSenders(mcpContext.flowService?.getFlows() ?? [], mcpContext.webhookStore?.getProfiles() ?? [], mcpContext.startggService?.getState().discord.secret);
 			return text({
 				secrets: secrets.map(({ own, ...s }) => ({ ...s, ...(own && { wholeAddress: true }), usedBy: senders.filter((u) => secretsIn(u.requests).includes(s.name)).map((u) => u.name) })),
 				missing: senders.flatMap((u) => secretNeeds(u.requests, secrets).map((need) => ({ usedBy: u.name, problem: needWords(need) }))),

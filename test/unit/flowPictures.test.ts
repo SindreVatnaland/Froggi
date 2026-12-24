@@ -22,7 +22,7 @@ const none: any = new Proxy({}, { get: (_, key) => (key === 'then' ? undefined :
 /** The two cards that take a picture, on Froggi's own flow service. */
 const overlays: Record<string, object> = { cup: { title: 'Cup: "Oslo" / 1v1', aspectRatio: { width: 16, height: 9 } }, old: { title: 'Old', deletedAt: '2026-01-01' } };
 const obs = { asked: [] as unknown[], picture: async (source?: string) => (obs.asked.push(source), { png: Buffer.from('obs'), name: source || 'Game' }) };
-const highlights = { register: (file: string) => `id of ${path.basename(file)}` };
+const highlights = { made: (file: string) => `id of ${path.basename(file)}` };
 const service = new FlowService(none, none, none, none, { initializing: new Promise(() => undefined) } as never, none, none, none, none, none, none, none, none, none, highlights as never, obs as never, { usedNames: [] } as never, none, { getOverlayById: async (id: string) => overlays[id] } as never);
 const run = async (action: FlowAction) => {
 	const event = { type: 'gameStart', tokens: { mine: 1 } as Record<string, unknown> };
@@ -84,7 +84,7 @@ describe('the cards that take a picture', () => {
 		expect(card({ type: 'overlayPicture', overlay: 'gone' })).toBe('Picture of "…"');
 		expect(card({ type: 'obsPicture', source: '', folder: 'D:\\Stream' })).toBe('Picture of what viewers see, saved in "Stream"');
 		// The path has the account's name in it, and every device sees the message.
-		expect(DEMO_FLOWS.flatMap((f) => f.nodes).filter((n) => /picturePath/.test(JSON.stringify(n.data)))).toEqual([]);
+		expect(DEMO_FLOWS.flatMap((f) => f.nodes).filter((n) => /[pP]ath\}\}/.test(JSON.stringify({ ...n.data, file: null })))).toEqual([]);
 	});
 
 	it('only somebody at this computer can open the window for a folder', () => {

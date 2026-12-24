@@ -1,3 +1,4 @@
+import { SENT_KEY } from './appCall';
 import { flattenState, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
 import type { FlowTrigger } from '../models/types/flow';
 
@@ -38,13 +39,15 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 		...Object.fromEntries(['before', 'after'].flatMap((side) => Object.entries(RECORD).map(([f, name]) => [`${side}.${f}`, `${name} ${side}`]))),
 	},
 	setStart: { p1Name: 'Player 1 name in the set', p2Name: 'Player 2 name in the set', bestOf: 'Best of', ruleset: 'Singles or doubles' },
+	setEnd: { p1Name: 'Player 1 name in the set', p2Name: 'Player 2 name in the set', score: 'Set score', winner: 'Winner of the set', cancelled: 'Was it cancelled' },
 	dolphinConnection: { connected: 'Is Dolphin connected' },
 	strikeAction: { playerName: 'Player name', stage: 'Stage', character: 'Character', rps: 'Rock paper scissors', event: 'What happened', phase: 'Striking phase', player: 'Player' },
 	obsReplaySaved: { fileName: 'File name', path: 'File path' },
+	appCall: { body: 'Everything sent' },
 };
 
 /** After "OBS: save replay", and behind an Error output. */
-const RUN_NAMES: Record<string, string> = { error: 'What went wrong', file: 'Saved replay', path: 'File path', fileSeconds: 'Saved seconds', savedAt: 'Saved at', picture: 'Saved picture', picturePath: 'Picture path' };
+const RUN_NAMES: Record<string, string> = { error: 'What went wrong', file: 'Saved replay', path: 'File path', fileSeconds: 'Saved seconds', savedAt: 'Saved at', picture: 'Saved picture', picturePath: 'Picture path', recording: 'Recording', recordingPath: 'Recording path' };
 
 /**
  * The game state: [key below "state.", its group in "Insert a value", its name there, its name on a card (when that needs
@@ -236,6 +239,7 @@ export function keyLabel(key: string, triggers: FlowTrigger['type'][] = [], own:
 	const listed = listLabel(key, own);
 	if (listed) return listed;
 	if (key.startsWith('item.')) return key === 'item.added' ? 'When it was added' : `Item ${key.slice('item.'.length)}`;
+	if (SENT_KEY.test(key)) return key.replace(/^body\./, 'Sent: ').replace(/^query\./, 'In the address: ');
 	const named = (types: FlowTrigger['type'][]) => {
 		const names = [...new Set(types.flatMap((t) => TRIGGER_NAMES[t]?.[key] ?? []))];
 		return names.length > 1 ? words(key) : names[0];

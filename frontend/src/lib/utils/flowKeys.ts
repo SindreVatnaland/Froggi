@@ -1,4 +1,5 @@
 import type { FlowTrigger } from '../models/types/flow';
+import { SENT_KEY } from './appCall';
 import { keyLabel } from './flowLabels';
 
 /**
@@ -111,6 +112,13 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		bestOf: 'The set\'s length. 3 or 5.',
 		ruleset: 'What is played. singles or doubles.',
 	},
+	setEnd: {
+		p1Name: 'As typed on the Dashboard. Player (team) 1\'s name.',
+		p2Name: 'As typed on the Dashboard. Player (team) 2\'s name.',
+		score: 'Games won by Player 1 and Player 2. E.g. 2-1.',
+		winner: 'Who won the set. Their name; empty when it was cancelled.',
+		cancelled: 'Yes when the host closed it before it was decided. true / false.',
+	},
 	dolphinConnection: { connected: 'Yes when it connected, no when it disconnected. true / false.' },
 	strikeAction: {
 		playerName: 'Who did it, or whose turn it is after another change. Their name; empty when it is nobody\'s turn.',
@@ -125,6 +133,9 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		fileName: 'The name of the saved file.',
 		path: 'Where the file is on this computer. Its full path.',
 	},
+	appCall: {
+		body: 'All of it, as text. One field of the JSON or form it sent is {{body.text}}, {{body.song.title}}, {{body.list.1.name}}; from the address (?song=…) it is {{query.song}}. In a name everything but letters, digits and _ becomes _.',
+	},
 };
 
 /** Keys every flow can have besides trigger keys. */
@@ -135,6 +146,8 @@ export const RUN_KEY_INFO: Record<string, string> = {
 	fileSeconds: 'How long the saved file is. In seconds: the buffer length, shorter early in a game.',
 	savedAt: 'When the saved file ends, in milliseconds. Wall clock: the moment Froggi asked OBS to save.',
 	picture: 'The saved picture, for a list or Set media. The id of its file: store this in a list, never the path.',
+	recording: 'The video OBS just finished. Its file id: "Set media" and "File" on a web request take it; empty when OBS wasn\'t recording.',
+	recordingPath: 'Where the recording is on this computer. Its full path.',
 	picturePath: 'Where the picture is on this computer. Its full path.',
 };
 
@@ -150,6 +163,7 @@ export function keyInfo(key: string, triggerTypes: FlowTrigger['type'][]): strin
 	// Player 2's are the same as Player 1's.
 	const strike = STRIKE_STATE_INFO[key.replace(/\.history\.\d+\./, '.history.<n>.').replace(/\.stages\.\w+\./, '.stages.<stage>.').replace(/^state\.strike\.p2\.(?!name)/, 'state.strike.p1.')];
 	if (strike) return strike;
+	if (SENT_KEY.test(key)) return key.startsWith('query') ? 'From the address the app called.' : 'What the app sent.';
 	if (key.startsWith('item.')) return `Field "${key.slice(5)}" of one list item.`;
 	if (key.endsWith('.count') && !key.startsWith('state.')) return `How many items list "${key.slice(0, -6)}" has.`;
 	return null;
@@ -172,9 +186,11 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	sequence: 'A punish or combo ends, live, during the game.',
 	rankChange: 'A ranked player\'s new rank arrives after a ranked game.',
 	setStart: 'A set is started on the Dashboard.',
+	setEnd: 'A set from the Dashboard is won, ended by the host or cancelled.',
 	dolphinConnection: 'Dolphin connects or disconnects.',
 	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
 	obsReplaySaved: 'OBS saves its replay buffer to a file.',
+	appCall: 'Another app opens or sends something to the address of this card.',
 };
 
 /** One value a card hands on: the key, the name people see, its kind, what it means, an example. */
@@ -194,7 +210,8 @@ const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknow
 
 export function triggerSchema(type: FlowTrigger['type'], samples: Record<string, unknown>): SchemaRow[] {
 	const own = { ...samples, ...TRIGGER_SAMPLES[type] };
-	return Object.entries(KEY_INFO[type] ?? {}).map(([key, meaning]) => ({ key, label: keyLabel(key, [type]), meaning, example: own[key] ?? null, type: typeOf(own[key]) }));
+	const sent = type === 'appCall' ? Object.keys(own).filter((key) => SENT_KEY.test(key)).map((key) => [key, keyInfo(key, [type])!]) : [];
+	return [...sent, ...Object.entries(KEY_INFO[type] ?? {})].map(([key, meaning]) => ({ key, label: keyLabel(key, [type]), meaning, example: own[key] ?? null, type: typeOf(own[key]) }));
 }
 
 /** What an action card hands to the cards after it (none for most). */
@@ -210,6 +227,8 @@ export function actionSchema(action: { type: string; key?: string }, itemFields:
 		];
 	if (action.type === 'overlayPicture' || action.type === 'obsPicture')
 		return [row('picture', 'text', RUN_KEY_INFO.picture, '8b2e4d90c1fa'), row('picturePath', 'text', RUN_KEY_INFO.picturePath, 'C:/Pictures/Froggi/Tournament 2026-10-30 19.42.10.png')];
+	if (action.type === 'obsStopRecording')
+		return [row('recording', 'text', RUN_KEY_INFO.recording, '5d7c1b9e20af'), row('recordingPath', 'text', RUN_KEY_INFO.recordingPath, 'C:/Videos/Nova vs Kite.mp4')];
 	if (action.type === 'calculate' && k) return [row(k, 'number', 'The result of the formula. Stays until a Clear values card clears it.', 42)];
 	if (action.type === 'list' && k) {
 		const field = itemFields.find((f) => f !== 'added') ?? 'score';

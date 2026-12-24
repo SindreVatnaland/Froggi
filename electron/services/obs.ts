@@ -432,6 +432,45 @@ export class ObsWebSocket {
 		}
 	};
 
+	/** When OBS has started or stopped the recording: which of the two, or null when it says nothing. */
+	private recordingState = () =>
+		new Promise<'started' | 'stopped' | null>((done) => {
+			const end = (state: 'started' | 'stopped' | null) => {
+				this.obs.off('RecordStateChanged', heard);
+				clearTimeout(timer);
+				done(state);
+			};
+			const heard = ({ outputState }: { outputState: string }) => {
+				if (/_STARTED$/.test(outputState)) end('started');
+				if (/_STOPPED$/.test(outputState)) end('stopped');
+			};
+			const timer = setTimeout(() => end(null), 15000);
+			this.obs.on('RecordStateChanged', heard);
+		});
+
+	private isRecording = async () => {
+		if (this.storeObs.getConnectionState() !== ConnectionState.Connected) throw new Error('OBS is not connected');
+		return (await this.obs.call('GetRecordStatus')).outputActive;
+	};
+
+	/** Returns false when it was recording already. Waits for OBS, so that a stop right after it finds the recording. */
+	startRecording = async (): Promise<boolean> => {
+		if (await this.isRecording()) return false;
+		const state = this.recordingState();
+		await this.obs.call('StartRecord');
+		if ((await state) !== 'started') throw new Error('OBS did not start recording. Look at Settings, Output in OBS');
+		return true;
+	};
+
+	/** Returns the file once OBS has closed it, or null when it wasn't recording. */
+	stopRecording = async (): Promise<string | null> => {
+		if (!(await this.isRecording())) return null;
+		const state = this.recordingState();
+		const { outputPath } = await this.obs.call('StopRecord');
+		await state;
+		return outputPath;
+	};
+
 	/** A PNG of one scene or source by name, or of what viewers see. */
 	picture = async (source?: string): Promise<{ png: Buffer; name: string }> => {
 		if (this.storeObs.getConnectionState() !== ConnectionState.Connected) throw new Error('OBS is not connected');

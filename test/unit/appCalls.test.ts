@@ -1,0 +1,220 @@
+import 'reflect-metadata';
+import http from 'http';
+import type { AddressInfo } from 'net';
+import type { Flow } from '../../frontend/src/lib/models/types/flow';
+import { keyWords, flowNames } from '../../frontend/src/lib/components/flows/keyText';
+import { sentValues } from '../../frontend/src/lib/utils/appCall';
+import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { flowForImport, flowForSharing, keysBefore, stepsToRun, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import { AppCalls } from '../../electron/utils/appCalls';
+
+const mockKept: Record<string, unknown> = {};
+jest.mock('electron', () => ({ app: { getPath: () => '/tmp', getVersion: () => '1.0.0' }, dialog: {} }));
+jest.mock('electron-store', () => class { get = (key: string) => mockKept[key]; set = (key: string, value: unknown) => { mockKept[key] = value; }; delete = () => {}; });
+/* eslint-disable @typescript-eslint/no-require-imports */
+const { FlowService } = require('../../electron/services/flowService') as typeof import('../../electron/services/flowService');
+const none: any = new Proxy({}, { get: (_, key) => (key === 'then' ? undefined : key === 'scope' ? () => none : () => undefined) });
+
+const flow = (id = 'f', more: Partial<Flow> = {}): Flow => ({
+	id, name: 'Now playing', enabled: true,
+	nodes: [
+		{ id: 't', kind: 'trigger', position: { x: 0, y: 0 }, data: { type: 'appCall', example: '{"song": {"title": "Moss"}}' } },
+		{ id: 'a', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'log', message: '{{body.song.title}}' } },
+	],
+	edges: [{ id: 'e', source: 't', target: 'a' }],
+	...more,
+});
+
+/** Froggi's flow service with a database that keeps nothing. `ran` = what the flows did, `lines` = its log. */
+const setup = () => {
+	const ran: string[] = [], lines: unknown[] = [], sent: [string, unknown][] = [], heard: Record<string, (...args: any[]) => void> = {};
+	const write = (...args: unknown[]) => void lines.push(...args), log = { info: write, warn: write, error: write, scope: () => log };
+	const repo = { find: async () => [], save: async () => {}, create: (x: unknown) => x, delete: async () => {} };
+	const service = new FlowService(log as never, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]) } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
+	service.stateTokens = () => ({}) as never;
+	const runAction = service['runAction'].bind(service);
+	service['runAction'] = async (...args: Parameters<typeof runAction>) => (ran.push(String(await runAction(...args))), '');
+	return { service, ran, lines, sent, heard, token: (card = 'f/t') => (service['addresses'] as Record<string, string>)[card] };
+};
+
+/** The route as Express has it: what comes after /in. */
+const serve = async (calls: AppCalls) => {
+	const server = http.createServer((req, res) => ((req.url = req.url!.replace(/^\/in/, '')), void calls.answer(req, res)));
+	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/in/`;
+	return { call: (path: string, init?: RequestInit) => fetch(base + path, init), close: () => (server.closeAllConnections(), server.close()) };
+};
+
+describe('What another app sent', () => {
+	it('JSON becomes values, whatever it says it is; lists count from 1; odd names are made to fit a key', () => {
+		expect(sentValues('{"song": {"title": "Moss"}, "tags": ["a", {"b": 2}], "Is it-on": true, "none": null}')).toEqual({ body: expect.any(String), 'body.song.title': 'Moss', 'body.tags.1': 'a', 'body.tags.2.b': 2, 'body.Is_it_on': true, 'body.none': null });
+		expect(sentValues('{"a": 1}', { '{"a": 1}': '' })).toEqual({ body: '{"a": 1}', 'body.a': 1 });
+	});
+	it('a form, plain text and the address too', () => {
+		expect(sentValues('a=1', { a: '1' }, { song: 'x' })).toEqual({ body: 'a=1', 'body.a': '1', 'query.song': 'x' });
+		expect(sentValues('Hello there')).toEqual({ body: 'Hello there' });
+		expect(sentValues('\uFEFF{"text": "Hi"}')).toMatchObject({ 'body.text': 'Hi' }); // as Windows writes files
+		expect(sentValues('"Hello"')).toEqual({ body: 'Hello' });
+		expect(sentValues('')).toEqual({ body: '' });
+	});
+	it('nesting without an end stops', () => {
+		expect(Object.keys(sentValues('['.repeat(30000) + ']'.repeat(30000)))).toEqual(['body']);
+		// One long name with a long list would be gigabytes, and thousands of values are nobody's.
+		expect(Object.keys(sentValues(JSON.stringify({ ['n'.repeat(20000)]: Array(20000).fill(0), a: 1 })))).toEqual(['body.a', 'body']);
+		expect(Object.keys(sentValues(JSON.stringify(Array(30000).fill(0)))).length).toBe(2001);
+	});
+});
+
+describe('/in/<token>', () => {
+	let s: ReturnType<typeof setup>, web: Awaited<ReturnType<typeof serve>>, now = 0;
+	beforeEach(async () => {
+		for (const key of Object.keys(mockKept)) delete mockKept[key];
+		now = 1e6;
+		s = setup();
+		await s.service.saveFlow(flow());
+		web = await serve(new AppCalls((token) => s.service.calledCard(token), () => now));
+	});
+	afterEach(() => web.close());
+	const status = async (path: string, init?: RequestInit) => (await web.call(path, init)).status;
+
+	it('runs the flow with what was sent: JSON, a form, both kinds, and plain text', async () => {
+		const res = await web.call(s.token(), { method: 'POST', body: '{"song": {"title": "Echo"}}' });
+		expect([res.status, await res.json()]).toEqual([200, { ok: true }]);
+		now += 2000;
+		const form = new FormData();
+		form.append('song.title', 'Kite');
+		for (const body of [new URLSearchParams({ 'song.title': 'Nova' }), form]) {
+			await s.service.saveFlow({ ...flow(), nodes: flow().nodes.map((n) => (n.id === 'a' ? ({ ...n, data: { type: 'log', message: '{{body.song_title}} {{query.x}}' } } as never) : n)) });
+			expect(await status(`${s.token()}?x=1%202`, { method: 'POST', body })).toBe(200);
+		}
+		await s.service.saveFlow({ ...flow(), nodes: flow().nodes.map((n) => (n.id === 'a' ? ({ ...n, data: { type: 'log', message: '{{body}}' } } as never) : n)) });
+		expect(await status(s.token(), { method: 'POST', body: 'Hi' })).toBe(200);
+		expect(s.ran).toEqual(['Logged: Echo', 'Logged: Nova 1 2', 'Logged: Kite 1 2', 'Logged: Hi']);
+	});
+
+	it('GET works, and a key in what was sent is never filled', async () => {
+		await s.service.saveFlow({ ...flow(), nodes: flow().nodes.map((n) => (n.id === 'a' ? ({ ...n, data: { type: 'log', message: '{{query.t}}' } } as never) : n)) });
+		expect(await status(`${s.token()}?t={{state.links.ngrok}}`)).toBe(200);
+		expect(s.ran).toEqual(['Logged: {{state.links.ngrok}}']);
+	});
+
+	it('a wrong token, a flow that is off or gone and another method: the same 404, and nothing runs', async () => {
+		const token = s.token();
+		const answers = [await web.call('x'.repeat(43)), await web.call(''), await web.call(`${token}/more`), await web.call(token, { method: 'PUT', body: '{}' }), await web.call(token, { method: 'OPTIONS' })];
+		await s.service.saveFlow(flow('f', { enabled: false }));
+		answers.push(await web.call(token));
+		await s.service.deleteFlow('f');
+		answers.push(await web.call(token));
+		expect(await Promise.all(answers.map(async (a) => [a.status, await a.text()]))).toEqual(answers.map(() => [404, '{"error":"Not found"}']));
+		expect(s.ran).toEqual([]);
+	});
+
+	it('no answer lets a website in', async () => {
+		for (const res of [await web.call(s.token(), { headers: { Origin: 'https://example.com' } }), await web.call('wrong', { method: 'OPTIONS', headers: { Origin: 'https://example.com', 'Access-Control-Request-Method': 'POST' } })]) res.headers.forEach((_, name) => expect(name).not.toMatch(/^access-control/));
+	});
+
+	it('64 KB may come, more may not, also when it does not say how much it is', async () => {
+		expect(await status(s.token(), { method: 'POST', body: 'x'.repeat(65536) })).toBe(200);
+		expect(await status(s.token(), { method: 'POST', body: 'x'.repeat(65537) })).toBe(413);
+		const parts = new ReadableStream({ start: (c) => (Array.from({ length: 5 }, () => c.enqueue(new Uint8Array(16384))), c.close()) });
+		expect(await web.call(s.token(), { method: 'POST', body: parts, duplex: 'half' } as RequestInit).then((r) => r.status, () => 413)).toBe(413);
+		expect(s.ran).toHaveLength(1);
+	});
+
+	it('five calls a second, each address by itself; none of them is dropped', async () => {
+		await s.service.saveFlow(flow('g'));
+		const many = await Promise.all(Array.from({ length: 7 }, () => status(s.token())));
+		expect(many.sort()).toEqual([200, 200, 200, 200, 200, 429, 429]);
+		expect(s.ran).toHaveLength(5);
+		expect(await status(s.token('g/t'))).toBe(200);
+		now += 1001;
+		expect(await status(s.token())).toBe(200);
+	});
+
+	it('who guesses has to wait, this computer and others go on', async () => {
+		const from = (who: string) => ({ headers: { 'X-Forwarded-For': who } });
+		for (let i = 0; i < 30; i++) expect(await status(`guess${i}`, from('203.0.113.7'))).toBe(404);
+		expect(await status('guess', from('203.0.113.7'))).toBe(429);
+		expect(await status(s.token(), from('203.0.113.8'))).toBe(200);
+		for (let i = 0; i < 40; i++) await status('an-old-address');
+		expect(await status(s.token())).toBe(200);
+		now += 60001;
+		expect(await status('guess', from('203.0.113.7'))).toBe(404);
+	});
+
+	it('only the card that was called starts', async () => {
+		const two = flow();
+		two.nodes.push({ ...two.nodes[0], id: 't2' } as never, { id: 'b', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'log', message: 'other' } });
+		two.edges.push({ id: 'e2', source: 't2', target: 'b' });
+		await s.service.saveFlow(two);
+		await status(s.token('f/t2'));
+		expect(s.ran).toEqual(['Logged: other']);
+		expect(stepsToRun(two, { type: 'appCall', card: 't', tokens: {} }, {} as never).map((step) => step.nodeId)).toEqual(['a']);
+	});
+
+	it('a new address stops the old one', async () => {
+		const old = s.token();
+		s.heard.FlowNewAddress('f', 't');
+		expect(s.token()).not.toBe(old);
+		expect([await status(old), await status(s.token())]).toEqual([404, 200]);
+		s.heard.FlowNewAddress('f', 'a'); // no such card: nothing is made
+		expect(Object.keys(s.service['addresses'] as object)).toEqual(['f/t']);
+	});
+
+	it('never logs the token', async () => {
+		await status(s.token());
+		await status(`${s.token()}x`);
+		expect(JSON.stringify(s.lines)).toContain('Another app called the flow');
+		expect(JSON.stringify(s.lines)).not.toContain(s.token());
+	});
+});
+
+describe('The address of a card', () => {
+	beforeEach(() => Object.keys(mockKept).forEach((key) => delete mockKept[key]));
+
+	it('is long and random, stays when the flow is saved again and after a restart, and goes with the card', async () => {
+		const s = setup();
+		await s.service.saveFlow(flow());
+		const token = s.token();
+		expect(token).toMatch(/^[\w-]{43}$/);
+		await s.service.saveFlow(flow('f', { name: 'Other name' }));
+		expect(s.token()).toBe(token);
+		expect(setup().token()).toBe(token);
+		await s.service.saveFlow({ ...flow(), nodes: flow().nodes.map((n) => (n.id === 't' ? ({ ...n, data: { type: 'gameStart' } } as never) : ({ ...n, data: { type: 'log', message: 'x' } } as never))) });
+		expect(mockKept['flows.addresses']).toEqual({});
+	});
+
+	it('is in no flow: not in a file, not for the AI, and an import gets its own', async () => {
+		const s = setup();
+		await s.service.saveFlow(flow());
+		expect(JSON.stringify([s.service.getFlows(), flowForSharing(s.service.getFlow('f')!)])).not.toContain(s.token());
+		const copy = flowForImport(flowForSharing(s.service.getFlow('f')!), ['f'], () => 'copy');
+		await s.service.saveFlow({ ...copy, enabled: true });
+		expect(s.token('copy/t')).toMatch(/^[\w-]{43}$/);
+		expect(s.token('copy/t')).not.toBe(s.token());
+	});
+
+	it('is for the host only', () => {
+		expect(HOST_DATA_TOPICS).toContain('FlowAddresses');
+		expect([isAllowed('FlowNewAddress', ['f', 't'], false), isAllowed('FlowNewAddress', ['f', 't'], true)]).toEqual([false, true]);
+	});
+});
+
+describe('The values in the editor', () => {
+	it('the example says which there are, any other name works too, and only in a flow with the card', () => {
+		expect(keysBefore(flow(), 'a')).toEqual(['body.song.title', 'body']);
+		expect(validateFlow(flow())).toEqual([]);
+		const other = (type: 'appCall' | 'gameStart') => validateFlow({ ...flow(), nodes: [{ ...flow().nodes[0], data: { type } } as never, { id: 'a', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'log', message: '{{body.anything.1}} {{query.x}}' } }] });
+		expect(other('appCall')).toEqual([]);
+		expect(other('gameStart')).toEqual(['Unknown values: {{body.anything.1}}, {{query.x}}']);
+	});
+	it('are named as the app calls them', () => {
+		expect(keyWords('{{body.song.title}}, {{query.x}}, {{body}}', flowNames(flow())('a'))).toBe('Sent: song.title, In the address: x, Everything sent');
+	});
+	it('Test runs with the example', async () => {
+		const s = setup();
+		await s.service.saveFlow(flow());
+		await s.service.testFlow('f');
+		expect(s.ran).toEqual(['Logged: Moss']);
+	});
+});

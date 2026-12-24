@@ -1,6 +1,6 @@
 import { delay, inject, singleton } from 'tsyringe';
 import Store from 'electron-store';
-import { debounce, isEqual, mapValues } from 'lodash';
+import { debounce, isEqual, isPlainObject, mapValues, omitBy } from 'lodash';
 import type { ElectronLog } from 'electron-log';
 import type { Repository } from 'typeorm';
 import { scopedLog } from '../utils/logger';
@@ -27,7 +27,7 @@ import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
-import { MEDIA_ID, replayItems } from '../../frontend/src/lib/utils/highlightReel';
+import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
@@ -36,20 +36,27 @@ import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
-import { clearKeys, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
+import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
+import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
+import { setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { forFile, renameFile } from '../utils/fileNames';
 import { overlayPicture } from '../utils/overlayPicture';
 import { buildFroggiZip, FROGGI_EXT, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../utils/froggiFile';
 import { app, BrowserWindow, dialog } from 'electron';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
+import type { CalledCard } from '../utils/appCalls';
 import { ComboHold, comboKey } from '../utils/comboHold';
 import type { PlayerController } from '../../frontend/src/lib/models/types/controller';
 
+/** electron-store: the tokens of the "Another app calls" cards. */
+const ADDRESSES_KEY = 'flows.addresses';
 /** electron-store flag: the default Scene switching flow was installed once. */
 const SCENE_FLOW_SEEDED = 'migrations.sceneFlowInstalled';
 /** electron-store: every flow's values + lists (Calculate / List cards), kept across restarts. */
@@ -60,8 +67,14 @@ const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV6';
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
 const COMBO_COOLDOWN_MS = 1000;
+/** How often a text that is kept up to date looks at the game. */
+const LIVE_TEXT_MS = 250;
+interface LiveText { flowId: string; action: Extract<FlowAction, { type: 'setText' }>; tokens: FlowTokens }
 /** A message says yes / no, as the editor does. A web request keeps true / false: programs read that. */
 const forPeople = (tokens: FlowTokens = {}): FlowTokens => mapValues(tokens, (v) => (v === true ? 'yes' : v === false ? 'no' : v));
+/** The event's own values, and the game's as they are now: a set that was closed meanwhile has no names any more. */
+const fresh = (tokens: FlowTokens = {}, state: FlowTokens): FlowTokens => ({ ...omitBy(tokens, (_, key) => key.startsWith('state.')), ...state });
+const newToken = () => randomBytes(32).toString('base64url');
 /** More cards than any flow runs in one go. */
 const MAX_STEPS = 1000;
 
@@ -70,8 +83,15 @@ const MAX_STEPS = 1000;
  * controller combos and the game changes the webhook service detects (GameEvent) — and are matched
  * against every flow's When; conditions read the live game state; actions POST or drive OBS.
  */
-/** No folders or characters a file name can't hold. */
-const forFile = (name: string) => name.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+/** A file goes as a form, with the values of the JSON body beside it: a text as it is, anything else as JSON. */
+function formWith(file: { name: string; data: Blob }, body = ''): FormData {
+	const values = body.trim() ? (isJson(body) ? JSON.parse(body) : null) : {};
+	if (!isPlainObject(values)) throw new Error('With a file, the body has to be JSON like { "content": "Hello" }');
+	const form = new FormData();
+	for (const [name, value] of Object.entries(values)) form.append(name, typeof value === 'string' ? value : JSON.stringify(value));
+	form.append('file', file.data, file.name);
+	return form;
+}
 
 @singleton()
 export class FlowService {
@@ -106,6 +126,7 @@ export class FlowService {
 		this.log = scopedLog(this.log, 'Flows');
 		this.log.info('Initializing Flow Service');
 		this.loadValues();
+		this.addresses = (new Store().get(ADDRESSES_KEY) as Record<string, string> | undefined) ?? {};
 		this.secrets.usedNames.push(() => this.flows.flatMap((f) => secretsIn(webRequests(f))));
 		void this.load();
 		this.initListeners();
@@ -120,6 +141,7 @@ export class FlowService {
 		this.flows = rows.map((r) => upgradeHighlightsFlow(upgradeSceneFlow(migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined }))));
 		// Flow-level singles/doubles → "Game format is" condition (one-time, saved back).
 		for (const flow of this.flows.filter((f) => f.format && f.format !== 'any')) await this.saveFlow(flow);
+		this.flows.forEach((flow) => this.keepAddresses(flow));
 		await this.hideOldSecrets();
 		this.emitFlows();
 		await this.seedSceneFlow();
@@ -142,6 +164,7 @@ export class FlowService {
 		await repo.save(repo.create({ id: flow.id, name: flow.name.trim(), enabled: flow.enabled, format: 'any', nodes: flow.nodes, edges: flow.edges, aiNote: flow.aiNote ?? null }));
 		const saved = { ...flow, name: flow.name.trim(), updatedAt: new Date().toISOString() };
 		this.flows = [...this.flows.filter((f) => f.id !== flow.id), saved];
+		this.keepAddresses(saved);
 		return saved;
 	}
 
@@ -206,6 +229,7 @@ export class FlowService {
 		await this.sqlite.initializing;
 		await (this.repo ?? this.sqlite.getRepository(FlowEntity)).delete({ id });
 		this.flows = this.flows.filter((f) => f.id !== id);
+		this.keepAddresses({ id, nodes: [] });
 		// Its values and lists go with it.
 		if (this.values.delete(id)) this.saveValues();
 		this.emitFlows();
@@ -259,6 +283,41 @@ export class FlowService {
 
 	private emitFlows() {
 		this.messageHandler.sendMessage('Flows', this.flows);
+		this.messageHandler.sendMessage('FlowAddresses', this.addresses);
+	}
+
+	// ── "Another app calls" ──────────────────────────────────────────────────────────────────────
+	/** The secret part of each card's address, by "<flow id>/<card id>". Kept beside the flows, never in one: so an export, a copy,
+	 *  an AI and the log never hold it, and an imported flow gets its own. */
+	private addresses: Record<string, string> = {};
+
+	private setAddresses(addresses: Record<string, string>) {
+		if (isEqual(addresses, this.addresses)) return;
+		this.addresses = addresses;
+		new Store().set(ADDRESSES_KEY, addresses);
+	}
+
+	/** Every such card of the flow has an address, and nothing else of it has one. */
+	private keepAddresses({ id, nodes }: Pick<Flow, 'id' | 'nodes'>) {
+		const others = Object.entries(this.addresses).filter(([card]) => !card.startsWith(`${id}/`));
+		const own = nodes.filter((n) => n.kind === 'trigger' && n.data.type === 'appCall').map((n) => `${id}/${n.id}`).map((card) => [card, this.addresses[card] ?? newToken()]);
+		this.setAddresses(Object.fromEntries([...others, ...own]));
+	}
+
+	/** The card a token belongs to. Every one is compared, and as hashes, so the time it takes says nothing about them. */
+	calledCard(token: string): CalledCard | null {
+		const hash = (text: string) => createHash('sha256').update(text).digest(), asked = hash(token);
+		const found = Object.entries(this.addresses).filter(([, own]) => timingSafeEqual(hash(own), asked))[0]?.[0];
+		const flow = this.flows.find((f) => f.nodes.some((n) => `${f.id}/${n.id}` === found));
+		if (!found || !flow) return null;
+		return {
+			isOn: flow.enabled,
+			run: (values) => {
+				this.log.info(`Another app called the flow "${flow.name}"`);
+				const event = { type: 'appCall' as const, card: found.slice(flow.id.length + 1), payload: values, tokens: { ...this.stateTokens(), ...values } };
+				this.run(flow, stepsToRun(flow, event, this.context()), event);
+			},
+		};
 	}
 
 	// ── Events → flows ───────────────────────────────────────────────────────────────────────────
@@ -272,6 +331,12 @@ export class FlowService {
 		this.clientEmitter.on('FlowDelete', (id) => void this.deleteFlow(id));
 		this.clientEmitter.on('FlowExport', (id) => void this.exportFlow(id));
 		this.clientEmitter.on('FlowImport', () => void this.importFlowFile());
+		this.clientEmitter.on('FlowNewAddress', (flowId, cardId) => {
+			const card = `${flowId}/${cardId}`;
+			if (!this.addresses[card]) return;
+			this.setAddresses({ ...this.addresses, [card]: newToken() });
+			this.messageHandler.sendMessage('FlowAddresses', this.addresses);
+		});
 		this.clientEmitter.on('FlowTest', (id) => void this.testFlow(id));
 		this.clientEmitter.on('FolderChoose', async (current) => {
 			const { filePaths } = await dialog.showOpenDialog(this.mainWindow, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || app.getPath('pictures') });
@@ -290,6 +355,8 @@ export class FlowService {
 		});
 		this.localEmitter.on('SidesSwapped', () => (this.prevStocks = [])); // by place: the next frame fills it
 		this.localEmitter.on('SetStarted', (set) => this.handle({ type: 'setStart', payload: set, tokens: { ...set } }));
+		this.strike = { ...this.storeStrike.getStrikeState() }; // Froggi can open in the middle of a set
+		this.localEmitter.on('StrikeState', (state) => this.onStrike(state));
 		this.localEmitter.on('DolphinConnectionState', (state) => {
 			if (state !== ConnectionState.Connected && state !== ConnectionState.Disconnected) return;
 			const connected = state === ConnectionState.Connected;
@@ -319,6 +386,21 @@ export class FlowService {
 			this.failures = [];
 			this.messageHandler.sendMessage('FlowFailures', this.failures);
 		});
+	}
+
+	// ── "A set is over" ──────────────────────────────────────────────────────────────────────────
+	private strike: Partial<StrikeState> = {};
+
+	/** Once per set, also for one that is cancelled. One that starts over goes on, and one that is opened again ends again. */
+	private onStrike(state: StrikeState | undefined) {
+		const before = this.strike;
+		this.strike = { ...state };
+		const isRunning = ({ phase }: Partial<StrikeState>) => !!phase && phase !== 'lobby' && phase !== 'setComplete';
+		if (!isRunning(before) || isRunning(this.strike)) return;
+		const cancelled = state?.phase !== 'setComplete';
+		const { p1Name, p2Name, score } = (cancelled ? before : state) as StrikeState;
+		const winner = cancelled ? null : setWinnerOf(state) === 1 ? p1Name : p2Name;
+		this.handle({ type: 'setEnd', tokens: { p1Name, p2Name, score: `${score.p1}-${score.p2}`, winner, cancelled } });
 	}
 
 	// ── Sequences ("A sequence ends") ────────────────────────────────────────────────────────────
@@ -474,7 +556,8 @@ export class FlowService {
 		const trigger = flow.nodes.find((n) => n.kind === 'trigger');
 		const type = trigger?.kind === 'trigger' ? trigger.data.type : 'gameStart';
 		const live = Object.fromEntries(Object.entries(this.stateTokens()).filter(([, v]) => v !== null));
-		const event = { type, tokens: { ...SAMPLE_TOKENS, ...live } } as FlowEventWithTokens;
+		const sent = Object.assign({}, ...flow.nodes.map((n) => (n.kind === 'trigger' && n.data.type === 'appCall' ? exampleOf(n.data) : {}))) as FlowTokens;
+		const event = { type, tokens: { ...SAMPLE_TOKENS, ...sent, ...live } } as FlowEventWithTokens;
 		const known = this.secrets.list();
 		/** Does it go there without the example values too? A site made of those is none to allow. */
 		const isReal = (action: FlowAction, { site }: SecretSite) =>
@@ -507,10 +590,14 @@ export class FlowService {
 			if (event.type !== 'sequence' && event.type !== 'stockLost' && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
 			this.lastRun.set(runKey, Date.now());
 			ran = true;
-			// Own copy per flow (Calculate / List / error change its keys) with the flow's values.
-			void this.runSteps(flow, steps, { ...event, computed: new Set(), steps: { count: 0 }, tokens: { ...event.tokens, ...this.valueTokens(flow) } });
+			this.run(flow, steps, event);
 		}
 		return ran;
+	}
+
+	/** Own copy per flow (Calculate / List / error change its keys) with the flow's values. */
+	private run(flow: Flow, steps: FlowStep[], event: FlowEventWithTokens) {
+		void this.runSteps(flow, steps, { ...event, computed: new Set(), steps: { count: 0 }, tokens: { ...event.tokens, ...this.valueTokens(flow) } });
 	}
 
 	/** Run steps in order. A card that waits for its result (yes/no, can fail, changes keys) picks its
@@ -534,7 +621,7 @@ export class FlowService {
 				this.recordFailure(flow, step.action.type, err);
 			}
 			if (waitsForResult(step.action)) {
-				const tokens = { ...event.tokens, ...this.stateTokens(), ...this.valueTokens(flow, event.computed) };
+				const tokens = { ...fresh(event.tokens, this.stateTokens()), ...this.valueTokens(flow, event.computed) };
 				await this.runSteps(flow, stepsAfter(flow, step.nodeId, this.context(), tokens, outcome), { ...event, tokens });
 			}
 		}
@@ -692,7 +779,7 @@ export class FlowService {
 			this.timers.delete(key);
 			const current = this.getFlow(flow.id); // edited or turned off meanwhile → use what is saved now
 			if (!current) return;
-			const tokens = { ...event.tokens, ...this.stateTokens(), ...this.valueTokens(current, event.computed) };
+			const tokens = { ...fresh(event.tokens, this.stateTokens()), ...this.valueTokens(current, event.computed) };
 			void this.runSteps(current, stepsAfter(current, nodeId, this.context(), tokens), { ...event, steps: { count: 0 }, tokens });
 		}, Math.max(0, seconds) * 1000));
 	}
@@ -731,6 +818,15 @@ export class FlowService {
 				};
 				const reel = await this.storeHighlights.setMedia(key, source, { start: seconds(action.start), end: seconds(action.end) });
 				return reel ? `Media "${key}": ${reel.kind === 'image' ? 'image' : 'video'} ${source}` : `Media "${key}" cleared`;
+			}
+			case 'setText': {
+				const key = textKey(action.key);
+				const live = { flowId: flow.id, action, tokens: { ...event.tokens } };
+				this.showText(live);
+				this.liveTexts.delete(key);
+				if (action.isLive) this.liveTexts.set(key, live);
+				if (this.liveTexts.size) this.textClock ??= setInterval(() => this.updateTexts(), LIVE_TEXT_MS);
+				return this.storeHighlights.currentTexts()[key] ? `Text "${key}": ${this.storeHighlights.currentTexts()[key]}` : `Text "${key}" cleared`;
 			}
 			case 'list': {
 				const key = action.key.trim();
@@ -808,6 +904,14 @@ export class FlowService {
 				event.tokens = { ...event.tokens, file: saved.file, path: saved.path, fileSeconds: saved.fileSeconds, savedAt: saved.savedAt };
 				return `Replay saved: ${path.basename(saved.path)} (${saved.fileSeconds ?? '?'} s)`;
 			}
+			case 'obsStartRecording':
+				return (await this.obs.startRecording()) ? 'Recording started' : 'OBS was recording already';
+			case 'obsStopRecording': {
+				const file = await this.obs.stopRecording();
+				const { path: recordingPath, problem } = file ? await this.nameRecording(file, forFile(fillTemplate(action.fileName ?? '', event.tokens, '')).slice(0, 120).trim()) : { path: null, problem: '' };
+				event.tokens = { ...event.tokens, recording: recordingPath && this.storeHighlights.made(recordingPath), recordingPath };
+				return recordingPath ? `Recording saved: ${recordingPath}${problem}` : 'OBS was not recording';
+			}
 			case 'overlayPicture': {
 				const overlay = await this.storeOverlay.getOverlayById(action.overlay);
 				if (!overlay || overlay.deletedAt) throw new Error('That overlay is gone. Choose another one on the card.');
@@ -824,6 +928,40 @@ export class FlowService {
 		}
 	}
 
+	// ── Texts on overlays (Set text) ─────────────────────────────────────────────────────────────
+	/** By name: the card that keeps it up to date, and the values its flow had when it ran. */
+	private liveTexts = new Map<string, LiveText>();
+	private textClock: NodeJS.Timeout | undefined;
+
+	private showText({ action, tokens }: LiveText) {
+		this.storeHighlights.setText(textKey(action.key), fillTemplate(action.text ?? '', forPeople(tokens), ''));
+	}
+
+	/** The game's values as they are now, the flow's own as they were. The text stays when the card is gone or its flow is off. */
+	private updateTexts() {
+		const state = this.stateTokens();
+		for (const [key, live] of this.liveTexts) {
+			const flow = this.getFlow(live.flowId);
+			if (flow?.enabled && flow.nodes.some((n) => isEqual(n.data, live.action))) this.showText({ ...live, tokens: fresh(live.tokens, state) });
+			else this.liveTexts.delete(key);
+		}
+		if (this.liveTexts.size) return;
+		clearInterval(this.textClock);
+		this.textClock = undefined;
+	}
+
+	/** A recording that keeps OBS's name is still a recording: no reason to stop the flow. */
+	private async nameRecording(file: string, name: string): Promise<{ path: string; problem: string }> {
+		if (!name) return { path: file, problem: '' };
+		try {
+			return { path: await renameFile(file, name), problem: '' };
+		} catch (err) {
+			this.log.warn('Could not rename the recording', file, err);
+			const { code } = err as NodeJS.ErrnoException;
+			return { path: file, problem: ` (it keeps this name: ${code === 'ENOENT' ? 'the file is not on this computer' : code})` };
+		}
+	}
+
 	/** Saves a picture in the card's folder (none: Pictures/Froggi) and hands it on. */
 	private keepPicture(png: Buffer, name: string, folder: string | undefined, event: FlowEventWithTokens): string {
 		const dir = folder?.trim() || path.join(app.getPath('pictures'), 'Froggi');
@@ -837,7 +975,7 @@ export class FlowService {
 			this.log.warn('Could not save a picture in', dir, err);
 			throw new Error(`Could not save the picture (${(err as NodeJS.ErrnoException).code ?? 'unknown error'}). Check the folder on the card`);
 		}
-		event.tokens = { ...event.tokens, picture: this.storeHighlights.register(file), picturePath: file };
+		event.tokens = { ...event.tokens, picture: this.storeHighlights.made(file), picturePath: file };
 		return `Picture saved: ${file}`;
 	}
 
@@ -891,14 +1029,17 @@ export class FlowService {
 				: action.body === 'custom'
 					? fillBody(action.template ?? '', event.tokens, request.inContent)
 					: JSON.stringify({ flow: flow.name, trigger: event.type, timestamp: new Date().toISOString(), tokens: event.tokens ?? {}, payload: this.bodyFor(action, event) });
+		const file = action.file?.trim() && !hasNoBody(method) ? await this.storeHighlights.fileToSend(fillTemplate(action.file, event.tokens, '')) : undefined;
 		return request.send((secret) => fillTemplate(action.url, event.tokens, '', encodeURIComponent, secret), {
 			method,
 			// Custom headers last, so they can override Content-Type / Authorization.
 			headers: {
-				...(body !== undefined ? { 'Content-Type': isJson(body) ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
-				...Object.fromEntries((action.headers ?? []).filter((h) => h.name?.trim()).map((h) => [h.name.trim(), fillTemplate(h.value ?? '', event.tokens, '', undefined, request.inContent)])),
+				...(body !== undefined && !file ? { 'Content-Type': isJson(body) ? 'application/json' : 'text/plain; charset=utf-8' } : {}),
+				...Object.fromEntries((action.headers ?? []).filter((h) => h.name?.trim() && !(file && /^content-type$/i.test(h.name.trim()))) // a form says itself where its parts end
+						.map((h) => [h.name.trim(), fillTemplate(h.value ?? '', event.tokens, '', undefined, request.inContent)])),
 			},
-			body,
+			body: file ? formWith(file, body) : body,
+			...(file && { seconds: 60 }),
 			bearerToken: action.bearerToken,
 			oauth: action.oauth,
 		});

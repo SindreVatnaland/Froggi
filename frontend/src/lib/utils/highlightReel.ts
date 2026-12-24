@@ -23,6 +23,9 @@ export interface HighlightReel {
 	startedAt: number | null;
 }
 
+/** The name a "Set text" card and a "Text from a flow" element meet on. */
+export const textKey = (key: string | undefined) => key?.trim() || 'title';
+
 export type HighlightReels = Record<string, HighlightReel>;
 
 /** One highlight of a replay list (the fields the Highlight Replay element reads from a flow list item). */

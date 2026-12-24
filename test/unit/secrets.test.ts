@@ -255,7 +255,7 @@ describe('Froggi with secrets', () => {
 		const secrets = new SecretService(log, store, client as never, messageHandler);
 		const webhooks = new ElectronWebhookStore(log, store, client as never, messageHandler, sqlite, secrets);
 		const webhook = new WebhookService(log, new EventEmitter() as never, client as never, webhooks, {} as never, secrets, messageHandler);
-		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, {} as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets, {} as never, {} as never);
+		const flows = new FlowService(log, new EventEmitter() as never, client as never, {} as never, sqlite, messageHandler, {} as never, {} as never, {} as never, { getStrikeState: () => undefined } as never, {} as never, webhook, {} as never, {} as never, {} as never, {} as never, secrets, {} as never, {} as never);
 		Object.assign(flows, { stateTokens: () => ({}) });
 		await wait(150);
 		/** Saves the flow, runs its request once and gives the result as the editor sees it. */

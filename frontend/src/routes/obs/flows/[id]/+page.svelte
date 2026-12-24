@@ -14,6 +14,7 @@
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
 	import { flowNames, keyHtml, keyWords, wholeFlow } from '$lib/components/flows/keyText';
+	import { waitingRow } from '$lib/utils/waitingRow';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 
@@ -182,6 +183,8 @@
 		setTimeout(() => $electronEmitter.emit('FlowTest', f.id), 200);
 	};
 	$: if ($flowTestResult?.flowId === flowId) testing = false;
+	const waits = waitingRow();
+	$: waits.set(changedElsewhere ? 2 : 0);
 	$: testResult = $flowTestResult?.flowId === flowId ? $flowTestResult : undefined;
 	$: asked = [...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []);
 </script>
@@ -197,11 +200,11 @@
 	</svelte:fragment>
 
 	{#if changedElsewhere}
-		<div class="frame row flex-wrap">
-			<span class="dot dot-warning" />
+		<div class="frame row flex-wrap" class:row-waits={$waits}>
+			{#if !$waits}<span class="dot dot-warning" />{/if}
 			<span class="grow" style="min-width: 14rem">Your AI or another window changed this flow meanwhile.</span>
-			<button class="btn" on:click={() => load(stored)}>Load that one</button>
-			<button class="btn" on:click={() => (changedElsewhere = false)}>Keep mine</button>
+			<button class="btn" class:btn-main={$waits} on:click={() => load(stored)}>Load that one</button>
+			<button class="btn" class:btn-main={$waits} on:click={() => (changedElsewhere = false)}>Keep mine</button>
 		</div>
 	{/if}
 	{#if !flow}

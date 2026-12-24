@@ -4,6 +4,7 @@
 	import { onMount } from 'svelte';
 	import { electronEmitter, flowFailures, flows, secrets } from '$lib/utils/store.svelte';
 	import { flowProblems } from '$lib/utils/flowProblems';
+	import { waitingRow } from '$lib/utils/waitingRow';
 	import type { Flow } from '$lib/models/types/flow';
 	import { describe } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
@@ -65,7 +66,11 @@
 	};
 	$: sorted = [...$flows].sort((a, b) => a.name.localeCompare(b.name));
 	// Flows → Problems (generic checks: scenes nothing switches to, invalid flows, failures).
-	$: problemCount = flowProblems($flows, $flowFailures, $secrets).length;
+	$: problems = flowProblems($flows, $flowFailures, $secrets);
+	$: problemCount = problems.length;
+	// A flow that is on and can't run.
+	const waits = waitingRow();
+	$: waits.set(problems.some((p) => p.kind === 'invalid') ? 1 : 0);
 </script>
 
 <Page>
@@ -75,10 +80,10 @@
 	</svelte:fragment>
 
 	{#if problemCount}
-		<a class="frame row mb-4" href="/obs/flows/problems">
-			<span class="dot dot-warning" />
+		<a class="frame row mb-4" class:row-waits={$waits} href="/obs/flows/problems">
+			{#if !$waits}<span class="dot dot-warning" />{/if}
 			<span class="grow">{problemCount} problem{problemCount === 1 ? '' : 's'}</span>
-			<span class="btn-quiet">See {problemCount === 1 ? 'it' : 'them'}</span>
+			<span class={$waits ? 'btn btn-main' : 'btn-quiet'}>See {problemCount === 1 ? 'it' : 'them'}</span>
 		</a>
 	{/if}
 	{#if sorted.length}

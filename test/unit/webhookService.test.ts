@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { EventEmitter } from 'events';
 import { WebhookService } from '../../electron/services/webhookService';
 import type { BingoTile, BingoSession, BingoWinState } from '../../frontend/src/lib/models/types/bingo';
 import type { IronManSession } from '../../frontend/src/lib/models/types/ironman';
@@ -233,5 +234,20 @@ describe('WebhookService.stripIronManUpdate', () => {
 		expect(out.pendingCarryStocks).toBe(2);
 		expect(out.variant).toBe('standard');
 		expect(out.role).toBe('solo');
+	});
+});
+
+describe('The striking state', () => {
+	it('is sent when something in it changed, not when a phone comes or goes or the timer is set', () => {
+		const local = new EventEmitter(), sent: string[] = [];
+		const log = { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() };
+		new WebhookService(log as never, local as never, new EventEmitter() as never, { getEnabled: () => false } as never, { getCurrentPlayers: () => [] } as never, {} as never, { sendMessage: jest.fn() } as never);
+		local.on('GameEvent', (event: string) => sent.push(event));
+		const state = { phase: 'striking', starters: [2, 31], counterpicks: [3], strikes: [], finalStageId: null, dsrStages: { p1: [], p2: [] }, games: [], connectedPlayers: [1], timer: 0, deadline: null };
+		local.emit('StrikeState', state);
+		local.emit('StrikeState', { ...state, connectedPlayers: [1, 2], timer: 30, deadline: 5, timeLeft: 5 });
+		expect(sent).toEqual(['StrikeState']);
+		local.emit('StrikeState', { ...state, strikes: [2] });
+		expect(sent).toHaveLength(2);
 	});
 });

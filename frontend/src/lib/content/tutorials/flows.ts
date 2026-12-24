@@ -34,7 +34,7 @@ export const flowsTutorial: Tutorial = {
 		{
 			title: 'Share flows, and let the AI build them',
 			blocks: [
-				{ type: 'list', items: ['**Examples**, on the Flows page: save a replay with a combo, lights on a lost stock, game scenes for singles and doubles, stage striking for your own website or app, a picture of the matchup.', '**Share**: **Export** saves a flow as a `.froggi` file; **Import .froggi** loads one. Your secrets stay with you: the file only has their names. Imported flows start off.', '**Ask the AI**: "make a flow that switches OBS to my Game scene when a game starts, and to my big camera scene when it ends". It explains the flow first and saves it switched off for you to test.'] },
+				{ type: 'list', items: ['**Examples**, on the Flows page: save a replay with a combo, lights on a lost stock, game scenes for singles and doubles, stage striking for your own website or app, a picture of the matchup, also posted on Discord, a recording of every set, a text from another app.', '**Share**: **Export** saves a flow as a `.froggi` file; **Import .froggi** loads one. Your secrets stay with you: the file only has their names. Imported flows start off.', '**Ask the AI**: "make a flow that switches OBS to my Game scene when a game starts, and to my big camera scene when it ends". It explains the flow first and saves it switched off for you to test.'] },
 				{ type: 'text', text: 'Want every event sent somewhere, no conditions? [Webhooks](/obs/tutorial/webhook) (Stream → Automation → Webhooks) post all game events to one address.' },
 			],
 		},

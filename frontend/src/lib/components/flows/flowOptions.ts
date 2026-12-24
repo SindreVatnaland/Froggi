@@ -2,6 +2,9 @@
 import { LiveStatsScene } from '../../models/enum';
 import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '../../models/types/flow';
 import { WebhookEvent } from '../../models/types/webhook';
+import { SENT_EXAMPLE } from '../../utils/appCall';
+import { hasNoBody } from '../../utils/flowEngine';
+import { textKey } from '../../utils/highlightReel';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
 
 /** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
@@ -15,9 +18,11 @@ export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string
 	{ type: 'sequence', group: 'Game', label: 'A punish or combo ends', when: 'a punish or combo ends', make: () => ({ type: 'sequence', kind: 'punish', player: 'any' }) },
 	{ type: 'rankChange', group: 'Game', label: 'Rank changes', when: 'a rank changes', make: () => ({ type: 'rankChange' }) },
 	{ type: 'setStart', group: 'Froggi', label: 'A set starts', when: 'a set starts', make: () => ({ type: 'setStart' }) },
+	{ type: 'setEnd', group: 'Froggi', label: 'A set is over', when: 'a set is over', make: () => ({ type: 'setEnd' }) },
 	{ type: 'obsReplaySaved', group: 'OBS', label: 'OBS saved a replay', when: 'OBS saved a replay', make: () => ({ type: 'obsReplaySaved' }) },
 	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', when: 'something happens in stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
 	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', when: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
+	{ type: 'appCall', group: 'Other apps', label: 'Another app calls', when: 'another app calls', make: () => ({ type: 'appCall', example: SENT_EXAMPLE }) },
 ];
 
 export const CONDITIONS: { type: FlowCondition['type']; group: string; label: string; make: () => FlowCondition }[] = [
@@ -39,12 +44,15 @@ export const ACTIONS: { type: FlowAction['type']; group: string; label: string; 
 	{ type: 'obsToggleSource', group: 'OBS', label: 'OBS: show or hide a source', make: () => ({ type: 'obsToggleSource', sourceName: '' }) },
 	{ type: 'obsVolume', group: 'OBS', label: 'OBS: set volume', make: () => ({ type: 'obsVolume', inputName: '', volume: 1 }) },
 	{ type: 'obsSaveReplay', group: 'OBS', label: 'OBS: save replay', make: () => ({ type: 'obsSaveReplay' }) },
+	{ type: 'obsStartRecording', group: 'OBS', label: 'OBS: start recording', make: () => ({ type: 'obsStartRecording' }) },
+	{ type: 'obsStopRecording', group: 'OBS', label: 'OBS: stop recording', make: () => ({ type: 'obsStopRecording', fileName: '' }) },
 	{ type: 'obsPicture', group: 'OBS', label: 'OBS: take a picture', make: () => ({ type: 'obsPicture', source: '' }) },
 	{ type: 'obsReplayBufferSettings', group: 'OBS', label: 'OBS: replay buffer settings', make: () => ({ type: 'obsReplayBufferSettings', seconds: 30, format: 'hybrid_mp4' }) },
 	{ type: 'calculate', group: 'Math', label: 'Calculate', make: () => ({ type: 'calculate', key: 'total', formula: '{{damage}} * 2' }) },
 	{ type: 'list', group: 'Math', label: 'List', make: () => ({ type: 'list', key: 'gameList', op: 'add', fields: [{ name: 'score', value: '{{total}}' }] }) },
 	{ type: 'clearValues', group: 'Math', label: 'Clear values', make: () => ({ type: 'clearValues', keys: '' }) },
 	{ type: 'setHighlightVideo', group: 'Media', label: 'Set media', make: () => ({ type: 'setHighlightVideo', key: 'game', path: '{{file}}', start: '', end: '' }) },
+	{ type: 'setText', group: 'Media', label: 'Set text', make: () => ({ type: 'setText', key: 'title', text: '{{state.players.1.name}} vs {{state.players.2.name}}' }) },
 	{ type: 'setVideoVolume', group: 'Media', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
 	{ type: 'setScene', group: 'Froggi', label: 'Set Froggi scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) },
 	{ type: 'overlayPicture', group: 'Froggi', label: 'Take a picture of an overlay', make: () => ({ type: 'overlayPicture', overlay: '' }) },
@@ -125,8 +133,11 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'stockLost': return `${does(d.player as string, 'lose', 'loses')} a stock`;
 		case 'rankChange': return 'Rank changes';
 		case 'setStart': return 'A set starts';
+		case 'setEnd': return 'A set is over';
 		case 'obsReplaySaved': return 'OBS saved a replay';
+		case 'appCall': return 'Another app calls';
 		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
+		case 'setText': return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
 		case 'calculate': return `${d.key || '…'} = ${d.formula || '…'}`;
 		case 'clearValues': return `Clear ${d.keys || '…'}`;
@@ -162,11 +173,13 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsScene': return node.kind === 'condition' ? `OBS scene is "${d.sceneName || '…'}"` : `Switch to "${d.sceneName || '…'}"`;
 		case 'obsReplayBuffer': return `Replay buffer is ${d.active ? 'on' : 'off'}`;
 		// Host only: an address often has a private part (and the canvas may be on stream).
-		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}`;
+		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}${(d.file as string)?.trim() && !hasNoBody(d.method as string) ? ', with a file' : ''}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save the replay buffer';
 		case 'overlayPicture': return `Picture of "${titleOf(d.overlay as string) || '…'}"${savedIn(d.folder as string)}`;
+		case 'obsStartRecording': return 'Start recording';
+		case 'obsStopRecording': return `Stop recording${(d.fileName as string)?.trim() ? `, named ${d.fileName}` : ''}`;
 		case 'obsPicture': return `Picture of ${d.source ? `"${d.source}"` : 'what viewers see'}${savedIn(d.folder as string)}`;
 		case 'note': return (d.text as string) || '…';
 	}
