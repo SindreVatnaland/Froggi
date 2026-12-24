@@ -165,7 +165,7 @@
 		<p class="dialog-title">Share your live game</p>
 		<div class="preview"><ReplayDemo camera="live" hud /></div>
 		<p class="note">What your friends see, up to five at a time</p>
-		<LiveShareCard />
+		{#if $isAuthorized}<LiveShareCard />{/if}
 		<div class="dialog-actions">
 			<button class="btn" on:click={openLiveView}>Open it in a window</button>
 			<button class="btn btn-main" on:click={() => (showLive = false)}>Done</button>

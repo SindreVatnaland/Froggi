@@ -47,7 +47,7 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Which games count: one on one games with the character that is next (order Fixed or Random) or any that is left (order Free). With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting your own game does not count.',
+				text: 'Which games count: one on one games with the character that is next (order Fixed or Random) or any that is left (order Free). With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting a game is a loss.',
 			},
 			{
 				type: 'paragraph',
@@ -77,7 +77,7 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Some networks block direct connections (the page then says so for both). Then the host presses "Get a long code" at "Your friend can\'t connect?" under the code: ngrok (free account, new address each session) or Tailscale with its public link on (permanent address: a friend can open the host\'s Froggi again later, view only) gives a long code that works there. The guest types it in the same field and needs nothing extra.',
+				text: 'Some networks block direct connections (the page then says so for both). Then the host presses "Get a long code" at "Your friend can\'t connect?" under the code: ngrok (free account, new address each session) or Tailscale with its public link on (permanent address: it opens the host\'s Froggi later too, so only for people the host trusts: public-link) gives a long code that works there. The guest types it in the same field and needs nothing extra.',
 			},
 			{
 				type: 'note',

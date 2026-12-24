@@ -27,7 +27,7 @@ export const minigamesOnlineTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'Some networks block direct connections. Then the host can use **ngrok** or **Tailscale**, both free. Your friend only needs Froggi.' },
 				{ type: 'list', ordered: true, items: ["Under your code, press **Get a long code** at **Your friend can't connect?**", 'Follow the next step for ngrok or Tailscale. Paste an ngrok authtoken only in Froggi, never in a chat.', 'Press **Copy long code** and send it. Your friend types it in the same place.'] },
-				{ type: 'note', text: 'An ngrok code is new every session. A Tailscale code stays the same, so a friend can open it again later and watch.' },
+				{ type: 'note', text: 'An ngrok code is new every session. A Tailscale code stays the same. Both open your Froggi, so give them only to people you trust.' },
 			],
 		},
 	],

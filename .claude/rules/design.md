@@ -55,18 +55,19 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 
 ## Controls
 
-- `.btn`; `.btn-main` for the one thing to do here (one per view); `.btn-icon` (with `aria-label` + `title`); `.btn-quiet` for small actions in a row.
+- `.btn`; `.btn-main` for the one thing to do here (one per view, and the answers in a waiting row); `.btn-icon` (with `aria-label` + `title`); `.btn-quiet` for small actions in a row.
+- `.row-waits` = this row stands still until the person does something: pale yellow, an orange line at its left, its answer filled (`.btn-main`; two equal answers, "Who won game 1?", are both filled). Only that: a row that informs, a setup nobody has begun, a dialog (it already stands in front) and something wrong (red) stay plain. Of a list only the next step. No dot and no `.tag-warning` in it, the row says it (a plain `.tag` may); nothing in it blinks or moves. **At most two on a screen, the most urgent:** `utils/waitingRow.ts` counts: `const waits = waitingRow()`, `$: waits.set(0…3)` (3 = somebody waits, 2 = something isn't sent or doesn't work until then, 1 = it can wait), `class:row-waits={$waits}`. Players' phones have one ("your turn") and don't count.
 - On / off = `<input type="checkbox" class="switch">`. One of a few = `.choices` + `.choice[aria-pressed]`. One of many = `<select class="field">`.
 - `.field` for text, numbers, lists. The label stands above as `.note`, or left in a `.prop` row (editor panels).
 - What folds out is a `<details>`: a whole row gets `ChevronDown` on its right, a line of text gets `class="fold"` with `ChevronRight` in front. The arrow turns by itself.
 - `.value` = a value inside a text (flows, webhooks): its name as a small label, with a lock for a secret (a background picture, `--lock-icon` per colour scheme: a button shows no `::before`), underlined in red when nothing makes it. Only `keyHtml` makes them (`flows.md`).
-- `.tag` = a short state or kind. With a colour only when it means good (`.tag-ok`: set, up to date, playing now), waits for you (`.tag-warning`: update ready, called, paused) or wrong (`.tag-danger`); "Windows only", "singles" and the like stay plain. Not a tag and a dot for the same thing. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
+- `.tag` = a short state or kind. With a colour only when it means good (`.tag-ok`: set, up to date, playing now), waits for you (`.tag-warning`: called; in a yellow row the tag is plain) or wrong (`.tag-danger`); "Windows only", "singles" and the like stay plain. Not a tag and a dot for the same thing. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
 - Icons: lucide-svelte, 16 px in buttons, 18 to 20 px in rows, stroke 1.5 to 2.
 - Corners .25rem on controls, .375rem on frames. Focus is visible (ink outline), disabled is 45 %.
 
 ## Dialogs
 
-`modal/Modal.svelte` + `<div class="dialog">` (25rem, wider through `style`): `.dialog-title`, content, `.dialog-actions` (Cancel, then the main button). A question only: `ConfirmModal.svelte`. Settings that change what is beside them belong in a panel, not in a dialog.
+`modal/Modal.svelte` + `<div class="dialog">` (25rem, wider through `style`): `.dialog-title`, content, `.dialog-actions` (Cancel, then the main button). A question only: `ConfirmModal.svelte`. Escape closes only the window on top; a control in it that uses Escape itself (a rename field) calls `preventDefault`. Settings that change what is beside them belong in a panel, not in a dialog.
 
 ## Overlay editor (`components/obs/overlays/edit/`)
 

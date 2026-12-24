@@ -52,6 +52,7 @@
 	<div class="dialog">
 		<p class="dialog-title">Get a long code</p>
 		<p>Set up one of these. Your friend only needs Froggi.</p>
+		<p class="note">The long code opens your Froggi too. Only for people you trust.</p>
 
 		<div class="frame">
 			<div class="row">

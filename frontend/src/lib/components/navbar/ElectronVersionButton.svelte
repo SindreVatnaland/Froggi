@@ -15,9 +15,9 @@
 		[AutoUpdaterStatus.UpToDate]: { about: 'Up to date' },
 		[AutoUpdaterStatus.CheckFailed]: { about: 'Could not look for an update. Click to try again' },
 		[AutoUpdaterStatus.LookingForUpdate]: { dot: 'animate-pulse', about: 'Looking for an update' },
-		[AutoUpdaterStatus.UpdateAvailable]: { says: 'Update', icon: ArrowDownToLine, dot: 'dot-ok animate-pulse', about: 'Click to download the new version' },
+		[AutoUpdaterStatus.UpdateAvailable]: { says: 'Update', icon: ArrowDownToLine, dot: 'dot-warning', about: 'Click to download the new version' },
 		[AutoUpdaterStatus.Downloading]: { says: 'Update', dot: 'dot-warning animate-pulse', about: 'Downloading the new version' },
-		[AutoUpdaterStatus.DownloadComplete]: { says: 'Install', icon: RotateCw, dot: 'dot-ok', about: 'Click to restart with the new version' },
+		[AutoUpdaterStatus.DownloadComplete]: { says: 'Install', icon: RotateCw, dot: 'dot-warning', about: 'Click to restart with the new version' },
 		[AutoUpdaterStatus.Installing]: { says: 'Installing', dot: 'dot-warning animate-pulse', about: 'Installing the new version' },
 	};
 	$: look = LOOK[$autoUpdater.status] ?? LOOK[AutoUpdaterStatus.UpToDate];

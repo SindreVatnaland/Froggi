@@ -12,6 +12,7 @@
 	import Locked from '$lib/components/auth/Locked.svelte';
 	import Unlock from '$lib/components/auth/Unlock.svelte';
 	import { AutoUpdaterStatus } from '$lib/models/enum';
+	import { waitingRow } from '$lib/utils/waitingRow';
 	import {
 		authorizationKey,
 		autoUpdater,
@@ -60,6 +61,14 @@
 	};
 	$: update = UPDATE[$autoUpdater.status];
 
+	const UPDATE_STEP: Partial<Record<AutoUpdaterStatus, { does: string; topic: 'AutoUpdaterDownloadUpdate' | 'AutoUpdaterInstall' }>> = {
+		[AutoUpdaterStatus.UpdateAvailable]: { does: 'Update', topic: 'AutoUpdaterDownloadUpdate' },
+		[AutoUpdaterStatus.DownloadComplete]: { does: 'Install', topic: 'AutoUpdaterInstall' },
+	};
+	$: updateStep = $isElectron ? UPDATE_STEP[$autoUpdater.status] : undefined;
+	const updateWaits = waitingRow();
+	$: updateWaits.set(updateStep ? 1 : 0);
+
 	const saveLogs = () => $electronEmitter.emit('LogsSave');
 	const copyLogs = () => $electronEmitter.emit('LogsCopy');
 
@@ -82,6 +91,7 @@
 	};
 	const toggleBeta = () => $electronEmitter.emit('BetaOptIn', !$froggiSettings.betaOptIn);
 	const setCloseAction = (action: 'minimize' | 'quit' | null) => $electronEmitter.emit('SetCloseAction', action);
+	const toggleDiscord = () => $electronEmitter.emit('SetDiscordStatusEnabled', $froggiSettings?.discordStatusEnabled === false);
 	const toggleCrashReports = () => $electronEmitter.emit('SetCrashReportsEnabled', !($froggiSettings?.crashReportsEnabled === true));
 	const toggleMcpRead = () => $electronEmitter.emit('SetMcpReadEnabled', !($froggiSettings?.mcpReadEnabled === true));
 	const toggleMcpWrite = () => $electronEmitter.emit('SetMcpWriteEnabled', !($froggiSettings?.mcpWriteEnabled === true));
@@ -126,6 +136,13 @@
 	$: ngrokRunning = $ngrokStatus?.running ?? false;
 	$: ngrokInstallMethod = $ngrokStatus?.installMethod ?? 'download';
 
+	// A link that is open needs the password. A setup only waits once it is begun, and one of the two is enough.
+	const passwordWaits = waitingRow();
+	$: passwordWaits.set($isElectron && !$authorizationKey && (tsFunnelActive || ngrokRunning) ? 2 : 0);
+	$: begun = tsAuthenticated || ngrokAuthenticated ? '' : tsInstalled ? 'tailscale' : ngrokInstalled ? 'ngrok' : '';
+	const stepWaits = waitingRow();
+	$: stepWaits.set(begun ? 1 : 0);
+
 	const INSTALL_LABELS: Record<string, string> = {
 		brew: 'Install with Homebrew', winget: 'Install with winget',
 		choco: 'Install with Chocolatey', scoop: 'Install with Scoop',
@@ -161,8 +178,8 @@
 	</div>
 	<div class="frame">
 		{#if $isAuthorized}
-			{#if $isElectron && !$authorizationKey}<p class="row"><span class="dot dot-warning" /> Set one to control Froggi from your phone</p>{/if}
-			<form class="row" on:submit|preventDefault={setKey}>
+			{#if $isElectron && !$authorizationKey}<p class="row" class:row-waits={$passwordWaits}>{#if !$passwordWaits}<span class="dot dot-warning" />{/if} Set one to control Froggi from your phone</p>{/if}
+			<form class="row" class:row-waits={$passwordWaits} on:submit|preventDefault={setKey}>
 				<input
 					class="field grow"
 					type="text"
@@ -186,7 +203,11 @@
 	<Locked>
 	<h2 class="heading">Updates</h2>
 	<div class="frame">
-		<div class="row"><span class="grow"><b>Version</b><span class="note">{$froggiSettings?.version ?? ''}</span></span>{#if update}<span class="tag {update.look}">{update.says}</span>{/if}</div>
+		<div class="row" class:row-waits={$updateWaits}>
+			<span class="grow"><b>Version</b><span class="note">{$froggiSettings?.version ?? ''}</span></span>
+			{#if update}<span class="tag {$updateWaits ? '' : update.look}">{update.says}</span>{/if}
+			{#if updateStep}<button class="btn" class:btn-main={$updateWaits} on:click={() => updateStep && $electronEmitter.emit(updateStep.topic)}>{updateStep.does}</button>{/if}
+		</div>
 		<label class="row">
 			<span class="grow"><b>Get beta releases</b></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.betaOptIn} on:change={toggleBeta} />
@@ -199,6 +220,14 @@
 				{/each}
 			</div>
 		</div>
+	</div>
+
+	<h2 class="heading">Privacy</h2>
+	<div class="frame">
+		<label class="row">
+			<span class="grow"><b>Show your game on Discord</b><span class="note">Mode, stage, both players, score and rank</span></span>
+			<input type="checkbox" class="switch" checked={$froggiSettings?.discordStatusEnabled !== false} on:change={toggleDiscord} />
+		</label>
 		<label class="row">
 			<span class="grow"><b>Send crash reports</b><span class="note">Errors and recent logs. Names, codes and passwords are taken out</span></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.crashReportsEnabled === true} on:change={toggleCrashReports} />
@@ -230,10 +259,10 @@
 			<SetupStep n={1} label={tsInstalled ? 'Tailscale is installed' : 'Install Tailscale'} done={tsInstalled}>
 				{#if !tsInstalled}<button class="btn" on:click={openTailscaleDownload}>Download</button>{/if}
 			</SetupStep>
-			<SetupStep n={2} label={tsAuthenticated ? 'Signed in' : 'Sign in to Tailscale'} done={tsAuthenticated} locked={!tsInstalled}>
-				{#if !tsAuthenticated}<button class="btn" on:click={tailscaleLogin}>Sign in</button>{/if}
+			<SetupStep n={2} label={tsAuthenticated ? 'Signed in' : 'Sign in to Tailscale'} done={tsAuthenticated} locked={!tsInstalled} waits={$stepWaits && begun === 'tailscale'}>
+				{#if !tsAuthenticated}<button class="btn" class:btn-main={$stepWaits && begun === 'tailscale'} on:click={tailscaleLogin}>Sign in</button>{/if}
 			</SetupStep>
-			<SetupStep n={3} label="Public link" note="Anyone with the link can watch" done={tsFunnelActive} locked={!tsAuthenticated}>
+			<SetupStep n={3} label="Public link" note="Opens your Froggi. Share it only with people you trust." done={tsFunnelActive} locked={!tsAuthenticated}>
 				<input type="checkbox" class="switch" aria-label="Public link" bind:checked={tsFunnelActive} on:change={toggleTailscaleFunnel} />
 			</SetupStep>
 			{#if $remoteAccess.tailscale}
@@ -251,7 +280,7 @@
 			<SetupStep n={1} label={ngrokInstalled ? 'ngrok is installed' : 'Install ngrok'} note={ngrokInstalled ? '' : INSTALL_CMDS[ngrokInstallMethod] ?? ''} done={ngrokInstalled}>
 				{#if !ngrokInstalled}<button class="btn" on:click={installNgrok}>{INSTALL_LABELS[ngrokInstallMethod] ?? 'Download'}</button>{/if}
 			</SetupStep>
-			<SetupStep n={2} label={ngrokAuthenticated ? 'Authtoken added' : 'Add your authtoken'} done={ngrokAuthenticated} locked={!ngrokInstalled}>
+			<SetupStep n={2} label={ngrokAuthenticated ? 'Authtoken added' : 'Add your authtoken'} done={ngrokAuthenticated} locked={!ngrokInstalled} waits={$stepWaits && begun === 'ngrok'}>
 				{#if ngrokAuthenticated && !ngrokEditToken}
 					<button class="btn" on:click={() => (ngrokEditToken = true)}>Change</button>
 				{:else}
@@ -265,7 +294,7 @@
 					</form>
 				{/if}
 			</SetupStep>
-			<SetupStep n={3} label="Public link" note="Anyone with the link can watch" done={ngrokRunning} locked={!ngrokAuthenticated}>
+			<SetupStep n={3} label="Public link" note="Opens your Froggi. Share it only with people you trust." done={ngrokRunning} locked={!ngrokAuthenticated}>
 				<input type="checkbox" class="switch" aria-label="Public link" checked={ngrokRunning} on:change={toggleNgrok} />
 			</SetupStep>
 			{#if $remoteAccess.ngrok}

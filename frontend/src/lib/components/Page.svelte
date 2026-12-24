@@ -3,7 +3,7 @@
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { pathOf } from '$lib/utils/navHistory';
 	import { needsPassword, pageTitle } from '$lib/utils/pages';
-	import { accessAnswers, isAuthorized } from '$lib/utils/store.svelte';
+	import { accessAnswers, accessChecking, isAuthorized } from '$lib/utils/store.svelte';
 	import Unlock from '$lib/components/auth/Unlock.svelte';
 
 	// The frame of every page: the way back, the title with the page's buttons, one line about it, then the content.
@@ -28,8 +28,8 @@
 	{#if !locked}
 		{#if lead}<p class="lead">{lead}</p>{/if}
 		<div class="content"><slot /></div>
-	{:else if $accessAnswers}
-		<!-- Not before Froggi has answered: a device that has the password would see this for a moment. -->
+	{:else if $accessAnswers || $accessChecking}
+		<!-- Not before Froggi has answered, or says that it takes a moment: a device that has the password would see this flash by. -->
 		<div class="content unlock"><Unlock /></div>
 	{/if}
 </main>

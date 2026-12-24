@@ -6,6 +6,7 @@
 	import { electronEmitter, isElectron, obsConnection, obsProcessStatus } from '$lib/utils/store.svelte';
 	import { ConnectionState } from '$lib/models/enum';
 	import { onMount } from 'svelte';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	const DEFAULT_AUTH = { ipAddress: '127.0.0.1', port: '4455', password: '' };
 	let auth = { ...DEFAULT_AUTH };
@@ -45,6 +46,8 @@
 		configApplied = false;
 	};
 
+	const waits = waitingRow();
+	$: waits.set($isElectron && running && !connected && !connecting && !enabling ? 2 : 0);
 	$: headline = connected ? 'Connected to OBS' : connecting ? 'Connecting…' : running ? 'OBS is open, but not connected yet' : $isElectron ? 'OBS is not running' : 'Not connected';
 	$: detail = connected || connecting ? ''
 		: running ? (websocketEnabled === false ? "OBS's WebSocket server is off" : 'OBS may need a restart')
@@ -53,8 +56,8 @@
 
 <Page>
 	<div class="frame">
-		<div class="row">
-			<span class="dot" class:dot-ok={connected} class:dot-warning={!connected && (running || connecting)} class:dot-danger={!connected && !running && !connecting} />
+		<div class="row" class:row-waits={$waits}>
+			{#if !$waits}<span class="dot" class:dot-ok={connected} class:dot-warning={!connected && (running || connecting)} class:dot-danger={!connected && !running && !connecting} />{/if}
 			<span class="grow"><b>{headline}</b>{#if detail}<span class="note">{detail}</span>{/if}</span>
 			{#if $isElectron && !connected}
 				<button class="btn btn-main" on:click={enable} disabled={!running || enabling}>{enabling ? 'Setting up…' : 'Set up OBS'}</button>

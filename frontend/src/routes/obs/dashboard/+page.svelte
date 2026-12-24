@@ -8,6 +8,7 @@
 	import ReplayBufferHandler from '$lib/components/dashboard/ReplayBufferHandler.svelte';
 	import ObsScenes from '$lib/components/dashboard/ObsCommands/ObsScenes.svelte';
 	import { onMount } from 'svelte';
+	import LiveGame from '$lib/components/dashboard/LiveGame.svelte';
 	import StreamPreview from '$lib/components/dashboard/StreamPreview.svelte';
 	import StrikePreview from '$lib/components/dashboard/StrikePreview.svelte';
 	import TeamNamesModal from '$lib/components/dashboard/Modals/TeamNamesModal.svelte';
@@ -26,7 +27,6 @@
 		controller,
 		currentPlayers,
 		electronEmitter,
-		gameFrame,
 		gameScore,
 		gameSettings,
 		gameState,
@@ -46,8 +46,9 @@
 		remoteAccess,
 	} from '$lib/utils/store.svelte';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
-	import { gameWinnerSlot, findSettingsPlayer } from '$lib/utils/gamePredicates';
+	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	let isScoreModalOpen = false;
 	let isTagModalOpen = false;
@@ -90,38 +91,13 @@
 	$: obsConnected = $obsConnection?.state === ConnectionState.Connected;
 	$: obsState = obsStatus($obsConnection, $obsProcessStatus?.running);
 	$: obsWebsocketDisabled = $obsProcessStatus?.running && $obsProcessStatus?.websocketEnabled === false;
+	const waits = waitingRow();
+	$: waits.set(!obsConnected && obsWebsocketDisabled && $isElectron ? 1 : 0);
 	$: isLive = $gameState !== InGameState.Inactive;
+	$: isPlaying = $gameState === InGameState.Running || $gameState === InGameState.Paused;
 
-	$: p1Idx = p1?.playerIndex ?? 0;
-	$: p2Idx = p2?.playerIndex ?? 1;
-	$: p1Frame = $gameFrame?.players?.[p1Idx]?.post;
-	$: p2Frame = $gameFrame?.players?.[p2Idx]?.post;
-	$: p1Stocks = p1Frame?.stocksRemaining ?? 0;
-	$: p2Stocks = p2Frame?.stocksRemaining ?? 0;
-	$: p1Percent = Math.floor(p1Frame?.percent ?? 0);
-	$: p2Percent = Math.floor(p2Frame?.percent ?? 0);
-	$: p1CharId = findSettingsPlayer($gameSettings?.players, p1Idx)?.characterId ?? 0;
-	$: p2CharId = findSettingsPlayer($gameSettings?.players, p2Idx)?.characterId ?? 0;
-	$: p1ColorId = findSettingsPlayer($gameSettings?.players, p1Idx)?.characterColor ?? 0;
-	$: p2ColorId = findSettingsPlayer($gameSettings?.players, p2Idx)?.characterColor ?? 0;
-	$: stageId = $gameSettings?.stageId ?? -1;
-	$: stageName = stageNameByExternalId[stageId] ?? '';
 	$: gameNum = $recentGames.length + 1;
-
-	// Damage shake tracking
-	let p1DamageTick = 0;
-	let p2DamageTick = 0;
-	let p1PrevPercent = -1;
-	let p2PrevPercent = -1;
-
-	$: if (isLive && p1Percent !== p1PrevPercent) {
-		if (p1PrevPercent >= 0 && p1Percent > p1PrevPercent) p1DamageTick++;
-		p1PrevPercent = p1Percent;
-	}
-	$: if (isLive && p2Percent !== p2PrevPercent) {
-		if (p2PrevPercent >= 0 && p2Percent > p2PrevPercent) p2DamageTick++;
-		p2PrevPercent = p2Percent;
-	}
+	$: isBetweenGames = $recentGames.length > 0 && Math.max(score0, score1) * 2 < bestOf;
 
 	// OBS
 	$: obsItems = $obsConnection?.items ?? [];
@@ -152,10 +128,6 @@
 			inputName,
 			inputVolumeMul: volume,
 		});
-
-	const hideOnError = (e: Event) => {
-		(e.currentTarget as HTMLImageElement).style.display = 'none';
-	};
 
 	$: matchId = $gameSettings?.matchInfo?.matchId ?? '';
 	$: isOnline = ngrokRunning;
@@ -211,10 +183,6 @@
 	$: sides = [
 		{ name: p1Name, score: score0 },
 		{ name: p2Name, score: score1 },
-	];
-	$: fighters = [
-		{ name: p1Name, char: p1CharId, color: p1ColorId, stocks: p1Stocks, percent: p1Percent, hits: p1DamageTick, pose: 'vs-left' },
-		{ name: p2Name, char: p2CharId, color: p2ColorId, stocks: p2Stocks, percent: p2Percent, hits: p2DamageTick, pose: 'vs-right' },
 	];
 	$: ngrokLoading = ngrokConfigured && ngrokRunning && !$remoteAccess.ngrok;
 
@@ -346,31 +314,9 @@
 	<StrikePreview />
 
 	<!-- ── Live game ── -->
-	{#if isLive}
-		<h2 class="heading">Game {gameNum}, live</h2>
-		<div class="frame live">
-			{#each fighters as fighter, i}
-				<div class="fighter" class:right={i === 1}>
-					<span class="fighter-name">{fighter.name}</span>
-					{#key fighter.hits}
-						<img class="render" src="/image/characters/{fighter.char}/{fighter.color}/{fighter.pose}.png" alt="" on:error={hideOnError} />
-					{/key}
-					<span class="stocks">
-						{#each [0, 1, 2, 3] as stock}
-							<img class:lost={fighter.stocks <= stock} src="/image/characters/{fighter.char}/{fighter.color}/stock.png" alt="" />
-						{/each}
-					</span>
-					<span class="percent">{fighter.percent}%</span>
-				</div>
-				{#if i === 0}
-					<div class="stage">
-						{#if stageId}<img src="/image/stages/{stageId}.png" alt="" on:error={hideOnError} />{/if}
-						<span class="note">{stageName}</span>
-						<span class="tag" class:tag-ok={$gameState === InGameState.Running} class:tag-warning={$gameState === InGameState.Paused}>{$gameState}</span>
-					</div>
-				{/if}
-			{/each}
-		</div>
+	{#if isLive || isBetweenGames}
+		<h2 class="heading">{isPlaying ? `Game ${gameNum}, live` : isBetweenGames ? `Game ${gameNum} is next` : 'The game is over'}</h2>
+		<LiveGame names={[p1Name, p2Name]} score={[score0, score1]} />
 	{/if}
 
 	<StreamPreview />
@@ -414,10 +360,10 @@
 		</div>
 	{:else}
 		<div class="frame">
-			<div class="row">
-				<span class="dot" class:dot-danger={obsState === 'closed'} class:dot-warning={obsState !== 'closed'} />
+			<div class="row" class:row-waits={$waits}>
+				{#if !$waits}<span class="dot" class:dot-danger={obsState === 'closed'} class:dot-warning={obsState !== 'closed'} />{/if}
 				<b class="grow">{obsWebsocketDisabled ? "OBS's WebSocket is off" : $obsConnection?.state === ConnectionState.Searching ? 'Connecting to OBS…' : OBS_STATUS_TEXT[obsState]}</b>
-				<ObsIntegration cls="btn" />
+				<ObsIntegration cls="btn {$waits ? 'btn-main' : ''}" />
 			</div>
 		</div>
 	{/if}
@@ -473,6 +419,7 @@
 					<input type="checkbox" class="switch" aria-label="ngrok" checked={ngrokRunning} on:change={toggleNgrok} />
 				{/if}
 			</div>
+			{#if tsConfigured || ngrokConfigured}<p class="row note">A public link opens your Froggi. Share it only with people you trust.</p>{/if}
 			<div class="row">
 				<span class="grow">
 					<b>start.gg</b>
@@ -548,25 +495,9 @@
 
 	.game { min-height: 0; padding-block: 0.375rem; }
 	.game .note { flex: 1; }
-	.game img, .stocks img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
+	.game img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
 	.stage-name { width: 10rem; text-align: center; }
 	.lost { opacity: 0.2; }
-
-	.live { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0.75rem; padding: 0.875rem; }
-	.fighter { display: flex; flex-direction: column; align-items: flex-start; gap: 0.375rem; min-width: 0; }
-	.fighter.right { align-items: flex-end; }
-	.fighter-name { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-	.render { width: 100%; max-width: 8rem; object-fit: contain; animation: hit 0.45s ease-out; }
-	.stocks { display: flex; gap: 0.125rem; }
-	.right .stocks { flex-direction: row-reverse; }
-	.percent { font-size: 1.375rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-	.stage { display: flex; flex-direction: column; align-items: center; gap: 0.375rem; }
-	.stage img { width: 6.5rem; border-radius: 0.25rem; }
-	@keyframes hit {
-		15%, 45% { transform: translateX(-5px) rotate(-2deg); }
-		30%, 60% { transform: translateX(5px) rotate(2deg); }
-		75% { transform: translateX(-2px); }
-	}
 
 	.panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); gap: 0.75rem; }
 	.panel { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.875rem; }

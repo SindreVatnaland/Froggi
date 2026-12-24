@@ -36,6 +36,7 @@
 	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { hostSetup } from '$lib/utils/hostSetup';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	type Game = 'bingo' | 'ironman';
 
@@ -564,22 +565,30 @@
 		offline: 'No connection. Check your internet.',
 	};
 	$: friend = ((session ?? imSession)?.opponentName ?? ($bingoLobby ?? $ironManLobby)?.opponentName) || 'Your friend';
-	$: status = ((): { dot: string; text: string } | null => {
+	/** `waits`: the friend is here, and only I can go on. */
+	$: status = ((): { dot: string; text: string; waits?: boolean } | null => {
 		if (connMode !== 'host' && connMode !== 'guest') return null;
 		const game = session ?? imSession;
 		if (game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
 		if (imSession && !imSession.opponentRoster) return { dot: 'dot-ok', text: `${friend} chooses their characters. Games count once they are ready.` };
 		if (game) return { dot: 'dot-ok', text: `${friend} is connected.` };
 		if (connecting || joinConnecting) return { dot: '', text: 'Connecting…' };
-		if (imInLobby) return { dot: $ironManLobby?.opponentConnected ? 'dot-ok' : '', text: imLobbyText };
-		if (inLobby && $bingoLobby?.opponentConnected) return { dot: 'dot-ok', text: `${friend} is here. ${mode === 'host' ? 'Press Start when you are ready.' : 'The game starts when they press Start.'}` };
+		if (imInLobby) return { dot: $ironManLobby?.opponentConnected ? 'dot-ok' : '', text: imLobbyText, waits: !!$ironManLobby?.opponentConnected && !(mode === 'guest' && imIsSharedRandom) };
+		if (inLobby && $bingoLobby?.opponentConnected) return { dot: 'dot-ok', text: `${friend} is here. ${mode === 'host' ? 'Press Start when you are ready.' : 'The game starts when they press Start.'}`, waits: mode === 'host' };
 		const direct = $directState?.status ?? 'connected'; // joined by a long code
 		if (connMode === 'guest') return { dot: direct === 'connected' ? 'dot-ok' : direct === 'blocked' || direct === 'offline' ? 'dot-danger' : '', text: guestTexts[direct] };
-		if ($directState?.status === 'connected') return { dot: 'dot-ok', text: 'Your friend is here. Choose a game.' };
+		if ($directState?.status === 'connected') return { dot: 'dot-ok', text: 'Your friend is here. Choose a game.', waits: true };
 		if ($directState?.status === 'blocked') return { dot: 'dot-danger', text: 'Your networks allow no direct connection. Send your friend the long code.' };
 		if ($directState?.status === 'offline') return { dot: 'dot-danger', text: 'Your code is not online. Check your internet, or use the long code.' };
 		return { dot: '', text: 'Waiting for your friend to join.' };
 	})();
+
+	const waits = waitingRow();
+	$: waits.set(status?.waits ? 3 : 0);
+	/** The button that starts the chosen game: beside the title, or in the row that says that the friend waits. */
+	$: begin = selectedGame === 'bingo' && connMode !== 'guest' ? { says: 'Start', can: connMode !== 'host' || !!$bingoLobby?.opponentConnected, go: () => startBingo(connMode === 'host' ? 'host' : 'solo') }
+		: selectedGame === 'ironman' && !(connMode === 'guest' && imIsSharedRandom) ? { says: connMode === 'guest' ? 'Ready' : 'Start', can: imCanStart && ((connMode !== 'host' && connMode !== 'guest') || !!$ironManLobby?.opponentConnected), go: () => imStart(mode) }
+		: null;
 
 	$: title = selectedGame === 'bingo' ? 'Bingo' : selectedGame === 'ironman' ? 'Iron Man'
 		: connMode === 'host' ? 'Host a game' : connMode === 'guest' ? "Your friend's game" : 'Minigames';
@@ -646,7 +655,7 @@
 				['Fixed', 'Play them in the order you set.'],
 				['Random', 'The order is drawn when you start.'],
 			] },
-			{ title: 'Which games count', text: 'One on one games with a character that is next. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
+			{ title: 'Which games count', text: 'One on one games with a character that is next. Quitting a game is a loss. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
 			{ title: 'Carry-over', text: 'In Standard, the winner keeps the stocks they lost: they SD down to the stocks they had left when the next game starts.' },
 		],
 	};
@@ -679,20 +688,19 @@
 			{#if isActive || imIsActive}
 				{#if isActive && connMode !== 'guest'}<button class="btn" on:click={() => (showingRestartSettings = true)}>New game</button>{/if}
 				<button class="btn" on:click={() => (confirmingEnd = true)}>{connMode === 'guest' ? 'Leave' : 'End'}</button>
-			{:else if selectedGame === 'bingo' && connMode !== 'guest'}
-				<button class="btn btn-main"
-					disabled={connMode === 'host' && !$bingoLobby?.opponentConnected}
-					on:click={() => startBingo(connMode === 'host' ? 'host' : 'solo')}>Start</button>
-			{:else if selectedGame === 'ironman' && !(connMode === 'guest' && imIsSharedRandom)}
-				<button class="btn btn-main"
-					disabled={!imCanStart || ((connMode === 'host' || connMode === 'guest') && !$ironManLobby?.opponentConnected)}
-					on:click={() => imStart(mode)}>{connMode === 'guest' ? 'Ready' : 'Start'}</button>
+			{:else if begin && !status?.waits}
+				<button class="btn btn-main" disabled={!begin.can} on:click={begin.go}>{begin.says}</button>
 			{/if}
 		{/if}
 	</svelte:fragment>
 
 	<div class="parts">
-		{#if status}
+		{#if status?.waits}
+			<div class="frame row wrap" class:row-waits={$waits} role="status">
+				<span class="grow">{status.text}</span>
+				{#if begin}<button class="btn btn-main" disabled={!begin.can} on:click={begin.go}>{begin.says}</button>{/if}
+			</div>
+		{:else if status}
 			<p class="status" role="status">
 				<span class="dot {status.dot}" /> {status.text}
 				{#if dev && inLobby && mode === 'host' && !$bingoLobby?.opponentConnected}

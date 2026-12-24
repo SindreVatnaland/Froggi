@@ -283,14 +283,14 @@ describe('IronManService', () => {
 			expect(lastState()!.winner).toBe('local');
 		});
 
-		it('LRAS by local player → game discarded', () => {
+		it('LRAS by local player → a loss', () => {
 			startSession(session());
 			localEmitter.emit('GameSettings', makeGameSettings(1, 4));
 			// Local quits (LRAS initiator = LOCAL_IDX, local stocks = 0)
 			localEmitter.emit('PostGameStats', makePostGame(0, 2, LOCAL_IDX));
 
 			const s = lastState()!;
-			expect(s.localRoster.slots.find(sl => sl.characterId === 1)!.depleted).toBe(false);
+			expect(s.localRoster.slots.find(sl => sl.characterId === 1)!.depleted).toBe(true);
 		});
 
 		it('LRAS by opponent → processed as local win', () => {
@@ -468,6 +468,13 @@ describe('IronManService', () => {
 			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
 		});
 
+		it('quitting your own game is a loss, also when you are ahead', () => {
+			startSession(solo('challenge'));
+			play(1, makeResult([0, 1], null, { method: GM_NO_CONTEST, lras: 1, stocks: [3, 2] }));
+			play(2, makeResult([0, 1], null, { method: GM_NO_CONTEST, lras: 0, stocks: [4, 1] }));
+			expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([false, false, false]); // a loss starts the challenge again
+		});
+
 		it('time runs out: the one with more stocks wins', () => {
 			startSession(solo('full_roster'));
 			play(1, makeResult([0, 1], null, { method: 1, stocks: [2, 1] }));
@@ -613,12 +620,18 @@ describe('IronManService', () => {
 			const last = (topic: string) => sent.mock.calls.filter((c: any[]) => c[0] === topic).at(-1)?.[1];
 			return { local, client, wss, session: () => last('IronManState')?.session as IronManSession, lobby: () => last('IronManLobbyState') };
 		}
-		function join(settings: IronManSettings) {
+		const pause = (ms = 10) => new Promise((done) => setTimeout(done, ms));
+		/** Until it is so, at most a second: on a busy computer a connection takes longer. */
+		const until = async (so: () => unknown) => {
+			for (let n = 0; n < 100 && !so(); n++) await pause();
+		};
+		async function join(settings: IronManSettings) {
 			const host = side('Frog', 'FROG#1'), guest = side('Toad', 'TOAD#2');
 			FakeSocket.host = host.wss;
 			host.client.emit('IronManStartLobby', settings);
 			guest.client.emit('IronManPeerConnect', 'http://host');
-			return new Promise<{ host: typeof host; guest: typeof guest }>((done) => setTimeout(() => done({ host, guest }), 10));
+			await until(() => host.lobby()?.opponentName && guest.lobby()?.opponentName);
+			return { host, guest };
 		}
 		const start = (role: 'host' | 'guest', settings: IronManSettings, chars: number[]) => makeSession({ settings, role, localRoster: makeRoster(chars), opponentRoster: null, localPlayerIndex: null, opponentConnected: true });
 		/** Both Froggis see the same game: the host on port 1, the guest on port 2. */
@@ -676,7 +689,8 @@ describe('IronManService', () => {
 			theirs.on('connection', (ws) => setImmediate(() => ws.other.emit('message', JSON.stringify({ type: 'IronManWelcome', version: '1.0.0', settings: { variant: 'standard' }, roster: makeRoster([1]), yours: makeRoster([2]) }))));
 			FakeSocket.host = theirs;
 			guest.client.emit('IronManPeerConnect', 'http://host');
-			await new Promise((done) => setTimeout(done, 10));
+			await until(() => guest.lobby());
+			await pause();
 			expect([guest.session() ?? null, guest.lobby().settings ?? null]).toEqual([null, null]);
 		});
 
@@ -711,10 +725,10 @@ describe('IronManService', () => {
 				const left = (roster: any) => roster.slots.filter((slot: any) => !slot.depleted && !slot.completed).map((slot: any) => slot.characterId);
 				expect(left(host.session().opponentRoster)).toEqual([5, 6]);
 				guest.client.emit('StopIronMan');
-				await new Promise((done) => setTimeout(done, 10));
+				await until(() => !host.session().opponentConnected);
 				const back = side('Toad', 'TOAD#2');
 				back.client.emit('IronManPeerConnect', 'http://host');
-				await new Promise((done) => setTimeout(done, 10));
+				await until(() => back.session()?.opponentRoster && host.session().opponentConnected);
 				expect([left(back.session().localRoster), left(back.session().opponentRoster), back.session().localRoster.currentIndex]).toEqual([[5, 6], left(host.session().localRoster), 1]);
 				expect([left(host.session().opponentRoster), host.session().opponentConnected, back.session().startedAt - host.session().startedAt < 50]).toEqual([[5, 6], true, true]);
 			}

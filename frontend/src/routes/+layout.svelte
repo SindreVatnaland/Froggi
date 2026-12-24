@@ -15,7 +15,9 @@
 		isElectron,
 		isEditPage,
 		isOverlayPage,
+		liveScene,
 		localEmitter,
+		statsScene,
 		unlocks,
 		urls,
 	} from '$lib/utils/store.svelte';
@@ -30,6 +32,7 @@
 	import BuyMeACoffeeModal from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
 	import AuthPrompt from '$lib/components/auth/AuthPrompt.svelte';
 	import SecretDialog from '$lib/components/secrets/SecretDialog.svelte';
+	import StartggAsk from '$lib/components/dashboard/StartggAsk.svelte';
 	import ChatPanel from '$lib/components/chat/ChatPanel.svelte';
 	import Toast from '$lib/components/notification/Toast.svelte';
 	import { initClient } from '$lib/utils/init.svelte';
@@ -80,6 +83,7 @@
 	const setOverlayPage = (url: URL, electron: boolean | undefined) => {
 		isOverlayPage.set(isOverlayPath(url.pathname) && !isEditor(url, electron));
 		isEditPage.set(isEditor(url, electron));
+		if (!$isEditPage) statsScene.set($liveScene); // the editor's own scene ends with it
 	};
 	$: setOverlayPage($page.url, $isElectron);
 	// Below the line above: the first run goes from top to bottom once, and an overlay in OBS would keep the page's colour behind it.
@@ -118,6 +122,7 @@
 			<BuyMeACoffeeModal />
 			<AuthPrompt />
 			<SecretDialog />
+			<StartggAsk />
 			<Toast />
 			<div class="page" class:nav-pad={!chromeless} bind:this={pageArea}>
 				{#key $unlocks}<slot />{/key}

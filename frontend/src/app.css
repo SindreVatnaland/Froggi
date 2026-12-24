@@ -124,6 +124,22 @@ main {
 		background-color: var(--tint-color);
 	}
 
+	/* It stands still until the person does something: the whole row, with its answer as a .btn-main. utils/waitingRow.ts says which. */
+	.row-waits,
+	a.row-waits:hover {
+		background-color: var(--warning-tint);
+		box-shadow: inset 0.25rem 0 0 var(--warning-color);
+	}
+	/* Round where its frame is. */
+	.frame > .row-waits:first-child {
+		border-top-left-radius: 0.3125rem;
+		border-top-right-radius: 0.3125rem;
+	}
+	.frame > .row-waits:last-child {
+		border-bottom-left-radius: 0.3125rem;
+		border-bottom-right-radius: 0.3125rem;
+	}
+
 	/* What folds out (<details>): a row has its arrow on the right, a line of text (.fold) in front. It turns when open. */
 	summary {
 		cursor: pointer;

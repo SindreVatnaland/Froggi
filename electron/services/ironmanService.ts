@@ -401,12 +401,11 @@ export class IronManService {
 		if (!game.counts) return;
 
 		const stocksOf = (index: number | null | undefined) => result.lastFrame?.players?.[index ?? -1]?.post?.stocksRemaining ?? 0;
-		const winner = game.opp == null ? (stocksOf(game.my) > 0 ? game.my : null) : getDuelWinner(result, game.my, game.opp);
-		// Quitting your own game takes it back. At one setup that goes for both players.
-		const quitter = result.gameEnd?.lrasInitiatorIndex;
-		const quit = winner !== quitter && (quitter === game.my || (this.session.role === 'local' && quitter === game.opp));
-		if (winner === undefined || quit) {
-			this.log.info('Game does not count: no winner, or quit');
+		// Who quits a game has lost it (getDuelWinner), also when they play alone.
+		const alone = result.gameEnd?.lrasInitiatorIndex !== game.my && stocksOf(game.my) > 0 ? game.my : null;
+		const winner = game.opp == null ? alone : getDuelWinner(result, game.my, game.opp);
+		if (winner === undefined) {
+			this.log.info('Game does not count: no winner');
 			return;
 		}
 		const didWin = winner === game.my;

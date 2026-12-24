@@ -24,7 +24,7 @@ const ALLOWED: Record<string, string[]> = {
 		'lib/components/obs/overlays/edit/BoardEdit.svelte', // the checkerboard behind something transparent
 		'lib/components/bingo/BingoBoardGrid.svelte', // ice on a frozen tile
 		'lib/components/modal/Modal.svelte', 'routes/obs/webhook/+page.svelte', // the shade behind a dialog
-		'lib/components/dashboard/StreamPreview.svelte', 'routes/live/+page.svelte', 'routes/obs/opponent/+page.svelte', // dark behind a video or a game
+		'lib/components/dashboard/StreamPreview.svelte', 'lib/components/dashboard/LiveGame.svelte', 'routes/live/+page.svelte', 'routes/obs/opponent/+page.svelte', // dark behind a video or a game
 		'lib/components/QrReveal.svelte', 'routes/obs/game-preview/+page.svelte', // black on white, or a phone can't read it
 		'lib/components/dashboard/StrikePreview.svelte', // words over a stage picture
 	],
@@ -34,6 +34,10 @@ const ALLOWED: Record<string, string[]> = {
 		'lib/components/bingo/BingoBoardGrid.svelte', // a stamp in two halves: both have the tile
 		'lib/components/dashboard/StrikePreview.svelte', // words over a stage picture
 	],
+	'a waiting row that is not counted': [
+		'lib/components/settings/SetupStep.svelte', // its page counts it
+		'routes/set/p/[num]/+page.svelte', // a player's phone only has one: my turn
+	],
 };
 
 /** The longest of a text's versions ({#if} / {:else}), a value counts as one word. */
@@ -42,7 +46,7 @@ const NOTE = /<(p|span)\b[^>]*class="[^"]*\bnote\b[^"]*"[^>]*>((?:(?!<\/?\1\b)[\
 const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((match) => match[0].replace(/\s+/g, ' ').slice(0, 90));
 
 /** What is wrong in one file: rule → the places. `markup` is without scripts, styles and comments. */
-const RULES: Record<string, (file: { all: string; markup: string; style: string }) => string[]> = {
+const RULES: Record<string, (file: { all: string; markup: string; style: string; script: string }) => string[]> = {
 	'capitals or spaced letters': (f) => all(f.all, /text-transform:\s*uppercase|letter-spacing:[^;]+|class="[^"]*\b(uppercase|tracking-\w+)\b[^"]*"/g),
 	'a hand-written colour': (f) => all(f.markup + f.style, /#[0-9a-f]{3,8}\b(?=[;"'\s,)])|\brgba?\([^)]*\)/gi),
 	'a shadow or gradient': (f) => all(f.markup + f.style, /\b(box-shadow|text-shadow):[^;]+|\bshadow-(sm|md|lg|xl|2xl)\b|gradient\(/g).filter((hit) => !/none|inset|shadow: 0 0 0 [\d.]+(px|rem) /.test(hit)), // a ring is no shadow
@@ -50,6 +54,8 @@ const RULES: Record<string, (file: { all: string; markup: string; style: string 
 	'<h1> or <main> outside Page.svelte': (f) => all(f.markup, /<(h1|main)\b/g),
 	'an on / off that is no switch': (f) => all(f.markup, /<input\b[^>]*type="checkbox"[^>]*>/g).filter((hit) => !/switch|sr-only/.test(hit)),
 	'a dash, a dot or an arrow between words': (f) => all(f.markup.replace(/<[^>]*>|\{[^{}]*\}/g, '\n'), /[^\n]*[—–·→][^\n]*/g).filter((hit) => /\w\s*[—–·→]|[—–·→]\s*\w/.test(hit)),
+	'the yellow of a waiting row by hand': (f) => all(f.markup + f.style, /--warning-tint/g), // .row-waits, .tag-warning
+	'a waiting row that is not counted': (f) => (f.script.includes('waitingRow()') ? [] : all(f.markup, /\brow-waits\b/g)), // utils/waitingRow.ts: two at most
 	'a note over 14 words': (f) => [...f.markup.matchAll(NOTE)].filter((match) => words(match[2]) > 14).map((match) => match[2].replace(/\s+/g, ' ').trim().slice(0, 90)),
 };
 
@@ -60,7 +66,7 @@ const files = (fs as any).globSync('**/*.svelte', { cwd: SRC })
 		const text = fs.readFileSync(path.join(SRC, name), 'utf8');
 		const style = (text.match(/<style[\s\S]*<\/style>/)?.[0] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
 		const markup = text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*<\/style>|<!--[\s\S]*?-->/g, '');
-		return { name, all: markup + style, markup, style };
+		return { name, all: markup + style, markup, style, script: (text.match(/<script[\s\S]*?<\/script>/g) ?? []).join('') };
 	});
 
 describe('design system (.claude/rules/design.md)', () => {
@@ -73,6 +79,20 @@ describe('design system (.claude/rules/design.md)', () => {
 		});
 	}
 
+	it('a waiting row can be read, light and dark, and nothing in it moves', () => {
+		const css = fs.readFileSync(path.join(SRC, 'app.css'), 'utf8');
+		const color = (part: string, name: string) => part.match(new RegExp(`--${name}: #([0-9a-f]{6});`))![1];
+		const light = (hex: string) => [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+		const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+		for (const part of css.split('prefers-color-scheme: dark').slice(0, 2)) {
+			for (const words of ['secondary-color', 'muted-color']) expect(contrast(light(color(part, words)), light(color(part, 'warning-tint')))).toBeGreaterThanOrEqual(4.5);
+		}
+		const rule = css.match(/\.row-waits,[^{]*\{([^}]*)\}/)![1];
+		expect(rule).toContain('background-color: var(--warning-tint)');
+		expect(rule).toContain('box-shadow: inset 0.25rem 0 0 var(--warning-color)');
+		expect(rule).not.toMatch(/animation|transition/);
+	});
+
 	it('no dash in the texts that live in code: topics, tutorials, flow cards, messages', () => {
 		const code = (cwd: string, pattern: string) => (fs as any).globSync(pattern, { cwd }).map((name: string) => [name, fs.readFileSync(path.join(cwd, name), 'utf8')]);
 		const texts = [...code(SRC, 'lib/{content,utils,components/flows}/**/*.ts')]
@@ -84,7 +104,7 @@ describe('design system (.claude/rules/design.md)', () => {
 	});
 
 	it('every exception is still needed', () => {
-		const idle = Object.entries(ALLOWED).flatMap(([rule, names]) => names.filter((name) => !RULES[rule](files.find((f: any) => f.name === name) ?? { all: '', markup: '', style: '' }).length).map((name) => `${rule}: ${name}`));
+		const idle = Object.entries(ALLOWED).flatMap(([rule, names]) => names.filter((name) => !RULES[rule](files.find((f: any) => f.name === name) ?? { all: '', markup: '', style: '', script: '' }).length).map((name) => `${rule}: ${name}`));
 		expect(idle).toEqual([]);
 	});
 });
