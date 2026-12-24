@@ -8,11 +8,13 @@
 	import { SENT_KEY } from '$lib/utils/appCall';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
+	import { AI_KINDS, ASKS_AN_HOUR, MOST_AN_HOUR, type AiField } from '$lib/utils/askAi';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
 	import { showValue } from '$lib/utils/flowLabels';
 	import FlowOutputModal from './FlowOutputModal.svelte';
 	import { tooltip } from 'svooltip';
 	import type { FlowTrigger } from '$lib/models/types/flow';
+	import AiPick from './AiPick.svelte';
 	import AppAddress from './AppAddress.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
 	import { keyHtml, keyWords, type KeyNames } from './keyText';
@@ -49,7 +51,7 @@
 		secretAsk.set({ sites: site ? [site] : [], value: field.selected(), pick: (name) => field.insert(`secret.${name}`), back: field.focus });
 	};
 	// Node types with {{key}} fields show the key chips.
-	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
+	$: hasKeys = ['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op));
 	$: listFormulaError = d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, names.known) : null;
 	$: formulaError = d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null;
 	$: pretty = d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null;
@@ -69,13 +71,13 @@
 		].filter(Boolean).join('\n');
 	};
 
-	// List card "Add an item": its fields.
-	const addField = () => {
-		d.fields = [...((d.fields ?? []) as ListField[]), { name: '', value: '' }];
+	// List card "Add an item": its fields. Ask AI card: what it gets back.
+	const addField = (field: ListField | AiField = { name: '', value: '' }) => {
+		d.fields = [...(d.fields ?? []), field];
 		changed();
 	};
 	const removeField = (index: number) => {
-		d.fields = ((d.fields ?? []) as ListField[]).filter((_: ListField, k: number) => k !== index);
+		d.fields = (d.fields ?? []).filter((_: unknown, k: number) => k !== index);
 		changed();
 	};
 	const addHeader = (name = '', value = '') => {
@@ -332,6 +334,26 @@
 		<label class="live">Keep it up to date<input type="checkbox" class="switch" bind:checked={d.isLive} on:change={changed} /></label>
 		{#if d.isLive}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
 	{/if}
+	{#if d.type === 'askAi'}
+		<KeyField label="Question" multiline rows={5} bind:value={d.question} {names} placeholder={'Write one funny line about how {{state.players.1.name}} is doing.'} on:change={changed} />
+		<p class="note">Its answer has</p>
+		{#each d.fields ?? [] as f, i (i)}
+			<div class="answer">
+				<div class="pair">
+					<input class="field field-name" bind:value={f.name} on:change={changed} placeholder="line" aria-label="Name" />
+					<select class="field" bind:value={f.kind} on:change={changed} aria-label="Kind">
+						{#each Object.entries(AI_KINDS) as [value, label] (value)}<option {value}>{label}</option>{/each}
+					</select>
+					<button class="btn-quiet self-center px-1" title="Remove" on:click={() => removeField(i)}>✕</button>
+				</div>
+				{#if f.kind === 'choice'}<input class="field" bind:value={f.choices} on:change={changed} placeholder="calm, close, wild" aria-label="What it can be" />{/if}
+				<input class="field" bind:value={f.about} on:change={changed} placeholder="What goes there (optional)" aria-label="What goes there" />
+			</div>
+		{/each}
+		<button class="btn-quiet self-start" on:click={() => addField({ name: '', kind: 'text' })}>+ Answer</button>
+		<label>At most, in an hour<input class="field" type="number" min="1" max={MOST_AN_HOUR} bind:value={d.perHour} on:change={changed} placeholder={String(ASKS_AN_HOUR)} /></label>
+		<AiPick card={d} on:pick={({ detail }) => { Object.assign(d, detail); changed(); }} />
+	{/if}
 	{#if d.type === 'calculate'}
 		<label>Name<input class="field" bind:value={d.key} on:change={changed} placeholder="total" /></label>
 		<KeyField label="Formula" bind:value={d.formula} {names} placeholder={'{{damage}} * 2 + 50'} on:change={changed} />
@@ -357,7 +379,7 @@
 					<button class="btn-quiet self-center px-1" title="Remove field" on:click={() => removeField(i)}>✕</button>
 				</div>
 			{/each}
-			<button class="btn-quiet self-start" on:click={addField}>+ Field</button>
+			<button class="btn-quiet self-start" on:click={() => addField()}>+ Field</button>
 		{:else if d.op === 'addList'}
 			<label>The other list<input class="field" bind:value={d.from} on:change={changed} placeholder="gameList" /></label>
 		{:else if d.op === 'sort' || d.op === 'filter' || d.op === 'map'}
@@ -559,6 +581,7 @@
 	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 	.error { color: var(--danger-color); }
 	.field-name { width: 6.5rem; flex: none; }
+	.answer { display: flex; flex-direction: column; gap: 0.4rem; padding-left: 0.6rem; border-left: 1px solid var(--line-color); }
 	.method { width: 7rem; }
 	.method-custom { width: 6rem; }
 	.headers[open] summary { margin-bottom: 0.3rem; }

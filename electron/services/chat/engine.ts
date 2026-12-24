@@ -52,6 +52,8 @@ export interface ChatQuestion extends ChatAccess {
 	token: string;
 	/** It is asked from a phone (phoneChats.ts): other rules. */
 	phone?: boolean;
+	/** A flow asks it (flowQuestions.ts): these rules instead of the chat's, no tools at all, also not Froggi's, and nothing of it is kept. */
+	rules?: string;
 }
 
 /** Something that runs until it is done or stopped. `done` never rejects. */
@@ -63,6 +65,8 @@ export interface Running {
 export interface ChatEngine {
 	check(access: ChatAccess): Promise<{ setup: ChatSetup; models: ChatModel[] }>;
 	ask(question: ChatQuestion, on: (event: ChatEvent) => void): Running;
+	/** Whether an answer shows what the program told the AI about the person by itself, and the question didn't. */
+	givesAway?(answer: string, question: string, rules: string): boolean;
 	/** Starts the program's own sign-in for the person's own plan, in their browser. */
 	signIn?(access: ChatAccess): Running;
 }

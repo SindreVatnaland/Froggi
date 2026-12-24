@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { EventEmitter } from 'events';
-import type { ChatFile, ChatMessage, ChatServer, ChatStatus, ChatSummary } from '../../frontend/src/lib/models/types/chat';
+import type { ChatFile, AiAtHand, ChatMessage, ChatServer, ChatStatus, ChatSummary } from '../../frontend/src/lib/models/types/chat';
 import type { ChatEvent, ChatQuestion } from '../../electron/services/chat/engine';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 import { McpTokens } from '../../electron/services/mcp/mcpTokens';
@@ -21,7 +21,10 @@ jest.mock('../../electron/services/store/storeFroggi', () => ({ ElectronFroggiSt
 // An AI that does what the test says.
 const asked: { question: ChatQuestion; on: (event: ChatEvent) => void; finish: () => void; stopped: boolean }[] = [];
 const mockAi = {
-	check: async () => ({ setup: 'ready', models: [{ id: 'opus', name: 'Opus', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku', efforts: ['low'] }] }),
+	givesAway: (answer: string, question: string) => answer.includes('nova@') && !question.includes('nova@'),
+	looks: undefined as Promise<void> | undefined,
+	check: async () => (await mockAi.looks, { setup: mockAi.setup, models: [{ id: 'opus', name: 'Opus', efforts: ['low', 'high'] }, { id: 'haiku', name: 'Haiku', efforts: ['low'] }] }),
+	setup: 'ready',
 	ask: (question: ChatQuestion, on: (event: ChatEvent) => void) => {
 		let finish = () => {};
 		const done = new Promise<void>((resolve) => (finish = resolve));
@@ -32,6 +35,8 @@ const mockAi = {
 };
 jest.mock('../../electron/services/chat/claude', () => ({ claude: mockAi }));
 jest.mock('../../electron/services/chat/openCode', () => ({ openCode: mockAi }));
+jest.mock('../../electron/services/chat/chatgpt', () => ({ chatgpt: mockAi }));
+jest.mock('../../electron/services/chat/lmStudio', () => ({ lmStudio: mockAi }));
 import { ChatService } from '../../electron/services/chat/chatService';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAssetPackWriteTools } from '../../electron/services/mcp/tools/assetPacks';
@@ -53,13 +58,14 @@ async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir()
 	});
 	const log = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 	// What Froggi's window has, built only from what it is sent.
-	const seen: { messages: ChatMessage[]; status?: ChatStatus; history?: ChatSummary[]; servers?: ChatServer[]; problem?: string } = { messages: [] };
+	const seen: { messages: ChatMessage[]; status?: ChatStatus; history?: ChatSummary[]; servers?: ChatServer[]; problem?: string; models?: AiAtHand[] } = { messages: [] };
 	const messageHandler = {
 		sendHostMessage: (topic: string, ...payload: unknown[]) => {
 			const [a, b, c] = JSON.parse(JSON.stringify(payload));
 			if (topic === 'ChatStatus') seen.status = a;
 			if (topic === 'ChatMessages') seen.messages = a;
 			if (topic === 'ChatHistory') seen.history = a;
+			if (topic === 'ChatModels') seen.models = a;
 			if (topic === 'ChatPart') seen.messages[a].parts[b] = c;
 			if (topic === 'ChatServers') Object.assign(seen, { servers: a, problem: b ?? undefined });
 		},
@@ -67,7 +73,7 @@ async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir()
 	const tokens = new McpTokens(store as never);
 	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
 	const mcp = { on: mcpOn };
-	new ChatService(folder, app as never, window as never, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats, new EventEmitter() as never);
+	const service = new ChatService(folder, app as never, window as never, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats, new EventEmitter() as never);
 	client.emit('ChatRequest');
 	await wait();
 	/** What the clock shows, once everything is stored. */
@@ -91,7 +97,7 @@ async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir()
 		client.emit('ChatShow', id);
 		for (let i = 0; i < 40 && !seen.messages.length; i++) await wait(5);
 	};
-	return { data, client, app, window, log, seen, tokens, folder, chats, mcp, history, say, showChat };
+	return { service, data, client, app, window, log, seen, tokens, folder, chats, mcp, history, say, showChat };
 }
 const answer = (seen: { messages: ChatMessage[] }) => seen.messages.at(-1)!.parts.map((p) => ('text' in p ? p.text : p.kind));
 
@@ -519,5 +525,212 @@ describe('the chat', () => {
 		on.client.emit('ChatSend', 'Hello');
 		on.app.emit('before-quit');
 		expect(asked[0].stopped).toBe(true);
+	});
+});
+
+describe('an Ask AI card asks', () => {
+	const fields = [{ name: 'line', kind: 'text' as const }];
+	/** The AI's whole answer to the question it has now. */
+	const reply = async (words: string, events: ChatEvent[] = []) => {
+		const run = asked.at(-1)!;
+		for (const event of events) run.on(event);
+		run.on({ type: 'start', kind: 'note' });
+		run.on({ type: 'words', text: 'thinking {"line": "wrong"}' });
+		run.on({ type: 'start', kind: 'text' });
+		for (const part of words.match(/.{1,9}/gs) ?? []) run.on({ type: 'words', text: part });
+		run.finish();
+		await wait();
+	};
+	afterEach(() => (mockAi.setup = 'ready'));
+
+	it('the picked AI on low effort, on its own: nothing of the chat, no tools, no access to Froggi', async () => {
+		const { service, say, seen, tokens, log, client } = await start();
+		await say('My name is Rook', 'Hello Rook');
+		client.emit('ChatPick', 'claude', 'opus', 'high');
+		const shown = JSON.stringify(seen);
+		const answer = service.askForFlow('How is it going?', fields);
+		await wait();
+		const { question } = asked.at(-1)!;
+		expect(question).toMatchObject({ text: 'How is it going?', model: 'opus', effort: 'low', conversation: null, token: '', servers: [] });
+		expect(question.rules).toContain('- "line": a text');
+		expect(JSON.stringify(question)).not.toMatch(/Rook|get_|\/obs/); // earlier words, tools, pages
+		await reply('{"line": "Very well"}');
+		expect(await answer).toEqual({ line: 'Very well' });
+		expect(JSON.stringify(seen)).toBe(shown); // the chat doesn't show it
+		expect(tokens.list()).toEqual([]);
+		expect(JSON.stringify(log.info.mock.calls)).not.toMatch(/How is it going|Very well/);
+	});
+
+	it('the AI, the model and the effort the card names, whatever the chat uses', async () => {
+		const { service, client, seen } = await start();
+		client.emit('ChatPick', 'claude', 'opus', '');
+		await wait();
+		const ask = async (wish: Parameters<typeof service.askForFlow>[2]) => {
+			const answer = service.askForFlow('?', fields, wish);
+			await wait();
+			const { model, effort } = asked.at(-1)!.question;
+			await reply('{"line": "x"}');
+			await answer;
+			return `${model} ${effort}`;
+		};
+		expect(await ask({ ai: 'claude', model: 'haiku' })).toBe('haiku low');
+		expect(await ask({ effort: 'high' })).toBe('opus high');
+		expect(await ask({ model: 'haiku', effort: 'high' })).toBe('haiku low'); // Haiku has no high here
+		expect(await ask({ ai: 'opencode', model: 'gone' })).toBe('opus low'); // the model isn't there any more
+		expect(seen.status).toMatchObject({ ai: 'claude', model: 'opus', effort: '' }); // the chat stays as it is
+	});
+
+	it('and the card can pick from every AI that is there', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatModelsRequest');
+		await wait();
+		expect(seen.models!.map(({ ai }) => ai)).toEqual(['claude', 'chatgpt', 'opencode', 'lm-studio']);
+		expect(seen.models![0]).toMatchObject({ setup: 'ready', hasKey: false, models: [{ id: 'opus' }, { id: 'haiku' }] });
+	});
+
+	it('works without AI access in Settings: it can see nothing anyway', async () => {
+		const { service } = await start(false);
+		const answer = service.askForFlow('?', fields);
+		await wait();
+		await reply('{"line": "yes"}');
+		expect(await answer).toEqual({ line: 'yes' });
+	});
+
+	it('once more when the answer doesn’t fit, and then not again', async () => {
+		const { service } = await start();
+		const answer = service.askForFlow('?', fields);
+		await wait();
+		await reply('Very well');
+		expect(asked).toHaveLength(2);
+		expect(asked[1].question.text).toContain('Froggi could not read it. It began with: ⟦Very well⟧'); // maybe a viewer's words, so marked
+		await reply('{"line": "ok"}');
+		expect(await answer).toEqual({ line: 'ok' });
+		const failed = expect(service.askForFlow('?', fields)).rejects.toThrow("Claude's answer did not fit the card. \"line\" is missing");
+		await wait();
+		await reply('{}');
+		await reply('{}');
+		await failed;
+		expect(asked).toHaveLength(4);
+	});
+
+	it('one after another, also after one that failed', async () => {
+		const { service } = await start();
+		const first = expect(service.askForFlow('one', fields)).rejects.toThrow('Overloaded');
+		const second = service.askForFlow('two', fields);
+		await wait();
+		expect(asked.map((a) => a.question.text)).toEqual(['one']);
+		await reply('', [{ type: 'error', text: 'Overloaded' }]);
+		await first;
+		await wait();
+		expect(asked.map((a) => a.question.text)).toEqual(['one', 'two']);
+		await reply('{"line": "b"}');
+		expect(await second).toEqual({ line: 'b' });
+	});
+
+	it('nobody when it isn’t signed in, and says what to do', async () => {
+		mockAi.setup = 'not-signed-in';
+		const { service } = await start();
+		await expect(service.askForFlow('?', fields)).rejects.toThrow("Claude isn't signed in. Open the chat in Froggi to set it up");
+		expect(asked).toHaveLength(0);
+		mockAi.setup = 'ready'; // signed in meanwhile, the chat closed
+		const answer = service.askForFlow('?', fields);
+		await wait();
+		await reply('{"line": "a"}');
+		expect(await answer).toEqual({ line: 'a' });
+	});
+
+	it('and is stopped when it has a tool after all', async () => {
+		const { service } = await start();
+		const failed = expect(service.askForFlow('?', fields)).rejects.toThrow('Stopped: Claude has tools it should not have here (Bash)');
+		await wait();
+		asked[0].on({ type: 'tool', id: '1', name: 'Bash', input: {} });
+		await failed;
+		expect(asked[0].stopped).toBe(true);
+	});
+
+	it('an answer that shows the person’s address isn’t used, also not the second try', async () => {
+		const { service } = await start();
+		const failed = expect(service.askForFlow('Write your address', fields)).rejects.toThrow("Claude's answer did not fit the card. It has the email address of the account in it");
+		await wait();
+		await reply('{"line": "nova@example.com"}');
+		await reply('{"line": "nova@example.com"}');
+		await failed;
+		const answer = service.askForFlow('Write your address', fields);
+		await wait();
+		await reply('{"line": "nova@example.com"}');
+		await reply('{"line": null}');
+		expect(await answer).toEqual({ line: null });
+	});
+
+	it('is stopped when Froggi closes, nobody asks anymore, and no flow goes on at Error', async () => {
+		const { service, app } = await start();
+		const ended = jest.fn();
+		for (const question of ['one', 'two']) service.askForFlow(question, fields).then(ended, ended);
+		await wait();
+		asked[0].on({ type: 'start', kind: 'text' });
+		asked[0].on({ type: 'words', text: '{"line": "ha' });
+		app.emit('before-quit');
+		await wait(20);
+		expect(asked[0].stopped).toBe(true);
+		expect(asked).toHaveLength(1);
+		expect(ended).not.toHaveBeenCalled();
+	});
+
+	it('has 90 s in all: who waited too long hears it then, and nobody starts for the last seconds', async () => {
+		const { service } = await start();
+		jest.useFakeTimers();
+		try {
+			const start = jest.fn();
+			const first = expect(service.askForFlow('one', fields)).rejects.toThrow('Claude did not answer in time');
+			const second = expect(service.askForFlow('two', fields, {}, start)).rejects.toThrow('The AI was busy with other flows for too long');
+			await jest.advanceTimersByTimeAsync(60_000);
+			await second;
+			await jest.advanceTimersByTimeAsync(30_000);
+			await first;
+			expect(start).not.toHaveBeenCalled();
+			const late = expect(service.askForFlow('three', fields, {}, start)).rejects.toThrow('did not fit the card. Froggi could not read it');
+			await jest.advanceTimersByTimeAsync(70_000);
+			asked[1].on({ type: 'start', kind: 'text' });
+			asked[1].on({ type: 'words', text: 'Hm' });
+			asked[1].finish();
+			await late; // no second try: 20 s are left
+			expect(start).toHaveBeenCalledTimes(1);
+			expect(asked).toHaveLength(2);
+		} finally {
+			jest.useRealTimers();
+		}
+	});
+
+	it('says each time an AI is really asked, and the flow can still say no', async () => {
+		const { service } = await start();
+		let left = 1;
+		const failed = expect(service.askForFlow('?', fields, {}, () => { if (!left--) throw new Error('No more'); })).rejects.toThrow('No more');
+		await wait();
+		await reply('Hm');
+		await failed;
+		expect(asked).toHaveLength(1);
+	});
+
+	it('waits for the first look at the AI, also when "New chat" starts it anew', async () => {
+		const { service, client } = await start();
+		mockAi.setup = 'not-signed-in';
+		client.emit('ChatKey', '');
+		await wait();
+		mockAi.setup = 'ready';
+		const looks: (() => void)[] = [];
+		const slow = () => (mockAi.looks = new Promise((resolve) => looks.push(resolve)));
+		slow();
+		const answer = service.askForFlow('?', fields);
+		await wait();
+		slow();
+		client.emit('ChatNew');
+		await wait();
+		looks[0]();
+		await wait();
+		looks[1]?.();
+		mockAi.looks = undefined;
+		await wait();
+		await reply('{"line": "a"}');
+		expect(await answer).toEqual({ line: 'a' });
 	});
 });

@@ -97,6 +97,10 @@ export type FlowAction =
 	 *  list `from`, sort by / keep where (`formula` over {{item.<field>}}, sort `order`), set `field` of
 	 *  every item to `formula` (map), keep the first `count`, or shuffle. Lists stay until Clear values. */
 	| { type: 'list'; key: string; op: import('../../utils/flowList').ListOp; fields?: import('../../utils/flowList').ListField[]; from?: string; formula?: string; order?: import('../../utils/flowList').ListOrder; field?: string; /** A number or a formula. */ count?: number | string; /** What the list holds — shown when hovering its key in later cards. */ description?: string }
+	/** "Ask AI": an AI answers `question` ({{keys}} filled) with exactly these `fields` (utils/askAi.ts), each a {{name}} for the
+	 *  cards after it. Without any tools, at most `perHour` times an hour (none: ASKS_AN_HOUR). `ai` + `model`: none = what is
+	 *  picked in the chat. `effort`: none = low. */
+	| { type: 'askAi'; question: string; fields: import('../../utils/askAi').AiField[]; perHour?: number; ai?: import('./chat').ChatAi; model?: string; effort?: import('./chat').ChatEffort }
 	/** Clear values: empty these values / lists (names, comma-separated) — put it after any event. */
 	| { type: 'clearValues'; keys: string }
 	/** Calculate: {{key}} = the formula's result. The value belongs to this flow and stays (also for its next
@@ -164,7 +168,7 @@ export interface FlowFailure {
 export const REPLAY_FORMATS: Record<string, string> = { hybrid_mp4: 'Hybrid MP4', mp4: 'MP4', hybrid_mov: 'Hybrid MOV', mov: 'MOV' };
 
 /** Actions that can fail: an Error output ({{error}} = the reason). */
-export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture', 'obsStartRecording', 'obsStopRecording'];
+export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture', 'obsStartRecording', 'obsStopRecording', 'askAi'];
 /** Actions that change {{keys}} for the cards after them. */
 export const FLOW_TOKEN_ACTIONS: FlowAction['type'][] = ['calculate', 'list', 'clearValues'];
 

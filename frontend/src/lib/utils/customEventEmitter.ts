@@ -1,4 +1,4 @@
-import type { ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
+import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import {
 	Obs,
@@ -107,6 +107,9 @@ export interface MessageEvents {
 	/** The next three go to Froggi's own window only. `problem` = why a server couldn't be added. */
 	ChatServers: (servers: ChatServer[], problem?: string) => void;
 	ChatStatus: (status: ChatStatus) => void;
+	/** An "Ask AI" card is open: answers with ChatModels as each AI is looked at. */
+	ChatModelsRequest: () => void;
+	ChatModels: (ais: AiAtHand[]) => void;
 	/** The phones that may use the chat, and those that ask to. */
 	ChatDevices: (devices: ChatDevice[]) => void;
 	/** The next two go to the window, or to a phone with its own chat. */
@@ -288,7 +291,8 @@ export interface MessageEvents {
 	GameEvent: (event: WebhookEvent, payload: unknown) => void;
 	Flows: (flows: Flow[]) => void;
 	FlowsRequest: () => void;
-	FlowSave: (flow: Flow) => void;
+	/** `device` = the one it came from, as deviceAccess tells it (messageHandler adds that; none = Froggi's window). */
+	FlowSave: (flow: Flow, device?: string) => void;
 	FlowDelete: (flowId: string) => void;
 	FlowExport: (flowId: string) => void;
 	/** Doubles team names ('' = "Tag & Tag"). */
@@ -314,7 +318,7 @@ export interface MessageEvents {
 	FolderChoose: (current: string) => void;
 	FolderChosen: (folder: string | null) => void;
 	/** Run a flow's actions now (editor "Test" button), skipping trigger and conditions. */
-	FlowTest: (flowId: string) => void;
+	FlowTest: (flowId: string, device?: string) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
 	/** What flows wrote for "Text from a flow" elements (card "Set text"): name → text. */

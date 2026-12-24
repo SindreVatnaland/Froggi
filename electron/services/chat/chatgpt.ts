@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type { ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
-import { askProgram, cleanEnvironment, findProgram, keepFile, output, signInWith, type Program } from './program';
+import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
  * ChatGPT = the person's own Codex, started once per message with Froggi's own settings folder (CODEX_HOME), so their
@@ -46,14 +46,15 @@ required = true
 ${OFF.map((name) => `${name} = false`).join('\n')}
 `;
 
-/** A phone's answers have rules of their own, and can be written at the same time as the window's. */
-const instructionsFile = (folder: string, phone = false) => path.join(home(folder), phone ? 'instructions-phone.md' : 'instructions.md');
+type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'rules'>>;
+/** A phone's answers and a flow's have rules of their own, and can be written at the same time as the window's. */
+const instructionsFile = (folder: string, { phone, rules }: RulesFor = {}) => path.join(home(folder), `instructions${rules ? '-flow' : phone ? '-phone' : ''}.md`);
 
 /** Looked at again every time: whatever an older Froggi or a login left there doesn't count. Without a question (a check, the login) the rules stay. */
-const prepareFolder = (folder: string, question?: Pick<ChatQuestion, 'servers' | 'phone'>) => {
+const prepareFolder = (folder: string, question?: RulesFor) => {
 	fs.mkdirSync(home(folder), { recursive: true });
-	const rules = instructionsFile(folder, question?.phone);
-	if (question || !fs.existsSync(rules)) keepFile(rules, chatInstructions(false, question?.servers, question?.phone));
+	const rules = instructionsFile(folder, question);
+	if (question || !fs.existsSync(rules)) keepFile(rules, question?.rules ?? chatInstructions(false, question?.servers, question?.phone));
 	keepFile(path.join(home(folder), 'config.toml'), codexSettings(instructionsFile(folder)));
 };
 const environment = (program: Program, { key, folder }: ChatAccess, extra: Record<string, string> = {}) =>
@@ -61,12 +62,13 @@ const environment = (program: Program, { key, folder }: ChatAccess, extra: Recor
 
 const MODELS: ChatModel[] = [{ id: '', name: 'Standard', efforts: ['low', 'medium', 'high', 'xhigh'] }]; // the efforts every model has
 
-/** `rules` = other instructions than the ones in its settings. */
-export const codexArguments = ({ conversation, model, effort }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort'>, rules?: string) => [
+/** `file` = other instructions than the ones in its settings. A flow gets no tools: Froggi's own MCP server stays out. */
+export const codexArguments = ({ conversation, model, effort, rules }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'rules'>, file?: string) => [
 	'exec', '--json', '--skip-git-repo-check',
 	...(model ? ['--model', model] : []),
 	...(effort ? ['--config', `model_reasoning_effort="${effort}"`] : []),
-	...(rules ? ['--config', `model_instructions_file=${JSON.stringify(rules)}`] : []),
+	...(file ? ['--config', `model_instructions_file=${JSON.stringify(file)}`] : []),
+	...(rules ? ['--config', 'mcp_servers.froggi.enabled=false', '--config', 'mcp_servers.froggi.required=false'] : []),
 	...(conversation ? ['resume', conversation] : []),
 	'-',
 ];
@@ -135,8 +137,8 @@ export const chatgpt: ChatEngine = {
 		const prepare = (program: Program) => {
 			prepareFolder(question.folder, question);
 			return {
-				args: codexArguments(question, question.phone ? instructionsFile(question.folder, true) : undefined),
-				options: { cwd: path.join(question.folder, 'empty'), env: environment(program, question, { [TOKEN_VARIABLE]: question.token }), input: question.text },
+				args: codexArguments(question, question.phone || question.rules ? instructionsFile(question.folder, question) : undefined),
+				options: { cwd: emptyFolder(question.folder, question.rules), env: environment(program, question, { [TOKEN_VARIABLE]: question.token }), input: question.text },
 			};
 		};
 		let { conversation } = question;

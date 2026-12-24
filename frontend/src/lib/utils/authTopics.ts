@@ -12,7 +12,7 @@ const unauthorized: (keyof MessageEvents)[] = ["Ping", "HighlightReelShown", "Re
  *  for AI apps, use the AI of the person at this computer, or decide what a secret is and where it may go. */
 export const HOST_ONLY_TOPICS: string[] = [
     "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest", "SetMcpReadEnabled", "SetMcpWriteEnabled", "SetMcpTailscaleEnabled",
-    "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatSignIn",
+    "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatSignIn", "ChatModelsRequest",
     "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake",

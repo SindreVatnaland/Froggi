@@ -125,6 +125,15 @@ export function run(program: Program, args: string[], { cwd, env, input = '', on
 	return { done, stop };
 }
 
+let nameless = '';
+/** An empty folder for a program to run in. It tells the AI the path, and Froggi's own has the computer's user name in it, often
+ *  somebody's real one: a flow's question (`rules`) gets a folder without, because its answer can be seen on a stream. */
+export function emptyFolder(folder: string, rules?: string): string {
+	if (!rules) return path.join(folder, 'empty');
+	if (!fs.existsSync(nameless)) nameless = fs.mkdtempSync(path.join((WINDOWS && process.env.PUBLIC) || os.tmpdir(), 'froggi-'));
+	return nameless;
+}
+
 /** Writes a file a program reads. Not again when it says the same: the answer to another chat may be reading it right now. */
 export function keepFile(file: string, text: string) {
 	if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);

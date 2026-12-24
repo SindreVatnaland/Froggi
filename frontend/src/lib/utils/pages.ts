@@ -36,7 +36,7 @@ export const PHONE_PAGES = PAGES.filter((p) => p.phone !== undefined);
 /** The parts of Settings another device has. The others are only in Froggi's window. */
 export const PHONE_SETTINGS = ['Host password', 'Updates', 'Privacy', 'Feedback'];
 /** What it leaves to the computer, for its chat and the help texts. */
-export const AT_THE_COMPUTER = 'building and changing overlays, flows, commands and webhooks (by hand or with the AI), secrets, setting up OBS, Tailscale and ngrok, connecting or signing in to an AI, and every part of Settings but these: ' + PHONE_SETTINGS.join(', ');
+export const AT_THE_COMPUTER = 'building and changing overlays, commands and webhooks (by hand or with the AI), flows with the AI (by hand they work on a phone too), secrets, setting up OBS, Tailscale and ngrok, connecting or signing in to an AI, and every part of Settings but these: ' + PHONE_SETTINGS.join(', ');
 
 const pageOf = (path: string) => PAGES.find((p) => p.path === path || p.path === path.replace(/[^/]+$/, '*'));
 export const pageTitle = (path: string) => pageOf(path)?.title;

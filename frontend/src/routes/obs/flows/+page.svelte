@@ -7,6 +7,7 @@
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import type { Flow } from '$lib/models/types/flow';
 	import { describe } from '$lib/components/flows/flowOptions';
+	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { MODAL_CLOSE_MS } from '$lib/models/const';
 	import { DEMO_FLOWS } from '$lib/content/demoFlows';
@@ -96,7 +97,7 @@
 					{#if formatTag(flow)}<span class="tag">{formatTag(flow)}</span>{/if}
 					{#if $isElectron}<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>{/if}
 					<button class="btn-quiet" on:click={() => askDelete(flow)}>Delete</button>
-					<input type="checkbox" class="switch" checked={flow.enabled} on:change={() => toggle(flow)} aria-label="Enabled" />
+					<FlowSwitch {flow} set={() => toggle(flow)} />
 				</div>
 			{/each}
 		</div>

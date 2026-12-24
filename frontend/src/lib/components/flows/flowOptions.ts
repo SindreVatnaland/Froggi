@@ -3,6 +3,7 @@ import { LiveStatsScene } from '../../models/enum';
 import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '../../models/types/flow';
 import { WebhookEvent } from '../../models/types/webhook';
 import { SENT_EXAMPLE } from '../../utils/appCall';
+import { ASKS_AN_HOUR } from '../../utils/askAi';
 import { hasNoBody } from '../../utils/flowEngine';
 import { textKey } from '../../utils/highlightReel';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
@@ -41,6 +42,7 @@ export const CONDITIONS: { type: FlowCondition['type']; group: string; label: st
 export const ACTIONS: { type: FlowAction['type']; group: string; label: string; make: () => FlowAction }[] = [
 	{ type: 'httpPost', group: 'Send', label: 'Send a web request', make: () => ({ type: 'httpPost', method: 'POST', url: 'https://', body: 'trigger' }) },
 
+	{ type: 'askAi', group: 'AI', label: 'Ask AI', make: () => ({ type: 'askAi', question: '', fields: [{ name: 'answer', kind: 'text' }], perHour: ASKS_AN_HOUR }) },
 	{ type: 'obsScene', group: 'OBS', label: 'OBS: switch scene', make: () => ({ type: 'obsScene', sceneName: '' }) },
 	{ type: 'obsToggleSource', group: 'OBS', label: 'OBS: show or hide a source', make: () => ({ type: 'obsToggleSource', sourceName: '' }) },
 	{ type: 'obsVolume', group: 'OBS', label: 'OBS: set volume', make: () => ({ type: 'obsVolume', inputName: '', volume: 1 }) },
@@ -120,6 +122,9 @@ const yesNo = (text: string) => (/^\s*true\s*$/i.test(text) ? 'yes' : /^\s*false
 /** The folder on a picture card, by its own name. */
 const savedIn = (folder?: string) => (folder?.trim() ? `, saved in "${folder.split(/[\\/]/).filter(Boolean).pop() ?? folder}"` : '');
 
+/** The beginning of a long text, never half a {{key}} or word. */
+const inShort = (text: string) => (text.length > 140 ? `${text.slice(0, 140).replace(/(\{\{[^{}]*|\s\S*)$/, '')}…` : text);
+
 /** What a card does, in one line. {{keys}} stay in it: the canvas shows their names (keyHtml), the AI reads them as they are.
  *  A card knows an overlay by its id: `titleOf` gives the name people see. */
 export function describe(node: FlowNode, titleOf: (overlayId: string) => string | undefined = (id) => id): string {
@@ -141,6 +146,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
 		case 'setText': return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
+		case 'askAi': return `Ask AI: ${inShort(String(d.question ?? '')) || '…'}`;
 		case 'calculate': return `${d.key || '…'} = ${d.formula || '…'}`;
 		case 'clearValues': return `Clear ${d.keys || '…'}`;
 		case 'sequence': return `${whose(d.player as string)} ${d.kind === 'combo' ? 'combo' : 'punish'} ends`;

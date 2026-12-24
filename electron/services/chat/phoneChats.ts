@@ -107,6 +107,8 @@ export class PhoneChats {
 		return Array.isArray(stored) ? stored : [];
 	}
 
+	isAllowed = (phone: string): boolean => this.allowed.some((p) => p.hash === phone);
+
 	private hear(device: string, phone: string, topic?: string, value?: unknown, files?: unknown) {
 		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
 		const allowed = this.allowed.find((p) => p.hash === phone);
@@ -130,7 +132,7 @@ export class PhoneChats {
 		const name = [...(typeof value === 'string' ? value : '').replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]+/gu, ' ').trim()].slice(0, 40).join(''); // nothing unseen
 		const before = this.asking.get(phone);
 		const isNew = !before || !!before.refused;
-		if (!name || this.allowed.some((p) => p.hash === phone)) return;
+		if (!name || this.isAllowed(phone)) return;
 		if (isNew) this.asking.delete(phone); // one that was refused is a new question, behind the others
 		const again = isNew || Date.now() - before.at > TOAST_MS; // nobody saw the last one
 		this.asking.set(phone, { id: isNew ? randomUUID() : before.id, name, at: again ? Date.now() : before.at });

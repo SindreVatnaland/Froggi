@@ -4,6 +4,7 @@ import { formulaKeys, formulaProblem, oneStage } from './formula';
 import { resolveIndexKey } from './flowList';
 import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
 import { inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
+import { askAiProblems, fieldNames, fieldsOf } from './askAi';
 import type { WebhookProfile } from '../models/types/webhook';
 import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
 import { CALC_KEY, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, HANDS_ON, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
@@ -174,7 +175,7 @@ const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<
 	trigger: KEY_INFO,
 	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1 },
 	action: {
-		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
+		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, askAi: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
 		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1,
 	},
 };
@@ -218,6 +219,7 @@ export function validateFlow(flow: Flow): string[] {
 			if (d.op === 'map' && !CALC_KEY.test(d.field ?? '')) problems.push(`List ${d.key}: name the field to set`);
 			if ((d.op === 'sort' || d.op === 'filter' || d.op === 'map') && !d.formula?.trim()) problems.push(`List ${d.key}: ${d.op} needs a formula`);
 		}
+		if (n.kind === 'action' && n.data.type === 'askAi') problems.push(...askAiProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = clearKeys(n.data.keys);
 			if (!keys.length) problems.push('Clear values needs the names to clear');
@@ -341,6 +343,7 @@ const nodeTexts = (n: FlowNode): string[] => {
 	if (d.type === 'setHighlightVideo') return [d.path as string, String(d.start ?? ''), String(d.end ?? '')];
 	if (d.type === 'timer') return [String(d.seconds ?? ''), d.key as string];
 	if (d.type === 'setText') return [d.text as string];
+	if (d.type === 'askAi') return [d.question as string];
 	if (d.type === 'cancelTimer') return [d.key as string];
 	if (d.type === 'calculate') return [d.formula as string];
 	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : formulasOf(n.data as FlowAction);
@@ -351,7 +354,7 @@ const nodeTexts = (n: FlowNode): string[] => {
 
 /**
  * The keys a card can use, from the cards before it (its ancestors): the When cards' keys, the values of
- * Calculate / List cards ({{list}}, {{list.count}}), {{file}} etc. after OBS: save replay, {{picture}} after a
+ * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, {{file}} etc. after OBS: save replay, {{picture}} after a
  * picture card, {{error}} behind an Error output. A Calculate card also sees its own key (its value from the last run).
  */
 export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string): string[] {
@@ -362,7 +365,7 @@ export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		if (n.kind === 'trigger') tokensOf(n.data).forEach((k) => keys.add(k));
 		else if (n.kind === 'action' && n.data.type === 'calculate' && n.data.key) keys.add(n.data.key.trim());
 		else if (n.kind === 'action' && n.data.type === 'list' && n.data.key) (keys.add(n.data.key.trim()), keys.add(`${n.data.key.trim()}.count`));
-		else if (n.kind === 'action') HANDS_ON[n.data.type]?.forEach((k) => keys.add(k));
+		else if (n.kind === 'action') (n.data.type === 'askAi' ? fieldNames(n.data) : HANDS_ON[n.data.type])?.forEach((k) => keys.add(k));
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') produced(self);
@@ -442,6 +445,7 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 			put(list, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: d.description?.trim() || 'A list this flow keeps' });
 			put(`${list}.count`, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: `How many items "${list}" has` });
 		}
+		if (d.type === 'askAi') for (const f of fieldsOf(d)) if (f.name) put(f.name, { kind: 'action', type: 'askAi', meaning: f.about || 'What the AI answered' });
 		for (const k of HANDS_ON[d.type] ?? []) put(k, { kind: 'action', type: d.type, meaning: inShort(RUN_KEY_INFO[k]) });
 	};
 	const self = byId.get(nodeId);
@@ -475,9 +479,9 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 /** Names a Clear values card lists. */
 export const clearKeys = (text: string | undefined): string[] => (text ?? '').split(',').map((k) => k.trim()).filter(Boolean);
 
-/** The names a flow's Calculate and List cards make. */
+/** The names a flow's Calculate, List and Ask AI cards make. */
 export const ownNames = (flow: Pick<Flow, 'nodes'>): string[] =>
-	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key ? [n.data.key.trim()] : [])))];
+	[...new Set(flow.nodes.flatMap((n) => (n.kind !== 'action' ? [] : n.data.type === 'askAi' ? fieldNames(n.data) : (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key ? [n.data.key.trim()] : [])))];
 
 export const calcKeys = (flow: Pick<Flow, 'nodes'>): string[] =>
 	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && n.data.key ? [n.data.key] : n.kind === 'action' && n.data.type === 'list' && n.data.key ? [n.data.key, `${n.data.key}.count`] : [])))];
@@ -486,7 +490,7 @@ export const calcKeys = (flow: Pick<Flow, 'nodes'>): string[] =>
 export function knownKeyCheck(flow: Pick<Flow, 'nodes'>): (key: string) => boolean {
 	const triggers = new Set(flow.nodes.flatMap((n) => (n.kind === 'trigger' ? TRIGGER_TOKENS[n.data.type] ?? [] : [])));
 	const isCalled = flow.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'appCall');
-	const calculated = calcKeys(flow);
+	const calculated = [...calcKeys(flow), ...ownNames(flow)];
 	const lists = flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'list' && n.data.key ? [n.data.key.trim()] : []));
 	// {{item.<field>}}: one list item inside List formulas / list functions; a list item by position:
 	// {{gameList.1.score}}, {{gameList.last.score}}, {{gameList[-1].score}}.

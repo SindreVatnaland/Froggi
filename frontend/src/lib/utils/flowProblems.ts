@@ -1,3 +1,4 @@
+import { ACTIONS } from '../components/flows/flowOptions';
 import { LiveStatsScene } from '../models/enum';
 import type { Flow, FlowFailure } from '../models/types/flow';
 import { validateFlow, webRequests } from './flowEngine';
@@ -45,6 +46,6 @@ export function flowProblems(flows: Flow[], failures: FlowFailure[] = [], secret
 		const problems = [...validateFlow(f), ...(secrets ? secretNeeds(webRequests(f), secrets).map(needWords) : [])];
 		return problems.length ? [{ level: 'error' as const, kind: 'invalid' as const, flowId: f.id, message: `"${f.name}": ${problems.join('. ')}` }] : [];
 	});
-	const failed: FlowProblem[] = failures.map((f) => ({ level: 'error', kind: 'failure', flowId: f.flowId, at: f.at, message: `"${f.flowName}": ${f.action} failed. ${f.message}` }));
+	const failed: FlowProblem[] = failures.map((f) => ({ level: 'error', kind: 'failure', flowId: f.flowId, at: f.at, message: `"${f.flowName}": ${ACTIONS.find((a) => a.type === f.action)?.label ?? f.action} failed. ${f.message}` }));
 	return [...invalid, ...failed, ...scenes];
 }

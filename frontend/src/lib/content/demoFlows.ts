@@ -185,6 +185,44 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		edges: [{ id: 'e1', source: 't', target: 'a' }],
 	},
 	{
+		id: 'demo-ai-line',
+		name: 'Let AI comment on every game',
+		description: 'Your AI writes a line about the game on your overlay',
+		enabled: false,
+		nodes: [
+			// The line about the last game goes when the next one starts. First in the list: "Test" runs the cards in this order.
+			{ id: 's', kind: 'trigger', position: { x: 40, y: 300 }, data: { type: 'gameStart' } },
+			{ id: 'x', kind: 'action', position: { x: 300, y: 300 }, data: { type: 'setText', key: 'title', text: '' } },
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'gameEnd' } },
+			{ id: 'q', kind: 'action', position: { x: 300, y: 120 }, data: {
+				type: 'askAi', perHour: 20,
+				question: 'Write one line about the game that just ended.\n\n{{state.players.1.name}} ({{state.players.1.character}}): {{state.players.1.stocks}} stocks left, {{state.players.1.percent}} percent\n{{state.players.2.name}} ({{state.players.2.character}}): {{state.players.2.stocks}} stocks left, {{state.players.2.percent}} percent\nTheir partners, only in doubles: {{state.players.3.name ?? none}} ({{state.players.3.stocks ?? 0}} stocks left) and {{state.players.4.name ?? none}} ({{state.players.4.stocks ?? 0}} stocks left)\nStage: {{state.stage.name}}. Games won: {{score}}.',
+				fields: [{ name: 'line', kind: 'text', about: 'Funny and friendly, at most 60 characters' }],
+			} },
+			{ id: 'a', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setText', key: 'title', text: '{{line}}' } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 440 }, data: { type: 'note', text: 'Add the element "Text from a flow" to your overlay.\n\nThe AI knows only what the question tells it. Each answer uses a little of your plan.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'q' }, { id: 'e2', source: 'q', target: 'a' }, { id: 'e3', source: 's', target: 'x' }],
+	},
+	{
+		id: 'demo-ai-check',
+		name: 'Let AI check messages from viewers',
+		description: 'A bot sends them on, and only friendly ones come on your overlay',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'appCall', example: '{ "name": "Juno", "text": "What a comeback!" }' } },
+			{ id: 'q', kind: 'action', position: { x: 380, y: 120 }, data: {
+				type: 'askAi', perHour: 60,
+				question: 'A viewer sent a message for the stream.\n\nName: {{body.name}}\nMessage: {{body.text}}',
+				fields: [{ name: 'fits', kind: 'yesNo', about: 'Name and message are friendly, with no bad words, links or private details' }],
+			} },
+			{ id: 'c', kind: 'condition', position: { x: 720, y: 120 }, data: { type: 'compare', left: '{{fits}}', op: '==', right: 'yes' } },
+			{ id: 'a', kind: 'action', position: { x: 980, y: 120 }, data: { type: 'setText', key: 'title', text: '{{body.name}}: {{body.text}}' } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 330 }, data: { type: 'note', text: 'Add the element "Text from a flow" to your overlay. Then copy the address on the first card into your bot.\n\nIt sends {"name": "…", "text": "…"}. Each answer uses a little of your plan.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'q' }, { id: 'e2', source: 'q', target: 'c' }, { id: 'e3', source: 'c', target: 'a' }],
+	},
+	{
 		...HIGHLIGHTS_FLOW,
 		id: 'demo-highlights',
 		description: 'Finds the best moments and plays them on stream',

@@ -21,11 +21,14 @@ import { ElectronOverlayStore } from './store/storeOverlay';
 import { ObsWebSocket } from './obs';
 import { NotAllowed, SecretService } from './secretService';
 import { StartggService } from './startggService';
+import { mcpContext } from './mcp/mcpContext';
 import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
+import { asInformation, askAiCards, fieldsOf, mostInAnHour } from '../../frontend/src/lib/utils/askAi';
+import { showValue } from '../../frontend/src/lib/utils/flowLabels';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
@@ -76,6 +79,17 @@ const forPeople = (tokens: FlowTokens = {}): FlowTokens => mapValues(tokens, (v)
 /** The event's own values, and the game's as they are now: a set that was closed meanwhile has no names any more. */
 const fresh = (tokens: FlowTokens = {}, state: FlowTokens): FlowTokens => ({ ...omitBy(tokens, (_, key) => key.startsWith('state.')), ...state });
 const newToken = () => randomBytes(32).toString('base64url');
+/** A flow's Then cards as they run: along the lines from its When cards. Those that nothing leads to come last. */
+const inOrder = (flow: Flow): FlowAction[] => {
+	const ids = new Set<string>();
+	const visit = (id: string) => {
+		if (ids.has(id)) return;
+		ids.add(id);
+		for (const edge of flow.edges) if (edge.source === id) visit(edge.target);
+	};
+	for (const kind of ['trigger', 'condition', 'action']) for (const n of flow.nodes) if (n.kind === kind) visit(n.id);
+	return [...ids].flatMap((id) => flow.nodes.flatMap((n) => (n.id === id && n.kind === 'action' ? [n.data] : [])));
+};
 /** More cards than any flow runs in one go. */
 const MAX_STEPS = 1000;
 
@@ -220,14 +234,19 @@ export class FlowService {
 
 	/** Save (create or update). Returns validation problems instead of saving when there are any. Typed tokens and private
 	 *  addresses become secrets on the way, whoever saves it: the editor, a phone or an AI. */
-	/** `away`: not written at this computer (the AI on a phone, a shared file). */
-	async saveFlow(input: Flow, away = false): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
+	/** `away`: not written at this computer (the AI on a phone, a shared file). `mayAsk`: from there the person's AI may be used. */
+	async saveFlow(input: Flow, away = false, mayAsk = true): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
 		await this.sqlite.initializing;
 		const before = this.getFlow(input.id);
 		const flow = ownFilesOnly(upgradeHighlightsFlow(migrateFlow(input)), before, away);
 		// Switching off always works, also for a flow from before a check was there.
 		const problems = before && !flow.enabled && isEqual(flow.nodes, before.nodes) ? [] : validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
+		// Another device can change what the AI is asked, but not start it: it only goes on asking what it asks already.
+		if (!mayAsk && flow.enabled && askAiCards(flow).length && !(before?.enabled && isEqual(askAiCards(flow), askAiCards(before)))) {
+			flow.enabled = false;
+			this.messageHandler.sendMessage('Notification', `"${flow.name}" asks the AI: turn it on at the computer`, 'warning' as never);
+		}
 		const saved = await this.store(this.hide(flow));
 		this.emitFlows();
 		// Its web requests changed: where the earlier ones wanted to send a secret is no question any more.
@@ -334,10 +353,13 @@ export class FlowService {
 	}
 
 	// ── Events → flows ───────────────────────────────────────────────────────────────────────────
+	/** The AI of the person at this computer: no device = Froggi's own window. */
+	private mayAsk = (device?: string | null) => device == null || !!mcpContext.chatService?.mayUse(device);
+
 	private initListeners() {
 		this.clientEmitter.on('FlowsRequest', () => this.emitFlows());
-		this.clientEmitter.on('FlowSave', (flow) => {
-			void this.saveFlow(flow).then((r) => {
+		this.clientEmitter.on('FlowSave', (flow, device) => {
+			void this.saveFlow(flow, false, this.mayAsk(device)).then((r) => {
 				if (!r.ok) this.messageHandler.sendMessage('Notification', `Flow not saved: ${r.problems.join('; ')}`, 'warning' as never);
 			});
 		});
@@ -350,7 +372,7 @@ export class FlowService {
 			this.setAddresses({ ...this.addresses, [card]: newToken() });
 			this.messageHandler.sendMessage('FlowAddresses', this.addresses);
 		});
-		this.clientEmitter.on('FlowTest', (id) => void this.testFlow(id));
+		this.clientEmitter.on('FlowTest', (id, device) => void this.testFlow(id, this.mayAsk(device)));
 		this.clientEmitter.on('FolderChoose', async (current) => {
 			const { filePaths } = await dialog.showOpenDialog(this.mainWindow, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || app.getPath('pictures') });
 			this.messageHandler.sendHostMessage('FolderChosen', filePaths[0] ?? null);
@@ -568,7 +590,7 @@ export class FlowService {
 
 	/** Run every action once (trigger + conditions skipped) with example trigger keys and the real game
 	 *  state, and report each result to the editor. */
-	async testFlow(id: string) {
+	async testFlow(id: string, mayAsk = true) {
 		const flow = this.getFlow(id);
 		if (!flow) return;
 		const trigger = flow.nodes.find((n) => n.kind === 'trigger');
@@ -581,8 +603,9 @@ export class FlowService {
 		const isReal = (action: FlowAction, { site }: SecretSite) =>
 			action.type === 'httpPost' && [siteOf(action.url, known), siteOf(action.oauth?.tokenUrl, known), siteOf(fillTemplate(action.url, live, '', encodeURIComponent, () => 'x'))].includes(site);
 		const results: Parameters<MessageEvents['FlowTestResult']>[0]['results'] = [];
-		for (const action of flow.nodes.flatMap((n) => (n.kind === 'action' ? [n.data] : []))) {
+		for (const action of inOrder(flow)) {
 			try {
+				if (action.type === 'askAi' && !mayAsk) throw new Error('Test it at the computer');
 				results.push({ action: action.type, ok: true, detail: (await this.runAction(flow, action, event)) ?? 'Done' });
 			} catch (err) {
 				const secret = err instanceof NotAllowed && err.secret && isReal(action, err.secret) ? err.secret : undefined;
@@ -630,19 +653,29 @@ export class FlowService {
 				this.startTimer(flow, step.nodeId, step.action, event);
 				continue;
 			}
-			let outcome: FlowOutcome = 'continue';
-			try {
-				await this.runAction(flow, step.action, event);
-			} catch (err) {
-				outcome = 'error';
-				event.tokens = { ...event.tokens, error: err instanceof Error ? err.message : String(err) };
-				this.recordFailure(flow, step.action.type, err);
-			}
-			if (waitsForResult(step.action)) {
-				const tokens = { ...fresh(event.tokens, this.stateTokens()), ...this.valueTokens(flow, event.computed) };
-				await this.runSteps(flow, stepsAfter(flow, step.nodeId, this.context(), tokens, outcome), { ...event, tokens });
-			}
+			// An AI's answer can take a minute: the cards beside it don't wait.
+			const done = this.runStep(flow, step, step.action.type === 'askAi' ? { ...event } : event);
+			if (step.action.type !== 'askAi') await done;
 		}
+	}
+
+	private async runStep(flow: Flow, step: FlowStep, event: FlowEventWithTokens) {
+		const isAi = step.action.type === 'askAi';
+		let outcome: FlowOutcome = 'continue';
+		try {
+			await this.runAction(flow, step.action, event);
+		} catch (err) {
+			if (isAi && !this.getFlow(flow.id)?.enabled) return; // nobody waits for it anymore
+			outcome = 'error';
+			event.tokens = { ...event.tokens, error: err instanceof Error ? err.message : String(err) };
+			this.recordFailure(flow, step.action.type, err);
+		}
+		if (!waitsForResult(step.action)) return;
+		const now = isAi ? this.getFlow(flow.id) : flow; // it may be changed, off or gone by now
+		if (!now) return;
+		// The game's values stay as the AI was told them: seconds after "Game ends" the last stocks and percent are gone.
+		const tokens = { ...(isAi ? event.tokens : fresh(event.tokens, this.stateTokens())), ...this.valueTokens(now, event.computed) };
+		await this.runSteps(now, stepsAfter(now, step.nodeId, this.context(), tokens, outcome), { ...event, tokens });
 	}
 
 	private context(): FlowContext {
@@ -880,6 +913,8 @@ export class FlowService {
 				}
 				return `Cleared ${keys.join(', ')}`;
 			}
+			case 'askAi':
+				return this.askAi(flow, action, event);
 			case 'setVideoVolume':
 				this.storeHighlights.setVolume(action.key.trim() || 'game', Number(action.volume));
 				return `Video "${action.key}" volume ${action.volume}`;
@@ -944,6 +979,26 @@ export class FlowService {
 			case 'httpPost':
 				return this.request(flow, action, event);
 		}
+	}
+
+	/** When each "Ask AI" card ("<flow id>/<card id>") really asked an AI in the last hour, second tries included. */
+	private asked = new Map<string, number[]>();
+
+	private async askAi(flow: Flow, card: Extract<FlowAction, { type: 'askAi' }>, event: FlowEventWithTokens): Promise<string> {
+		const key = `${flow.id}/${flow.nodes.find((n) => n.data === card)?.id}`;
+		const most = mostInAnHour(card);
+		const lately = () => (this.asked.get(key) ?? []).filter((at) => Date.now() - at < 3_600_000);
+		const check = () => {
+			if (lately().length >= most) throw new Error(`It asked ${most === 1 ? 'once' : `${most} times`} in the last hour, and the card allows no more`);
+		};
+		check();
+		const answer = await mcpContext.chatService!.askForFlow(fillTemplate(card.question, forPeople(event.tokens), 'unknown', asInformation), fieldsOf(card), card, () => {
+			if (event.steps && !this.getFlow(flow.id)?.enabled) throw new Error('The flow was turned off'); // no steps = a test, which works with a flow that is off
+			check();
+			this.asked.set(key, [...lately(), Date.now()]);
+		});
+		event.tokens = { ...event.tokens, ...answer };
+		return Object.entries(answer).map(([name, value]) => `${name}: ${showValue(value)}`).join(', ');
 	}
 
 	// ── Texts on overlays (Set text) ─────────────────────────────────────────────────────────────

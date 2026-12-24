@@ -57,6 +57,9 @@ export interface ChatStatus {
 	usage: ChatUsage | null;
 }
 
+/** One of the AIs and what it has now, for the "Ask AI" cards of flows. */
+export type AiAtHand = Pick<ChatStatus, 'ai' | 'setup' | 'models' | 'hasKey'>;
+
 /** A plan's limits, as the AI told them with its last answer. */
 export interface ChatUsage {
 	/** `used` in percent. `resetsAt` in ms: then it starts again at 0. */

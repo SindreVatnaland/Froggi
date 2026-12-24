@@ -68,6 +68,7 @@
 		chatStatus,
 		chatHistory,
 		chatDevices,
+		chatModels,
 		chatPhone,
 		chatServers,
 		chatMessages,
@@ -435,6 +436,9 @@
 				break;
 			case 'ChatHistory':
 				chatHistory.set(payload[0] as Parameters<MessageEvents['ChatHistory']>[0]);
+				break;
+			case 'ChatModels':
+				chatModels.set(payload[0] as Parameters<MessageEvents['ChatModels']>[0]);
 				break;
 			case 'ChatDevices':
 				chatDevices.set(payload[0] as Parameters<MessageEvents['ChatDevices']>[0]);

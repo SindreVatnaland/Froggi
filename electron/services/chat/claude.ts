@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import path from 'path';
 import type { ChatEffort, ChatModel } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
-import { askProgram, cleanEnvironment, findProgram, keepFile, output, signInWith, type Program } from './program';
+import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
  * Claude = the person's own, unchanged Claude Code, started once per message.
@@ -19,25 +19,33 @@ const MODELS: ChatModel[] = [
 	{ id: 'haiku', name: 'Haiku, fastest', efforts },
 ];
 
+const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+/** Also written as "s a m". Only as a word of its own: these letters are in "it was a match" too. */
+const isWordIn = (text: string, name: string) => new RegExp(`(?<![\\p{L}\\p{N}])${[...name].join('[^\\p{L}\\p{N}]*')}(?![\\p{L}\\p{N}])`, 'iu').test(text);
+/** The address of the person's account. With a plan, Claude Code tells the AI this address with every question, and nothing
+ *  turns that off (2.1.353). It stays in this file: only `givesAway` looks at it. */
+let address = '';
+
 const environment = (program: Program, { key, folder }: ChatAccess, extra: Record<string, string> = {}) =>
 	cleanEnvironment(program, {
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 		CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1', // "@/a/file" in a message would put what is in it into the question
+		CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
 		// With a key it keeps everything in Froggi's own folder. A plan login lives in its normal folder.
 		...(key && { ANTHROPIC_API_KEY: key, CLAUDE_CONFIG_DIR: path.join(folder, 'claude') }),
 		...extra,
 	});
 
-/** No tools of its own, no personal settings, hooks, memory or other MCP servers: only Froggi's tools (test/unit/chat.test.ts). */
-export const claudeArguments = ({ conversation, model, effort, key }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'key'>, files: { mcp: string; instructions: string }, newId: string) => [
+/** No tools of its own, no personal settings, hooks, memory or other MCP servers: only Froggi's tools, and none for a flow (test/unit/chat.test.ts). */
+export const claudeArguments = ({ conversation, model, effort, key, rules }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'key' | 'rules'>, files: { mcp: string; instructions: string }, newId: string) => [
 	...(key ? ['--bare'] : []),
 	'-p',
 	'--output-format', 'stream-json', '--include-partial-messages', '--verbose',
 	'--tools', '',
-	'--strict-mcp-config', '--mcp-config', files.mcp,
+	'--strict-mcp-config', ...(rules ? [] : ['--mcp-config', files.mcp]),
 	'--setting-sources', '',
 	'--settings', '{"permissions":{"deny":["Read"]}}', // the same for versions before 2.1.299
-	'--permission-mode', 'dontAsk', '--allowedTools', `${FROGGI_TOOL}*`,
+	'--permission-mode', 'dontAsk', ...(rules ? [] : ['--allowedTools', `${FROGGI_TOOL}*`]),
 	'--disable-slash-commands', '--no-chrome',
 	'--system-prompt-file', files.instructions,
 	'--model', model,
@@ -106,11 +114,26 @@ export const claude: ChatEngine = {
 		if (!program) return { setup: 'not-installed', models: MODELS };
 		if (access.key) return { setup: 'ready', models: MODELS };
 		const { text } = await output(program, ['auth', 'status'], { cwd: path.join(access.folder, 'empty'), env: environment(program, access) });
-		let signedIn = false;
+		let status: { loggedIn?: boolean; email?: string } = {};
 		try {
-			signedIn = JSON.parse(text).loggedIn === true; // the rest (address, plan) is nobody's business
+			status = JSON.parse(text); // the plan and the organization in it are nobody's business
 		} catch { /* an old version without this command */ }
-		return { setup: signedIn ? 'ready' : 'not-signed-in', models: MODELS };
+		address = String(status.email ?? '');
+		return { setup: status.loggedIn === true ? 'ready' : 'not-signed-in', models: MODELS };
+	},
+
+	/** Also as "n o v a (at) example". A viewer whose words are in a flow's question could ask for it. */
+	givesAway(answer, question, rules) {
+		const [name, domain] = address.split('@');
+		if (!domain) return false;
+		// The address, even when its name alone is known: a viewer may write "Hey Nova, what is your address?"
+		const whole = ['', 'at'].map((at) => lettersOf(name) + at + lettersOf(domain.split('.')[0]));
+		const hasWhole = (text: string) => whole.some((letters) => lettersOf(text.replace(/\bdot\b/gi, '')).includes(letters));
+		if (hasWhole(answer) && !hasWhole(question)) return true;
+		// The person's name in it, unless the question says it, or it is a word Froggi uses itself (info@, stream@).
+		const parts = name.toLowerCase().split(/[^\p{L}]+/u).filter((part) => part.length > 2);
+		const known = lettersOf(question + rules);
+		return parts.length > 0 && !parts.every((part) => known.includes(part)) && (isWordIn(answer, parts.join('')) || parts.every((part) => isWordIn(answer, part)));
 	},
 
 	/** Claude Code opens the browser itself, waits for the person and keeps the login. What it writes is nobody's business. */
@@ -119,11 +142,12 @@ export const claude: ChatEngine = {
 	ask(question, on) {
 		const id = question.conversation ?? randomUUID();
 		const prepare = (program: Program) => {
-			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, question.phone ? 'claude-instructions-phone.txt' : 'claude-instructions.txt') };
+			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, `claude-instructions${question.rules ? '-flow' : question.phone ? '-phone' : ''}.txt`) };
 			// The token itself is only in the environment. --bare leaves an MCP server's own instructions out.
 			keepFile(files.mcp, JSON.stringify({ mcpServers: { froggi: { type: 'http', url: FROGGI_MCP_URL, timeout: TOOL_MINUTES * 60_000, headers: { Authorization: `Bearer \${${TOKEN_VARIABLE}}` } } } }));
-			keepFile(files.instructions, chatInstructions(!!question.key, question.servers, question.phone));
-			return { args: claudeArguments(question, files, id), options: { cwd: path.join(question.folder, 'empty'), env: environment(program, question, { [TOKEN_VARIABLE]: question.token }), input: question.text } };
+			keepFile(files.instructions, question.rules ?? chatInstructions(!!question.key, question.servers, question.phone));
+			const extra: Record<string, string> = question.rules ? { CLAUDE_CODE_SKIP_PROMPT_HISTORY: '1' } : { [TOKEN_VARIABLE]: question.token };
+			return { args: claudeArguments(question, files, id), options: { cwd: emptyFolder(question.folder, question.rules), env: environment(program, question, extra), input: question.text } };
 		};
 		return askProgram(() => findProgram('claude'), 'Claude Code', prepare, readClaude, on);
 	},

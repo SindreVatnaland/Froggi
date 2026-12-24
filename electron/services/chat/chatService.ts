@@ -7,7 +7,9 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { CHAT_AIS, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
+import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
+import { aiMissing, effortOf, type AiPick, type AiField } from '../../../frontend/src/lib/utils/askAi';
 import { scopedLog } from '../../utils/logger';
 import { mcpContext } from '../mcp/mcpContext';
 import { McpTokens } from '../mcp/mcpTokens';
@@ -18,6 +20,7 @@ import { ChatWindow } from './chatWindow';
 import { Conversation, ENGINES, isAi } from './conversation';
 import type { ChatAccess, Running } from './engine';
 import { attachedLine, ChatFiles } from './files';
+import { FlowQuestions } from './flowQuestions';
 import { chatAsText, forHistory, titleOf } from './history';
 import { PhoneChats } from './phoneChats';
 import { ChatServers, type StepToAllow } from './servers';
@@ -36,6 +39,7 @@ export class ChatService {
 	readonly servers: ChatServers;
 	private readonly talk: Conversation;
 	private readonly phones: PhoneChats;
+	private readonly flowQuestions: FlowQuestions;
 	private askPerson = (step: StepToAllow, signal: AbortSignal) => this.talk.askPerson(step, signal);
 	/** This chat in the database; null = nothing was said yet. */
 	private id: string | null = null;
@@ -43,6 +47,9 @@ export class ChatService {
 	/** What the AI's program or app said. */
 	private found: ChatSetup = 'checking';
 	private models: ChatModel[] = [];
+	/** Every AI as it was when a card of a flow last needed it. */
+	private ais = new Map<ChatAi, AiAtHand>();
+	private lookingAtAll = false;
 	private checks = 0;
 	/** When the newest check began, 0 = done. */
 	private checking = 0;
@@ -82,11 +89,21 @@ export class ChatService {
 			}),
 		});
 		this.phones = new PhoneChats(this, this.log, store, tokens, messageHandler, clientEmitter, localEmitter);
+		this.flowQuestions = new FlowQuestions(this.log, store, async (wish) => {
+			const ai = wish.ai ?? this.ai;
+			if (ai === this.ai && this.found !== 'ready') await this.check(); // nobody opened the chat yet, or it was set up meanwhile
+			const { setup, models } = ai === this.ai ? { setup: this.found, models: this.models } : await this.atHand(ai);
+			const missing = aiMissing(ai, setup);
+			if (missing) throw new Error(`${missing}. Open the chat in Froggi to set it up`);
+			const model = models.find((m) => m.id === wish.model) ?? models.find((m) => m.id === this.picked(ai, models).model);
+			return { ai, ...this.access(ai), model: model?.id ?? '', effort: effortOf(model?.efforts ?? [], wish.effort) };
+		});
 		this.prepareFolder();
 		const chatWindow = new ChatWindow(window);
 		this.clientEmitter.on('ChatOpen', (open) => chatWindow.show(open === true));
 		// The panel asks every few seconds until the AI is ready. A slow computer needs longer, so a running check goes on.
 		this.clientEmitter.on('ChatRequest', () => this.sendAll(Date.now() - this.checking > 45_000));
+		this.clientEmitter.on('ChatModelsRequest', () => void this.sendModels());
 		this.clientEmitter.on('ChatSend', (text, open, files) => void this.ask(text, open, files));
 		this.clientEmitter.on('ChatStop', () => this.talk.answer?.stop());
 		this.clientEmitter.on('ChatNew', () => this.newChat());
@@ -113,6 +130,7 @@ export class ChatService {
 			chatWindow.show(false); // before the window's size is saved for the next start
 			this.talk.answer?.stop();
 			this.phones.stop();
+			this.flowQuestions.stop();
 			this.signingIn?.stop();
 			this.servers.close();
 		});
@@ -152,7 +170,11 @@ export class ChatService {
 	}
 
 	private get hasKey(): boolean {
-		return this.unsavedKeys.has(this.ai) || !!this.store.get(`chat.keys.${this.ai}`);
+		return this.hasKeyFor(this.ai);
+	}
+
+	private hasKeyFor(ai: ChatAi): boolean {
+		return this.unsavedKeys.has(ai) || !!this.store.get(`chat.keys.${ai}`);
 	}
 
 	/** Kept, so the number is there before the first answer of the day. A limit that started again since then is left out. */
@@ -220,20 +242,51 @@ export class ChatService {
 		if (check && !this.talk.answer) void this.check();
 	}
 
-	/** Is the picked AI ready to answer? */
-	private async check() {
+	/** The newest look at the picked AI. */
+	private checked = Promise.resolve();
+
+	/** Is the picked AI ready to answer? Done when that is known, also if another look took the place of this one. */
+	private check(): Promise<void> {
 		const run = ++this.checks;
 		this.checking = Date.now();
-		const { setup, models } = await ENGINES[this.ai].check(this.access(this.ai)).catch((err) => {
-			this.log.warn('Check failed:', err);
+		this.checked = this.look(this.ai).then(async ({ setup, models }) => {
+			if (run !== this.checks) return await this.checked; // another AI or key since then
+			this.checking = 0;
+			this.models = models;
+			this.found = setup;
+			this.phones.saw(this.ai, setup === 'ready' ? models : null);
+			this.sendStatus();
+		});
+		return this.checked;
+	}
+
+	/** Can this AI answer now, and with which models? */
+	private look(ai: ChatAi): Promise<Pick<AiAtHand, 'setup' | 'models'>> {
+		return ENGINES[ai].check(this.access(ai)).catch((err) => {
+			this.log.warn(`Check of ${ai} failed:`, err);
 			return { setup: 'not-installed' as const, models: [] };
 		});
-		if (run !== this.checks) return; // another AI or key since then
-		this.checking = 0;
-		this.models = models;
-		this.found = setup;
-		this.phones.saw(this.ai, setup === 'ready' ? models : null);
-		this.sendStatus();
+	}
+
+	/** An AI for a card that names it, whatever the chat uses. Asked again until it is ready. */
+	private async atHand(ai: ChatAi, again = false): Promise<AiAtHand> {
+		const known = this.ais.get(ai);
+		if (known?.setup === 'ready' && !again) return known;
+		const now = { ai, ...(await this.look(ai)), hasKey: this.hasKeyFor(ai) };
+		this.ais.set(ai, now);
+		return now;
+	}
+
+	/** Every AI and its models, each as soon as it said so: a card's form is open. */
+	private async sendModels() {
+		if (this.lookingAtAll) return;
+		this.lookingAtAll = true;
+		const all = Object.keys(CHAT_AIS) as ChatAi[];
+		await Promise.all(all.map(async (ai) => {
+			await this.atHand(ai, true);
+			this.messageHandler.sendHostMessage('ChatModels', all.flatMap((id) => this.ais.get(id) ?? []));
+		}));
+		this.lookingAtAll = false;
 	}
 
 	/** An empty chat, or an earlier one to go on with. */
@@ -269,6 +322,20 @@ export class ChatService {
 		await this.chats.delete(String(id));
 		this.files.remove(String(id));
 		void this.sendHistory();
+	}
+
+	/** May this device use the person's AI? Somebody at the computer allowed it the chat. */
+	mayUse = (phone: string): boolean => this.phones.isAllowed(phone);
+
+	/** For a flow's "Ask AI" card: the AI's answer as values. It works whether or not AIs may see Froggi: this one gets no tools. */
+	async askForFlow(question: string, fields: AiField[], wish: AiPick = {}, start?: () => void): Promise<FlowTokens> {
+		try {
+			return await this.flowQuestions.ask(question, fields, wish, start);
+		} catch (err) {
+			if (wish.ai && wish.ai !== this.ai) this.ais.delete(wish.ai); // maybe signed out, or the program is gone
+			else void this.check();
+			throw err;
+		}
 	}
 
 	/** For the AI, when the person asks about another chat (mcp/tools/chats.ts). */

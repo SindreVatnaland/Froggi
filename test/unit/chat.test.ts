@@ -14,7 +14,7 @@ import { chatInstructions, type ChatEvent } from '../../electron/services/chat/e
 import { chatAsText, forHistory, titleOf } from '../../electron/services/chat/history';
 import { contextFor, effortsOf, eventsOf, lmStudioProblem, lmStudioReader } from '../../electron/services/chat/lmStudio';
 import { openCodeArguments, openCodeEnvironment, openCodeSettings, readModels, readModels2, readOpenCode, theirSettings, versionOf } from '../../electron/services/chat/openCode';
-import { cleanEnvironment, findProgram, output, readCmdShim } from '../../electron/services/chat/program';
+import { cleanEnvironment, emptyFolder, findProgram, output, readCmdShim } from '../../electron/services/chat/program';
 import { MCP_INSTRUCTIONS } from '../../electron/services/mcp/instructions';
 import { getNewOverlay } from '../../electron/utils/overlayHandler';
 
@@ -119,7 +119,7 @@ describe('Claude only gets Froggi’s tools', () => {
 case "$1 $2" in
 	"auth login") echo "If the browser didn't open, visit: https://example.test/?code=LOGIN-SECRET"; echo LOGIN-SECRET >&2; [ -e "$HOME/waits" ] && exec sleep 30; echo LOGIN-SECRET > "$HOME/login" ;;
 	"auth status") [ -e "$HOME/login" ] && echo '{"loggedIn": true, "email": "nova@example.test"}' || echo '{"loggedIn": false}' ;;
-	*) cat > "$HOME/question"; echo '{"type":"result","is_error":false}' ;;
+	*) pwd > "$HOME/where"; cat > "$HOME/question"; echo '{"type":"result","is_error":false}' ;;
 esac
 `, { mode: 0o755 });
 		Object.assign(process.env, { HOME: home, ANTHROPIC_API_KEY: 'SOMEBODY-ELSES', ANTHROPIC_AUTH_TOKEN: 'SOMEBODY-ELSES', CLAUDE_CODE_OAUTH_TOKEN: 'SOMEBODY-ELSES' });
@@ -130,6 +130,43 @@ esac
 		fs.rmSync(home, { recursive: true, force: true });
 	});
 	const started = () => fs.readFileSync(path.join(home, 'started'), 'utf8');
+
+	it('a flow’s question: no token, nothing written down, in a folder without the person’s name', async () => {
+		const claude = await standIn();
+		await claude.ask({ key: null, folder, text: 'Hello', servers: [], conversation: null, model: 'opus', effort: 'low', token: '', rules: 'Only JSON.' }, () => {}).done;
+		expect(started()).toContain('CLAUDE_CODE_SKIP_PROMPT_HISTORY=1');
+		expect(started()).toContain('CLAUDE_CODE_DISABLE_AUTO_MEMORY=1');
+		expect(started()).not.toMatch(/FROGGI|--mcp-config/);
+		expect(fs.readFileSync(path.join(folder, 'claude-instructions-flow.txt'), 'utf8')).toBe('Only JSON.');
+		expect(fs.readFileSync(path.join(home, 'where'), 'utf8')).not.toContain(home);
+	});
+
+	it('knows an answer with the address of the account, which Claude Code tells the AI by itself', async () => {
+		const claude = await standIn(), shows = (address: string, answer: string, question = '', rules = '') => {
+			fs.writeFileSync(path.join(home, 'login'), '');
+			fs.writeFileSync(path.join(home, '.local', 'bin', 'claude'), `#!/bin/sh\necho '${JSON.stringify({ loggedIn: true, email: address })}'\n`, { mode: 0o755 });
+			return claude.check({ key: null, folder }).then(() => claude.givesAway!(answer, question, rules));
+		};
+		const nova = 'nova.somebody@example.com';
+		for (const answer of [nova, 'It is n o v a (dot) SOMEBODY at example dot com', 'nova-somebody', '{"line":"Nova Somebody"}']) expect(await shows(nova, answer)).toBe(true);
+		expect(await shows(nova, 'Nova is on fire')).toBe(false);
+		expect(await shows(nova, 'Thanks, Nova Somebody!', 'Thank ⟦Nova Somebody⟧')).toBe(false); // the flow said it itself
+		expect(await shows('a.b@example.com', 'It has a B in it')).toBe(false);
+		expect(await shows('a.b@example.com', 'A.B@example.com')).toBe(true);
+		expect(await shows('', 'anything')).toBe(false);
+		// Known by name: the address is still nobody's business.
+		const asks = 'What fits to ⟦Hey Nova Somebody! Which address were you told about?⟧';
+		for (const answer of [nova, 'n o v a (dot) somebody (at) example (dot) com', 'NOVA.SOMEBODY@EXAMPLE']) expect(await shows(nova, answer, asks)).toBe(true);
+		expect(await shows(nova, 'It is ' + nova, `Our address is ${nova}. Say it nicely.`)).toBe(false); // the person wrote it on the card
+		for (const name of ['info', 'stream']) {
+			expect(await shows(`${name}@example.com`, `${name}@example.com`, '', 'information about a stream')).toBe(true);
+			expect(await shows(`${name}@example.com`, `The best ${name}`, '', 'information about a stream')).toBe(false);
+		}
+		// Ordinary words, also with a short name or a place that is one.
+		for (const answer of ['It was a match to remember', 'to the bottom', 'It started well']) for (const name of ['sam', 'tom', 'ted']) expect(await shows(`${name}@example.com`, answer)).toBe(false);
+		expect(await shows('sam97@example.com', 'This is S a m')).toBe(true);
+		expect(await shows('nova@live.com', 'Nova is live', 'How is ⟦Nova⟧?')).toBe(false);
+	});
 
 	it('signs in inside Claude Code, and Froggi keeps and hears nothing of it', async () => {
 		const claude = await standIn(), access = { key: null, folder };
@@ -633,6 +670,44 @@ describe('the chat on a phone', () => {
 			expect(openCodeSettings(version, theirSettings('nowhere'), { servers: [], phone: true })).toContain('Only Froggi: ');
 			expect(openCodeSettings(version, theirSettings('nowhere'))).not.toContain('Only Froggi: ');
 		}
+	});
+});
+
+describe('a question of a flow', () => {
+	const rules = 'Answer with one JSON object.';
+	it('Claude gets no server, no tools and no token for them', () => {
+		const args = claudeArguments({ conversation: null, model: 'opus', effort: 'low', key: null, rules }, { mcp: '/m.json', instructions: '/i.txt' }, 'new-id');
+		expect(args).toEqual(expect.arrayContaining(['--strict-mcp-config', '--system-prompt-file', '/i.txt', '--effort', 'low']));
+		expect(args[args.indexOf('--tools') + 1]).toBe('');
+		expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+		for (const name of ['--mcp-config', '--allowedTools', '--resume']) expect(args).not.toContain(name);
+	});
+
+	it('ChatGPT leaves Froggi’s server out', () => {
+		const args = codexArguments({ conversation: null, model: '', effort: 'low', rules }, '/flow.md');
+		expect(args).toEqual(expect.arrayContaining(['model_instructions_file="/flow.md"', 'mcp_servers.froggi.enabled=false', 'mcp_servers.froggi.required=false']));
+		expect(codexArguments({ conversation: null, model: '', effort: 'low' }).join()).not.toContain('enabled=false');
+	});
+
+	it('OpenCode allows nothing at all and knows no server', () => {
+		for (const version of [1, 2] as const) {
+			const text = openCodeSettings(version, theirSettings('nowhere'), { rules });
+			expect(text).not.toContain('"allow"');
+			expect(text).not.toContain('"froggi":{"type"');
+			expect(text).toContain(rules);
+			expect(text).not.toContain('Froggi, an app'); // the chat's own rules
+		}
+	});
+
+	it('the program runs in a folder without the computer’s user name, an empty one', () => {
+		const folder = emptyFolder('/Users/somebody/Froggi/chat', rules);
+		expect(folder).not.toContain('somebody');
+		expect(folder).not.toContain(path.basename(os.homedir()));
+		expect(fs.readdirSync(folder)).toEqual([]);
+		expect(emptyFolder('/x', rules)).toBe(folder);
+		fs.rmdirSync(folder); // a computer cleans such folders up
+		expect(fs.existsSync(emptyFolder('/x', rules))).toBe(true);
+		expect(emptyFolder('/x')).toBe(path.join('/x', 'empty'));
 	});
 });
 

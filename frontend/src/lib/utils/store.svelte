@@ -141,6 +141,8 @@
 	export const chatServers = writable<{ servers: import('$lib/models/types/chat').ChatServer[]; problem?: string }>({ servers: [] });
 	export const chatHistory = writable<import('$lib/models/types/chat').ChatSummary[]>([]);
 	/** Host only: the phones that may use the chat, and those that ask to. */
+	/** Every AI and its models, for the "Ask AI" cards. Only on the computer itself. */
+	export const chatModels = writable<import('$lib/models/types/chat').AiAtHand[]>([]);
 	export const chatDevices = writable<import('$lib/models/types/chat').ChatDevice[]>([]);
 	/** On another device: may it use the chat, and which AIs has the computer? undefined = not told, it needs the host password. */
 	export const chatPhone = writable<import('$lib/models/types/chat').ChatPhone | undefined>(undefined);

@@ -12,6 +12,7 @@
 	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
+	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
@@ -212,7 +213,7 @@
 <Page title={flow?.name || 'Flow'} fill>
 	<svelte:fragment slot="actions">
 		{#if flow}
-			<label class="enabled"><input type="checkbox" class="switch" bind:checked={flow.enabled} /> Enabled</label>
+			<FlowSwitch flow={draft ?? flow} set={(on) => flow && (flow.enabled = on)}>Enabled</FlowSwitch>
 			<button class="btn" disabled={testing} on:click={test}>{testing ? 'Testing…' : 'Test'}</button>
 			<button class="btn btn-main" on:click={save}>Save</button>
 		{/if}
@@ -295,7 +296,6 @@
 <ConfirmModal bind:open={asksToLeave} on:confirm={() => leaveFor && goto(leaveFor)}>Leave without saving "{flow?.name}"?</ConfirmModal>
 
 <style>
-	.enabled { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; }
 	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; flex: 1; min-height: 0; overflow: hidden; }
 	.editor.narrow { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) / minmax(0, 1fr); }
 	.canvas {

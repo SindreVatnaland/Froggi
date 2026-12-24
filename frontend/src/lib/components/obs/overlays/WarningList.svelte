@@ -1,25 +1,22 @@
 <script lang="ts">
 	import { electronEmitter, flows } from '$lib/utils/store.svelte';
 	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
+	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import { uniqBy } from 'lodash';
 
 	/** What is wrong with an element or a layer (utils/overlayWarnings.ts), with the fix beside it when it is a flow that is off. */
 	export let warnings: OverlayWarning[];
-
-	function turnOn(id: string) {
-		const flow = $flows.find((f) => f.id === id);
-		if (flow) $electronEmitter.emit('FlowSave', { ...flow, enabled: true });
-	}
 </script>
 
 {#each uniqBy(warnings, 'text') as { text, flow }}
-	<p>
+	{@const off = flow && $flows.find((f) => f.id === flow.id)}
+	<div>
 		⚠
-		{#if flow}
-			{text.split(':')[0]}: your flow <a class="underline font-bold" href={`/obs/flows/${flow.id}`}>{flow.name}</a> is off.
-			<button class="btn" on:click={() => turnOn(flow.id)}>Turn on</button>
+		{#if off}
+			{text.split(':')[0]}: your flow <a class="underline font-bold" href={`/obs/flows/${off.id}`}>{off.name}</a> is off.
+			<FlowSwitch flow={off} set={(enabled) => $electronEmitter.emit('FlowSave', { ...off, enabled })}>Turn on</FlowSwitch>
 		{:else}
 			{text}
 		{/if}
-	</p>
+	</div>
 {/each}

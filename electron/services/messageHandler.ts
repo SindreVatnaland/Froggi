@@ -350,6 +350,7 @@ export class MessageHandler {
 			const args = value as unknown[];
 			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
 			else if (topic === 'StationSeat') this.seat(socketId, args[0], args[1]);
+			else if (topic === 'FlowSave' || topic === 'FlowTest') this.clientEmitter.emit(topic, args[0] as never, this.access.hashOf(socketId) ?? ''); // may it use the AI?
 			else if (topic === 'HighlightFramesRequest') this.clientEmitter.emit(topic, args[0] as string, args[1] as number, args[2] as number, socketId);
 			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));

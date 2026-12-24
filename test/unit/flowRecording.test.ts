@@ -88,7 +88,7 @@ describe('recording from a flow', () => {
 	it('a match that starts while OBS still closes the last film is recorded too', async () => {
 		Object.assign(stand, { recording: true, file: write('last.mp4') });
 		const last = run({ type: 'obsStopRecording' });
-		await wait(20);
+		while (!stand.asked.includes('StopRecord')) await wait(5);
 		expect((await run({ type: 'obsStartRecording' })).said).toBe('Recording started');
 		expect([(await last).recordingPath, stand.recording]).toEqual([stand.file, true]);
 	});

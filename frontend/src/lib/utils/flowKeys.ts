@@ -1,5 +1,6 @@
 import type { FlowTrigger } from '../models/types/flow';
 import { SENT_KEY } from './appCall';
+import { choicesOf, fieldNames, fieldsOf } from './askAi';
 import { keyLabel } from './flowLabels';
 
 /**
@@ -227,9 +228,14 @@ export function triggerSchema(type: FlowTrigger['type'], samples: Record<string,
 }
 
 /** What an action card hands to the cards after it (none for most). */
-export function actionSchema(action: { type: string; key?: string }, itemFields: string[] = []): SchemaRow[] {
+export function actionSchema(action: { type: string; key?: string; fields?: unknown }, itemFields: string[] = []): SchemaRow[] {
 	const k = action.key?.trim() ?? '';
-	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [k]), type, meaning, example });
+	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [k, ...fieldNames(action)]), type, meaning, example });
+	if (action.type === 'askAi')
+		return fieldsOf(action).flatMap((f) => {
+			const example = { text: 'What a game!', number: 7, yesNo: true, choice: choicesOf(f)[0] ?? null }[f.kind];
+			return f.name ? [row(f.name, typeOf(example), f.about || 'What the AI answered.', example)] : [];
+		});
 	if (action.type === 'obsSaveReplay')
 		return [
 			row('file', 'text', RUN_KEY_INFO.file, '3f9a1c27b0e4'),
