@@ -86,4 +86,5 @@ export const normalizeImage = (buf: Buffer, ext: string): { data: Buffer; ext: s
 	return { data: resized.toPNG(), ext: '.png' };
 };
 
-export const safeName = (name: string) => path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '_');
+/** A name that stays in its folder. Ids and names come from shared files, other devices and AIs: "../.." would lead out of it. */
+export const safeName = (name: string) => path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '_').replace(/^\.+$/, '_');

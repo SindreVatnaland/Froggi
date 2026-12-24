@@ -5,7 +5,7 @@ import Store from 'electron-store';
 import { MessageHandler } from '../messageHandler';
 
 import type { StrikeSeat, StrikeState } from '../../../frontend/src/lib/models/types/stageStriking';
-import { timeLeftOf } from '../../../frontend/src/lib/utils/strikeStageStatus';
+import { isPlayed, timeLeftOf } from '../../../frontend/src/lib/utils/strikeStageStatus';
 
 const STORE_KEY = 'strike.state';
 
@@ -34,21 +34,27 @@ export class ElectronStrikeStore {
         this.store.set('strike.tokens', tokens);
     }
 
-    /** The secret in this setup's own code (/set/station?k=…): the same for everybody who plays here, until the host asks for a new one. */
-    getStation(): string {
-        return (this.store.get('strike.station') as string | undefined) ?? this.newStation();
+    /** The secrets a phone opens /set/station?k=… with. `station` = this setup's own, for phones on the same network: the same for
+     *  everybody who plays here, until the host asks for a new one. `set` = in the link for players elsewhere: over with its set. */
+    getKey(of: 'station' | 'set'): string {
+        return (this.store.get(`strike.${of}`) as string | undefined) ?? this.newKey(of);
     }
 
-    newStation(): string {
+    newKey(of: 'station' | 'set'): string {
         const key = crypto.randomBytes(12).toString('hex');
-        this.store.set('strike.station', key);
+        this.store.set(`strike.${of}`, key);
         return key;
     }
 
-    /** Somebody scanned the setup's code and tapped their name: their link. null = an old code, or nobody plays. */
-    takeSeat(player: unknown, key: unknown): StrikeSeat {
+    /** Whether a code still leads to the names. `away` = it came over the public link. */
+    isCode(key: unknown, away: boolean): boolean {
+        return (!away && key === this.getKey('station')) || (isPlayed(this.getStrikeState()) && key === this.getKey('set'));
+    }
+
+    /** Somebody opened a code and tapped their name: their link. null = an old code, or nobody plays. */
+    takeSeat(player: unknown, key: unknown, away: boolean): StrikeSeat {
         const state = this.getStrikeState();
-        if (!state || state.phase === 'lobby' || key !== this.getStation() || (player !== 1 && player !== 2)) return null;
+        if (!state || state.phase === 'lobby' || !this.isCode(key, away) || (player !== 1 && player !== 2)) return null;
         const link = state.sidesSwapped ? (player === 1 ? 2 : 1) : player;
         const token = this.getPlayerTokens()?.[link];
         return token ? { link, token } : null;

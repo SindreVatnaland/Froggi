@@ -1,10 +1,19 @@
+import { createHash } from 'crypto';
 import type { IncomingMessage } from 'http';
 
-/** Who is at the other end, and whether they came through the public link (or from the same network). */
-export interface Visitor { who: string; link: boolean }
+/** Who is at the other end. `link` = they arrive from this computer, as everyone on a public link does; `away` = over that link. */
+export interface Visitor { who: string; link: boolean; away: boolean }
 
 /** A new password is looked at this often at most: of one person, and of all together. */
 const EACH = 2000, ALL = 1000;
+
+/** What somebody without the password may ask at once, and how much more every second. */
+const ASKS = 100, MORE = 5;
+/** What waits for a device that doesn't read: more, and it is cut off (messageHandler.ts, workers/websocketWorker.ts). */
+export const MAX_WAITING = 50 * 1024 * 1024;
+/** The largest message a device can send, and one without the password: packed, megabytes are a few KB on the line. */
+export const MAX_MESSAGE = 16 * 1024 * 1024;
+export const MAX_QUESTION = 64 * 1024;
 
 const plain = (address: string) => address.trim().replace(/^::ffff:/i, '');
 
@@ -15,12 +24,18 @@ const plain = (address: string) => address.trim().replace(/^::ffff:/i, '');
 export function visitorOf(request: Pick<IncomingMessage, 'headers'> & { socket: { remoteAddress?: string } }): Visitor {
 	const direct = plain(request.socket.remoteAddress ?? '');
 	const link = /^(127\.|::1$|$)/.test(direct);
-	const address = (link && plain(String(request.headers['x-forwarded-for'] ?? '').split(',').pop()!)) || direct;
-	if (!link || !address.includes(':')) return { who: address, link };
+	const sent = plain(String(request.headers['x-forwarded-for'] ?? '').split(',').pop()!);
+	const away = link && (!!sent || !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(request.headers.host ?? ''));
+	const address = (link && sent) || direct;
+	if (!link || !address.includes(':')) return { who: address, link, away };
 	const [start, end] = address.split('::').map((part) => part.split(':').filter(Boolean));
 	const groups = end ? [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end] : start;
-	return { who: groups.slice(0, 4).join(':'), link };
+	return { who: groups.slice(0, 4).join(':'), link, away };
 }
+
+/** A page of another site, open in a browser on this computer (no link, no password). A browser says whose page it is; other programs say nothing. */
+export const isForeign = ({ headers }: Pick<IncomingMessage, 'headers'>, { link, away }: Visitor) =>
+	link && !away && headers.origin !== undefined && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(headers.origin);
 
 /**
  * Which of the connected devices may control Froggi: those that sent the host password that counts now (none set = nobody).
@@ -120,6 +135,23 @@ export class DeviceAccess {
 		if (device) this.proven.set(device, password);
 	}
 
+	/** By address, what is left to ask and since when. */
+	private asks = new Map<string, { left: number; at: number }>();
+
+	/**
+	 * May this device have an answer? A page that asks in a loop would use up the computer, so whoever has only the link gets so many
+	 * at once and a few every second. No limit for hosts and for pages on this computer (OBS sources).
+	 */
+	mayAsk(socketId: string, cost = 1): boolean {
+		const { who, link, away } = this.visitor(socketId);
+		if ((link && !away) || this.has(socketId)) return true;
+		const now = performance.now(), before = this.asks.get(who) ?? { left: ASKS, at: now };
+		const left = Math.min(ASKS, before.left + ((now - before.at) / 1000) * MORE), may = left >= cost;
+		if (this.asks.size > 1000) this.asks.clear(); // ponytail: everybody starts afresh, forget only the oldest if that ever happens
+		this.asks.set(who, { left: may ? left - cost : left, at: now });
+		return may;
+	}
+
 	forget(socketId: string) {
 		this.sent.delete(socketId);
 		this.line.delete(socketId);
@@ -130,7 +162,18 @@ export class DeviceAccess {
 		return [...this.sent.keys()];
 	}
 
+	/** The same for every page of one device, and nothing that opens its access: its id itself stays in here. */
+	hashOf(socketId: string): string | undefined {
+		const { device } = this.visitor(socketId);
+		return device && createHash('sha256').update(device).digest('hex');
+	}
+
+	/** Over the public link, not from the same network. */
+	isAway(socketId: string): boolean {
+		return this.visitor(socketId).away;
+	}
+
 	private visitor(socketId: string): Visitor & { device?: string } {
-		return this.visitors.get(socketId) ?? { who: '', link: true };
+		return this.visitors.get(socketId) ?? { who: '', link: true, away: true };
 	}
 }

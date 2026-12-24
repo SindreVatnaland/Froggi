@@ -548,6 +548,8 @@ try {
 		void Promise.race([lobby.takeDown(), new Promise((done) => setTimeout(done, 3000))]).finally(() => app.quit());
 	});
 
+	// A library of slippi-js (enet) listens too and throws the error again: that ends Froggi at once, without a word or a log entry.
+	process.listeners('uncaughtException').filter((listener) => String(listener).includes('ExitStatus')).forEach((listener) => process.off('uncaughtException', listener));
 	process.on('uncaughtException', (error) => {
 		mainLog.error('Uncaught Exception:', error);
 		const notification = createErrorNotification(mainWindow, "Error", error.message)

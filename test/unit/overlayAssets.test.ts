@@ -77,7 +77,7 @@ describe('overlay asset preloading', () => {
 
 	it('takes a video of up to 50 MB from this computer, an image of up to 15', async () => {
 		const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-files-'));
-		const store = { appDir, log: { info: () => {} }, getOverlayById: async () => ({}) };
+		const store = Object.assign(Object.create(ElectronOverlayStore.prototype), { appDir, log: { info: () => {} }, getOverlayById: async () => ({}) });
 		const save = (name: string, megabytes: number) => {
 			const filePath = path.join(appDir, name);
 			fs.writeFileSync(filePath, '');

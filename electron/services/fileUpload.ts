@@ -6,6 +6,7 @@ import { BrowserWindow, clipboard, dialog } from "electron";
 import fs from "fs";
 import path from "path";
 import { NotificationType } from "../../frontend/src/lib/models/enum";
+import { safeName } from "../utils/froggiFile";
 
 @singleton()
 export class FileHandler {
@@ -37,11 +38,11 @@ export class FileHandler {
 			this.messageHandler.sendMessage("Notification", isVideo ? "Video too large (over 50 MB). Trim or compress it." : "Image too large (over 15 MB)", NotificationType.Danger);
 			return;
 		}
-		const saveDir = path.join(this.appDir, "public", "custom", overlayId, directory)
+		const saveDir = path.join(this.appDir, "public", "custom", safeName(overlayId), safeName(directory))
 		if (!fs.existsSync(saveDir)) {
 			fs.mkdirSync(saveDir, { recursive: true });
 		}
-		const newFileName = `${fileName}${fileExtension}`
+		const newFileName = safeName(`${fileName}${fileExtension}`)
 		const filePath = path.join(saveDir, newFileName);
 		this.log.info("Uploading custom file to: ", filePath)
 		fs.copyFileSync(filePaths[0], filePath)

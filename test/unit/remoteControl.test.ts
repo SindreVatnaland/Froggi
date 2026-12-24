@@ -6,7 +6,7 @@ import path from 'path';
 import { scrub, withoutAccess } from '../../electron/services/errorReporter';
 import { FUNNEL_OFF, isFroggiPublic } from '../../electron/services/mcp/tailscaleServe';
 import { mayFetch } from '../../electron/utils/devFiles';
-import { DeviceAccess, visitorOf } from '../../electron/utils/deviceAccess';
+import { DeviceAccess, isForeign, visitorOf } from '../../electron/utils/deviceAccess';
 import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { DevicePassword } from '../../frontend/src/lib/utils/devicePassword';
 
@@ -40,8 +40,10 @@ describe('what another device may do', () => {
 	});
 
 	it('nothing gives out or takes back AI access, uses the chat or changes a secret, not even with the password', () => {
-		expect(HOST_ONLY_TOPICS).toEqual(expect.arrayContaining(['McpConnect', 'McpConnectionRevoke', 'McpConnectionsRequest', 'ChatRequest', 'ChatOpen', 'ChatSend', 'ChatStop', 'ChatNew', 'ChatPick', 'ChatKey', 'ChatSignIn', 'ChatHistoryRequest', 'ChatShow', 'ChatDelete', 'ChatServersRequest', 'ChatServerAdd', 'ChatServerTick', 'ChatServerSignIn', 'ChatServerRemove', 'ChatAllow', 'SecretSave', 'SecretAllow', 'SecretDelete']));
+		expect(HOST_ONLY_TOPICS).toEqual(expect.arrayContaining(['McpConnect', 'McpConnectionRevoke', 'McpConnectionsRequest', 'SetMcpReadEnabled', 'SetMcpWriteEnabled', 'SetMcpTailscaleEnabled', 'ChatRequest', 'ChatOpen', 'ChatSend', 'ChatStop', 'ChatNew', 'ChatPick', 'ChatKey', 'ChatSignIn', 'ChatHistoryRequest', 'ChatShow', 'ChatDelete', 'ChatServersRequest', 'ChatServerAdd', 'ChatServerTick', 'ChatServerSignIn', 'ChatServerRemove', 'ChatAllow', 'ChatAccessAnswer', 'ChatAccessTake', 'SecretSave', 'SecretAllow', 'SecretDelete']));
 		for (const topic of HOST_ONLY_TOPICS) expect(goesThrough('secret', 'secret', topic, ['link'])).toBe(false);
+		// The public address too: the players' link is made with it.
+		for (const topic of ['RemoteAccessStatus', 'NgrokStatus']) expect(HOST_ONLY_TOPICS).toContain(topic);
 	});
 });
 
@@ -103,7 +105,7 @@ describe('guessing the password is slow', () => {
 		const answers: Record<string, boolean> = {};
 		const access = new DeviceAccess(() => password, (name) => (answers[name] = access.has(name)));
 		const tries = (key: string, who: string, device?: string, name = `s${++socket}`) => {
-			access.arrived(name, { who, link: true });
+			access.arrived(name, { who, link: true, away: true });
 			access.note(name, key, device);
 			if (!access.isWaiting(name)) answers[name] = access.has(name);
 			return name;
@@ -154,6 +156,24 @@ describe('guessing the password is slow', () => {
 		expect([answers[phone], answers[other]]).toEqual([true, undefined]);
 	});
 
+	it('a page that asks in a loop gets a hundred answers and then five a second, also over other connections; hosts and OBS sources get all', () => {
+		const { access } = setup(), ask = (name: string, n: number) => Array.from({ length: n }, () => access.mayAsk(name)).filter(Boolean).length;
+		access.arrived('viewer', { who: 'a', link: true, away: true });
+		access.arrived('same viewer again', { who: 'a', link: true, away: true });
+		access.arrived('another', { who: 'b', link: true, away: true });
+		access.arrived('at home', { who: '192.168.1.7', link: false, away: false });
+		access.arrived('obs', { who: '127.0.0.1', link: true, away: false });
+		access.arrived('host', { who: 'c', link: true, away: true }); access.note('host', 'right');
+		expect(ask('viewer', 60) + ask('same viewer again', 2000)).toBe(100);
+		expect(['another', 'at home', 'obs', 'host', 'nobody knows'].map((name) => ask(name, 2000))).toEqual([100, 100, 2000, 2000, 100]);
+		jest.advanceTimersByTime(1000);
+		expect(ask('viewer', 2000)).toBe(5);
+		jest.advanceTimersByTime(60 * 60 * 1000);
+		expect(ask('viewer', 2000)).toBe(100);
+		// A new connection gets everything a page shows: ten questions' worth.
+		expect([access.mayAsk('viewer', 10), access.mayAsk('another', 10)]).toEqual([false, true]);
+	});
+
 	it('one that is gone holds nobody up', () => {
 		const { access, answers, tries } = setup();
 		tries('wrong', 'a');
@@ -179,7 +199,7 @@ describe('guessing the password is slow', () => {
 		change('another');
 		expect(answers[tries('another', 'venue', id(1))]).toBeUndefined();
 		// The one that changes it keeps its access.
-		access.arrived('it', { who: 'venue', link: true });
+		access.arrived('it', { who: 'venue', link: true, away: true });
 		access.note('it', 'x', id(3));
 		access.knows('it', 'another');
 		expect([access.has('it'), access.isWaiting('it')]).toEqual([true, false]);
@@ -187,15 +207,29 @@ describe('guessing the password is slow', () => {
 	});
 
 	it('knows a person by the address the tunnel wrote, not by one they made up', () => {
-		const from = (remoteAddress: string, forwarded?: string) => visitorOf({ socket: { remoteAddress }, headers: forwarded ? { 'x-forwarded-for': forwarded } : {} });
-		expect(from('127.0.0.1', '203.0.113.7')).toEqual({ who: '203.0.113.7', link: true });
-		expect(from('::ffff:127.0.0.1', '1.1.1.1, 203.0.113.7')).toEqual({ who: '203.0.113.7', link: true });
+		const from = (remoteAddress: string, forwarded?: string, host?: string) => visitorOf({ socket: { remoteAddress }, headers: { ...(forwarded && { 'x-forwarded-for': forwarded }), ...(host && { host }) } });
+		expect(from('127.0.0.1', '203.0.113.7')).toEqual({ who: '203.0.113.7', link: true, away: true });
+		expect(from('::ffff:127.0.0.1', '1.1.1.1, 203.0.113.7')).toEqual({ who: '203.0.113.7', link: true, away: true });
 		expect(from('127.0.0.1', '::ffff:203.0.113.7').who).toBe('203.0.113.7');
 		expect(from('::1', '2001:db8::1').who).toBe(from('::1', '2001:db8:0:0:ffff::2').who);
 		expect(from('::1', '2001:db8:0:1::1').who).not.toBe(from('::1', '2001:db8::1').who);
-		expect(from('192.168.1.20', '203.0.113.7')).toEqual({ who: '192.168.1.20', link: false }); // no tunnel: the header is made up
-		expect(from('fe80::1%en0')).toEqual({ who: 'fe80::1%en0', link: false });
-		expect(from('127.0.0.1')).toEqual({ who: '127.0.0.1', link: true });
+		expect(from('192.168.1.20', '203.0.113.7')).toEqual({ who: '192.168.1.20', link: false, away: false }); // no tunnel: the header is made up
+		expect(from('fe80::1%en0')).toEqual({ who: 'fe80::1%en0', link: false, away: false });
+		expect(from('127.0.0.1')).toEqual({ who: '127.0.0.1', link: true, away: true });
+		// A browser on this very computer is on the same network. A tunnel always names the address it stands for, or who sent it.
+		for (const host of ['localhost:3200', '127.0.0.1:3100', '[::1]:3200']) expect(from('::1', undefined, host).away).toBe(false);
+		expect([from('127.0.0.1', undefined, 'my-pc.tail1234.ts.net').away, from('127.0.0.1', '203.0.113.7', 'localhost:3200').away, from('127.0.0.1', undefined, 'localhost.example.com').away]).toEqual([true, true, true]);
+	});
+
+	it('a page of another site, open in a browser on this computer, is nobody\'s guest', () => {
+		const from = (origin?: string, host = 'localhost:3100', forwarded?: string, remoteAddress = '127.0.0.1') => {
+			const request = { socket: { remoteAddress }, headers: { host, ...(origin && { origin }), ...(forwarded && { 'x-forwarded-for': forwarded }) } };
+			return isForeign(request, visitorOf(request));
+		};
+		expect(['https://example.com', 'http://localhost.example.com', 'http://example.com:3200', 'null'].map((site) => from(site))).toEqual([true, true, true, true]);
+		// Froggi's own pages here, a program (it names no page), a phone on the Wi-Fi and a guest over the link.
+		expect([from('http://localhost:3200'), from('http://127.0.0.1:3200', '127.0.0.1:3100'), from('http://[::1]:5173', '[::1]:3100'), from()]).toEqual([false, false, false, false]);
+		expect([from('http://192.168.1.5:3200', '192.168.1.5:3100', undefined, '192.168.1.20'), from('https://my-pc.tail1234.ts.net', 'my-pc.tail1234.ts.net', '203.0.113.7')]).toEqual([false, false]);
 	});
 
 	it('a browser makes up its id once', () => {
@@ -224,6 +258,7 @@ describe('what another device gets', () => {
 		expect(withoutAccess(log)).toBe("server_enabled: true,\n  server_password: <password>,\n  server_port: 4455\n tailscaleUrl= https://<link> ngrokUrl= https://<link>/set");
 		expect(withoutAccess('{"password":"a","port":1}')).toBe('{"password":<password>,"port":1}');
 		expect(withoutAccess(`POST https://discord.com/api/webhooks/123/${'aB3xK9mQ7t'.repeat(6)} → 400`)).toBe('POST https://discord.com/api/webhooks/123/<private> → 400');
+		expect(withoutAccess('https://pc.tail1234.ts.net/set/station?k=0123456789ab012345678901 "http://192.168.1.4:3200/set/p/2?t=aaaaaaaaaaaa&k=012345"')).toBe('https://<link>/set/station?<private> "http://192.168.1.4:3200/set/p/2?<private>"');
 		const useful = 'at https://github.com/SindreVatnaland/Froggi/issues/186, http://localhost:5173/src/lib/utils/initEventListener.svelte?t=1766349000000:12:3';
 		expect(withoutAccess(useful)).toBe(useful);
 	});
@@ -238,6 +273,17 @@ describe('what another device gets', () => {
 		for (const word of ['Nova', 'NOVA', 'Hara', 'Kite', 'KITE', 'abcDEF', os.homedir(), '2a02', '2001:db8', '84.12', '3f9a8b7c']) expect(sent).not.toContain(word);
 		const useful = '2026-12-23 20:15:33.120 [info] at http://127.0.0.1:3200/x.js:12:345, 1:2:3, displayName is empty, Set started: singles, best of 3';
 		expect(scrub(useful)).toBe(useful);
+	});
+
+	it('the name of the account is taken out, but not from the middle of another word', () => {
+		const spies = [jest.spyOn(os, 'homedir').mockReturnValue('/Users/per'), jest.spyOn(os, 'userInfo').mockReturnValue({ username: 'per' } as os.UserInfo<string>)];
+		try {
+			expect(scrub('/Users/per/a, D:\\Data\\per\\b, %2FUsers%2Fper%2Fc, per@pc, per_old')).toBe('~/a, D:\\Data\\<user>\\b, %2FUsers%2F<user>%2Fc, <user>@pc, <user>_old');
+			const useful = 'The percent of player 1 in every operation, supper, året pers';
+			expect(scrub(useful)).toBe(useful);
+		} finally {
+			spies.forEach((spy) => spy.mockRestore());
+		}
 	});
 
 	it('Funnel for another app is not Froggi being public', () => {
@@ -276,7 +322,7 @@ describe('what another device gets', () => {
 
 // The same address opens all of Froggi, whichever page was shared.
 describe('where a public link is switched on, copied or shown', () => {
-	it.each(['routes/settings/+page.svelte', 'routes/obs/dashboard/+page.svelte', 'lib/components/OtherDevice.svelte', 'lib/components/LiveShareCard.svelte', 'lib/components/HostCode.svelte', 'lib/components/HostSetupModal.svelte', 'lib/components/dashboard/StartggCard.svelte'])('%s says who it is for', (file) => {
+	it.each(['routes/settings/+page.svelte', 'routes/obs/dashboard/+page.svelte', 'lib/components/OtherDevice.svelte', 'lib/components/LiveShareCard.svelte', 'lib/components/HostCode.svelte', 'lib/components/HostSetupModal.svelte', 'lib/content/demoFlows.ts'])('%s says who it is for', (file) => {
 		expect(fs.readFileSync(path.join(__dirname, '../../../frontend/src', file), 'utf8')).toMatch(/you trust\./);
 	});
 });

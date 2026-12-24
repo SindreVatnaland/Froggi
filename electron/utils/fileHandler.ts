@@ -14,8 +14,8 @@ export const saveCustomFiles = (customFileDir: string, customFiles: ShareCustomF
     Object.entries(customFiles).forEach((customFile) => {
         const [dir, files] = customFile;
         files.forEach(file => {
-            const absoluteDir = path.join(customFileDir, dir, file.fileName)
-            base64ToFile(file.base64, absoluteDir)
+            const target = path.resolve(customFileDir, dir, file.fileName);
+            if (target.startsWith(path.resolve(customFileDir) + path.sep)) base64ToFile(file.base64, target); // a shared file writes nowhere else
         })
     })
 }

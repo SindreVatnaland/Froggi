@@ -11,14 +11,20 @@ const unauthorized: (keyof MessageEvents)[] = ["Ping", "HighlightReelShown", "Re
 /** Only from Froggi's own window, never from another device (host password or not): they give out or take back access
  *  for AI apps, use the AI of the person at this computer, or decide what a secret is and where it may go. */
 export const HOST_ONLY_TOPICS: string[] = [
-    "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest",
+    "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest", "SetMcpReadEnabled", "SetMcpWriteEnabled", "SetMcpTailscaleEnabled",
     "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatSignIn",
     "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
+    "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake",
     "SecretSave", "SecretAllow", "SecretDelete",
     "StartggConnect", "StartggDisconnect",
     "FolderChoose", // opens a window on this computer
+    "RemoteAccessStatus", "NgrokStatus", // the public address: the players' link is made with it
 ] satisfies (keyof MessageEvents)[];
+
+/** The chat from a phone. These stay in the list above: with the host password they take a way of their own, to that phone's
+ *  own chat and never to the window's (messageHandler.fromDevice, chat/phoneChats.ts). */
+export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "ChatSend", "ChatStop", "ChatNew", "ChatPick"] satisfies (keyof MessageEvents)[];
 
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
@@ -30,6 +36,7 @@ export const HOST_DATA_TOPICS: string[] = [
     "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
     "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
     "OBSPreview", // a picture of OBS every second
+    "ChatPhone", "ChatMessages", "ChatPart", // a phone's own chat
 ] satisfies (keyof MessageEvents)[];
 
 /** A message as another device gets it. The OBS password never leaves this computer, not even with the host password. */

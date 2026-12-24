@@ -22,7 +22,7 @@ import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import type { MatchStats } from '../../frontend/src/lib/models/types/slippiData';
 import { Worker } from 'worker_threads';
-import { HOST_DATA_TOPICS, forDevices, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { DEVICE_CHAT_TOPICS, HOST_DATA_TOPICS, STRIKE_PLAYER_TOPICS, forDevices, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
@@ -43,16 +43,22 @@ import { StartggService } from './startggService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
 import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
-import { DeviceAccess, visitorOf, type Visitor } from '../utils/deviceAccess';
+import { DeviceAccess, isForeign, MAX_MESSAGE, MAX_QUESTION, MAX_WAITING, visitorOf, type Visitor } from '../utils/deviceAccess';
 import { AppCalls } from '../utils/appCalls';
 import { mayFetch } from '../utils/devFiles';
 import { FlowService } from './flowService';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
 
-/** Messages that don't need the client's state sent again (see the Express WS message handler). */
+/** Messages that don't need the client's state sent again (answer). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
-const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook']);
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
+
+/** A device that doesn't read what it gets is cut off, before all of it is in Froggi's memory. One that is alive connects again. */
+const sendTo = (socket: WebSocket, message: string) => {
+	if (socket.bufferedAmount > MAX_WAITING) return socket.terminate();
+	if (socket.readyState === WebSocket.OPEN) socket.send(message);
+};
 
 @singleton()
 export class MessageHandler {
@@ -63,7 +69,7 @@ export class MessageHandler {
 	);
 	// perMessageDeflate compresses frames — the repetitive ~2KB GameFrame JSON shrinks
 	// a lot over the wire, so remote viewers at 60fps cost far less bandwidth.
-	private expressWss: WebSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true });
+	private expressWss: WebSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true, maxPayload: MAX_MESSAGE });
 	private expressWsConnections: Map<string, WebSocket> = new Map();
 	private access = new DeviceAccess(() => this.storeSettings.getAuthorizationKey(), (socketId, isNew) => {
 		if (isNew) this.welcome(socketId);
@@ -215,6 +221,8 @@ export class MessageHandler {
 		this.expressWss.on('connection', (socket: WebSocket, request: http.IncomingMessage) => {
 			// A broken message is an error of the socket, and without a listener the end of Froggi.
 			socket.on('error', (err) => this.log.warn('Express WS error:', err.message));
+			const visitor = visitorOf(request);
+			if (isForeign(request, visitor)) return socket.close(1008, 'Not a page of Froggi');
 			if (this.expressWsConnections.size >= MAX_REMOTE_CLIENTS) {
 				this.log.info('Express WS rejected — viewer limit reached');
 				try {
@@ -224,20 +232,19 @@ export class MessageHandler {
 				return;
 			}
 			const socketId = newId();
+			this.access.arrived(socketId, visitor);
+			if (!this.access.mayAsk(socketId, 10)) { // everything a page shows, again and again
+				this.access.forget(socketId);
+				return socket.close(1013, 'Too many connections');
+			}
 			(socket as WebSocket & { isAlive?: boolean }).isAlive = true;
 			socket.on('pong', () => { (socket as WebSocket & { isAlive?: boolean }).isAlive = true; });
 			this.expressWsConnections.set(socketId, socket);
-			this.access.arrived(socketId, visitorOf(request));
 			this.log.info('Express WS connected:', socketId);
 
 			socket.on('message', (raw) => {
 				try {
-					const data = JSON.parse(raw.toString());
-					this.fromDevice(socketId, data);
-					// Keep-alives and an overlay's media requests change nothing for this client — no full state
-					// re-send (it made every Highlight Replay request reload the whole overlay data).
-					const passive = Object.keys(data).every((k) => PASSIVE_TOPICS.has(k));
-					if (!passive) this.initData(socketId);
+					this.fromDevice(socketId, raw.toString());
 				} catch (err) {
 					this.log.error('Express WS message error:', err);
 				}
@@ -296,14 +303,13 @@ export class MessageHandler {
 	}
 
 	private initWebSocket() {
-		this.webSocketWorker.on('message', (value: string | { closed: string } | { opened: string; visitor: Visitor }) => {
+		this.webSocketWorker.on('message', (value: { closed: string } | { opened: string; visitor: Visitor } | { from: string; said: string }) => {
 			try {
-				if (typeof value === 'object' && 'closed' in value) return this.deviceGone(value.closed);
-				if (typeof value === 'object' && 'opened' in value) return void this.access.arrived(value.opened, value.visitor);
-				const { socketId, ...data } = JSON.parse(value as string);
-				if (!socketId) return;
-				this.fromDevice(socketId, data);
-				this.initData(socketId);
+				if ('closed' in value) this.deviceGone(value.closed);
+				else if ('opened' in value) {
+					this.access.arrived(value.opened, value.visitor);
+					this.initData(value.opened);
+				} else this.fromDevice(value.from, value.said);
 			} catch (err) {
 				this.log.error('WebSocket message error:', err);
 			}
@@ -318,25 +324,71 @@ export class MessageHandler {
 
 	private deviceGone(socketId: string) {
 		this.access.forget(socketId);
+		this.refreshing.delete(socketId);
 		this.localEmitter.emit('DeviceGone', socketId);
 	}
 
-	/** A message from another device, over the Wi-Fi port (3100) or the public link (3200). */
-	private fromDevice(socketId: string, { AuthorizationKey: key, AuthorizationDevice: device, ...message }: Record<string, unknown>) {
+	/** What another device said, over the Wi-Fi port (3100) or the public link (3200). */
+	private fromDevice(socketId: string, said: string) {
+		// Over the link nothing gets lost without a word: the page connects again after a pause and asks anew.
+		const tooMuch = () => this.expressWsConnections.get(socketId)?.close(1013, 'Too many questions');
+		// Both before it is read: packed, megabytes are a few KB on the line.
+		if (!this.access.mayAsk(socketId)) return tooMuch();
+		if (said.length > MAX_QUESTION && !this.access.has(socketId)) return;
+		const { AuthorizationKey: key, AuthorizationDevice: device, ...message } = JSON.parse(said) as Record<string, unknown>;
+		if ('HighlightFramesRequest' in message && !this.access.mayAsk(socketId, 9)) return tooMuch(); // a game's whole replay is read for it
 		if (this.access.note(socketId, key, device)) this.welcome(socketId);
 		const hasPassword = Boolean(key) && this.access.has(socketId);
 		for (const [topic, value] of Object.entries(message)) {
+			if (DEVICE_CHAT_TOPICS.includes(topic)) {
+				if (hasPassword) this.phoneChat(socketId, topic, Array.isArray(value) ? value[0] : undefined);
+				continue;
+			}
 			// Dropped without a word: the device asks for the password by itself when the person tapped something.
 			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
 			const args = value as unknown[];
 			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
-			else if (topic === 'StationSeat') this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.takeSeat(args[0], args[1]));
+			else if (topic === 'StationSeat') this.seat(socketId, args[0], args[1]);
+			else if (topic === 'HighlightFramesRequest') this.clientEmitter.emit(topic, args[0] as string, args[1] as number, args[2] as number, socketId);
 			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
 			// A phone asks whether its link still plays (the host's own pages have none).
 			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]));
 		}
 		this.sendAuthorizedMessage(socketId);
+		this.answer(socketId, Object.keys(message));
+	}
+
+	/** What a device sent can be refused, or is shown there before it is true: it gets the truth again. A tap in stage striking only
+	 *  changes the set, keep-alives and an overlay's media requests change nothing. */
+	private answer(socketId: string, topics: string[]) {
+		const changes = topics.filter((topic) => !PASSIVE_TOPICS.has(topic));
+		if (changes.some((topic) => !Object.hasOwn(STRIKE_PLAYER_TOPICS, topic))) this.refresh(socketId);
+		else if (changes.length) this.sendInitMessage(socketId, 'StrikeState', this.storeStrike.getStrikeState());
+	}
+
+	/** Everything again, at most once a second: that is megabytes, and a page could ask in a loop. Asked meanwhile = once more afterwards. */
+	private refresh(socketId: string) {
+		if (this.refreshing.has(socketId)) return void this.refreshing.set(socketId, true);
+		this.refreshing.set(socketId, false);
+		void this.initData(socketId).catch((err) => this.log.error('Could not send the state:', err)).finally(() => setTimeout(() => {
+			const again = this.refreshing.get(socketId);
+			this.refreshing.delete(socketId);
+			if (again) this.refresh(socketId);
+		}, 1000));
+	}
+	private readonly refreshing = new Map<string, boolean>();
+
+	/** Player 0 only asks whether its code still works, and hears nothing when it does. */
+	private seat(socketId: string, player: unknown, key: unknown) {
+		const away = this.access.isAway(socketId), seat = this.storeStrike.takeSeat(player, key, away);
+		if (player !== 0 || !this.storeStrike.isCode(key, away)) this.sendInitMessage(socketId, 'StrikeSeat', seat);
+	}
+
+	/** To a phone's own chat (chat/phoneChats.ts), only for a device with the host password. No topic = how it stands. */
+	private phoneChat(socketId: string, topic?: string, value?: unknown) {
+		const phone = this.access.has(socketId) && this.access.hashOf(socketId);
+		if (phone) this.localEmitter.emit('ChatFromPhone', socketId, phone, topic, value);
 	}
 
 	/** The device has access from now on. */
@@ -355,6 +407,7 @@ export class MessageHandler {
 		if (socketId && !password) return;
 		this.storeSettings.setAuthorizationKey(password);
 		if (socketId) this.access.knows(socketId, password);
+		this.localEmitter.emit('PasswordChanged');
 		this.sendAuthKey();
 		for (const id of this.access.devices()) {
 			this.sendAuthorizedMessage(id);
@@ -373,6 +426,7 @@ export class MessageHandler {
 		// Otherwise only told when it changes: a page that opens later would say "not installed".
 		this.sendInitMessage(socketId, 'TailscaleStatus', this.tailscaleLastStatus ?? { installed: false, authenticated: false, funnelActive: false });
 		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
+		if (socketId) this.phoneChat(socketId);
 	}
 
 	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */
@@ -388,9 +442,7 @@ export class MessageHandler {
 		// Serialize once and reuse for the worker (3100) and every express (3200) client.
 		const msg = forDevices(topic, payload);
 		this.webSocketWorker.postMessage(msg);
-		this.expressWsConnections.forEach((socket) => {
-			if (socket.readyState === WebSocket.OPEN) socket.send(msg);
-		});
+		this.expressWsConnections.forEach((socket) => sendTo(socket, msg));
 	}
 
 	private sendElectronMessage<J extends keyof MessageEvents>(topic: J, ...payload: Parameters<MessageEvents[J]>) {
@@ -416,9 +468,7 @@ export class MessageHandler {
 		if (HOST_DATA_TOPICS.includes(topic) && !this.access.has(socketId)) return;
 		const expressClient = this.expressWsConnections.get(socketId);
 		if (expressClient) {
-			if (expressClient.readyState === WebSocket.OPEN) {
-				expressClient.send(forDevices(topic, payload));
-			}
+			sendTo(expressClient, forDevices(topic, payload));
 		} else {
 			this.webSocketWorker.postMessage(forDevices(topic, payload, socketId));
 		}
@@ -510,11 +560,6 @@ export class MessageHandler {
 		return this.tailscaleUrl ?? this.ngrokUrl;
 	}
 
-	/** Froggi's address that works from anywhere, or undefined. */
-	getPublicUrl(): string | undefined {
-		return (this.tailscaleLastStatus?.funnelActive ? this.tailscaleUrl : undefined) ?? this.ngrokUrl;
-	}
-
 	/** ngrok URL only — used for the public lobby invite / connect code (kept consistent with the RPC join secret). */
 	getNgrokUrl(): string | undefined {
 		return this.ngrokUrl;
@@ -523,6 +568,11 @@ export class MessageHandler {
 	/** Tailscale base URL only (MagicDNS, https). Serves the app/overlay port only when Funnel is on. */
 	getTailscaleUrl(): string | undefined {
 		return this.tailscaleUrl;
+	}
+
+	/** Froggi's address that works from anywhere, or undefined. */
+	getPublicUrl(): string | undefined {
+		return (this.tailscaleLastStatus?.funnelActive ? this.tailscaleUrl : undefined) ?? this.ngrokUrl;
 	}
 
 	/** Last-known Tailscale status snapshot, or null before the first detection pass has run. */
@@ -702,9 +752,6 @@ export class MessageHandler {
 	private initEventListeners() {
 		this.clientEmitter.on('CurrentOverlayEditor', (overlayEditor: OverlayEditor) => {
 			this.sendMessage('CurrentOverlayEditor', overlayEditor);
-		});
-		this.clientEmitter.on('InitData', (socketId: string) => {
-			this.initData(socketId);
 		});
 		this.clientEmitter.on('AuthorizationKeyUpdate', (key) => this.changePassword(key));
 		this.clientEmitter.on('Notification', (message: string, type: NotificationType) => {

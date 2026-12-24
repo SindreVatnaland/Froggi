@@ -3,28 +3,35 @@ import { WEBSOCKET_PORT } from '../../../frontend/src/lib/models/const';
 import type { MessageEvents } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { parentPort } from 'worker_threads';
 import { newId } from '../../utils/functions';
-import { visitorOf } from '../../utils/deviceAccess';
+import { MAX_MESSAGE, MAX_WAITING, isForeign, visitorOf } from '../../utils/deviceAccess';
 import { NotificationType } from '../../../frontend/src/lib/models/enum';
 
-const webSocketServer = new WebSocketServer({ port: WEBSOCKET_PORT, perMessageDeflate: true });
+const webSocketServer = new WebSocketServer({ port: WEBSOCKET_PORT, perMessageDeflate: true, maxPayload: MAX_MESSAGE });
 const connections: Connection[] = [];
 
-// Local clients (OBS browser sources, same-network devices) get their own,
-// roomier limit than remote viewers — too many still degrades the host.
+// Devices on the same network get a roomier limit than remote viewers: too many still degrades the host.
+// Pages on this computer have none (OBS browser sources), else a phone finds no place beside ten of them.
 const MAX_LOCAL_CLIENTS = 10;
+/** New ones from one address in a second: each gets everything Froggi knows, and a loop of them would stop it. */
+const MAX_NEW = 25;
+let second = 0, came = new Map<string, number>();
 
 interface Connection {
     socket: WebSocket,
     id: string,
-    /** Froggi's own hidden page that a picture is taken of (utils/overlayPicture.ts): open for a few seconds, and not counted. */
-    picture: boolean,
+    /** A page on this computer: OBS sources, and the hidden page a picture is taken of (utils/overlayPicture.ts). Not counted. */
+    here: boolean,
 }
 
 webSocketServer.on('connection', (socket: WebSocket, request) => {
     socket.on('error', (err) => console.log('WebSocket error:', err.message)); // without a listener the end of Froggi
     const visitor = visitorOf(request);
-    const picture = visitor.link && request.url === '/?picture'; // from this computer
-    if (!picture && connections.filter((connection) => !connection.picture).length >= MAX_LOCAL_CLIENTS) {
+    if (isForeign(request, visitor)) return socket.close(1008, 'Not a page of Froggi');
+    const here = visitor.link && !visitor.away;
+    const now = Math.floor(Date.now() / 1000);
+    if (now !== second) [second, came] = [now, new Map()];
+    came.set(visitor.who, (came.get(visitor.who) ?? 0) + 1);
+    if (!here && (came.get(visitor.who)! > MAX_NEW || connections.filter((connection) => !connection.here).length >= MAX_LOCAL_CLIENTS)) {
         console.log('Local WS rejected — connection limit reached');
         try {
             socket.send(JSON.stringify({ Notification: [`Froggi is at its local connection limit (${MAX_LOCAL_CLIENTS}).`, NotificationType.Warning] }));
@@ -33,13 +40,12 @@ webSocketServer.on('connection', (socket: WebSocket, request) => {
         return;
     }
     console.log('New WebSocket Connection');
-    const connection: Connection = { socket: socket, id: newId(), picture };
+    const connection: Connection = { socket: socket, id: newId(), here };
     (socket as WebSocket & { isAlive?: boolean }).isAlive = true;
     socket.on('pong', () => { (socket as WebSocket & { isAlive?: boolean }).isAlive = true; });
     connections.push(connection);
     parentPort?.postMessage({ opened: connection.id, visitor });
     initSocket(socket);
-    initData(connection.id);
     console.log("Websocket connections:", connections.length);
 
 });
@@ -58,15 +64,8 @@ setInterval(() => {
 
 const initSocket = (socket: WebSocket) => {
     socket.addEventListener("message", (message: WebSocket.MessageEvent) => {
-        let parse: Record<string, unknown>;
-        try {
-            parse = JSON.parse(message.data as string);
-        } catch {
-            return;
-        }
-        if (typeof parse !== 'object' || !parse) return;
-        parse["socketId"] = connections?.find(conn => conn.socket === message.target)?.id ?? "";
-        parentPort?.postMessage([JSON.stringify(parse)]);
+        const from = connections.find(conn => conn.socket === message.target)?.id;
+        if (from) parentPort?.postMessage({ from, said: String(message.data) });
     });
 
     socket.addEventListener('close', () => {
@@ -83,6 +82,12 @@ const initSocket = (socket: WebSocket) => {
     });
 }
 
+/** A page that doesn't read what it gets is cut off, before all of it is in Froggi's memory. */
+const sendTo = (socket: WebSocket | undefined, message: string) => {
+    if (socket && socket.bufferedAmount > MAX_WAITING) socket.terminate();
+    else socket?.send(message);
+}
+
 parentPort?.on("message", <J extends keyof MessageEvents>(message: string) => {
     const parse = JSON.parse(message);
     const socketId = parse["socketId"];
@@ -92,19 +97,9 @@ parentPort?.on("message", <J extends keyof MessageEvents>(message: string) => {
             const message = JSON.stringify({
                 [`${topic}`]: payload,
             });
-            connections.forEach((conn: any) => {
-                conn.socket.send(
-                    message,
-                );
-            });
+            connections.forEach(({ socket }) => sendTo(socket, message));
         } else {
-            connections.find(conn => conn.id === socketId)?.socket.send(message);
+            sendTo(connections.find(conn => conn.id === socketId)?.socket, message);
         }
     }
 })
-
-const initData = (socketId: string) => {
-    parentPort?.postMessage(JSON.stringify({
-        ["InitData"]: socketId,
-    }));
-}
