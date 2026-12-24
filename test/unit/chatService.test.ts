@@ -207,9 +207,9 @@ describe('the chat', () => {
 		expect(await chat.otherChats('banana')).toEqual([]);
 		expect(await chat.readChat((await chat.otherChats())[0].id)).toBe('Person: Make a stock counter\n\nAI: Done, it pops.');
 		expect(await chat.readChat('nope')).toBeNull();
-		expect(tokens.callerOf(token)).toBe('app'); // its answer is done
-		expect(tokens.callerOf(tokens.temporary().token)).toBe('window');
-		expect(tokens.callerOf(tokens.create('cursor'))).toBe('app');
+		expect(tokens.askerOf(token).caller).toBe('app'); // its answer is done
+		expect(tokens.askerOf(tokens.temporary().token).caller).toBe('window');
+		expect(tokens.askerOf(tokens.create('cursor')).caller).toBe('app');
 	});
 
 	it('an answer that is cut off by another chat keeps what was written; a deleted chat is gone', async () => {
@@ -312,10 +312,11 @@ describe('the chat', () => {
 
 	describe('attached files', () => {
 		const picture = 'data:image/png;base64,AAAA';
-		const logo: ChatFile = { name: 'My logo.png', about: 'image, 64×64', picture, data: Buffer.from('the original').toString('base64') };
+		const large = 'data:image/jpeg;base64,BBBB';
+		const logo: ChatFile = { name: 'My logo.png', about: 'image, 64×64', picture, large, data: Buffer.from('the original').toString('base64') };
 
 		it('are kept whole on this computer, and the AI only hears their names', async () => {
-			const { client, seen, folder } = await start();
+			const { client, seen, folder, tokens } = await start();
 			const font = path.join(folder, 'Title.ttf');
 			fs.writeFileSync(font, 'letters');
 			client.emit('ChatSend', 'Put it top left', '[Open in Froggi: Settings (/settings)]', [logo, logo, { name: 'Title.ttf', about: 'font', picture, path: font }]);
@@ -328,7 +329,10 @@ describe('the chat', () => {
 			const found = chat.attachedFile(names[0])!;
 			expect([fs.readFileSync(found.file, 'utf8'), found.picture]).toEqual(['the original', picture]);
 			expect(fs.readFileSync(chat.attachedFile('Title.ttf')!.file, 'utf8')).toBe('letters');
-			for (const elsewhere of ['../../../froggi.sqlite', found.file, 'look', '', 'nope.png']) expect(chat.attachedFile(elsewhere)).toBeNull();
+			const { attached } = tokens.askerOf(asked[0].question.token); // the same for the AI's tools
+			expect([attached('Title.ttf')!.read().toString(), attached(names[0])!.picture, attached(names[0])!.large, attached('nope.png')]).toEqual(['letters', picture, large, null]);
+			expect(JSON.stringify(seen.messages)).not.toContain('BBBB'); // only for reports
+			for (const elsewhere of ['../../../froggi.sqlite', found.file, 'look', 'large', '', 'nope.png']) expect(chat.attachedFile(elsewhere)).toBeNull();
 			// Only the chat they are attached to finds them by name.
 			expect(fileOf('window', names[0])).toEqual({ filePath: found.file });
 			expect(fileOf('app', names[0])).toEqual({ filePath: names[0] });

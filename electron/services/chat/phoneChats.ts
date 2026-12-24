@@ -1,13 +1,16 @@
 import { randomUUID } from 'crypto';
+import { nativeImage } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { NotificationType } from '../../../frontend/src/lib/models/enum';
 import { CHAT_AIS, type ChatAi, type ChatModel, type ChatPhone } from '../../../frontend/src/lib/models/types/chat';
 import type { MessageEvents, TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
+import { MOST_ATTACHED, MOST_ATTACHED_BYTES, reportFileKind, sizeInWords } from '../../../frontend/src/lib/utils/reportFiles';
 import type { McpTokens } from '../mcp/mcpTokens';
 import type { MessageHandler } from '../messageHandler';
-import { Conversation, ENGINES, isAi } from './conversation';
+import { Conversation, ENGINES, isAi, shrink } from './conversation';
 import type { ChatAccess, ChatQuestion } from './engine';
+import { attachedLine, freeName, type FilePart } from './files';
 
 /** A phone that may use the chat. `hash` = its own id, as deviceAccess.ts tells it; `id` = made up, for the list in Settings. */
 interface AllowedPhone {
@@ -24,6 +27,8 @@ const LONGEST_MESSAGE = 20_000;
 /** Looking starts every AI's own program, so what it found counts for a while: shorter while none is ready, somebody may be signing in. */
 const LOOK_AGAIN_MS = 5 * 60_000;
 const NONE_READY_MS = 60_000;
+/** What one phone's chat keeps of its files; the oldest go first. */
+const MOST_KEPT_BYTES = 4 * MOST_ATTACHED_BYTES;
 /** How long the computer shows that a phone asks. */
 const TOAST_MS = 15_000;
 
@@ -40,7 +45,7 @@ interface Shared {
 /**
  * The chat on phones: only on those somebody at the computer allowed. Every message is looked up here for the phone it came
  * from; messageHandler lets it this far only with the host password. Each phone has a conversation of its own, beside the
- * window's: Froggi's own tools, no files, no added servers, nothing in the database. It ends with Froggi.
+ * window's: Froggi's own tools and what was attached to it, no added servers, nothing in the database. It ends with Froggi.
  * Neither a phone's name nor its hash is ever logged. See .claude/rules/chat.md.
  */
 export class PhoneChats {
@@ -49,6 +54,8 @@ export class PhoneChats {
 	/** The open pages of each phone. */
 	private pages = new Map<string, Set<string>>();
 	private talks = new Map<string, Conversation>();
+	/** What was attached on each phone, by name, for that phone's own answers. */
+	private files = new Map<string, Map<string, { data: Buffer; isPhoto: boolean }>>();
 	/** The models of each AI that was looked at; null = it can't answer. */
 	private found = new Map<ChatAi, ChatModel[] | null>();
 	private lookedAt = 0;
@@ -63,7 +70,7 @@ export class PhoneChats {
 		clientEmitter: TypedEmitter,
 		localEmitter: TypedEmitter,
 	) {
-		localEmitter.on('ChatFromPhone', (device, phone, topic, value) => this.hear(device, phone, topic, value));
+		localEmitter.on('ChatFromPhone', (device, phone, topic, value, files) => this.hear(device, phone, topic, value, files));
 		localEmitter.on('DeviceGone', (device) => {
 			for (const [phone, pages] of this.pages) if (pages.delete(device) && !pages.size) this.pages.delete(phone);
 		});
@@ -100,7 +107,7 @@ export class PhoneChats {
 		return Array.isArray(stored) ? stored : [];
 	}
 
-	private hear(device: string, phone: string, topic?: string, value?: unknown) {
+	private hear(device: string, phone: string, topic?: string, value?: unknown, files?: unknown) {
 		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
 		const allowed = this.allowed.find((p) => p.hash === phone);
 		// It just arrived, maybe with a chat on its screen that ended with Froggi.
@@ -109,10 +116,11 @@ export class PhoneChats {
 		else if (allowed && topic === 'ChatRequest') {
 			this.send(phone, 'ChatMessages', this.talk(phone).messages);
 			void this.look();
-		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value);
+		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value, files);
 		else if (allowed && topic === 'ChatStop') this.talk(phone).answer?.stop();
 		else if (allowed && topic === 'ChatNew') {
 			this.talk(phone).restart();
+			this.files.delete(phone);
 			this.send(phone, 'ChatMessages', []);
 		} else if (allowed && topic === 'ChatPick') this.pick(allowed, value);
 		this.sendState(phone);
@@ -149,6 +157,7 @@ export class PhoneChats {
 		this.store.set(KEY, this.allowed.filter((p) => p.id !== id));
 		this.talks.get(phone)?.restart();
 		this.talks.delete(phone);
+		this.files.delete(phone);
 		this.log.info('The chat on a phone was taken away');
 		this.sendDevices();
 		this.send(phone, 'ChatMessages', []);
@@ -166,20 +175,47 @@ export class PhoneChats {
 			store: this.store,
 			send: (topic, ...payload) => this.send(phone, topic, ...payload),
 			changed: () => this.sendState(phone),
-			token: () => this.tokens.temporary('phone'),
+			token: () => this.tokens.temporary('phone', (name) => {
+				const found = this.files.get(phone)?.get(name);
+				return found ? { read: () => found.data, picture: found.isPhoto ? asUrl(found.data) : undefined } : null;
+			}),
 		});
 		this.talks.set(phone, talk);
 		return talk;
 	}
 
-	private async ask(phone: AllowedPhone, value: unknown) {
+	/** A photo drawn anew, or a file that a report can take. null = neither: the page says so before it sends one. */
+	private keep(phone: string, file: { name?: unknown; data?: unknown } | null): FilePart | null {
+		const files = this.files.get(phone) ?? new Map();
+		const name = freeName(String(file?.name).slice(-100), (taken) => files.has(taken)), kind = reportFileKind(name);
+		let data: Buffer = Buffer.from(String(file?.data ?? ''), 'base64'), about = `${kind}, ${sizeInWords(data.length)}`;
+		if (!kind) {
+			const photo = nativeImage.createFromBuffer(data), { width, height } = photo.getSize();
+			if (photo.isEmpty()) return null;
+			[data, about] = [photo.toJPEG(85), `image, ${width}×${height}`];
+		}
+		if (!data.length || data.length > MOST_ATTACHED_BYTES) return null;
+		this.files.set(phone, files.set(name, { data, isPhoto: !kind }));
+		let bytes = [...files.values()].reduce((sum, kept) => sum + kept.data.length, 0);
+		for (const [oldest, kept] of files) {
+			if (bytes <= MOST_KEPT_BYTES) break;
+			files.delete(oldest);
+			bytes -= kept.data.length;
+		}
+		return { kind: 'file', name, about, ...(!kind && { picture: shrink(asUrl(data)) }) };
+	}
+
+	private async ask(phone: AllowedPhone, value: unknown, files: unknown) {
 		const text = typeof value === 'string' ? value.trim().slice(0, LONGEST_MESSAGE) : '';
 		const talk = this.talk(phone.hash);
 		const { ai } = this.aisFor(phone);
-		if (!text || !ai || talk.answer) return;
+		if (!ai || talk.answer) return;
+		const attached = (Array.isArray(files) ? files : []).slice(0, MOST_ATTACHED).flatMap((file) => this.keep(phone.hash, file) ?? []);
+		if (!text && !attached.length) return;
 		const wrong = await talk.ask({
 			ai, ...this.shared.picked(ai, this.found.get(ai) ?? []), phone: true,
-			said: [{ kind: 'text', text }], hears: text,
+			said: [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])],
+			hears: [attachedLine(attached, true), text].filter(Boolean).join('\n\n'),
 			access: () => ({ ...this.shared.access(ai), servers: [] }),
 		});
 		if (!wrong) return;
@@ -235,3 +271,5 @@ export class PhoneChats {
 		]);
 	}
 }
+
+const asUrl = (jpeg: Buffer) => `data:image/jpeg;base64,${jpeg.toString('base64')}`;

@@ -76,7 +76,10 @@ export class ChatService {
 				this.save();
 				this.sendStatus();
 			},
-			token: () => this.tokens.temporary(),
+			token: () => this.tokens.temporary('window', (name) => {
+				const found = this.attachedFile(name);
+				return found && { read: () => fs.readFileSync(found.file), picture: found.picture, large: found.large };
+			}),
 		});
 		this.phones = new PhoneChats(this, this.log, store, tokens, messageHandler, clientEmitter, localEmitter);
 		this.prepareFolder();
@@ -284,9 +287,9 @@ export class ChatService {
 	}
 
 	/** What the person attached to this chat, for the AI's tools: where it is, and what it looks like (data URL). */
-	attachedFile(name: string): { file: string; picture?: string } | null {
+	attachedFile(name: string): { file: string; picture?: string; large?: string } | null {
 		const file = this.id && this.files.find(this.id, name);
-		return file ? { file, picture: this.files.look(this.id!, name) } : null;
+		return file ? { file, picture: this.files.look(this.id!, name), large: this.files.look(this.id!, name, 'large') } : null;
 	}
 
 	private pick(ai: ChatAi, model?: string, effort?: string) {

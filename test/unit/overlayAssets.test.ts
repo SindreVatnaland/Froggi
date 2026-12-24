@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { isVideoFile, offText, preloadPlan, shownScene, wholeBox } from '../../frontend/src/lib/utils/overlayAssets';
 import { extensionsOf, fileKind, fileProblem } from '../../frontend/src/lib/utils/overlayFiles';
+import { attachProblem, reportFileKind } from '../../frontend/src/lib/utils/reportFiles';
 import { LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
 
@@ -73,6 +74,16 @@ describe('overlay asset preloading', () => {
 		expect(fileProblem('a.png', 15 * MB + 1)).toBe('"a.png" is too big: an image can be up to 15 MB.');
 		expect(fileProblem('a.mp4', 50 * MB + 1)).toBe('"a.mp4" is too big: a video can be up to 50 MB.');
 		expect(fileProblem('a.ttf', 5 * MB + 1)).toBe('"a.ttf" is too big: a font can be up to 5 MB.');
+	});
+
+	it('a chat also takes what helps with a report: replays, exported overlays, texts', () => {
+		expect(['Game 1.SLP', 'a.froggi', 'b.txt', 'c.log', 'd.json', 'e.png', 'f.exe', 'slp', ''].map(reportFileKind)).toEqual(['replay', 'exported overlay', 'text', 'text', 'text', null, null, null, null]);
+		const MB = 1024 * 1024;
+		expect([attachProblem('a.slp', 10 * MB), attachProblem('a.png', 15 * MB)]).toEqual([null, null]);
+		expect(attachProblem('a.slp', 10 * MB + 1)).toBe('"a.slp" is too big: up to 10 MB.');
+		expect(attachProblem('a.log', 0)).toBe('"a.log" is empty.');
+		expect(attachProblem('a.mp4', 50 * MB + 1)).toBe('"a.mp4" is too big: a video can be up to 50 MB.');
+		expect(attachProblem('a.zip', 1)).toBe('"a.zip" can\'t be used. Froggi takes images, videos, fonts, replays, exported overlays and text files.');
 	});
 
 	it('takes a video of up to 50 MB from this computer, an image of up to 15', async () => {

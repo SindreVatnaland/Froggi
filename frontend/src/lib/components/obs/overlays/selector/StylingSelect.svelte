@@ -242,7 +242,8 @@
 			<datalist id="text-keys">{#each keysOf('text', filledKeys) as key}<option value={key} />{/each}</datalist>
 			<label class="prop"><span>Until then</span><input class="field" type="text" placeholder="Nothing" bind:value={payload.string} /></label>
 		{:else if selectedElementId === CustomElement.CustomBoxIframe}
-			<label class="prop"><span>Web page</span><input class="field" type="text" placeholder="https://" bind:value={payload.url} /></label>
+			<!-- An alert box's address is a key to it: painted over in pictures. -->
+			<label class="prop"><span>Web page</span><input class="field" type="text" placeholder="https://" data-secret bind:value={payload.url} /></label>
 			<NumberInput label="Zoom, %" min={10} max={500} step={10} value={zoom} on:change={(e) => (payload.zoom = e.detail)} />
 		{:else if selectedElementId === CustomElement.PostGameHighlightVideo}
 			<div class="choices">

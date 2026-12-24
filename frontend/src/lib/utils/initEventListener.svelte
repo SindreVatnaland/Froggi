@@ -111,6 +111,7 @@
 	import { isAllowedUnauthenticated } from './authTopics';
 	import { pathOf } from './navHistory';
 	import { needsPassword } from './pages';
+	import { wayOut } from './reportFiles';
 	import { device } from '$lib/components/auth/access';
 	import { get } from 'svelte/store';
 	import { throttle, isNil } from 'lodash';
@@ -826,13 +827,16 @@
 		// Every message gets an answer. Without one the connection is dead, also when nobody closed it (out of the Wi-Fi's reach).
 		// Only a player's phone and the pages with a password act on that (later: the whole state can take a while over a slow line):
 		// an overlay waits for a busy Froggi.
+		// Photos and replays get the time they need, and so does everything behind them.
 		let heardAt = 0;
-		const expectAnswer = () => {
+		let outBy = 0;
+		const expectAnswer = (letters = 0) => {
 			if (!isPlayersPhone() && !needsPassword(pathOf(window.location.pathname))) return;
 			const askedAt = Date.now();
+			outBy = Math.max(outBy, askedAt) + wayOut(letters);
 			setTimeout(() => {
 				if (currentSocketCleanup === cleanup && socket.readyState !== WebSocket.CLOSED && heardAt < askedAt) reconnectNow();
-			}, isPlayersPhone() ? 8000 : 20_000);
+			}, outBy - askedAt + (isPlayersPhone() ? 8000 : 20_000));
 		};
 		const handleWebSocketMessage = ({ data }: { data: any }) => {
 			heardAt = Date.now();
@@ -859,7 +863,7 @@
 			if (socket.readyState === WebSocket.CONNECTING) waiting.push(message);
 			else {
 				socket.send(message);
-				expectAnswer();
+				expectAnswer(message.length);
 			}
 		};
 		_electronEmitter.onAny(emitElectronMessage);
@@ -874,7 +878,10 @@
 			wsActive = true;
 			device.startOver();
 			_electronEmitter.emit('Ping');
-			waiting.splice(0).forEach((message) => socket.send(message));
+			waiting.splice(0).forEach((message) => {
+				socket.send(message);
+				expectAnswer(message.length);
+			});
 			stopKeepAlive();
 			keepAlive = setInterval(() => {
 				if (socket.readyState !== WebSocket.OPEN) return;

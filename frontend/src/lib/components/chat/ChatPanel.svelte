@@ -38,15 +38,16 @@
 	import { afterUpdate, beforeUpdate, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
+	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
 	import ChatServers from './ChatServers.svelte';
 	import ChatText from './ChatText.svelte';
 	import ChatUsage from './ChatUsage.svelte';
 	import { CHAT_AIS, CHAT_EFFORTS, type ChatAi, type ChatFile, type ChatPart } from '$lib/models/types/chat';
 	import { BACKEND_PORT, CHAT_WIDTH } from '$lib/models/const';
-	import { contentOf, lookAt } from '$lib/utils/chatFiles';
+	import { contentOf, lookAt, pastedFiles } from '$lib/utils/chatFiles';
 	import { groupSteps, openPageLine, stepKind, stepName, stepsWords } from '$lib/utils/chatText';
-	import { extensionsOf, fileProblem } from '$lib/utils/overlayFiles';
+	import { extensionsOf } from '$lib/utils/overlayFiles';
+	import { attachProblem, REPORT_FILES } from '$lib/utils/reportFiles';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { chatHistory, chatMessages, chatStatus, currentOverlayEditor, isEditPage, overlays, statsScene } from '$lib/utils/store.svelte';
 
@@ -157,7 +158,7 @@
 	async function attach(added: File[]) {
 		fileNote = '';
 		for (const file of added) {
-			const wrong = files.length + reading >= MOST_FILES ? `Up to ${MOST_FILES} files at once.` : fileProblem(file.name, file.size);
+			const wrong = files.length + reading >= MOST_FILES ? `Up to ${MOST_FILES} files at once.` : attachProblem(file.name, file.size);
 			if (wrong) {
 				fileNote = wrong;
 				continue;
@@ -179,10 +180,8 @@
 		picker.value = ''; // the same one can be picked again
 	};
 	const onPaste = (e: ClipboardEvent) => {
-		const pasted = Array.from(e.clipboardData?.files ?? []);
-		// Text from Word and the like brings a picture of itself along. A copied file brings its name as text.
-		const words = e.clipboardData?.getData('text/plain');
-		if (!pasted.length || (words && !pasted.some((file) => words.includes(file.name)))) return;
+		const pasted = pastedFiles(e);
+		if (!pasted.length) return;
 		e.preventDefault();
 		void attach(pasted);
 	};
@@ -471,7 +470,7 @@
 				<div class="files">
 					{#each files as file, i (file)}
 						<div class="attached" title={file.about}>
-							<img src={file.picture} alt="" />
+							{#if file.picture}<img src={file.picture} alt="" />{:else}<FileText size={16} strokeWidth={1.75} />{/if}
 							<span>{file.name}</span>
 							<button class="btn-quiet" type="button" title="Take away" aria-label="Take {file.name} away" on:click={() => (files = files.filter((_, n) => n !== i))}><X size={13} /></button>
 						</div>
@@ -485,8 +484,8 @@
 				bind:this={input} bind:value={text} on:keydown={onKey} on:paste={onPaste}
 			/>
 			<div class="tools">
-				<input type="file" hidden multiple accept={extensionsOf('image', 'video', 'font').join()} bind:this={picker} on:change={pickFiles} />
-				<button class="btn btn-icon border-transparent" type="button" title="Attach images, videos or fonts" aria-label="Attach files" on:click={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
+				<input type="file" hidden multiple accept={[...extensionsOf('image', 'video', 'font'), ...REPORT_FILES].join()} bind:this={picker} on:change={pickFiles} />
+				<button class="btn btn-icon border-transparent" type="button" title="Attach files" aria-label="Attach files" on:click={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
 				{#if used}
 					{#if (limit?.used ?? 0) >= 90}<span class="dot dot-danger" />{/if}
 					<button class="btn-quiet tabular-nums" type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} on:click={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>

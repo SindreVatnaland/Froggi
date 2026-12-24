@@ -88,8 +88,10 @@ export type ChatPart =
 export interface ChatFile {
 	name: string;
 	about: string;
-	/** What it looks like, small (data URL). */
-	picture: string;
+	/** What it looks like, small (data URL). A replay or a text has none; a phone's is made by Electron. */
+	picture?: string;
+	/** An image, large enough for a report and upright (data URL): Electron doesn't turn a photo that a phone stored on its side. */
+	large?: string;
 	path?: string;
 	data?: string;
 }

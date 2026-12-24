@@ -592,7 +592,7 @@ describe('the chat on a phone', () => {
 		expect(linked(told)).toEqual([...PHONE_PAGES.map((p) => p.path).filter((p) => p !== '/chat'), '/obs/tutorial/<id>'].sort());
 		expect(told).toContain(`Done at the computer: ${AT_THE_COMPUTER}.`);
 		expect(told).toContain('Only Froggi: ');
-		expect(told).not.toMatch(/\/mcp|get_attached_file|list_chats|narrow panel/);
+		expect(told).not.toMatch(/\/mcp|filePath|list_chats|narrow panel/);
 		expect(told).toContain("You can't build or change overlays, flows, commands and webhooks from a phone yet");
 		expect(told).not.toMatch(/preview_overlay_options|ask_for_secret/);
 		expect(chatInstructions(true, [], true)).toContain(MCP_INSTRUCTIONS);

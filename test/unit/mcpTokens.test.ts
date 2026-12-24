@@ -69,11 +69,15 @@ describe('the MCP address', () => {
 	const { tokens } = newTokens();
 	let server: http.Server;
 	let base: string;
+	let reached: object;
 	beforeAll((done) => {
 		const app = express();
 		app.use(blockFunnel);
 		app.use(express.json());
-		for (const p of ['/froggi/mcp', '/froggi/mcp/:token']) app.post(p, requireToken(tokens), (req, res) => res.json({ jsonrpc: '2.0', id: req.body.id, result: { reached: true } }));
+		for (const p of ['/froggi/mcp', '/froggi/mcp/:token']) app.post(p, requireToken(tokens), (req, res) => {
+			reached = res.locals.asker;
+			res.json({ jsonrpc: '2.0', id: req.body.id, result: { reached: true } });
+		});
 		server = app.listen(0, '127.0.0.1', () => {
 			base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/froggi/mcp`;
 			done();
@@ -99,6 +103,19 @@ describe('the MCP address', () => {
 			expect(await post(url)).toEqual({ status: 200, body: { jsonrpc: '2.0', id: 7, error: { code: NO_ACCESS_CODE, message: NO_ACCESS } } });
 		}
 		expect((await post(base, { Authorization: 'Bearer ' })).body).not.toHaveProperty('result');
+	});
+
+	it('an answer of the chat knows who asked and when, whatever is written elsewhere meanwhile', async () => {
+		const attached = () => null, before = Date.now(), one = tokens.temporary('phone', attached);
+		await new Promise((done) => setTimeout(done, 5));
+		const between = Date.now(), other = tokens.temporary('phone');
+		await post(`${base}/${other.token}`);
+		await post(`${base}/${one.token}`);
+		expect(reached).toEqual({ caller: 'phone', askedAt: expect.any(Number), attached });
+		const { askedAt } = reached as { askedAt: number };
+		expect(askedAt >= before && askedAt < between).toBe(true);
+		await post(`${base}/${tokens.create('other')}`);
+		expect(reached).toMatchObject({ caller: 'app', askedAt: Infinity }); // only its own AI knows
 	});
 
 	it('a revoked app is locked out on its next request', async () => {

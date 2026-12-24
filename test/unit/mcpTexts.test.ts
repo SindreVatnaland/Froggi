@@ -7,6 +7,7 @@ import path from 'path';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { froggiMcpServer, LONG_ANSWERS, MCP_INSTRUCTIONS, mcpInstructions, MCP_TEXT_LIMIT } from '../../electron/services/mcp/instructions';
 import { inGameHelp } from '../../electron/services/mcp/computer';
+import type { Asker } from '../../electron/services/mcp/mcpTokens';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 
 jest.mock('electron', () => ({}));
@@ -18,7 +19,7 @@ const connect = async () => {
 	const server = froggiMcpServer('0');
 	for (const file of fs.readdirSync(TOOLS).filter((f) => f.endsWith('.js')))
 		for (const [name, register] of Object.entries(require(path.join(TOOLS, file))))
-			if (/^register.*Tools$/.test(name)) (register as (s: McpServer) => void)(server);
+			if (/^register.*Tools?$/.test(name)) (register as (s: McpServer, asker: Asker) => void)(server, { caller: 'window', askedAt: 0, attached: () => null });
 	const client = new Client({ name: 'test', version: '0' });
 	const [a, b] = InMemoryTransport.createLinkedPair();
 	await Promise.all([server.connect(a), client.connect(b)]);
@@ -73,7 +74,7 @@ describe('what an AI app is told', () => {
 		const { McpServerService } = require('../../electron/services/mcp/mcpServerService');
 		const froggiStore = { getFroggiConfig: () => ({}), getMcpReadEnabled: () => true, getMcpWriteEnabled: () => write };
 		const client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
-		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, caller).connect(a), client.connect(b)]);
+		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, { caller, askedAt: 0, attached: () => null }).connect(a), client.connect(b)]);
 		return names(client);
 	};
 
@@ -91,7 +92,8 @@ describe('what an AI app is told', () => {
 		const changes = /^(?!get_|list_|test_|show_|capture_|describe_).*(overlay|element|layer|scene_command|controller_command|scene_switch|flow|webhook|secret|asset_pack|inject|font)/;
 		expect(phone.filter((name) => changes.test(name))).toEqual(['obs_add_overlay_browser_source']);
 		expect(missing).toEqual(expect.arrayContaining(['save_flow', 'delete_flow', 'create_overlay', 'preview_overlay_options', 'undo_overlay_change', 'set_overlay_injection', 'add_scene_command', 'save_webhook', 'ask_for_secret', 'list_chats']));
-		expect(phone).toEqual(expect.arrayContaining(['correct_startgg_result', 'obs_enable_and_connect', 'submit_feature_request', 'list_overlays', 'get_flow', 'capture_overlay_screenshot']));
+		expect(phone).toEqual(expect.arrayContaining(['correct_startgg_result', 'obs_enable_and_connect', 'submit_feature_request', 'list_overlays', 'get_flow', 'capture_overlay_screenshot', 'get_attached_file']));
+		expect((await handedOut(true, 'app')).filter((name) => /attached|_chat/.test(name))).toEqual([]);
 	});
 
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {

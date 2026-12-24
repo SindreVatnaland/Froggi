@@ -342,7 +342,7 @@ export class MessageHandler {
 		const hasPassword = Boolean(key) && this.access.has(socketId);
 		for (const [topic, value] of Object.entries(message)) {
 			if (DEVICE_CHAT_TOPICS.includes(topic)) {
-				if (hasPassword) this.phoneChat(socketId, topic, Array.isArray(value) ? value[0] : undefined);
+				if (hasPassword) this.phoneChat(socketId, topic, ...(Array.isArray(value) ? [value[0], value[2]] : []));
 				continue;
 			}
 			// Dropped without a word: the device asks for the password by itself when the person tapped something.
@@ -386,10 +386,10 @@ export class MessageHandler {
 		if (player !== 0 || !this.storeStrike.isCode(key, away)) this.sendInitMessage(socketId, 'StrikeSeat', seat);
 	}
 
-	/** To a phone's own chat (chat/phoneChats.ts), only for a device with the host password. No topic = how it stands. */
-	private phoneChat(socketId: string, topic?: string, value?: unknown) {
+	/** To a phone's own chat (chat/phoneChats.ts), only for a device with the host password. No topic = how it stands. `files` = what it attached (ChatSend). */
+	private phoneChat(socketId: string, topic?: string, value?: unknown, files?: unknown) {
 		const phone = this.access.has(socketId) && this.access.hashOf(socketId);
-		if (phone) this.localEmitter.emit('ChatFromPhone', socketId, phone, topic, value);
+		if (phone) this.localEmitter.emit('ChatFromPhone', socketId, phone, topic, value, files);
 	}
 
 	/** The device has access from now on. */

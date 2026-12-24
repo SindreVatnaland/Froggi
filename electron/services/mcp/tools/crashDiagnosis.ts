@@ -3,6 +3,9 @@ import crypto from 'crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { withoutKeys } from './featureRequest';
+import { attachedFor } from '../reportPictures';
+import type { Asker } from '../mcpTokens';
+import { attachedInput } from './reportPicture';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -175,35 +178,47 @@ export function registerCrashDiagnosisReadTools(server: McpServer) {
 	);
 }
 
-export function registerCrashDiagnosisWriteTools(server: McpServer) {
+/** Reports that went out since Froggi started: an AI that tries again and again doesn't fill the developer's channel. */
+let reports = 0;
+const MOST = 10;
+
+export function registerCrashDiagnosisWriteTools(server: McpServer, asker: Asker) {
+	const { caller } = asker;
 	server.registerTool(
 		'submit_crash_report',
 		{
 			description:
-				'Sends a crash report to the Froggi developer: your diagnosis plus the scrubbed log excerpts for the given error ids (from diagnose_errors). ONLY call this after the user explicitly agreed in this conversation to send it — tell them first what will be sent (your summary + the log lines around those errors, with paths/usernames/connect codes/IPs removed).',
+				`Sends a bug report to Froggi's developer, for an error in the log (errorIds from diagnose_errors) and for anything else that looks or works wrong. Your words go out with the log lines around those errors, without errorIds with this session's recent log; user names, codes, passwords and addresses are taken out.
+1. Can you fix it with them, or is it meant to be like that? Then no report.
+2. Something one can see is wrong? A picture shows it at once: ${caller === 'phone' ? '' : 'show_report_picture with "screen" while they have the place open, '}capture_overlay_screenshot for an overlay${caller !== 'app' ? ', or the photo or screenshot they attached' : ''}.${caller !== 'app' ? ' A game was counted or drawn wrong? Its replay (.slp) helps most: ask them to attach it.' : ''}
+3. Show them your text and the pictures, say that log lines go along, and ask. Call this ONLY after their yes in this conversation, with exactly that.`,
 			inputSchema: {
-				summary: z.string().min(10).max(3000).describe('What the user was doing, what went wrong, and your diagnosis.'),
-				errorIds: z.array(z.string()).min(1).max(10),
+				summary: z.string().min(10).max(3000).describe('What they were doing, what they expected, what happened instead, and your diagnosis.'),
+				errorIds: z.array(z.string()).max(10).default([]),
 				sessions: z.number().int().min(1).max(10).default(4).describe('Same value used with diagnose_errors.'),
+				...attachedInput(asker),
 				userConfirmed: z.literal(true).describe('Set only after the user agreed to send the report.'),
 			},
 		},
-		async ({ summary, errorIds, sessions }) => {
-			const { errors } = extractErrors(sessions, true);
-			const picked = errors.filter((e) => errorIds.includes(e.id));
-			if (!picked.length) return text('None of those error ids were found — call diagnose_errors again and use its ids.');
+		async ({ summary, errorIds, sessions, pictures, files }) => {
+			const picked = errorIds.length ? extractErrors(sessions, true).errors.filter((e) => errorIds.includes(e.id)) : [];
+			if (errorIds.length && !picked.length) return text('None of those error ids were found — call diagnose_errors again and use its ids.');
+			if (reports >= MOST) return text(`Nothing was sent: ${MOST} bug reports went out since Froggi started, no AI may send more. The person can: Settings → Feedback → Bug report.`);
+			const added = attachedFor(asker, pictures, files);
+			if ('error' in added) return { ...text(added.error), isError: true };
 			const reporter = mcpContext.errorReporter!;
 			const attachment = picked
 				.map((e) => `### ${e.id} ×${e.count} (${e.firstSeen} → ${e.lastSeen})\n${e.message}\n\n${e.context ?? ''}`)
 				.join('\n\n');
-			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment);
+			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment || undefined, added);
 			if (ok) {
+				reports++;
 				const store = mcpContext.froggiStore!;
 				const flags = store.getErrorFlags();
 				for (const e of picked) flags[e.id] = { status: 'reported', at: new Date().toISOString(), message: e.message };
 				store.setErrorFlags(flags);
 			}
-			return text(ok ? `Crash report sent (${picked.length} error(s)).` : 'Sending failed — this build may have no report channel, or the network is down. Suggest the user report it via Settings → Feedback instead.');
+			return text(ok ? "Bug report sent to Froggi's developer." : 'Sending failed — this build may have no report channel, or the network is down. Suggest the user report it via Settings → Feedback instead.');
 		},
 	);
 }

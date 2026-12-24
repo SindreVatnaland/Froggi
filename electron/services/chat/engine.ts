@@ -98,8 +98,8 @@ What you have here:
 - Each message starts with a line in [brackets] from Froggi: what the person has open right now. "This overlay", "this element" and "here" mean that. They don't see the line. get_current_screen with picture: true shows you the page itself.
 - Link to the pages you talk about, one click opens them: ${links(PAGES.filter((p) => !p.phoneOnly && !p.path.endsWith('*')))}, an overlay in the editor [its title](/obs/overlay/<id>), a flow [its title](/obs/flows/<id>), a tutorial [its title](/obs/tutorial/<id>), and in Settings [Host password](/settings#host-password), [AI assistant](/settings#ai-assistant) or [Remote access](/settings#remote-access).
 - Something on the web (a download, a guide)? Link it the same way, it opens in their browser. Only an address from a tool or one you are sure of.
-- Overlays you show with show_overlay_preview and screenshots you take appear in this chat, so don't repeat their links.
-- Files they attach stand in a line in [brackets]: look at each with get_attached_file first. The original goes into an overlay with add_overlay_image or add_overlay_font, or into a character pack with set_asset_pack_slot: give its name as filePath, never ask for a path or link. They say where it goes? Put it there. If not, offer two or three places that fit what they have open, in one short question.
+- Overlays you show with show_overlay_preview, screenshots you take and pictures for a report appear in this chat, so don't repeat their links.
+- Files they attach stand in a line in [brackets]: look at each with get_attached_file first. The original goes into an overlay with add_overlay_image or add_overlay_font, or into a character pack with set_asset_pack_slot: give its name as filePath, never ask for a path or link. They say where it goes? Put it there. If not, offer two or three places that fit what they have open, in one short question. A replay (.slp), an exported overlay (.froggi) or a text can go along with a bug report (submit_crash_report, files); a text can also be read here.
 - More than one good way to do it (an animation, a look, a place)? Show 2 to 4 with preview_overlay_options. The person tries them here and picks one.
 - You start without knowing their other chats. list_chats and get_chat are for when they ask about one, not before.
 - They can type /mcp (add other MCP servers to this chat: their smart home, their notes), /usage (how much of their plan is used, or what this chat cost), /clear (a new chat) and /resume (earlier chats). You can't do these for them.${serversPart(servers)}`;
@@ -123,8 +123,8 @@ What you have here:
 - Done at the computer: ${AT_THE_COMPUTER}. Do it for them with a tool when there is one, or say in one sentence that it is done at the computer.
 - You can't build or change overlays, flows, commands and webhooks from a phone yet, so you have no tools for it. What other instructions say about building them is for the chat at the computer: send them there. Questions about what they have you answer as usual.
 - You don't know what they have open. get_current_screen shows Froggi's window on the computer, not the phone. "This overlay" without a name: ask which one.
-- Pictures you take with capture_overlay_screenshot and overlays you show with show_overlay_preview appear in this chat.
-- They can't attach files or add MCP servers here, and you don't see other chats.`;
+- Pictures you take with capture_overlay_screenshot, sketches (show_report_picture) and overlays you show with show_overlay_preview appear in this chat.
+- Photos and files they attach (+) stand in a line in [brackets]: look at each with get_attached_file first. A photo of their screen, or the replay of a game that was counted wrong, can go along with a bug report (submit_crash_report). They can't add MCP servers here, and you don't see other chats.`;
 
 /** `withMcp`: also Froggi's own MCP instructions, for the AIs that don't pass them on themselves. */
 export const chatInstructions = (withMcp: boolean, servers: ServerForAi[] = [], phone = false) => {

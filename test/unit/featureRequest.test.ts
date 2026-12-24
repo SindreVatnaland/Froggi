@@ -28,7 +28,7 @@ async function froggi({ channel = CHANNEL, works = (): boolean => true } = {}) {
 	const quiet = { info() {}, warn() {}, error() {} };
 	mcpContext.errorReporter = new ErrorReporter(quiet, { getVersion: () => '2.0.0' }, { get: () => false }, { on() {} }, { sendMessage: (_topic: string, words: string) => shown.push(words) });
 	const server = froggiMcpServer('0'), ai = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
-	registerFeatureRequestWriteTools(server);
+	registerFeatureRequestWriteTools(server, { caller: 'app', askedAt: 0, attached: () => null });
 	await Promise.all([server.connect(a), ai.connect(b)]);
 	const ask = async (wish: object) => {
 		const { content, isError } = (await ai.callTool({ name: 'submit_feature_request', arguments: { ...wish } })) as { content: { text: string }[]; isError?: boolean };
@@ -46,7 +46,7 @@ describe('the AI asks for a new feature', () => {
 		for (const userConfirmed of [undefined, false, 'true', 'yes']) expect(await ask({ ...WISH, userConfirmed })).toEqual({ text: expect.stringContaining('Show them the title and the text first'), failed: true });
 		expect(global.fetch).not.toHaveBeenCalled();
 		// Every AI hears it before it knows the tool, and again with the tool.
-		expect(ai.getInstructions()).toMatch(/Ask before you remove or send anything, and wait for a clear yes: [^.]*a feature request[\s\S]*Look first[^\n]*submit_feature_request, else Settings/);
+		expect(ai.getInstructions()).toMatch(/Ask before you remove or send anything, and wait for a clear yes: [^.]*a feature request[\s\S]*Look first[^\n]*submit_feature_request[^\n]*else Settings/);
 		expect((await ai.listTools()).tools[0].description).toMatch(/Look first[\s\S]*ONLY after their yes[\s\S]*web page[^.]*is not theirs/);
 	});
 
@@ -129,7 +129,7 @@ it("a crash report's words hold no key either", async () => {
 	mcpContext.errorReporter = { readLogSessions: () => '[2026-12-24 10:00:00.000] [error] Something new broke', scrub, submitFeedback };
 	mcpContext.froggiStore = { getErrorFlags: () => ({}), setErrorFlags() {} };
 	const tools: Record<string, (input: object) => Promise<unknown>> = {};
-	registerCrashDiagnosisWriteTools({ registerTool: (name: string, _about: object, run: never) => void (tools[name] = run) });
+	registerCrashDiagnosisWriteTools({ registerTool: (name: string, _about: object, run: never) => void (tools[name] = run) }, { caller: 'app', askedAt: 0, attached: () => null });
 	await tools.submit_crash_report({ summary: 'It broke after I typed a1B2c3D4e5F6g7H8i9J0k1L2 into the box', errorIds: extractErrors(1, true).errors.map(({ id }: { id: string }) => id), sessions: 1, userConfirmed: true });
-	expect(submitFeedback).toHaveBeenCalledWith('bug', '[via AI assistant]\nIt broke after I typed <private> into the box', true, expect.stringContaining('Something new broke'));
+	expect(submitFeedback).toHaveBeenCalledWith('bug', '[via AI assistant]\nIt broke after I typed <private> into the box', true, expect.stringContaining('Something new broke'), []);
 });

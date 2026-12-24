@@ -1,22 +1,27 @@
 <script lang="ts" context="module">
-	/** What was typed and isn't in the chat yet, for when they come back from another page. */
+	import { attachments, type Attached } from '$lib/utils/chatFiles';
+
+	/** What was typed and attached and isn't in the chat yet, for when they come back from another page. */
 	let draft = '';
+	const attached = attachments();
 	/** What was sent last, and how long the chat was then. */
-	let sent: { words: string; at: number } | null = null;
+	let sent: { words: string; files: Attached[]; at: number } | null = null;
 </script>
 
 <script lang="ts">
 	/**
-	 * The chat on a phone that may use it: its own conversation, with the AIs that are set up at the computer. Only words, no
-	 * settings, no earlier chats. Electron holds the conversation and checks every message (electron/services/chat/phoneChats.ts).
+	 * The chat on a phone that may use it: its own conversation, with the AIs that are set up at the computer. No settings, no
+	 * earlier chats. Electron holds the conversation and checks every message (electron/services/chat/phoneChats.ts).
 	 */
 	import { afterUpdate, beforeUpdate, onMount, tick } from 'svelte';
-	import { ChevronDown, SquarePen } from 'lucide-svelte';
+	import { ChevronDown, Plus, SquarePen } from 'lucide-svelte';
+	import Attachments from './Attachments.svelte';
 	import ChatText from './ChatText.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
 	import { CHAT_AIS, type ChatAi } from '$lib/models/types/chat';
 	import { groupSteps, stepsWords } from '$lib/utils/chatText';
+	import { MOST_ATTACHED } from '$lib/utils/reportFiles';
 	import { chatMessages, chatPhone, electronEmitter, isConnected, overlays } from '$lib/utils/store.svelte';
 
 	const EXAMPLES = ['Who won the last game?', 'Is OBS connected?', 'What can you do from here?'];
@@ -39,6 +44,8 @@
 	let text = draft;
 	let input: HTMLTextAreaElement;
 	let list: HTMLElement;
+	let picker: HTMLInputElement;
+	let adder: HTMLButtonElement;
 
 	// Follow the answer, unless the person scrolled up to read.
 	let follow = true;
@@ -64,22 +71,28 @@
 	/** The pen asks first: there is no way back to a phone's earlier chat. */
 	let clearing = false;
 
-	const say = (words: string) => {
-		if (!words.trim() || !ai || busy || !$isConnected) return false;
-		$electronEmitter.emit('ChatSend', words.trim());
+	const say = (words: string, files: Attached[] = []) => {
+		if (!(words.trim() || files.length) || !ai || busy || !$isConnected) return false;
+		$electronEmitter.emit('ChatSend', words.trim(), undefined, files.map(({ name, data }) => ({ name, data, about: '' })));
 		list?.scrollTo(0, list.scrollHeight); // also for who had scrolled up: the answer comes there
 		return true;
 	};
+	/** Photos take a moment over a slow line. */
+	let sending = false;
 	const send = () => {
-		if (say(text)) sent = { words: text.trim(), at: $chatMessages.length };
+		const { files, reading } = $attached;
+		if (!reading && say(text, files)) [sent, sending] = [{ words: text.trim(), files, at: $chatMessages.length }, !!files.length];
 	};
 	/** The field is empty again when the words are in the chat: without a connection they would be gone. */
 	const arrived = (length: number) => {
 		if (!sent || length <= sent.at) return;
 		if (text.trim() === sent.words) text = '';
+		attached.takeAway(...sent.files);
 		sent = null;
 	};
 	$: arrived($chatMessages.length);
+	// It is in the chat, was turned down, or the connection is gone: what Froggi got whole stands in the chat when it is back.
+	$: $chatPhone, $chatMessages.length, $isConnected, (sending = false);
 	$: text, tick().then(grow); // below the line that empties the field
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -114,7 +127,11 @@
 	<div class="messages" role="log" bind:this={list} on:scroll={() => (wasAtEnd = atEnd())}>
 		{#each $chatMessages as message}
 			{#if message.from === 'user'}
-				<div class="mine">{#each message.parts as part}{#if part.kind === 'text'}<p>{part.text}</p>{/if}{/each}</div>
+				<div class="mine">
+					{#each message.parts as part}
+						{#if part.kind === 'file'}<figure>{#if part.picture}<img src={part.picture} alt="" on:load={toEnd} />{/if}<figcaption class="note">{part.name}</figcaption></figure>{:else if part.kind === 'text'}<p>{part.text}</p>{/if}
+					{/each}
+				</div>
 			{:else}
 				{#each groupSteps(message.parts) as part}
 					{#if part.kind === 'text'}
@@ -157,11 +174,14 @@
 	</div>
 
 	<form on:submit|preventDefault={send}>
-		<textarea rows="1" maxlength="20000" placeholder="Ask about Froggi" aria-label="Message" enterkeyhint="send" bind:this={input} bind:value={text} on:keydown={onKey} />
+		<div class="files" hidden={!$attached.files.length && !$attached.reading && !$attached.problem}><Attachments {attached} {adder} locked={sending} /></div>
+		<input type="file" hidden multiple bind:this={picker} on:change={attached.pick} />
+		<button class="btn btn-icon border-transparent" type="button" title="Photos and files" aria-label="Add photos and files" bind:this={adder} disabled={!ai || sending || $attached.files.length + $attached.reading >= MOST_ATTACHED} on:click={() => picker.click()}><Plus size={20} strokeWidth={1.75} /></button>
+		<textarea rows="1" maxlength="20000" placeholder="Ask about Froggi" aria-label="Message" enterkeyhint="send" bind:this={input} bind:value={text} on:keydown={onKey} on:paste={attached.paste} />
 		{#if busy}
 			<button class="btn btn-main" type="button" on:click={() => $electronEmitter.emit('ChatStop')}>Stop</button>
 		{:else}
-			<button class="btn btn-main" disabled={!ai || !text.trim() || !$isConnected}>Send</button>
+			<button class="btn btn-main" disabled={!ai || !(text.trim() || $attached.files.length) || $attached.reading > 0 || sending || !$isConnected}>{sending ? 'Sending…' : 'Send'}</button>
 		{/if}
 	</form>
 </section>
@@ -183,6 +203,8 @@
 	.mine { width: fit-content; max-width: 88%; margin: 1rem 0 1rem auto; padding: 0.5rem 0.75rem; border-radius: 0.375rem; background: var(--tint-color); overflow-wrap: anywhere; }
 	.mine p { white-space: pre-wrap; }
 	.mine:first-child { margin-top: 0; }
+	figure { display: inline-block; max-width: 100%; margin: 0 0.5rem 0.25rem 0; vertical-align: bottom; }
+	figure img { max-width: 100%; max-height: 9rem; border-radius: 0.25rem; }
 	.error { display: flex; align-items: baseline; gap: 0.625rem; margin: 0.5rem 0; padding: 0.375rem 0.75rem; }
 	.picture { display: block; width: 100%; margin: 0.625rem 0; overflow: hidden; }
 	.running { animation: pulse 1.4s ease-in-out infinite; }
@@ -192,7 +214,9 @@
 	.writing i:nth-child(3) { animation-delay: 0.4s; }
 	@keyframes pulse { 50% { opacity: 0.25; } }
 
-	form { display: flex; align-items: flex-end; gap: 0.5rem; margin: 0.5rem 0.75rem 0.625rem; padding: 0.375rem; border: 1px solid var(--secondary-color); border-radius: 0.375rem; }
+	form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.375rem; margin: 0.5rem 0.75rem 0.625rem; padding: 0.375rem; border: 1px solid var(--secondary-color); border-radius: 0.375rem; }
+	.files { --photo: 3.5rem; flex-basis: 100%; min-width: 0; max-height: 12rem; overflow-y: auto; }
+	.files[hidden] { display: none; }
 	/* A phone zooms in on a field with smaller text. */
 	textarea { flex: 1; min-width: 0; max-height: 9rem; padding: 0.3125rem 0.375rem; resize: none; background: transparent; font-size: 1rem; line-height: 1.4; outline: none; }
 	textarea::placeholder { color: var(--muted-color); }

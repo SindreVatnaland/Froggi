@@ -1,7 +1,7 @@
 import type { ElectronLog } from 'electron-log';
 import { delay, inject, singleton } from 'tsyringe';
 import type { App } from 'electron';
-import { app as electronApp } from 'electron';
+import { app as electronApp, nativeImage, type NativeImage } from 'electron';
 import type Store from 'electron-store';
 import os from 'os';
 import fs from 'fs';
@@ -11,7 +11,16 @@ import { BUILD_CRASH_WEBHOOK, BUILD_FEATURE_WEBHOOK } from './reportWebhooks';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from './messageHandler';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
+import { MOST_ATTACHED, MOST_ATTACHED_BYTES, reportFileKind } from '../../frontend/src/lib/utils/reportFiles';
+import { safeName } from '../utils/froggiFile';
 import { looksRandom } from '../../frontend/src/lib/utils/secrets';
+
+/** What goes along with a report: a picture (`name` tells the developer what it shows), or without `type` a file under its own name. */
+export interface ReportFile {
+	name: string;
+	data: Buffer;
+	type?: 'png' | 'jpeg';
+}
 
 /**
  * Sends unhandled errors and process crashes (plus recent logs) to a Discord channel.
@@ -48,7 +57,14 @@ export class ErrorReporter {
 
 		// User-initiated feedback works regardless of crash-report consent (it's an explicit
 		// action), so register it even when automatic crash hooks aren't installed.
-		this.clientEmitter.on('SubmitFeedback', (data) => void this.submitFeedback(data.type, data.message, data.includeLogs));
+		this.clientEmitter.on('SubmitFeedback', async ({ id, type, message, includeLogs, files = [] }) => {
+			// From any device: whatever it sent, it gets an answer.
+			const added = [files].flat().slice(0, MOST_ATTACHED).flatMap((file) => {
+				const data = Buffer.from(String(file?.data ?? ''), 'base64');
+				return reportFile(String(file?.name), data) ?? reportPicture('Added by the person', nativeImage.createFromBuffer(data)) ?? [];
+			});
+			this.messageHandler.sendMessage('FeedbackSent', await this.submitFeedback(type, message, includeLogs, undefined, added), id);
+		});
 
 		// Frontend errors are always logged here; reporting is gated inside report().
 		this.clientEmitter.on('FrontendError', (data) => this.handleFrontendError(data));
@@ -139,8 +155,8 @@ export class ErrorReporter {
 	}
 
 	/** User-submitted feature request or bug report. Always sends (explicit action) when a webhook exists. */
-	async submitFeedback(type: 'feature' | 'bug', message: string, includeLogs: boolean, logOverride?: string): Promise<boolean> {
-		const text = (message ?? '').trim();
+	async submitFeedback(type: 'feature' | 'bug', message: string, includeLogs: boolean, logOverride?: string, files: ReportFile[] = []): Promise<boolean> {
+		const text = String(message ?? '').trim();
 		if (!text) return false;
 		const isBug = type === 'bug';
 		// Feature requests go to the feature webhook (falling back to the crash one if unset);
@@ -164,11 +180,14 @@ export class ErrorReporter {
 						],
 						timestamp: new Date().toISOString(),
 					},
+					// Each with what it is: a sketch must not be taken for the real thing.
+					...files.flatMap(({ name, type }, i) => (type ? [{ title: name, image: { url: `attachment://picture-${i + 1}.${type}` } }] : [])),
 				],
 			};
 
 			const form = new FormData();
 			form.append('payload_json', JSON.stringify(payload));
+			files.forEach(({ name, data, type }, i) => form.append(`files[${i + 1}]`, new Blob([new Uint8Array(data)], type && { type: `image/${type}` }), type ? `picture-${i + 1}.${type}` : name));
 			// Logs only attach to bug reports (and only when opted in) — never feature requests.
 			if (isBug && includeLogs) {
 				const logTail = logOverride ?? this.readLogTail();
@@ -250,6 +269,22 @@ export class ErrorReporter {
 
 	scrub = scrub;
 }
+
+const LONGEST_SIDE = 1600;
+const BIG_PNG = 1.5 * 1024 * 1024; // four of them and a log still fit into one message
+
+/** Drawn anew and not too large: what else stands in a picture's file (where a photo was taken) stays here. null = not a picture. */
+export function reportPicture(name: string, image: NativeImage): ReportFile | null {
+	if (image.isEmpty()) return null;
+	const { width, height } = image.getSize();
+	const fits = Math.max(width, height) <= LONGEST_SIDE ? image : image.resize(width > height ? { width: LONGEST_SIDE } : { height: LONGEST_SIDE });
+	const png = fits.toPNG();
+	if (!png.length) return null; // a line, not a picture
+	return png.length < BIG_PNG ? { name, data: png, type: 'png' } : { name, data: fits.toJPEG(85), type: 'jpeg' };
+}
+
+/** A replay, an exported overlay or a text, as it is. null = none of these, empty or too big. */
+export const reportFile = (name: string, data: Buffer): ReportFile | null => (reportFileKind(name) && data.length && data.length <= MOST_ATTACHED_BYTES ? { name: safeName(name), data } : null);
 
 /** Takes out what says who somebody is, before anything leaves this computer. A log line must not have a name in its sentence:
  *  only the fields of printed objects are found here. */

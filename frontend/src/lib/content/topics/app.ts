@@ -114,7 +114,7 @@ export const appTopics: ContentTopic[] = [
 					'The speech bubble in the left bar (also while you edit an overlay), or Settings → AI assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
 					'Pick the AI at the top of the chat, the model and the effort under the message field. Effort = how long it thinks before it answers: more for big builds, less for quick questions, and more uses more. "Standard effort" is the model\'s own',
 					'Enter sends, Shift + Enter makes a new line, the square button stops an answer',
-					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5',
+					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5. A replay (.slp), an exported overlay (.froggi) or a text file (.txt, .log, .json) can come along too, up to 10 MB: the AI reads a text, and sends any of them with a bug report when you say yes',
 					'Type / for the commands: /mcp, /usage, /model, /effort, /clear (new chat) and /resume (earlier chats)',
 					'"New chat" starts over. The clock at the top holds your earlier chats: open one to go on with it, with any AI, or delete it. They stay on this computer',
 					'It answers short. Ask for more when you want the details',
@@ -244,14 +244,15 @@ export const appTopics: ContentTopic[] = [
 		id: 'feature-requests',
 		title: 'Ask for a new feature',
 		category: 'app',
-		summary: 'Something missing in Froggi? Tell your AI: it looks whether Froggi can do it already, helps you put your wish into words and sends it to Froggi\'s developer when you say so.',
+		summary: 'Something missing in Froggi? Tell your AI: it looks whether Froggi can do it already, helps you put your wish into words, draws how it could look and sends it to Froggi\'s developer when you say so.',
 		blocks: [
 			{
 				type: 'list',
 				text: 'With the AI, in Froggi\'s chat or in your own AI app:',
 				items: [
 					'Say it in your own words and language: "I wish Froggi could…". It looks first, because often Froggi can do it already or a flow can',
-					'Not there yet: it asks a short question or two (what you want to do, when, and why) and shows you the text. It sends it only after your yes',
+					'Not there yet: it asks a short question or two (what you want to do, when, and why), draws how it could look and shows you both. It sends them only after your yes',
+					'Not quite right? "Put the flag on the left" and it draws it again. A photo or picture you attach to Froggi\'s chat, at the computer or on a phone, can go along too',
 					'It needs "Allow edits" in Settings → AI assistant',
 				],
 			},
@@ -266,19 +267,19 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'By hand: Settings → Feedback → Feature request.',
+				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files.',
 			},
 			{
 				type: 'note',
-				text: 'The text goes to Froggi\'s developer with your Froggi and system version, without logs. From what the AI sends, Froggi takes out connect codes, passwords, keys and links to your computer, as far as it recognizes them. Nobody can promise a feature, and no answer comes back into Froggi. To talk about an idea: Froggi\'s Discord (the button in the left bar).',
+				text: 'The text and the pictures you saw go to Froggi\'s developer with your Froggi and system version, without logs. From the AI\'s text Froggi takes out connect codes, passwords, keys and links to your computer, as far as it recognizes them. A picture goes out as you see it, another file as it is. Nobody can promise a feature, and no answer comes back into Froggi. To talk about an idea: Froggi\'s Discord (the button in the left bar).',
 			},
 		],
 	},
 	{
 		id: 'troubleshooting-crash-reports',
-		title: 'Troubleshooting errors and sending crash reports',
+		title: 'Troubleshooting errors and reporting bugs',
 		category: 'app',
-		summary: 'Your AI assistant reads Froggi\'s logs, tells you how to fix things and sends a crash report to the developer when you say so.',
+		summary: 'Your AI assistant reads Froggi\'s logs, tells you how to fix things and sends a bug report to the developer when you say so, with a picture when that helps.',
 		blocks: [
 			{
 				type: 'paragraph',
@@ -286,12 +287,14 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'list',
-				text: 'Sending a crash report:',
+				text: 'Reporting a bug:',
 				items: [
-					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors.',
-					'Manually: Settings → Feedback → Bug report, optionally with logs attached.',
+					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log.',
+					'Something only looks wrong, without an error? Say so with that page open. Claude can take a picture of Froggi\'s window, or use a photo or screenshot you attach, shows it to you and sends it along when you agree. Passwords and links are painted over in its own picture, names are not.',
+					'A game was counted or drawn wrong? Its replay (.slp) helps most. Attach it to Froggi\'s chat and say what is wrong, or add it by hand. An overlay that looks wrong: export it (.froggi) and add that.',
+					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too.',
 					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Privacy.',
-					'Before anything is sent, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them.',
+					'From the AI\'s text and the logs, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them, before anything is sent. A picture goes out as you see it, and a file as it is, with the names and codes in it.',
 				],
 			},
 		],

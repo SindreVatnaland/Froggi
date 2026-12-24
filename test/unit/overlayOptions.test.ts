@@ -116,6 +116,7 @@ describe('a picture of Froggi’s window', () => {
 			['routes/minigames/+page.svelte', 'bind:value={joinHash}'],
 			['lib/components/flows/KeyField.svelte', 'class="key-field"'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={d.url}'], ['lib/components/flows/FlowNodeConfig.svelte', 'bind:value={h.value}'],
 			['lib/components/secrets/SecretDialog.svelte', 'placeholder="A password, token or private address" bind:value'], ['lib/components/secrets/SecretInput.svelte', '{placeholder} bind:value'],
+			['lib/components/obs/overlays/selector/StylingSelect.svelte', 'bind:value={payload.url}'],
 		];
 		const open = places.filter(([file, words]) => {
 			const text = source(file);

@@ -6,6 +6,7 @@ import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { shownScene } from '../../../../frontend/src/lib/utils/overlayAssets';
 import { overlayPicture } from '../../../utils/overlayPicture';
+import { forReport } from '../reportPictures';
 import { previewStateFromReplay, storePreviewState } from '../../../utils/previewStates';
 
 const STATS_SCENES = Object.values(LiveStatsScene) as [string, ...string[]];
@@ -57,7 +58,7 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 			return {
 				content: [
 					{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' },
-					{ type: 'text' as const, text: `"${overlay.title}" — scene ${scene}, ${note}, ${width}×${height}.` },
+					{ type: 'text' as const, text: `"${overlay.title}" — scene ${scene}, ${note}, ${width}×${height}.${forReport('An overlay', png)}` },
 				],
 			};
 		},

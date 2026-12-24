@@ -59,7 +59,7 @@ import { changeContext } from '../../utils/overlayHistory';
 import { blockFunnel } from './blockFunnel';
 import { froggiMcpServer } from './instructions';
 import { addServerTools } from '../chat/servers';
-import { extensionWithToken, McpTokens, requireToken, type McpCaller } from './mcpTokens';
+import { extensionWithToken, McpTokens, requireToken, type Asker } from './mcpTokens';
 import { MCP_APP_LABELS, type McpApp } from '../../../frontend/src/lib/models/types/mcp';
 import { registerObsSetupTools } from './tools/obsSetup';
 import { registerObsReadTools } from './tools/obsRead';
@@ -68,10 +68,11 @@ import { registerAutomationReadTools } from './tools/automationRead';
 import { registerAutomationComboTools } from './tools/automationCombo';
 import { registerAutomationSceneTriggerTools } from './tools/automationSceneTrigger';
 import { registerInjectionWriteTools } from './tools/injectionWrite';
-import { registerChatTools } from './tools/chats';
+import { registerAttachedFileTool, registerChatTools } from './tools/chats';
 import { registerSetReadTools, registerSetWriteTools } from './tools/setResults';
 import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } from './tools/crashDiagnosis';
 import { registerFeatureRequestWriteTools } from './tools/featureRequest';
+import { registerReportPictureTools } from './tools/reportPicture';
 
 /**
  * Embeds an MCP server inside Electron main so a local MCP client (Claude Desktop/Code)
@@ -254,7 +255,8 @@ export class McpServerService {
 		return 'Claude Desktop not found';
 	}
 
-	private buildMcpServer(caller: McpCaller): McpServer {
+	private buildMcpServer(asker: Asker): McpServer {
+		const { caller } = asker;
 		const ownChat = caller === 'window';
 		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
 		if (ownChat && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers);
@@ -276,6 +278,7 @@ export class McpServerService {
 			registerFlowReadTools(server);
 			registerObsReadTools(server);
 			registerSetReadTools(server);
+			if (caller !== 'app') registerAttachedFileTool(server, asker);
 			if (ownChat) registerChatTools(server);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
@@ -293,8 +296,9 @@ export class McpServerService {
 			}
 			registerObsSetupTools(server);
 			registerObsAddSourceTools(server);
-			registerCrashDiagnosisWriteTools(server);
-			registerFeatureRequestWriteTools(server);
+			registerCrashDiagnosisWriteTools(server, asker);
+			registerFeatureRequestWriteTools(server, asker);
+			registerReportPictureTools(server, asker);
 			registerOnlinePlayWriteTools(server);
 			registerGameHistoryWriteTools(server);
 			registerSetWriteTools(server, ownChat ? mcpContext.chatService?.aiName : undefined);
@@ -321,7 +325,7 @@ export class McpServerService {
 
 			const handlePost = async (req: express.Request, res: express.Response) => {
 				try {
-					const server = this.buildMcpServer(res.locals.caller);
+					const server = this.buildMcpServer(res.locals.asker);
 					const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 					res.on('close', () => {
 						void transport.close();

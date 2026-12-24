@@ -175,7 +175,7 @@ export class Conversation {
 }
 
 /** Smaller pictures for the narrow panel: a full screenshot is several megabytes. */
-const shrink = (image: string): string => {
+export const shrink = (image: string): string => {
 	const picture = nativeImage.createFromDataURL(image);
 	if (picture.isEmpty() || picture.getSize().width <= SHRUNK_WIDTH) return image;
 	return `data:image/jpeg;base64,${picture.resize({ width: SHRUNK_WIDTH }).toJPEG(80).toString('base64')}`;

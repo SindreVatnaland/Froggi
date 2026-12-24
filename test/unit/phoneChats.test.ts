@@ -12,7 +12,15 @@ import { SqliteChats } from '../../electron/services/sqlite/sqliteChats';
 import { DeviceAccess } from '../../electron/utils/deviceAccess';
 import { DEVICE_CHAT_TOPICS, HOST_ONLY_TOPICS } from '../../frontend/src/lib/utils/authTopics';
 
-jest.mock('electron', () => ({ app: { getPath: () => '', getVersion: () => '1.0.0' }, dialog: {}, screen: {}, nativeImage: {}, safeStorage: { isEncryptionAvailable: () => false } }));
+/** Stands in for Electron's pictures: "photo …" is one, 1600 px wide, anything else is none. */
+const mockPhoto = (from: string, width = 1600) => ({
+	isEmpty: () => !from.startsWith('photo'), getSize: () => ({ width, height: width / 2 }),
+	resize: ({ width: to }: { width: number }) => mockPhoto(from, to), toJPEG: () => Buffer.from(`${from}, ${width} wide`),
+});
+jest.mock('electron', () => ({
+	app: { getPath: () => '', getVersion: () => '1.0.0' }, dialog: {}, screen: {}, safeStorage: { isEncryptionAvailable: () => false },
+	nativeImage: { createFromBuffer: (data: Buffer) => mockPhoto(data.toString()), createFromDataURL: (url: string) => mockPhoto(Buffer.from(url.split(',')[1], 'base64').toString()) },
+}));
 jest.mock('electron-store', () => class { get = () => undefined; set = () => {}; delete = () => {}; });
 // AIs that do what the test says; `mockReady` = the ones that are set up.
 const asked: { ai: ChatAi; question: ChatQuestion; on: (event: ChatEvent) => void; finish: () => void; stopped: boolean }[] = [];
@@ -338,15 +346,15 @@ describe('every phone has a chat of its own', () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it('Froggi\'s own tools and words only: no files, no added servers, no line about what is open', async () => {
+	it('Froggi\'s own tools only: no added servers, no line about what is open', async () => {
 		const froggi = await start();
 		const nova = await froggi.phone(NOVA, 'Nova');
-		await nova.send({ ChatSend: ['  Look  ', '[Open in Froggi: Secrets]', [{ name: 'a.png', data: 'AAAA' }]] });
+		await nova.send({ ChatSend: ['  Look  ', '[Open in Froggi: Secrets]', [{ name: 'a.png', path: '/etc/passwd', data: 'AAAA' }]] });
 		const [{ question }] = asked;
 		expect(question).toMatchObject({ text: 'Look', servers: [], phone: true, conversation: null });
 		expect(nova.sees.messages[0]).toEqual({ from: 'user', parts: [{ kind: 'text', text: 'Look' }] });
 		// Its access to Froggi is a phone's: no earlier chats, no files of the computer (mcp/tools/chats.ts).
-		expect([froggi.tokens.use(question.token), froggi.tokens.callerOf(question.token), froggi.tokens.list()]).toEqual([true, 'phone', []]);
+		expect([froggi.tokens.use(question.token), froggi.tokens.askerOf(question.token).caller, froggi.tokens.list()]).toEqual([true, 'phone', []]);
 		await answer(asked[0], 'Nice');
 		expect(froggi.tokens.use(question.token)).toBe(false);
 		for (const bad of [5, null, {}, ['x'], '   ']) await nova.send({ ChatSend: [bad] });
@@ -354,6 +362,66 @@ describe('every phone has a chat of its own', () => {
 		expect(asked).toHaveLength(1);
 		await nova.send({ ChatSend: ['x'.repeat(50_000)] });
 		expect(asked[1].question.text).toHaveLength(20_000);
+	});
+
+	describe('photos and files from a phone', () => {
+		const file = (name: string, data: string) => ({ name, data: Buffer.from(data).toString('base64'), about: 'whatever', picture: 'https://x.example/a.png' });
+		const url = (words: string) => `data:image/jpeg;base64,${Buffer.from(words).toString('base64')}`;
+
+		it('its AI hears what they are and finds them by name; the phone gets a small picture back', async () => {
+			const froggi = await start();
+			const nova = await froggi.phone(NOVA, 'Nova');
+			await nova.send({ ChatSend: ['What is wrong here?', null, [file('image.jpg', 'photo of the TV'), file('image.jpg', 'photo of OBS'), file('Game "1".slp', 'every frame'), file('run.exe', 'code')]] });
+			const [{ question }] = asked;
+			expect(question.text).toBe('[Attached: "image.jpg" (image, 1600×800); "image-2.jpg" (image, 1600×800); "Game__1_.slp" (replay, 1 KB). Look at one with get_attached_file.]\n\nWhat is wrong here?');
+			expect(nova.sees.messages[0].parts).toEqual([
+				{ kind: 'file', name: 'image.jpg', about: 'image, 1600×800', picture: url('photo of the TV, 1600 wide, 640 wide') },
+				{ kind: 'file', name: 'image-2.jpg', about: 'image, 1600×800', picture: url('photo of OBS, 1600 wide, 640 wide') },
+				{ kind: 'file', name: 'Game__1_.slp', about: 'replay, 1 KB' },
+				{ kind: 'text', text: 'What is wrong here?' },
+			]);
+			const { attached } = froggi.tokens.askerOf(question.token);
+			expect(attached('image-2.jpg')!.picture).toBe(url('photo of OBS, 1600 wide')); // what the AI looks at is the large one, drawn anew
+			expect([attached('Game__1_.slp')!.read().toString(), attached('Game__1_.slp')!.picture]).toEqual(['every frame', undefined]);
+			expect(['run.exe', 'Game "1".slp', '../image.jpg', ''].map(attached)).toEqual([null, null, null, null]);
+		});
+
+		it('without words too; only that phone\'s chat has them, until it ends', async () => {
+			const froggi = await start();
+			const nova = await froggi.phone(NOVA, 'Nova'), kite = await froggi.phone(KITE, 'Kite');
+			await nova.send({ ChatSend: ['', null, [file('image.jpg', 'photo')]] });
+			await kite.send({ ChatSend: ['Hello'] });
+			const [mine, theirs] = asked.map(({ question }) => froggi.tokens.askerOf(question.token).attached);
+			expect([!!mine('image.jpg'), theirs('image.jpg')]).toEqual([true, null]);
+			await answer(asked[0], 'Nice');
+			await nova.send({ ChatSend: ['And now?'] });
+			expect(froggi.tokens.askerOf(asked[2].question.token).attached('image.jpg')).not.toBeNull(); // still in this chat
+			await answer(asked[2], 'Yes');
+			await nova.send({ ChatNew: [] });
+			await nova.send({ ChatSend: ['Something else'] });
+			expect(froggi.tokens.askerOf(asked[3].question.token).attached('image.jpg')).toBeNull();
+			// Nothing that can be used, or not a list: like an empty message.
+			await answer(asked[3], 'Yes');
+			for (const odd of [[file('run.exe', 'code')], [null, 5, {}, []], {}, 'a.png', [file('empty.txt', '')]]) await nova.send({ ChatSend: ['', null, odd] });
+			expect(asked).toHaveLength(4);
+		});
+
+		it('four at once, and not more than 40 MB in one chat: the oldest go first', async () => {
+			const froggi = await start();
+			const nova = await froggi.phone(NOVA, 'Nova');
+			await nova.send({ ChatSend: ['', null, Array.from({ length: 6 }, (_, i) => file(`${i}.txt`, 'x'))] });
+			expect(nova.sees.messages[0].parts.map((part) => (part as { name: string }).name)).toEqual(['0.txt', '1.txt', '2.txt', '3.txt']);
+			const large = 'x'.repeat(9 * 1024 * 1024);
+			for (let i = 0; i < 5; i++) {
+				await answer(asked.at(-1)!, 'Yes');
+				await nova.send({ ChatSend: ['', null, [file(`large-${i}.log`, large)]] });
+			}
+			const { attached } = froggi.tokens.askerOf(asked.at(-1)!.question.token);
+			expect(['0.txt', 'large-0.log', 'large-1.log', 'large-4.log'].map((name) => !!attached(name))).toEqual([false, false, true, true]);
+			await answer(asked.at(-1)!, 'Yes');
+			await nova.send({ ChatSend: ['', null, [file('huge.log', large + large)]] });
+			expect(asked).toHaveLength(6);
+		});
 	});
 
 	it('nothing else of the chat can be reached from a phone', async () => {

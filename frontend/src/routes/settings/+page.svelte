@@ -7,6 +7,7 @@
 	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
 	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
+	import FeedbackForm from '$lib/components/settings/FeedbackForm.svelte';
 	import GameHistorySettings from '$lib/components/settings/GameHistorySettings.svelte';
 	import McpConnections from '$lib/components/settings/McpConnections.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
@@ -75,23 +76,6 @@
 	const saveLogs = () => $electronEmitter.emit('LogsSave');
 	const copyLogs = () => $electronEmitter.emit('LogsCopy');
 
-	let feedbackType: 'feature' | 'bug' = 'feature';
-	let feedbackMessage = '';
-	let includeLogs = true;
-	const feedbackTypes: { value: 'feature' | 'bug'; label: string }[] = [
-		{ value: 'feature', label: 'Feature request' },
-		{ value: 'bug', label: 'Bug report' },
-	];
-	const submitFeedback = () => {
-		if (!feedbackMessage.trim()) return;
-		// Logs only make sense for bug reports; never attach them to feature requests.
-		$electronEmitter.emit('SubmitFeedback', {
-			type: feedbackType,
-			message: feedbackMessage.trim(),
-			includeLogs: feedbackType === 'bug' && includeLogs,
-		});
-		feedbackMessage = '';
-	};
 	/** Since when a phone may use the chat: "today", else "Dec 20, 2026". */
 	/** With the time: one phone can be there twice, in the browser and as an app, with the same name. */
 	const since = (ms: number) => `${new Date(ms).toDateString() === new Date().toDateString() ? 'today' : new Date(ms).toLocaleDateString([], { dateStyle: 'medium' })}, ${new Date(ms).toLocaleTimeString([], { timeStyle: 'short' })}`;
@@ -365,28 +349,7 @@
 	{/if}
 
 	<h2 class="heading">Feedback</h2>
-	<form class="feedback" on:submit|preventDefault={submitFeedback}>
-		<div class="choices">
-			{#each feedbackTypes as ft}
-				<button type="button" class="choice" aria-pressed={feedbackType === ft.value} on:click={() => (feedbackType = ft.value)}>{ft.label}</button>
-			{/each}
-		</div>
-		<textarea
-			class="field"
-			rows="4"
-			maxlength="3500"
-			aria-label="Your message"
-			placeholder={feedbackType === 'bug' ? 'What went wrong, and how do we see it ourselves?' : 'What would you like Froggi to do?'}
-			bind:value={feedbackMessage}
-		></textarea>
-		{#if feedbackType === 'bug'}
-			<label class="logs">
-				<input type="checkbox" class="switch" bind:checked={includeLogs} />
-				<span>Add recent logs. Names, codes and passwords are taken out</span>
-			</label>
-		{/if}
-		<button class="btn btn-main" disabled={!feedbackMessage.trim()}>Send</button>
-	</form>
+	<FeedbackForm />
 
 	{#if $isElectron}
 		<h2 class="heading">Diagnostics</h2>
@@ -409,7 +372,4 @@
 	.token .field { flex: 1 1 11rem; }
 	details { border-top: 1px solid var(--line-color); }
 	summary:hover { background: var(--tint-color); }
-	.feedback { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
-	.feedback textarea { width: 100%; }
-	.logs { display: flex; align-items: center; gap: 0.625rem; }
 </style>

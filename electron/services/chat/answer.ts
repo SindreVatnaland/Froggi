@@ -46,7 +46,7 @@ export function answerWriter(parts: ChatPart[], shrink: (image: string) => strin
 				const choice = !event.failed && tool.name === 'preview_overlay_options' && optionsIn(event.text);
 				if (choice) return [index, ...add(choice)];
 				// Pictures of the AI's own work. HUD references and the like are only for the AI.
-				if (tool.name.includes('screenshot')) return [index, ...add(...event.images.map((image) => ({ kind: 'image' as const, src: shrink(image) })))];
+				if (/screenshot|report_picture/.test(tool.name)) return [index, ...add(...event.images.map((image) => ({ kind: 'image' as const, src: shrink(image) })))];
 				return [index];
 			}
 			case 'error':

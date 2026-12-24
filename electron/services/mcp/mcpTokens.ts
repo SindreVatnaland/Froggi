@@ -14,6 +14,14 @@ type StoredToken = McpConnection & { hash: string };
 /** Who asks: the chat in Froggi's window (it also has the added servers, earlier chats and attached files), the chat on a phone
  *  (no files of this computer at all), or a connected AI app. */
 export type McpCaller = 'window' | 'phone' | 'app';
+export interface Asker {
+	caller: McpCaller;
+	/** When the person wrote what is being answered (ms): a picture made after that has no yes yet. Infinity = only the other app's own AI knows. */
+	askedAt: number;
+	/** What they attached to that very chat, by its bare name: the file itself, and what it looks like, small and large (data URLs). */
+	attached: (name: string) => { read: () => Buffer; picture?: string; large?: string } | null;
+}
+const ANOTHER_APP: Asker = { caller: 'app', askedAt: Infinity, attached: () => null };
 const KEY = 'mcp.tokens';
 const USED_EVERY_MS = 60_000; // lastUsedAt is saved at most once a minute per app
 
@@ -22,7 +30,7 @@ const isTokenList = (value: unknown): value is StoredToken[] => Array.isArray(va
 
 @singleton()
 export class McpTokens {
-	private temporaryHashes = new Map<string, 'window' | 'phone'>();
+	private temporaryHashes = new Map<string, Asker>();
 	/** Told when the list changed (a new / revoked / newly used connection). */
 	onChange: () => void = () => {};
 
@@ -50,15 +58,15 @@ export class McpTokens {
 	}
 
 	/** For one answer of a chat inside Froggi: only in memory, never stored or listed, gone after `end`. */
-	temporary(chat: 'window' | 'phone' = 'window'): { token: string; end: () => void } {
+	temporary(caller: 'window' | 'phone' = 'window', attached: Asker['attached'] = () => null): { token: string; end: () => void } {
 		const token = `frg_${randomBytes(32).toString('base64url')}`;
 		const hash = hashToken(token);
-		this.temporaryHashes.set(hash, chat);
+		this.temporaryHashes.set(hash, { caller, askedAt: Date.now(), attached });
 		return { token, end: () => void this.temporaryHashes.delete(hash) };
 	}
 
-	callerOf(token: string): McpCaller {
-		return this.temporaryHashes.get(hashToken(token)) ?? 'app';
+	askerOf(token: string): Asker {
+		return this.temporaryHashes.get(hashToken(token)) ?? ANOTHER_APP;
 	}
 
 	/** Works from the app's next request: every request is checked. */
@@ -98,13 +106,13 @@ const clientName = (body: unknown): string | undefined => {
  * Lets a request through only with a valid token: in the address (/froggi/mcp/<token>, works in every app) or as
  * `Authorization: Bearer <token>`. A refusal is a normal JSON-RPC error answering the request's own id, so every app
  * shows its text. As a 401 / 403 it would send people to a login Froggi doesn't have (Claude Code: "Needs
- * authentication"). `res.locals.caller` = who asks (McpCaller).
+ * authentication"). `res.locals.asker` = who asks (Asker).
  */
 export const requireToken = (tokens: McpTokens) => (req: Request, res: Response, next: NextFunction) => {
 	const inAddress: unknown = req.params.token;
 	const token = typeof inAddress === 'string' ? inAddress : /^Bearer\s+(\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
 	if (token && tokens.use(token, clientName(req.body))) {
-		res.locals.caller = tokens.callerOf(token);
+		res.locals.asker = tokens.askerOf(token);
 		return next();
 	}
 	const id = (req.body as { id?: unknown } | undefined)?.id;
