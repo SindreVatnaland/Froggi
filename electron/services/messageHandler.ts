@@ -113,6 +113,7 @@ export class MessageHandler {
 	) {
 		this.log = scopedLog(this.log, 'MessageHandler');
 		this.log.info('Initializing Message Handler');
+		this.app.set('env', 'production'); // error pages without folder paths, which have the computer's user name in them
 		// Before cors: the answers to a call are for no website. Express has taken /in off its url.
 		const calls = new AppCalls((token) => container.resolve(FlowService).calledCard(token));
 		this.app.use('/in', (req: express.Request, res: express.Response) => void calls.answer(req, res));

@@ -295,6 +295,11 @@ describe('what another device gets', () => {
 		expect(FUNNEL_OFF).not.toContain('reset'); // that would clear the other app too
 	});
 
+	it('no web server shows folders on its error pages', () => {
+		for (const file of ['messageHandler.ts', 'mcp/mcpServerService.ts'])
+			expect(fs.readFileSync(path.join(__dirname, '../../../electron/services', file), 'utf8')).toContain("app.set('env', 'production')");
+	});
+
 	it('in development only files of the project go out', () => {
 		const root = path.resolve('/home/me/froggi');
 		const at = `/@fs/${root.replace(/\\/g, '/').replace(/^\//, '')}`; // Windows: /@fs/C:/home/…

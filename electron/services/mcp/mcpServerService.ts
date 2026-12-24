@@ -315,6 +315,7 @@ export class McpServerService {
 		if (this.starting) return this.starting;
 		this.starting = (async () => {
 			const app = express();
+			app.set('env', 'production'); // as in messageHandler: error pages without folder paths
 			app.use(blockFunnel);
 			app.use(express.json());
 
