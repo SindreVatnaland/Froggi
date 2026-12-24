@@ -38,7 +38,7 @@
 	$: fileUrl = fileMode && settings.file ? `${base}/public/custom/${overlayId}/image/${encodeURI(settings.file)}` : null;
 	$: reel = fileMode ? null : ($highlightReels[key] ?? null);
 	$: isImage = reel?.kind === 'image';
-	const srcOf = (clip: HighlightClip) => (/^https?:\/\//i.test(clip.url) ? clip.url : `${base}${clip.url}`);
+	$: srcOf = (clip: HighlightClip) => (/^https?:\/\//i.test(clip.url) ? clip.url : `${base}${clip.url}`);
 
 	/** Video players: the clip on screen + the next 2 loaded and seeked, ready to swap in. */
 	const SLOTS = 3;

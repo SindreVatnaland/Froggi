@@ -101,3 +101,9 @@ export const turnNamed = (games: GameStats[]): GameStats[] =>
 
 export const otherWinner = (result: GameStats['resultOverride']): GameStats['resultOverride'] =>
 	result && result.winnerSlot !== null ? { ...result, winnerSlot: result.winnerSlot === 0 ? 1 : 0 } : result;
+
+/** The score as the live game's HUD shows its players, by port: first the side that has the lowest one. `players` as they are shown: side 1, 2, 1, 2. */
+export const scoreByPort = (players: { playerIndex: number }[], score: number[]): number[] => {
+	const lowest = Math.min(...players.map((p) => p.playerIndex));
+	return players.findIndex((p) => p.playerIndex === lowest) % 2 === 1 ? [score[1], score[0]] : score;
+};

@@ -6,6 +6,8 @@ export enum CustomElement {
     InGamePlayer2Percent = 1003,
     InGameCurrentPlayerPercentDecimal = 1004,
     InGamePlayer1PercentDecimal = 1005,
+    // What a flow's "Set text" card wrote
+    FlowText = 1100,
     // Doubles / ports (text)
     Player1Port = 1900,
     Player2Port = 1901,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { IRONMAN_BOX_ELEMENTS, IRONMAN_TEXT_ELEMENTS, STRIKE_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
 	import { playerOptions, selectedPlayerOption } from '$lib/utils/playerVariants';
-	import { BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
+	import { allPacks, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
 	import { PACK_CHARACTER_ELEMENTS, STRIKE_CHARACTER_ELEMENTS } from '../elementCategories';
 	import Select from '$lib/components/input/Select.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
@@ -14,13 +14,14 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import CodeInput from '$lib/components/input/CodeInput.svelte';
 	import ShadowSelect from './ShadowSelect.svelte';
-	import { assetPacks, flows, overlays, previewTestAnimation, statsScene } from '$lib/utils/store.svelte';
+	import { assetPacks, electronEmitter, flows, overlays, previewTestAnimation, statsScene } from '$lib/utils/store.svelte';
 	import AnimationInput, { ANIMATION_NAMES } from '$lib/components/input/AnimationInput.svelte';
 	import FontSelect from './FontSelect.svelte';
 	import { getNewElementPayload } from '../edit/OverlayHandler.svelte';
 	import Part from '../edit/Part.svelte';
 	import NumberInput from '$lib/components/input/NumberInput.svelte';
-	import { rowMeaning } from '$lib/utils/tournament';
+	import { listOf, MAX_ROWS, rowsOf } from '$lib/utils/overlayRows';
+	import { saveNow } from '../edit/panelDraft';
 	import VisibilitySelect from './VisibilitySelect.svelte';
 	import AnimationTriggerSelect from './AnimationTriggerSelect.svelte';
 	import type { SelectedAnimationTriggerCondition } from '$lib/models/types/animationOption';
@@ -29,10 +30,11 @@
 	import FileUpload from '$lib/components/input/FileUpload.svelte';
 	import { page } from '$app/stores';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
+	import { textKey } from '$lib/utils/highlightReel';
 	import WarningList from '../WarningList.svelte';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
 	import { getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
-	import { cloneDeep, omit, pick } from 'lodash';
+	import { clamp, cloneDeep, omit, pick } from 'lodash';
 	import { AlignCenter, AlignLeft, AlignRight, Plus } from 'lucide-svelte';
 
 	/** Every setting of an element but its place, in groups. Which groups there are depends on the kind of element. */
@@ -56,7 +58,7 @@
 	$: percentSettings = customPercentSettings || (selectedElementId >= 1001 && selectedElementId <= 1006) || (selectedElementId >= 1013 && selectedElementId <= 1015);
 
 	const isStringSettings = (elementId: number) =>
-		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
+		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || elementId === CustomElement.FlowText || IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
 	// Plain stage images for striking overlays (7600–7699) style like images.
 	const isStrikeStageImage = (elementId: number) => elementId >= 7600 && elementId < 7700;
 	const isBoxSettings = (elementId: number) =>
@@ -84,8 +86,12 @@
 
 	// ---- Another kind of element: text settings mean nothing on a box, so those start fresh
 	let prevSelectedElementId = selectedElementId;
+	/** Only a character of a pack has a close-up. */
+	const withoutCloseUp = () => {
+		if (!isPackCharacter && payload?.image?.objectFit === 'crop') payload.image.objectFit = 'contain';
+	};
 	function updateStyle() {
-		if (getSettingsType(selectedElementId) === getSettingsType(prevSelectedElementId)) return;
+		if (getSettingsType(selectedElementId) === getSettingsType(prevSelectedElementId)) return withoutCloseUp();
 		payload = getNewElementPayload(selectedElementId);
 		prevSelectedElementId = selectedElementId;
 	}
@@ -114,12 +120,24 @@
 		{ value: 'scissors', label: 'Scissors' },
 	];
 	const PICTURES = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'];
+	// A line of a list: which one, and how many there are.
+	$: list = listOf({ elementId: selectedElementId, data: payload });
+	$: lines = list ? rowsOf($overlays[$page.params.overlay]?.[$statsScene]?.layers ?? [], list) : null;
+	const setRows = (what: 'rows' | 'columns', field: HTMLInputElement) => {
+		if (!lines) return;
+		const number = clamp(Math.round(field.valueAsNumber || lines[what]), 1, Number(field.max));
+		field.value = String(number);
+		if (number === lines[what]) return;
+		saveNow(); // Froggi changes the lines of what it has saved
+		lines[what] = number;
+		$electronEmitter.emit('OverlayRows', $page.params.overlay, $statsScene, selectedItemId, lines.rows, lines.columns);
+	};
 	$: hasContent =
 		playerChoices.length > 0 ||
-		!!rowMeaning(selectedElementId) ||
+		!!list ||
 		isPackCharacter ||
 		rpsIconSettings ||
-		[CustomElement.CustomString, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, CustomElement.HighlightReplay].includes(selectedElementId);
+		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, CustomElement.HighlightReplay].includes(selectedElementId);
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);
 
 	$: fontName = { [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '';
@@ -170,7 +188,7 @@
 	$: scene = overlay?.[$statsScene];
 	$: filledKeys = flowVideoKeys($flows);
 	/** What the flows have to offer, as suggestions for the field. */
-	const keysOf = (kind: 'media' | 'replay', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
+	const keysOf = (kind: 'media' | 'replay' | 'text', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
 	$: itemWarnings = sceneWarnings(scene, filledKeys)[selectedItemId] ?? [];
 	$: triggerElements = [
 		{ value: SELF, label: 'This element' },
@@ -183,7 +201,7 @@
 	$: zoom = payload.zoom ?? (box ? oldZoom(box, overlay.aspectRatio) : 100);
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description'];
+	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description'];
 	$: styleKey = `${$statsScene}-${getSettingsType(selectedElementId)}`;
 	let savedStyle: ElementPayload | null = null;
 	$: savedStyle = JSON.parse(localStorage.getItem(styleKey) ?? 'null');
@@ -203,6 +221,7 @@
 			image: { ...savedStyle.image, ...pick(payload.image, ['src', 'name']) },
 			font: { ...payload.font, family: savedStyle.font?.family ?? payload.font.family },
 		};
+		withoutCloseUp();
 	};
 </script>
 
@@ -212,6 +231,10 @@
 	<Part name="Content" value={playerChoices.find((o) => o.value === playerChoice)?.label ?? ''} open>
 		{#if selectedElementId === CustomElement.CustomString}
 			<label class="prop"><span>Text</span><input class="field" type="text" bind:value={payload.string} /></label>
+		{:else if selectedElementId === CustomElement.FlowText}
+			<label class="prop"><span>Named</span><input class="field" list="text-keys" value={textKey(payload.text?.key)} on:change={(e) => (payload.text = { key: textKey(e.currentTarget.value) })} /></label>
+			<datalist id="text-keys">{#each keysOf('text', filledKeys) as key}<option value={key} />{/each}</datalist>
+			<label class="prop"><span>Until then</span><input class="field" type="text" placeholder="Nothing" bind:value={payload.string} /></label>
 		{:else if selectedElementId === CustomElement.CustomBoxIframe}
 			<label class="prop"><span>Web page</span><input class="field" type="text" placeholder="https://" bind:value={payload.url} /></label>
 			<NumberInput label="Zoom, %" min={10} max={500} step={10} value={zoom} on:change={(e) => (payload.zoom = e.detail)} />
@@ -258,13 +281,28 @@
 				{#each playerChoices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
 			</Select>
 		{/if}
-		{#if rowMeaning(selectedElementId)}
-			<NumberInput label="Row" min={1} max={32} value={payload.row ?? 1} on:change={(e) => (payload.row = Math.round(e.detail))} />
-			<p class="note">{rowMeaning(selectedElementId)}</p>
+		{#if list}
+			<NumberInput label="Row" min={1} max={MAX_ROWS} value={payload.row ?? 1} on:change={(e) => (payload.row = Math.round(e.detail))} />
+			<p class="note">{list}</p>
+			{#if lines}
+				<div class="prop">
+					<span>The list</span>
+					<div class="insets">
+						<!-- Not while typing: the 1 of 16 would leave one line. -->
+						<label class="inset" title="How many lines it has"><span>Rows</span><input type="number" min="1" max={MAX_ROWS} value={lines.rows} on:change={(e) => setRows('rows', e.currentTarget)} /></label>
+						<label class="inset" title="How many columns they stand in"><span>Columns</span><input type="number" min="1" max="4" value={lines.columns} on:change={(e) => setRows('columns', e.currentTarget)} /></label>
+					</div>
+				</div>
+			{/if}
 		{/if}
 		{#if isPackCharacter}
 			<Select label="Pictures" bind:selected={payload.assetPack}>
-				{#each [...BUILTIN_ASSET_PACKS, ...$assetPacks] as pack (pack.id)}<option value={pack.id}>{pack.title}</option>{/each}
+				{#each allPacks($assetPacks) as pack (pack.id)}<option value={pack.id}>{pack.title}</option>{/each}
+			</Select>
+			<Select label="Show" bind:selected={payload.image.objectFit}>
+				<option value="crop">Close-up</option>
+				<option value="contain">Whole picture</option>
+				<option value="cover">Fill, crop the rest</option>
 			</Select>
 			<a class="note underline" href="/obs/overlay/assets">Your asset packs</a>
 		{/if}
@@ -314,10 +352,12 @@
 {#if imageSettings || customImageSettings}
 	<Part name="Image" open>
 		{#if imageSettings}
-			<Select label="Fit" bind:selected={payload.image.objectFit}>
-				<option value="contain">Whole picture</option>
-				<option value="cover">Fill, crop the rest</option>
-			</Select>
+			{#if !isPackCharacter}
+				<Select label="Fit" bind:selected={payload.image.objectFit}>
+					<option value="contain">Whole picture</option>
+					<option value="cover">Fill, crop the rest</option>
+				</Select>
+			{/if}
 			<div class="prop">
 				<span>Align</span>
 				<div class="choices">

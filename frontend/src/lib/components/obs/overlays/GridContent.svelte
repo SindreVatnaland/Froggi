@@ -2,6 +2,7 @@
 	import type { GridContentItem, Scene } from '$lib/models/types/overlay';
 	import { fly, type TransitionConfig } from 'svelte/transition';
 	import { COL } from '$lib/models/const';
+	import { listOf } from '$lib/utils/overlayRows';
 	import { createAnimation } from './element/animations/Animations.svelte';
 	import ElementBody from './ElementBody.svelte';
 	import { isNil } from 'lodash';
@@ -22,10 +23,10 @@
 	): TransitionConfig => {
 		const { curScene, dataItem } = args;
 		if (isNil(dataItem) || isNil(curScene)) return fly(node, { duration: 0 });
-		const delay =
-			dataItem[COL]?.y +
-			Math.abs(dataItem[COL]?.x + dataItem[COL]?.w / 2 - COL / 2) +
-			(additionalDelay ?? 0);
+		// From the top and the middle on. A list after what stands around it, line by line, each line as a whole (no time set for that: as anything else).
+		const step = listOf(dataItem) ? curScene.animation.layerRenderDelay : 0;
+		const place = step ? COL / 2 + ((dataItem.data.row ?? 1) - 1) * step : dataItem[COL]?.y + Math.abs(dataItem[COL]?.x + dataItem[COL]?.w / 2 - COL / 2);
+		const delay = place + (additionalDelay ?? 0);
 		return createAnimation(
 			node,
 			curScene.animation.in,

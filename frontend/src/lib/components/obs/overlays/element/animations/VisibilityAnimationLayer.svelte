@@ -130,7 +130,7 @@
 				sessionVisibilityOption(option, sessionStats) ||
 				strikeVisibilityOption(option, strikeStateVal) ||
 				ironManVisibilityOption(option, ironMan) ||
-				startggVisibilityOption(option, startgg) ||
+				startggVisibilityOption(option, startgg, dataItem) ||
 				controllerVisibilityOption(option, gameFrame, currentPlayers, currentPlayer, memory)
 			) {
 				return true;

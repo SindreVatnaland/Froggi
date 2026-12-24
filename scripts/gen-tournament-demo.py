@@ -1,156 +1,96 @@
-"""Generates demo-overlays/Tournament.json: a tournament's screens with words and numbers from start.gg.
-Between sets: the top 8. Before a set: who plays, their seeds and what they did against each other.
-In game: names, seeds and score in the corners. After the set: the result.
-start.gg wants its name where its data is shown: a small one on every scene.
-Every line is made of small elements, and what is only there now and then has a condition ("start.gg ...").
-One look everywhere: Froggi's own dark red and cream halves, yellow for what counts right now."""
-import json, pathlib, random, re, sys
+"""Generates Tournament.json: a tournament's screens with words and numbers from start.gg.
+Between sets: the top 8. Before a set: who plays, their seeds and what they did against each other. While they play: the columns
+beside a 4:3 or 73:60 game. After the set: the result. start.gg wants its name where its data is shown: a small one on every scene.
+What is only there now and then has a condition ("start.gg ...")."""
+import pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from demo_overlay_lib import ANIM_NONE, FADE_IN, FADE_OUT, item, no_overlaps, on
+from demo_overlay_lib import *  # noqa: F401,F403
 
 random.seed(41)
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-IDS = {m[1]: int(m[2]) for m in re.finditer(r'^\s*(\w+)\s*=\s*(\d+)', (ROOT / 'frontend/src/lib/models/constants/customElement.ts').read_text(), re.M)}
-
-INK, CREAM, YELLOW = '#450d21ff', '#fbf0e5ff', '#f9c22eff'
-QUIET = {INK: '#d3b1b0ff', CREAM: '#7f5660ff'}  # small words on dark red, on cream
-LINE = '#c4acaaff'
-LEFT, RIGHT, CENTER = 'justify-start', 'justify-end', 'justify-center'
-NAMES, TEXT = 'Roboto Bold Italic', 'A-OTF Folk Pro M'
-STANDINGS, SET, MET = (on(f'start.gg {name}') for name in ('Standings', 'Set', 'Played Before'))
+STANDINGS, FILLED, WON, SET, MET = (on(f'start.gg {name}') for name in ('Standings', 'Row Filled', 'Winner Known', 'Set', 'Played Before'))
 NEVER_MET = SET + [{'start.gg Played Before': 2}]
-
-def el(name, x, y, w, h, *, font=TEXT, row=None, bold=0, **more):
-    data = {**more.pop('data', {}), 'font': {'family': font}, **({'row': row} if row else {}),
-            **({'textStroke': {'size': bold, 'color': more['color']}} if bold else {})}
-    return item(IDS[name], x, y, w, h, data=data, **{'rounded': '', **more})
-
-def text(words, *box, **more):
-    return el('CustomString', *box, string=words, **more)
-
-def box(x, y, w, h, color, **more):
-    return el('CustomBox', x, y, w, h, background=color, **more)
-
-def after(delay, animation=FADE_IN):
-    return {**animation, 'options': {**animation['options'], 'delay': delay}}
-
-def layer(title, *items):
-    return {'title': title, 'items': list(items), 'preview': True, 'id': None}
-
-def scene(*layers, active=True, fallback='menu'):
-    for i, one in enumerate(layers):
-        one['index'] = i
-    fade = {'options': {'delay': 0, 'duration': 250, 'easing': 'sineOut', 'start': 0, 'x': 0, 'y': 0}, 'type': 'fade'}
-    return {
-        'active': active, 'fallback': fallback, 'layers': list(layers), 'font': {'family': TEXT},
-        'animation': {'duration': 250, 'in': fade, 'out': fade, 'layerRenderDelay': 0},
-        'background': {'color': '#000000', 'customImage': {}, 'image': {}, 'opacity': 100, 'type': 'None', 'animation': {'in': ANIM_NONE, 'out': ANIM_NONE}},
-    }
+quiet = lambda behind, **more: dict(color=QUIET[behind], bold=0.6, **more)
 
 # ── Between sets: the top 8 ─────────────────────────────────────────────────────────────────────
-SPLIT, TOP, ROW = 184, 22, 33
+SPLIT, TOP, ROW = 176, 24, 33
 
 def place(n):
-    y = TOP + (n - 1) * ROW
-    look = dict(vis=STANDINGS, vis_in=after(80 * n), color=INK)
-    quiet = {**look, 'color': INK if n == 1 else QUIET[CREAM]}
-    return [
-        el('TournamentStandingsPlace', 194, y + 6, 28, 21, row=n, font=NAMES, **look),
-        el('TournamentStandingsName', 232, y + 7, 172, 19, row=n, font=NAMES, align=LEFT, **look),
-        el('TournamentStandingsRecord', 408, y + 10, 44, 13, row=n, **quiet),
-        el('TournamentStandingsSeed', 462, y + 10, 34, 13, row=n, **quiet),
-    ]
+    y, look = TOP + (n - 1) * ROW, dict(row=n, color=INK)
+    small = {**look, 'color': QUIET[CREAM], 'bold': 0.6}
+    return [said('TournamentStandingsPlace', SPLIT + 10, y + 3, 30, 27, font=NAMES, **look), said('TournamentStandingsName', SPLIT + 50, y + 4, 172, 25, font=NAMES, align=LEFT, **look),
+            said('TournamentStandingsRecord', 404, y + 8, 48, 17, **small), said('TournamentStandingsSeed', 460, y + 8, 40, 17, **small)]
+
+def shown(*items):
+    for one in items:
+        one['data']['visibility']['selectedOptions'] = STANDINGS
+    return items
 
 top_8 = scene(
-    layer('Tournament',
-          text('start.gg', 16, 20, 154, 12, color=QUIET[INK], align=LEFT, vis=STANDINGS),
-          el('TournamentName', 16, 92, 154, 36, font=NAMES, color=CREAM, align=LEFT, vis=STANDINGS),
-          el('TournamentEvent', 16, 132, 154, 16, color=YELLOW, align=LEFT, vis=STANDINGS),
-          el('TournamentEntrants', 16, 226, 154, 32, font=NAMES, color=CREAM, align=LEFT, vis=STANDINGS),
-          text('entrants', 16, 258, 154, 12, color=QUIET[INK], align=LEFT, vis=STANDINGS)),
-    layer('Top 8', text('Sets', 408, 9, 44, 9, color=QUIET[CREAM], vis=STANDINGS), text('Seed', 462, 9, 34, 9, color=QUIET[CREAM], vis=STANDINGS),
-          *[one for n in range(1, 9) for one in place(n)]),
-    layer('First place', box(SPLIT, TOP, 512 - SPLIT, ROW, YELLOW, vis=STANDINGS)),
-    layer('Lines', *[box(196, TOP + n * ROW, 300, 1, LINE, vis=STANDINGS) for n in range(2, 8)]),
-    layer('Halves', box(0, 0, SPLIT, 288, INK, vis=STANDINGS), box(SPLIT, 0, 512 - SPLIT, 288, CREAM, vis=STANDINGS)),
-)
+    layer('Tournament', *shown(
+        text('start.gg', 14, 14, 148, 14, align=LEFT, **quiet(INK)),
+        said('TournamentName', 14, 88, 148, 40, font=NAMES, color=CREAM, align=LEFT), said('TournamentEvent', 14, 130, 148, 20, color=YELLOW, bold=0.6, align=LEFT),
+        said('TournamentEntrants', 14, 222, 148, 40, font=NAMES, color=CREAM, align=LEFT), text('entrants', 14, 258, 148, 16, align=LEFT, **quiet(INK)))),
+    layer('Top 8', *shown(text('Sets', 404, 7, 48, 13, **quiet(CREAM)), text('Seed', 460, 7, 40, 13, **quiet(CREAM)), *[one for n in range(1, 9) for one in place(n)])),
+    layer('First place', box(SPLIT, TOP, 512 - SPLIT, ROW, YELLOW, row=1, vis=FILLED + WON)),
+    layer('Lines', *[box(SPLIT + 10, TOP + (n - 1) * ROW, 512 - SPLIT - 20, 1, LINE, row=n, vis=FILLED) for n in range(3, 9)]),
+    layer('Halves', *shown(box(0, 0, SPLIT, 288, INK), box(SPLIT, 0, 512 - SPLIT, 288, CREAM))),
+    into=anim('fly', 420, 'cubicOut', y=320), out=anim('fade', 200, 'sineIn'), stagger=60)
 
-# ── Two halves: Player 1 on dark red, Player 2 on cream ─────────────────────────────────────────
-HALVES = layer('Halves', box(0, 0, 256, 288, INK), box(256, 0, 256, 288, CREAM))
-ROUND = [layer('Round', el('StrikeRound', 184, 6, 144, 13, color=INK, vis=SET)), layer('Round: background', box(172, 0, 168, 25, YELLOW, rounded='rounded-b-md', vis=SET))]
+# ── Two halves: Player 1 on dark red, Player 2 on cream. Names above, characters at the sides, the middle belongs to the scene ─────
+BAND, SIDE, MIDDLE = 96, 152, 208
+halves = lambda: layer('Halves', box(0, 0, 256, 288, INK), box(256, 0, 256, 288, CREAM))
+round_tab = lambda: [layer('Round', said('StrikeRound', 180, 5, 152, 17, color=INK, bold=0.6, vis=SET)), layer('Round, plate', box(172, 0, 168, 26, YELLOW, vis=SET))]
 
 def people(name_1, name_2):
     return layer('Players',
-                 text('start.gg', 18, 8, 120, 11, color=QUIET[INK], align=LEFT, vis=SET),
-                 el(name_1, 18, 34, 220, 42, font=NAMES, color=CREAM, align=LEFT), el(name_2, 274, 34, 220, 42, font=NAMES, color=INK, align=RIGHT),
-                 text('Seed', 18, 80, 24, 14, color=QUIET[INK], align=LEFT, vis=SET), el('TournamentPlayer1Seed', 45, 80, 24, 14, color=CREAM, align=LEFT, vis=SET),
-                 text('Seed', 446, 80, 24, 14, color=QUIET[CREAM], align=RIGHT, vis=SET), el('TournamentPlayer2Seed', 473, 80, 21, 14, color=INK, align=LEFT, vis=SET))
+                 text('start.gg', 14, 8, 120, 14, align=LEFT, vis=SET, **quiet(INK)),
+                 said(name_1, 14, 32, 228, 42, font=NAMES, color=CREAM, align=LEFT), said(name_2, 270, 32, 228, 42, font=NAMES, color=INK, align=RIGHT),
+                 text('Seed', 14, 74, 30, 16, align=LEFT, vis=SET, **quiet(INK)), said('TournamentPlayer1Seed', 43, 74, 30, 16, color=CREAM, bold=0.6, align=LEFT, vis=SET),
+                 text('Seed', 440, 74, 30, 16, align=RIGHT, vis=SET, **quiet(CREAM)), said('TournamentPlayer2Seed', 473, 74, 25, 16, color=INK, bold=0.6, align=LEFT, vis=SET))
+
+side = lambda p: (p, 0 if p == 1 else 512 - SIDE, BAND, SIDE, 288 - BAND)
+from_side = lambda p: move(380, SIDE, 288 - BAND, dx=(-1 if p == 1 else 1) * SIDE * 3.75)
 
 # ── Before a set: who plays, and what they did against each other ───────────────────────────────
 def earlier(n):
-    y = 190 + (n - 1) * 32
-    look = dict(row=n, vis=MET, vis_in=after(150 * n))
-    return [
-        el('TournamentEarlierSetTournament', 164, y, 126, 13, color=INK, align=LEFT, **look),
-        el('TournamentEarlierSetRound', 164, y + 14, 126, 10, color=QUIET[CREAM], align=LEFT, **look),
-        el('TournamentEarlierSetScore', 302, y + 3, 46, 18, font=NAMES, color=INK, align=RIGHT, **look),
-    ]
+    y, look = 172 + (n - 1) * 38, dict(row=n, vis=MET)
+    return [said('TournamentEarlierSetTournament', SIDE + 10, y + 5, 140, 16, color=CREAM, bold=0.6, align=LEFT, **look), said('TournamentEarlierSetRound', SIDE + 10, y + 20, 140, 13, align=LEFT, **quiet(NIGHT), **look),
+            said('TournamentEarlierSetScore', SIDE + 154, y + 8, 46, 23, font=NAMES, color=CREAM, align=RIGHT, **look)]
 
+SINGLES, DOUBLES = ({'Strike: Fountain of Dreams Locked': locked} for locked in (2, 1))  # only doubles plays without that stage
+known = lambda p: [*on(f'Strike Player {p} Character Selected'), {'Strike Phase: Char Select': 2}]  # the first ones are picked blind
 next_set = scene(
-    *ROUND,
-    people('StrikePlayer1Name', 'StrikePlayer2Name'),
-    layer('Head to head',
-          text('Head to head', 196, 116, 120, 11, color=INK, vis=MET),
-          el('TournamentPlayer1HeadToHead', 186, 125, 54, 52, font=NAMES, color=INK, align=RIGHT, vis=MET),
-          text('-', 244, 125, 24, 52, font=NAMES, color=INK, vis=MET),
-          el('TournamentPlayer2HeadToHead', 272, 125, 54, 52, font=NAMES, color=INK, align=LEFT, vis=MET),
-          *[one for n in (1, 2, 3) for one in earlier(n)]),
-    layer('First meeting', text('First meeting', 176, 136, 160, 20, color=INK, vis=NEVER_MET)),
-    layer('Lines', *[box(164, 217 + n * 32, 184, 1, LINE, vis=MET) for n in (0, 1)]),
-    layer('Card', box(152, 110, 208, 68, YELLOW, vis=MET), box(152, 178, 208, 110, CREAM, vis=MET)),
-    layer('Card: first meeting', box(152, 124, 208, 44, YELLOW, vis=NEVER_MET)),
-    layer('Characters',
-          el('StrikePlayer1Character', 8, 112, 140, 176, fit='contain', vis=on('Strike Player 1 Character Selected'), data={'assetPack': 'builtin-render-left'}),
-          el('StrikePlayer2Character', 364, 112, 140, 176, fit='contain', vis=on('Strike Player 2 Character Selected'), data={'assetPack': 'builtin-render-right'})),
-    HALVES,
-)
-
-# ── In game: the two upper corners, the timer keeps its place ───────────────────────────────────
-in_game = scene(
-    layer('Players',
-          el('MatchPlayer1Tag', 8, 12, 82, 14, font=NAMES, color=CREAM, align=LEFT), el('MatchPlayer2Tag', 422, 12, 82, 14, font=NAMES, color=INK, align=RIGHT),
-          text('Seed', 92, 14, 18, 10, color=QUIET[INK], align=RIGHT, vis=SET), el('TournamentPlayer1Seed', 112, 14, 14, 10, color=QUIET[INK], align=LEFT, vis=SET),
-          text('Seed', 387, 14, 17, 10, color=QUIET[CREAM], align=RIGHT, vis=SET), el('TournamentPlayer2Seed', 406, 14, 14, 10, color=QUIET[CREAM], align=LEFT, vis=SET),
-          el('MatchPlayer1Score', 130, 10, 20, 18, font=NAMES, color=INK), el('MatchPlayer2Score', 362, 10, 20, 18, font=NAMES, color=INK)),
-    layer('Round and tournament',
-          el('StrikeRound', 8, 33, 136, 9, color=INK, align=LEFT, vis=SET),
-          text('start.gg', 368, 33, 40, 9, color=QUIET[INK], align=LEFT, vis=SET), el('TournamentName', 412, 33, 92, 9, color=CREAM, align=RIGHT, vis=SET)),
-    layer('Score', box(128, 8, 24, 22, YELLOW), box(360, 8, 24, 22, YELLOW)),
-    layer('Plates', box(0, 8, 128, 22, INK), box(384, 8, 128, 22, CREAM),
-          box(0, 30, 152, 15, CREAM, vis=SET), box(360, 30, 152, 15, INK, vis=SET)),
-)
+    *round_tab(), people('StrikePlayer1Name', 'StrikePlayer2Name'),
+    layer('Head to head', text('Head to head', SIDE + 10, BAND + 5, MIDDLE - 20, 17, color=INK, bold=0.6, vis=MET),
+          *[said(f'TournamentPlayer{p}HeadToHead', SIDE + 4 + (p - 1) * 104, BAND + 16, 96, 64, font=NAMES, color=INK, vis=MET) for p in (1, 2)], *[one for n in (1, 2, 3) for one in earlier(n)]),
+    layer('First meeting', text('First meeting', SIDE + 10, 170, MIDDLE - 20, 34, font=NAMES, color=INK, vis=NEVER_MET)),
+    layer('Lines', *[box(SIDE + 10, 172 + n * 38, MIDDLE - 20, 1, '#6d3a4aff', vis=MET) for n in (1, 2)]),
+    layer('Behind the head to head', box(SIDE, BAND, MIDDLE, 76, YELLOW, vis=MET), box(SIDE, BAND + 76, MIDDLE, 116, NIGHT, vis=MET), box(SIDE, 160, MIDDLE, 54, YELLOW, vis=NEVER_MET)),
+    layer('Characters', *[one for p in (1, 2) for one in fighters(*side(p), f'StrikePlayer{p}Character', f'StrikePlayer{p}PartnerCharacter', singles=SINGLES, doubles=DOUBLES, vis=known(p), vis_in=from_side(p))]),
+    layer('Not picked yet', *[text('?', side(p)[1], 126, SIDE, 130, bold=2, color=NIGHT if p == 1 else LINE, vis=[{f'Strike Player {p} Character Selected': 2, 'Strike Phase: Char Select': 1}]) for p in (1, 2)]),
+    halves(), into=anim('fly', 420, 'cubicOut', y=-420), out=anim('fade', 200, 'sineIn'), stagger=30)
 
 # ── After the set: the result ───────────────────────────────────────────────────────────────────
-WON = [on(f'Post Game Player {p} Win') for p in (1, 2)]
+scores, winner = [], []
+for p in (1, 2):
+    x, won = SIDE + (p - 1) * 104, {f'Post Game Player {p} Win': 1}
+    scores += [said(f'CurrentSetGameRecentPlayer{p}Score', x, 118, 104, 120, font=NAMES, color=color, vis=[{f'Post Game Player {p} Win': state}]) for color, state in ((INK, 1), (CREAM, 2))]
+    scores.append(text('Wins the set', x + 4, 236, 96, 22, color=INK, bold=0.6, vis=[won]))
+    winner.append(box(x, BAND, 104, 288 - BAND, YELLOW, vis=[won]))
 result = scene(
-    *ROUND,
-    people('MatchPlayer1Tag', 'MatchPlayer2Tag'),
-    layer('Score',
-          el('MatchPlayer1Score', 156, 108, 96, 92, font=NAMES, color=INK, vis=WON[0]), el('MatchPlayer1Score', 156, 108, 96, 92, font=NAMES, color=QUIET[INK], vis=[{'Post Game Player 1 Win': 2}]),
-          el('MatchPlayer2Score', 260, 108, 96, 92, font=NAMES, color=INK, vis=WON[1]), el('MatchPlayer2Score', 260, 108, 96, 92, font=NAMES, color=QUIET[CREAM], vis=[{'Post Game Player 2 Win': 2}])),
-    layer('Winner', box(152, 110, 104, 88, YELLOW, vis=WON[0]), box(256, 110, 104, 88, YELLOW, vis=WON[1])),
-    layer('Characters',
-          el('InGamePlayer1Character', 8, 112, 140, 176, fit='contain', data={'assetPack': 'builtin-render-left'}),
-          el('InGamePlayer2Character', 364, 112, 140, 176, fit='contain', data={'assetPack': 'builtin-render-right'})),
-    HALVES,
-)
+    *round_tab(), people('MatchPlayer1Tag', 'MatchPlayer2Tag'), layer('Score', *scores), layer('Winner', *winner), layer('Behind the score', box(SIDE, BAND, MIDDLE, 288 - BAND, NIGHT)),
+    layer('Characters', *[one for p in (1, 2) for one in fighters(*side(p), f'InGamePlayer{p}Character')]), halves(),
+    into=anim('fly', 420, 'cubicOut', y=-420), out=anim('fade', 200, 'sineIn'), stagger=30)
 
-overlay = {
-    'isDemo': True,
-    'description': 'A tournament with start.gg, made of small elements you can move and restyle. Between sets: the top 8 with their sets and seeds. Before a set: who plays, their seeds and how often they beat each other. In game: names, seeds and score in the corners. After the set: the result. The head to head is only there when the two have met before (Shown when: start.gg).',
-    'froggiVersion': '2.0.0-beta.100', 'id': 'startgg', 'aspectRatio': {'width': 16, 'height': 9}, 'title': 'Tournament (start.gg)',
-    'waitingForDolphin': scene(active=False), 'menu': top_8, 'strikePhase': next_set, 'inGame': in_game,
-    'postGame': scene(active=False, fallback='inGame'), 'postSet': result, 'rankChange': scene(active=False),
-}
-json.dump(no_overlaps(overlay), open(ROOT / 'demo-overlays' / 'Tournament.json', 'w'), indent=2, ensure_ascii=False)
-print({name: sum(len(one['items']) for one in part['layers']) for name, part in overlay.items() if isinstance(part, dict) and 'layers' in part}, 'elements')
+# ── While they play ─────────────────────────────────────────────────────────────────────────────
+right = 512 - COLUMN
+in_game = scene(
+    *columns(258, seed=14, words=[
+        *[one for x, behind, p in ((0, INK, 1), (right, CREAM, 2)) for one in (text('Seed', x + 4, 98, 32, 13, align=RIGHT, vis=SET, **quiet(behind)), said(f'TournamentPlayer{p}Seed', x + 39, 98, 20, 13, align=LEFT, vis=SET, **quiet(behind)))],
+        said('StrikeRound', 3, 259, 58, 13, color=CREAM, bold=0.6), text('Best of', 6, 273, 36, 13, align=RIGHT, **quiet(INK)), said('MatchBestOf', 45, 273, 12, 13, align=LEFT, **quiet(INK)),
+        said('TournamentName', right + 3, 259, 58, 13, color=INK, bold=0.6, vis=SET), text('start.gg', right + 3, 273, 58, 13, vis=SET, **quiet(CREAM))]),
+    into=BESIDE, out=anim('fade', 200, 'sineIn'), stagger=30)
+
+save('Tournament.json', 'startgg', 'Tournament (start.gg)', 'A tournament with start.gg. Between sets: the top 8. Before a set: who plays, their seeds and how often they beat each other. '
+     'While they play: names, seeds, score and characters in the columns beside a 4:3 or 73:60 game in the middle of the stream. After the set: the result.',
+     menu=top_8, strikePhase=next_set, inGame=in_game, postGame=off('inGame'), postSet=result)

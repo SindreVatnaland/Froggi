@@ -113,7 +113,7 @@
 		<Part name="Animations" value="When the scene changes">
 			<AnimationInput bind:animation={scene.animation.in} isSceneElementAnimation={true} label="Comes in" />
 			<AnimationInput bind:animation={scene.animation.out} isSceneElementAnimation={true} label="Goes out" />
-			<NumberInput bind:value={scene.animation.layerRenderDelay} max={SCENE_TRANSITION_DELAY} label="Between layers, ms" />
+			<NumberInput bind:value={scene.animation.layerRenderDelay} max={SCENE_TRANSITION_DELAY} label="Between layers and rows, ms" />
 		</Part>
 	<Part name="Overlay" value={overlay.title}>
 		<label class="prop"><span>Name</span><input class="field" value={overlay.title} maxlength="80" on:change={(e) => rename(e.currentTarget.value)} /></label>

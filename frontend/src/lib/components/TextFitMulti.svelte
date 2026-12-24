@@ -14,17 +14,29 @@
 	let outerHeight: number;
 
 	// Froggi's own fonts are loaded when the first text needs them: a text measured before that has the wrong size.
-	let fonts = 0;
+	let fits = 0;
+	const again = () => fits++;
 	onMount(() => {
-		const again = () => fonts++;
 		document.fonts?.addEventListener('loadingdone', again);
 		return () => document.fonts?.removeEventListener('loadingdone', again);
 	});
+
+	// An empty text fits at the largest size: words that come later (a name, once there is a game) would be huge.
+	const firstWords = (node: HTMLElement) => {
+		if (node.textContent?.trim()) return;
+		const watch = new MutationObserver(() => {
+			if (!node.textContent?.trim()) return;
+			watch.disconnect();
+			again();
+		});
+		watch.observe(node, { subtree: true, childList: true, characterData: true });
+		return { destroy: () => watch.disconnect() };
+	};
 </script>
 
 <svelte:window bind:innerWidth bind:innerHeight bind:outerWidth bind:outerHeight />
 
-{#key `${innerWidth} ${fonts}`}
+{#key `${innerWidth} ${fits}`}
 	{#key innerHeight}
 		{#key outerWidth}
 			{#key outerHeight}
@@ -39,6 +51,7 @@
 							mode: 'multi',
 							max: maxFont,
 						}}
+						use:firstWords
 					>
 						<slot />
 					</h1>

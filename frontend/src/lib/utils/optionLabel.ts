@@ -35,6 +35,8 @@ const LABELS: Record<string, string> = {
 	'Iron Man Active': 'Iron Man is running',
 	'start.gg Set': 'The set is from start.gg',
 	'start.gg Standings': 'There are top players',
+	'start.gg Row Filled': 'Its row is filled',
+	'start.gg Winner Known': 'Somebody has won the event',
 	'start.gg Upset': 'It is an upset',
 	'start.gg Lower Seed Leads': 'The lower seed is ahead',
 	'start.gg Played Before': 'The two have played before',

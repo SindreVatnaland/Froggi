@@ -1,6 +1,11 @@
+<script context="module" lang="ts">
+	/** The windows that are open, the one on top last. */
+	let stack: object[] = [];
+</script>
+
 <script lang="ts">
 	import { isIframe, isMobile } from '$lib/utils/store.svelte';
-	import { createEventDispatcher } from 'svelte';
+	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { fly, fade } from 'svelte/transition';
 	import { X } from 'lucide-svelte';
 	export let open: boolean;
@@ -50,8 +55,16 @@
 		};
 	}
 
+	const me = {};
+	const leave = () => (stack = stack.filter((other) => other !== me));
+	$: open ? stack.includes(me) || (stack = [...stack, me]) : leave();
+	onDestroy(leave);
+
+	// Escape closes the window on top, not the one it was opened from. "Prevented" = somebody has dealt with this press.
 	function handleKeydown(e: KeyboardEvent) {
-		if (open && e.key === 'Escape') handleCloseClick();
+		if (e.key !== 'Escape' || e.defaultPrevented || stack[stack.length - 1] !== me) return;
+		e.preventDefault();
+		handleCloseClick();
 	}
 </script>
 

@@ -1,7 +1,7 @@
 /**
  * Reference screenshots of each game's own in-game HUD, so the AI assistant can place extra elements
  * around it or build a custom HUD that replaces it. References are 16:9; 4:3 / 73:60 are derived by a
- * centered crop (the tool re-maps regions and crops the screenshot). Served to Claude by the MCP tool `get_game_hud_reference`.
+ * centered crop (the tool re-maps regions and crops the screenshot): most people play Melee in one of those two. Served to Claude by the MCP tool `get_game_hud_reference`.
  *
  * Add a reference: drop the screenshot in frontend/static/image/hud-references/<image> and add an
  * entry here. Regions are approximate, measured from the screenshot, on Froggi's overlay grid of 512 columns ×
@@ -53,7 +53,7 @@ export const GAME_HUD_GUIDES: Record<HudReference['game'], HudGuideItem[]> = {
 		{ element: '"GAME!" / "TIME!"', where: 'Center', when: 'Match end: GAME! when stocks run out, TIME! when the timer hits 0 (a tie goes to Sudden Death)', froggi: 'CustomString elements with visibility Game End / Game Time (Game Tie for ties)' },
 		{ element: 'Pause', where: 'Center', when: 'Offline only (online play cannot pause)', froggi: 'visibility Game Paused=True; hide other elements with Game Paused=False if wanted' },
 		{ element: 'Off-screen bubble', where: 'Screen edge near the player', when: 'While a character is off-screen (a magnifying bubble)', froggi: 'No bubble element — use the player radar InGamePlayerRadar (3200, or 3201 animated): Ultimate-style with "Radar Left/Right" (see the Ultimate radar), or one fixed radar on "Player N Off Stage"' },
-		{ element: 'Doubles (teams)', where: 'Same bottom row, four panels in PORT order (not grouped by team), each panel tinted in its team color', when: 'Teams games', froggi: 'No separate screenshot — it is the normal 4-port HUD. Rebuild per player with playerSlot on Player 1/2 elements (Percent, Character stocks with "Team N Player 2 Stock K" for second players); group teams together instead of by port — see the "doubles" demo overlay' },
+		{ element: 'Doubles (teams)', where: 'Same bottom row, four panels in PORT order (not grouped by team), each panel tinted in its team color', when: 'Teams games', froggi: 'No separate screenshot — it is the normal 4-port HUD. Rebuild per player with playerSlot on Player 1/2 elements (Percent, Character stocks with "Team N Player 2 Stock K" for second players); group teams together instead of by port, as the demo overlays "doubles" and "doubles-73-60" do' },
 		{ element: 'Online frame delay', where: 'Small "Delay: Nf" bottom-right', when: 'Slippi online, if enabled', froggi: 'Leave that corner free' },
 	],
 	ultimate: [
@@ -63,9 +63,9 @@ export const GAME_HUD_GUIDES: Record<HudReference['game'], HudGuideItem[]> = {
 		{ element: 'Damage percent', where: 'Large, right of the portrait, with a small one-decimal fraction', when: 'Whole match; shifts from white toward red as damage rises and bumps when hit', froggi: 'InGamePlayerNPercentCustom (1008/1009) + DecimalCustom (1010–1012) for the small decimal' },
 		{ element: 'Name plate', where: 'Bar under the percent with the name (character name or player tag)', when: 'Whole match', froggi: 'MatchPlayerNTag (4420 / 4421) in a dark rounded CustomBox (3000) under the percent' },
 		{ element: 'Stock icons', where: 'Small heads under the name plate / portrait', when: 'One per remaining stock (large stock counts show as a number)', froggi: 'Character element InGamePlayerNCharacter (6225 / 6235) per stock with visibility "Player N Stock K", small, in a row' },
-		{ element: 'Stock-loss display', where: 'Center of the screen', when: 'Briefly after a player loses a stock: both players\' remaining stocks shown big mid-screen', froggi: 'A centered row of stock icons; each icon visible on groups [{Player N Stock K:1}, {Player 1 Alive:2, Player 2 Alive:2}, {Game Running:1}] — i.e. while either player is dead (KO → respawn). The demo HUD\'s mid-screen stock set (layers 5–7) does exactly this' },
+		{ element: 'Stock-loss display', where: 'Center of the screen', when: 'Briefly after a player loses a stock: both players\' remaining stocks shown big mid-screen', froggi: 'A centered row of stock icons; each icon visible on groups [{Player N Stock K:1}, {Player 1 Alive:2, Player 2 Alive:2}, {Game Running:1}] — i.e. while either player is dead (KO → respawn). The demo HUD\'s layers "After a KO" do exactly this' },
 		{ element: '"3, 2, 1, GO!"', where: 'Screen center', when: 'Match start intro', froggi: 'Game Ready covers the intro (count as you like), Game Go the GO! — separate layers' },
-		{ element: 'Radar (minimap)', where: 'Upper corner on the SAME side the fighter went off-screen (off right → top-right, below the timer; off left → top-left). It stays in that corner while active.', when: 'Only while a fighter is far enough off-screen that the camera stops following them', froggi: 'Two InGamePlayerRadar (3200 / 3201) elements, one per top corner, on the game conditions "Radar Right" / "Radar Left" (latched to the first fighter\'s side, only one true at a time), plus [{Game Running:1}] and [{Game Paused:2}]. Put the right radar under the top-right timer. The demo HUD layer "Player radar (Ultimate: one corner)" is exactly this.' },
+		{ element: 'Radar (minimap)', where: 'Upper corner on the SAME side the fighter went off-screen (off right → top-right, below the timer; off left → top-left). It stays in that corner while active.', when: 'Only while a fighter is far enough off-screen that the camera stops following them', froggi: 'Two InGamePlayerRadar (3200 / 3201) elements, one per top corner, on the game conditions "Radar Right" / "Radar Left" (latched to the first fighter\'s side, only one true at a time), plus [{Game Running:1}] and [{Game Paused:2}]. Put the right radar under the top-right timer. The demo HUD layer "Radar" is exactly this.' },
 		{ element: 'Player tag above fighter', where: 'Floating "P1"/"P2"/"CP" above each character', when: 'Whole match', froggi: 'Not reproducible as an element (needs positions)' },
 		{ element: '"GAME!" / "TIME!"', where: 'Center', when: 'Match end (stocks out / time up; ties go to Sudden Death)', froggi: 'CustomString elements with visibility Game End / Game Time / Game Tie' },
 	],
@@ -129,13 +129,17 @@ export const HUD_REFERENCES: HudReference[] = [
 		],
 	},
 	{
-		id: 'melee-16x9-no-hud',
+		id: 'melee-4x3-no-hud',
 		game: 'melee',
 		aspectRatio: { width: 16, height: 9 },
-		title: 'Melee 16:9 — no HUD',
-		image: 'melee-16x9-no-hud.png',
+		title: 'Melee 4:3 in the middle of 16:9, no HUD',
+		image: 'melee-4x3-no-hud.jpg',
 		description:
-			'Super Smash Bros. Melee in 16:9 with the game HUD hidden. Use it as the preview backdrop when building a custom HUD that REPLACES the game HUD (place stocks/percent/timer where the default or centered references show them).',
-		regions: [],
+			'A 16:9 stream with Super Smash Bros. Melee in the middle, 4:3 and at full height, the game HUD hidden: how most people show the game. The preview backdrop for an overlay beside the game (its place is in the two columns) and for a custom HUD that REPLACES the game HUD (place stocks/percent/timer where the default or centered references show them).',
+		regions: [
+			{ name: 'left-column', x: 0, y: 0, w: 64, h: 288, note: 'free beside the game, also with 73:60 (81 wide there)' },
+			{ name: 'game', x: 64, y: 0, w: 384, h: 288, note: '73:60: x 81, w 350' },
+			{ name: 'right-column', x: 448, y: 0, w: 64, h: 288 },
+		],
 	},
 ];

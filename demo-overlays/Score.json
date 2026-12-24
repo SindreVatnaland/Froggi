@@ -1,1140 +1,5734 @@
 {
-	"isDemo": true,
-	"description": "Scene Description",
-	"froggiVersion": "0.0.0",
-	"id": "scoreboard",
-	"aspectRatio": {
-		"width": 16,
-		"height": 9
-	},
-	"title": "Score",
-	"waitingForDolphin": {
-		"active": false,
-		"fallback": "menu",
-		"id": 655,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 1000,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"out": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 162,
-				"items": []
-			}
-		]
-	},
-	"menu": {
-		"active": true,
-		"fallback": "menu",
-		"id": 656,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"out": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 163,
-				"items": []
-			}
-		]
-	},
-	"inGame": {
-		"active": true,
-		"fallback": "menu",
-		"id": 657,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 0,
-					"duration": 250,
-					"easing": "cubicOut",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "fly automatic"
-			},
-			"out": {
-				"options": {
-					"delay": 750,
-					"duration": 250,
-					"easing": "cubicOut",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "fly automatic"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 164,
-				"items": [
-					{
-						"512": {
-							"fixed": true,
-							"resizable": false,
-							"draggable": true,
-							"customDragger": false,
-							"customResizer": true,
-							"min": {
-								"w": 1,
-								"h": 1
-							},
-							"max": {
-								"y": 511,
-								"h": 513
-							},
-							"w": 16,
-							"h": 24,
-							"x": 248,
-							"y": 0,
-							"id": "clm6ty4dg"
-						},
-						"id": "clm6ty4dg",
-						"elementId": 1000,
-						"data": {
-							"advancedStyling": false,
-							"animationTrigger": {
-								"in": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": {}
-							},
-							"class": {
-								"rounded": "",
-								"alignment": "justify-center"
-							},
-							"css": {
-								"background": "#ffffff00",
-								"borderLeft": "0rem solid",
-								"borderRight": "0rem solid",
-								"borderTop": "0rem solid",
-								"borderBottom": "0rem solid",
-								"borderColor": "#ffffffff",
-								"color": "#ffffffff",
-								"opacity": 1,
-								"fill": "#ff000000",
-								"stroke": "#ffffff",
-								"strokeWidth": 3,
-								"fillOpacity": 1
-							},
-							"description": "",
-							"percent": {
-								"startColor": "#ffffff",
-								"endColor": "#6f1622"
-							},
-							"font": {
-								"family": "default"
-							},
-							"image": {
-								"objectFit": "contain"
-							},
-							"visibility": {
-								"in": {
-									"options": {
-										"delay": 1000,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": []
-							},
-							"shadow": {
-								"x": 0,
-								"y": 0,
-								"spread": 0,
-								"color": "#000000ff"
-							},
-							"string": "-",
-							"textStroke": {
-								"size": 1,
-								"color": "#000000ff"
-							},
-							"transform": {
-								"rotate": 0,
-								"scale": "1, 1",
-								"translate": {
-									"x": 0,
-									"y": 0
-								}
-							}
-						}
-					},
-					{
-						"512": {
-							"fixed": true,
-							"resizable": false,
-							"draggable": true,
-							"customDragger": false,
-							"customResizer": true,
-							"min": {
-								"w": 1,
-								"h": 1
-							},
-							"max": {
-								"y": 511,
-								"h": 513
-							},
-							"w": 210,
-							"h": 24,
-							"x": 0,
-							"y": 0,
-							"id": "cknn9rfm9"
-						},
-						"elementId": 4420,
-						"id": "cknn9rfm9",
-						"data": {
-							"advancedStyling": false,
-							"animationTrigger": {
-								"in": {
-									"options": {
-										"delay": 500,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": -200
-									},
-									"type": "fade"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": -200
-									},
-									"type": "fade"
-								},
-								"selectedOptions": {
-									"Game Countdown": false,
-									"Player 2 Score Change": false,
-									"Player 1 Score Change": false,
-									"Player 2 Connect Code Change": false,
-									"Player 1 Connect Code Change": false,
-									"Player 2 Tag Change": false,
-									"Match Best Of Change": false
-								},
-								"elementTriggers": [
-									{
-										"source": "self",
-										"when": "change"
-									}
-								]
-							},
-							"class": {
-								"rounded": "",
-								"alignment": "justify-end"
-							},
-							"css": {
-								"background": "#ffffff00",
-								"borderLeft": "0rem solid",
-								"borderRight": "0rem solid",
-								"borderTop": "0rem solid",
-								"borderBottom": "0rem solid",
-								"borderColor": "#ffffffff",
-								"color": "#ffffffff",
-								"opacity": 1,
-								"fill": "#ff000000",
-								"stroke": "#ffffff",
-								"strokeWidth": 3,
-								"fillOpacity": 1
-							},
-							"description": "",
-							"percent": {
-								"startColor": "#ffffff",
-								"endColor": "#6f1622"
-							},
-							"font": {
-								"family": "default"
-							},
-							"image": {
-								"objectFit": "contain"
-							},
-							"visibility": {
-								"in": {
-									"options": {
-										"delay": 1000,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": []
-							},
-							"shadow": {
-								"x": 0,
-								"y": 0,
-								"spread": 0,
-								"color": "#000000ff"
-							},
-							"string": "",
-							"textStroke": {
-								"size": 1,
-								"color": "#000000ff"
-							},
-							"transform": {
-								"rotate": 0,
-								"scale": "1, 1",
-								"translate": {
-									"x": 0,
-									"y": 0
-								}
-							}
-						}
-					},
-					{
-						"512": {
-							"fixed": true,
-							"resizable": false,
-							"draggable": true,
-							"customDragger": false,
-							"customResizer": true,
-							"min": {
-								"w": 1,
-								"h": 1
-							},
-							"max": {
-								"y": 511,
-								"h": 513
-							},
-							"w": 210,
-							"h": 24,
-							"x": 302,
-							"y": 0,
-							"id": "c4ww91i7k"
-						},
-						"elementId": 4421,
-						"id": "c4ww91i7k",
-						"data": {
-							"advancedStyling": false,
-							"animationTrigger": {
-								"in": {
-									"options": {
-										"delay": 500,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": -200
-									},
-									"type": "fade"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": -200
-									},
-									"type": "fade"
-								},
-								"selectedOptions": {
-									"Player 1 Tag Change": false,
-									"Game Countdown": false,
-									"Player 2 Score Change": false,
-									"Player 1 Score Change": false,
-									"Player 2 Connect Code Change": false,
-									"Player 1 Connect Code Change": false,
-									"Match Best Of Change": false
-								},
-								"elementTriggers": [
-									{
-										"source": "self",
-										"when": "change"
-									}
-								]
-							},
-							"class": {
-								"rounded": "",
-								"alignment": "justify-start"
-							},
-							"css": {
-								"background": "#ffffff00",
-								"borderLeft": "0rem solid",
-								"borderRight": "0rem solid",
-								"borderTop": "0rem solid",
-								"borderBottom": "0rem solid",
-								"borderColor": "#ffffffff",
-								"color": "#ffffffff",
-								"opacity": 1,
-								"fill": "#ff000000",
-								"stroke": "#ffffff",
-								"strokeWidth": 3,
-								"fillOpacity": 1
-							},
-							"description": "",
-							"percent": {
-								"startColor": "#ffffff",
-								"endColor": "#6f1622"
-							},
-							"font": {
-								"family": "default",
-								"base64": ""
-							},
-							"image": {
-								"objectFit": "contain",
-								"src": ""
-							},
-							"visibility": {
-								"in": {
-									"options": {
-										"delay": 1000,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": []
-							},
-							"shadow": {
-								"x": 0,
-								"y": 0,
-								"spread": 0,
-								"color": "#000000ff"
-							},
-							"string": "",
-							"textStroke": {
-								"size": 1,
-								"color": "#000000ff"
-							},
-							"transform": {
-								"rotate": 0,
-								"scale": "1, 1",
-								"translate": {
-									"x": 0,
-									"y": 0
-								}
-							}
-						}
-					},
-					{
-						"512": {
-							"fixed": true,
-							"resizable": false,
-							"draggable": true,
-							"customDragger": false,
-							"customResizer": true,
-							"min": {
-								"w": 1,
-								"h": 1
-							},
-							"max": {
-								"y": 511,
-								"h": 513
-							},
-							"w": 30,
-							"h": 24,
-							"x": 265,
-							"y": 0,
-							"id": "e58a2whcv"
-						},
-						"elementId": 4423,
-						"id": "e58a2whcv",
-						"data": {
-							"advancedStyling": false,
-							"animationTrigger": {
-								"in": {
-									"options": {
-										"delay": 500,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "fade"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "fade"
-								},
-								"selectedOptions": {
-									"Player 1 Score Change": false,
-									"Game Countdown": false,
-									"Player 2 Connect Code Change": false,
-									"Player 1 Connect Code Change": false,
-									"Player 2 Tag Change": false,
-									"Player 1 Tag Change": false,
-									"Match Best Of Change": false
-								},
-								"elementTriggers": [
-									{
-										"source": "self",
-										"when": "change"
-									}
-								]
-							},
-							"class": {
-								"rounded": "",
-								"alignment": "justify-start"
-							},
-							"css": {
-								"background": "#ffffff00",
-								"borderLeft": "0rem solid",
-								"borderRight": "0rem solid",
-								"borderTop": "0rem solid",
-								"borderBottom": "0rem solid",
-								"borderColor": "#ffffffff",
-								"color": "#ffffffff",
-								"opacity": 1,
-								"fill": "#ff000000",
-								"stroke": "#ffffff",
-								"strokeWidth": 3,
-								"fillOpacity": 1
-							},
-							"description": "",
-							"percent": {
-								"startColor": "#ffffff",
-								"endColor": "#6f1622"
-							},
-							"font": {
-								"family": "default"
-							},
-							"image": {
-								"objectFit": "contain"
-							},
-							"visibility": {
-								"in": {
-									"options": {
-										"delay": 1000,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": []
-							},
-							"shadow": {
-								"x": 0,
-								"y": 0,
-								"spread": 0,
-								"color": "#000000ff"
-							},
-							"string": "",
-							"textStroke": {
-								"size": 1,
-								"color": "#000000ff"
-							},
-							"transform": {
-								"rotate": 0,
-								"scale": "1, 1",
-								"translate": {
-									"x": 0,
-									"y": 0
-								}
-							}
-						}
-					},
-					{
-						"512": {
-							"fixed": true,
-							"resizable": false,
-							"draggable": true,
-							"customDragger": false,
-							"customResizer": true,
-							"min": {
-								"w": 1,
-								"h": 1
-							},
-							"max": {
-								"y": 511,
-								"h": 513
-							},
-							"w": 30,
-							"h": 24,
-							"x": 217,
-							"y": 0,
-							"id": "eq261iggg"
-						},
-						"elementId": 4422,
-						"id": "eq261iggg",
-						"data": {
-							"advancedStyling": false,
-							"animationTrigger": {
-								"in": {
-									"options": {
-										"delay": 500,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "fade"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 250,
-										"easing": "cubicOut",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "fade"
-								},
-								"selectedOptions": {
-									"Player 2 Score Change": false,
-									"Game Countdown": false,
-									"Player 2 Connect Code Change": false,
-									"Player 1 Connect Code Change": false,
-									"Player 2 Tag Change": false,
-									"Player 1 Tag Change": false,
-									"Match Best Of Change": false
-								},
-								"elementTriggers": [
-									{
-										"source": "self",
-										"when": "change"
-									}
-								]
-							},
-							"class": {
-								"rounded": "",
-								"alignment": "justify-end"
-							},
-							"css": {
-								"background": "#ffffff00",
-								"borderLeft": "0rem solid",
-								"borderRight": "0rem solid",
-								"borderTop": "0rem solid",
-								"borderBottom": "0rem solid",
-								"borderColor": "#ffffffff",
-								"color": "#ffffffff",
-								"opacity": 1,
-								"fill": "#ff000000",
-								"stroke": "#ffffff",
-								"strokeWidth": 3,
-								"fillOpacity": 1
-							},
-							"description": "",
-							"percent": {
-								"startColor": "#ffffff",
-								"endColor": "#6f1622"
-							},
-							"font": {
-								"family": "default"
-							},
-							"image": {
-								"objectFit": "contain"
-							},
-							"visibility": {
-								"in": {
-									"options": {
-										"delay": 1000,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"out": {
-									"options": {
-										"delay": 0,
-										"duration": 0,
-										"easing": "",
-										"start": 0,
-										"x": 0,
-										"y": 0
-									},
-									"type": "none"
-								},
-								"selectedOptions": []
-							},
-							"shadow": {
-								"x": 0,
-								"y": 0,
-								"spread": 0,
-								"color": "#000000ff"
-							},
-							"string": "",
-							"textStroke": {
-								"size": 1,
-								"color": "#000000ff"
-							},
-							"transform": {
-								"rotate": 0,
-								"scale": "1, 1",
-								"translate": {
-									"x": 0,
-									"y": 0
-								}
-							}
-						}
-					}
-				]
-			}
-		]
-	},
-	"postGame": {
-		"active": false,
-		"fallback": "inGame",
-		"id": 658,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 1000,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"out": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 165,
-				"items": []
-			}
-		]
-	},
-	"postSet": {
-		"active": false,
-		"fallback": "inGame",
-		"id": 659,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 1000,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"out": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 166,
-				"items": []
-			}
-		]
-	},
-	"rankChange": {
-		"active": false,
-		"fallback": "inGame",
-		"id": 660,
-		"animation": {
-			"duration": 250,
-			"in": {
-				"options": {
-					"delay": 1000,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"out": {
-				"options": {
-					"delay": 0,
-					"duration": 0,
-					"easing": "",
-					"start": 0,
-					"x": 0,
-					"y": 0
-				},
-				"type": "none"
-			},
-			"layerRenderDelay": 60
-		},
-		"background": {
-			"color": "#000000",
-			"customImage": {},
-			"image": {},
-			"opacity": 100,
-			"type": "None",
-			"animation": {
-				"in": {
-					"options": {
-						"delay": 1000,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				},
-				"out": {
-					"options": {
-						"delay": 0,
-						"duration": 0,
-						"easing": "",
-						"start": 0,
-						"x": 0,
-						"y": 0
-					},
-					"type": "none"
-				}
-			}
-		},
-		"font": {
-			"family": "Roboto Bold Italic",
-			"src": ""
-		},
-		"layers": [
-			{
-				"index": 0,
-				"preview": true,
-				"id": 167,
-				"items": []
-			}
-		]
-	},
-	"customFiles": {}
+  "isDemo": true,
+  "id": "scoreboard",
+  "title": "Score",
+  "description": "Names, score and characters in the columns beside a 4:3 or 73:60 game in the middle of the stream, and the stages each player has won on. Your cameras (240 x 300 at 1080p) can stand on the characters.",
+  "froggiVersion": "2.0.0-beta.102",
+  "aspectRatio": {
+    "width": 16,
+    "height": 9
+  },
+  "waitingForDolphin": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "menu": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "inGame": {
+    "active": true,
+    "fallback": "menu",
+    "layers": [
+      {
+        "title": "Score",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 56,
+              "x": 0,
+              "y": 97,
+              "id": "ssghmmvkj"
+            },
+            "elementId": 4200,
+            "id": "ssghmmvkj",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 420,
+                    "easing": "backOut",
+                    "start": 1.7,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "scale"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "increase"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 56,
+              "x": 448,
+              "y": 97,
+              "id": "ss8ugmbx8"
+            },
+            "elementId": 4201,
+            "id": "ss8ugmbx8",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 420,
+                    "easing": "backOut",
+                    "start": 1.7,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "scale"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "increase"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 0
+      },
+      {
+        "title": "Winner of the game",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 3,
+              "y": 82,
+              "id": "sszstmh3m"
+            },
+            "elementId": 1910,
+            "id": "sszstmh3m",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 1 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  },
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 451,
+              "y": 82,
+              "id": "ss4aaryrs"
+            },
+            "elementId": 1911,
+            "id": "ss4aaryrs",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 2 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  },
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 1
+      },
+      {
+        "title": "Winner of the game, 2",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 3,
+              "y": 82,
+              "id": "sssflmbxg"
+            },
+            "elementId": 4420,
+            "id": "sssflmbxg",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 1 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  },
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 451,
+              "y": 82,
+              "id": "ssl0ce4jt"
+            },
+            "elementId": 4421,
+            "id": "ssl0ce4jt",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 2 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  },
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 2
+      },
+      {
+        "title": "Winner of the game, 3",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 20,
+              "x": 0,
+              "y": 80,
+              "id": "ssn1xmvo4"
+            },
+            "elementId": 3000,
+            "id": "ssn1xmvo4",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#f9c22eff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 1 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 20,
+              "x": 448,
+              "y": 80,
+              "id": "ssxnzc2ym"
+            },
+            "elementId": 3000,
+            "id": "ssxnzc2ym",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#f9c22eff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 400,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game Player 2 Win": 1
+                  },
+                  {
+                    "Game Running": 2
+                  },
+                  {
+                    "Game Paused": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 3
+      },
+      {
+        "title": "Names",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 3,
+              "y": 82,
+              "id": "ssungtl98"
+            },
+            "elementId": 1910,
+            "id": "ssungtl98",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#fbf0e5ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 451,
+              "y": 82,
+              "id": "ssnep452r"
+            },
+            "elementId": 1911,
+            "id": "ssnep452r",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 4
+      },
+      {
+        "title": "Names, behind",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 3,
+              "y": 82,
+              "id": "sscqvsvz4"
+            },
+            "elementId": 4420,
+            "id": "sscqvsvz4",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#fbf0e5ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 17,
+              "x": 451,
+              "y": 82,
+              "id": "sspnuwtxh"
+            },
+            "elementId": 4421,
+            "id": "sspnuwtxh",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#450d21ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "Roboto Bold Italic"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 5
+      },
+      {
+        "title": "Words",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 36,
+              "h": 13,
+              "x": 6,
+              "y": 273,
+              "id": "ssa4hzjci"
+            },
+            "elementId": 1000,
+            "id": "ssa4hzjci",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-end"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "Best of",
+              "textStroke": {
+                "size": 0.6,
+                "color": "#d3b1b0ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 12,
+              "h": 13,
+              "x": 45,
+              "y": 273,
+              "id": "ssh8oijcd"
+            },
+            "elementId": 4401,
+            "id": "ssh8oijcd",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-start"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#d3b1b0ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0.6,
+                "color": "#d3b1b0ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 58,
+              "h": 13,
+              "x": 451,
+              "y": 273,
+              "id": "ssio8270n"
+            },
+            "elementId": 7060,
+            "id": "ssio8270n",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 200,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#7f5660ff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0.6,
+                "color": "#7f5660ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 6
+      },
+      {
+        "title": "Stages won",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 0,
+              "y": 148,
+              "id": "ss4d56rx5"
+            },
+            "elementId": 6110,
+            "id": "ss4d56rx5",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 1 Summary Player 1 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 0,
+              "y": 172,
+              "id": "ssch5i5bq"
+            },
+            "elementId": 6120,
+            "id": "ssch5i5bq",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 2 Summary Player 1 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 0,
+              "y": 196,
+              "id": "ss54wpagy"
+            },
+            "elementId": 6130,
+            "id": "ss54wpagy",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 3 Summary Player 1 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 0,
+              "y": 220,
+              "id": "sss2lcihd"
+            },
+            "elementId": 6140,
+            "id": "sss2lcihd",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 4 Summary Player 1 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 0,
+              "y": 244,
+              "id": "ssnmtl939"
+            },
+            "elementId": 6150,
+            "id": "ssnmtl939",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 5 Summary Player 1 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 448,
+              "y": 148,
+              "id": "ss5t47qty"
+            },
+            "elementId": 6110,
+            "id": "ss5t47qty",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 1 Summary Player 2 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 448,
+              "y": 172,
+              "id": "sszn9o0dp"
+            },
+            "elementId": 6120,
+            "id": "sszn9o0dp",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 2 Summary Player 2 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 448,
+              "y": 196,
+              "id": "sspd0urg9"
+            },
+            "elementId": 6130,
+            "id": "sspd0urg9",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 3 Summary Player 2 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 448,
+              "y": 220,
+              "id": "ssdup51jd"
+            },
+            "elementId": 6140,
+            "id": "ssdup51jd",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 4 Summary Player 2 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 22,
+              "x": 448,
+              "y": 244,
+              "id": "sstuc0o82"
+            },
+            "elementId": 6150,
+            "id": "sstuc0o82",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 500,
+                    "duration": 420,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 1920,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Post Game 5 Summary Player 2 Win": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 7
+      },
+      {
+        "title": "Score, plates",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 46,
+              "x": 0,
+              "y": 100,
+              "id": "ssv2zd9hr"
+            },
+            "elementId": 3000,
+            "id": "ssv2zd9hr",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#f9c22eff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 46,
+              "x": 448,
+              "y": 100,
+              "id": "sstptzopj"
+            },
+            "elementId": 3000,
+            "id": "sstptzopj",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#f9c22eff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 8
+      },
+      {
+        "title": "Characters, or your cameras on top",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 2,
+              "x": 0,
+              "y": 39,
+              "id": "ssjybf72n"
+            },
+            "elementId": 3000,
+            "id": "ssjybf72n",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#2a0714ff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 2,
+              "x": 448,
+              "y": 39,
+              "id": "ssc4rq8m1"
+            },
+            "elementId": 3000,
+            "id": "ssc4rq8m1",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#2a0714ff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 9
+      },
+      {
+        "title": "Characters, or your cameras on top, 2",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 40,
+              "x": 0,
+              "y": 0,
+              "id": "ssvzxpnn0"
+            },
+            "elementId": 6225,
+            "id": "ssvzxpnn0",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-left"
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 40,
+              "x": 0,
+              "y": 40,
+              "id": "ss9ddlwin"
+            },
+            "elementId": 6225,
+            "id": "ss9ddlwin",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-left",
+              "playerSlot": "t1p2"
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 40,
+              "x": 448,
+              "y": 0,
+              "id": "ssh1njpyt"
+            },
+            "elementId": 6235,
+            "id": "ssh1njpyt",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-right"
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 40,
+              "x": 448,
+              "y": 40,
+              "id": "ssn1t8prc"
+            },
+            "elementId": 6235,
+            "id": "ssn1t8prc",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 1
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-right",
+              "playerSlot": "t2p2"
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 10
+      },
+      {
+        "title": "Characters, or your cameras on top, 3",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 80,
+              "x": 0,
+              "y": 0,
+              "id": "ssfhbzvmn"
+            },
+            "elementId": 6225,
+            "id": "ssfhbzvmn",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": -864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-left"
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 80,
+              "x": 448,
+              "y": 0,
+              "id": "ss7wmsykc"
+            },
+            "elementId": 6235,
+            "id": "ss7wmsykc",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 380,
+                    "easing": "cubicOut",
+                    "start": 0,
+                    "x": 864,
+                    "y": 0
+                  },
+                  "type": "fly"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {},
+                "elementTriggers": [
+                  {
+                    "source": "self",
+                    "when": "change"
+                  }
+                ]
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "crop"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": [
+                  {
+                    "Doubles Game": 2
+                  }
+                ]
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "assetPack": "builtin-render-right"
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 11
+      },
+      {
+        "title": "Emblems",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 56,
+              "h": 48,
+              "x": 4,
+              "y": 222,
+              "id": "ss676zo7m"
+            },
+            "elementId": 6221,
+            "id": "ss676zo7m",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 0.1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "contain"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "colorOverlay": {
+                "enabled": true,
+                "color": "#fbf0e5",
+                "strength": 100
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 56,
+              "h": 48,
+              "x": 452,
+              "y": 222,
+              "id": "ss8jeb542"
+            },
+            "elementId": 6231,
+            "id": "ss8jeb542",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#00000000",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 0.1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "contain"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              },
+              "colorOverlay": {
+                "enabled": true,
+                "color": "#450d21",
+                "strength": 100
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 12
+      },
+      {
+        "title": "Columns",
+        "items": [
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 288,
+              "x": 0,
+              "y": 0,
+              "id": "ss3t3uixh"
+            },
+            "elementId": 3000,
+            "id": "ss3t3uixh",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#450d21ff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          },
+          {
+            "512": {
+              "fixed": true,
+              "resizable": true,
+              "draggable": true,
+              "customDragger": false,
+              "customResizer": true,
+              "min": {
+                "w": 1,
+                "h": 1
+              },
+              "max": {
+                "y": 511,
+                "h": 513
+              },
+              "w": 64,
+              "h": 288,
+              "x": 448,
+              "y": 0,
+              "id": "ssr44avpk"
+            },
+            "elementId": 3000,
+            "id": "ssr44avpk",
+            "data": {
+              "advancedStyling": false,
+              "animationTrigger": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 0,
+                    "easing": "",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "none"
+                },
+                "selectedOptions": {}
+              },
+              "class": {
+                "rounded": "",
+                "alignment": "justify-center"
+              },
+              "css": {
+                "background": "#fbf0e5ff",
+                "borderLeft": "0rem solid",
+                "borderRight": "0rem solid",
+                "borderTop": "0rem solid",
+                "borderBottom": "0rem solid",
+                "borderColor": "#ffffffff",
+                "color": "#ffffffff",
+                "opacity": 1,
+                "fill": "#ff000000",
+                "stroke": "#ff000000",
+                "strokeWidth": 3,
+                "fillOpacity": 1
+              },
+              "description": "",
+              "percent": {
+                "startColor": "#ffffff",
+                "endColor": "#6f1622"
+              },
+              "font": {
+                "family": "A-OTF Folk Pro M"
+              },
+              "image": {
+                "objectFit": "cover"
+              },
+              "visibility": {
+                "in": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineOut",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "out": {
+                  "options": {
+                    "delay": 0,
+                    "duration": 150,
+                    "easing": "sineIn",
+                    "start": 0,
+                    "x": 0,
+                    "y": 0
+                  },
+                  "type": "fade"
+                },
+                "selectedOptions": []
+              },
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "spread": 0,
+                "color": "#000000ff"
+              },
+              "string": "",
+              "textStroke": {
+                "size": 0,
+                "color": "#000000ff"
+              },
+              "transform": {
+                "rotate": 0,
+                "scale": "1, 1",
+                "translate": {
+                  "x": 0,
+                  "y": 0
+                }
+              }
+            }
+          }
+        ],
+        "preview": true,
+        "id": null,
+        "index": 13
+      }
+    ],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": -400,
+          "duration": 420,
+          "easing": "cubicOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fly automatic"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 200,
+          "easing": "sineIn",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 30
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "postGame": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "postSet": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "rankChange": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  },
+  "strikePhase": {
+    "active": false,
+    "fallback": "inGame",
+    "layers": [],
+    "font": {
+      "family": "A-OTF Folk Pro M"
+    },
+    "animation": {
+      "duration": 250,
+      "in": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "out": {
+        "options": {
+          "delay": 0,
+          "duration": 250,
+          "easing": "sineOut",
+          "start": 0,
+          "x": 0,
+          "y": 0
+        },
+        "type": "fade"
+      },
+      "layerRenderDelay": 0
+    },
+    "background": {
+      "color": "#000000",
+      "customImage": {},
+      "image": {},
+      "opacity": 100,
+      "type": "None",
+      "animation": {
+        "in": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        },
+        "out": {
+          "options": {
+            "delay": 0,
+            "duration": 0,
+            "easing": "",
+            "start": 0,
+            "x": 0,
+            "y": 0
+          },
+          "type": "none"
+        }
+      }
+    }
+  }
 }

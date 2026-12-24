@@ -23,7 +23,7 @@ import type {
 	NotificationType,
 } from '../models/enum';
 import type { PlayerController } from '../models/types/controller';
-import type { AssetPack } from '../models/types/assetPack';
+import type { AssetPack, Crop } from '../models/types/assetPack';
 import type { AspectRatio, Overlay, OverlayEditor, Scene, Url } from '../models/types/overlay';
 import type {
 	CurrentPlayer,
@@ -45,11 +45,11 @@ import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../mod
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
-import type { StartggState, TournamentInfo } from '../models/types/startgg';
+import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
 
 export interface MessageEvents {
-	/** `wait`: seconds until a password from this device is looked at again (deviceAccess.ts). */
-	Authorize: (isAuthorized: boolean, wait?: number) => void;
+	/** `checking`: this device's password waits its turn, the answer follows (deviceAccess.ts). */
+	Authorize: (isAuthorized: boolean, checking?: boolean) => void;
 	AutoUpdaterProgress: (progress: string | undefined) => void;
 	AutoUpdaterStatus: (status: AutoUpdaterStatus) => void;
 	AutoUpdaterVersion: (version: string | undefined) => void;
@@ -62,6 +62,7 @@ export interface MessageEvents {
 	BetaOptIn: (optIn: boolean) => void;
 	SetCloseAction: (action: 'minimize' | 'quit' | null) => void;
 	SetCrashReportsEnabled: (enabled: boolean) => void;
+	SetDiscordStatusEnabled: (enabled: boolean) => void;
 	SetMcpReadEnabled: (enabled: boolean) => void;
 	SetMcpWriteEnabled: (enabled: boolean) => void;
 	SetMcpTailscaleEnabled: (enabled: boolean) => void;
@@ -91,7 +92,8 @@ export interface MessageEvents {
 	ChatPick: (ai: ChatAi, model?: string, effort?: string) => void;
 	/** API key of the picked AI; '' removes it. */
 	ChatKey: (key: string) => void;
-	ChatSignIn: () => void;
+	/** Starts the sign-in of the AI's own program, or (false) stops waiting for it. */
+	ChatSignIn: (on?: boolean) => void;
 	/** The MCP servers behind /mcp: connects what is ticked, answers with ChatServers. */
 	ChatServersRequest: () => void;
 	/** `place` = an address, a command, or the JSON other AI apps use. `key` = for an address that wants one. */
@@ -139,7 +141,6 @@ export interface MessageEvents {
 	LiveFightStats: (stats: import('./fightStats').LiveFightStats) => void;
 	RecentGames: (games: GameStats[]) => void;
 	RecentGamesDelete: (gameIndex: number) => void; // Here
-	RecentGamesReset: () => void; // Here
 	RecentGamesMock: (game: GameStats, index: number) => void; // Here
 	RecentRankedSets: (games: GameStats[]) => void;
 	RemoveDuplicateItems: () => void;
@@ -169,6 +170,8 @@ export interface MessageEvents {
 	AssetPackDelete: (packId: string) => void;
 	AssetPackSetSlot: (packId: string, characterId: number, skinId: number) => void;
 	AssetPackRemoveSlot: (packId: string, characterId: number, skinId: number) => void;
+	/** A character's close-up. null = Froggi's own again. */
+	AssetPackSetCrop: (packId: string, characterId: number, crop: Crop | null) => void;
 	AssetPackImportFolder: (packId: string) => void;
 	AssetPackExport: (packId: string) => void;
 	AssetPackImport: () => void;
@@ -181,6 +184,8 @@ export interface MessageEvents {
 	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
 	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
 	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
+	/** The list this element is a line of gets so many lines (utils/overlayRows.ts). */
+	OverlayRows: (overlayId: string, liveStatsScene: LiveStatsScene, itemId: string, rows: number, columns: number) => void;
 	OverlayUndo: (overlayId: string, liveStatsScene: LiveStatsScene) => void;
 	OverlayRedo: (overlayId: string, liveStatsScene: LiveStatsScene) => void;
 	SelectedItemChange: (itemId: string) => void;
@@ -200,7 +205,6 @@ export interface MessageEvents {
 	SceneSwitchCommandAdd: (scene: LiveStatsScene, options: Command) => void;
 	SceneSwitchCommandDelete: (scene: LiveStatsScene, commandId: string) => void;
 	SceneSwitchCommandStateToggle: () => void;
-	DeleteCommand: (commandId: string) => void;
 	ExecuteCommand: (
 		type: CommandType,
 		requestType: RequestType,
@@ -226,8 +230,12 @@ export interface MessageEvents {
 	NgrokInstall: () => void;
 
 	StrikeState: (state: StrikeState | undefined) => void;
-	StrikeStateUpdate: (state: StrikeState | undefined) => void;
-	StrikePlayerConnect: (player: 1 | 2, token?: string) => void;
+	/** A player's phone: I'm here, on this link. `device` = its connection, put in by messageHandler. */
+	StrikePlayerConnect: (player: 1 | 2, token?: string, device?: string) => void;
+	/** A player's phone leaves its page ("Not Kite?"). */
+	StrikePlayerLeave: (player: 1 | 2, token?: string, device?: string) => void;
+	/** Electron-internal: a device's connection is gone. */
+	DeviceGone: (device: string) => void;
 	/** Host (Fix set…): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */
 	SwapSides: (kind: 'sides' | 'team1' | 'team2') => void;
 	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
@@ -242,12 +250,14 @@ export interface MessageEvents {
 	StrikeEndMatch: (winner: 1 | 2 | null) => void;
 	/** The host knows who sits where, said as `StrikeState.sidesSwapped`: the same answer twice changes nothing. */
 	StrikePeople: (swapped: boolean) => void;
-	/** Host: step back one striking action (strike, ban, pick, character, RPS). */
-	StrikeUndoAction: () => void;
+	/** Step back one striking action (strike, ban, pick, character, RPS). A phone sends its player and token: only its own last one. */
+	StrikeUndoAction: (player?: 1 | 2, token?: string) => void;
 	/** Host: start the current step over (e.g. all of game 1's strikes, or this game's ban + pick). */
 	StrikeRestartStep: () => void;
 	/** Host: pause/resume phone input. */
 	StrikePause: (paused: boolean) => void;
+	/** Host: seconds the players have for each step, 0 = no timer. */
+	StrikeTimer: (seconds: import('../models/types/stageStriking').StrikeTimer) => void;
 	/** The host only: the players' links, and the setup's own code (/set/station), where each player taps their name. */
 	StrikePlayerTokens: (tokens: { 1: string; 2: string; station: string }) => void;
 	/** Host: a new code for this setup and new links. The old ones stop working. */
@@ -290,6 +300,8 @@ export interface MessageEvents {
 	FlowTest: (flowId: string) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
+	/** What flows wrote for "Text from a flow" elements (card "Set text"): name → text. */
+	FlowTexts: (texts: Record<string, string>) => void;
 	/** Videos by key (utils/highlightReel.ts — a reel or one whole file), the server clock (ms) so clients
 	 *  play in sync, and volumes set by flows (key → 0–100, overrides the element's volume). */
 	HighlightReels: (reels: import('./highlightReel').HighlightReels, serverNow: number, volumes: Record<string, number>) => void;
@@ -307,6 +319,9 @@ export interface MessageEvents {
 	ObsReplaySaved: (path: string) => void;
 	/** Recent flow action failures (newest first). */
 	FlowFailures: (failures: import('../models/types/flow').FlowFailure[]) => void;
+	/** The token in the address of every "Another app calls" card, by "<flow id>/<card id>". */
+	FlowAddresses: (tokens: Record<string, string>) => void;
+	FlowNewAddress: (flowId: string, cardId: string) => void;
 	FlowFailuresRequest: () => void;
 	FlowFailuresClear: () => void;
 	FlowStateRequest: () => void;
@@ -427,6 +442,16 @@ export interface MessageEvents {
 	StartggStart: (setId: string, bestOf?: 3 | 5) => void;
 	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
 	StartggSend: (dq?: boolean) => void;
+	/** The last sets that are over: asked for when the host opens their list. */
+	StartggFinished: () => void;
+	/** Another result than start.gg has, a disqualification, or (winnerId null) the set is open again. */
+	StartggCorrect: (setId: string, result: StartggResult) => void;
+	/** start.gg refused a corrected result when the old one was gone already: try again, or leave the set open there. */
+	StartggCorrectAgain: (again: boolean) => void;
+	/** The person's answer to StartggState.ask. */
+	StartggAnswer: (askId: string, yes: boolean) => void;
+	/** Post each match's link on Discord. With the name of the secret that holds the webhook's address, when it is another one. */
+	StartggDiscord: (on: boolean, secret?: string) => void;
 	StartggState: (state: StartggState) => void;
 	/** For everybody: what overlays show of the tournament and the set (names, places, seeds). null = nothing from start.gg. */
 	TournamentInfo: (info: TournamentInfo | null) => void;

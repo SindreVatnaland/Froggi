@@ -167,7 +167,7 @@
 			{#if PACK_CHARACTER_ELEMENTS.has(dataItem.elementId)}
 				<PackCharacter {dataItem} {defaultPreview} {style} />
 			{:else if CUSTOM_ELEMENTS.has(dataItem.elementId)}
-				<Custom {dataItem} {style} overlayId={_overlayId} />
+				<Custom {dataItem} {style} {defaultPreview} overlayId={_overlayId} />
 			{:else if INGAME_ELEMENTS.has(dataItem.elementId)}
 				<InGame
 					{dataItem}

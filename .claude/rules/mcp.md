@@ -28,6 +28,8 @@ Client configs (not in repo): Claude Code uses `~/.claude.json` `type: http`, `u
 
 **Froggi's own chat gets more** (`res.locals.ownChat`): `list_chats` / `get_chat` / `get_attached_file`, and the tools of the MCP servers the person added there (`addServerTools`, `chat.md`). A connected AI app never does.
 
+**Correcting a set** (`mcp/tools/setResults.ts`, `startgg.md`): `get_current_set`, `correct_set` (one change per call, answers with the set as it is then) and `correct_startgg_result`, which waits for the person's click in Froggi (`askPerson`). A closed connection takes the question away (`signal`).
+
 **Froggi's window** (`get_current_screen`, `mcp/windowPicture.ts`): the open page's route, and with `picture: true` the page itself; `data-secret` elements are painted over (`chat.md`).
 
 **Crash diagnosis** (`mcp/tools/crashDiagnosis.ts`): `diagnose_errors` (read) groups errors from the last N sessions (`errorReporter.readLogSessions`, incl. rotated `main.old.log`) and tags them via `KNOWN_ISSUES` as `local` / `benign` / `dev`; unmatched → `unclassified` for Claude to judge. `submit_crash_report` (write, `userConfirmed: true` required — Claude must ask in chat first) sends Claude's summary + scrubbed excerpts via `errorReporter.submitFeedback('bug', …, logOverride)`. When a support issue turns out to be a recurring known cause, add a `KNOWN_ISSUES` entry.

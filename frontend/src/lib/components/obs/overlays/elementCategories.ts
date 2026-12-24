@@ -2,6 +2,7 @@ import { CustomElement } from '$lib/models/constants/customElement';
 
 export const CUSTOM_ELEMENTS = new Set<CustomElement>([
 	CustomElement.CustomString,
+	CustomElement.FlowText,
 	CustomElement.CustomBox,
 	CustomElement.CustomImage,
 	CustomElement.CustomBoxIframe,

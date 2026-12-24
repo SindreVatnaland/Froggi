@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { CHARACTERS, CHARACTERS_INTERNAL_EXTERNAL } from '$lib/models/constants/characterData';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { resolvePackImage } from '$lib/models/types/assetPack';
+	import { resolvePack } from '$lib/models/types/assetPack';
+	import PackImage from '$lib/components/PackImage.svelte';
 	import { assetPacks, currentPlayer, currentPlayers, gameFrame, gameSettings, isElectron, urls } from '$lib/utils/store.svelte';
 	import { isLighterTeammate, playersForSlot } from '$lib/utils/teams';
 	import { isNil } from 'lodash';
@@ -31,21 +31,19 @@
 	$: skinId = defaultPreview ? 0 : player?.characterColor ?? 0;
 
 	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: src = isNil(characterId) ? undefined : resolvePackImage($assetPacks, dataItem.data.assetPack, characterId, skinId, resourceBase);
+	$: picture = isNil(characterId) ? undefined : resolvePack($assetPacks, dataItem.data.assetPack, characterId, skinId, resourceBase);
 </script>
 
-{#if src}
+{#if picture}
 	<div
 		class={`w-full h-full flex ${style.classValue}`}
 		style={`${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}; `}
 	>
-		<img
-			use:colorOverlay={dataItem?.data.colorOverlay}
-			class="h-full w-full"
-			style={`object-fit: ${dataItem?.data.image.objectFit ?? 'contain'}; ${lighter ? 'filter: brightness(1.35) saturate(0.85);' : ''}
-			${dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : ''};`}
-			{src}
-			alt="character"
+		<PackImage
+			{...picture}
+			fit={dataItem?.data.image.objectFit ?? 'contain'}
+			tint={dataItem?.data.colorOverlay}
+			style={`${lighter ? 'filter: brightness(1.35) saturate(0.85);' : ''} ${dataItem?.data.advancedStyling ? dataItem?.data.css.customImage ?? '' : ''}`}
 		/>
 	</div>
 {/if}

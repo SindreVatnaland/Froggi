@@ -1,85 +1,78 @@
-"""Generates demo-overlays/Doubles.json — 16:9 doubles overlay with the 4:3 game on the RIGHT and a column
-on the left: per team a webcam frame (put the camera source under it in OBS), the team name + set score and
-one row per player (port, character, stocks). Percents sit along the bottom of the game with each player's
-name under it, teams kept together. Built only from elements + conditions (playerSlot + doubles
-conditions), so it can be restyled freely."""
-import json, random, sys, pathlib
+"""Generates the two doubles overlays: Doubles.json for a 4:3 game, Doubles 73x60.json for Melee's own 73:60 picture.
+The game fills the right side of a 16:9 stream. The column beside it is a mirror, as on most doubles streams: camera, team
+and score at the top and at the bottom, the round in between. Until a camera is placed there (above this overlay in OBS),
+the team's two characters fill its spot. Percent, stocks and names stand along the bottom of the game, teams side by side.
+What a team plays in (red, blue, green) comes from the game."""
+import pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from demo_overlay_lib import *  # noqa: F401,F403
 
-random.seed(11)
+STOCKS = {'t1p1': 'Player 1 Stock {}', 't2p1': 'Player 2 Stock {}', 't1p2': 'Team 1 Player 2 Stock {}', 't2p2': 'Team 2 Player 2 Stock {}'}
+OUT = {s: [{name.format(1): 2}, *RUNNING] for s, name in STOCKS.items()}
+POP_AWAY = anim('scale', 420, 'cubicOut', start=2.2)
+SETTLED = 420      # ms: the last stock has popped away, or the bar under the game is up. Then what follows it comes
+NEXT = after(200)  # for words in the place of others that are still leaving
 
-CUSTOM_BOX, CUSTOM_STRING = 3000, 1000
-CHARACTER, PERCENT, TAG, SET_SCORE, PORT = 6225, 1011, 4420, 4200, 1900
-TEAM_NAME = {1: 1910, 2: 1911}
-ACCENT = {1: '#ef4444ff', 2: '#3b82f6ff'}
-TINT = {1: '#ef444426', 2: '#3b82f626'}
-# Stock-condition name per slot (Player 1/2 conditions = Team 1/2 · Player 1)
-STOCK_COND = {'t1p1': 'Player 1 Stock {}', 't2p1': 'Player 2 Stock {}', 't1p2': 'Team 1 Player 2 Stock {}', 't2p2': 'Team 2 Player 2 Stock {}'}
-RUNNING = [{'Game Running': 1}]
-GAME_X = 128  # the 4:3 game fills x 128–512 (384 × 288)
-
-def slot(s, **extra):
-    return {'playerSlot': s, **extra}
-
-layers = []
-def layer(title, items):
-    layers.append({"title": title, "items": items, "preview": True, "id": None})
-
-cams, headers, rows, percents, backdrops = [], [], [], [], []
-for team, top in ((1, 0), (2, 144)):
-    # column backdrop below the webcam only — the webcam frame stays see-through for the OBS camera
-    backdrops.append(item(CUSTOM_BOX, 0, top + 72, GAME_X, 72, background='#0b0e13f2', rounded=''))
-    # webcam frame: transparent inside, team-coloured border — the OBS camera source goes underneath
-    cams.append(item(CUSTOM_BOX, 4, top + 4, 120, 68, background='#00000000', border=(0.2, ACCENT[team]), rounded='rounded-md'))
-    cams.append(item(CUSTOM_STRING, 4, top + 32, 120, 10, string='WEBCAM', color='#ffffff40'))
-    headers += [
-        item(TEAM_NAME[team], 6, top + 75, 92, 13, stroke=1, align='justify-start'),
-        item(SET_SCORE, 100, top + 74, 24, 15, stroke=1, color=ACCENT[team], data=slot(f't{team}p1')),
+def doubles(file, overlay_id, title, ratio, col, cam):
+    random.seed(11)
+    half, middle, edge, strip, score = (512 - col) // 2, col // 2, 4, 14, 32
+    rise = lambda w, h: dict(vis=RUNNING, vis_in=move(420, w, h, dy=200, delay=120), vis_out=move(220, w, h, dy=200, easing='cubicIn'))
+    cams, veils, names, numbers, icons, plates, won, tints, edges, live, tags, lines = ([] for _ in range(12))
+    bar = [box(col, 268, 512 - col, 20, INK, **rise(512 - col, 20))]
+    for team in (1, 2):
+        top = team == 1
+        pair = (f't{team}p1', f't{team}p2')
+        at = lambda y, h: y if top else 288 - y - h
+        cam_y, edge_y, strip_y, score_y = at(0, cam), at(cam, edge), at(cam + edge, strip), at(cam + edge + strip, score)
+        in_color = lambda x, y, w, h, shade, **more: [box(x, y, w, h, color[shade], **{**more, 'vis': on(f'Team {team} {name}') + more.get('vis', [])}) for name, color in TEAM_COLORS.items()]
+        # The camera's spot, with the team's two characters until there is a camera
+        for i, s in enumerate(pair):
+            x = i * middle
+            cams.append(el('InGamePlayer1Character', x, cam_y + 2, middle, cam - 2, slot=s, fit='cover', crop='50% 0', data={'assetPack': 'builtin-portrait'}, react_to=react(animation=move(380, middle, cam, dy=40))))
+            veils.append(box(x, cam_y, middle, cam, '#2a0714c8', vis=OUT[s], vis_in=after(SETTLED, anim('fade', 300)), data={'playerSlot': s}))
+        tints += [box(0, cam_y, col, cam, NIGHT)] + in_color(0, cam_y, col, cam, 1)
+        lines.append(box(middle, cam_y, 1, cam, INK, data={'playerSlot': pair[1]}))
+        # The name, and beside it the score between the two characters
+        names.append(said(f'Team{team}Name', 3, strip_y - 1, col - 6, 18, font=NAMES, color=INK))
+        edges += in_color(0, edge_y, col, edge, 0)
+        won.append(box(0, strip_y, col, strip, YELLOW, vis=[*on(f'Post Game Player {team} Win'), *NOT_RUNNING], vis_in=move(420, col, strip, dx=-col * 3.75, delay=KNOWN), vis_out=anim('fade', 200)))
+        plates += [box(0, strip_y, col, strip, CREAM), box(middle - 18, score_y, 36, score, YELLOW)]
+        numbers.append(said(f'CurrentSetGameRecentPlayer{team}Score', middle - 18, score_y - 5, 36, score + 12, slot=pair[0], font=NAMES, color=INK, react_to=react(when='increase', animation=STAMP)))
+        for i, s in enumerate(pair):
+            x = (middle - 18) // 2 if i == 0 else col - (middle - 18) // 2
+            icons.append(el('InGamePlayer1Character', x - 12, score_y + 4, 24, 24, slot=s, fit='contain', data={'assetPack': 'builtin-stock'}, react_to=react(animation=STAMP)))
+        # Along the bottom of the game: stocks, percent and name of a player on one center
+        left = col if top else 512 - half
+        bar += in_color(left, 268, half, edge, 0, **rise(half, edge))
+        for i, s in enumerate(pair):
+            center = left + half // 4 + i * half // 2
+            for k in range(1, 5):
+                live.append(el('InGamePlayer1Character', center - 45 + k * 15, 223, 14, 14, slot=s, fit='contain', data={'assetPack': 'builtin-stock'}, shadow=(0, 2, 3, '#000000cc'),
+                               vis=[*RUNNING, {STOCKS[s].format(k): 1}], vis_in=after(SETTLED + 60 * k, anim('scale', 260, 'backOut', start=0.4)), vis_out=POP_AWAY))
+            percent = el('InGamePlayer1PercentCustom', center - 37, 241, 74, 29, slot=s, font=NAMES, color=CREAM, vis=[*RUNNING, {STOCKS[s].format(1): 1}], vis_in=after(SETTLED),
+                         data={'percent': {'startColor': CREAM[:7], 'endColor': '#ff2a12'}, 'textStroke': {'size': 3, 'color': INK}}, shadow=(0, 3, 4, '#000000aa'))
+            percent['data']['css']['justifyContent'] = 'center'  # Froggi sets a percent to the right
+            live += [percent, text('Out', center - 40, 245, 80, 22, font=NAMES, color=QUIET[INK], vis=OUT[s], vis_in=after(SETTLED, anim('fade', 300)), shadow=(0, 2, 3, '#000000cc'), data={'playerSlot': s})]
+            tags.append(said('MatchPlayer1Tag', center - half // 4 + 2, 271, half // 2 - 4, 16, slot=s, font=NAMES, color=CREAM, **rise(half // 2 - 4, 16)))
+    # Between the scores: the clock with the set's length under it (between games only the length, big), and over it the round when there is one
+    game, pause, small, big = dict(vis=RUNNING, vis_in=NEXT), dict(vis=NOT_RUNNING, vis_in=NEXT), dict(color=QUIET[INK], bold=0.6), dict(font=NAMES, color=CREAM)
+    middle_words = [
+        said('StrikeRound', 3, 121, col - 6, 12, color=CREAM, bold=0.6),
+        text('Best of', middle - 41, 148, 50, 12, align=RIGHT, **small, **game), said('MatchBestOf', middle + 12, 148, 14, 12, align=LEFT, **small, **game),
+        said('InGameTimerMinutes', middle - 36, 129, 32, 24, align=RIGHT, **big, **game),
+        text(':', middle - 4, 128, 8, 24, **big, **game),
+        said('InGameTimerSeconds', middle + 4, 129, 32, 24, align=LEFT, **big, **game),
+        text('Best of', 4, 132, middle + 17, 24, align=RIGHT, **big, **pause), said('MatchBestOf', middle + 25, 132, 24, 24, align=LEFT, **big, **pause),
     ]
-    backdrops.append(item(CUSTOM_BOX, 2, top + 90, 124, 52, background=TINT[team], rounded='rounded-md'))
-    for i, s in enumerate((f't{team}p1', f't{team}p2')):
-        y = top + 92 + i * 25
-        rows += [
-            item(PORT, 6, y + 4, 14, 14, stroke=1, data=slot(s)),
-            item(CHARACTER, 24, y, 22, 22, fit='contain', data=slot(s, assetPack='builtin-stock')),
-        ]
-        for k in range(1, 5):
-            rows.append(item(CHARACTER, 52 + (k - 1) * 17, y + 4, 14, 14, fit='contain',
-                             vis=[{STOCK_COND[s].format(k): 1}], data=slot(s, assetPack='builtin-stock')))
+    save(file, overlay_id, title, f'Doubles for a {ratio} game on the right of a 16:9 stream. Per team: a camera, the name, the score and both characters. Along the bottom of the game: percent, stocks and names, teams side by side. '
+         f'Place your cameras ({col * 15 // 4} x {cam * 15 // 4} at 1080p) above this overlay in OBS; without one, the two characters fill the spot. '
+         'Made for a game without its own percents: if yours shows them, delete the layers "Percent and stocks", "Names under the game" and "Bar under the game".',
+         inGame=scene(
+             layer('Score', *numbers), layer('Team names', *names), layer('Characters beside the score', *icons), layer('Clock, round and length', *middle_words),
+             layer('Percent and stocks', *live), layer('Names under the game', *tags), layer('Bar under the game', *bar),
+             layer('Out of stocks', *veils), layer('Between the characters', *lines), layer('Characters, or your cameras on top', *cams), layer('Winner of the game', *won),
+             layer('Team colors', *edges), layer('Plates', *plates), layer('Behind the characters', *tints), layer('Column', box(0, 0, col, 288, INK)),
+             into=anim('fly', 420, 'cubicOut', x=-320), out=anim('fade', 200, 'sineIn'), stagger=30))
 
-# Bottom of the game: percent with the player's name under it; Team 1 left half, Team 2 right half.
-for team, x in ((1, GAME_X + 4), (2, GAME_X + 194)):
-    backdrops.append(item(CUSTOM_BOX, x, 238, 186, 46, background='#00000099', border=(0.15, ACCENT[team]), vis=RUNNING))
-for i, s in enumerate(('t1p1', 't1p2', 't2p1', 't2p2')):
-    x = GAME_X + 8 + i * 95 + (4 if i >= 2 else 0)
-    percents += [
-        item(PERCENT, x, 240, 86, 28, vis=RUNNING, data=slot(s)),
-        item(TAG, x, 268, 86, 12, stroke=1, vis=RUNNING, data=slot(s)),
-    ]
-
-layer('Webcam frames', cams)
-layer('Team headers (name, set score)', headers)
-layer('Player rows (port, character, stocks)', rows)
-layer('Percents + names', percents)
-layer('Backdrops', backdrops)
-for i, l in enumerate(layers):
-    l['index'] = i
-
-scene = {
-    "active": True, "fallback": "menu",
-    "animation": {"duration": 250, "in": {"options": {"delay": 0, "duration": 250, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly automatic"},
-                  "out": {"options": {"delay": 0, "duration": 150, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly"}, "layerRenderDelay": 60},
-    "background": {"color": "#000000", "customImage": {}, "image": {}, "opacity": 100, "type": "None", "animation": {"in": ANIM_NONE, "out": ANIM_NONE}},
-    "font": {"family": "Roboto Bold Italic"},
-    "layers": layers,
-}
-overlay = {
-    "isDemo": True,
-    "description": "Doubles for a 4:3 game on the right of a 16:9 stream: on the left per team a webcam frame (put your camera source under it in OBS), team name + set score and a row per player (port, character, stocks); percents with names under them along the bottom of the game. Uses Styling → Player slots and the Doubles conditions.",
-    "froggiVersion": "2.0.0-beta.91", "id": "doubles", "aspectRatio": {"width": 16, "height": 9},
-    "title": "Doubles (game right, webcams left)", "inGame": scene,
-}
-out = pathlib.Path(__file__).resolve().parent.parent / 'demo-overlays' / 'Doubles.json'
-json.dump(no_overlaps(overlay), open(out, 'w'), indent=2, ensure_ascii=False)
-print(len(layers), 'layers,', sum(len(l['items']) for l in layers), 'elements')
+doubles('Doubles.json', 'doubles', 'Doubles (4:3 game)', '4:3', 128, 68)
+doubles('Doubles 73x60.json', 'doubles-73-60', 'Doubles (73:60 game)', '73:60', 162, 70)

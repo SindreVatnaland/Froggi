@@ -5,7 +5,7 @@ import { COL } from '../../frontend/src/lib/models/const';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Layer, Overlay, Scene } from '../../frontend/src/lib/models/types/overlay';
 import {
-	applyChange, diffScenes, invertChange, latestRedoable, latestUndoable, manualChangesSinceAi, summarizeChange,
+	applyChange, diffScenes, invertChange, manualChangesSinceAi, redoable, summarizeChange, undoable,
 	type ChainRow, type SceneChange,
 } from '../../electron/utils/overlayHistory';
 
@@ -108,20 +108,20 @@ describe('overlay history', () => {
 		const log = (id: number, action: 'undo' | 'redo', at: number): ChainRow => ({ id, source: 'manual', action, itemId: 'x', undoneAt: null, createdAt: new Date(at * 1000).toISOString() });
 		// A(1) B(2) C(3); undo C (10), undo B (11)
 		let rows = [log(5, 'undo', 11), log(4, 'undo', 10), edit(3, 10), edit(2, 11), edit(1)];
-		expect(latestUndoable(rows)?.id).toBe(1);
-		expect(latestRedoable(rows)?.id).toBe(2); // earliest original first: B, then C
+		expect(undoable(rows)[0]?.id).toBe(1);
+		expect(redoable(rows)[0]?.id).toBe(2); // earliest original first: B, then C
 		// redo B (logged at 12) — a redo is not an edit, so C stays redoable
 		rows = [log(6, 'redo', 12), ...rows.slice(0, 2), edit(3, 10), edit(2), edit(1)];
-		expect(latestRedoable(rows)?.id).toBe(3);
-		expect(latestUndoable(rows)?.id).toBe(2);
+		expect(redoable(rows)[0]?.id).toBe(3);
+		expect(undoable(rows)[0]?.id).toBe(2);
 		// a new edit D (13) after undoing C: redo is done; C stays in the history
 		rows = [edit(13), ...rows];
-		expect(latestRedoable(rows)).toBeUndefined();
-		expect(latestUndoable(rows)?.id).toBe(13);
+		expect(redoable(rows)).toEqual([]);
+		expect(undoable(rows)[0]?.id).toBe(13);
 		// D undone (20): only D can be redone; undo walks past C (abandoned) to B
 		rows = [edit(13, 20), ...rows.slice(1)];
-		expect(latestRedoable(rows)?.id).toBe(13);
-		expect(latestUndoable(rows)?.id).toBe(2);
+		expect(redoable(rows)[0]?.id).toBe(13);
+		expect(undoable(rows)[0]?.id).toBe(2);
 	});
 
 	it('manual changes since the AI last edited', () => {

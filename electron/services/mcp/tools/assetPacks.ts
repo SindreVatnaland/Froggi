@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { attachedPath } from './chats';
-import { BUILTIN_ASSET_PACKS } from '../../../../frontend/src/lib/models/types/assetPack';
+import { BUILTIN_ASSET_PACKS, CROP_RATIO, type Crop } from '../../../../frontend/src/lib/models/types/assetPack';
 import { MELEE_CHARACTER_SKINS } from '../../../../frontend/src/lib/models/constants/meleeCharacterSkins';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
@@ -18,7 +18,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 			inputSchema: {},
 		},
 		async () => {
-			const custom = mcpContext.assetPackService!.getPacks();
+			const custom = mcpContext.assetPackService!.getPacks().filter((p) => !p.builtIn);
 			return text([
 				...BUILTIN_ASSET_PACKS.map((p) => ({ id: p.id, title: p.title, builtIn: true, filled: TOTAL_SLOTS })),
 				...custom.map((p) => ({
@@ -44,7 +44,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 			if (!pack) return error(`No asset pack "${packId}" — see list_asset_packs`);
 			const characters = MELEE_CHARACTER_SKINS.map((c) => {
 				const slots = c.skins.map((name, skinId) => ({ skinId, costume: name, filled: pack.builtIn || !!pack.slots[c.id]?.[skinId] }));
-				return { characterId: c.id, character: c.name, skin0Missing: !slots[0].filled, missing: slots.filter((s) => !s.filled).map((s) => `${s.skinId} ${s.costume}`), slots };
+				return { characterId: c.id, character: c.name, closeUp: pack.crops?.[c.id], skin0Missing: !slots[0].filled, missing: slots.filter((s) => !s.filled).map((s) => `${s.skinId} ${s.costume}`), slots };
 			}).filter((c) => !onlyMissing || c.missing.length);
 			return text({ id: pack.id, title: pack.title, builtIn: pack.builtIn, fallback: pack.fallback, characters });
 		},
@@ -72,6 +72,22 @@ export function registerAssetPackWriteTools(server: McpServer) {
 			}
 			const pack = service.createPack(title ?? 'My character pack', fallback);
 			return text({ ok: true, packId: pack.id });
+		},
+	);
+
+	server.registerTool(
+		'set_asset_pack_close_up',
+		{
+			description: `Move or size the frame of one character's close-up in a pack, also in the built-in packs. The picture itself never changes. A frame is [middle, bottom, height] in the pixels of the costume 0 picture, measured from its lower left corner; its width is ${CROP_RATIO} x height. A box higher than the frame shows more of the body, or a small character larger, never beyond the frame's sides. The same frame counts for every costume; a new picture of another size (set_asset_pack_slot) ends it, so frame that character again. A smaller height = the character bigger. Read the current one with get_asset_pack (closeUp). Overlays show it when the Character element has image.objectFit "crop". Pass closeUp: null for Froggi's own frame again. Every overlay with this pack changes, so say so first.`,
+			inputSchema: {
+				packId: z.string(),
+				characterId: z.number().int().min(0).max(25),
+				closeUp: z.tuple([z.number(), z.number(), z.number().positive()]).nullable(),
+			},
+		},
+		async ({ packId, characterId, closeUp }) => {
+			const service = mcpContext.assetPackService!, r = service.setCrop(packId, characterId, closeUp as Crop | null);
+			return 'error' in r ? error(r.error) : text({ ok: true, closeUp: service.getPack(packId)?.crops?.[characterId] });
 		},
 	);
 

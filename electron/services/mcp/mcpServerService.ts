@@ -40,6 +40,9 @@ import { registerOnlinePlayReadTools, registerOnlinePlayWriteTools } from './too
 import { BingoService } from '../bingoService';
 import { DirectService } from '../directService';
 import { IronManService } from '../ironmanService';
+import { ElectronSetService } from '../setService';
+import { ElectronGamesStore } from '../store/storeGames';
+import { ElectronPlayersStore } from '../store/storePlayers';
 import { StartggService } from '../startggService';
 import { AssetPackService } from '../assetPackService';
 import { registerAssetPackReadTools, registerAssetPackWriteTools } from './tools/assetPacks';
@@ -66,6 +69,7 @@ import { registerAutomationComboTools } from './tools/automationCombo';
 import { registerAutomationSceneTriggerTools } from './tools/automationSceneTrigger';
 import { registerInjectionWriteTools } from './tools/injectionWrite';
 import { registerChatTools } from './tools/chats';
+import { registerSetReadTools, registerSetWriteTools } from './tools/setResults';
 import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } from './tools/crashDiagnosis';
 
 /**
@@ -104,6 +108,9 @@ export class McpServerService {
 		@inject(delay(() => IronManService)) private ironmanService: IronManService,
 		@inject(delay(() => DirectService)) private directService: DirectService,
 		@inject(delay(() => StartggService)) private startggService: StartggService,
+		@inject(delay(() => ElectronSetService)) setService: ElectronSetService,
+		@inject(delay(() => ElectronGamesStore)) storeGames: ElectronGamesStore,
+		@inject(delay(() => ElectronPlayersStore)) storePlayers: ElectronPlayersStore,
 		@inject(delay(() => AssetPackService)) private assetPackService: AssetPackService,
 		@inject(delay(() => ElectronWebhookStore)) private webhookStore: ElectronWebhookStore,
 		@inject(delay(() => SecretService)) private secretService: SecretService,
@@ -136,6 +143,9 @@ export class McpServerService {
 		mcpContext.ironmanService = this.ironmanService;
 		mcpContext.directService = this.directService;
 		mcpContext.startggService = this.startggService;
+		mcpContext.setService = setService;
+		mcpContext.storeGames = storeGames;
+		mcpContext.storePlayers = storePlayers;
 		mcpContext.clientEmitter = this.clientEmitter;
 		mcpContext.statsDisplay = this.statsDisplay;
 		mcpContext.assetPackService = this.assetPackService;
@@ -263,6 +273,7 @@ export class McpServerService {
 			registerOverlayHistoryReadTools(server);
 			registerFlowReadTools(server);
 			registerObsReadTools(server);
+			registerSetReadTools(server);
 			if (ownChat) registerChatTools(server);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
@@ -280,6 +291,7 @@ export class McpServerService {
 			registerOnlinePlayWriteTools(server);
 			registerAssetPackWriteTools(server);
 			registerGameHistoryWriteTools(server);
+			registerSetWriteTools(server, ownChat ? mcpContext.chatService?.aiName : undefined);
 		}
 
 		return server;

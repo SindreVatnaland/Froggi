@@ -36,7 +36,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Animation 1, 2 and more: each animation has its own in/out and its own triggers, and they can play together (a pop on the element\'s own change + a shake on damage). A trigger can be used by one animation of the element only.',
 					'New elements start with "This element changes". Nothing happens until you pick an animation type.',
 					'Count (numbers): pick "Count (numbers)" as the In animation and the number counts from the old value to the new one over the duration, with the easing you choose, e.g. a percent going from 42% to 57%. It only counts when both values are plain numbers (decimals, 1,500 and a trailing % are fine); text just switches. "Percent Number" elements show the percent without the %.',
-					'Problems are marked in the editor: an element pointing at something that does not exist, like a Media element whose name no enabled flow uses, or a trigger watching a deleted element (e.g. after importing someone\'s overlay), gets a red outline, and what is wrong stands under its layer in the Layers panel and at the top of its settings. Is it only a flow that is switched off? Then "Turn on" is right beside it.',
+					'Problems are marked in the editor: an element pointing at something that does not exist, like a Media element or a "Text from a flow" whose name no enabled flow uses, or a trigger watching a deleted element (e.g. after importing someone\'s overlay), gets a red outline, and what is wrong stands under its layer in the Layers panel and at the top of its settings. Is it only a flow that is switched off? Then "Turn on" is right beside it.',
 					'Older overlays keep working: old "value changed" triggers (tag, score, rating, rank, session…) are hidden in the picker; where the element itself shows that value they were converted to "This element changes", anywhere else they stay, marked "(old)".',
 				],
 			},
@@ -77,7 +77,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Add element → "Teams and ports": team names (typed on the dashboard, else the players\' tags), team stocks, your and the other team, port numbers, and fight stats. In singles a team is that one player.',
 					'Shown when → Teams: the game is doubles, what a team\'s second player is doing (stocks, alive, combo, off stage), a team has a player left, and a team\'s stocks together. The conditions of Player 1 and Player 2 are the first player of team 1 and team 2.',
 					'Teammates on the same character: the higher port is drawn a bit lighter, so viewers can tell them apart.',
-					'Demo overlay "Doubles (game right, webcams left)": the 4:3 game on the right; on the left per team a webcam frame (put your camera source under it in OBS), team name + set score and a row per player (port, character, stocks); percents with names under them along the bottom of the game.',
+					'Demo overlays "Doubles (4:3 game)" and "Doubles (73:60 game)": the game on the right; on the left both teams with a place for a camera (put your camera above the overlay in OBS, else the two characters fill it), the name and the set score; along the bottom of the game percent, stocks and names, teams side by side.',
 				],
 			},
 			{
@@ -135,6 +135,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Middle: the scenes as tabs (a dot = the scene has elements), and the canvas with all layers. Under it: "Run replay" plays your latest replay through the overlay, "Background" puts a game picture or your own behind it, only while you edit, and "Open on another screen".',
 					'Right, with an element selected: its settings in groups that fold (Content, Text, Image, Controller, Box, Turn and flip, Shadow and opacity, Shown when, Animations, Own CSS), and Change (into another kind of element), Duplicate, Delete, Save style and Use saved style.',
 					'Right, with nothing selected: the scene\'s settings (Show this scene, Font, Background, Animations) and the overlay\'s name. A click on the tab of the scene you are in brings them back. With "Show this scene" off, "Show instead" says what is on stream at that time: another scene, or nothing. Point at the tab of such a scene to read which.',
+					'Right, with a line of a start.gg list selected, under Content: "Rows" and "Columns" make the whole list longer, shorter or wider in the place it has.',
 					'Both side panels fold away for a bigger canvas.',
 				],
 			},
@@ -159,7 +160,8 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Built-in packs: Default stock icons (the default), portraits, and renders (left/right). They stay as they are: Duplicate one to start your own, or press "New pack".',
+					'Built-in packs: Default stock icons (the default), portraits, and renders (left/right). Their pictures stay as they are: Duplicate one to start your own, or press "New pack".',
+					'Close-ups: head and shoulders, every character equally big. A tall element shows more of the body, and a small character larger. A new Character element shows them; "Show" in its settings switches to the whole picture. Under Asset packs, click a character to move its frame or change its size: all overlays with that pack follow, and the picture itself is never changed.',
 					'A custom pack has a slot for every Melee character and each of its skins (costumes), e.g. Fox: 0 Default, 1 Red, 2 Blue, 3 Green. Click a slot to upload (PNG, JPG, GIF or WebP; images over 1024px are downsampled), or "Import folder" with <characterId>/<skinId>.png files.',
 					'Skin 0 is required. A missing skin shows that character\'s skin 0; a missing character shows the pack\'s built-in fallback (chosen under "Missing characters use").',
 					'In the editor, add the Character element (Player 1 / Player 2 / Current Player HUD) and pick the pack in its settings → Content. For stock icons, use it once per stock with "Player 1 has 1 stock or more" (2, 3, 4) under Shown when.',
@@ -239,18 +241,18 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		id: 'overlay-undo-history',
 		title: 'Undo, redo and the edit history',
 		category: 'overlays',
-		summary: 'The editor has Undo / Redo at the top (or Ctrl + Z and Ctrl + Shift + Z, Cmd on a Mac): one element or layer change per step, in the scene you are editing.',
+		summary: 'The editor has Undo / Redo at the top (or Ctrl + Z and Ctrl + Shift + Z, Cmd on a Mac): one step takes back one change, with all elements it touched, in the scene you are editing.',
 		blocks: [
 			{
 				type: 'list',
 				text: 'How it works:',
 				items: [
 					'Froggi records every element change (added, moved, resized, restyled, deleted, changed into another element) and every layer change (added, deleted, renamed, reordered), yours and the AI assistant\'s.',
-					'One undo step = one change: deleting a layer with 5 elements takes 6 steps to bring back (the layer, then each element). Undo works in the scene you are editing.',
+					'One undo step = everything that was changed together: a deleted layer comes back with its elements, and a list goes back to the rows it had. Undo works in the scene you are editing.',
 					'Undo goes back strictly in order and never erases anything: the change is marked as undone, and the undo itself is recorded (who and when). So is every redo. Redo brings back what you undid, oldest first, until you make a new edit; after that the undone changes stay in the history but can\'t be redone.',
 					'Scene settings (background, font, scene animation) and overlay settings (title, aspect ratio) are not in the history.',
 					'The history stays on this computer: it is not in exported .froggi files or copies, and it is removed when the overlay is permanently deleted. Demo overlays have none (they are read-only).',
-					'The AI assistant can read the history (it sees which changes you made or undid since it last worked on the overlay, and how big they were) and undo the same way: a number of steps, or back to a given change. It asks before undoing yours.',
+					'The AI assistant can read the history (it sees which changes you made or undid since it last worked on the overlay, and how big they were) and undo in the same order: element by element, or back to a given change. It asks before undoing yours.',
 				],
 			},
 		],
@@ -264,6 +266,10 @@ export const overlayBasicsTopics: ContentTopic[] = [
 			{
 				type: 'paragraph',
 				text: 'Froggi ships demo overlays you can copy and customize instead of starting blank, the fastest path to a working stream overlay. Building from scratch means adding scenes/layers/elements one at a time and wiring up which Slippi data each element shows; more setup, but full control over the exact look.',
+			},
+			{
+				type: 'paragraph',
+				text: 'Melee is a 4:3 picture (73:60 in Dolphin\'s own shape), and so the demos for a 16:9 stream leave the middle to the game: "Score", "Tournament (start.gg)" and "Top 8 (start.gg)" fill the columns beside it, and in the doubles ones the game stands on the right. In OBS, put the game at full height in the same place. "HUD" lies on the game itself, in any of these shapes and in widescreen. "Game and set stats", "Highlights" and "Stage striking" fill the whole picture between games. "Rank" is a small card for any corner, in every scene; "Rank Change - Inject" and "Rank Change Card - Inject" show only after a ranked set.',
 			},
 		],
 	},

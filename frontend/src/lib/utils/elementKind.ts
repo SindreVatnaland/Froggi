@@ -1,5 +1,5 @@
 import { CustomElement } from '../models/constants/customElement';
-import { rowMeaning } from './tournament';
+import { listOf } from './overlayRows';
 
 export type ElementKind = 'text' | 'image' | 'box';
 
@@ -61,6 +61,7 @@ export const ELEMENT_KIND_OPTIONS: Record<ElementKind, string[]> = {
 // The scene, the layer and the panel say the rest: "PostGamePlayer1OverallDamageTotal" is "Player 1 damage dealt".
 const SHORTER: [RegExp, string][] = [
 	[/^CustomString$/, 'Text'],
+	[/^FlowText$/, 'Text from a flow'],
 	[/^CustomImage$/, 'Image'],
 	[/^CustomBox$/, 'Box'],
 	[/^CustomBoxIframe$/, 'WebPage'],
@@ -86,11 +87,11 @@ const SHORTER: [RegExp, string][] = [
 const SLOT_PLAYER = { t1p1: 'Player 1', t2p1: 'Player 2', t1p2: 'Player 3', t2p2: 'Player 4' };
 
 /** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
-export const elementName = (item: { elementId: number; data?: { string?: string; row?: number; playerSlot?: keyof typeof SLOT_PLAYER } }) => {
+export const elementName = (item: { elementId: number; data?: Parameters<typeof listOf>[0]['data'] & { string?: string; row?: number; playerSlot?: keyof typeof SLOT_PLAYER } }) => {
 	const text = item.elementId === CustomElement.CustomString ? item.data?.string?.trim() : '';
 	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
 	const slot = item.data?.playerSlot;
 	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Player [12]/, (player) => (slot && SLOT_PLAYER[slot]) || player);
-	const row = rowMeaning(item.elementId) ? ` ${item.data?.row ?? 1}` : '';
+	const row = listOf(item) ? ` ${item.data?.row ?? 1}` : '';
 	return text || words.replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`).replace('lcancel', 'L-cancel').replace(/\bko(s?)\b/g, 'KO$1') + row;
 };

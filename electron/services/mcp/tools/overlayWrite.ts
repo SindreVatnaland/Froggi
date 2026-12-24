@@ -8,6 +8,7 @@ import { CustomElement } from '../../../../frontend/src/lib/models/constants/cus
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
 import { BACKEND_PORT } from '../../../../frontend/src/lib/models/const';
+import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
 import { getNewOverlay } from '../../../utils/overlayHandler';
@@ -117,7 +118,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			description: 'Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Plan layers first (add_overlay_layer) when elements will sit close together, then add elements (start with statsScene "inGame"), then obs_add_overlay_browser_source to put it in OBS.',
 			inputSchema: {
 				title: z.string().optional().describe('Overlay name shown in Froggi. Defaults to an auto-generated name.'),
-				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. For a stream 16:9 unless they say otherwise, a phone video 9:16; for the game window or anything else, ask.'),
+				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. For a stream 16:9 unless they say otherwise, with the 4:3 or 73:60 game in the middle and the overlay in the columns beside it; a phone video 9:16; for the game window or anything else, ask.'),
 			},
 		},
 		async ({ title, aspectRatio }) => {
@@ -390,6 +391,28 @@ export function registerOverlayWriteTools(server: McpServer) {
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
 			return text({ ok: true, addedItemIds: result.addedIds });
+		},
+	);
+
+	server.registerTool(
+		'set_overlay_rows',
+		{
+			description: 'Make a list on an overlay longer or shorter: a top 8 becomes a top 4 or a top 16, in as many columns as you like. A list is ordinary elements that share a payload.row, on whatever layers: start.gg\'s top players (TournamentStandings…) or earlier sets (TournamentEarlierSet…), and every box or word of a line that has the condition "start.gg Row Filled" and the same row. New lines are copies of the last one with the next row numbers, lines past `rows` are removed. The list keeps its place, so the lines get lower or higher, and narrower with more columns; a list of ONE line grows downwards. So for a new list build line 1 (name, place, the plate behind them on a lower layer), then call this. The first line keeps its own look. Everything of the list moves with it, titles and backgrounds stay. Records undo history. Look at a screenshot afterwards.',
+			inputSchema: {
+				overlayId: z.string(),
+				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
+				rows: z.number().int().min(1).max(MAX_ROWS).describe('Lines in all. start.gg gives the first 32'),
+				columns: z.number().int().min(1).max(4).optional().describe('Omit to keep them. Two columns for a top 16: 1 to 8 left, 9 to 16 right'),
+				itemId: z.string().optional().describe('An element of the list, when the scene has more than one'),
+			},
+		},
+		async ({ overlayId, statsScene, rows, columns, itemId }) => {
+			const store = mcpContext.overlayStore!;
+			if (!(await store.getOverlayById(overlayId))?.[statsScene as LiveStatsScene]) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
+			const scene = await store.setRows(overlayId, statsScene as LiveStatsScene, itemId, rows, columns);
+			if (scene === null) return error(itemId ? `"${itemId}" is no line of a list in "${statsScene}"` : `"${statsScene}" has no list: add one line first (start.gg elements with payload.row 1)`);
+			if (!scene) return error(`Failed to change the rows — ${refused()}`);
+			return text({ ok: true, lists: [...new Set(scene.layers.flatMap((layer) => layer.items).map(listOf))].filter(Boolean).map((list) => ({ list, ...rowsOf(scene.layers, list) })) });
 		},
 	);
 

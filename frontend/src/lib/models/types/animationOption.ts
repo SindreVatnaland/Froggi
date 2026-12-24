@@ -329,6 +329,10 @@ export enum VisibilityOption {
 
     StartggSet = "start.gg Set",
     StartggStandings = "start.gg Standings",
+    /** The element's own payload.row. */
+    StartggRowFilled = "start.gg Row Filled",
+    /** First place is decided. While a top 8 is played, the best two are both 2nd or 3rd. */
+    StartggWinner = "start.gg Winner Known",
     StartggUpset = "start.gg Upset",
     StartggLowerSeedLeads = "start.gg Lower Seed Leads",
     StartggPlayedBefore = "start.gg Played Before",

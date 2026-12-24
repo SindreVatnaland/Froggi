@@ -5,12 +5,14 @@ import { LiveStatsScene } from '../models/enum';
 import { COL } from '../models/const';
 import type { Flow } from '../models/types/flow';
 import type { GridContentItem, Overlay, Scene } from '../models/types/overlay';
+import { textKey } from './highlightReel';
 import { SELF, triggerAnimations } from './elementTriggers';
 
 /**
  * Things an overlay points at that don't exist — e.g. after importing someone else's overlay:
  *  - a Media element (key mode) whose key no ENABLED flow sets (Set media), or a Highlight Replay element
  *    whose list no enabled flow has (a List card with that name);
+ *  - a "Text from a flow" element whose name no enabled flow writes to (Set text);
  *  - an element trigger watching an element that is no longer in the scene.
  * Shown in the editor (red outline, layer list, element settings) and to the AI (get_overlay).
  */
@@ -20,7 +22,7 @@ export type OverlayWarning = {
 	flow?: Pick<Flow, 'id' | 'name'>;
 };
 
-/** What the flows fill: "media:<key>" (Set media), "replay:<list>" (any List card's list) → null when a flow that is on
+/** What the flows fill: "media:<key>" (Set media), "text:<name>" (Set text), "replay:<list>" (any List card's list) → null when a flow that is on
  *  does it, else the flow to turn on for it (Froggi's own first: several may do the same, and only one should run). */
 export type FilledKeys = Map<string, Flow | null>;
 export function flowVideoKeys(flows: Flow[]): FilledKeys {
@@ -28,7 +30,7 @@ export function flowVideoKeys(flows: Flow[]): FilledKeys {
 	for (const f of sortBy(flows, (f) => (f.enabled ? 0 : f.id === HIGHLIGHTS_FLOW_ID ? 1 : 2))) {
 		for (const n of f.nodes) {
 			if (n.kind !== 'action') continue;
-			const key = n.data.type === 'setHighlightVideo' ? `media:${n.data.key?.trim() || 'game'}` : n.data.type === 'list' && n.data.key?.trim() ? `replay:${n.data.key.trim()}` : null;
+			const key = n.data.type === 'setText' ? `text:${textKey(n.data.key)}` : n.data.type === 'setHighlightVideo' ? `media:${n.data.key?.trim() || 'game'}` : n.data.type === 'list' && n.data.key?.trim() ? `replay:${n.data.key.trim()}` : null;
 			if (key && !keys.has(key)) keys.set(key, f.enabled ? null : f);
 		}
 	}
@@ -36,9 +38,9 @@ export function flowVideoKeys(flows: Flow[]): FilledKeys {
 }
 
 /** null = something plays. The same words for every element, so a layer full of them shows one line. */
-const nothingPlays = (flow: Flow | null | undefined, noFlow: string): OverlayWarning | null => {
+const nothingPlays = (flow: Flow | null | undefined, noFlow: string, nothing = 'Nothing plays'): OverlayWarning | null => {
 	if (flow === null) return null;
-	return flow ? { text: `Nothing plays here yet: the flow "${flow.name}" is off.`, flow: { id: flow.id, name: flow.name } } : { text: `Nothing plays here yet: no flow ${noFlow}.` };
+	return flow ? { text: `${nothing} here yet: the flow "${flow.name}" is off.`, flow: { id: flow.id, name: flow.name } } : { text: `${nothing} here yet: no flow ${noFlow}.` };
 };
 
 /** The key a Video element plays (payload.video, older payload.highlight; default "game"). */
@@ -53,6 +55,8 @@ export function sceneWarnings(scene: Scene | undefined, videoKeys: FilledKeys): 
 	for (const item of items) {
 		if (item.elementId === CustomElement.PostGameHighlightVideo && item.data?.video?.source !== 'file')
 			add(item.id, nothingPlays(videoKeys.get(`media:${videoKey(item)}`), `sets "${videoKey(item)}" (card "Set media")`));
+		const text = textKey(item.data?.text?.key);
+		if (item.elementId === CustomElement.FlowText) add(item.id, nothingPlays(videoKeys.get(`text:${text}`), `sets "${text}" (card "Set text")`, 'No text'));
 		const list = (item.data?.replay?.list ?? '').trim() || 'slippiReplayHighlights';
 		if (item.elementId === CustomElement.HighlightReplay) add(item.id, nothingPlays(videoKeys.get(`replay:${list}`), `fills the list "${list}" (card "List")`));
 		triggerAnimations(item.data).forEach((t, i) => {

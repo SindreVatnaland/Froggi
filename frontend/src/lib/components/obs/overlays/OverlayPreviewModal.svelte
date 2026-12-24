@@ -99,7 +99,7 @@
 
 	const onNameKeydown = (e: KeyboardEvent) => {
 		if (e.key === 'Enter') commitName();
-		if (e.key === 'Escape') { draftName = overlay?.title ?? ''; editingName = false; }
+		if (e.key === 'Escape') { e.preventDefault(); draftName = overlay?.title ?? ''; editingName = false; } // the window stays
 	};
 
 	$: inGame = $froggiSettings?.platform === 'win32';

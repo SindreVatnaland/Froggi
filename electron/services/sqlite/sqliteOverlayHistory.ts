@@ -6,15 +6,15 @@ import { OverlayHistoryEntity } from "./entities/overlay/overlayHistoryEntity";
 import { OverlayChangeEntity } from "./entities/overlay/overlayChangeEntity";
 import { LiveStatsScene } from "../../../frontend/src/lib/models/enum";
 import { SqliteOrm } from "./initiSqlite";
-import { diffScenes, invertChange, latestRedoable, latestUndoable, type ChangeAction, type ChangeSource, type SceneChange } from "../../utils/overlayHistory";
+import { diffScenes, invertChange, redoable, undoable, type ChangeAction, type ChangeSource, type SceneChange } from "../../utils/overlayHistory";
 import { newId } from "../../utils/functions";
 
 const LEGACY_CONVERTED = 'migrations.overlayHistoryConvertedV1';
 const REVERTS_CONVERTED = 'migrations.overlayHistoryUndoLogV1';
 
 /** The light columns (no change JSON) — enough to walk the undo / redo chain. */
-export type ChangeRow = Pick<OverlayChangeEntity, 'id' | 'statsScene' | 'kind' | 'itemId' | 'source' | 'action' | 'originId' | 'undoneAt' | 'createdAt'>;
-const LIGHT = { id: true, statsScene: true, kind: true, itemId: true, source: true, action: true, originId: true, undoneAt: true, createdAt: true } as const;
+export type ChangeRow = Pick<OverlayChangeEntity, 'id' | 'statsScene' | 'kind' | 'itemId' | 'source' | 'action' | 'originId' | 'groupId' | 'undoneAt' | 'createdAt'>;
+const LIGHT = { id: true, statsScene: true, kind: true, itemId: true, source: true, action: true, originId: true, groupId: true, undoneAt: true, createdAt: true } as const;
 
 /** Overlay edit history (utils/overlayHistory.ts). Local only — not exported, not sent to the frontend. */
 @singleton()
@@ -96,12 +96,10 @@ export class SqliteOverlayHistory {
     return this.repo.find({ where: ids.map((id) => ({ id })), order: { id: 'DESC' } });
   }
 
-  async latestUndoable(overlayId: string, statsScene: LiveStatsScene) {
-    return latestUndoable(await this.rows(overlayId, { statsScene }));
-  }
-
-  async latestRedoable(overlayId: string, statsScene: LiveStatsScene) {
-    return latestRedoable(await this.rows(overlayId, { statsScene }));
+  /** The edits undo (or redo) takes, the next one first. */
+  async waiting(overlayId: string, statsScene: LiveStatsScene, redo: boolean) {
+    const rows = await this.rows(overlayId, { statsScene });
+    return redo ? redoable(rows) : undoable(rows);
   }
 
   async deleteForOverlay(overlayId: string) {

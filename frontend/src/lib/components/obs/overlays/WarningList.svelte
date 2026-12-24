@@ -16,7 +16,7 @@
 	<p>
 		⚠
 		{#if flow}
-			Nothing plays here yet: your flow <a class="underline font-bold" href={`/obs/flows/${flow.id}`}>{flow.name}</a> is off.
+			{text.split(':')[0]}: your flow <a class="underline font-bold" href={`/obs/flows/${flow.id}`}>{flow.name}</a> is off.
 			<button class="btn" on:click={() => turnOn(flow.id)}>Turn on</button>
 		{:else}
 			{text}

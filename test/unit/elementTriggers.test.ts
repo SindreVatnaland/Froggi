@@ -85,8 +85,8 @@ describe('element triggers: legacy overlays keep working', () => {
 		}
 		const hud = items(load('hud.json')).flatMap(({ item }) => activeTriggers(item.data.animationTrigger.selectedOptions));
 		expect(hud).toEqual(expect.arrayContaining([AnimationTrigger.InGameGameCountdown, AnimationTrigger.InGamePlayer1StockLost, AnimationTrigger.InGamePlayer1Percent]));
-		const score = items(load('Score.json')).filter(({ item }) => item.elementId === CustomElement.MatchPlayer1Tag);
-		expect(score[0].item.data.animationTrigger.elementTriggers).toEqual([{ source: SELF, when: 'change' }]);
+		const score = items(load('Score.json')).filter(({ item }) => item.elementId === CustomElement.CurrentSetGameRecentPlayer1Score);
+		expect(score[0].item.data.animationTrigger.elementTriggers).toEqual([{ source: SELF, when: 'increase' }]);
 	});
 
 	it('event triggers are never legacy (e.g. damage shakes a character render)', () => {

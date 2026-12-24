@@ -1,12 +1,12 @@
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, nativeImage } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from './messageHandler';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
-import { BUILTIN_ASSET_PACKS, type AssetPack } from '../../frontend/src/lib/models/types/assetPack';
+import { allPacks, BUILTIN_ASSET_PACKS, isCrop, type AssetPack, type Crop } from '../../frontend/src/lib/models/types/assetPack';
 import { MELEE_CHARACTER_SKINS } from '../../frontend/src/lib/models/constants/meleeCharacterSkins';
 import { newId } from '../utils/functions';
 import {
@@ -20,12 +20,14 @@ import {
 	safeName, wrongKindMessage } from '../utils/froggiFile';
 
 type PackManifest = Omit<AssetPack, 'builtIn' | 'builtinFile'>;
+const builtIn = (id: string) => BUILTIN_ASSET_PACKS.find((pack) => pack.id === id);
 export type SlotSource = { filePath?: string; picker?: boolean; base64?: string; url?: string };
 
 /**
  * Character asset packs (see frontend/src/lib/models/types/assetPack.ts). Each custom pack is a folder
  * appData/public/asset-packs/<id>/ with manifest.json + <characterId>/<file>; the folder is the source
- * of truth (no database). Built-in packs are read-only and live in the bundled frontend images.
+ * of truth (no database). Built-in packs are read-only and live in the bundled frontend images; one gets a folder with only a
+ * manifest.json when the person changes a close-up in it.
  */
 @singleton()
 export class AssetPackService {
@@ -47,23 +49,25 @@ export class AssetPackService {
 
 	// ── Read ────────────────────────────────────────────────────────────────
 
+	/** What the folder has: the person's packs, and the built-in ones with changed close-ups (allPacks puts them together). */
 	getPacks(): AssetPack[] {
 		const packs: AssetPack[] = [];
 		for (const id of fs.readdirSync(this.dir)) {
 			const manifest = this.readManifest(id);
-			if (manifest) packs.push({ ...manifest, builtIn: false });
+			if (manifest) packs.push({ ...manifest, builtIn: !!builtIn(id) });
 		}
 		return packs.sort((a, b) => a.title.localeCompare(b.title));
 	}
 
 	getPack(id: string): AssetPack | undefined {
-		return [...BUILTIN_ASSET_PACKS, ...this.getPacks()].find((p) => p.id === id);
+		return allPacks(this.getPacks()).find((p) => p.id === id);
 	}
 
 	private readManifest(id: string): PackManifest | undefined {
 		try {
 			const m = JSON.parse(fs.readFileSync(path.join(this.dir, id, 'manifest.json'), 'utf8')) as PackManifest;
-			return { ...m, id, slots: m.slots ?? {}, fallback: m.fallback || 'builtin-stock' };
+			const crops = Object.fromEntries(Object.entries(m.crops ?? {}).filter(([, crop]) => isCrop(crop)));
+			return { ...m, id, slots: m.slots ?? {}, fallback: m.fallback || 'builtin-stock', crops };
 		} catch {
 			return undefined;
 		}
@@ -79,7 +83,7 @@ export class AssetPackService {
 	}
 
 	private customOrError(id: string): PackManifest | { error: string } {
-		if (BUILTIN_ASSET_PACKS.some((p) => p.id === id)) return { error: 'Built-in packs are read-only. Duplicate it first.' };
+		if (builtIn(id)) return { error: 'Built-in packs are read-only. Duplicate it first.' };
 		return this.readManifest(id) ?? { error: `No asset pack "${id}"` };
 	}
 
@@ -96,14 +100,13 @@ export class AssetPackService {
 	duplicatePack(id: string): AssetPack | { error: string } {
 		const source = this.getPack(id);
 		if (!source) return { error: `No asset pack "${id}"` };
-		const copy: PackManifest = { id: newId(), title: `${source.title} - copy`, slots: {}, fallback: source.builtIn ? source.id : source.fallback, createdAt: new Date().toISOString() };
+		const copy: PackManifest = { id: newId(), title: `${source.title} - copy`, slots: {}, fallback: source.builtIn ? source.id : source.fallback, crops: source.crops, createdAt: new Date().toISOString() };
 		this.writeManifest(copy);
 		if (source.builtIn) {
-			const base = [path.join(this.rootDir, 'build', 'image', 'characters'), path.join(this.rootDir, 'frontend', 'static', 'image', 'characters')].find((d) => fs.existsSync(d));
 			for (const ch of MELEE_CHARACTER_SKINS) {
 				ch.skins.forEach((_, skin) => {
-					const file = base && path.join(base, String(ch.id), String(skin), source.builtinFile ?? 'stock.png');
-					if (!file || !fs.existsSync(file)) return;
+					const file = this.bundledFile(source, ch.id, skin);
+					if (!fs.existsSync(file)) return;
 					this.storeSlotFile(copy, ch.id, skin, fs.readFileSync(file), path.extname(file));
 				});
 			}
@@ -120,7 +123,7 @@ export class AssetPackService {
 		const m = this.customOrError(id);
 		if ('error' in m) return m;
 		if (patch.title?.trim()) m.title = patch.title.trim();
-		if (patch.fallback && BUILTIN_ASSET_PACKS.some((p) => p.id === patch.fallback)) m.fallback = patch.fallback;
+		if (patch.fallback && builtIn(patch.fallback)) m.fallback = patch.fallback;
 		this.writeManifest(m);
 		this.emitPacks();
 		return { ...m, builtIn: false };
@@ -133,6 +136,26 @@ export class AssetPackService {
 		this.log.info('Deleted asset pack', id);
 		this.emitPacks();
 		return true;
+	}
+
+	/** A picture that comes with Froggi. */
+	private bundledFile(pack: AssetPack | undefined, characterId: number, skinId: number): string {
+		const base = [path.join(this.rootDir, 'build', 'image', 'characters'), path.join(this.rootDir, 'frontend', 'static', 'image', 'characters')].find((d) => fs.existsSync(d));
+		return base ? path.join(base, String(characterId), String(skinId), pack?.builtinFile ?? 'stock.png') : '';
+	}
+
+	/** The size of the picture that shows for a costume now. NaN, never the same as another = one Electron can't measure (GIF, WebP). */
+	private sizeShown(m: PackManifest, characterId: number, skinId: number): string | number {
+		const own = m.slots[characterId]?.[skinId] ?? m.slots[characterId]?.[0];
+		const { width, height } = nativeImage.createFromPath(own ? path.join(this.dir, m.id, String(characterId), own) : this.bundledFile(builtIn(m.fallback), characterId, skinId)).getSize();
+		return width ? `${width} x ${height}` : NaN;
+	}
+
+	/** A picture from the person. A close-up counts in the pixels of the one it was made on: another size, and the character shows whole again. */
+	private putPicture(m: PackManifest, characterId: number, skinId: number, buf: Buffer, ext: string): { error: string } | undefined {
+		const before = this.sizeShown(m, characterId, skinId), failed = this.storeSlotFile(m, characterId, skinId, buf, ext);
+		if (!failed && m.crops?.[characterId] && this.sizeShown(m, characterId, skinId) !== before) delete m.crops[characterId];
+		return failed;
 	}
 
 	private storeSlotFile(manifest: PackManifest, characterId: number, skinId: number, buf: Buffer, ext: string): { error: string } | undefined {
@@ -188,7 +211,7 @@ export class AssetPackService {
 		} catch (e) {
 			return { error: `Could not read image: ${(e as Error).message}` };
 		}
-		const failed = this.storeSlotFile(m, characterId, skinId, buf, ext);
+		const failed = this.putPicture(m, characterId, skinId, buf, ext);
 		if (failed) return failed;
 		this.writeManifest(m);
 		this.emitPacks();
@@ -202,9 +225,25 @@ export class AssetPackService {
 		if (!file) return;
 		fs.rmSync(path.join(this.dir, id, String(characterId), file), { force: true });
 		delete m.slots[characterId][skinId];
-		if (!Object.keys(m.slots[characterId]).length) delete m.slots[characterId];
+		if (!Object.keys(m.slots[characterId]).length) {
+			delete m.slots[characterId];
+			delete m.crops?.[characterId]; // the picture behind it comes with its own
+		}
 		this.writeManifest(m);
 		this.emitPacks();
+	}
+
+	/** The frame of a character's close-up. null = Froggi's own again (in a pack of the person: the whole picture). */
+	setCrop(id: string, characterId: number, crop: Crop | null): { error: string } | { ok: true } {
+		const own = builtIn(id), m = this.readManifest(id) ?? (own && { id, title: own.title, slots: {}, fallback: id });
+		if (!m) return { error: `No asset pack "${id}"` };
+		if (!MELEE_CHARACTER_SKINS.some((c) => c.id === characterId)) return { error: `Unknown character id ${characterId} (0–25)` };
+		if (crop && !isCrop(crop)) return { error: 'A frame is [middle, bottom, height] in pixels' };
+		const { [characterId]: _, ...others } = m.crops ?? {};
+		m.crops = crop ? { ...others, [characterId]: crop.map(Math.round) as Crop } : others;
+		this.writeManifest(m);
+		this.emitPacks();
+		return { ok: true };
 	}
 
 	/** Bulk-fills a pack from a folder laid out as <characterId>/<skinId>.<ext>. */
@@ -223,7 +262,7 @@ export class AssetPackService {
 			for (const file of fs.readdirSync(charDir)) {
 				const skin = Number(path.parse(file).name);
 				if (!Number.isInteger(skin) || skin < 0 || skin >= ch.skins.length) continue;
-				if (!this.storeSlotFile(m, ch.id, skin, fs.readFileSync(path.join(charDir, file)), path.extname(file))) count++;
+				if (!this.putPicture(m, ch.id, skin, fs.readFileSync(path.join(charDir, file)), path.extname(file))) count++;
 			}
 		}
 		this.writeManifest(m);
@@ -264,7 +303,7 @@ export class AssetPackService {
 	}
 
 	/**
-	 * Restores every pack found in .froggi zip files. Same id + identical images → reuse the local pack;
+	 * Restores every pack found in .froggi zip files. A local pack with the same images and close-ups is used again;
 	 * same id but different → import as a new pack ("<title> (2)"), local edits are never overwritten.
 	 * Returns old→new id map (for overlays that reference the packs).
 	 */
@@ -278,23 +317,23 @@ export class AssetPackService {
 			for (const [name, data] of Object.entries(files)) {
 				if (name.startsWith(`packs/${packId}/`) && !name.endsWith('/manifest.json')) incoming[name.slice(`packs/${packId}/`.length)] = data;
 			}
-			const local = this.readManifest(packId);
-			if (local) {
-				const localFiles = Object.fromEntries(
-					Object.entries(this.packZipFiles(packId))
-						.filter(([n]) => !n.endsWith('/manifest.json'))
-						.map(([n, data]) => [n.slice(`packs/${packId}/`.length), data]),
-				);
-				if (hashFiles(localFiles) === hashFiles(incoming)) {
-					idMap[packId] = packId;
-					continue;
-				}
+			// A built-in pack comes with somebody's own close-ups: those become a pack of their own here, Froggi's stays as it is.
+			const local = this.readManifest(packId) ?? builtIn(packId);
+			const crops = (id: string) => JSON.stringify(this.readManifest(id)?.crops ?? {}), incomingCrops = JSON.stringify(manifest.crops ?? {});
+			const same = [...(local ? [packId] : []), ...this.getPacks().filter((p) => !p.builtIn && p.id !== packId && p.fallback === manifest.fallback).map((p) => p.id)].find((id) => {
+				const files = Object.entries(crops(id) === incomingCrops ? this.packZipFiles(id) : {}).filter(([n]) => !n.endsWith('/manifest.json')).map(([n, data]) => [n.slice(`packs/${id}/`.length), data]);
+				return crops(id) === incomingCrops && hashFiles(Object.fromEntries(files)) === hashFiles(incoming);
+			});
+			if (same) {
+				idMap[packId] = same;
+				continue;
 			}
 			const target: PackManifest = {
 				id: local ? newId() : safeName(packId) || newId(),
 				title: local ? `${manifest.title} (2)` : manifest.title,
 				slots: {},
 				fallback: manifest.fallback || 'builtin-stock',
+				crops: manifest.crops,
 				createdAt: new Date().toISOString(),
 			};
 			for (const [ch, skins] of Object.entries(manifest.slots ?? {})) {
@@ -345,6 +384,7 @@ export class AssetPackService {
 			if ('error' in r) this.notify(r.error, NotificationType.Danger);
 		});
 		this.clientEmitter.on('AssetPackRemoveSlot', (id: string, characterId: number, skinId: number) => this.removeSlot(id, characterId, skinId));
+		this.clientEmitter.on('AssetPackSetCrop', (id: string, characterId: number, crop: Crop | null) => void this.setCrop(id, characterId, crop));
 		this.clientEmitter.on('AssetPackImportFolder', (id: string) => void this.importFolder(id));
 		this.clientEmitter.on('AssetPackExport', (id: string) => void this.exportPack(id));
 		this.clientEmitter.on('AssetPackImport', () => void this.importPackFile());

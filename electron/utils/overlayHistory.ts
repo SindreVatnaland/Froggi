@@ -236,23 +236,23 @@ export type ChainRow = { id: number; itemId: string | null; source: ChangeSource
 /**
  * The undo walk only looks at EDIT entries; undo / redo entries are the log. Every edit carries a mark
  * while it is undone (undoneAt). Undo = the newest edit without a mark: apply it in reverse, mark it, log
- * an undo entry. Redo = see latestRedoable: apply it, clear the mark, log a redo entry. Strictly in
+ * an undo entry. Redo = see redoable: apply it, clear the mark, log a redo entry. Strictly in
  * order, so every step applies to the scene it was made on. Rows newest first (by id = original order).
  */
-export const latestUndoable = <T extends ChainRow>(rows: T[]) => rows.find((r) => r.action === 'edit' && r.undoneAt === null);
+export const undoable = <T extends ChainRow>(rows: T[]) => rows.filter((r) => r.action === 'edit' && r.undoneAt === null);
 
 /**
- * Next edit redo re-applies — only while the forward history is clear: edits undone AFTER the scene's
+ * The edits redo re-applies, the next one first: only while the forward history is clear: edits undone AFTER the scene's
  * newest edit (undo 4×, then edit = redo is done; those stay in the history but are never redone).
  * Undo always takes the newest edit, so the redoable ones are the newest edits in original order and
  * the next redo is the one with the EARLIEST original time (undo C, then B → redo B, then C). Undo /
  * redo entries are not edits, so redoing B never ends the redo of C.
  */
-export function latestRedoable<T extends ChainRow>(rows: T[]): T | undefined {
+export function redoable<T extends ChainRow>(rows: T[]): T[] {
 	const edits = rows.filter((r) => r.action === 'edit');
 	const lastEdit = Math.max(0, ...edits.map((r) => Date.parse(r.createdAt)));
 	// rows are newest first, so the last match is the earliest original
-	return edits.filter((r) => r.undoneAt !== null && Date.parse(r.undoneAt) > lastEdit).at(-1);
+	return edits.filter((r) => r.undoneAt !== null && Date.parse(r.undoneAt) > lastEdit).reverse();
 }
 
 /**

@@ -194,7 +194,11 @@ identical for both.
 InGamePlayer1Character (6225), InGamePlayer2Character (6235), InGameCurrentPlayerCharacter (6215), with
 payload \`assetPack\` = a pack id from list_asset_packs: "builtin-stock" (default, stock icons),
 "builtin-portrait", "builtin-render-left", "builtin-render-right", or a user's custom pack (their own
-art per character + skin). The image follows the player's character AND skin automatically. The older
+art per character + skin). The image follows the player's character AND skin automatically.
+\`data.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
+equally big; use it for renders on player plates (a wide box shows more at the sides, a tall one more
+of the body, or a small character larger; make it at least 0.55 times as wide as high). "contain" = the whole picture. The user moves a frame under Asset packs, you with
+set_asset_pack_close_up. The older
 CharacterIcon (6220/6230/6210) and CharacterRender (2003/2004…) elements still render but are legacy.
 
 **Stock icons** — use the Character element (assetPack "builtin-stock" or a custom icon pack), one
@@ -203,12 +207,12 @@ element PER stock, laid left→right. Gate each on that stock number via visibil
 - LEFTMOST icon → "Player N Stock 1", next → "Player N Stock 2", … RIGHTMOST → "Player N Stock <max>".
 - "Player N Stock K" is true while the player has AT LEAST K stocks, so icons drop from the RIGHT as
   stocks are lost and the **last remaining stock stays on the LEFT**.
-- Use the SAME left→right = 1→max order for BOTH players — P2 is NOT mirrored. (Getting this backwards,
-  with the last stock on the right, is the common mistake.)
-- Demo hud.json reference: P1 icons x≈119/136/153/170, P2 x≈295/312/329/346, all y≈215, gated Stock
-  1→4 left→right.
+- Two ways that both look right: the SAME left→right = 1→max order for both players, as Melee does, or
+  Player 2 mirrored, so both rows empty toward the middle and the last stock stays on the outside, as the
+  demo HUD does. Take Melee's unless the two panels are mirrored. The mistake is a row whose last stock is on the inside.
+- Demo HUD reference: P1 icons x=135/153/171/189 = Stock 1→4, P2 x=361/343/325/307 = Stock 1→4, all y=209, 16×16.
 
-**Percent** — just below each player's stock row (demo: P1 x≈114, P2 x≈291, y≈239). Default to the
+**Percent** — just below each player's stock row (demo: P1 x=113, P2 x=285, y=229, 92×36). Default to the
 pre-animated Custom variant (see above). Reads 0 when that player is dead.
 
 **Separate layers** — new scenes have ONE layer; add more with add_overlay_layer. Layer 0 is drawn
@@ -243,7 +247,7 @@ center crops of the 16:9 references). Ask which HUD placement they use if unsure
 centered-HUD gecko code). Use the regions to ADD elements in the free space around the game HUD, or to
 REPLACE it with a custom HUD by placing stock/percent/timer elements on those exact regions. Preview
 in-game work over the matching screenshot: show_overlay_preview background=<reference id> (use
-"melee-16x9-no-hud" for a replacement HUD). The editor has the same screenshots under
+"melee-4x3-no-hud" for a 4:3 game in the middle of a stream and for a replacement HUD). The editor has the same screenshots under
 "Background" below the canvas. After adding animations, call test_overlay_animation so the user
 sees them play in the preview.
 
@@ -271,11 +275,15 @@ position (shared clock). Empty (also in the editor) until a flow sets its key; a
 installed, off-by-default flow "highlights" loops keys "game" (best 5 of the game), "set" (best 15 of the set) and "daily"
 (today's top) clip by clip.
 Old elements' \`{"highlight":{key, sound}}\` still read.
+**Text from a flow** (FlowText 1100, any scene) — payload \`{"text":{"key":"title"},"string":""}\`: shows the newest text a flow's
+setText card ("Set text") wrote on that name, \`string\` (or nothing) while there is none. The card can keep it up to date with the
+game, and with the trigger appCall another program sends the words. Styled like any text; animationTrigger source "self", when
+"change" plays with every new text. Empty after Froggi restarts, until the flow runs again.
 **Highlight Replay** (2101, any scene) — payload \`{"replay":{"list":"slippiReplayGame"}}\`: plays a flow LIST by name
 (any List card's list; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no
 video, no OBS needed), one after another, looping, transparent background; a new element fades between highlights.
 Empty while the list is empty. The "highlights" flow fills slippiReplayGame / slippiReplaySet / slippiReplayDaily. Demo
-overlay "Highlights" shows both kinds. Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
+overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
 **Videos** — an .mp4/.webm stored the same way plays muted on a loop in a CustomImage element (not as a
 scene background: for a moving background use a full-size CustomImage on the bottom layer). The live
 overlay preloads its images and videos (current scene first, thin bar at the top while loading).
@@ -304,7 +312,7 @@ Game Go=False\` so they hide during the intro/countdown.
   "Player N Off Stage Left/Right" = that player off stage on that side, per player — can be true on
   both sides at once; "Player N Off Stage" = a single fixed radar.)
 - Mirror the pair (x and 512-x-w) and keep them clear of the timer (Ultimate's timer is top-right →
-  put the right radar under it). Demo HUD: x≈8 / x≈376, y≈44, 128×74.
+  put the right radar under it). Demo HUD: x=84 / x=336, y=30, 92×66.
 
 **Visibility logic** — \`data.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
 when EVERY group matches; a group matches when ANY of its entries holds (1 = condition true, 2 =
@@ -316,7 +324,7 @@ list_elements shows each element's groups as visibleWhen.
 **Stock-loss display (Ultimate-style)** — both players' stocks shown big mid-screen while someone is
 respawning: a centered row of stock icons where each icon has groups [{Player N Stock K:1},
 {Player 1 Alive:2, Player 2 Alive:2}, {Game Running:1}] (it shows while either player is dead, i.e.
-between the KO and the respawn). The demo HUD's mid-screen stock set (layers 5–7) is exactly this.
+between the KO and the respawn). The demo HUD's layers "After a KO" are exactly this.
 
 **Countdown & end text** — the "3..2..1" and TIME/GAME callouts:
 - Countdown: InGameTimerSecondsCountdown (4305), centered, visible only the last ~5s via visibility
@@ -363,12 +371,11 @@ chance + set score with later games 50/50 (explain_topic win-chance); the game o
 game end): {PostGame|PostGameMatch}{Player1|Player2}{EdgeCancels|EdgeCancelsSlow|Edgeguards|EdgeguardAttempts|
 EdgeguardPercent} (1980–1989 this game, 1990–1999 whole set; edgeguards = opponent knocked off stage in
 hitstun and lost the stock before getting back). Post-game Player 1/2 stats follow
-playerSlot too. The demo overlay "doubles" is a 4:3 game in a 16:9 canvas: team data in the side bands
-(teams kept together), per-player stocks + percent along the bottom of the game.
-Demo "game-stats" (Game & set stats): Post game = this game's fight + punish stats per player in the side
-bands and the set so far in the middle; Post set = set totals (incl. L-cancel %, inputs/min) and a row per
-game — stage, both characters (loser faded via "Post Game N Summary Player P Win" = False, winner ringed),
-4 stock icons each (lost stocks faded: "Post Game N Summary Player P Stock K"), score.
+playerSlot too. The demo overlays "doubles" and "doubles-73-60" have a 4:3 or 73:60 game on the RIGHT of a 16:9 stream: one
+column on the left with both teams (camera or characters, name, score), percent, stocks and names along the bottom of the game.
+Demo "game-stats" ("Game and set stats"): the whole picture. Post game = this game, Post set = the whole set. A close-up of each
+player (or team) at the sides, the numbers together in the middle, the best moments under them, and along the floor a card per game: the
+stage and the winner's four stocks, the lost ones a second icon with opacity 0.25 on "Post Game N Summary Player P Stock K" = False.
 
 ## Designing a good overlay (read before building)
 **Know the shape first.** For a stream 16:9 unless they say otherwise, a phone video 9:16. For the game window
@@ -380,7 +387,12 @@ Start from the use: (a) REPLACE the game HUD — injected into Dolphin or over t
 Melee's HUD hidden by a gecko code (rebuild percent, stocks, timer, callouts); (b) ADD around the game
 HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (c) full-screen scenes
 (Menu, Post game, Post set, Stage striking) where nothing is being played.
-- **Keep gameplay clear.** During play only the edges are yours: a bottom band (y ≳ 200 of 288) for
+- **The game is 4:3 or 73:60.** That is Melee's own picture and what most tournaments show, so a stream overlay is 16:9 with the
+  game in the middle at full height: x 64–448 (4:3) or 81–431 (73:60). The columns beside it, x 0–64 and 448–512, are free in
+  both: names, score, characters, cameras, chat go THERE, nothing important on the game. Build for that unless they say they play
+  widescreen (16:9), where only the edges are free. Doubles needs one wide column: put the game on the right (x 128–512 in 4:3,
+  162–512 in 73:60). In OBS the game source must stand in the same place. The demos "Score", "Tournament" and "Doubles" are built so.
+- **Keep gameplay clear.** Over the game only the edges are yours: a bottom band (y ≳ 200 of 288) for
   player panels, the top corners for timer / radar / score. Nothing large in the middle except
   short-lived callouts (READY, GO, GAME, stock-loss display) that hide again by condition.
 - **Game narrower than the overlay** (injected or captured: the overlay fills the game height, centered).
@@ -391,7 +403,9 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - **Symmetry and order.** P1 left, P2 right, mirrored (x₂ = 512 − x₁ − w); same sizes and styling for
   both; consistent per-player colors (port/team color accents).
 - **Hierarchy.** Percent biggest, then stocks, then name/tag, then small extras (rating, rank icon,
-  score). Timer medium. Demo sizes: percent box ≈100×30, stock icons ≈16×16, radar 128×74.
+  score). Timer medium. Demo HUD sizes: percent 92×36, stock icons 16×16, radar 92×66.
+- **Characters** big = a close-up (image.objectFit "crop", builtin-render-left for Player 1, -right for Player 2, so they look at each
+  other), in a box 0.8 to 1.4 times as wide as high and as wide as the plate behind it, or an arm ends in the air.
 - **Readability over gameplay.** High contrast; a translucent dark backing box (CustomBox,
   "#00000080", rounded) behind text that sits over the stage; one font family per overlay (scene font);
   text boxes sized for the longest value.
@@ -406,7 +420,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   bottom (stocks above percent over the series emblem), no radar, READY → GO!. Ultimate: timer
   top-right, centered bottom panels (portrait + big percent with one decimal, name plate, stock heads
   below), side-aware radar, big mid-screen stocks after a KO. Details: get_game_hud_reference (hudGuide).
-- **Check it.** show_overlay_preview with the matching HUD background (and the 4:3 crop if relevant),
+- **Check it.** show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud"),
   test animations, then show the user.
 
 **Stage striking overlays** (the Stage striking scene, id strikePhase) — build them from elements + conditions:
@@ -424,6 +438,8 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   names StrikePlayer1Name/2Name (7220/7230; team names in doubles); set score as striking counts it
   (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250); the round
   ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
+- StrikeBansRemaining (7310): stages the player whose turn it is still strikes or bans. StrikeTimerSeconds
+  (7320): time left for this step (59, 1:30; 0 = up), if the host turned the timer on. Both empty otherwise.
 - Rock-paper-scissors: StrikeRpsPlayer1Icon / StrikeRpsPlayer2Icon (7001/7011) = the pick as a hand icon
   (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text color, default) | "color" —
   or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image
@@ -431,48 +447,50 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   (a ✓ shows a ready player); on the reveal it shuffles ~1.5 s, then lands on the pick (element triggers
   see only the landing). Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
   StrikeRpsWinner (7020).
-- Demo "Stage Striking" (id stage-striking) is exactly this — copy it with duplicate_overlay.
+- How many stages the player whose turn it is still strikes or bans: StrikeBansRemaining (7310). The turn's time left: StrikeTimerSeconds
+  (7320, only while the host uses a timer). Both are empty otherwise: put them where nothing is missing without them.
+- Demo "Stage striking" (id stage-striking) is exactly this — copy it with duplicate_overlay.
 
 **start.gg on overlays** (data as soon as a tournament is chosen on the dashboard, in every scene; every
 element is one text and empty without data):
 - Top players: TournamentStandingsName / Place / Record ("7-1", sets) / Seed (5410–5413), payload.row = 1 for
-  the best, 2 for the next… up to 32. A top 8 = eight rows of them. Players share places: 5, 5, 7, 7.
+  the best, 2 for the next… up to 32. Players share places: 5, 5, 7, 7.
+- Any top X: build line 1 (or start from a copy of the demo "Top 8"), then set_overlay_rows {rows: 16, columns: 2}. Don't
+  add the lines one by one.
+- A plate or a word of your own in a line: the condition "start.gg Row Filled" and the line's payload.row. Then it is there
+  only while somebody stands in that line (4 players in a top 8 = 4 plates).
+- The lines come in one after the other, in the order of their rows: the scene's animation.layerRenderDelay is the time
+  between two layers and between two rows (60 to 80 ms looks good).
 - The set started from start.gg: TournamentPlayer1Seed / 2Seed (5420/5421), sets the two won against each
   other before TournamentPlayer1HeadToHead / 2HeadToHead (5430/5431, singles), these earlier sets
   TournamentEarlierSetTournament / Round / Score (5440–5442, payload.row 1 = the latest; the score has
   Player 1 first).
 - TournamentName, TournamentEvent, TournamentEntrants (5400–5402); the round is StrikeRound (7060).
 - Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
-  "start.gg Set", "start.gg Standings". Boxes and words of your own stay on stream without data: give them one.
-- Demo "Tournament (start.gg)" (id startgg) has a top 8 and a head to head. start.gg wants its name where its
+  "start.gg Set", "start.gg Standings", "start.gg Row Filled" (this element's own payload.row), "start.gg Winner Known" (first place is decided). Boxes and words of your own
+  stay on stream without data: give them one.
+- Demo "Top 8" (id top-8) is the reference for standings: a big top 8 in two columns between sets, and the same eight in the columns
+  beside a 4:3 or 73:60 game. Copy it, then set_overlay_rows for another number in each of its two scenes.
+- Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head, the columns beside the game and the result. start.gg wants its name where its
   data is shown: add a small CustomString "start.gg" to each scene with these elements, as the demo does.
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
-A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic.
-Its 15 layers are named; index 0 is on top. What each does and when it shows:
-- 0 "GAME / TIME / TIE banner lines" — two thin full-width CustomBox lines (y≈86 and y≈194) framing the
-  end callouts; visible on {Game Tie | Game Time | Game End}.
-- 1 "Final countdown" — InGameTimerSecondsCountdown, big and centered; {Game Countdown} AND {NOT Paused};
+A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic. Everything lies between
+x 84 and 428, so it is on the game in 4:3, 73:60 and widescreen. Its layers are named, index 0 is on top. A layer
+"…, behind" or "…, 2" holds the same words fatter and darker: that is the outline. From the top:
+- "Final countdown": InGameTimerSecondsCountdown, big and centered; {Game Countdown} AND {NOT Paused};
   animationTrigger "Game Countdown" pops each number.
-- 2 / 3 / 4 "TIE" / "TIME" / "GAME" callouts — centered CustomStrings on Game Tie / Game Time / Game End.
-- 5–7 Stock-loss display (Ultimate-style), all gated {P1 dead | P2 dead} AND {Game Running}, i.e. from
-  a KO until the respawn: 5 = each player's StocksRemaining as a big number (P1 left, P2 right,
-  animationTrigger "PlayerN Stock Loss"), 6 = 4 stock icons per player (Stock 1…4) on a band at y≈137,
-  7 = the dark CustomBox band behind those icons.
-- 8 "PAUSE label" — top-left text on Game Paused.
-- 9 "Timer" — top-left MM:SS:mmm (Minutes, ":", Seconds, ":", Milliseconds3); {Game Running} AND NOT
-  Paused/Countdown/Ready/Go, so the big countdown (layer 1) takes over in the last 5 seconds.
-- 10 "Player HUD: stocks + percent" — the bottom panels: 4 stock icons per player (y≈215) above the
-  pre-animated percent (InGamePlayerNPercentDecimalCustom, y≈239). P1 x≈114, P2 x≈291.
-- 11 "Player radar (Ultimate: one corner)" — two radars, top-left and top-right (y≈44, under the timer
-  row) on "Radar Left" / "Radar Right" AND Running AND NOT Paused: one radar, on the side the first
-  fighter went off, held until everyone is back (Ultimate's behavior).
-- 12 "Series symbol (behind percent)" — each character's series emblem under the percent (a lower
-  layer so it draws behind layer 10), on Game Running.
-- 13 / 14 "GO" / "READY" callouts — centered text on Game Go / Game Ready (NOT Paused).
-Why split like this: every centered callout (1–4, 13, 14) occupies the same box, so each has its own
-layer; the stock-loss parts overlap each other; the series symbol sits under the percent. Elements that
-never overlap (timer digits; one player's stocks + percent) share a layer.
+- "Game, Time or Tie": centered CustomStrings on Game End / Game Time / Game Tie. "Go", "Ready": on Game Go / Game Ready (NOT
+  Paused). "Paused": on Game Paused.
+- "After a KO" (Ultimate-style), all gated {P1 dead | P2 dead} AND {Game Running}, i.e. from a KO until the respawn: each player's
+  StocksRemaining as a big number (P1 left, P2 right) and 4 stock icons beside it.
+- "Timer": top center, Minutes, ":", Seconds, each its own element; hidden during Game Countdown, when the big countdown takes over.
+- "Percent": InGamePlayerNPercentCustom, y 229. "Stocks": 4 icons per player above it, y 209. "Names": MatchPlayerNTag under it, y 266.
+- "Radar": two radars, top-left and top-right on "Radar Left" / "Radar Right" AND Running AND NOT Paused: one radar, on the side the
+  first fighter went off, held until everyone is back (Ultimate's behavior).
+- "Series symbol behind the percent": each character's emblem in the player's color, animated on "PlayerN Percent Increase".
+Why split like this: the centered callouts occupy the same box, so each has its own layer; the emblem sits under the percent.
+Elements that never overlap share a layer.
 To restyle it: duplicate_overlay "hud", then edit/move elements on these layers (keep each layer's role).
 
 ## Controller inputs
@@ -502,12 +520,12 @@ fills); the D-pad fills the pressed arm. The Analog L/R bar is a plain bar: its 
 fillPressed, the track = css.background, border + rounding = the css.border* / class.rounded options.
 The drop shadow is the element's own \`shadow\` option.
 
-**Layout (physical GameCube arrangement).** Read the demo "Current Player Controller" (or "Player1
-Controller") with get_overlay for exact coords — replicate that relative arrangement. From the demo
-(512×288 grid): AnalogL top-LEFT (x≈50,y≈10) / AnalogR top-RIGHT (x≈331,y≈10) — L left, R right; Z top-right
-(x≈466,y≈10); main stick left (x≈66,y≈67); A big center-right (x≈367,y≈71); B lower-left of A
-(x≈324,y≈124); X right of A (x≈442,y≈49); Y above A (x≈345,y≈36); C-stick lower-middle (x≈283,y≈185);
-D-pad lower-left (x≈132,y≈185). To fill the window, scale the whole set UNIFORMLY (same factor on
+**Layout (physical GameCube arrangement).** Read the demo "My controller" (id current-player-controller) or "Player 1
+controller" with get_overlay for exact coords — replicate that relative arrangement. From the demo
+(512×288 grid, x,y w×h): AnalogL top-LEFT (8,8 242×18) / AnalogR top-RIGHT (262,8 242×18) — L left, R right; Z under R at
+the right (440,34 64×38); main stick left (4,34 140×140); C-stick (160,48 112×112); A big center-right (342,86 104×104);
+B lower-left of A (292,158 56×56); X right of A, upright (443,84 63×90); Y above A, lying (322,32 90×63); D-pad below the
+sticks (111,148 76×76); name and character along the bottom (y 232). To fill the window, scale the whole set UNIFORMLY (same factor on
 x/y/w/h) about the center so the buttons keep their shape and relative positions — never distort
 individual elements. Drop the D-pad/other buttons by simply not adding those elements.
 Getting L and R swapped (R on the left) is wrong — L is always the LEFT trigger, R the RIGHT.
@@ -527,7 +545,9 @@ handlePredictedRank):
 The same rating element's value going old→new between the two phases is what produces the "rating
 updating" effect; the rating-difference element shows the +/- delta.
 
-Elements (see the demo "Rank - Inject.json", \`rankChange\` scene, read it with get_overlay):
+Two demos for this moment, both only in the \`rankChange\` scene and made to be drawn into the game: "Rank Change - Inject" (id
+rank-change-inject, small and dark) and "Rank Change Card - Inject" (id rank-change-card-inject, a big card). The demo "Rank" (id rank-preview)
+is a card for every scene. Elements (read them with get_overlay):
 - SlippiRankCurrentPlayerRankIcon (6000), SlippiRankCurrentPlayerRankText (4006),
   SlippiRankCurrentPlayerRating (4009), SlippiRankCurrentPlayerConnectCode (4012),
   SlippiRankCurrentPlayerTag (4000) — badge/name/rating, animated in/out with \`fly\`.
@@ -535,8 +555,8 @@ Elements (see the demo "Rank - Inject.json", \`rankChange\` scene, read it with 
   \`Rank Stats Pre Update\` and \`Rank Stats Post Update\`.
 Conditions/triggers: \`Rank Stats Pre Update\` / \`Rank Stats Post Update\` gate each phase;
 to animate when the rating changes, give the rating element an element trigger
-\`{source:"self", when:"change"}\` (the old named "Rating Change" triggers are legacy). (A rolling numeric counter on the rating is planned but not built yet — today the value swaps
-old→new between the phases.)
+\`{source:"self", when:"change"}\` (the old named "Rating Change" triggers are legacy). With animation type
+\`count\` the number runs from the old rating to the new one, as in "Rank Change Card - Inject".
 
 ## Player state, techniques & frame (in-game live data)
 Froggi tracks each player's live action state and detects techniques from the action-state sequence
@@ -565,8 +585,8 @@ Froggi tracks each player's live action state and detects techniques from the ac
   \`"Game Countdown"\`; put Ready and Go on separate layers, each with its own in/out animation and a
   visibility condition (\`"Game Ready"\` / \`"Game Go"\`).
 - **Stocks drop out when lost**: stock element with \`animationTrigger.out\` (e.g. \`fly random\`, shown
-  in the app as "Damage" — a hit-styled fly) and trigger \`"Player1 Stock Loss"\` (see demo hud.json
-  elements 4314/4315). Use \`fly random\` for any damage/hit-reaction effect.
+  in the app as "Damage" — a hit-styled fly) and trigger \`"Player1 Stock Loss"\` (see the
+  percent in the demo HUD: the old one flies off, the new one pops in). Use \`fly random\` for any damage/hit-reaction effect.
 - **Show only while alive / on a given stock**: visibility \`selectedOptions\` with \`"Player 1 Alive"\`
   or \`"Player 1 Stock 3"\` set to 1.`;
 

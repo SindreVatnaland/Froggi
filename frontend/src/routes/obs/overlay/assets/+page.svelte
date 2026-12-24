@@ -4,14 +4,16 @@
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { assetPacks, electronEmitter, isElectron, urls } from '$lib/utils/store.svelte';
-	import { BUILTIN_ASSET_PACKS, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
+	import { allPacks, BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID, resolvePack, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
 	import { MELEE_CHARACTER_SKINS, skinColor } from '$lib/models/constants/meleeCharacterSkins';
 	import { X } from 'lucide-svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
+	import CloseUpDialog from '$lib/components/CloseUpDialog.svelte';
+	import PackImage from '$lib/components/PackImage.svelte';
 
 	// Character asset packs: one image per Melee character per skin, used by the "Player N / Current
 	// Player Character" overlay elements. Built-in packs are read-only (duplicate to customise).
-	$: packs = [...BUILTIN_ASSET_PACKS, ...$assetPacks];
+	$: packs = allPacks($assetPacks);
 	$: selectedId = $page.url.searchParams.get('pack');
 	$: selected = packs.find((p) => p.id === selectedId);
 	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
@@ -31,6 +33,9 @@
 	// The original costume (built-in art of this exact skin) — shown on hover over an empty slot.
 	const originalSrc = (pack: AssetPack, characterId: number, skinId: number) =>
 		resolvePackImage([], pack.builtIn ? pack.id : pack.fallback, characterId, skinId);
+
+	/** The character whose close-up is open. */
+	let framing: number | undefined;
 
 	let newTitle = '';
 	const createPack = () => {
@@ -58,7 +63,7 @@
 	wide
 	title={selected?.title ?? 'Asset packs'}
 	lead={selected
-		? selected.builtIn ? 'Comes with Froggi. Duplicate it to change it.' : ''
+		? selected.builtIn ? 'Comes with Froggi. Duplicate it to use your own pictures.' : ''
 		: ''}
 >
 	<svelte:fragment slot="back">
@@ -124,6 +129,17 @@
 				</div>
 			{/if}
 
+			{#if selected.id !== DEFAULT_ASSET_PACK_ID}
+				<h2 class="heading">Close-ups</h2>
+				<div class="closeups">
+					{#each MELEE_CHARACTER_SKINS as character (character.id)}
+						<button class="closeup" disabled={!$isElectron} title={$isElectron ? `Move ${character.name}'s frame` : character.name} on:click={() => (framing = character.id)}>
+							<PackImage {...resolvePack(packs, selected.id, character.id, 0, resourceBase)} fit="crop" alt={character.name} />
+						</button>
+					{/each}
+				</div>
+				<h2 class="heading">Costumes</h2>
+			{/if}
 			<div class="frame">
 				{#each MELEE_CHARACTER_SKINS as character (character.id)}
 					<div class="row char-row">
@@ -164,6 +180,20 @@
 		{/if}
 </Page>
 
+{#if selected && framing !== undefined}
+	<CloseUpDialog
+		{packs}
+		pack={selected}
+		characterId={framing}
+		{resourceBase}
+		on:close={() => (framing = undefined)}
+		on:save={(e) => {
+			if (selected && framing !== undefined) $electronEmitter.emit('AssetPackSetCrop', selected.id, framing, e.detail);
+			framing = undefined;
+		}}
+	/>
+{/if}
+
 <ConfirmModal bind:open={confirmDeleteOpen} on:confirm={deletePack}>
 	Delete this asset pack and its images? Overlays using it fall back to the default stock icons.
 </ConfirmModal>
@@ -186,6 +216,9 @@
 		height: 100%;
 		object-fit: contain;
 	}
+	.closeups { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.5rem; }
+	.closeup { height: 7.25rem; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.25rem; background: var(--tint-color); }
+	.closeup:hover:not(:disabled) { border-color: var(--secondary-color); }
 	.char-name { flex: none; width: 9rem; }
 	/* On a phone the name stands above its pictures. */
 	@media (max-width: 640px) { .char-row { flex-wrap: wrap; } .char-name { width: 100%; } }

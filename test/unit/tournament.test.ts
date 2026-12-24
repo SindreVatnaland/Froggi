@@ -41,4 +41,18 @@ describe('start.gg on overlays', () => {
 		expect(all.map((option) => [is(option, VisibilityToggle.True), is(option, VisibilityToggle.False), is(option, VisibilityToggle.True, null), is(option, VisibilityToggle.False, null), is(option, VisibilityToggle.Disabled)])).toEqual(all.map(() => [true, false, false, true, false]));
 		expect(is(VisibilityOption.IronManActive, VisibilityToggle.False)).toBe(false);
 	});
+
+	it('somebody has won the event when there is a first place: in a top 8 that is being played the best two share a place', () => {
+		const won = (...places: number[]) => startggVisibilityOption({ [VisibilityOption.StartggWinner]: VisibilityToggle.True } as never, { ...SAMPLE_TOURNAMENT, standings: places.map((place, i) => ({ ...SAMPLE_TOURNAMENT.standings[i], place })) });
+		expect([won(1, 2, 3), won(2, 2, 3), won(3, 3, 5), won()]).toEqual([true, false, false, false]);
+	});
+
+	it('"its row is filled" is about the element\'s own row: a plate is only there with somebody on it', () => {
+		const five = { ...SAMPLE_TOURNAMENT, standings: SAMPLE_TOURNAMENT.standings.slice(0, 5) };
+		const filled = (elementId: number, row?: number, info: typeof SAMPLE_TOURNAMENT | null = five) => startggVisibilityOption({ [VisibilityOption.StartggRowFilled]: VisibilityToggle.True } as never, info, { elementId, data: { row } });
+		expect([undefined, 1, 5, 6, 16].map((row) => filled(CustomElement.CustomBox, row))).toEqual([true, true, true, false, false]);
+		expect([3, 4].map((row) => filled(CustomElement.TournamentEarlierSetRound, row))).toEqual([true, false]); // that list has three
+		expect(filled(CustomElement.CustomBox, 1, null)).toBe(false);
+		expect(startggVisibilityOption({ [VisibilityOption.StartggRowFilled]: VisibilityToggle.False } as never, five, { elementId: CustomElement.CustomBox, data: { row: 6 } })).toBe(true);
+	});
 });

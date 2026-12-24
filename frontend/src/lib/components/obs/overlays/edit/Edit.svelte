@@ -91,7 +91,7 @@
 		if (!isEqual(box, boxOf(item))) standing?.step(box);
 	}
 	/** The open scene's own tab: its settings, in place of the selected element's. */
-	const pickScene = (live: LiveStatsScene) => (live === $statsScene ? select(layerIndex) : $electronEmitter.emit('LiveStatsSceneChange', live));
+	const pickScene = (live: LiveStatsScene) => (live === $statsScene ? select(layerIndex) : statsScene.set(live)); // only here: the stream stays as it is
 	const saveScene = () => updateScene($overlays[overlayId], $statsScene);
 	const duplicate = () => {
 		if (!item || fixed) return;

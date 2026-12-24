@@ -105,7 +105,7 @@ export interface ElementPayload {
 	assetPack?: string;
 	/** Controller elements: outline colour + width and the fill colour of pressed parts / stick cap / trigger bar. */
 	controller?: import('../../utils/controllerStyle').ControllerStyle;
-	/** start.gg elements that show one row of a list: 1 (or unset) = the best, or the latest set. */
+	/** Which line of a list (utils/overlayRows.ts): 1 (or unset) = the best, or the latest set. */
 	row?: number;
 	/** Which player this Player 1/2 element shows (doubles slots); unset = its own player. */
 	playerSlot?: import('../../utils/teams').PlayerSlot;
@@ -116,6 +116,8 @@ export interface ElementPayload {
 	/** Media element (2100): a file uploaded to the overlay (`source: 'file'`, in its image folder) or the key a
 	 *  flow's "Set media" card points at (default); fit (cover default) and volume (0–100). */
 	video?: { key: string; volume: number; source?: 'key' | 'file'; file?: string; fit?: 'cover' | 'contain' };
+	/** "Text from a flow" element (1100): the name a flow's "Set text" card writes to. `string` = shown while there is none. */
+	text?: { key: string };
 	/** Highlight Replay element (2101): the flow list it plays (items with replay, startFrame, endFrame). */
 	replay?: { list: string };
 	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */

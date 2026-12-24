@@ -47,12 +47,15 @@ export function tournamentText(elementId: number, info: TournamentInfo | null | 
 	return '';
 }
 
-/** "Shown when", start.gg. */
-export function startggVisibilityOption(option: SelectedVisibilityCondition, info: TournamentInfo | null | undefined): boolean {
+/** "Shown when", start.gg. `item` = the element that asks: "Its row is filled" is about its own row. */
+export function startggVisibilityOption(option: SelectedVisibilityCondition, info: TournamentInfo | null | undefined, item?: { elementId: number; data: { row?: number } }): boolean {
 	const set = info?.set;
+	const lines = item && rowMeaning(item.elementId) === '1 is the latest' ? set?.earlier : info?.standings;
 	const now: [VisibilityOption, boolean][] = [
 		[VisibilityOption.StartggSet, !!set],
 		[VisibilityOption.StartggStandings, !!info?.standings.length],
+		[VisibilityOption.StartggRowFilled, !!lines?.[(item?.data.row ?? 1) - 1]],
+		[VisibilityOption.StartggWinner, info?.standings[0]?.place === 1],
 		[VisibilityOption.StartggUpset, !!set?.upset],
 		[VisibilityOption.StartggLowerSeedLeads, !!set?.lowerLeads],
 		[VisibilityOption.StartggPlayedBefore, !!set?.earlier.length],
@@ -68,7 +71,8 @@ export const SAMPLE_TOURNAMENT: TournamentInfo = {
 	standings: [
 		['Wavedash', 8, 0, 2], ['Moonwalk', 7, 2, 1], ['Ledgehog', 7, 2, 5], ['Shine', 6, 2, 3], ['Pivot', 5, 2, 14], ['Upsmash', 5, 2, 4],
 		['Teeter', 5, 2, 7], ['Crouch', 4, 2, 9], ['Jab', 4, 2, 6], ['Tomahawk', 4, 2, 11],
-	].map(([name, won, lost, seed], i) => ({ place: [1, 2, 3, 4, 5, 5, 7, 7, 9, 9][i], name: String(name), won: Number(won), lost: Number(lost), seed: Number(seed) })),
+		['Dashback', 4, 2, 8], ['Fastfall', 3, 2, 10], ['Spotdodge', 3, 2, 12], ['Ledgedash', 3, 2, 19], ['Taunt', 3, 2, 16], ['Reverse', 2, 2, 13],
+	].map(([name, won, lost, seed], i) => ({ place: [1, 2, 3, 4, 5, 5, 7, 7, 9, 9, 9, 9, 13, 13, 13, 13][i], name: String(name), won: Number(won), lost: Number(lost), seed: Number(seed) })),
 	set: {
 		seeds: [3, 14],
 		wins: [4, 2],

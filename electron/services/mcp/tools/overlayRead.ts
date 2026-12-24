@@ -90,7 +90,7 @@ export function registerOverlayReadTools(server: McpServer) {
 	server.registerTool(
 		'get_game_hud_reference',
 		{
-			description: 'Reference screenshots of the GAME\'s own HUD (timer, stock icons, damage percent) with approximate positions on the overlay grid (512 columns × 288 rows). Also returns hudGuide: how that game\'s HUD behaves — each element, where it sits, WHEN it shows (intro, stock loss, off-screen, end) and which Froggi element + conditions recreate it; use it to understand what "looks like Melee/Ultimate" means. Use it two ways: (1) ADD to the game HUD — place extra elements (names, ranks, controller inputs, stats) in the free space around these regions without covering them; (2) REPLACE the game HUD — put custom stock/percent/timer elements exactly on these regions for a custom HUD. References are 16:9; pass aspectRatio (e.g. {width:4,height:3} or {width:73,height:60}) to get the center crop for a narrower overlay — regions are re-mapped to that overlay\'s grid and the screenshot is cropped. Without id: lists references.',
+			description: 'Reference screenshots of the GAME\'s own HUD (timer, stock icons, damage percent) with approximate positions on the overlay grid (512 columns × 288 rows). Also returns hudGuide: how that game\'s HUD behaves — each element, where it sits, WHEN it shows (intro, stock loss, off-screen, end) and which Froggi element + conditions recreate it; use it to understand what "looks like Melee/Ultimate" means. Use it two ways: (1) ADD to the game HUD — place extra elements (names, ranks, controller inputs, stats) in the free space around these regions without covering them; (2) REPLACE the game HUD — put custom stock/percent/timer elements exactly on these regions for a custom HUD. References are 16:9, Melee itself is 4:3 or 73:60: pass aspectRatio ({width:4,height:3} or {width:73,height:60}) to get the center crop for an overlay in the shape of the game — regions are re-mapped to that overlay\'s grid and the screenshot is cropped. Without id: lists references.',
 			inputSchema: {
 				id: z.string().optional(),
 				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Target overlay aspect ratio; must be equal to or narrower than the reference'),
@@ -160,7 +160,7 @@ export function registerOverlayReadTools(server: McpServer) {
 	server.registerTool(
 		'show_overlay_preview',
 		{
-			description: 'Show a live preview of an overlay inside the chat (clients that support MCP Apps render it as an embedded view of Froggi on this machine). Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it follows the live game state, which shows the waiting/menu scene while Dolphin is idle. If the client cannot render the view, give the user editUrl (opens Froggi\'s editor in a browser on this machine) and previewUrl as links. Both are loopback-only. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-16x9-no-hud" when the overlay replaces the game HUD) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically.',
+			description: 'Show a live preview of an overlay inside the chat (clients that support MCP Apps render it as an embedded view of Froggi on this machine). Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it follows the live game state, which shows the waiting/menu scene while Dolphin is idle. If the client cannot render the view, give the user editUrl (opens Froggi\'s editor in a browser on this machine) and previewUrl as links. Both are loopback-only. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-4x3-no-hud" when the overlay stands beside a 4:3 game or replaces the game HUD) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]).optional(),
@@ -276,6 +276,7 @@ export function registerOverlayReadTools(server: McpServer) {
 				// Prefer Tailscale Funnel for embedding: HTTPS, no warning page. ngrok works but its
 				// free-tier interstitial can't be clicked through inside an iframe.
 				publicUrl: tsUrl ?? ngrokUrl,
+				sharing: 'publicUrl opens all of the user\'s Froggi to look at, not only this overlay (explain_topic public-link). Say so before they share it: only with people they trust.',
 				tailscaleFunnelUrl: tsUrl,
 				ngrokUrl,
 				tailscaleFunnelActive: ts?.funnelActive ?? false,

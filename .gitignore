@@ -18,4 +18,6 @@ pnpm-lock.yaml
 
 .DS_Store
 
-*.sqlite.playwright-mcp/
+*.sqlite
+.playwright-mcp/
+__pycache__/

@@ -10,7 +10,7 @@ import { BrowserWindow, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/models/enum';
-import { cloneDeep, isNil, kebabCase, merge } from 'lodash';
+import { clamp, cloneDeep, isNil, kebabCase, merge } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
 import { COL } from '../../../frontend/src/lib/models/const';
 import gridHelp from "../../utils/gridHelp.js"
@@ -23,10 +23,12 @@ import { fillOverlayDefaults, getNewOverlay, uniqueItemIds } from './../../utils
 import { migrateOverlayTriggers } from '../../../frontend/src/lib/utils/elementTriggers';
 import { extensionsOf, fileProblem } from '../../../frontend/src/lib/utils/overlayFiles';
 import { layerOverlaps } from '../../../frontend/src/lib/utils/overlayWarnings';
+import { listOf, MAX_ROWS, withRows } from '../../../frontend/src/lib/utils/overlayRows';
 import { buildFroggiZip, FROGGI_EXT, isZip, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../../utils/froggiFile';
 import { AssetPackService } from '../assetPackService';
 import { SqliteOverlayHistory } from '../sqlite/sqliteOverlayHistory';
-import { applyChange, changeContext, currentChangeSource, diffScenes, invertChange } from '../../utils/overlayHistory';
+import { applyChange, changeContext, currentChangeSource, diffScenes, invertChange, type SceneChange } from '../../utils/overlayHistory';
+import type { OverlayChangeEntity } from '../sqlite/entities/overlay/overlayChangeEntity';
 
 /** A scene with its layers in drawing order (`index`) — the order history diffs and undo steps use. */
 const byIndex = (scene: Scene): Scene => ({ ...scene, layers: [...scene.layers].sort((a, b) => a.index - b.index) });
@@ -132,9 +134,10 @@ export class ElectronOverlayStore {
 	 * Undo / redo ONE edit of a scene, strictly in order (utils/overlayHistory.ts): undo applies the newest
 	 * live edit in reverse, redo re-applies the next redoable one; both are logged as entries (action undo |
 	 * redo → the edit) and toggle the edit's undone mark. Nothing is removed. `untilId` (the AI's "back to
-	 * entry X"; an undo / redo entry means its edit) undoes step by step until X is undone.
+	 * entry X"; an undo / redo entry means its edit) undoes everything until X is undone. `whole` (the editor):
+	 * every edit of the same save, so one click there is one step back.
 	 */
-	undoRedo(overlayId: string, statsScene: LiveStatsScene, opts: { redo?: boolean; untilId?: number } = {}): Promise<{ steps: number[] } | { error: string; steps?: number[] }> {
+	undoRedo(overlayId: string, statsScene: LiveStatsScene, opts: { redo?: boolean; untilId?: number; whole?: boolean } = {}): Promise<{ steps: number[] } | { error: string; steps?: number[] }> {
 		// One at a time: a save takes a while, and a second Ctrl+Z must see the mark the first one set.
 		// ponytail: one global queue — per-overlay queues if many overlays get undone at once.
 		const run = this.undoQueue.then(() => this.undoRedoNow(overlayId, statsScene, opts));
@@ -143,7 +146,7 @@ export class ElectronOverlayStore {
 	}
 	private undoQueue: Promise<unknown> = Promise.resolve();
 
-	private async undoRedoNow(overlayId: string, statsScene: LiveStatsScene, opts: { redo?: boolean; untilId?: number }): Promise<{ steps: number[] } | { error: string; steps?: number[] }> {
+	private async undoRedoNow(overlayId: string, statsScene: LiveStatsScene, opts: { redo?: boolean; untilId?: number; whole?: boolean }): Promise<{ steps: number[] } | { error: string; steps?: number[] }> {
 		const { source } = currentChangeSource();
 		let untilId = opts.untilId;
 		if (untilId !== undefined) {
@@ -153,23 +156,29 @@ export class ElectronOverlayStore {
 			if (target.undoneAt !== null) return { error: `Change ${target.id} is already undone` };
 			untilId = target.id;
 		}
-		const steps: number[] = [];
-		for (;;) {
-			const row = opts.redo ? await this.history.latestRedoable(overlayId, statsScene) : await this.history.latestUndoable(overlayId, statsScene);
-			if (!row) return steps.length ? { steps } : { error: opts.redo ? 'Nothing to redo' : 'Nothing to undo' };
-			const [entry] = await this.history.getByIds([row.id]);
-			const overlay = await this.sqliteOverlay.getOverlay(overlayId);
-			const scene = overlay?.[statsScene];
-			if (!scene || !entry) return { error: 'Overlay or scene not found', steps };
+		const waiting = await this.history.waiting(overlayId, statsScene, !!opts.redo);
+		if (!waiting.length) return { error: opts.redo ? 'Nothing to redo' : 'Nothing to undo' };
+		const other = opts.whole ? waiting.findIndex((row) => row.groupId !== waiting[0].groupId) : waiting.findIndex((row) => row.id === (untilId ?? waiting[0].id)) + 1;
+		const steps = waiting.slice(0, other < 0 ? undefined : other).map((row) => row.id);
+		const entries = new Map((await this.history.getByIds(steps)).map((entry) => [entry.id, entry]));
+		const scene = (await this.sqliteOverlay.getOverlay(overlayId))?.[statsScene];
+		if (!scene) return { error: 'Overlay or scene not found' };
+		// One after the other, saved once: sixteen lines of a list are a hundred changes.
+		let layers: Layer[] = scene.layers;
+		const done: { entry: OverlayChangeEntity; change: SceneChange }[] = [];
+		for (const id of steps) {
+			const entry = entries.get(id);
+			if (!entry) return { error: `No history entry ${id}` };
 			const change = opts.redo ? entry.change : invertChange(entry.change);
-			const applied = applyChange(scene.layers, change);
-			if ('error' in applied) return { error: `Can't ${opts.redo ? 'redo' : 'undo'} entry ${entry.id}: ${applied.error}`, steps };
-			const saved = await changeContext.run({ source, record: false }, () => this.saveScene(overlayId, statsScene, { ...scene, layers: applied.layers }));
-			if (!saved.scene) return { error: this.sceneRejection ?? 'The scene could not be saved', steps };
-			await this.history.logUndoRedo(entry, opts.redo ? 'redo' : 'undo', source, change);
-			steps.push(entry.id);
-			if (untilId === undefined || entry.id === untilId) return { steps };
+			const applied = applyChange(layers, change);
+			if ('error' in applied) return { error: `Can't ${opts.redo ? 'redo' : 'undo'} entry ${id}: ${applied.error}` };
+			layers = applied.layers;
+			done.push({ entry, change });
 		}
+		const saved = await changeContext.run({ source, record: false }, () => this.saveScene(overlayId, statsScene, { ...scene, layers } as Scene));
+		if (!saved.scene) return { error: this.sceneRejection ?? 'The scene could not be saved' };
+		for (const { entry, change } of done) await this.history.logUndoRedo(entry, opts.redo ? 'redo' : 'undo', source, change);
+		return { steps };
 	}
 
 	async getOverlayById(overlayId: string): Promise<Overlay | undefined> {
@@ -657,6 +666,16 @@ export class ElectronOverlayStore {
 		return this.setScene(overlayId, statsScene, overlay[statsScene])
 	}
 
+	/** The list this element is a line of (without one: the scene's first list) gets so many lines and columns. null = there is no list. */
+	async setRows(overlayId: string, statsScene: LiveStatsScene, itemId: string | undefined, rows: number, columns?: number): Promise<Scene | null | undefined> {
+		const scene = (await this.getOverlayById(overlayId))?.[statsScene];
+		if (!scene) return;
+		const items = scene.layers.flatMap((layer) => layer.items);
+		const list = (itemId ? items.filter((item) => item.id === itemId) : items).map(listOf).find(Boolean);
+		if (!list) return null;
+		return this.setScene(overlayId, statsScene, { ...scene, layers: withRows(scene.layers, list, clamp(rows, 1, MAX_ROWS), columns, (item) => this.copyItem(overlayId, item)) });
+	}
+
 	setCurrentOverlayEditor(overlayEditor: OverlayEditor) {
 		this.log.info("Current overlay editor", overlayEditor);
 		this.store.set('obs.layout.current', overlayEditor);
@@ -790,8 +809,8 @@ export class ElectronOverlayStore {
 		}));
 
 		// Editor Ctrl+Z / Ctrl+Shift+Z: the frontend never sees the history — the result is a normal SceneUpdate.
-		this.clientEmitter.on('OverlayUndo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene).then((r) => 'error' in r && this.log.info('Undo:', r.error))));
-		this.clientEmitter.on('OverlayRedo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene, { redo: true }).then((r) => 'error' in r && this.log.info('Redo:', r.error))));
+		this.clientEmitter.on('OverlayUndo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene, { whole: true }).then((r) => 'error' in r && this.log.info('Undo:', r.error))));
+		this.clientEmitter.on('OverlayRedo', this.inOrder((overlayId: string, statsScene: LiveStatsScene) => this.undoRedo(overlayId, statsScene, { redo: true, whole: true }).then((r) => 'error' in r && this.log.info('Redo:', r.error))));
 
 		this.clientEmitter.on('OverlayDuplicate', this.inOrder((overlayId: string) => this.copyOverlay(overlayId)));
 
@@ -804,6 +823,8 @@ export class ElectronOverlayStore {
 		this.clientEmitter.on('OverlayCreate', this.createOverlay.bind(this));
 
 		this.clientEmitter.on('SceneItemDuplicate', this.inOrder(this.copySceneLayerItem))
+
+		this.clientEmitter.on('OverlayRows', this.inOrder(this.setRows));
 
 		this.clientEmitter.on('LayerDelete', this.inOrder(this.deleteLayer))
 
@@ -821,14 +842,14 @@ export class ElectronOverlayStore {
 		this.clientEmitter.on('OverlayUpload', () => void this.importOverlayFile());
 	}
 
-	/** Custom asset packs referenced by an overlay's elements (built-ins are bundled, not exported). */
+	/** Asset packs of an overlay's elements. A built-in one only has files when the person changed a close-up in it. */
 	private usedAssetPacks(overlay: Overlay): string[] {
 		const ids = new Set<string>();
 		for (const scene of Object.values(LiveStatsScene)) {
 			for (const layer of overlay[scene]?.layers ?? []) {
 				for (const item of layer.items) {
 					const pack = item.data?.assetPack;
-					if (pack && !pack.startsWith('builtin-')) ids.add(pack);
+					if (pack) ids.add(pack);
 				}
 			}
 		}

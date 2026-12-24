@@ -338,13 +338,6 @@ export class ElectronGamesStore {
 		return this.saveGames(games, list);
 	}
 
-	/** The host empties the list. The game that is played stays as it is shown. */
-	private reset(list: string) {
-		if (!this.storeLiveStats.playing) this.setSides(undefined, list);
-		this.keep('game.before', list, undefined);
-		return this.saveGames([], list);
-	}
-
 	/** Host override of a game's result (winner side or null = doesn't count) with a note; null clears it. */
 	private setGameResult(games: GameStats[], list: string, index: number, override: GameStats['resultOverride']) {
 		if (!games[index]) return;
@@ -362,7 +355,6 @@ export class ElectronGamesStore {
 	private initEventListeners() {
 		this.clientEmitter.on('SetContinueSetAcrossSessions', (enabled) => this.setContinueSetAcrossSessions(enabled));
 		this.clientEmitter.on('RecentGamesDelete', (index) => this.edit((games, list) => this.deleteGame(games, list, index)));
-		this.clientEmitter.on('RecentGamesReset', () => this.edit((_, list) => this.reset(list)));
 		this.clientEmitter.on('RecentGamesReorder', (from, to) => this.edit((games, list) => this.reorderGame(games, list, from, to)));
 		this.clientEmitter.on('RecentGamesSetResult', (index, override) => this.edit((games, list) => this.setGameResult(games, list, index, override)));
 	}

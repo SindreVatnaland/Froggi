@@ -62,7 +62,7 @@ export function registerOverlayHistoryWriteTools(server: McpServer) {
 		'undo_overlay_change',
 		{
 			description:
-				'Undo / redo overlay changes in one scene — the user\'s or yours — exactly like the editor\'s Ctrl+Z / Ctrl+Shift+Z: strictly newest first, one edit per step. count = steps; untilId = undo back to and including that edit (everything newer in the scene is undone too); redo:true re-applies what was undone — only while the forward history is clear (after a new edit, redo is done; the undone edits stay in the history). Nothing is deleted: every undo / redo is logged as its own entry, and undone edits carry undone {at, by}. Ask before undoing the user\'s own edits.',
+				'Undo / redo overlay changes in one scene — the user\'s or yours — like the editor\'s Ctrl+Z / Ctrl+Shift+Z: strictly newest first. A step here is ONE entry of the history (in the editor it is everything that was saved together). count = steps; untilId = undo back to and including that edit (everything newer in the scene is undone too): use it after one call that changed many elements, like set_overlay_rows, with the oldest entry of that call; redo:true re-applies what was undone — only while the forward history is clear (after a new edit, redo is done; the undone edits stay in the history). Nothing is deleted: every undo / redo is logged as its own entry, and undone edits carry undone {at, by}. Ask before undoing the user\'s own edits.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES),

@@ -32,7 +32,7 @@ export function registerOnlinePlayReadTools(server: McpServer) {
 	server.registerTool(
 		'get_online_play_status',
 		{
-			description: 'Status for playing minigames (Bingo / Iron Man) online with a friend: the direct connection by short code (nothing to set up), who is there, and how to share and enter the code. longCode is the backup for networks that block direct connections: the next setup step for ngrok or Tailscale, needed only on the HOST and only when "connection" says blocked (ngrok is used when it runs, otherwise Tailscale with Funnel on: a permanent address, friends who got the code can open it again later, view only). Use it to EXPLAIN the steps to the user; the user finds and shares the code in the Minigames page (you don\'t hand it out or join for them).',
+			description: 'Status for playing minigames (Bingo / Iron Man) online with a friend: the direct connection by short code (nothing to set up), who is there, and how to share and enter the code. longCode is the backup for networks that block direct connections: the next setup step for ngrok or Tailscale, needed only on the HOST and only when "connection" says blocked (ngrok is used when it runs, otherwise Tailscale with Funnel on: a permanent address). The long code opens the host\'s whole Froggi to look at (explain_topic public-link), also later with Tailscale: say that it is only for people they trust.. Use it to EXPLAIN the steps to the user; the user finds and shares the code in the Minigames page (you don\'t hand it out or join for them).',
 			inputSchema: {},
 		},
 		async () => {
@@ -69,7 +69,7 @@ export function registerOnlinePlayWriteTools(server: McpServer) {
 	server.registerTool(
 		'ngrok_setup',
 		{
-			description: 'Set up ngrok: a public link for one session, or the long code for a minigame when a network blocks the short code — explain the steps first (Settings → Remote access in Froggi does the same) and only run this when the user asks you to. Actions: "install" (package manager install, or opens the download page), "set_authtoken" (save the user\'s ngrok authtoken — only if they chose to give it to you; otherwise they paste it in Froggi Settings → Remote access), "start" / "stop" the tunnel. Each action is async — call get_online_play_status afterwards (a few seconds later for install/start) to see the result.',
+			description: 'Set up ngrok: a public link for one session that opens the whole Froggi to look at (explain_topic public-link; only for people the user trusts), or the long code for a minigame when a network blocks the short code — explain the steps first (Settings → Remote access in Froggi does the same) and only run this when the user asks you to. Actions: "install" (package manager install, or opens the download page), "set_authtoken" (save the user\'s ngrok authtoken — only if they chose to give it to you; otherwise they paste it in Froggi Settings → Remote access), "start" / "stop" the tunnel. Each action is async — call get_online_play_status afterwards (a few seconds later for install/start) to see the result.',
 			inputSchema: {
 				action: z.enum(['install', 'set_authtoken', 'start', 'stop']),
 				authtoken: z.string().min(10).max(200).optional().describe('Required for set_authtoken'),

@@ -1,162 +1,61 @@
-"""Generates demo-overlays/GameStats.json — post-game and post-set stats for a 4:3 game in a 16:9
-stream. Post Game: each player's side band shows the set context (tag, character, set score) and this
-game's fight + punish stats. Post Set: the set totals (incl. L-cancel and inputs per minute) and a game
-by game summary in the middle (stage, characters, winner, score). Built only from existing elements +
-conditions, so it can be restyled freely. Element ids are read from customElement.ts."""
-import json, random, re, sys, pathlib
+"""Generates GameStats.json: what viewers see between two games (Post game) and after a set (Post set), a full 16:9 page.
+At the sides the players or teams, from the chest up and looking at each other. Between them the numbers and the best moments, along
+the floor the games of the set so far. The winner is yellow."""
+import pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from demo_overlay_lib import *  # noqa: F401,F403
 
+SINGLES, DOUBLES = {'Doubles Game': 2}, {'Doubles Game': 1}
+SIDE, ON = {1: INK, 2: CREAM}, {1: CREAM, 2: INK}
+HEAD, FLOOR = 48, 248  # the names end here, the games of the set begin here
+WIDE = 156  # a side
+TABLE = 'Damage', 'Damage per opening', 'Average KO percent', 'Neutral wins', 'Edgeguards'
+
+def page(key, heading, winner, fights, stats):
+    """fights / stats: the elements with this game's numbers, or with the whole set's."""
+    won, scores, names, clips, drawn, emblem, numbers, chars, big, plates, back = ([] for _ in range(11))
+    at = lambda p, x, w: x if p == 1 else 512 - x - w  # the right half is the left one in a mirror
+    for p in (1, 2):
+        wins, look = {f'Post Game Player {p} Win': 1}, dict(font=NAMES, color=CREAM, align=RIGHT if p == 1 else LEFT)
+        won += [box(at(p, 0, WIDE), FLOOR - 34, WIDE, 34, YELLOW, vis=[wins]), text(winner, at(p, 4, WIDE - 8), FLOOR - 33, WIDE - 8, 32, font=NAMES, color=INK, vis=[wins])]
+        scores.append(said(f'CurrentSetGameRecentPlayer{p}Score', at(p, 208, 47), -2, 47, 54, font=NAMES, color=INK))
+        names += [said(f'Team{p}Name', at(p, 6, 196), 7, 196, 34, font=NAMES, color=color, vis=[{f'Post Game Player {p} Win': state}]) for color, state in ((ON[p], 2), (INK, 1))]
+        emblem.append(el(f'InGamePlayer{p}CharacterSeriesSymbol', 206, 164, 100, 64, fit='contain', opacity=0.12, vis=[wins], data={'colorOverlay': {'enabled': True, 'color': INK[:7], 'strength': 100}}))
+        for i, name in enumerate((f'{fights}{p}Damage', f'{stats}{p}OverallDamagePerOpening', f'{fights}{p}AvgKoPercent', f'{stats}{p}OverallNeutralWinsCount', f'{stats}{p}Edgeguards')):
+            numbers.append(said(name, at(p, 160, 46), 65 + i * 17, 46, 19, vis=[SINGLES], **look))
+        for i, name in enumerate(('Damage', 'Kos', 'AvgKoPercent')):
+            big.append(said(f'{fights}{p}{name}', at(p, 160, 46), 67 + i * 28, 46, 24, vis=[DOUBLES], **look))
+        chars += fighters(p, at(p, 0, WIDE), HEAD, WIDE, FLOOR - HEAD, f'InGamePlayer{p}Character')
+        plates += [box(at(p, 0, 208), 0, 208, HEAD, YELLOW, vis=[wins]), box(at(p, 208, 48), 0, 48, HEAD, YELLOW)]
+        back.append(box(at(p, 0, 256), 0, 256, 288, SIDE[p]))
+    words = [text(word, 210, 67 + i * 17, 92, 14, color=QUIET[NIGHT], bold=0.6, vis=[SINGLES]) for i, word in enumerate(TABLE)]
+    big += [text(word, 210, 71 + i * 28, 92, 15, color=QUIET[NIGHT], bold=0.6, vis=[DOUBLES]) for i, word in enumerate(('Damage', 'KOs', 'Average KO percent'))]
+    panel = [box(170, 150, 172, 96, CREAM)]
+    plates += [box(255, 0, 2, HEAD, INK), box(WIDE, HEAD, 512 - 2 * WIDE, FLOOR - HEAD, NIGHT), box(0, FLOOR, 512, 288 - FLOOR, NIGHT)]
+    # Always in the middle, however many games there are: so each number of games has a row of its own
+    games = []
+    for count in range(5, 0, -1):
+        played = [{f'Post Game {count} Summary Completed': 1}, *([{f'Post Game {count + 1} Summary Completed': 2}] if count < 5 else [])]
+        icons, lost, partners, cream, tiles = [], [], [], [], []
+        for n in range(1, count + 1):
+            x = 257 - count * 51 + (n - 1) * 102
+            tiles.append(el(f'CurrentSetGame{n}Stage', x, FLOOR + 2, 100, 23, fit='cover', vis=played))
+            for p in (1, 2):
+                here = [*played, {f'Post Game {n} Summary Player {p} Win': 1}]
+                icon = lambda k, slot, vis, **more: el(f'CurrentSetGame{n}Player{p}CharacterIcon', x + (2 + k * 12 if p == 1 else 86 - k * 12), FLOOR + 26, 12, 12, slot=slot, fit='contain', vis=[*here, *vis], **more)
+                (tiles if p == 1 else cream).append(box(x, FLOOR + 25, 100, 14, SIDE[p], vis=here))
+                icons += [icon(k, f't{p}p1', [{f'Post Game {n} Summary Player {p} Stock {k + 1}': 1, **(DOUBLES if k == 0 else {})}, *([SINGLES] if k else [])]) for k in range(4)]
+                lost += [icon(k, f't{p}p1', [{f'Post Game {n} Summary Player {p} Stock {k + 1}': 2}, SINGLES], opacity=0.25) for k in range(4)]
+                partners.append(icon(1, f't{p}p2', [DOUBLES]))
+        name = f'{count} games' if count > 1 else '1 game'
+        games += [layer(f'{name}, stocks left', *icons), layer(f'{name}, stocks lost', *lost), layer(f'{name}, partners', *partners), layer(f'{name}, won by the right', *cream), layer(name, *tiles)]
+    drawn.append(el('HighlightReplay', 170, 150, 172, 96, data={'replay': {'list': 'slippiReplay' + key.capitalize()}}))
+    clips.append(el('PostGameHighlightVideo', 170, 150, 172, 96, data={'video': {'key': key, 'volume': 0}}))
+    return scene(layer('Winner', *won), *games, layer('Score', *scores), layer('Names', *names), layer('Best moments, OBS clip', *clips), layer('Best moments, drawn', *drawn), layer('Emblem of the winner', *emblem), layer('Best moments, plate', *panel),
+                 layer('Numbers', *numbers), layer('Words', text(heading, 206, HEAD + 1, 100, 17, font=NAMES, color=CREAM), *words), layer('Doubles, numbers', *big), layer('Characters', *chars), layer('Plates', *plates), layer('Two halves', *back),
+                 into=anim('fly', 420, 'cubicOut', y=320), out=anim('fade', 200, 'sineIn'), stagger=30, fallback='postGame')
+
 random.seed(23)
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-IDS = {m[1]: int(m[2]) for m in re.finditer(r'^\s*(\w+)\s*=\s*(\d+)', (ROOT / 'frontend/src/lib/models/constants/customElement.ts').read_text(), re.M)}
-E = lambda name: IDS[name]  # noqa: E731
-
-ACCENT = {1: '#ef4444ff', 2: '#3b82f6ff'}
-DIM = '#ffffff8c'
-ROW_BG = '#1b212bf2'  # game rows look the same on Post Game (over the game) and Post Set
-BAND_X = {1: 0, 2: 448}
-
-def band_header(p, items, backdrops, accents):
-    x = BAND_X[p]
-    backdrops.append(item(E('CustomBox'), x, 0, 64, 288, background='#0b0e13e6', rounded=''))
-    accents.append(item(E('CustomBox'), x if p == 1 else 508, 0, 4, 288, background=ACCENT[p], rounded=''))
-    items += [
-        item(E(f'MatchPlayer{p}Tag'), x + 4, 6, 56, 12, stroke=1),
-        item(E(f'CurrentSetGameRecentPlayer{p}CharacterIcon'), x + 20, 20, 24, 24, fit='contain'),
-        item(E(f'CurrentSetGameRecentPlayer{p}Score'), x + 4, 46, 56, 28, stroke=1),
-    ]
-
-def pop(delay):
-    """Pop in (scale from 80% with a little overshoot) after `delay` ms — rows appear one after another."""
-    return {"options": {**POP_IN["options"], "delay": delay}, "type": POP_IN["type"]}
-
-def stat_rows(p, rows, title, items, top=82, step=23):
-    x = BAND_X[p]
-    items.append(item(E('CustomString'), x + 4, top, 56, 7, string=title, color=ACCENT[p]))
-    for i, (label, name) in enumerate(rows):
-        y = top + 11 + i * step
-        items += [
-            item(E('CustomString'), x + 4, y, 56, 6, string=label.upper(), color=DIM),
-            item(E(name.format(p=p)), x + 4, y + 7, 56, 12, stroke=1, vis_in=pop(250 + i * 80)),
-        ]
-
-def scene(layers, active=True):
-    for i, l in enumerate(layers):
-        l['index'] = i
-    return {
-        "active": active, "fallback": "menu",
-        "animation": {"duration": 250, "in": {"options": {"delay": 0, "duration": 250, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly automatic"},
-                      "out": {"options": {"delay": 0, "duration": 150, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly"}, "layerRenderDelay": 60},
-        "background": {"color": "#000000", "customImage": {}, "image": {}, "opacity": 100, "type": "None", "animation": {"in": ANIM_NONE, "out": ANIM_NONE}},
-        "font": {"family": "Roboto Bold Italic"},
-        "layers": layers,
-    }
-
-def L(title, items):
-    return {"title": title, "items": items, "preview": True, "id": None}
-
-def highlights(key, top):
-    """Below the centred stats: a label + a 16:9 Video element playing highlight video `key` (built by the
-    Highlights flow: "game" = this game's best, "set" = the set game by game). Empty until a flow builds it."""
-    h = 287 - (top + 7)
-    w = round(h * 16 / 9)
-    return [
-        item(E('CustomString'), 148, top, 216, 6, string='HIGHLIGHTS', color=DIM),
-        item(E('PostGameHighlightVideo'), 256 - w // 2, top + 7, w, h, rounded='rounded-md', data={"video": {"key": key, "volume": 0}}),
-    ]
-
-
-def game_row(n, x0, y, h):
-    """Game n of the set as ONE layer's items: stage, both characters (loser faded, winner ringed) and
-    4 stock icons each (lost stocks faded). Shown once game n is played; one layer per game so the
-    layer delay reveals the games one after another."""
-    done = f'Post Game {n} Summary Completed'
-    shown = [{done: 1}]
-    icon, stock = round(h * 0.56), max(5, round(h * 0.16))
-    blocks = {1: x0 + 22, 2: x0 + 128}           # each player block is 32 wide
-    items = [
-        item(E('CustomBox'), x0, y, 216, h, background=ROW_BG, vis=shown),
-        item(E('CustomString'), x0 + 3, y + h // 2 - 6, 16, 12, string=f'G{n}', color=DIM, vis=shown),
-        item(E(f'CurrentSetGame{n}Stage'), x0 + 58, y + 3, 66, h - 6, fit='cover', vis=shown),
-    ]
-    for p, bx in blocks.items():
-        win = f'Post Game {n} Summary Player {p} Win'
-        ix = bx + (32 - icon) // 2
-        el = E(f'CurrentSetGame{n}Player{p}CharacterIcon')
-        items += [
-            item(E('CustomBox'), ix - 2, y + 1, icon + 4, icon + 2, background='#00000000', border=(0.15, ACCENT[p]),
-                 rounded='rounded-full', vis=[{done: 1}, {win: 1}]),
-            item(el, ix, y + 2, icon, icon, fit='contain', vis=[{done: 1}, {win: 1}]),
-            item(el, ix, y + 2, icon, icon, fit='contain', vis=[{done: 1}, {win: 2}], opacity=0.35),
-        ]
-        sx = bx + (32 - 4 * stock - 3) // 2
-        for k in range(1, 5):
-            kx, ky = sx + (k - 1) * (stock + 1), y + h - stock - 2
-            items.append(item(el, kx, ky, stock, stock, fit='contain', vis=shown, opacity=0.25))
-            items.append(item(el, kx, ky, stock, stock, fit='contain', vis=[{done: 1}, {f'Post Game {n} Summary Player {p} Stock {k}': 1}]))
-    items += [
-        item(E(f'CurrentSetGame{n}Player1Score'), x0 + 166, y + h // 2 - 7, 14, 14, vis=shown, stroke=1),
-        item(E('CustomString'), x0 + 180, y + h // 2 - 7, 10, 14, string='–', color=DIM, vis=shown),
-        item(E(f'CurrentSetGame{n}Player2Score'), x0 + 190, y + h // 2 - 7, 14, 14, vis=shown, stroke=1),
-    ]
-    return L(f'Game {n}', items)
-
-# ── Post Game: this game's stats per player ─────────────────────────────────────────────────────
-GAME_ROWS = [
-    ('Damage dealt', 'LivePlayer{p}Damage'),
-    ('KOs', 'LivePlayer{p}Kos'),
-    ('Avg KO %', 'LivePlayer{p}AvgKoPercent'),
-    ('Avg death %', 'LivePlayer{p}AvgDeathPercent'),
-    ('Openings / KO', 'PostGamePlayer{p}OverallOpeningsPerKill'),
-    ('Damage / opening', 'PostGamePlayer{p}OverallDamagePerOpening'),
-    ('Neutral wins', 'PostGamePlayer{p}OverallNeutralWinsCount'),
-    ('Counter hits', 'PostGamePlayer{p}OverallCounterHitCount'),
-]
-pg_text, pg_back, pg_acc = [], [], []
-for p in (1, 2):
-    band_header(p, pg_text, pg_back, pg_acc)
-    stat_rows(p, GAME_ROWS, 'THIS GAME', pg_text)
-# The set so far, centred over the results screen — one compact row per played game.
-pg_text.append(item(E('CustomString'), 148, 4, 216, 8, string='GAMES SO FAR', color=DIM))
-pg_games = [game_row(n, 148, 14 + (n - 1) * 32, 30) for n in range(1, 6)]
-post_game = scene([L('Stats & set context', pg_text), *pg_games, L('Highlights', highlights('game', 176)), L('Player colour accents', pg_acc), L('Backdrops', pg_back)])
-
-# ── Post Set: set totals per player + a game-by-game summary ────────────────────────────────────
-SET_ROWS = [
-    ('Damage dealt', 'LiveMatchPlayer{p}Damage'),
-    ('KOs', 'LiveMatchPlayer{p}Kos'),
-    ('Avg KO %', 'LiveMatchPlayer{p}AvgKoPercent'),
-    ('Avg death %', 'LiveMatchPlayer{p}AvgDeathPercent'),
-    ('Openings / KO', 'PostGameMatchPlayer{p}OverallOpeningsPerKill'),
-    ('Damage / opening', 'PostGameMatchPlayer{p}OverallDamagePerOpening'),
-    ('Neutral wins', 'PostGameMatchPlayer{p}OverallNeutralWinsCount'),
-    ('L-cancel %', 'PostGameMatchPlayer{p}ActionCountLCancelSuccessPercent'),
-    ('Inputs / min', 'PostGameMatchPlayer{p}OverallInputsPerMinute'),
-]
-ps_text, ps_back, ps_acc = [], [], []
-for p in (1, 2):
-    band_header(p, ps_text, ps_back, ps_acc)
-    stat_rows(p, SET_ROWS, 'SET TOTAL', ps_text, step=21)
-
-ps_back.append(item(E('CustomBox'), 64, 0, 384, 288, background='#0b0e13f2', rounded=''))  # cover the game area
-# Same layout as Post Game: label, the games, then the highlights — only the label text differs.
-ps_text.append(item(E('CustomString'), 148, 4, 216, 8, string='SET COMPLETED', color=DIM))
-ps_games = [game_row(n, 148, 14 + (n - 1) * 32, 30) for n in range(1, 6)]
-post_set = scene([
-    L('Set totals & title', ps_text),
-    *ps_games,
-    L('Highlights', highlights('set', 176)),
-    L('Player colour accents', ps_acc),
-    L('Backdrops', ps_back),
-])
-
-overlay = {
-    "isDemo": True,
-    "description": "Stats between games for a 4:3 game in a 16:9 stream. Post Game: tag, character, set score and this game's damage, KOs, avg KO/death %, openings per KO, damage per opening, neutral wins and counter hits per player. Post Set: the set totals (incl. L-cancel % and inputs per minute) and each game's stage, characters, winner and score.",
-    "froggiVersion": "2.0.0-beta.90", "id": "game-stats", "aspectRatio": {"width": 16, "height": 9},
-    "title": "Game & set stats (4:3 game, side bands)", "postGame": post_game, "postSet": post_set,
-}
-out = ROOT / 'demo-overlays' / 'GameStats.json'
-json.dump(no_overlaps(overlay), open(out, 'w'), indent=2, ensure_ascii=False)
-print(sum(len(l['items']) for s in (post_game, post_set) for l in s['layers']), 'elements')
+save('GameStats.json', 'game-stats', 'Game and set stats', 'Between games and after a set: both players, the numbers, the best moments, and the games so far with four stocks each, the lost ones faint.',
+     postGame=page('game', 'This game', 'Winner', 'LiveTeam', 'PostGamePlayer'), postSet=page('set', 'The whole set', 'Set winner', 'LiveMatchTeam', 'PostGameMatchPlayer'),
+     **{name: off(name) for name in SCENES if name not in ('postGame', 'postSet')})

@@ -20,6 +20,10 @@ jest.mock('electron', () => ({ dialog: { showSaveDialog: () => mockDialog.showSa
 jest.mock('../../electron/services/messageHandler', () => ({ MessageHandler: class {} }));
 import { ElectronOverlayStore } from '../../electron/services/store/storeOverlay';
 
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { mcpContext } from '../../electron/services/mcp/mcpContext';
+import { registerOverlayWriteTools } from '../../electron/services/mcp/tools/overlayWrite';
+
 const LIVE = LiveStatsScene.Menu;
 
 /** The editor's side of a Froggi with its own database: what it sends (`client`) and what comes back (`scene`). */
@@ -74,6 +78,46 @@ describe('changes from the editor', () => {
 		// Undo takes back the newest change, not the one before the copy.
 		client.emit('OverlayUndo', id, LIVE);
 		expect((await stored()).layers.flatMap((layer) => layer.items).some((i) => i[COL].x === 100)).toBe(true);
+	});
+
+	it('a list gets more lines, and one Undo or Redo is the whole step', async () => {
+		const { id, overlays, client, stored, send } = await froggi();
+		const scene = await stored();
+		scene.layers[0].items = [1, 2].map((row) => buildGridItem(CustomElement.TournamentStandingsName, { ...getNewElementPayload(), row }, [], { x: 0, y: row * 40, w: 100, h: 30 }, `ename000${row}`));
+		send(scene);
+		client.emit('OverlayRows', id, LIVE, 'ename0002', 16, 2);
+		const items = async () => (await stored()).layers[0].items.map((i) => [i.data.row, i[COL].x, i[COL].y]);
+		const many = await items();
+		expect(many.map(([row]) => row)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+		client.emit('OverlayUndo', id, LIVE);
+		expect(await items()).toEqual([[1, 0, 40], [2, 0, 80]]);
+		client.emit('OverlayRedo', id, LIVE);
+		expect(await items()).toEqual(many);
+		// The AI goes back entry by entry, or to the one it names.
+		expect(await overlays.undoRedo(id, LIVE)).toEqual({ steps: [expect.any(Number)] });
+		expect(await items()).toHaveLength(15);
+		expect(await overlays.setRows(id, LIVE, 'nobody', 4)).toBeNull();
+	});
+
+	it('the AI changes the rows with one tool, and hears why not', async () => {
+		const { id, overlays, stored, send } = await froggi();
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayWriteTools(server);
+		const tool = (server as any)._registeredTools.set_overlay_rows;
+		const call = async (args: object) => {
+			const { content, isError } = await tool.handler({ overlayId: id, statsScene: LIVE, ...args }, {});
+			return isError ? content[0].text : JSON.parse(content[0].text);
+		};
+		expect(await call({ rows: 8 })).toMatch(/has no list/);
+		const scene = await stored();
+		scene.layers[0].items = [buildGridItem(CustomElement.TournamentStandingsName, { ...getNewElementPayload(), row: 1 }, [], { x: 0, y: 40, w: 100, h: 20 }, 'ename0001')];
+		send(scene);
+		await stored();
+		expect(await call({ rows: 8, columns: 2 })).toMatchObject({ ok: true, lists: [{ rows: 8, columns: 2 }] });
+		expect((await stored()).layers[0].items).toHaveLength(8);
+		expect(await call({ rows: 4, itemId: 'nobody' })).toMatch(/no line of a list/);
+		expect(await call({ rows: 4, overlayId: 'nobody' })).toMatch(/No scene/);
 	});
 
 	it('an overlap goes back, and says why', async () => {
