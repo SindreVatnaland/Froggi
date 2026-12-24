@@ -95,6 +95,12 @@ export class SqliteOverlay {
     return overlay?.isDemo ?? false;
   }
 
+  /** Whether a scene is that overlay's own: a message could name one overlay and carry the scene of another. */
+  async hasScene(overlayId: string, statsScene: LiveStatsScene, sceneId: number): Promise<boolean> {
+    await this.sqlite.initializing;
+    return !!(await this.overlayRepo.findOne({ where: { id: overlayId, [statsScene]: { id: sceneId } }, select: { id: true }, loadEagerRelations: false }));
+  }
+
   async deleteOverlayById(overlayId: string) {
     await this.sqlite.initializing;
     this.log.info("Deleting overlay:", overlayId)

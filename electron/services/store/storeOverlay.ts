@@ -30,6 +30,10 @@ import { SqliteOverlayHistory } from '../sqlite/sqliteOverlayHistory';
 import { applyChange, changeContext, currentChangeSource, diffScenes, invertChange, type SceneChange } from '../../utils/overlayHistory';
 import type { OverlayChangeEntity } from '../sqlite/entities/overlay/overlayChangeEntity';
 
+/** Layers that come from another scene are new ones here: saved with their id they would be taken away there. */
+const ownLayers = (scene: Scene | undefined, stored?: Scene | null) => {
+	for (const layer of scene?.layers ?? []) if (layer.id && !stored?.layers.some((own) => own.id === layer.id)) layer.id = undefined;
+};
 /** A scene with its layers in drawing order (`index`) — the order history diffs and undo steps use. */
 const byIndex = (scene: Scene): Scene => ({ ...scene, layers: [...scene.layers].sort((a, b) => a.index - b.index) });
 
@@ -68,13 +72,23 @@ export class ElectronOverlayStore {
 	}
 
 	/** Demo overlays are read-only: edits are ignored (and the editor gets the stored copy back). Copy to edit. */
+	/** An overlay's own files. */
+	private filesOf(overlayId: string, ...folder: string[]) {
+		return path.join(this.appDir, 'public', 'custom', safeName(overlayId), ...folder);
+	}
+
 	async setOverlay(value: Overlay) {
-		if (!value || await this.sqliteOverlay.isDemo(value.id)) return this.emitOverlayUpdate();
+		// Its id names a folder: another device could send one that leads out of Froggi's.
+		if (!value || safeName(String(value.id)) !== value.id || await this.sqliteOverlay.isDemo(value.id)) return this.emitOverlayUpdate();
 		const { source, record } = currentChangeSource();
-		const stored = record === false ? null : await this.sqliteOverlay.getOverlay(value.id);
+		const stored = await this.sqliteOverlay.getOverlay(value.id);
+		for (const statsScene of Object.values(LiveStatsScene)) {
+			if (value[statsScene]) value[statsScene].id = stored?.[statsScene]?.id; // its own scene, whatever the message says
+			ownLayers(value[statsScene], stored?.[statsScene]);
+		}
 		const saved = await this.persistOverlay(value);
 		// History only for edits of an existing overlay (create / copy / import start without one).
-		if (stored && saved) {
+		if (stored && saved && record !== false) {
 			for (const statsScene of Object.values(LiveStatsScene)) {
 				if (stored[statsScene] && saved[statsScene]) await this.history.record(value.id, statsScene, diffScenes(stored[statsScene], byIndex(saved[statsScene])), source);
 			}
@@ -112,6 +126,11 @@ export class ElectronOverlayStore {
 			return { entryIds: [] };
 		};
 		if (await this.sqliteOverlay.isDemo(overlayId)) return refuse('demo overlays are read-only, duplicate it first');
+		if (stored && !(await this.sqliteOverlay.hasScene(overlayId, statsScene, scene.id!))) {
+			this.sceneRejection = 'that scene belongs to another overlay';
+			return { entryIds: [] };
+		}
+		ownLayers(scene, stored);
 		// Only NEW overlaps are refused, so older overlays that already have some stay editable.
 		const before = layerOverlaps(stored);
 		const added = [...layerOverlaps(scene)].filter((p) => !before.has(p));
@@ -222,7 +241,7 @@ export class ElectronOverlayStore {
 
 		const rawBase = fileName ?? path.basename(u.pathname, urlExt);
 		const base = rawBase.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'font';
-		const saveDir = path.join(this.appDir, 'public', 'custom', overlayId, 'font');
+		const saveDir = this.filesOf(overlayId, 'font');
 		fs.mkdirSync(saveDir, { recursive: true });
 		const finalName = `${base}${ext}`;
 		fs.writeFileSync(path.join(saveDir, finalName), buf);
@@ -287,7 +306,7 @@ export class ElectronOverlayStore {
 			const problem = fileProblem(path.basename(filePath), fs.statSync(filePath).size);
 			if (problem) return { error: problem };
 			const base = (fileName ?? path.basename(filePath, ext)).replace(/[^a-zA-Z0-9_-]/g, '') || 'font';
-			const saveDir = path.join(this.appDir, 'public', 'custom', overlayId, 'font');
+			const saveDir = this.filesOf(overlayId, 'font');
 			fs.mkdirSync(saveDir, { recursive: true });
 			fs.copyFileSync(filePath, path.join(saveDir, `${base}${ext}`));
 			this.log.info('Saved overlay font', overlayId, `${base}${ext}`);
@@ -363,7 +382,7 @@ export class ElectronOverlayStore {
 		if (problem) return { error: problem };
 
 		const base = baseName.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'image';
-		const saveDir = path.join(this.appDir, 'public', 'custom', overlayId, 'image');
+		const saveDir = this.filesOf(overlayId, 'image');
 		fs.mkdirSync(saveDir, { recursive: true });
 		let finalName = `${base}${ext}`;
 		if (fs.existsSync(path.join(saveDir, finalName))) finalName = `${base}-${newId()}${ext}`;
@@ -457,8 +476,8 @@ export class ElectronOverlayStore {
 			})
 
 		await this.setOverlay(newOverlay);
-		const source = path.join(this.appDir, "public", "custom", overlayId)
-		const destination = path.join(this.appDir, "public", "custom", newOverlay.id)
+		const source = this.filesOf(overlayId)
+		const destination = this.filesOf(newOverlay.id)
 		if (fs.existsSync(source)) {
 			fs.cp(source, destination, { recursive: true }, (err => { if (err) this.log.error(err) }));
 		}
@@ -482,7 +501,7 @@ export class ElectronOverlayStore {
 
 	private async setDeletedAt(overlayId: string, deletedAt: string | null): Promise<boolean> {
 		const overlay = await this.getOverlayById(overlayId);
-		if (!overlay) return false;
+		if (!overlay || (overlay.isDemo && deletedAt)) return false; // what comes with Froggi stays
 		this.log.info(deletedAt ? 'Moving overlay to deleted:' : 'Restoring overlay:', overlayId);
 		await this.sqliteOverlay.addOrUpdateOverlay({ ...overlay, deletedAt });
 		await this.emitOverlayUpdate();
@@ -501,7 +520,7 @@ export class ElectronOverlayStore {
 	private async deleteOverlaySilent(overlayId: string): Promise<void> {
 		await this.sqliteOverlay.deleteOverlayById(overlayId)
 		await this.history.deleteForOverlay(overlayId)
-		const source = path.join(this.appDir, "public", "custom", overlayId)
+		const source = this.filesOf(overlayId)
 		fs.rm(source, { recursive: true, force: true }, (err => { if (err) this.log.error(err) }))
 	}
 
@@ -534,7 +553,7 @@ export class ElectronOverlayStore {
 	private copyItem(overlayId: string, item: GridContentItem): GridContentItem {
 		const id = newId();
 		const [from, to] = [item.id, id].map(kebabCase);
-		for (const file of findFilesStartingWith(path.join(this.appDir, "public", "custom", overlayId), from)) {
+		for (const file of findFilesStartingWith(this.filesOf(overlayId), from)) {
 			fs.copyFileSync(file, path.join(path.dirname(file), path.basename(file).replace(from, to)));
 		}
 		const data = JSON.stringify(item.data).split(from).join(to).split(item.id).join(id);
@@ -842,7 +861,19 @@ export class ElectronOverlayStore {
 		this.clientEmitter.on('OverlayUpload', () => void this.importOverlayFile());
 	}
 
-	/** Asset packs of an overlay's elements. A built-in one only has files when the person changed a close-up in it. */
+	/** Elements with a pack that has another id now get that one. True = something changed. */
+	private repointAssetPacks(overlay: Overlay, ids: Record<string, string>): boolean {
+		let changed = false;
+		for (const scene of Object.values(LiveStatsScene)) {
+			for (const item of (overlay[scene]?.layers ?? []).flatMap((layer) => layer.items)) {
+				const id = item.data?.assetPack && ids[item.data.assetPack];
+				if (id && id !== item.data.assetPack) (item.data.assetPack = id), (changed = true);
+			}
+		}
+		return changed;
+	}
+
+	/** Asset packs of an overlay's elements. */
 	private usedAssetPacks(overlay: Overlay): string[] {
 		const ids = new Set<string>();
 		for (const scene of Object.values(LiveStatsScene)) {
@@ -866,7 +897,7 @@ export class ElectronOverlayStore {
 		});
 		if (canceled || !filePath) return;
 		const files: Record<string, Uint8Array> = { 'overlay.json': Buffer.from(JSON.stringify(overlay)) };
-		const customDir = path.join(this.appDir, 'public', 'custom', overlayId);
+		const customDir = this.filesOf(overlayId);
 		const named = files['overlay.json'].toString(); // the folder also has the pictures of deleted elements, for undo
 		if (fs.existsSync(customDir)) {
 			for (const sub of fs.readdirSync(customDir, { withFileTypes: true })) {
@@ -905,15 +936,7 @@ export class ElectronOverlayStore {
 				if (!parsed) throw new Error('overlay.json missing');
 				overlay = parsed;
 				// Restore its asset packs (reuse identical / copy different) and point elements at the result.
-				const packMap = this.assetPackService.importPacksFromZip(files);
-				for (const scene of Object.values(LiveStatsScene)) {
-					for (const layer of overlay[scene]?.layers ?? []) {
-						for (const item of layer.items) {
-							const ref = item.data?.assetPack;
-							if (ref && packMap[ref]) item.data.assetPack = packMap[ref];
-						}
-					}
-				}
+				this.repointAssetPacks(overlay, this.assetPackService.importPacksFromZip(files));
 				writeFiles = (dir) => {
 					for (const [name, content] of Object.entries(files)) {
 						if (!name.startsWith('custom/')) continue;
@@ -935,7 +958,8 @@ export class ElectronOverlayStore {
 			migrateOverlayTriggers(overlay);
 			overlay.id = newId()
 			overlay.deletedAt = null
-			writeFiles(path.join(this.appDir, "public", "custom", overlay.id));
+			overlay.isDemo = false // the examples are the ones that come with Froggi
+			writeFiles(this.filesOf(overlay.id));
 			await this.uploadOverlay(overlay, overlay.id);
 			this.messageHandler.sendMessage('Notification', `Imported "${overlay.title}"`, NotificationType.Success);
 		} catch (e) {
@@ -998,8 +1022,8 @@ export class ElectronOverlayStore {
 		this.log.info("Migrating overlays");
 		const overlays = await this.getOverlays();
 
-		const froggiVersion = this.froggiStore.getFroggiConfig().version ?? "0.0.0";
-		let anyChanged = false;
+		const froggiVersion = this.froggiStore.getFroggiConfig().version ?? "0.0.0", { moved } = this.assetPackService;
+		let anyChanged = false, allSaved = true;
 		for (const overlay of Object.values(overlays)) {
 			// Demos are fully managed by initDemoOverlays (delete + re-upload from JSON). Re-persisting
 			// them here on every version bump was pointless AND piled up duplicate layers.
@@ -1034,6 +1058,8 @@ export class ElectronOverlayStore {
 			// Legacy "value changed" triggers → element triggers (utils/elementTriggers.ts).
 			if (migrateOverlayTriggers(overlay)) needsSave = true;
 			if (uniqueItemIds(overlay)) needsSave = true;
+			if (this.repointAssetPacks(overlay, moved)) needsSave = true;
+			if (Object.keys(moved).length) await this.history.repointAssetPacks(overlay.id, moved);
 
 			if (overlay.froggiVersion !== froggiVersion) {
 				overlay.froggiVersion = froggiVersion;
@@ -1042,9 +1068,10 @@ export class ElectronOverlayStore {
 
 			if (!needsSave) continue;
 			this.log.info("Migrating overlay", overlay.id, overlay.froggiVersion);
-			await this.persistOverlay(overlay);
+			if (!(await this.persistOverlay(overlay))) allSaved = false;
 			anyChanged = true;
 		}
+		if (allSaved) this.assetPackService.forgetMoved(); // only now: closed before this, the next start does it again
 		// Broadcast once after the whole pass, not per overlay.
 		if (anyChanged) await this.emitOverlayUpdate();
 	}

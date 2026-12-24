@@ -13,10 +13,10 @@ import { SqliteOrm } from '../../electron/services/sqlite/initiSqlite';
 import { SqliteOverlay } from '../../electron/services/sqlite/sqliteOverlay';
 import { SqliteOverlayHistory } from '../../electron/services/sqlite/sqliteOverlayHistory';
 import { buildGridItem } from '../../electron/utils/overlayItems';
-import { readFroggiZip } from '../../electron/utils/froggiFile';
+import { buildFroggiZip, readFroggiZip } from '../../electron/utils/froggiFile';
 
-const mockDialog = { showSaveDialog: jest.fn() };
-jest.mock('electron', () => ({ dialog: { showSaveDialog: () => mockDialog.showSaveDialog() }, app: {}, BrowserWindow: class {} }));
+const mockDialog = { showSaveDialog: jest.fn(), showOpenDialog: jest.fn() };
+jest.mock('electron', () => ({ dialog: { showSaveDialog: () => mockDialog.showSaveDialog(), showOpenDialog: () => mockDialog.showOpenDialog() }, app: {}, BrowserWindow: class {} }));
 jest.mock('../../electron/services/messageHandler', () => ({ MessageHandler: class {} }));
 import { ElectronOverlayStore } from '../../electron/services/store/storeOverlay';
 
@@ -35,10 +35,11 @@ async function froggi() {
 	const client = new EventEmitter();
 	const messages: unknown[][] = [];
 	const messageHandler = { sendMessage: (...message: unknown[]) => void messages.push(JSON.parse(JSON.stringify(message))) } as never;
+	const packs = { packZipFiles: () => ({}), importPacksFromZip: () => ({}), moved: {} as Record<string, string>, forgetMoved: jest.fn() };
 	const settings = { getFroggiConfig: () => ({ version: '2.0.0' }), getDemosSyncedVersion: () => '2.0.0' } as never;
 	const orm = new SqliteOrm(appDir, true, log);
 	const overlays = new ElectronOverlayStore(
-		appDir, {} as never, true, log, store, client as never, messageHandler, { packZipFiles: () => ({}) } as never, settings,
+		appDir, {} as never, true, log, store, client as never, messageHandler, packs as never, settings,
 		new SqliteOverlay(log, orm), new SqliteOverlayHistory(log, store, orm),
 	);
 	const id = await overlays.createOverlay({ width: 16, height: 9 }, 'Test');
@@ -57,7 +58,7 @@ async function froggi() {
 		fs.writeFileSync(at, `file ${name}`);
 	};
 	const files = () => fs.readdirSync(path.join(appDir, 'public', 'custom', id, 'image')).sort();
-	return { id, overlays, client, messages, stored, element, send, file, files, appDir };
+	return { id, overlays, packs, client, messages, stored, element, send, file, files, appDir };
 }
 
 describe('changes from the editor', () => {
@@ -132,6 +133,77 @@ describe('changes from the editor', () => {
 		expect(messages.filter(([topic]) => topic === 'Notification').map(([, text]) => text)).toEqual(['Elements can only overlap when they are on different layers.']);
 	});
 
+	it('an example that comes with Froggi stays, whatever anybody sends; an old one that was deleted can come back', async () => {
+		const { id, overlays, client, stored, element } = await froggi();
+		const { [LIVE]: scene } = (await overlays.getOverlayById(id))!, before = await stored();
+		await (overlays as any).persistOverlay({ ...(await overlays.getOverlayById(id))!, isDemo: true });
+		client.emit('SceneUpdate', id, LIVE, { ...cloneDeep(scene), layers: [{ ...cloneDeep(scene.layers[0]), items: [element('elogo0001', 0)] }] });
+		client.emit('LayerNew', id, LIVE, scene.id, 1);
+		client.emit('OverlayUpdate', { ...(await overlays.getOverlayById(id))!, title: 'Mine', isDemo: false });
+		expect((await stored()).layers).toEqual(before.layers);
+		expect(await overlays.deleteOverlay(id)).toBe(false);
+		expect(await overlays.getOverlayById(id)).toMatchObject({ title: 'Test', isDemo: true, deletedAt: null });
+		expect(await overlays.restoreOverlay(id)).toBe(true);
+	});
+
+	it('a message that names my overlay and carries the scene or the layers of another changes nothing there', async () => {
+		const { id, overlays, client, stored, element } = await froggi();
+		const example = (await overlays.createOverlay({ width: 16, height: 9 }, 'Example'))!;
+		await (overlays as any).persistOverlay({ ...(await overlays.getOverlayById(example))!, isDemo: true });
+		const theirs = async () => JSON.stringify(await overlays.getOverlayById(example)), before = await theirs(), { [LIVE]: scene } = (await overlays.getOverlayById(example))!;
+		const crafted = { ...cloneDeep(scene), layers: [{ ...cloneDeep(scene.layers[0]), items: [element('elogo0001', 0)] }] };
+		client.emit('SceneUpdate', id, LIVE, cloneDeep(crafted));
+		client.emit('LayerNew', id, LIVE, scene.id, 1);
+		client.emit('LayerMove', id, LIVE, scene.id, 0, 1);
+		client.emit('LayerDelete', id, LIVE, scene.id, scene.layers[0].id);
+		client.emit('SceneUpdate', id, LIVE, { ...cloneDeep(crafted), id: (await stored()).id }); // my scene, their layer
+		expect((await stored()).layers.map((layer) => layer.items.map((item) => item.id))).toEqual([['elogo0001']]);
+		client.emit('OverlayUpdate', { ...(await overlays.getOverlayById(id))!, title: 'Mine', [LIVE]: cloneDeep(crafted) });
+		expect((await stored()).id).not.toBe(scene.id);
+		client.emit('OverlayUpdate', { ...(await overlays.getOverlayById(id))!, id: 'enobody01', [LIVE]: cloneDeep(crafted) });
+		await stored();
+		expect(await theirs()).toBe(before);
+		expect((await overlays.getOverlayById(id))!.title).toBe('Mine');
+	});
+
+	it('an AI that tries to change an example hears that it has to be duplicated', async () => {
+		const { id, overlays, stored, send, element } = await froggi(), scene = await stored();
+		scene.layers[0].items = [element('elogo0001', 0)];
+		send(scene); await stored();
+		await (overlays as any).persistOverlay({ ...(await overlays.getOverlayById(id))!, isDemo: true });
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' }), at = { overlayId: id, statsScene: LIVE, layerIndex: 0, itemId: 'elogo0001' };
+		registerOverlayWriteTools(server);
+		for (const [tool, args] of Object.entries({ update_overlay_element: { ...at, payload: {} }, delete_overlay_element: at, add_overlay_image: { overlayId: id, base64: 'eA==' }, add_overlay_font: { overlayId: id, googleFont: 'Bebas Neue' }, delete_overlay: { overlayId: id, userConfirmed: true } })) {
+			const { content, isError } = await (server as any)._registeredTools[tool].handler(args, {});
+			expect([tool, isError, content[0].text]).toEqual([tool, true, expect.stringContaining('only duplicated')]);
+		}
+	});
+
+	it('an overlay whose pack from Froggi had moved frames (beta.102) gets the copy they are in now, also after Undo', async () => {
+		const { id, overlays, packs, client, stored, send } = await froggi(), scene = await stored();
+		scene.layers[0].items = ['builtin-render-left', 'builtin-stock'].map((assetPack, i) => buildGridItem(CustomElement.InGamePlayer1Character, { ...getNewElementPayload(), assetPack }, [], { x: i * 100, y: 0, w: 50, h: 50 }, `echar000${i}`));
+		send(scene);
+		await stored();
+		const used = async () => (await stored()).layers[0].items.map((i) => i.data.assetPack);
+		scene.layers[0].items[0].data.assetPack = 'builtin-portrait';
+		send(scene);
+		expect(await used()).toEqual(['builtin-portrait', 'builtin-stock']);
+		packs.moved = { 'builtin-render-left': 'mine' };
+		packs.forgetMoved.mockClear();
+		await (overlays as any).migrateOverlays();
+		expect(packs.forgetMoved).toHaveBeenCalledTimes(1);
+		client.emit('OverlayUndo', id, LIVE);
+		expect(await used()).toEqual(['mine', 'builtin-stock']);
+		// It can't be saved now: the next start has to do it again.
+		scene.layers[0].items[0].data.assetPack = 'builtin-render-left';
+		send(scene); await stored();
+		packs.forgetMoved.mockClear();
+		jest.spyOn((overlays as any).sqliteOverlay, 'addOrUpdateOverlay').mockResolvedValueOnce(null);
+		await (overlays as any).migrateOverlays();
+		expect(packs.forgetMoved).not.toHaveBeenCalled();
+	});
+
 	it('the last layer stays: without one the scene shows nothing', async () => {
 		const { id, client, stored } = await froggi();
 		const scene = await stored();
@@ -172,5 +244,40 @@ describe('the files of an overlay', () => {
 		const { files } = readFroggiZip(fs.readFileSync(filePath));
 		expect(Object.keys(files).filter((name) => name.startsWith('custom/')).sort()).toEqual(['custom/font/menu.ttf', 'custom/image/logo.png', 'custom/image/menu.png']);
 		expect((JSON.parse(Buffer.from(files['overlay.json']).toString()) as Overlay).title).toBe('Test');
+	});
+
+	it('nothing leads out of the folder: no shared file, and no id another device sends', async () => {
+		const { id, overlays, client, appDir, stored } = await froggi(), around = path.dirname(appDir), mark = path.basename(appDir);
+		const outside = () => [...fs.readdirSync(appDir), ...fs.readdirSync(path.join(appDir, 'public')), ...fs.readdirSync(around).filter((name) => name.includes(mark) && name !== mark)].filter((name) => /out|keep/.test(name));
+		await stored();
+		const overlay = JSON.parse(JSON.stringify(await overlays.getOverlayById(id))), data = Buffer.from('x'), base64 = data.toString('base64');
+		const bring = async (name: string, content: Uint8Array | string) => {
+			const before = Object.keys(await overlays.getOverlays()), file = path.join(appDir, name);
+			fs.writeFileSync(file, content);
+			mockDialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [file] });
+			await overlays.importOverlayFile();
+			fs.rmSync(file);
+			const [mine] = Object.keys(await overlays.getOverlays()).filter((o) => !before.includes(o));
+			expect((await overlays.getOverlayById(mine))!.isDemo).toBe(false);
+			return fs.readdirSync(path.join(appDir, 'public', 'custom', mine), { recursive: true }).map(String).sort();
+		};
+		overlay.isDemo = true; // a file can say so, it is the person's all the same
+		const names = ['../../../out1.txt', `../../../../${mark}-out2.txt`, 'image/../../../out3.txt', 'image/logo.png'];
+		await bring('a.froggi', buildFroggiZip({ format: 'froggi', version: 1, kind: 'overlay', froggiVersion: '2.0.0', createdAt: '' }, { 'overlay.json': Buffer.from(JSON.stringify(overlay)), ...Object.fromEntries(names.map((n) => [`custom/${n}`, data])) })).then((files) => expect(files).toContain(path.join('image', 'logo.png')));
+		expect(outside()).toEqual([]);
+		const old = { ...overlay, customFiles: { '../../..': [{ fileName: 'out4.txt', base64 }], image: [{ fileName: `../../../../../${mark}-out5.txt`, base64 }, { fileName: '../../../out6.txt', base64 }, { fileName: 'my logo.png', base64 }] } };
+		expect(await bring('b.json', JSON.stringify(old))).toEqual(['image', path.join('image', 'my logo.png')]);
+		expect(outside()).toEqual([]);
+
+		const keep = path.join(appDir, 'keep');
+		fs.mkdirSync(keep); fs.writeFileSync(path.join(keep, 'mine.txt'), 'mine');
+		for (const bad of ['../../keep', '../../../' + mark + '/keep', '..', '.', '']) {
+			client.emit('OverlayUpdate', { ...overlay, id: bad }); await stored();
+			client.emit('OverlayDuplicate', bad); await stored();
+			expect(await overlays.getOverlayById(bad)).toBeUndefined();
+			await overlays.deleteOverlay(bad); await overlays.deleteOverlayPermanently(bad); await stored();
+		}
+		expect(fs.readFileSync(path.join(keep, 'mine.txt'), 'utf8')).toBe('mine');
+		expect(fs.readdirSync(path.join(appDir, 'public', 'custom')).length).toBe(2);
 	});
 });

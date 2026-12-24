@@ -28,6 +28,8 @@
 		// In the names first; in the descriptions only when no name has it.
 		let hits = all.filter((option) => has(option, option.querySelector('b')));
 		if (!hits.length) hits = all.filter((option) => has(option, option));
+		// Some stand in two groups: once is enough.
+		hits = hits.filter((option, i) => !option.dataset.value || hits.findIndex((o) => o.dataset.value === option.dataset.value) === i);
 		found = !!hits.length;
 		all.forEach((option) => (option.hidden = !hits.includes(option)));
 		headings.forEach((heading) => (heading.hidden = !hits.some((option) => headingOf(option) === heading)));

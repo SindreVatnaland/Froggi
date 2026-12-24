@@ -3,13 +3,16 @@
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
-	import { assetPacks, electronEmitter, isElectron, urls } from '$lib/utils/store.svelte';
-	import { allPacks, BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID, resolvePack, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
+	import { assetPacks, chatStatus, electronEmitter, isElectron, urls } from '$lib/utils/store.svelte';
+	import { allPacks, asSuggested, BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID, framedSkin, resolvePack, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
 	import { MELEE_CHARACTER_SKINS, skinColor } from '$lib/models/constants/meleeCharacterSkins';
 	import { X } from 'lucide-svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import CloseUpDialog from '$lib/components/CloseUpDialog.svelte';
 	import PackImage from '$lib/components/PackImage.svelte';
+	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
+	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	// Character asset packs: one image per Melee character per skin, used by the "Player N / Current
 	// Player Character" overlay elements. Built-in packs are read-only (duplicate to customise).
@@ -27,15 +30,40 @@
 	$: $assetPacks, (version = Date.now());
 	const slotSrc = (pack: AssetPack, characterId: number, skinId: number) => {
 		const src = resolvePackImage(packs, pack.id, characterId, skinId, resourceBase);
-		return pack.builtIn ? src : `${src}?v=${version}`;
+		return src.startsWith('/image/') ? src : `${src}?v=${version}`;
 	};
 	const hasSlot = (pack: AssetPack, characterId: number, skinId: number) => pack.builtIn || !!pack.slots?.[characterId]?.[skinId];
 	// The original costume (built-in art of this exact skin) — shown on hover over an empty slot.
 	const originalSrc = (pack: AssetPack, characterId: number, skinId: number) =>
 		resolvePackImage([], pack.builtIn ? pack.id : pack.fallback, characterId, skinId);
 
-	/** The character whose close-up is open. */
-	let framing: number | undefined;
+	/** "Duplicate" opens the copy: there everything can be changed. */
+	let before: string[] | undefined;
+	const duplicate = () => {
+		before = packs.map((p) => p.id);
+		if (selected) $electronEmitter.emit('AssetPackDuplicate', selected.id);
+	};
+	const openCopy = (now: AssetPack[]) => {
+		const copy = before && now.find((p) => !before?.includes(p.id));
+		if (!copy) return;
+		before = undefined;
+		goto(`/obs/overlay/assets?pack=${copy.id}`);
+	};
+	$: openCopy(packs);
+
+	/** The character whose close-up is open, and the packs it starts from: as they are, or as the AI suggests. */
+	let framing: { characterId: number; packs: AssetPack[] } | undefined;
+	$: framed = framing?.packs.find((p) => p.id === selectedId);
+
+	// The person's AI can suggest close-ups. They stand beside what is there now until the person says yes or no.
+	const askStatus = () => $chatStatus?.setup !== 'ready' && $electronEmitter.emit('ChatRequest');
+	$: if ($isElectron) askStatus();
+	$: aiReady = $isElectron && $chatStatus?.setup === 'ready';
+	$: asked = packs.map(asSuggested);
+	$: suggested = $isElectron ? MELEE_CHARACTER_SKINS.filter((c) => selected?.suggested?.[c.id]) : [];
+	const waits = waitingRow();
+	$: waits.set(suggested.length ? 1 : 0);
+	const answer = (yes: boolean, characterId?: number) => selected && $electronEmitter.emit('AssetPackSuggested', selected.id, yes, characterId);
 
 	let newTitle = '';
 	const createPack = () => {
@@ -63,7 +91,7 @@
 	wide
 	title={selected?.title ?? 'Asset packs'}
 	lead={selected
-		? selected.builtIn ? 'Comes with Froggi. Duplicate it to use your own pictures.' : ''
+		? selected.builtIn ? 'Comes with Froggi. Duplicate it to change it.' : ''
 		: ''}
 >
 	<svelte:fragment slot="back">
@@ -78,7 +106,7 @@
 				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackExport', selected.id)}>Export .froggi</button>
 				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackImportFolder', selected.id)}>Import folder</button>
 			{/if}
-			<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackDuplicate', selected.id)}>Duplicate</button>
+			<button class="btn" class:btn-main={selected.builtIn} on:click={duplicate}>Duplicate</button>
 		{/if}
 	</svelte:fragment>
 
@@ -98,7 +126,7 @@
 							{/each}
 						</div>
 						<b>{pack.title}</b>
-						<p class="note">{pack.builtIn ? 'Comes with Froggi' : `${filled(pack)} of ${TOTAL_SLOTS} skins`}</p>
+						<p class="note">{pack.builtIn ? 'Comes with Froggi' : `${filled(pack)} of ${TOTAL_SLOTS} pictures are yours`}</p>
 					</a>
 				{/each}
 			</div>
@@ -112,7 +140,7 @@
 						</label>
 					{/if}
 					<div class="row flex-wrap">
-						<span class="grow"><b>Missing characters use</b></span>
+						<span class="grow"><b>{selected.copy ? 'All other pictures' : 'Missing characters use'}</b></span>
 						<div class="choices">
 							{#each BUILTIN_ASSET_PACKS as fb}
 								<button
@@ -125,16 +153,58 @@
 							{/each}
 						</div>
 					</div>
-					<p class="row note">{filled(selected)} of {TOTAL_SLOTS} skins</p>
+					<p class="row note">{filled(selected)} of {TOTAL_SLOTS} pictures are yours</p>
 				</div>
 			{/if}
 
 			{#if selected.id !== DEFAULT_ASSET_PACK_ID}
-				<h2 class="heading">Close-ups</h2>
+				<div class="top" class:mt-6={!selected.builtIn}>
+					<h2 class="heading">Close-ups</h2>
+					{#if aiReady && !selected.builtIn}
+						<button class="btn inline-flex items-center gap-1" on:click={() => askChat(`Suggest close-ups for my asset pack "${selected?.title}"`)}><ChatIcon size={16} /> Suggest close-ups</button>
+					{/if}
+				</div>
+				{#if suggested.length}
+					<div class="frame mb-4">
+						<div class="row flex-wrap" class:row-waits={$waits}>
+							<b class="grow">Suggested by your AI</b>
+							<button class="btn-quiet" on:click={() => answer(false)}>{suggested.length > 1 ? 'Dismiss all' : 'Dismiss'}</button>
+							{#if aiReady}<button class="btn" on:click={() => askChat(`Change the close-ups you suggested for "${selected?.title}": `)}>Ask for changes</button>{/if}
+							<button class="btn btn-main" on:click={() => answer(true)}>{suggested.length > 1 ? 'Use all' : 'Use'}</button>
+						</div>
+						<div class="row pairs">
+							{#each suggested as character (character.id)}
+								{@const skin = framedSkin(selected, character.id)}
+								<div class="pair">
+									<b>{character.name}</b>
+									<div class="before-after">
+										<figure>
+											<div class="closeup"><PackImage {...resolvePack(packs, selected.id, character.id, skin, resourceBase)} src={slotSrc(selected, character.id, skin)} fit="crop" alt={`${character.name} now`} /></div>
+											<figcaption class="note">Now</figcaption>
+										</figure>
+										<figure>
+											<button class="closeup" title={`Move ${character.name}'s frame`} on:click={() => (framing = { characterId: character.id, packs: asked })}>
+												<PackImage {...resolvePack(asked, selected.id, character.id, skin, resourceBase)} src={slotSrc(selected, character.id, skin)} fit="crop" alt={`${character.name} as suggested`} />
+											</button>
+											<figcaption class="note">Suggested</figcaption>
+										</figure>
+									</div>
+									{#if suggested.length > 1}
+										<div class="answers">
+											<button class="btn" on:click={() => answer(true, character.id)}>Use</button>
+											<button class="btn-quiet" on:click={() => answer(false, character.id)}>Dismiss</button>
+										</div>
+									{/if}
+								</div>
+							{/each}
+						</div>
+					</div>
+				{/if}
 				<div class="closeups">
 					{#each MELEE_CHARACTER_SKINS as character (character.id)}
-						<button class="closeup" disabled={!$isElectron} title={$isElectron ? `Move ${character.name}'s frame` : character.name} on:click={() => (framing = character.id)}>
-							<PackImage {...resolvePack(packs, selected.id, character.id, 0, resourceBase)} fit="crop" alt={character.name} />
+						{@const skin = framedSkin(selected, character.id)}
+						<button class="closeup" disabled={selected.builtIn || !$isElectron} title={selected.builtIn || !$isElectron ? character.name : `Move ${character.name}'s frame`} on:click={() => (framing = { characterId: character.id, packs })}>
+							<PackImage {...resolvePack(packs, selected.id, character.id, skin, resourceBase)} src={slotSrc(selected, character.id, skin)} fit="crop" alt={character.name} />
 						</button>
 					{/each}
 				</div>
@@ -150,7 +220,7 @@
 						<div class="slots">
 							{#each character.skins as skinName, skinId}
 								{@const present = hasSlot(selected, character.id, skinId)}
-								<div class="slot" class:slot--empty={!present} class:slot--required={!present && skinId === 0}>
+								<div class="slot" class:slot--empty={!present && !selected.copy} class:slot--required={!present && !selected.copy && skinId === 0}>
 									<button
 										class="slot-img"
 										disabled={selected.builtIn || !$isElectron}
@@ -167,7 +237,7 @@
 											style:background={skinColor(character.id, skinId)}
 										/>
 									</button>
-									<span class="slot-label">{skinId} {skinName}{skinId === 0 ? ' *' : ''}</span>
+									<span class="slot-label">{skinId} {skinName}{skinId === 0 && !selected.builtIn && !selected.copy ? ' *' : ''}</span>
 									{#if !selected.builtIn && selected.slots?.[character.id]?.[skinId] && $isElectron}
 										<button class="slot-remove" title="Remove" aria-label="Remove" on:click={() => selected && $electronEmitter.emit('AssetPackRemoveSlot', selected.id, character.id, skinId)}><X size={12} /></button>
 									{/if}
@@ -180,15 +250,15 @@
 		{/if}
 </Page>
 
-{#if selected && framing !== undefined}
+{#if framed && framing}
 	<CloseUpDialog
-		{packs}
-		pack={selected}
-		characterId={framing}
+		packs={framing.packs}
+		pack={framed}
+		characterId={framing.characterId}
 		{resourceBase}
 		on:close={() => (framing = undefined)}
 		on:save={(e) => {
-			if (selected && framing !== undefined) $electronEmitter.emit('AssetPackSetCrop', selected.id, framing, e.detail);
+			if (framed && framing) $electronEmitter.emit('AssetPackSetCrop', framed.id, framing.characterId, e.detail);
 			framing = undefined;
 		}}
 	/>
@@ -218,7 +288,14 @@
 	}
 	.closeups { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 0.5rem; }
 	.closeup { height: 7.25rem; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.25rem; background: var(--tint-color); }
-	.closeup:hover:not(:disabled) { border-color: var(--secondary-color); }
+	button.closeup:hover:not(:disabled) { border-color: var(--secondary-color); }
+	.top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; }
+	.top .heading { margin-bottom: 0; }
+	.pairs { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 1rem; }
+	.pair b { font-weight: 600; }
+	.before-after { display: flex; gap: 0.5rem; margin: 0.375rem 0; }
+	.before-after .closeup { display: block; width: 7.6rem; height: 9.5rem; }
+	.answers { display: flex; align-items: center; gap: 0.5rem; }
 	.char-name { flex: none; width: 9rem; }
 	/* On a phone the name stands above its pictures. */
 	@media (max-width: 640px) { .char-row { flex-wrap: wrap; } .char-name { width: 100%; } }

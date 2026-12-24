@@ -162,17 +162,18 @@ export class SqliteOrm {
    * column defaults. `create` passes the object through; `merge` assigns the sources onto the target.
    */
   getRepository<T extends ObjectLiteral>(entityClass: EntityTarget<T>): Repository<T> {
-    if (this.localDs) {
-      // Only what the app's own bridge below has, so a test fails on a method that would fail in the app.
-      const repo = this.localDs.getRepository(entityClass) as unknown as Record<string, (...args: unknown[]) => unknown>;
-      return Object.fromEntries(['create', 'merge', ...REPO_METHODS].map((method) => [method, repo[method].bind(repo)])) as unknown as Repository<T>;
-    }
-
-    const entity = typeof entityClass === 'function' ? entityClass.name : String((entityClass as { name?: string }).name ?? entityClass);
-    const proxy: Record<string, unknown> = {
+    const local = {
       create: (obj: unknown) => obj,
       merge: (target: Record<string, unknown>, ...sources: unknown[]) => Object.assign(target ?? {}, ...sources),
     };
+    if (this.localDs) {
+      // Only what the app's own bridge below has, and as it does it, so a test fails on what would fail in the app.
+      const repo = this.localDs.getRepository(entityClass) as unknown as Record<string, (...args: unknown[]) => unknown>;
+      return { ...local, ...Object.fromEntries(REPO_METHODS.map((method) => [method, repo[method].bind(repo)])) } as unknown as Repository<T>;
+    }
+
+    const entity = typeof entityClass === 'function' ? entityClass.name : String((entityClass as { name?: string }).name ?? entityClass);
+    const proxy: Record<string, unknown> = { ...local };
     for (const method of REPO_METHODS) {
       proxy[method] = (...args: unknown[]) => this.request({ kind: 'repo', entity, method, args });
     }

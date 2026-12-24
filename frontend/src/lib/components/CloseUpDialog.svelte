@@ -2,7 +2,7 @@
 	import { createEventDispatcher } from 'svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import PackImage from '$lib/components/PackImage.svelte';
-	import { CROP_RATIO, resolvePack, type AssetPack, type Crop } from '$lib/models/types/assetPack';
+	import { CROP_RATIO, framedSkin, resolvePack, type AssetPack, type Crop } from '$lib/models/types/assetPack';
 	import { MELEE_CHARACTER_SKINS, skinColor } from '$lib/models/constants/meleeCharacterSkins';
 
 	/** Moves and sizes the frame of one character's close-up, and shows it as overlays will. The picture itself is never changed. */
@@ -13,13 +13,15 @@
 	const dispatch = createEventDispatcher<{ close: void; save: Crop | null }>();
 	const FOX = 2, MARTH = 9;
 
-	let skinId = 0, crop: Crop | undefined, size: { width: number; height: number } | undefined, board: SVGSVGElement;
+	// The picture the frame is made on, and the costumes it counts for.
+	const framed = framedSkin(pack, characterId), counts = (skin: number) => !pack.apart?.[characterId] || !!pack.slots[characterId]?.[skin];
+	let skinId = framed, crop: Crop | undefined, size: { width: number; height: number } | undefined, board: SVGSVGElement;
 	$: character = MELEE_CHARACTER_SKINS.find((c) => c.id === characterId);
 	// As it will be with this frame. It counts for all costumes; in a few pictures the body is somewhere else, and the frame with it.
 	$: picture = resolvePack(crop ? [...packs.filter((p) => p.id !== pack.id), { ...pack, crops: { ...pack.crops, [characterId]: crop } }] : packs, pack.id, characterId, skinId, resourceBase);
 	$: frame = picture.crop;
 	// Froggi's own frame, without what the person changed.
-	$: own = resolvePack(packs.filter((p) => !p.builtIn).map((p) => ({ ...p, crops: undefined })), pack.id, characterId, 0).crop;
+	$: own = resolvePack(packs.filter((p) => !p.builtIn).map((p) => ({ ...p, crops: undefined })), pack.id, characterId, framed).crop;
 	const measured = (e: Event) => {
 		const { naturalWidth: width, naturalHeight: height } = e.currentTarget as HTMLImageElement;
 		size = { width, height };
@@ -46,7 +48,7 @@
 	/** Larger or smaller around its middle, the head stays where it is. */
 	const resize = (height: number) => crop && (crop = [crop[0], crop[1] + crop[2] - height, height]);
 	// Beside somebody else, to see whether both are equally big.
-	$: mirrored = pack.id.endsWith('-right');
+	$: mirrored = pack.fallback.endsWith('-right');
 	$: rival = resolvePack(packs, mirrored ? 'builtin-render-left' : 'builtin-render-right', characterId === FOX ? MARTH : FOX, 0);
 </script>
 
@@ -91,13 +93,11 @@
 						<div class="wide"><PackImage {...picture} fit="crop" /></div>
 						<div class="high"><PackImage {...picture} fit="crop" /></div>
 					</div>
-					{#if (character?.skins.length ?? 0) > 1}
-						<div class="skins">
-							{#each character?.skins ?? [] as name, id}
-								<button class="skin" title={name} aria-label={name} aria-pressed={id === skinId} style:background={skinColor(characterId, id) ?? 'var(--primary-color)'} on:click={() => (skinId = id)} />
-							{/each}
-						</div>
-					{/if}
+					<div class="skins">
+						{#each character?.skins ?? [] as name, id}
+							{#if counts(id)}<button class="skin" title={name} aria-label={name} aria-pressed={id === skinId} style:background={skinColor(characterId, id) ?? 'var(--primary-color)'} on:click={() => (skinId = id)} />{/if}
+						{/each}
+					</div>
 				</div>
 			</div>
 		{/if}

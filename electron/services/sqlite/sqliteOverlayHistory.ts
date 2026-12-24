@@ -102,6 +102,15 @@ export class SqliteOverlayHistory {
     return redo ? redoable(rows) : undoable(rows);
   }
 
+  /** An overlay's elements got their pack under another id (StoreOverlay.migrateOverlays): so do the ones undo puts back. */
+  async repointAssetPacks(overlayId: string, ids: Record<string, string>) {
+    await this.ready;
+    for (const { id, change } of await this.repo.find({ where: { overlayId } })) {
+      const before = JSON.stringify(change), after = before.replace(/("assetPack":")([^"]+)/g, (all, key, pack) => (ids[pack] ? key + ids[pack] : all));
+      if (after !== before) await this.repo.update({ id }, { change: JSON.parse(after) });
+    }
+  }
+
   async deleteForOverlay(overlayId: string) {
     await this.ready;
     await this.repo.delete({ overlayId }).catch((e) => this.log.error('Error deleting overlay history:', e));

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { merge } from 'lodash';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
-import { attachedPath } from './chats';
+import type { McpCaller } from '../mcpTokens';
+import { fileOf } from './chats';
 import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
@@ -19,6 +20,7 @@ const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typ
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 // Why the store refused the last scene write (overlap on one layer, demo overlay), else the log hint.
 const refused = () => mcpContext.overlayStore?.sceneRejection ?? 'see logs';
+const example = ({ title }: { title: string }) => `"${title}" is an example that comes with Froggi: it can't be changed or deleted, only duplicated.`;
 
 const STATS_SCENES = Object.values(LiveStatsScene);
 
@@ -64,7 +66,7 @@ const newPayload = (payload: unknown, elementId: number, itemId: string): Elemen
 	return merged;
 };
 
-export function registerOverlayWriteTools(server: McpServer) {
+export function registerOverlayWriteTools(server: McpServer, caller: McpCaller = 'app') {
 	server.registerTool(
 		'preview_overlay_options',
 		{
@@ -292,7 +294,11 @@ export function registerOverlayWriteTools(server: McpServer) {
 		async ({ overlayId, url, filePath, base64, picker, fileName }) => {
 			const sources = [url, filePath, base64, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of url, filePath, base64, picker:true.');
-			const result = await mcpContext.overlayStore!.saveOverlayImage(overlayId, { url, filePath: attachedPath(filePath), base64, picker }, fileName);
+			const file = fileOf(caller, filePath, picker);
+			if ('error' in file) return error(file.error);
+			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
+			if (overlay?.isDemo) return error(example(overlay));
+			const result = await mcpContext.overlayStore!.saveOverlayImage(overlayId, { url, base64, ...file }, fileName);
 			if ('error' in result) return error(result.error);
 			if ('canceled' in result) return text('The user closed the file picker without choosing an image.');
 			return text({ ok: true, fileName: result.fileName });
@@ -312,6 +318,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
 			if (overlay.deletedAt) return text(`"${overlay.title}" is already in Deleted overlays.`);
+			if (overlay.isDemo) return error(example(overlay));
 			await mcpContext.overlayStore!.deleteOverlay(overlayId);
 			return text(`Moved "${overlay.title}" to Deleted overlays. It can be restored with restore_overlay or from Froggi → Stream → Overlays → Deleted.`);
 		},
@@ -510,7 +517,8 @@ export function registerOverlayWriteTools(server: McpServer) {
 		async ({ overlayId, googleFont, weight, url, filePath, picker, fileName }) => {
 			const sources = [googleFont, url, filePath, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of googleFont, url, filePath, picker:true.');
-			const store = mcpContext.overlayStore!;
+			const store = mcpContext.overlayStore!, overlay = await store.getOverlayById(overlayId);
+			if (overlay?.isDemo) return error(example(overlay));
 			let family: string | undefined;
 			let result: { fileName: string } | { error: string } | { canceled: true };
 			if (googleFont || (url && /fonts\.google(apis)?\.com/.test(url))) {
@@ -521,7 +529,9 @@ export function registerOverlayWriteTools(server: McpServer) {
 			} else if (url) {
 				result = await store.downloadFont(overlayId, url, fileName);
 			} else {
-				result = await store.saveFontFile(overlayId, { filePath: attachedPath(filePath), picker }, fileName);
+				const file = fileOf(caller, filePath, picker);
+				if ('error' in file) return error(file.error);
+				result = await store.saveFontFile(overlayId, file, fileName);
 			}
 			if ('error' in result) return error(result.error);
 			if ('canceled' in result) return text('The user closed the file picker without choosing a font.');
@@ -551,6 +561,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
+			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
 			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
 			if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
@@ -576,6 +587,7 @@ export function registerOverlayWriteTools(server: McpServer) {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
+			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
 			const afterScene = await mcpContext.overlayStore!.deleteItemFromLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId);
 			if (!afterScene) return error(`No layer at index ${layerIndex} in "${statsScene}"`);

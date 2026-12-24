@@ -114,6 +114,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				items: [
 					'Static content: custom text, images (or a short MP4/WebM video, which plays muted on a loop, handy for animated backgrounds), boxes/shapes. The overlay in OBS loads its images and videos ahead of time: the scene on screen first (a thin bar at the top shows progress), then the rest, so scene changes don\'t pop in.',
 					'Live Slippi data: player name/tag, rank, rating, stocks, percent, character, stage',
+					'The game itself, drawn as it happens: "Live camera" follows the players, "Player radar, characters" shows the whole stage ("Player radar, dots" is the simple one: a dot for each player in the color of their port, in doubles their team, and no items). "Highlight replay" plays the best moments again. Content → "Stage" is the color of the stage\'s lines. What a player holds, throws and does (a blaster, a boomerang, thunder, flames) has that player\'s color: the port\'s, in teams the team\'s. For orange fire and yellow thunder choose "Own colors" under Content → "Items and effects" in the element\'s settings.',
 					'Minigame elements: Bingo board, rating graph',
 					'Custom styling per element: colors, borders, fonts, shadows, animations for how it enters/exits',
 				],
@@ -160,10 +161,11 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Built-in packs: Default stock icons (the default), portraits, and renders (left/right). Their pictures stay as they are: Duplicate one to start your own, or press "New pack".',
-					'Close-ups: head and shoulders, every character equally big. A tall element shows more of the body, and a small character larger. A new Character element shows them; "Show" in its settings switches to the whole picture. Under Asset packs, click a character to move its frame or change its size: all overlays with that pack follow, and the picture itself is never changed.',
+					'Built-in packs: Default stock icons (the default), portraits, and renders (left/right). They never change, so you can always go back to them. "Duplicate" gives you a copy to work on, and "New pack" starts an empty one.',
+					'In a copy you change only what you want: a picture, or a character\'s frame. Everything else stays Froggi\'s. Take a picture away with its X, or press "Use Froggi\'s" on a frame, and Froggi\'s own is back. Then pick the copy in your overlay: Character element, "Pictures".',
+					'Close-ups: head and shoulders, every character equally big. A tall element shows more of the body, and a small character larger. A new Character element shows them; "Show" in its settings switches to the whole picture. In your own pack or a copy, click a character to move its frame or change its size: all overlays with that pack follow, and the picture itself is never changed. Or ask the AI: "Crop my characters so they fit, like Froggi\'s own." It looks at every picture and costume and suggests frames. The pack\'s page shows each character before and after: use them, dismiss them, or ask for changes.',
 					'A custom pack has a slot for every Melee character and each of its skins (costumes), e.g. Fox: 0 Default, 1 Red, 2 Blue, 3 Green. Click a slot to upload (PNG, JPG, GIF or WebP; images over 1024px are downsampled), or "Import folder" with <characterId>/<skinId>.png files.',
-					'Skin 0 is required. A missing skin shows that character\'s skin 0; a missing character shows the pack\'s built-in fallback (chosen under "Missing characters use").',
+					'In a new pack, skin 0 is required. A missing skin shows that character\'s skin 0; a missing character shows the pack\'s built-in fallback (chosen under "Missing characters use").',
 					'In the editor, add the Character element (Player 1 / Player 2 / Current Player HUD) and pick the pack in its settings → Content. For stock icons, use it once per stock with "Player 1 has 1 stock or more" (2, 3, 4) under Shown when.',
 				],
 			},
@@ -269,7 +271,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Melee is a 4:3 picture (73:60 in Dolphin\'s own shape), and so the demos for a 16:9 stream leave the middle to the game: "Score", "Tournament (start.gg)" and "Top 8 (start.gg)" fill the columns beside it, and in the doubles ones the game stands on the right. In OBS, put the game at full height in the same place. "HUD" lies on the game itself, in any of these shapes and in widescreen. "Game and set stats", "Highlights" and "Stage striking" fill the whole picture between games. "Rank" is a small card for any corner, in every scene; "Rank Change - Inject" and "Rank Change Card - Inject" show only after a ranked set.',
+				text: 'Melee is a 4:3 picture (73:60 in Dolphin\'s own shape), and so the demos for a 16:9 stream leave the middle to the game: "Score" and "Tournament (start.gg)" fill the columns beside it, and in the doubles ones the game stands on the right. In OBS, put the game at full height in the same place. "HUD" lies on the game itself, in any of these shapes and in widescreen. "Game and set stats", "Highlights", "Stage striking" and "Top 8 (start.gg)" fill the whole picture between games. "Rank" is a small card for any corner, in every scene; "Rank Change - Inject" and "Rank Change Card - Inject" show only after a ranked set.',
 			},
 		],
 	},

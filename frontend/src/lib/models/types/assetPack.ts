@@ -9,7 +9,7 @@ import { RENDER_CROPS, RENDER_HIGH, RENDER_SHIFT } from '../constants/characterC
  *   served from /public/asset-packs/<id>/<char>/<file>.
  *
  * Lookup for a character + skin: the pack's skin → the pack's skin 0 → the pack's `fallback`
- * built-in pack (same character + skin).
+ * built-in pack (same character + skin). A copy of a built-in pack has no second step.
  */
 /**
  * A character's close-up: the frame's middle, lower edge and height, in the picture's pixels from its lower left corner.
@@ -21,6 +21,7 @@ export const isCrop = (value: unknown): value is Crop => Array.isArray(value) &&
 export const CROP_RATIO = 0.8;
 /** The shape (width / height) of the highest elements a close-up is made for. */
 export const HIGH_RATIO = 122 / 224;
+export const GROUND_STEP = 16;
 /** How a close-up changes for such an element: how far aside and down it goes, and its width, in parts of the frame's height. */
 export type High = [aside: number, floor: number, width: number];
 /**
@@ -49,8 +50,16 @@ export interface AssetPack {
 	slots: Record<string, Record<string, string>>;
 	/** Built-in pack id used for characters missing from this pack */
 	fallback: string;
-	/** Close-ups by character id. A built-in pack is stored with only the ones the person changed. */
+	/** A copy of Froggi's pack `fallback`: it holds only what the person changed, every other picture and frame is Froggi's. */
+	copy?: boolean;
+	/** Close-ups by character id. */
 	crops?: Record<string, Crop>;
+	/** Characters whose frame is made on a picture of the person's with a size of its own: Froggi's pictures beside it, of other costumes, keep Froggi's frame. */
+	apart?: Record<string, true>;
+	/** Close-ups an AI suggests. They count for nothing until the person says yes, and are gone when Froggi closes. */
+	suggested?: Record<string, Crop>;
+	/** A person's own pictures: the lowest pixel that shows in every GROUND_STEP pixels of the one the frame is made on (`framedSkin`), from the left (-1 = nothing there), by character id. */
+	ground?: Record<string, number[]>;
 	/** Froggi's renders: their close-ups in high elements, by character id. */
 	high?: Record<string, High>;
 	/** Froggi's renders: how far right and up a costume's body is from where costume 0 has it, by "character/costume". */
@@ -67,11 +76,14 @@ export const BUILTIN_ASSET_PACKS: AssetPack[] = [
 
 export const DEFAULT_ASSET_PACK_ID = 'builtin-stock';
 
-/** Froggi's packs, with the close-ups the person changed, and the person's own. `stored` = what the folder has. */
-export const allPacks = (stored: AssetPack[]): AssetPack[] => [
-	...BUILTIN_ASSET_PACKS.map((own) => ({ ...own, crops: { ...own.crops, ...stored.find((pack) => pack.id === own.id)?.crops } })),
-	...stored.filter((pack) => !pack.builtIn),
-];
+/** The costume a character's frame is made on: the first with a picture of the person's, else the default one. */
+export const framedSkin = (pack: Pick<AssetPack, 'slots'> | undefined, characterId: number): number => Number(Object.keys(pack?.slots?.[characterId] ?? {})[0] ?? 0);
+
+/** A pack as it would be with what the AI suggests. */
+export const asSuggested = (pack: AssetPack): AssetPack => ({ ...pack, crops: { ...pack.crops, ...pack.suggested } });
+
+/** Froggi's packs, which never change, and the person's own. */
+export const allPacks = (own: AssetPack[]): AssetPack[] => [...BUILTIN_ASSET_PACKS, ...own];
 
 /**
  * `high` for a frame that a person moved: the body ends where it does in the picture, and the view stays inside the frame's sides,
@@ -84,6 +96,17 @@ function highOf(frame: Crop, own: Crop, high: High): High {
 	return [Math.max(-room, Math.min(room, (own[0] + aside * own[2] - middle) / height)), down, wide];
 }
 
+/**
+ * `high` for a person's own picture: it ends where the character does, so a high element shows them larger instead of empty room below.
+ * Only what is under the middle half of the frame counts: a leg at its edge holds nobody up. Never narrower than most faces need (the AI is told
+ * so in CLOSE_UP_GUIDE), and a frame that itself reaches below the character stays as it was made.
+ */
+function highOfOwn([middle, bottom, height]: Crop, ground: number[] = []): High {
+	const under = ground.filter((low, i) => low >= 0 && Math.abs((i + 0.5) * GROUND_STEP - middle) <= (height * CROP_RATIO) / 4);
+	const down = Math.min(0, ((under.length ? Math.min(...under) : 0) - bottom) / height);
+	return [0, down, Math.min(CROP_RATIO, Math.max(0.66, (1 - down) * HIGH_RATIO))];
+}
+
 const builtinUrl = (pack: AssetPack, characterId: number, skinId: number) =>
 	`/image/characters/${characterId}/${skinId}/${pack.builtinFile ?? 'stock.png'}`;
 
@@ -94,11 +117,11 @@ const builtinUrl = (pack: AssetPack, characterId: number, skinId: number) =>
 export function resolvePack(packs: AssetPack[], packId: string | undefined, characterId: number, skinId: number, resourceBase = ''): { src: string; crop?: Crop; high?: High } {
 	const all = allPacks(packs), builtIn = (id: string) => all.find((p) => p.builtIn && p.id === id) ?? all[0];
 	const pack = all.find((p) => p.id === (packId || DEFAULT_ASSET_PACK_ID)) ?? all[0], from = pack.builtIn ? pack : builtIn(pack.fallback);
-	const slots = pack.slots?.[characterId], skin = slots?.[0] && !slots[skinId] ? 0 : skinId, file = slots?.[skin];
+	const slots = pack.slots?.[characterId], skin = slots?.[0] && !slots[skinId] && !pack.copy ? 0 : skinId, file = slots?.[skin];
 	const src = file ? `${resourceBase}/public/asset-packs/${pack.id}/${characterId}/${encodeURIComponent(file)}` : builtinUrl(from, characterId, skinId);
-	const froggis = from.crops?.[characterId], crop = pack.crops?.[characterId] ?? (file ? undefined : froggis);
-	// A copy has the same pictures and frames as Froggi's pack, until the person moves a frame or puts in another picture.
-	if (!crop || (file && String(crop) !== String(froggis))) return { src, crop };
+	const froggis = from.crops?.[characterId], crop = (file || !pack.apart?.[characterId] ? pack.crops?.[characterId] : undefined) ?? (file ? undefined : froggis);
+	// A picture with Froggi's own frame is one that was changed without moving the body, so it is drawn as Froggi's is.
+	if (!crop || (file && String(crop) !== String(froggis))) return { src, crop, ...(crop && { high: highOfOwn(crop, pack.ground?.[characterId]) }) };
 	const [right, up] = from.shift?.[`${characterId}/${skin}`] ?? [0, 0], high = from.high?.[characterId];
 	const own = BUILTIN_ASSET_PACKS.find((p) => p.id === from.id)?.crops?.[characterId];
 	return { src, crop: [crop[0] + right, crop[1] + up, crop[2]], high: high && own && highOf(crop, own, high) };

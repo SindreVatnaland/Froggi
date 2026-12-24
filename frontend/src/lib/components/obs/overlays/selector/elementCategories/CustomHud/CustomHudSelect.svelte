@@ -11,8 +11,8 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.InGamePlayerRadar} description="As in Ultimate" on:select={select}>Player radar</SelectOption>
-	<SelectOption value={CustomElement.InGamePlayerRadarAnimated} description="With the characters as they move" on:select={select}>Player radar, animated</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayerRadar} description="The whole stage with a dot for each player, as in Ultimate" on:select={select}>Player radar, dots</SelectOption>
+	<SelectOption value={CustomElement.InGamePlayerRadarAnimated} description="The whole stage with the characters as they move" on:select={select}>Player radar, characters</SelectOption>
 	<SelectOption value={CustomElement.InGameStage} description="A picture of the stage being played" on:select={select}>Stage</SelectOption>
 	<SelectOption value={CustomElement.InGameTimerMinutes} description="08:" on:select={select}>Timer, minutes</SelectOption>
 	<SelectOption value={CustomElement.InGameTimerSeconds} description=":00." on:select={select}>Timer, seconds</SelectOption>
