@@ -60,7 +60,8 @@ const board = (first: BingoTile[]) => ({ id: `b${n++}`, size: 3, tiles: [...firs
 const newSession = (settings: BingoSettings, tiles: BingoTile[], role: BingoSession['role'] = 'host'): BingoSession => ({
 	board: board(tiles), settings, startedAt: Date.now(), localPlayerIndex: 0, role, opponentConnected: role !== 'solo', localName: 'x', opponentName: null,
 });
-const settle = () => new Promise((done) => setTimeout(done, 10));
+// The rounds after the wait let through what is due already: on a busy computer the 10 ms can be over first.
+const settle = async () => { await new Promise((done) => setTimeout(done, 10)); for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done)); };
 
 /** The host opens a lobby, a friend joins, the host starts. */
 async function online(settings: BingoSettings, tiles: BingoTile[]): Promise<{ host: Side; guest: Side }> {

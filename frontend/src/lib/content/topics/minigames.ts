@@ -1,4 +1,11 @@
+import { CHALLENGE_DEFINITIONS } from '../../models/constants/bingoChallenges';
 import type { ContentTopic } from '../types';
+
+/** Each with the lowest numbers of the middle difficulty. */
+const challenges = CHALLENGE_DEFINITIONS.map(({ label, difficulties: { medium } }) => {
+	const least = (value?: number | { min: number }) => (typeof value === 'object' ? value.min : value);
+	return label({ target: least(medium.target), percent: least(medium.percent), characterName: 'a given character', direction: 'one' });
+});
 
 export const minigamesTopics: ContentTopic[] = [
 	{
@@ -23,6 +30,32 @@ export const minigamesTopics: ContentTopic[] = [
 					'Timer: a countdown on the page and the overlay (it does not end the game)',
 					'Twitch: your chat votes every few minutes to freeze, swap, shuffle or change tiles, also when you play alone. With a friend both need a Twitch name in Froggi',
 				],
+			},
+		],
+	},
+	{
+		id: 'bingo-challenges',
+		title: 'Every Bingo challenge, and ideas for new ones',
+		category: 'minigames',
+		summary: 'What a tile on a Bingo board can ask for. Got an idea for another one? Tell your AI.',
+		blocks: [
+			{
+				type: 'paragraph',
+				text: `The numbers change with the difficulty: ${challenges.join('; ')}.`,
+			},
+			{
+				type: 'list',
+				text: 'A good new one:',
+				items: [
+					'You can do it yourself, against anybody. It never depends on the character the other player picks',
+					'It needs no comeback: people would lose stocks on purpose to get there',
+					'Froggi can see it in the game: moves, combos, how a stock was taken, percent, techs, stages, the clock',
+					'It is fun to watch, like a finish with a spike',
+				],
+			},
+			{
+				type: 'note',
+				text: 'Tell your AI "I have an idea for a Bingo challenge": it helps you word it and sends it to Froggi\'s developer when you say so (feature-requests).',
 			},
 		],
 	},

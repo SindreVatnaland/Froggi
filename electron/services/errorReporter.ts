@@ -5,6 +5,7 @@ import { app as electronApp } from 'electron';
 import type Store from 'electron-store';
 import os from 'os';
 import fs from 'fs';
+import { escapeRegExp } from 'lodash';
 import { scopedLog } from '../utils/logger';
 import { BUILD_CRASH_WEBHOOK, BUILD_FEATURE_WEBHOOK } from './reportWebhooks';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
@@ -256,11 +257,12 @@ export function scrub(text: string): string {
 	const home = os.homedir(), user = os.userInfo().username;
 	let out = text;
 	if (home) out = out.split(home).join('~');
-	if (user) out = out.split(user).join('<user>');
+	// Not inside another word: "per" is in "percent". In an encoded address it stands right after %2F.
+	if (user) out = out.replace(new RegExp(`(?<=^|[^\\p{L}\\p{N}]|%[\\dA-Fa-f]{2})${escapeRegExp(user)}(?![\\p{L}\\p{N}])`, 'gu'), '<user>');
 	return withoutAccess(
 		out
 			.replace(/(\b(?:displayName|nametag|userId|uid|fbUid|p[12]Name)['"]?\s*:\s*)(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`[^`\n]*`)/g, '$1<name>')
-			.replace(/\b[A-Z][A-Z0-9]{0,6}#\d{1,5}\b/g, '<code>') // Slippi connect codes, e.g. NOVA#123
+			.replace(/\b[A-Z][A-Z0-9]{0,6}#\d{1,5}\b/gi, '<code>') // Slippi connect codes, e.g. NOVA#123, as people type them too
 			.replace(/\b(?!127\.0\.0\.1)\d{1,3}(?:\.\d{1,3}){3}\b/g, '<ip>') // IPv4, loopback stays for context
 			.replace(/\b(?=[\da-f:]*::|(?:[\da-f]{1,4}:){5})[\da-f]{1,4}(?::[\da-f]{0,4}){2,7}\b/gi, '<ip>'),
 	);
@@ -271,6 +273,7 @@ export function scrub(text: string): string {
 export const withoutAccess = (text: string): string =>
 	text
 		.replace(/(password['"]?\s*[:=]\s*)(?:'[^'\n]*'|"[^"\n]*"|[^\s,}]+)/gi, '$1<password>')
+		.replace(/(\/set\/(?:station|p\/\d)\?)[^\s"'<>]+/g, '$1<private>') // a players' link: who has it can pick for them
 		.replace(/[\w.-]+\.(?:ts\.net|ngrok(?:-free)?\.(?:app|dev|io))\b/gi, '<link>')
 		.replace(/https?:\/\/[^\s"'<>]+/g, (address) => address.replace(/[^/?&=#]+/g, (part) => (looksRandom(part) ? '<private>' : part)));
 

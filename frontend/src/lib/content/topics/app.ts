@@ -28,9 +28,9 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving with their projectiles and effects, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top).',
+					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving, with their projectiles and effects in each player\'s color, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top).',
 					'"Permanent link" (Tailscale) never changes. "Temporary link" (ngrok) is new each time ngrok starts. Both stay hidden until you click them, and Copy works either way. "Open it in a window" shows it on this computer.',
-					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access.',
+					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access. On another device it says "At the computer".',
 					'Up to 5 people can watch at a time. Controlling Froggi still needs the host password.',
 					'The same link opens the rest of your Froggi too (public-link), so share it only with people you trust.',
 				],
@@ -80,6 +80,7 @@ export const appTopics: ContentTopic[] = [
 					'Remote access: Tailscale or ngrok let you reach Froggi from outside your local network',
 					'Game history: your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game history)',
 					'AI chat: Claude, ChatGPT, OpenCode or LM Studio beside the app, or your own AI app connected to Froggi (ai-chat, connect-ai-app)',
+					'On your phone: run a set, watch the game and ask your AI (froggi-on-a-phone)',
 				],
 			},
 		],
@@ -164,7 +165,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'The chat gets Froggi\'s tools, the files you attach and the servers you add with /mcp, nothing else: no commands, files or web pages on this computer. When it needs a password or token, a small window opens where you paste it, so the AI only gets its name. An API key is stored locked on this computer and never shown again; with a key the chat shows what it has cost so far. The chat is only in the Froggi window, not on phones or other devices.',
+				text: 'The chat gets Froggi\'s tools, the files you attach and the servers you add with /mcp, nothing else: no commands, files or web pages on this computer. When it needs a password or token, a small window opens where you paste it, so the AI only gets its name. An API key is stored locked on this computer and never shown again; with a key the chat shows what it has cost so far. A phone gets a chat of its own when you allow it (froggi-on-a-phone).',
 			},
 		],
 	},
@@ -236,6 +237,40 @@ export const appTopics: ContentTopic[] = [
 			{
 				type: 'note',
 				text: 'The history is a separate local file (history.sqlite in the Froggi app-data folder) built only from your replays. The assistant can\'t read anything else through it. Only replays in the Slippi replay folder are included; deleting history.sqlite rebuilds it from the replays.',
+			},
+		],
+	},
+	{
+		id: 'feature-requests',
+		title: 'Ask for a new feature',
+		category: 'app',
+		summary: 'Something missing in Froggi? Tell your AI: it looks whether Froggi can do it already, helps you put your wish into words and sends it to Froggi\'s developer when you say so.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'With the AI, in Froggi\'s chat or in your own AI app:',
+				items: [
+					'Say it in your own words and language: "I wish Froggi could…". It looks first, because often Froggi can do it already or a flow can',
+					'Not there yet: it asks a short question or two (what you want to do, when, and why) and shows you the text. It sends it only after your yes',
+					'It needs "Allow edits" in Settings → AI assistant',
+				],
+			},
+			{
+				type: 'list',
+				text: 'What helps Froggi most:',
+				items: [
+					'Something you miss on the Tournament dashboard or from start.gg, a card or value for flows, an overlay element, a stat',
+					'An idea for a Bingo challenge (bingo-challenges)',
+					'Another app, such as Discord or your lights, rarely needs a feature: a flow or webhook reaches it already, and your AI can build that with you (automation-flows, webhooks-overview)',
+				],
+			},
+			{
+				type: 'paragraph',
+				text: 'By hand: Settings → Feedback → Feature request.',
+			},
+			{
+				type: 'note',
+				text: 'The text goes to Froggi\'s developer with your Froggi and system version, without logs. From what the AI sends, Froggi takes out connect codes, passwords, keys and links to your computer, as far as it recognizes them. Nobody can promise a feature, and no answer comes back into Froggi. To talk about an idea: Froggi\'s Discord (the button in the left bar).',
 			},
 		],
 	},

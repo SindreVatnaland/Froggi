@@ -2,6 +2,7 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { withoutKeys } from './featureRequest';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -195,7 +196,7 @@ export function registerCrashDiagnosisWriteTools(server: McpServer) {
 			const attachment = picked
 				.map((e) => `### ${e.id} ×${e.count} (${e.firstSeen} → ${e.lastSeen})\n${e.message}\n\n${e.context ?? ''}`)
 				.join('\n\n');
-			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${reporter.scrub(summary)}`, true, attachment);
+			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment);
 			if (ok) {
 				const store = mcpContext.froggiStore!;
 				const flags = store.getErrorFlags();

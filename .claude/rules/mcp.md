@@ -11,7 +11,7 @@ paths:
   - "frontend/src/lib/components/tutorial/**"
   - "frontend/src/lib/components/CopyAssistantInstructions.svelte"
   - "frontend/src/routes/obs/tutorial/**"
-  - "test/unit/{mcpTokens,mcpTexts,blockFunnel,tutorials}.test.ts"
+  - "test/unit/{mcpTokens,mcpTexts,featureRequest,blockFunnel,tutorials}.test.ts"
 ---
 
 # MCP server: access, clients, reads, tutorials
@@ -26,13 +26,15 @@ Client configs (not in repo): Claude Code uses `~/.claude.json` `type: http`, `u
 
 **OBS read bridge** (`mcp/tools/obsRead.ts`, read access): `get_obs_layout` (scenes → sources with visibility/position/size, program + preview scene, audio volume/mute, stream/record/replay-buffer status, canvas/output resolution + FPS) and `get_obs_screenshot` (PNG of the program output or any scene/source via `GetSourceScreenshot`). Read-only — OBS changes stay in the write tools; a single-colour capture gets a hint (sources not producing video / OS permissions). **OBS status wording** is shared (`utils/obsStatus.ts`): connected / connecting / openNotConnected / closed (Froggi connected before — `ObsConnection.lastConnectedAt`) / notSetUp — used by Home, the dashboard, `get_app_status` and the OBS tools, so a closed OBS is never shown as "not set up". **Logs:** `read_recent_logs` filters by `search` (text or /regex/), `level` (error/warn), `sessions` (1–5 app runs back) and returns the last `lines` matches.
 
-**Froggi's own chat gets more** (`res.locals.ownChat`): `list_chats` / `get_chat` / `get_attached_file`, and the tools of the MCP servers the person added there (`addServerTools`, `chat.md`). A connected AI app never does.
+**Froggi's own chat gets more** (`res.locals.caller` is `window`): `list_chats` / `get_chat` / `get_attached_file`, and the tools of the MCP servers the person added there (`addServerTools`, `chat.md`). A connected AI app never does.
 
 **Correcting a set** (`mcp/tools/setResults.ts`, `startgg.md`): `get_current_set`, `correct_set` (one change per call, answers with the set as it is then) and `correct_startgg_result`, which waits for the person's click in Froggi (`askPerson`). A closed connection takes the question away (`signal`).
 
 **Froggi's window** (`get_current_screen`, `mcp/windowPicture.ts`): the open page's route, and with `picture: true` the page itself; `data-secret` elements are painted over (`chat.md`).
 
 **Crash diagnosis** (`mcp/tools/crashDiagnosis.ts`): `diagnose_errors` (read) groups errors from the last N sessions (`errorReporter.readLogSessions`, incl. rotated `main.old.log`) and tags them via `KNOWN_ISSUES` as `local` / `benign` / `dev`; unmatched → `unclassified` for Claude to judge. `submit_crash_report` (write, `userConfirmed: true` required — Claude must ask in chat first) sends Claude's summary + scrubbed excerpts via `errorReporter.submitFeedback('bug', …, logOverride)`. When a support issue turns out to be a recurring known cause, add a `KNOWN_ISSUES` entry.
+
+**Asking for a feature** (`mcp/tools/featureRequest.ts`): `submit_feature_request` (write, `userConfirmed: true`) is the form in Settings → Feedback for the AI: `scrub`, then `submitFeedback('feature', …)`. How to help (look first, one or two questions, show the text, their yes, no promise) stands in the tool's text and in one line of the instructions, which every AI reads, in the chat and in a connected app (`assistantInstructions.ts`, for people to paste, has it too): no other place for it. The same title or the same text goes out once per start, 10 wishes at most. What is worth asking for (user, 2026-12-24) stands in the tool's text and in the topics `feature-requests` and `bingo-challenges`: what is missing in start.gg, the Tournament dashboard, flows, overlays or stats, and Bingo ideas (no comeback, nothing that depends on the opponent's character); not a feature for one app that a flow's "Send a web request" reaches. Froggi can't know whether the person really said yes, so the only place a wish can go to is the developer's channel. Froggi's message on screen (`Notification`) reaches everybody with the link: never put the wish in it. Tests use a stand-in for the channel, never the real one.
 
 **Online play & error flags (MCP):** `onlinePlay.ts` — `get_online_play_status` (the direct connection by short code, lobbies, how to share and enter the code, `longCode` = the ngrok / Tailscale backup with its next step), `ngrok_setup` (emits `NgrokInstall`/`NgrokSetAuthtoken`/`NgrokStart`/`NgrokStop`). By design Claude does **not** hand out or enter connect codes — it explains where the code is and how the friend joins; it explains simple tasks first and only acts when asked. The minigame stream view is `/obs/game-preview` (both games, 800×1100); Minigames reach Dolphin via a custom overlay with the `BingoBoard` (9000) / `IronManRoster` (9010) elements + injection. Crash diagnosis keeps local flags (`mcp.errorFlags` in electron-store: reported/resolved); `submit_crash_report` flags as reported, `mark_errors` sets/clears, resolved are hidden; Claude runs `diagnose_errors` once early and offers to report `unreportedDeveloperErrors`.
 
