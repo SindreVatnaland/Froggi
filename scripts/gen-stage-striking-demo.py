@@ -1,173 +1,118 @@
-"""Generates demo-overlays/StageStriking.json — a stage-striking scene built only from elements +
-visibility conditions (no custom logic), so users can restyle every part of it."""
-import json, random, sys, pathlib
+"""Generates StageStriking.json: what viewers see while two players strike stages on their phones.
+At the top both names with the score between them. Whoever has to act gets a yellow plate that says what they do. The characters
+stand at the sides, and the middle belongs to the step: rock paper scissors, the six stages, the stage that is played, the result."""
+import pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from demo_overlay_lib import *  # noqa: F401,F403 — item(), on(), animations
+from demo_overlay_lib import *  # noqa: F401,F403
 
 random.seed(7)
+CHARS, RPS, ORDER, STRIKE, BAN, PICK, COUNTER, PLAY, OVER = (f'Strike Phase: {name}' for name in (
+    'Char Select', 'RPS', 'RPS Result', 'Striking', 'Stage Ban', 'Stage Pick', 'Character Pick (game 2+)', 'Playing', 'Complete'))
+ASKED, GAME_1, DOUBLES = 'Strike: Stage Agreement Pending', 'Strike: Game 1', 'Strike: Fountain of Dreams Locked'  # only doubles plays without that stage
+STAGES = [('BF', 'Battlefield', 'Battlefield'), ('FoD', 'Fountain of Dreams', 'Fountain of Dreams'), ('FD', 'Final Destination', 'Final Destination'),
+          ('DL', 'Dream Land', 'Dream Land'), ('PS', 'Pokemon Stadium', 'Pokémon Stadium'), ('YS', 'Yoshis Story', "Yoshi's Story")]
+BAND, SIDE, MIDDLE, LINE_H = 64, 122, 268, 16  # the names above, a character's column, what is between the columns, its first line
+SHUFFLE = 1550  # the hands need this long to land: nothing may tell who won before
 
-CUSTOM_BOX, CUSTOM_STRING = 3000, 1000  # ids from CustomElement
-STRIKE_CURRENT, RPS_WINNER, FINAL_NAME, FINAL_IMAGE = 7030, 7020, 7040, 7050
-P1_ICON, P2_ICON = 7001, 7011
-P1_CHAR, P2_CHAR, P1_PARTNER, P2_PARTNER, P1_NAME, P2_NAME = 7200, 7210, 7201, 7211, 7220, 7230
-P1_SCORE, P2_SCORE = 7240, 7250  # striking set score
+def no(*options):  # none of these
+    return [{o: 2} for o in options]
 
-# Phases (visibility condition names)
-CHAR_SELECT, CHAR_PICK = 'Strike Phase: Char Select', 'Strike Phase: Character Pick (game 2+)'
-RPS, RPS_RESULT = 'Strike Phase: RPS', 'Strike Phase: RPS Result'
-STRIKING, BAN, PICK = 'Strike Phase: Striking', 'Strike Phase: Stage Ban', 'Strike Phase: Stage Pick'
-PLAYING, COMPLETE = 'Strike Phase: Playing', 'Strike Phase: Complete'
-CHARS = on(CHAR_SELECT, CHAR_PICK)
-RPS_ANY = on(RPS, RPS_RESULT)
-STAGES_PHASE = on(STRIKING, BAN, PICK)
+def styled(one, **css):  # what only Froggi's own CSS fields can do
+    one['data']['advancedStyling'] = True
+    one['data']['css'].update(css)
+    return one
 
-# Character renders facing the middle: Player 1 = the left render, Player 2 = the right render.
-RENDER = {1: {"assetPack": "builtin-render-left"}, 2: {"assetPack": "builtin-render-right"}}
-# One split for every phase: the two player cards (character select, RPS, summary, result) — x per side.
-CARD_X = {1: 52, 2: 294}
-CARD_W, CARD_Y, CARD_H = 166, 60, 160
-VS = (236, 136, 40, 24)
-FRAME_DX, FRAME_Y, FRAME_W, FRAME_H = 20, 94, 126, 120   # the framed content box inside every card
-TINT = {1: '#3b82f640', 2: '#ef444440'}
+def slide(w, h, dx=0, dy=0, delay=0):
+    return dict(vis_in=move(380, w, h, dx=dx * 3.75, dy=dy * 3.75, delay=delay), vis_out=move(220, w, h, dx=dx * 3.75, dy=dy * 3.75, easing='cubicIn'))
 
-def frame_rect(side):
-    return CARD_X[side] + FRAME_DX, FRAME_Y, FRAME_W, FRAME_H
+SOON = dict(vis_in=after(140, anim('fade', 180)), vis_out=anim('fade', 100))
+doing, on_yellow, turns, names, waiting, people, unknown, hands, results, cells = ([] for _ in range(10))
+for p in (1, 2):
+    left, color, plate = p == 1, (CREAM, INK)[p - 1], (INK, CREAM)[p - 1]
+    at = lambda x, w: x if left else 512 - x - w
+    side, inward, out = LEFT if left else RIGHT, RIGHT if left else LEFT, -1 if left else 1
+    mine, other, ready, hand = f'Strike Player {p} Turn', f'Strike Player {3 - p} Turn', f'Strike Player {p} Character Selected', f'Strike Player {p} RPS Selected'
+    acts = [*on(CHARS, RPS, STRIKE, BAN, PICK, COUNTER), {CHARS: 2, ready: 2}, {RPS: 2, hand: 2}, *({phase: 2, mine: 1} for phase in (STRIKE, BAN, COUNTER)),
+            {PICK: 2, mine: 1, ASKED: 1}, {PICK: 2, other: 1, ASKED: 2}]
+    # The name, the score, and the yellow plate with both of them once more
+    for ink, where, more in ((color, names, {}), (INK, on_yellow, dict(vis=acts, **SOON))):
+        where.append(said(f'StrikePlayer{p}Name', at(10, 176), 4, 176, 34, font=NAMES, color=ink, align=side, **more))
+        where.append(said(f'StrikePlayer{p}Score', at(192, 60), 4, 60, 56, font=NAMES, color=ink, react_to=react(when='increase', animation=STAMP), **{**more, 'vis': more.get('vis', []) or no(OVER)}))
+    turns.append(box(at(0, 256), 0, 256, BAND, YELLOW, vis=acts, **slide(256, BAND, dx=out * 256)))
+    line = (at(10, 176), 37, 176, 22)
+    for words, when in (('Picks a character', [*on(CHARS, COUNTER), {CHARS: 2, ready: 2}, {COUNTER: 2, mine: 1}]), ('Rock, paper or scissors?', on(RPS) + no(hand)),
+                        ('Picks the stage', on(PICK) + on(mine) + no(ASKED)), ('Says yes or no', on(PICK) + on(other) + on(ASKED))):
+        doing.append(text(words, *line, color=INK, bold=0.6, align=side, vis=when, **SOON))
+    for phase, words, w in ((STRIKE, 'to strike', 60), (BAN, 'to ban', 46)):  # "1 to strike", on both sides in this order
+        doing.append(said('StrikeBansRemaining', 10 if left else 483 - w, 38, 16, 24, font=NAMES, color=INK, align=side, vis=on(phase) + on(mine), **SOON))
+        doing.append(text(words, 24 if left else 502 - w, 37, w, 22, color=INK, bold=0.6, align=side, vis=on(phase) + on(mine), **SOON))
+    for words, when in (('Ready', [*on(CHARS, RPS), {CHARS: 2, ready: 1}, {RPS: 2, hand: 1}]), ('Wants a stage again', on(PICK) + on(mine) + on(ASKED))):
+        waiting.append(text(words, *line, color=QUIET[plate], bold=0.6, align=side, vis=when, **SOON))
+    # The character. The first ones are picked blind: nobody sees one before both are in.
+    known, column = on(ready) + no(CHARS), at(0, SIDE)
+    for name, y, h, when in ((f'StrikePlayer{p}Character', BAND, 288 - BAND, no(DOUBLES)), (f'StrikePlayer{p}Character', BAND, 112, on(DOUBLES)), (f'StrikePlayer{p}PartnerCharacter', BAND + 112, 112, on(DOUBLES))):
+        people.append(closeup(name, p, column, y, SIDE, h, vis=known + when, **slide(SIDE, h, dx=out * SIDE)))
+    people.append(box(column, BAND + 111, SIDE, 2, NIGHT, vis=known + on(DOUBLES), **SOON))
+    unknown.append(text('?', at(0, SIDE), 111, SIDE, 130, bold=2, color=NIGHT if left else LINE, vis=[{ready: 2, CHARS: 1}], **SOON))
+    # Rock paper scissors: the hand stays the same element from the pick to the reveal, that is what makes it shuffle
+    cell = at(SIDE, MIDDLE // 2)
+    spot, won = (cell + 11, 112, 112, 112), on(ORDER) + on(mine)
+    hands += [text('?', *spot, bold=2, color=NIGHT if left else LINE, vis=on(RPS) + no(hand), **SOON), el(f'StrikeRpsPlayer{p}Icon', *spot, color=color, vis=on(RPS, ORDER)),
+              box(cell, BAND, MIDDLE // 2, 288 - BAND, YELLOW, vis=won, vis_in=after(SHUFFLE, move(320, MIDDLE // 2, 288 - BAND, dy=-(288 - BAND) * 3.75))), el(f'StrikeRpsPlayer{p}Icon', *spot, color=INK, vis=won, vis_in=after(SHUFFLE, anim('fade', 120))),
+              text('Strikes first', cell + 4, 232, 126, 22, color=INK, bold=0.6, vis=won, vis_in=after(SHUFFLE + 200)), text('or second?', cell + 4, 254, 126, 22, color=INK, bold=0.6, vis=won, vis_in=after(SHUFFLE + 200))]
+    # The result. Which side won is told by the set's score.
+    ahead = on(OVER) + [{f'Player {p} Score 1': 1}, {f'Player {3 - p} Score 3': 2}, {f'Player {p} Score 2': 1, f'Player {3 - p} Score 1': 2}, {f'Player {p} Score 3': 1, f'Player {3 - p} Score 2': 2}]
+    results += [said(f'StrikePlayer{p}Score', cell, 96, 134, 130, font=NAMES, color=color, vis=on(OVER), vis_in=after(250, STAMP)),
+                box(cell, BAND, MIDDLE // 2, 288 - BAND, YELLOW, vis=ahead, vis_in=after(700, move(320, MIDDLE // 2, 288 - BAND, dy=-(288 - BAND) * 3.75))),
+                said(f'StrikePlayer{p}Score', cell, 96, 134, 130, font=NAMES, color=INK, vis=ahead, vis_in=after(700, anim('fade', 120))),
+                text('Wins the set', cell + 4, 232, 126, 26, color=INK, bold=0.6, vis=ahead, vis_in=after(900))]
 
-def cards(vis):
-    """The two tinted player cards (lowest layer of a phase)."""
-    return [item(CUSTOM_BOX, CARD_X[s], CARD_Y, CARD_W, CARD_H, background=TINT[s], rounded='rounded-lg', vis=vis) for s in (1, 2)]
-# Characters sit in a framed box (same look in every phase); contain = the whole render, never cut off.
-BOX = dict(fit='contain', border=(0.2, '#ffffffff'), background='#00000066')
+# ── The stages ──────────────────────────────────────────────────────────────────────────────────
+# Fountain of Dreams and Pokémon Stadium share the middle column: where one of them is not in, the other four still stand around it.
+GRID, TILE, NAME = on(STRIKE, BAN, PICK, COUNTER, PLAY), 84, 16
+STAY = dict(vis_out=after(450, anim('fade', 100)))  # until the picked stage covers it
+rise = lambda w, h, delay=0: slide(w, h, dy=288 - BAND, delay=delay)
+stamps, picked, words, veils, out_names, tile_names, pictures = ([] for _ in range(7))
+for i, (short, name, label) in enumerate(STAGES):
+    x, y = SIDE + 4 + i % 3 * 88, BAND + LINE_H + 2 + i // 3 * 104
+    state = lambda *states: GRID + on(*(f'Strike: {name} {s}' for s in states))
+    title = lambda color, behind, **more: styled(el('CustomString', x, y + TILE, TILE, NAME, string=label, color=color, background=behind, bold=0.4, **more), customText='padding: 2% 3% 0')
+    come = 40 * i
+    pictures.append(el(f'StrikeStageImage{short}', x, y, TILE, TILE, fit='cover', vis=GRID, **rise(TILE, TILE, come)))
+    tile_names.append(title(INK, CREAM, vis=GRID, **rise(TILE, NAME, come)))
+    out_names.append(title(QUIET[INK], INK, vis=state('Struck Or Banned', 'DSR Blocked'), **STAY))
+    picked.append(title(INK, YELLOW, vis=state('Picked'), vis_in=anim('fade', 150)))
+    veils.append(box(x, y, TILE, TILE, NIGHT[:7] + 'a8', vis=state('Struck Or Banned', 'DSR Blocked'), vis_in=anim('fade', 200), **STAY))
+    for word, first in (('Struck', 1), ('Banned', 2)):
+        stamps.append(styled(el('CustomString', x + 5, y + 28, TILE - 10, 26, string=word, font=NAMES, color=INK, background=CREAM, vis=state('Struck Or Banned') + [{GAME_1: first}], vis_in=STAMP, data={'transform': {'rotate': -8, 'scale': '1, 1', 'translate': {'x': 0, 'y': 0}}}), customText='padding: 5% 6% 0'))
+    words.append(text('Already won', x + 4, y + 32, TILE - 8, 20, color=CREAM, bold=0.6, vis=state('DSR Blocked'), **STAY))
+    if short in ('FoD', 'PS'):
+        out_names.append(title(QUIET[INK], INK, vis=state('Locked'), **rise(TILE, NAME, come)))
+        veils.append(box(x, y, TILE, TILE, NIGHT[:7] + 'c0', vis=state('Locked'), **rise(TILE, TILE, come)))
+        words.append(text('Not in doubles' if short == 'FoD' else 'From game 2', x + 4, y + 33, TILE - 8, 18, color=QUIET[NIGHT], vis=state('Locked'), **rise(TILE - 8, 18, come)))
 
-# (plain image element, condition name, label)
-STAGES = [(7600, 'Fountain of Dreams', 'Fountain of Dreams'), (7610, 'Battlefield', 'Battlefield'),
-          (7620, 'Final Destination', 'Final Destination'), (7630, 'Dream Land', 'Dream Land'),
-          (7640, 'Yoshis Story', "Yoshi's Story"), (7650, 'Pokemon Stadium', 'Pokémon Stadium')]
-# 3 × 2 grid of 16:9-ish tiles, centred
-W, H = 116, 62
-POS = [(70 + c * 128, 84 + r * 86) for r in range(2) for c in range(3)]
+# The stage that is played grows over the others. In game 1 the last strike has to land first.
+top, tall = BAND + LINE_H, 288 - BAND - LINE_H
+stage = [[], [], []]
+for first, wait in ((1, 650), (2, 150)):
+    look = dict(vis=on(COUNTER, PLAY) + [{GAME_1: first}], vis_out=anim('fade', 200))
+    stage[0].append(said('StrikeFinalStageName', SIDE + 8, 252, MIDDLE - 16, 36, font=NAMES, color=INK, vis_in=after(wait + 350, move(320, MIDDLE - 16, 36, dy=36 * 3.75)), **look))
+    stage[1].append(box(SIDE, 252, MIDDLE, 36, YELLOW, vis_in=after(wait + 350, move(320, MIDDLE, 36, dy=36 * 3.75)), **look))
+    stage[2].append(el('StrikeFinalStageImage', SIDE, top, MIDDLE, tall, fit='cover', vis_in=after(wait, anim('scale', 420, 'cubicOut', start=TILE / MIDDLE)), **look))
 
-layers = []
-def layer(title, items):
-    layers.append({"title": title, "items": items, "preview": True, "id": None})
-
-# ── Captions (every phase) ───────────────────────────────────────────────────────────────────────
-CAPTIONS = [
-    (CHAR_SELECT, 'PICKING CHARACTERS'),
-    (RPS, 'ROCK · PAPER · SCISSORS'),
-    (RPS_RESULT, 'WINNER CHOOSES: STRIKE FIRST OR SECOND'),
-    (STRIKING, 'STRIKE STAGES  1 · 2 · 1'),
-    (BAN, 'WINNER BANS A STAGE'),
-    (PICK, 'LOSER PICKS THE STAGE'),
-    (CHAR_PICK, 'WINNER PICKS CHARACTER FIRST'),
-    (PLAYING, 'GOOD LUCK!'),
-    (COMPLETE, 'SET COMPLETE'),
-]
-for cond, text in CAPTIONS:
-    layer(f'Caption: {text.title()}', [item(CUSTOM_STRING, 76, 28, 360, 24, string=text, stroke=2, vis=on(cond))])
-layer('Title', [item(CUSTOM_STRING, 176, 6, 160, 18, string='STAGE STRIKING', stroke=2, opacity=0.85)])
-
-# ── Rock-paper-scissors: centred split screen (no stages) ────────────────────────────────────────
-layer('RPS: winner', [
-    item(CUSTOM_STRING, 206, 226, 100, 11, string='RPS WINNER', stroke=1, opacity=0.85, vis=on(RPS_RESULT)),
-    item(RPS_WINNER, 106, 238, 300, 24, color='#facc15ff', stroke=2, vis=on(RPS_RESULT)),
-])
-layer('RPS: hands + names', [
-    *[it for side, (name_id, icon_id) in ((1, (P1_NAME, P1_ICON)), (2, (P2_NAME, P2_ICON))) for it in (
-        item(name_id, CARD_X[side] + 8, 66, 150, 24, stroke=2, vis=RPS_ANY),
-        item(icon_id, *frame_rect(side), vis=RPS_ANY, data={"rpsIconStyle": "color"}, **BOX),
-    )],
-    item(CUSTOM_STRING, *VS, string='VS', stroke=2, vis=RPS_ANY),
-])
-layer('RPS: cards', cards(RPS_ANY))
-
-# ── Character select / character pick (game 2+): centred cards ──────────────────────────────────
-def card(x, side, name_id, char_id, partner_id, selected_cond):
-    return [
-        item(name_id, x, 66, 150, 24, stroke=2, vis=CHARS),
-        # the render fills the card below the name (contain: the whole character, as big as fits)
-        item(char_id, *frame_rect(side), vis=CHARS + on(selected_cond), data=RENDER[side], **BOX),
-        item(CUSTOM_BOX, *frame_rect(side), background=BOX['background'], border=BOX['border'], vis=CHARS + [{selected_cond: 2}]),
-        item(partner_id, x + 106, 178, 40, 40, vis=CHARS + on(selected_cond), data=RENDER[side], **BOX),
-        item(CUSTOM_STRING, CARD_X[side] + FRAME_DX, 146, FRAME_W, 16, string='PICKING…', stroke=1, opacity=0.8,
-             vis=CHARS + [{selected_cond: 2}]),
-    ]
-layer('Characters: cards', card(CARD_X[1] + 8, 1, P1_NAME, P1_CHAR, P1_PARTNER, 'Strike Player 1 Character Selected')
-      + card(CARD_X[2] + 8, 2, P2_NAME, P2_CHAR, P2_PARTNER, 'Strike Player 2 Character Selected')
-      + [item(CUSTOM_STRING, *VS, string='VS', stroke=2, vis=CHARS),
-         item(CUSTOM_STRING, 156, 226, 200, 11, string='STAGE', stroke=1, opacity=0.85, vis=on(CHAR_PICK)),
-         item(FINAL_NAME, 156, 238, 200, 20, color='#22c55eff', stroke=2, vis=on(CHAR_PICK))])
-layer('Characters: backdrops', cards(CHARS))
-
-# ── Striking / ban / pick: the stage grid ────────────────────────────────────────────────────────
-STATE_BOXES = [
-    ('Picked (green outline)', 'Picked', dict(background='#00000000', border=(0.55, '#22c55eff'))),
-    ('Struck / banned (yellow)', 'Struck Or Banned', dict(background='#facc158c')),
-    ('DSR blocked (red)', 'DSR Blocked', dict(background='#ef44448c')),
-    ('Locked: counterpick in game 1 (grey)', 'Locked', dict(background='#111111b3')),
-]
-for title, state, style in STATE_BOXES:
-    layer(f'Stages: {title}', [item(CUSTOM_BOX, x, y, W, H, vis=STAGES_PHASE + on(f'Strike: {cond} {state}'), vis_in=POP_IN, **style)
-                               for (eid, cond, _), (x, y) in zip(STAGES, POS)])
-layer('Stages: images', [item(eid, x, y, W, H, vis=STAGES_PHASE, fit='cover') for (eid, _, _), (x, y) in zip(STAGES, POS)])
-layer('Stages: names', [item(CUSTOM_STRING, x, y + H + 1, W, 11, string=label, stroke=1, vis=STAGES_PHASE)
-                        for (_, _, label), (x, y) in zip(STAGES, POS)])
-# Same card look as the other phases, narrower: the stage grid needs the middle.
-SIDE_X = {1: 2, 2: 446}
-layer('Stages: players', [
-    *[it for side, (name_id, char_id, cond) in ((1, (P1_NAME, P1_CHAR, 'Strike Player 1 Character Selected')), (2, (P2_NAME, P2_CHAR, 'Strike Player 2 Character Selected'))) for it in (
-        item(name_id, SIDE_X[side] + 3, 92, 58, 16, stroke=2, vis=STAGES_PHASE),
-        item(char_id, SIDE_X[side] + 4, 112, 56, 56, data=RENDER[side], vis=STAGES_PHASE + on(cond), **BOX),
-    )],
-])
-layer('Stages: player cards', [item(CUSTOM_BOX, SIDE_X[s], 84, 64, 92, background=TINT[s], rounded='rounded-lg', vis=STAGES_PHASE) for s in (1, 2)])
-layer('Stages: whose turn', [item(STRIKE_CURRENT, 176, 58, 160, 18, color='#facc15ff', stroke=2,
-                                  vis=STAGES_PHASE + on('Strike Player 1 Turn', 'Strike Player 2 Turn'))])
-layer('Stages: legend', [item(CUSTOM_STRING, 72, 247, 368, 12,
-                              string='GREY = COUNTERPICK (GAME 1) · YELLOW = STRUCK · RED = DSR · GREEN = PICKED', stroke=1, vis=STAGES_PHASE)])
-layer('Stages: legend backdrop', [item(CUSTOM_BOX, 64, 245, 384, 16, background='#00000099', rounded='rounded-full', vis=STAGES_PHASE)])
-layer('Agreement pending', [item(CUSTOM_STRING, 106, 264, 300, 14, string='WAITING FOR STAGE AGREEMENT (DSR)',
-                                 color='#facc15ff', stroke=1, vis=on('Strike: Stage Agreement Pending'))])
-
-# ── Playing: summary (stage + matchup) / Complete: the result ────────────────────────────────────
-SUMMARY = on(PLAYING, COMPLETE)
-layer('Summary: players + result', [
-    # Playing + Complete: the same cards — name, character in its frame
-    *[it for side, (name_id, char_id) in ((1, (P1_NAME, P1_CHAR)), (2, (P2_NAME, P2_CHAR))) for it in (
-        item(name_id, CARD_X[side] + 8, 66, 150, 24, stroke=2, vis=SUMMARY),
-        item(char_id, *frame_rect(side), data=RENDER[side], vis=SUMMARY, **BOX),
-    )],
-    # Playing: VS + the stage name below
-    item(CUSTOM_STRING, *VS, string='VS', stroke=2, vis=on(PLAYING)),
-    item(CUSTOM_STRING, 156, 226, 200, 11, string='STAGE', stroke=1, opacity=0.85, vis=on(PLAYING)),
-    item(FINAL_NAME, 116, 238, 280, 26, stroke=2, vis=on(PLAYING)),
-    # Complete: the set score where VS is
-    item(P1_SCORE, 220, 130, 22, 36, stroke=2, vis=on(COMPLETE)),
-    item(CUSTOM_STRING, 242, 130, 28, 36, string='-', stroke=2, vis=on(COMPLETE)),
-    item(P2_SCORE, 270, 130, 22, 36, stroke=2, vis=on(COMPLETE)),
-])
-layer('Summary: cards', cards(SUMMARY))
-# Playing: the picked stage fills the whole 16:9 frame, dimmed so the text stays readable (lowest layers).
-layer('Summary: stage dim', [item(CUSTOM_BOX, 0, 0, 512, 288, background='#00000059', rounded='', vis=on(PLAYING))])
-layer('Summary: stage (full frame)', [item(FINAL_IMAGE, 0, 0, 512, 288, fit='cover', rounded='', vis=on(PLAYING))])
-
-for i, l in enumerate(layers):
-    l['index'] = i
-
-scene = {
-    "active": True, "fallback": "menu",
-    "animation": {"duration": 250, "in": {"options": {"delay": 0, "duration": 250, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly automatic"},
-                  "out": {"options": {"delay": 0, "duration": 150, "easing": "expoIn", "start": 0, "x": 0, "y": 0}, "type": "fly"}, "layerRenderDelay": 60},
-    "background": {"color": "#000000", "customImage": {}, "image": {"src": "MeleeMenuBlue.png", "objectFit": "cover"},
-                   "opacity": 100, "type": "Image", "animation": {"in": ANIM_NONE, "out": ANIM_NONE}},
-    "font": {"family": "Roboto Bold Italic"},
-    "layers": layers,
-}
-overlay = {
-    "isDemo": True,
-    "description": "Stage striking scene built only from elements + conditions, one look per phase: centred character cards, a rock-paper-scissors split screen (the hands shuffle on the reveal), the stage grid with coloured state layers (grey locked, yellow struck, red DSR, green picked), a summary with the picked stage, and the set result. Restyle anything.",
-    "froggiVersion": "2.0.0-beta.91", "id": "stage-striking", "aspectRatio": {"width": 16, "height": 9},
-    "title": "Stage Striking", "strikePhase": scene,
-}
-json.dump(no_overlaps(overlay), open(__import__('pathlib').Path(__file__).resolve().parent.parent / 'demo-overlays' / 'StageStriking.json', 'w'), indent=2, ensure_ascii=False)
-print(len(layers), 'layers,', sum(len(l['items']) for l in layers), 'elements')
+quiet = dict(color=QUIET[NIGHT], bold=0.6, vis=GRID)
+before = no(RPS, ORDER, STRIKE, BAN, PICK, COUNTER, PLAY, OVER)
+save('StageStriking.json', 'stage-striking', 'Stage striking', 'What two players do on their phones before a game: characters, rock paper scissors, strikes, bans and the stage that is played. Fills the whole picture while Froggi is in the stage striking scene.',
+     strikePhase=scene(  # what comes in first is at the bottom: the band above, the characters, then the middle
+         layer('Rock paper scissors', *hands), layer('Result', *results),
+         layer('Stage that is played: name', *stage[0]), layer('Stage that is played: name plate', *stage[1]), layer('Stage that is played', *stage[2]),
+         layer('Struck or banned', *stamps), layer('Out for another reason', *words), layer('Picked', *picked), layer('Out: names', *out_names), layer('Out', *veils),
+         layer('Stage names', *tile_names), layer('Stages', *pictures),
+         layer('Round and length', said('StrikeRound', SIDE + 6, BAND + 1, 106, 14, align=LEFT, **quiet, **rise(106, 14)), said('StrikeTimerSeconds', 237, BAND, 38, 16, font=NAMES, color=YELLOW, vis=no(RPS, ORDER, OVER), **SOON), text('Best of', 312, BAND + 1, 65, 14, align=RIGHT, **quiet, **rise(65, 14)), said('MatchBestOf', 379, BAND + 1, 7, 14, align=LEFT, **quiet, **rise(14, 7))),
+         layer('Before the set', said('StrikeRound', SIDE + 8, 118, MIDDLE - 16, 28, color=CREAM, bold=0.6, vis=before, **SOON), text('Best of', SIDE + 4, 150, 178, 60, font=NAMES, color=CREAM, align=RIGHT, vis=before, **SOON), said('MatchBestOf', SIDE + 196, 150, 40, 60, font=NAMES, color=CREAM, align=LEFT, vis=before, **SOON)),
+         layer('Behind the stages', box(SIDE, BAND, MIDDLE, 288 - BAND, NIGHT, vis=no(RPS, ORDER, OVER), **rise(MIDDLE, 288 - BAND))),
+         layer('Characters', *people), layer('Not picked yet', *unknown),
+         layer('What they do', *doing), layer('Whose turn: name and score', *on_yellow), layer('Whose turn', *turns),
+         layer('Waiting', *waiting), layer('Names and score', *names),
+         layer('Halves', box(0, 0, 256, 288, INK), box(256, 0, 256, 288, CREAM)),
+         into=anim('fly', 420, 'cubicOut', y=-420), out=anim('fade', 200, 'sineIn'), stagger=14))

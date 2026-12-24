@@ -3,12 +3,12 @@
 	import { page } from '$app/stores';
 	import { onMount, onDestroy } from 'svelte';
 	import { Pencil } from 'lucide-svelte';
-	import { strikeState, strikeSeat, electronEmitter, urls } from '$lib/utils/store.svelte';
+	import { isConnected, isElectron, strikeSeat, strikeSeconds, strikeState, electronEmitter, urls } from '$lib/utils/store.svelte';
 	import { STAGE_DATA } from '$lib/models/constants/stageData';
 	import PhoneLiveGame from '$lib/components/set/PhoneLiveGame.svelte';
 	import CharPicker from '$lib/components/set/CharPicker.svelte';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
-	import { setWinnerOf, stageStatus } from '$lib/utils/strikeStageStatus';
+	import { bansLeft, setWinnerOf, stageStatus, timerText } from '$lib/utils/strikeStageStatus';
 
 	// The player's secret from their QR link (/set/p/N?t=…) — phones aren't authorised, so every
 	// striking action carries it. Without it (host browser) actions go through the host password.
@@ -41,13 +41,13 @@
 	const onVisibility = () => {
 		if (document.visibilityState !== 'visible') return;
 		requestWakeLock();
-		connect();
 	};
 	const connect = () => $electronEmitter.emit('StrikePlayerConnect', playerNum, token());
+	const mine = token(); // the address is the next page's when this one goes
+	onDestroy(() => $electronEmitter.emit('StrikePlayerLeave', playerNum, mine));
 
 	// No app chrome here: the root layout marks /set/p/ as an overlay page by its path.
 	onMount(() => {
-		connect();
 		requestWakeLock();
 		document.addEventListener('visibilitychange', onVisibility);
 		return () => {
@@ -78,6 +78,11 @@
 	$: myKey = playerNum === 1 ? 'p1' : 'p2';
 	$: s = $strikeState;
 	$: phase = s?.phase ?? 'lobby';
+	// I'm here: as the page opens, and again whenever it got its connection back.
+	$: if ($isConnected || $isElectron) connect();
+	$: offline = $isConnected === false;
+	/** Nothing can be tapped. */
+	$: blocked = offline || (!!s?.paused && phase !== 'lobby');
 
 	// Another set begins, or this one was closed: does this link still play? Else back to the setup's code, where the next
 	// players tap their names, if the phone came from there.
@@ -104,8 +109,7 @@
 	$: isLoser = lastWinner !== null && lastWinner !== playerNum;
 	$: myChar = playerNum === 1 ? s?.characters?.p1 : s?.characters?.p2;
 	$: oppChar = playerNum === 1 ? s?.characters?.p2 : s?.characters?.p1;
-	// Strikes left in the current 1-2-1 turn (the striker's share minus what is already struck).
-	$: strikesLeft = Math.max(0, (s?.strikeOrder ?? []).slice(0, (s?.strikeOrderIndex ?? 0) + 1).reduce((n, [, count]) => n + count, 0) - (s?.strikes?.length ?? 0));
+	$: strikesLeft = bansLeft(s) ?? 0;
 	$: myPartnerChar = playerNum === 1 ? s?.partnerCharacters?.p1 : s?.partnerCharacters?.p2;
 	$: oppPartnerChar = playerNum === 1 ? s?.partnerCharacters?.p2 : s?.partnerCharacters?.p1;
 	$: myMembers = s?.ruleset === 'doubles' ? (playerNum === 1 ? s?.teamMembers?.p1 : s?.teamMembers?.p2) ?? ['Player 1', 'Player 2'] : [];
@@ -115,22 +119,7 @@
 		$electronEmitter.emit('RpsChoice', playerNum, choice, token());
 	}
 
-	// Countdown derived from the backend's shared rpsDeadline so both phones stay in sync.
-	// The backend owns the timeout + auto-pick; this is display-only.
-	let nowTick = Date.now();
-	let rpsTickHandle: ReturnType<typeof setInterval> | null = null;
-
-	$: rpsDeadline = s?.rpsDeadline ?? null;
-	$: rpsCountdown = rpsDeadline ? Math.max(0, Math.ceil((rpsDeadline - nowTick) / 1000)) : null;
-
-	$: if (phase === 'rps' && rpsDeadline) {
-		if (!rpsTickHandle) rpsTickHandle = setInterval(() => (nowTick = Date.now()), 250);
-	} else if (rpsTickHandle) {
-		clearInterval(rpsTickHandle);
-		rpsTickHandle = null;
-	}
-
-	onDestroy(() => { if (rpsTickHandle) clearInterval(rpsTickHandle); });
+	const undo = () => $electronEmitter.emit('StrikeUndoAction', playerNum, token());
 
 	$: firstStriker = s?.strikeOrder?.[0]?.[0];
 
@@ -188,7 +177,9 @@
 		<p class="waiting-hint">Ask for the new one.</p>
 	</div>
 	{:else}
-	{#if s?.paused && phase !== 'lobby'}
+	{#if offline}
+	<div class="paused-bar">No connection, trying again…</div>
+	{:else if s?.paused && phase !== 'lobby'}
 	<div class="paused-bar">Paused by the TO, wait a moment</div>
 	{/if}
 	<!-- Always-visible score bar -->
@@ -199,7 +190,7 @@
 				<!-- svelte-ignore a11y-autofocus -->
 				<input class="name-input" maxlength="30" bind:value={nameDraft} on:keydown={(e) => e.key === 'Enter' && saveName()} on:blur={saveName} autofocus />
 			{:else}
-				<button class="top-name top-name--edit" title="Change your name" on:click={startEditName}>{myName} <Pencil size={13} class="inline" /></button>
+				<button class="top-name top-name--edit" title="Change your name" disabled={offline} on:click={startEditName}>{myName} <Pencil size={13} class="inline" /></button>
 			{/if}
 			<span class="top-pts pts-active">{(playerNum === 1 ? s?.score?.p1 : s?.score?.p2) ?? 0}</span>
 		</div>
@@ -211,16 +202,22 @@
 	</div>
 	{/if}
 
+	<fieldset disabled={blocked}>
 	<div class="player-body">
 		{#if ['striking', 'stageBan', 'stagePick', 'charLock', 'charPick', 'playing'].includes(phase)}
 			<div class="timeline-wrap"><StrikeTimeline state={s} /></div>
+		{/if}
+		{#if $strikeSeconds !== null && !offline}
+			<p class="clock" class:clock--urgent={$strikeSeconds <= 5}>
+				{#if $strikeSeconds}{timerText($strikeSeconds)}{:else}<span class="tag">Time is up</span>{/if}
+			</p>
 		{/if}
 
 		<!-- LOBBY / CONNECTING -->
 		{#if phase === 'lobby'}
 		{@const oppNum = playerNum === 1 ? 2 : 1}
 		{@const connected = s?.connectedPlayers ?? []}
-		{@const iAmConnected = $urls}
+		{@const iAmConnected = $urls && !offline}
 		{@const oppConnected = connected.includes(oppNum)}
 		<div class="waiting-screen">
 			<p class="app-name">Froggi</p>
@@ -243,18 +240,10 @@
 		<!-- RPS -->
 		{:else if phase === 'rps'}
 		<div class="phase-section">
-			<p class="phase-title">Rock, paper, scissors</p>
+			<div class="turn" class:row-waits={!blocked && !myRps}><p class="phase-title">Rock, paper, scissors</p></div>
 			{#if myRps}
 			<p class="phase-sub">You picked {RPS_EMOJI[myRps]}. Waiting for {oppName}…</p>
-			{:else if rpsCountdown === null}
-			<p class="phase-sub">Waiting for both players to connect…</p>
-			<div class="rps-btns">
-				<button class="rps-btn" on:click={() => rpsChoice('rock')}>✊<span>Rock</span></button>
-				<button class="rps-btn" on:click={() => rpsChoice('paper')}>✋<span>Paper</span></button>
-				<button class="rps-btn" on:click={() => rpsChoice('scissors')}>✌️<span>Scissors</span></button>
-			</div>
 			{:else}
-			<div class="rps-countdown" class:rps-countdown--urgent={rpsCountdown <= 5}>{rpsCountdown}</div>
 			<div class="rps-btns">
 				<button class="rps-btn" on:click={() => rpsChoice('rock')}>✊<span>Rock</span></button>
 				<button class="rps-btn" on:click={() => rpsChoice('paper')}>✋<span>Paper</span></button>
@@ -267,8 +256,10 @@
 		{:else if phase === 'rpsResult'}
 		<div class="phase-section">
 			{#if rpsWinner === playerNum}
-			<p class="phase-title">You won RPS</p>
-			<p class="phase-sub">Strike first or second?</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">You won RPS</p>
+				<p class="phase-sub">Strike first or second?</p>
+			</div>
 			<div class="rps-btns">
 				<button class="rps-btn" on:click={() => strikeOrder(playerNum)}>1st<span>Strike first</span></button>
 				<button class="rps-btn" on:click={() => strikeOrder(playerNum === 1 ? 2 : 1)}>2nd<span>Strike second</span></button>
@@ -286,8 +277,10 @@
 			<p class="rps-result-hint">{firstStriker === playerNum ? 'You strike first' : `${oppName} strikes first`}</p>
 			{/if}
 			{#if isMyTurn}
-			<p class="phase-title">Your turn, strike {strikesLeft} {strikesLeft === 1 ? 'stage' : 'stages'}</p>
-			<p class="phase-sub">Tap a stage to strike it</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Your turn, strike {strikesLeft} {strikesLeft === 1 ? 'stage' : 'stages'}</p>
+				<p class="phase-sub">Tap a stage to strike it</p>
+			</div>
 			<div class="stage-grid-p">
 				{#each s?.starters ?? [] as stageId}
 				{#if !s?.strikes?.includes(stageId)}
@@ -323,7 +316,9 @@
 		{:else if phase === 'stageBan'}
 		<div class="phase-section">
 			{#if isMyTurn}
-			<p class="phase-title">Ban a stage</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Ban a stage</p>
+			</div>
 			<div class="stage-grid-p">
 				{#each s?.stages ?? [] as stageId}
 				{#if !s?.strikes?.includes(stageId)}
@@ -363,8 +358,10 @@
 				<p class="phase-sub">You asked to play {stageName(s.agreement.stageId)}</p>
 				<button class="undo-like btn" on:click={() => answerAgreement(false)}>Cancel request</button>
 				{:else}
-				<p class="phase-title">{oppName} wants to play {stageName(s.agreement.stageId)}</p>
-				<p class="phase-sub">They already won a game there, so it is up to you</p>
+				<div class="turn" class:row-waits={!blocked}>
+					<p class="phase-title">{oppName} wants to play {stageName(s.agreement.stageId)}</p>
+					<p class="phase-sub">They already won a game there, so it is up to you</p>
+				</div>
 				<img src="/image/stages/{s.agreement.stageId}.png" alt="" class="stage-display-img" />
 				<div class="rps-btns">
 					<button class="rps-btn" on:click={() => answerAgreement(true)}>✓<span>Agree</span></button>
@@ -372,7 +369,9 @@
 				</div>
 				{/if}
 			{:else if isMyTurn}
-			<p class="phase-title">Pick a stage</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Pick a stage</p>
+			</div>
 			<!-- Every legal stage stays in place: banned ones greyed, DSR ones red. -->
 			<div class="stage-grid-p">
 				{#each pickStages as stageId}
@@ -428,8 +427,10 @@
 				<p class="phase-sub">Locked in. Waiting for {oppName}…</p>
 			</div>
 			{:else}
-			<p class="phase-title">Pick your character</p>
-			<p class="phase-sub">Double blind: don't show your screen</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Pick your character</p>
+				<p class="phase-sub">Double blind: don't show your screen</p>
+			</div>
 			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
 			{/if}
 		</div>
@@ -444,8 +445,10 @@
 				<p class="phase-sub">Locked in. {oppName} is picking…</p>
 			</div>
 			{:else}
-			<p class="phase-title">Lock your character</p>
-			<p class="phase-sub">Visible to opponent</p>
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Lock your character</p>
+				<p class="phase-sub">Visible to opponent</p>
+			</div>
 			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
 			{/if}
 			{:else}
@@ -463,13 +466,15 @@
 				<p class="phase-sub">Locked in</p>
 			</div>
 			{:else}
-			<p class="phase-title">Pick your character</p>
-			{#if oppChar !== null && oppChar !== undefined}
-			<div class="opp-locked">
-				<span class="phase-sub">Opponent locked:</span>
-				<img src="/image/characters/css/{oppChar}.png" alt="" class="char-sm" />{#if oppPartnerChar != null}<img src="/image/characters/css/{oppPartnerChar}.png" alt="" class="char-sm" />{/if}
+			<div class="turn" class:row-waits={!blocked}>
+				<p class="phase-title">Pick your character</p>
+				{#if oppChar !== null && oppChar !== undefined}
+				<div class="opp-locked">
+					<span class="phase-sub">Opponent locked:</span>
+					<img src="/image/characters/css/{oppChar}.png" alt="" class="char-sm" />{#if oppPartnerChar != null}<img src="/image/characters/css/{oppPartnerChar}.png" alt="" class="char-sm" />{/if}
+				</div>
+				{/if}
 			</div>
-			{/if}
 			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
 			{/if}
 			{:else}
@@ -546,6 +551,13 @@
 		{/if}
 
 	</div>
+	</fieldset>
+	{#if phase !== 'lobby' && phase !== 'setComplete' && (station || s?.mayUndo === playerNum)}
+	<div class="foot">
+		{#if station}<button class="btn-quiet not-me" disabled={offline} on:click={() => goto(`/set/station?k=${station}`, { replaceState: true })}>Not {myName}?</button>{/if}
+		{#if s?.mayUndo === playerNum}<button class="btn" disabled={offline} on:click={undo}>Undo</button>{/if}
+	</div>
+	{/if}
 	{/if}
 </div>
 
@@ -575,6 +587,9 @@
 	.top-sep { font-size: 1rem; color: var(--line-color); }
 	.top-pts { font-size: 1rem; font-weight: 700; color: var(--muted-color); }
 	.pts-active { color: var(--secondary-color); }
+
+	fieldset { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+	fieldset:disabled .player-body { opacity: 0.45; }
 
 	/* One screen, no scrolling: the phase fills what's left and the grids stretch into it
 	   (scroll is only a fallback for very small screens). */
@@ -619,15 +634,25 @@
 	}
 
 	.phase-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+	/* My turn: yellow. */
+	.turn { display: flex; flex-direction: column; gap: 0.25rem; }
+	.turn.row-waits { padding: 0.5rem 0.75rem 0.5rem 0.875rem; border-radius: 0.25rem; }
 	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; }
 	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; }
 
-	.rps-countdown {
-		font-size: 2.5rem; font-weight: 700; text-align: center;
-		color: var(--muted-color); margin-bottom: 0.5rem;
-		transition: color 0.2s;
+	.clock {
+		flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+		height: 2.25rem; margin-bottom: 0.5rem;
+		font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums;
 	}
-	.rps-countdown--urgent { color: var(--danger-color); }
+	.clock--urgent { color: var(--danger-color); }
+
+	.foot {
+		flex-shrink: 0; display: flex; align-items: center; min-height: 3rem; gap: 0.75rem;
+		padding: 0.375rem 1rem calc(0.375rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-color);
+	}
+	.foot .btn { margin-left: auto; height: 2.25rem; padding: 0 1.25rem; }
+	.not-me { min-width: 0; height: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	.rps-btns { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 	.rps-btn {

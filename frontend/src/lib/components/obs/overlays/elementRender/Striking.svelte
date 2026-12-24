@@ -6,8 +6,10 @@
 	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import RpsIcon from './RpsIcon.svelte';
 	import TextElement from '../element/TextElement.svelte';
-	import { resolvePackImage } from '$lib/models/types/assetPack';
-	import { assetPacks, isElectron, urls } from '$lib/utils/store.svelte';
+	import { resolvePack } from '$lib/models/types/assetPack';
+	import PackImage from '$lib/components/PackImage.svelte';
+	import { assetPacks, isElectron, strikeSeconds, urls } from '$lib/utils/store.svelte';
+	import { bansLeft, timerText } from '$lib/utils/strikeStageStatus';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview: boolean;
@@ -23,20 +25,21 @@
 		scissors: '✌️ Scissors',
 	};
 	// Never reveal a pick on stream before both players have chosen (the opponent could see it).
-	const rpsText = (choice: string | null | undefined) =>
+	// All of these are `$:`: the set changes while the overlay is open, and a plain function wouldn't be asked again.
+	$: rpsText = (choice: string | null | undefined) =>
 		!choice ? '' : (strikeState?.rps?.p1 && strikeState?.rps?.p2) || strikeState?.phase !== 'rps' ? RPS_LABELS[choice] : '✓ Ready';
 
 	$: id = dataItem.elementId;
 	// Character picks come from the element's asset pack (Styling → Character images; default stock icons).
 	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: packSrc = (charId: number) => resolvePackImage($assetPacks, dataItem.data.assetPack, charId, 0, resourceBase);
+	$: picture = (charId: number) => resolvePack($assetPacks, dataItem.data.assetPack, charId, 0, resourceBase);
 
 	$: p1Rps = strikeState?.rps?.p1;
 	$: p2Rps = strikeState?.rps?.p2;
 	$: rpsWinner = strikeState?.rps?.winner;
 	$: currentStriker = strikeState?.currentStriker;
 	// Set names (the players' tags when Froggi knows them).
-	const nameOf = (player: 1 | 2 | null | undefined) =>
+	$: nameOf = (player: 1 | 2 | null | undefined) =>
 		!player ? '' : player === 1 ? strikeState?.p1Name || 'Player 1' : strikeState?.p2Name || 'Player 2';
 	$: stages = strikeState?.stages ?? [];
 	$: finalStageId = strikeState?.finalStageId ?? undefined;
@@ -45,8 +48,6 @@
 	$: p2Char = strikeState?.characters?.p2;
 	$: p1PartnerChar = strikeState?.partnerCharacters?.p1;
 	$: p2PartnerChar = strikeState?.partnerCharacters?.p2;
-	$: bansRemaining = null;  // not in StrikeState
-	$: timerSeconds = null;   // not in StrikeState
 	$: dsrP1 = strikeState?.dsrStages?.p1 ?? [];
 	$: dsrP2 = strikeState?.dsrStages?.p2 ?? [];
 
@@ -61,25 +62,11 @@
 		return (elementId - CustomElement.StrikeStageSlot1) / 10;
 	}
 
-	function slotStageId(slotIdx: number): number | undefined {
-		return stages[slotIdx];
-	}
-
-	function isStruck(stageId: number | undefined): boolean {
-		return stageId != null && (strikeState?.strikes?.includes(stageId) ?? false);
-	}
-
-	function isFinalStage(stageId: number | undefined): boolean {
-		return stageId != null && finalStageId === stageId;
-	}
-
-	function isDsrBannedByP1(stageId: number | undefined): boolean {
-		return stageId != null && (dsrP1?.includes(stageId) ?? false);
-	}
-
-	function isDsrBannedByP2(stageId: number | undefined): boolean {
-		return stageId != null && (dsrP2?.includes(stageId) ?? false);
-	}
+	$: slotStageId = (slotIdx: number): number | undefined => stages[slotIdx];
+	$: isStruck = (stageId: number | undefined) => stageId != null && (strikeState?.strikes?.includes(stageId) ?? false);
+	$: isFinalStage = (stageId: number | undefined) => stageId != null && finalStageId === stageId;
+	$: isDsrBannedByP1 = (stageId: number | undefined) => stageId != null && dsrP1.includes(stageId);
+	$: isDsrBannedByP2 = (stageId: number | undefined) => stageId != null && dsrP2.includes(stageId);
 
 	// Fixed-stage helpers (StrikeStageFoD/BF/FD/DL/YS/PS)
 	const FIXED_STAGE_ID: Partial<Record<CustomElement, number>> = {
@@ -105,13 +92,6 @@
 
 	function isFixedStage(elementId: CustomElement): boolean {
 		return elementId in FIXED_STAGE_ID;
-	}
-
-	function formatTimer(secs: number | null): string {
-		if (secs == null) return '';
-		const m = Math.floor(secs / 60);
-		const s = secs % 60;
-		return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : String(s);
 	}
 </script>
 
@@ -185,37 +165,19 @@
 {:else if id === CustomElement.StrikePlayer1Character}
 	{@const charId = defaultPreview ? 9 : p1Char}
 	{#if charId != null}
-		<img
-			class="strike-char-img {style.classValue}"
-			src={packSrc(charId)}
-			alt="P1"
-			style={style.cssValue}
-			on:error={hideOnError}
-		/>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikePlayer2Character}
 	{@const charId = defaultPreview ? 2 : p2Char}
 	{#if charId != null}
-		<img
-			class="strike-char-img {style.classValue}"
-			src={packSrc(charId)}
-			alt="P2"
-			style={style.cssValue}
-			on:error={hideOnError}
-		/>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikePlayer1PartnerCharacter || id === CustomElement.StrikePlayer2PartnerCharacter}
 	{@const charId = defaultPreview ? (id === CustomElement.StrikePlayer1PartnerCharacter ? 20 : 15) : id === CustomElement.StrikePlayer1PartnerCharacter ? p1PartnerChar : p2PartnerChar}
 	{#if charId != null}
-		<img
-			class="strike-char-img {style.classValue}"
-			src={packSrc(charId)}
-			alt="Partner"
-			style={style.cssValue}
-			on:error={hideOnError}
-		/>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikeOrderDisplay}
@@ -225,12 +187,12 @@
 
 {:else if id === CustomElement.StrikeBansRemaining}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? '2' : (bansRemaining != null ? String(bansRemaining) : '')}
+		{defaultPreview ? '2' : (bansLeft(strikeState) ?? '')}
 	</TextElement>
 
 {:else if id === CustomElement.StrikeTimerSeconds}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? '30' : formatTimer(timerSeconds)}
+		{defaultPreview ? '30' : $strikeSeconds === null ? '' : timerText($strikeSeconds)}
 	</TextElement>
 
 {:else if isFixedStage(id)}
@@ -312,12 +274,6 @@
 	}
 
 	/* Fill the element box; contain keeps the icon centred under the player's name. */
-	.strike-char-img {
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-	}
-
 	.strike-slot {
 		position: relative;
 		width: 100%;

@@ -1,17 +1,21 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
-	import { electronEmitter, startgg, strikeState } from '$lib/utils/store.svelte';
-	import { STRIKE_STAGES, setWinnerOf, stageStatus, strikeTurn } from '$lib/utils/strikeStageStatus';
-	import type { StageStatus, StrikeState } from '$lib/models/types/stageStriking';
+	import { electronEmitter, startgg, strikeSeconds, strikeState } from '$lib/utils/store.svelte';
+	import { STRIKE_STAGES, setWinnerOf, stageStatus, strikeTurn, strikeWaits, timerText } from '$lib/utils/strikeStageStatus';
+	import { STRIKE_TIMERS, type StageStatus, type StrikeState } from '$lib/models/types/stageStriking';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
 	import AddGameModal from './Modals/AddGameModal.svelte';
 	import { currentPlayers, gameFrame, recentGames } from '$lib/utils/store.svelte';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	// The host's stage-striking control panel (everything the old Set page did): follow the set, act for
 	// whoever's turn it is, report results, undo / restart / pause, end the match.
 	$: s = $strikeState;
 	$: active = !!s && s.phase !== 'lobby';
 	$: turn = strikeTurn(s);
+	const waits = waitingRow();
+	$: waiting = strikeWaits(s, $strikeSeconds);
+	$: waits.set(waiting ? 3 : 0);
 	$: nameOf = (p: 1 | 2 | null | undefined) => (p === 1 ? s?.p1Name : p === 2 ? s?.p2Name : '') || '';
 	$: connected = s?.connectedPlayers ?? [];
 	$: firstGame = (s?.gameNum ?? 1) === 1 && !s?.lastWinner;
@@ -43,6 +47,8 @@
 		answerAgreement: 'answer the stage request',
 	};
 	$: turnText = turn.player ? `${nameOf(turn.player)} to ${ACTION_TEXT[turn.action] ?? turn.action}` : '';
+
+	const TIMER_TEXT: Record<number, string> = { 0: 'Off', 30: '30 s', 60: '60 s', 120: '2 min' };
 
 	const RPS: Record<string, string> = { rock: '✊', paper: '✋', scissors: '✌️' };
 	$: rpsShown = (c: string | null | undefined) => (!c ? '…' : s?.rps?.p1 && s?.rps?.p2 ? RPS[c] : '✓');
@@ -86,17 +92,21 @@
 {#if active && s}
 	<h2 class="heading">Stage striking</h2>
 	<div class="frame strike">
-		<div class="head">
+		<div class="head" class:row-waits={$waits && (waiting === 'paused' || waiting === 'time')}>
 			<span class="grow">
 				<b>{PHASE_TEXT[s.phase] ?? s.phase}</b>
 				{#if turnText}<span class="note">{turnText}</span>{/if}
 			</span>
-			{#if s.paused}<span class="tag tag-warning">Paused</span>{/if}
+			{#if $strikeSeconds}<b class="clock">{timerText($strikeSeconds)}</b>{:else if $strikeSeconds === 0}<span class="tag">Time is up</span>{/if}
 			{#if s.phase !== 'setComplete'}<span class="tag">Game {s.gameNum}</span>{/if}
+			{#if s.paused}
+				<span class="tag">Paused</span>
+				<button class="btn" class:btn-main={$waits} on:click={() => $electronEmitter.emit('StrikePause', false)}>Resume striking</button>
+			{/if}
 		</div>
 
 		{#if s.agreement}
-			<div class="ask">
+			<div class="ask" class:row-waits={$waits && waiting === 'agreement'}>
 				<span>{nameOf(s.agreement.requestedBy)} asks to play a stage they already won on (DSR).</span>
 				<button class="btn" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), false)}>Decline</button>
 				<button class="btn btn-main" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), true)}>Allow</button>
@@ -104,10 +114,10 @@
 		{/if}
 
 		{#if s.phase === 'rpsResult' && s.rps.winner}
-			<div class="ask">
+			<div class="ask" class:row-waits={$waits && waiting === 'order'}>
 				<span>{nameOf(s.rps.winner)} won. They strike</span>
-				<button class="btn" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>First</button>
-				<button class="btn" on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Second</button>
+				<button class="btn" class:btn-main={$waits && waiting === 'order'} on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>First</button>
+				<button class="btn" class:btn-main={$waits && waiting === 'order'} on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Second</button>
 			</div>
 		{/if}
 
@@ -175,10 +185,21 @@
 			</div>
 		{/if}
 
+		{#if s.phase !== 'setComplete'}
+			<div class="timer">
+				<span class="note">Timer</span>
+				<div class="choices">
+					{#each STRIKE_TIMERS as seconds}
+						<button class="choice" aria-pressed={s.timer === seconds} on:click={() => $electronEmitter.emit('StrikeTimer', seconds)}>{TIMER_TEXT[seconds]}</button>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
 		<div class="controls">
 			<button class="btn" disabled={!s.canUndo} on:click={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
 			<button class="btn" on:click={() => $electronEmitter.emit('StrikeRestartStep')}>Restart step</button>
-			<button class="btn" on:click={() => $electronEmitter.emit('StrikePause', !s?.paused)}>{s.paused ? 'Resume striking' : 'Pause striking'}</button>
+			{#if !s.paused}<button class="btn" on:click={() => $electronEmitter.emit('StrikePause', true)}>Pause striking</button>{/if}
 			{#if s.phase !== 'setComplete'}<button class="btn end" on:click={() => (endOpen = true)}>End match</button>{/if}
 		</div>
 	</div>
@@ -188,10 +209,13 @@
 
 <style>
 	.strike { display: flex; flex-direction: column; gap: 0.75rem; padding: 0.875rem; }
-	.head { display: flex; align-items: flex-start; gap: 0.5rem; }
-	.head .grow { flex: 1; }
+	.head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
+	.head.row-waits { padding: 0.5rem 0.625rem 0.5rem 0.875rem; border-radius: 0.25rem; }
+	.head .grow { flex: 1 1 10rem; }
 	.head b { display: block; }
-	.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border-radius: 0.25rem; background: var(--tint-color); }
+	.ask { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0.625rem; border-radius: 0.25rem; }
+	.ask:not(.row-waits) { background: var(--tint-color); }
+	.ask.row-waits { padding-left: 0.875rem; }
 	.ask > :first-child { margin-right: auto; }
 	.stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
 	.stage { position: relative; display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.75rem; line-height: 1.25; text-align: center; }
@@ -212,6 +236,8 @@
 	.player { display: flex; align-items: center; gap: 0.5rem; }
 	.player--right { flex-direction: row-reverse; }
 	.char { width: 1.75rem; height: 1.75rem; object-fit: contain; }
+	.timer { display: flex; align-items: center; gap: 0.5rem; }
+	.head .clock { font-variant-numeric: tabular-nums; }
 	.controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.end { margin-left: auto; }
 	@media (max-width: 640px) {

@@ -40,8 +40,8 @@
 	<p class="heading">The set</p>
 	<SelectOption value={CustomElement.StrikeRound} description="For example: Winners Final" on:select={select}>Round</SelectOption>
 	<SelectOption value={CustomElement.StrikeOrderDisplay} description="For example: P2 bans 1, P1 bans 2, P2 bans 1" on:select={select}>Strike order</SelectOption>
-	<SelectOption value={CustomElement.StrikeBansRemaining} description="For the player whose turn it is" on:select={select}>Bans left</SelectOption>
-	<SelectOption value={CustomElement.StrikeTimerSeconds} description="Seconds left in this phase" on:select={select}>Timer</SelectOption>
+	<SelectOption value={CustomElement.StrikeBansRemaining} description="Stages to strike or ban this turn" on:select={select}>Bans left</SelectOption>
+	<SelectOption value={CustomElement.StrikeTimerSeconds} description="Time left for this step, if you turned the timer on" on:select={select}>Timer</SelectOption>
 
 	<p class="heading">Characters</p>
 	<SelectOption value={CustomElement.StrikePlayer1Name} description="Their tag when Froggi knows it" on:select={select}>Player 1 name</SelectOption>

@@ -5,6 +5,7 @@ import Store from 'electron-store';
 import { MessageHandler } from '../messageHandler';
 
 import type { StrikeSeat, StrikeState } from '../../../frontend/src/lib/models/types/stageStriking';
+import { timeLeftOf } from '../../../frontend/src/lib/utils/strikeStageStatus';
 
 const STORE_KEY = 'strike.state';
 
@@ -18,8 +19,10 @@ export class ElectronStrikeStore {
         this.log.info('Initializing Strike Store');
     }
 
+    /** With the time that is left now: whoever gets it counts down from there, a phone's clock can be wrong. */
     getStrikeState(): StrikeState | undefined {
-        return this.store.get(STORE_KEY) as StrikeState | undefined;
+        const state = this.store.get(STORE_KEY) as StrikeState | undefined;
+        return state && { ...state, timeLeft: timeLeftOf(state) };
     }
 
     /** Per-player secrets in the phone links (never part of the broadcast StrikeState). */
@@ -64,6 +67,6 @@ export class ElectronStrikeStore {
         } else {
             this.store.delete(STORE_KEY as any);
         }
-        this.messageHandler.sendMessage('StrikeState', state);
+        this.messageHandler.sendMessage('StrikeState', state && { ...state, timeLeft: timeLeftOf(state) });
     }
 }

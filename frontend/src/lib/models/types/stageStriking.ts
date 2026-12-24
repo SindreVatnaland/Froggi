@@ -59,8 +59,12 @@ export interface StrikeState {
 		p2: RpsChoice | null;
 		winner: 1 | 2 | null;
 	};
-	/** Epoch ms when the RPS countdown ends. Set once both players are connected. null = not started. */
-	rpsDeadline: number | null;
+	/** Seconds the players have for each step and turn: the host's choice, kept for the next sets. 0 = no timer. */
+	timer: StrikeTimer;
+	/** Epoch ms when the time for this step is up. null = the timer doesn't run. A page has it by its own clock, from `timeLeft`. */
+	deadline: number | null;
+	/** Milliseconds left when this was sent, or when the phone of the one who has to act dropped out. null = nothing used yet. */
+	timeLeft: number | null;
 
 	characters: {
 		p1: number | null;
@@ -106,9 +110,14 @@ export interface StrikeState {
 	elsewhere?: boolean;
 	/** There is a striking step to go back to. */
 	canUndo?: boolean;
+	/** Whose phone may take back its last action now. */
+	mayUndo?: 1 | 2 | null;
 	/** Last change (epoch ms) — a set idle for 3 hours ends on startup. */
 	updatedAt?: number;
 }
+
+export const STRIKE_TIMERS = [0, 30, 60, 120] as const;
+export type StrikeTimer = (typeof STRIKE_TIMERS)[number];
 
 /** A phone's place in the set: /set/p/<link>?t=<token>. null = none (any more). */
 export type StrikeSeat = { link: 1 | 2; token: string } | null;

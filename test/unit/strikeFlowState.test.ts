@@ -5,7 +5,7 @@ const base = {
 	p1Name: 'Mango', p2Name: 'Zain', bestOf: 3, score: { p1: 0, p2: 0 }, gameNum: 1,
 	starters: [2, 31, 32, 28, 8], counterpicks: [3], stages: [2, 31, 32, 28, 8, 3], strikes: [], finalStageId: null,
 	currentStriker: null, strikeOrder: [[1, 1], [2, 2], [1, 1]], strikeOrderIndex: 0,
-	rps: { p1: 'rock', p2: 'scissors', winner: 1 }, rpsDeadline: null, characters: { p1: 20, p2: 9 },
+	rps: { p1: 'rock', p2: 'scissors', winner: 1 }, timer: 0, deadline: null, timeLeft: null, characters: { p1: 20, p2: 9 },
 	dsrStages: { p1: [], p2: [] }, lastWinner: null, games: [], connectedPlayers: [1, 2],
 } as unknown as StrikeState;
 const names = ['Captain Falcon', 'Donkey Kong', 'Fox', 'Game & Watch', 'Kirby', 'Bowser', 'Link', 'Luigi', 'Mario', 'Marth', 'Mewtwo', 'Ness', 'Peach', 'Pikachu', 'Ice Climbers', 'Jigglypuff', 'Samus', 'Yoshi', 'Zelda', 'Sheik', 'Falco'];

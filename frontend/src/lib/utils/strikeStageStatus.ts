@@ -66,6 +66,40 @@ export function strikeTurn(state: StrikeState | undefined): { player: 1 | 2 | nu
 	}
 }
 
+/** Who still has to act in this step. Both while they choose at the same time, until one of them has. */
+export function mustAct(state: StrikeState): (1 | 2)[] {
+	const chosen = state.phase === 'charSelect' ? state.characters : state.phase === 'rps' ? state.rps : null;
+	if (chosen) return ([1, 2] as const).filter((player) => chosen[player === 1 ? 'p1' : 'p2'] === null);
+	const { player } = strikeTurn(state);
+	return player ? [player] : [];
+}
+
+/** What stands still until the host does something, the most urgent first: `order` = who strikes first, when the winner can't say it. */
+export function strikeWaits(state: StrikeState | undefined, seconds: number | null): 'paused' | 'agreement' | 'order' | 'time' | null {
+	if (!state || state.phase === 'lobby' || state.phase === 'setComplete') return null;
+	if (state.paused) return 'paused';
+	if (state.agreement) return 'agreement';
+	const winner = state.phase === 'rpsResult' && state.rps.winner;
+	if (winner && (seconds === 0 || !state.connectedPlayers.includes(winner))) return 'order';
+	return seconds === 0 ? 'time' : null;
+}
+
+/** Stages the player whose turn it is still has to strike or ban. null = nobody does now. */
+export function bansLeft(state: StrikeState | undefined): number | null {
+	if (state?.phase === 'stageBan') return 1;
+	if (state?.phase !== 'striking') return null;
+	const share = state.strikeOrder.slice(0, state.strikeOrderIndex + 1).reduce((n, [, count]) => n + count, 0);
+	return Math.max(0, share - state.strikes.length);
+}
+
+/** Milliseconds left of this step. null = all of it, or no timer. */
+export const timeLeftOf = ({ deadline, timeLeft }: Pick<StrikeState, 'deadline' | 'timeLeft'>): number | null =>
+	deadline == null ? (timeLeft ?? null) : Math.max(0, deadline - Date.now());
+
+/** The countdown as every page shows it: 1:30, 59, 0. */
+export const timerText = (seconds: number): string =>
+	seconds < 60 ? String(seconds) : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 export type TimelineStep = {
 	kind: 'strike' | 'ban' | 'pick' | 'final';
 	/** Who strikes/bans/picks (null = the stage that's left over in game 1). */

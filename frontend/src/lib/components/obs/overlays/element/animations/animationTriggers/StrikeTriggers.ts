@@ -18,8 +18,9 @@ export const strikeStateTrigger = (
 	if (option[AnimationTrigger.StrikePlayer2CharChange]) {
 		if (strikeState?.characters?.p2 !== prevStrikeState?.characters?.p2) return true;
 	}
-	const p1RpsChanged = strikeState?.rps?.p1 !== prevStrikeState?.rps?.p1;
-	const p2RpsChanged = strikeState?.rps?.p2 !== prevStrikeState?.rps?.p2;
+	// Taken back (Undo) or cleared after a tie is no pick.
+	const p1RpsChanged = !!strikeState?.rps?.p1 && strikeState.rps.p1 !== prevStrikeState?.rps?.p1;
+	const p2RpsChanged = !!strikeState?.rps?.p2 && strikeState.rps.p2 !== prevStrikeState?.rps?.p2;
 	if (option[AnimationTrigger.StrikePlayer1RpsSelected] && p1RpsChanged) return true;
 	if (option[AnimationTrigger.StrikePlayer2RpsSelected] && p2RpsChanged) return true;
 	if (option[AnimationTrigger.StrikeEitherRpsSelected] && (p1RpsChanged || p2RpsChanged)) return true;
