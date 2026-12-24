@@ -2,7 +2,7 @@
 	// The address of an "Another app calls" card. It comes with the saved flow, and is not a part of it.
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import { page } from '$app/stores';
-	import { electronEmitter, flowAddresses, flows, remoteAccess, urls } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowAddresses, flows, isElectron, remoteAccess, urls } from '$lib/utils/store.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	// @ts-ignore
 	import Clipboard from 'svelte-clipboard';
@@ -37,7 +37,7 @@
 		<!-- Another one is hidden again: the public link must not show because the one of this computer did. -->
 		{#key url}<p class="address"><SecretUrl always value={url} /></p>{/key}
 	{:else}
-		<p class="note">With Tailscale or ngrok, both are free. <a class="underline" href="/settings#remote-access">Set up</a></p>
+		<p class="note">With Tailscale or ngrok, both are free. {#if $isElectron}<a class="underline" href="/settings#remote-access">Set up</a>{:else}Set one up at the computer.{/if}</p>
 	{/if}
 	{#if asking}
 		<p class="note">The old address stops working.</p>

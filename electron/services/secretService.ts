@@ -167,9 +167,9 @@ export class SecretService {
 		this.messageHandler.sendHostMessage('Notification', `Stored safely: ${names}. From now on only the name is shown.`, NotificationType.Success, 8000, '/obs/secrets');
 	}, 500);
 
-	/** A web request that may hold secrets. */
-	request(): SecretRequest {
-		return new SecretRequest(this.open, this.logins);
+	/** A web request that may hold secrets. `keys` = what else in it is nobody's business: it is taken out of the answer too. */
+	request(keys: string[] = []): SecretRequest {
+		return new SecretRequest(this.open, this.logins, keys);
 	}
 }
 
@@ -180,13 +180,13 @@ export class SecretService {
  */
 export class SecretRequest {
 	private used = new Map<string, Secret>();
-	/** Made from a secret: an access token, a Basic sign-in. */
-	private made: string[] = [];
 	private follow = true;
 
 	constructor(
 		private open: (name: string) => Secret,
 		private logins: Map<string, Login>,
+		/** Taken out of the answer like the secrets: other keys, and what is made from a secret (an access token, a Basic sign-in). */
+		private made: string[] = [],
 	) {}
 
 	private inAddress = (name: string): string => {
@@ -208,7 +208,8 @@ export class SecretRequest {
 	): Promise<string> {
 		const address = to(this.inAddress);
 		const other = to(() => 'x');
-		const follow = this.follow && !(body instanceof FormData); // nor does a file go along to the next site
+		// Nor does a file or another key go along to the next site.
+		const follow = this.follow && !(body instanceof FormData) && !this.made.some((key) => `${body}${Object.values(headers)}`.includes(key));
 		let signal: AbortSignal | undefined;
 		const call = async (newLogin: boolean) => {
 			signal = AbortSignal.timeout(seconds * 1000);

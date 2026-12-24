@@ -197,8 +197,9 @@ payload \`assetPack\` = a pack id from list_asset_packs: "builtin-stock" (defaul
 art per character + skin). The image follows the player's character AND skin automatically.
 \`data.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
 equally big; use it for renders on player plates (a wide box shows more at the sides, a tall one more
-of the body, or a small character larger; make it at least 0.55 times as wide as high). "contain" = the whole picture. The user moves a frame under Asset packs, you with
-set_asset_pack_close_up. The older
+of the body, or a small character larger; make it at least 0.55 times as wide as high). "contain" = the whole picture. The user moves a frame under Asset packs, you suggest
+one with suggest_asset_pack_close_ups. The "builtin-" packs never change: other pictures or frames go into a copy
+(create_asset_pack with fromPackId), and the element gets the copy's id. The older
 CharacterIcon (6220/6230/6210) and CharacterRender (2003/2004…) elements still render but are legacy.
 
 **Stock icons** — use the Character element (assetPack "builtin-stock" or a custom icon pack), one
@@ -300,10 +301,11 @@ centisecond digits InGameTimerMilliseconds1/2/3 (4302/4303/4304). Placement diff
 Gate timer digits on \`Game Running=True, Game Paused=False, Game Countdown=False, Game Ready=False,
 Game Go=False\` so they hide during the intro/countdown.
 
-**Player radar** (InGamePlayerRadar 3200, or InGamePlayerRadarAnimated 3201 = live character graphics):
+**Player radar** (two elements: InGamePlayerRadar 3200 "Player radar, dots" = the stage and a dot for each player in the color of their port (doubles: their team), nothing else;
+InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters, their items and effects):
 - **Melee**: NO radar (it shows a magnifying bubble instead). **Ultimate**: include the radar.
-- Default to the plain radar (3200); use the animated one (3201) when the user wants live character
-  graphics on it. For a full live game view with a following camera use InGameLiveCamera (3202).
+- Default to the dots (3200); use the characters (3201) when the user wants live character graphics on it.
+  css.stroke = the stage's lines on 3200, 3201, 3202 and the highlight replay 2101, white unless you say so. On 3201, 3202 and 2101 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. For a full live game view with a following camera use InGameLiveCamera (3202).
 - Show it ONLY while someone is off stage, in ONE corner. Ultimate puts it in the top corner on the
   SAME side the first fighter left from (off right → top-right) and keeps it there until everyone is
   back. Use the game conditions "Radar Left" / "Radar Right" — that latch is built in and only one is
@@ -313,6 +315,11 @@ Game Go=False\` so they hide during the intro/countdown.
   both sides at once; "Player N Off Stage" = a single fixed radar.)
 - Mirror the pair (x and 512-x-w) and keep them clear of the timer (Ultimate's timer is top-right →
   put the right radar under it). Demo HUD: x=84 / x=336, y=30, 92×66.
+
+**Colors in the game views** (Highlight Replay 2101, InGamePlayerRadarAnimated 3201, InGameLiveCamera 3202): what a player
+holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that player's color, like the character: the port's,
+in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
+orange, bolts yellow), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
 
 **Visibility logic** — \`data.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
 when EVERY group matches; a group matches when ANY of its entries holds (1 = condition true, 2 =
@@ -469,8 +476,8 @@ element is one text and empty without data):
 - Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
   "start.gg Set", "start.gg Standings", "start.gg Row Filled" (this element's own payload.row), "start.gg Winner Known" (first place is decided). Boxes and words of your own
   stay on stream without data: give them one.
-- Demo "Top 8" (id top-8) is the reference for standings: a big top 8 in two columns between sets, and the same eight in the columns
-  beside a 4:3 or 73:60 game. Copy it, then set_overlay_rows for another number in each of its two scenes.
+- Demo "Top 8" (id top-8) is the reference for standings: a big top 8 in two columns (scene menu, which the others fall back to).
+  inGame and postGame are off and show nothing, so the game has the whole picture. Copy it, then set_overlay_rows for another number.
 - Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head, the columns beside the game and the result. start.gg wants its name where its
   data is shown: add a small CustomString "start.gg" to each scene with these elements, as the demo does.
 

@@ -71,8 +71,9 @@ export interface FlowGameState {
 	/** The running game's .slp as a file id (found at game start) — store it in a list with frames, the
 	 *  Highlight Replay element plays that window. Null before the first game. */
 	replay: { file: string | null };
-	/** This computer's public addresses (Tailscale Funnel = permanent, ngrok = temporary), null when off. */
-	links: { tailscale: string | null; ngrok: string | null };
+	/** This computer's public addresses (Tailscale Funnel = permanent, ngrok = temporary), null when off. `players` = the setup's QR code
+	 *  as a link, while a set runs and one of the two is on. Its code lets anybody pick for a player, so Froggi never sends it by itself. */
+	links: { tailscale: string | null; ngrok: string | null; players: string | null };
 	/** Now and the start of today (local midnight), ms — e.g. keep list items added today: item.added >= state.time.today. */
 	time: { now: number; today: number };
 }
@@ -148,7 +149,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 	odds: { game: { 1: 64, 2: 36 }, set: { 1: 82, 2: 18 }, secondsLeft: 214, stockSeconds: { avg: 38.5, min: 12.3, max: 71.0, count: 5 } },
 	replay: { file: '3f9a1c27b0e4' },
 	time: { now: 1791753170000, today: 1791720000000 },
-	links: { tailscale: 'https://my-pc.tail1234.ts.net', ngrok: 'https://abc123.ngrok-free.app' },
+	links: { tailscale: 'https://my-pc.tail1234.ts.net', ngrok: 'https://abc123.ngrok-free.app', players: 'https://my-pc.tail1234.ts.net/set/station?k=example' },
 };
 
 /** Leaf values as dotted paths (arrays 1-based): { players: { 1: { name } } } → "prefix.players.1.name". */

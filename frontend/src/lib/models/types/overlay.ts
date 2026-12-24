@@ -120,6 +120,9 @@ export interface ElementPayload {
 	text?: { key: string };
 	/** Highlight Replay element (2101): the flow list it plays (items with replay, startFrame, endFrame). */
 	replay?: { list: string };
+	/** Elements that draw the game (2101, 3201, 3202): what players hold, throw and do. "own" = the drawings' own colors
+	 *  (fire orange, bolts yellow); unset = the player's color. */
+	effectColors?: 'player' | 'own';
 	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */
 	highlight?: { key: string; sound: boolean };
 }

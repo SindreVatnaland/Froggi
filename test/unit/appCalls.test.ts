@@ -65,6 +65,16 @@ describe('What another app sent', () => {
 	});
 });
 
+describe('a flow from an earlier version, with a card that an AI made up', () => {
+	it('can be switched off, but not on or changed', async () => {
+		const { service } = setup(), old = flow('old', { nodes: [...flow().nodes, { id: 'x', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'obsStartStream' } } as never] });
+		service['flows'] = [old];
+		expect(await service.saveFlow({ ...old, enabled: false })).toMatchObject({ ok: true, flow: { enabled: false } });
+		expect(await service.saveFlow({ ...old, enabled: true })).toMatchObject({ ok: false });
+		expect(await service.saveFlow({ ...old, enabled: false, nodes: old.nodes.slice(1) })).toMatchObject({ ok: false });
+	});
+});
+
 describe('/in/<token>', () => {
 	let s: ReturnType<typeof setup>, web: Awaited<ReturnType<typeof serve>>, now = 0;
 	beforeEach(async () => {

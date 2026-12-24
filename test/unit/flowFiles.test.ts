@@ -5,7 +5,7 @@ import os from 'os';
 import path from 'path';
 import type { AddressInfo } from 'net';
 import type { Flow, FlowAction } from '../../frontend/src/lib/models/types/flow';
-import { flowForSharing } from '../../frontend/src/lib/utils/flowEngine';
+import { flowForSharing, ownFilesOnly } from '../../frontend/src/lib/utils/flowEngine';
 
 const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-files-')));
 const mockHome = home;
@@ -148,5 +148,26 @@ describe('a web request with a file', () => {
 		const shared = (file: string) => (flowForSharing({ ...flow, nodes: [{ id: 'a', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'httpPost', url: 'https://x.test', body: 'custom', template: '{}', file } }] }).nodes[0].data as Request).file;
 		expect(shared('/Users/somebody/x.png')).toBeUndefined();
 		expect(shared('{{picturePath}}')).toBe('{{picturePath}}');
+	});
+
+	it('"Set media" from away, from the AI on a phone or in a shared flow, shows no other file of this computer', async () => {
+		const mine = write(path.join(home, 'Pictures', 'me.png'), 'private'), made = store.made(write(path.join(home, 'shot.png'), 'shot'));
+		const card = (id: string, path: string) => ({ id, kind: 'action' as const, position: { x: 0, y: 0 }, data: { type: 'setHighlightVideo' as const, key: id, path } });
+		const saved = (before: Flow | undefined, away: boolean, ...cards: ReturnType<typeof card>[]) => ownFilesOnly({ ...flow, nodes: cards }, before, away);
+		const shows = async (of: Flow, id: string, tokens = {}) => service['runAction'](of, of.nodes.find((n) => n.id === id)!.data as FlowAction, { type: 'gameStart', tokens } as never).catch((err: Error) => err.message);
+		const no = expect.stringMatching(/^This card shows only what Froggi or OBS made/), yes = expect.stringMatching(/^Media "/);
+		const phone = saved(undefined, true, card('a', mine), card('b', '{{body.file}}'), card('c', '{{file}}'), card('d', 'https://example.com/x.png'), card('e', inPublic));
+		expect([await shows(phone, 'a'), await shows(phone, 'b', { body: { file: mine }, 'body.file': mine }), await shows(phone, 'c', { file: made }), await shows(phone, 'd'), await shows(phone, 'e')]).toEqual([no, no, yes, yes, yes]);
+		// By its id too, when somebody at this computer has shown it before.
+		await store.setMedia('mine', mine);
+		expect(await shows(phone, 'c', { file: store.register(mine) })).toEqual(no);
+		// What a person put there stays theirs when the phone changes the flow, but not a value: that can be anything now.
+		const person = saved(undefined, false, card('a', mine), card('b', '{{body.file}}')), changed = saved(person, true, card('a', mine), card('b', '{{body.file}}'), card('x', path.join(home, 'Pictures', 'me2.png')));
+		expect(changed.nodes.map((n) => 'onlyOwn' in n.data)).toEqual([false, true, true]);
+		expect(await shows(changed, 'a')).toEqual(yes);
+		// Turning it on by hand is no yes to its files, and a page can't say it is one; another path typed here is.
+		const on = saved(phone, false, ...(phone.nodes.map((n) => card(n.id, (n.data as { path: string }).path))));
+		expect(on.nodes.map((n) => 'onlyOwn' in n.data)).toEqual([true, true, true, true, true]);
+		expect('onlyOwn' in saved(phone, false, card('a', path.join(home, 'Pictures', 'me3.png'))).nodes[0].data).toBe(false);
 	});
 });

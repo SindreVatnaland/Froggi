@@ -34,6 +34,9 @@ export type FlowTrigger =
 	| { type: 'rankChange' }
 	| { type: 'setStart' }
 	| { type: 'setEnd' }
+	/** start.gg has the result of the set in Froggi, whoever entered it. */
+	/** `late`: also when the host closed the set or started the next one before start.gg had it. Not by itself: a flow can stop a recording. */
+	| { type: 'resultConfirmed'; late?: boolean }
 	| { type: 'dolphinConnection'; connected?: boolean }
 	/** Stage Striking: event `all` = every change, `any` (default) = any player choice, else that event. */
 	| { type: 'strikeAction'; event?: StrikeEvent | 'any' | 'all' }
@@ -84,8 +87,9 @@ export type FlowAction =
 	| { type: 'httpPost'; method?: string; url: string; bearerToken?: string; oauth?: FlowOAuth; headers?: FlowHeader[]; body: FlowPostBody; template?: string; file?: string }
 	/** "Set media": ONE thing on media key `key` — `path` = a file id ({{file}} from OBS: save replay), a file
 	 *  path or a web link (http/https); `start` / `end` = seconds into the video (empty = all; numbers or
-	 *  formulas). Empty path = clear the key. Images show as images. */
-	| { type: 'setHighlightVideo'; key?: string; path: string; start?: string | number; end?: string | number }
+	 *  formulas). Empty path = clear the key. Images show as images. `onlyOwn` (set by Froggi) = the AI on a phone wrote it, or
+	 *  it came in a shared flow: of this computer it shows only what Froggi and OBS made. */
+	| { type: 'setHighlightVideo'; key?: string; path: string; start?: string | number; end?: string | number; onlyOwn?: boolean }
 	/** "Set text": what the "Text from a flow" elements named `key` show ({{keys}} filled). Empty = clear it.
 	 *  isLive: the {{state.…}} in it follow the game until another text comes on the name or the flow is off. */
 	| { type: 'setText'; key: string; text: string; isLive?: boolean }
@@ -120,9 +124,9 @@ export type FlowAction =
 	/** Saves the replay buffer, waits for OBS's file and hands on SAVE_KEYS: {{file}} (its id), {{path}},
 	 *  {{fileSeconds}} (its length) and {{savedAt}} (when it ends — the save request, wall clock ms). */
 	| { type: 'obsSaveReplay' }
-	/** A PNG of an overlay as it is on stream at that moment, transparent around it; of a scene or source in OBS ('' = what
-	 *  viewers see). Kept in `folder` (none: Pictures/Froggi). Hands on PICTURE_KEYS. */
-	| { type: 'overlayPicture'; overlay: string; folder?: string }
+	/** A PNG of an overlay as it is on stream at that moment (`scene`: that one instead of the scene on stream), transparent
+	 *  around it; of a scene or source in OBS ('' = what viewers see). Kept in `folder` (none: Pictures/Froggi). Hands on PICTURE_KEYS. */
+	| { type: 'overlayPicture'; overlay: string; scene?: LiveStatsScene; folder?: string }
 	| { type: 'obsPicture'; source: string; folder?: string }
 	| { type: 'obsStartRecording' }
 	/** fileName: without it the file keeps the name OBS gave it. */
@@ -205,6 +209,7 @@ export type FlowEvent =
 	| { type: 'rankChange'; payload?: unknown }
 	| { type: 'setStart'; payload?: unknown }
 	| { type: 'setEnd'; payload?: unknown }
+	| { type: 'resultConfirmed'; late: boolean; payload?: unknown }
 	| { type: 'dolphinConnection'; connected: boolean; payload?: unknown }
 	| { type: 'strikeAction'; event: StrikeEvent; payload?: unknown }
 	| { type: 'obsReplaySaved'; payload?: unknown }

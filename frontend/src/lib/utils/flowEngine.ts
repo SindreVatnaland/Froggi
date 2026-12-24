@@ -1,10 +1,11 @@
+import { LiveStatsScene } from '../models/enum';
 import { flattenState, isStateKey, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
 import { formulaKeys, formulaProblem, oneStage } from './formula';
 import { resolveIndexKey } from './flowList';
 import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
 import { inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
 import type { WebhookProfile } from '../models/types/webhook';
-import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretKey, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
+import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
 import { CALC_KEY, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, HANDS_ON, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
 
 const playerMatches = (wanted: FlowPlayer | undefined, player: 1 | 2, isCurrentPlayer: boolean) =>
@@ -38,6 +39,8 @@ export function triggerMatches(trigger: FlowTrigger, event: FlowEvent): boolean 
 			if (!trigger.event || trigger.event === 'any') return happened !== 'change'; // any player choice
 			return trigger.event === happened;
 		}
+		case 'resultConfirmed':
+			return !!trigger.late || !(event as Extract<FlowEvent, { type: 'resultConfirmed' }>).late;
 		case 'dolphinConnection':
 			return trigger.connected === undefined || trigger.connected === (event as Extract<FlowEvent, { type: 'dolphinConnection' }>).connected;
 		default:
@@ -79,7 +82,7 @@ export function conditionPasses(condition: FlowCondition, ctx: FlowContext, toke
 		case 'gameFormat':
 			return condition.format === (ctx.isTeams ? 'doubles' : 'singles');
 		case 'compare':
-			return compareValues(fillTemplate(condition.left ?? '', tokens, ''), condition.op, fillTemplate(condition.right ?? '', tokens, ''));
+			return compareValues(fillTemplate(String(condition.left ?? ''), tokens, ''), condition.op, fillTemplate(String(condition.right ?? ''), tokens, ''));
 		case 'scene':
 			return ctx.scene === condition.scene;
 		case 'playerStocks':
@@ -166,6 +169,17 @@ export function actionsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowCo
 	return stepsToRun(flow, event, ctx).map((s) => s.action);
 }
 
+/** Every card there is: an AI can make one up, and its flow would be on and never run. */
+const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<FlowCondition['type'], 1>; action: Record<FlowAction['type'], 1> } = {
+	trigger: KEY_INFO,
+	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1 },
+	action: {
+		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
+		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1,
+	},
+};
+const WORDS = { trigger: 'When', condition: 'And', action: 'Then' };
+
 /** Light validation for flows coming from the editor or the AI assistant. Returns problems (empty = ok). */
 export function validateFlow(flow: Flow): string[] {
 	const problems: string[] = [];
@@ -181,6 +195,9 @@ export function validateFlow(flow: Flow): string[] {
 	if (ids.size < flow.nodes.length) problems.push(`Two cards share an id: ${[...new Set(flow.nodes.map((n) => n.id).filter((id, i, all) => all.indexOf(id) !== i))].join(', ')}`);
 	const isKnown = knownKeyCheck(flow);
 	for (const n of flow.nodes) {
+		const cards = n.kind === 'note' ? [n.data.type] : Object.keys(CARDS[n.kind] ?? {}), scenes: string[] = Object.values(LiveStatsScene);
+		if (n.kind !== 'note' && !cards.includes(n.data.type)) problems.push(`There is no ${WORDS[n.kind]} card "${n.data.type}". There are: ${cards.join(', ')}`);
+		if ('scene' in n.data && n.data.scene && !scenes.includes(n.data.scene)) problems.push(`There is no scene "${n.data.scene}". There are: ${scenes.join(', ')}`);
 		if (n.kind === 'action' && n.data.type === 'httpPost' && !isAddress(n.data.url)) problems.push('The web request needs an address (https://…)');
 		// A time: a number over 0, or a formula (checked when it runs) — e.g. {{clips.first.seconds}}.
 		if (n.kind === 'action' && n.data.type === 'timer' && (!n.data.key?.trim() || (typeof n.data.seconds === 'number' ? !(n.data.seconds > 0) : !String(n.data.seconds ?? '').trim()))) problems.push('The timer needs a name and a time over 0 seconds');
@@ -314,7 +331,7 @@ export function fillBody(template: string, tokens: FlowTokens = {}, secret?: (na
 }
 
 /** The {{keys}} a template uses. */
-export const templateKeys = (template: string | undefined): string[] => [...(template ?? '').matchAll(KEY_RE)].map((m) => m[1]);
+export const templateKeys = (template: string | undefined): string[] => [...String(template ?? '').matchAll(KEY_RE)].map((m) => m[1]);
 
 /** Texts in a node that may hold {{keys}}. */
 const nodeTexts = (n: FlowNode): string[] => {
@@ -328,7 +345,7 @@ const nodeTexts = (n: FlowNode): string[] => {
 	if (d.type === 'calculate') return [d.formula as string];
 	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : formulasOf(n.data as FlowAction);
 	if (d.type === 'obsReplayBufferSettings' || d.type === 'obsStopRecording') return [d.fileName as string];
-	if (d.type === 'compare') return [d.left as string, d.right as string];
+	if (d.type === 'compare') return [String(d.left ?? ''), String(d.right ?? '')];
 	return [];
 };
 
@@ -503,7 +520,7 @@ export const SAMPLE_TOKENS: FlowTokens = {
 	winChanceBefore: 52, winChanceAfter: 71, winChanceSwing: 19, setChanceSwing: 12, startTime: 1791753170000, endTime: 1791753173200, startFrame: 4210, endFrame: 4402,
 	...sentValues(SENT_EXAMPLE),
 	player: 1, playerName: 'Nova', isCurrentPlayer: true, damage: 14.2, percent: 87.5, stocksLeft: 2,
-	p1Name: 'Nova', p2Name: 'Kite', winner: 'Nova', cancelled: false, bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
+	p1Name: 'Nova', p2Name: 'Kite', winner: 'Nova', cancelled: false, result: 'Nova beats Kite 2-1', dq: false, corrected: false, bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
 	rank: 'Platinum 1', rating: 1662.7, ratingChange: 12.3, rankChanged: true, connectCode: 'NOVA#123',
 	'before.rank': 'Gold 3', 'before.rating': 1650.4, 'before.wins': 41, 'before.losses': 30, 'before.leaderboardPlacement': null,
 	'after.rank': 'Platinum 1', 'after.rating': 1662.7, 'after.wins': 42, 'after.losses': 30, 'after.leaderboardPlacement': null, action: 'strike', event: 'strike', phase: 'striking', rps: 'rock',
@@ -606,10 +623,9 @@ export const webRequests = (flow: Pick<Flow, 'nodes'>): WebRequest[] =>
 export const storedRequests = (flow: Pick<Flow, 'nodes'>): WebRequest[] => flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? asStored(n.data) : []));
 
 /** Everything that sends web requests, for the Secrets page and the AI: who uses which secret. */
-export const webSenders = (flows: Flow[], webhooks: WebhookProfile[], discord?: string | null): { name: string; path: string; requests: WebRequest[] }[] => [
+export const webSenders = (flows: Flow[], webhooks: WebhookProfile[]) => [
 	...flows.map((f) => ({ name: f.name, path: `/obs/flows/${f.id}`, requests: webRequests(f) })),
 	...webhooks.map((w) => ({ name: w.name, path: '/obs/webhook', requests: [webhookRequest(w)] })),
-	...(discord ? [{ name: 'start.gg on the dashboard', path: '/obs/dashboard', requests: [{ url: secretKey(discord) }] }] : []),
 ];
 
 const eachRequest = (flow: Flow, change: <T extends WebRequest>(request: T) => T): Flow => ({
@@ -648,4 +664,22 @@ const withoutFolders = (flow: Flow): Flow => ({
  *  its own get names that aren't in `takenSecrets`. */
 export function flowForImport(flow: Flow, existingIds: string[], newId: () => string, takenSecrets: string[] = []): Flow {
 	return { ...migrateFlow({ ...withoutFolders(flow), nodes: withFreeNames(withoutFolders(flow).nodes, takenSecrets) }), id: existingIds.includes(flow.id) ? newId() : flow.id, enabled: false, updatedAt: undefined };
+}
+
+/**
+ * Whose files a "Set media" card shows. What was written away from this computer (`away`: the AI on a phone, a shared flow) shows
+ * only what Froggi and OBS made; a path that stood there before stays, and one that is typed here later is as good as ever.
+ */
+export function ownFilesOnly(flow: Flow, before: Flow | undefined, away: boolean): Flow {
+	const old = (before?.nodes ?? []).flatMap((n) => (n.kind === 'action' && n.data.type === 'setHighlightVideo' ? [n.data] : []));
+	return {
+		...flow,
+		nodes: flow.nodes.map((n) => {
+			if (n.kind !== 'action' || n.data.type !== 'setHighlightVideo') return n;
+			const { onlyOwn: _, ...data } = n.data, same = old.filter((card) => card.path === data.path), theirs = same.some((card) => !card.onlyOwn);
+			// A value can be anything: whoever writes the flow decides what is in it.
+			const marked = away ? !theirs || templateKeys(data.path ?? '').length > 0 : same.length > 0 && !theirs;
+			return { ...n, data: marked ? { ...data, onlyOwn: true } : data };
+		}),
+	};
 }

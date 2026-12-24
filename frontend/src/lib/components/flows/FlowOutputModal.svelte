@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '$lib/utils/copyText';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { inShort, type SchemaRow } from '$lib/utils/flowKeys';
@@ -12,7 +13,7 @@
 	export let rows: SchemaRow[] = [];
 
 	const copy = async (row: SchemaRow) => {
-		await navigator.clipboard.writeText(`{{${row.key}}}`);
+		await copyText(`{{${row.key}}}`);
 		notifications.success(`Copied ${row.label}`, 1200);
 	};
 </script>

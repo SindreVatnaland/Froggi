@@ -13,7 +13,7 @@
 	const dispatch = createEventDispatcher();
 </script>
 
-<button class="option" aria-pressed={!!selected} {disabled} on:click={() => dispatch('select', value)}>
+<button class="option" data-value={value} aria-pressed={!!selected} {disabled} on:click={() => dispatch('select', value)}>
 	<span class="grow"><b><slot>{optionLabel(value)}</slot></b>{#if description}<span class="note">{description}</span>{/if}</span>
 	{#if selected}<span class="tag" class:yes={selected === VisibilityToggle.True}>{selected === VisibilityToggle.True ? yes : 'No'}</span>{/if}
 </button>

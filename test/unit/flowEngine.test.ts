@@ -123,6 +123,24 @@ describe('flow engine', () => {
 		expect(validateFlow(bad)).toContain('Nothing can lead into a When card');
 	});
 
+	it('a result start.gg has late, when the next set is on: only a card that says so runs, one that stops a recording does not', () => {
+		const card = (late?: boolean) => ({ type: 'resultConfirmed' as const, late });
+		const runs = (late: boolean) => [card(), card(true)].map((trigger) => triggerMatches(trigger, { type: 'resultConfirmed', late }));
+		expect([runs(false), runs(true)]).toEqual([[true, true], [false, true]]);
+	});
+
+	it('a card or a scene somebody made up is a problem that names the real ones', () => {
+		const made = (kind: 'trigger' | 'condition' | 'action', data: object) => validateFlow(flow({ nodes: [...flow().nodes, { id: 'x', kind, position: { x: 0, y: 0 }, data } as never] }));
+		expect(made('trigger', { type: 'resultConfirm' })).toEqual([expect.stringMatching(/^There is no When card "resultConfirm"\. There are: .*resultConfirmed/)]);
+		expect(made('condition', { type: 'toString' })).toEqual([expect.stringMatching(/^There is no And card "toString"/)]);
+		expect(made('action', { type: 'overlayScreenshot' })).toEqual([expect.stringMatching(/^There is no Then card "overlayScreenshot"\. There are: .*overlayPicture/)]);
+		expect(made('action', { type: 'overlayPicture', overlay: 'x', scene: 'PostSet' })).toEqual([expect.stringMatching(/^There is no scene "PostSet"\. There are: .*postSet/)]);
+		expect(made('action', { type: 'overlayPicture', overlay: 'x', scene: 'postSet' })).toEqual([]);
+		// An AI writes true instead of "true".
+		expect(made('condition', { type: 'compare', left: '{{state.set.isComplete}}', op: '==', right: true })).toEqual([]);
+		expect(conditionPasses({ type: 'compare', left: '{{newSet}}', op: '==', right: true as never }, ctx(), { newSet: true })).toBe(true);
+	});
+
 	it('OBS conditions', () => {
 		expect(conditionPasses({ type: 'obsScene', sceneName: 'Game' }, ctx({ obsScene: 'Game' }))).toBe(true);
 		expect(conditionPasses({ type: 'obsScene', sceneName: 'Game' }, ctx({ obsScene: 'Menu' }))).toBe(false);

@@ -448,6 +448,8 @@ export class ObsWebSocket {
 			this.obs.on('RecordStateChanged', heard);
 		});
 
+	private closing: Promise<unknown> | undefined;
+
 	private isRecording = async () => {
 		if (this.storeObs.getConnectionState() !== ConnectionState.Connected) throw new Error('OBS is not connected');
 		return (await this.obs.call('GetRecordStatus')).outputActive;
@@ -455,6 +457,7 @@ export class ObsWebSocket {
 
 	/** Returns false when it was recording already. Waits for OBS, so that a stop right after it finds the recording. */
 	startRecording = async (): Promise<boolean> => {
+		await this.closing; // the last film isn't written yet: OBS would say "recording"
 		if (await this.isRecording()) return false;
 		const state = this.recordingState();
 		await this.obs.call('StartRecord');
@@ -465,7 +468,7 @@ export class ObsWebSocket {
 	/** Returns the file once OBS has closed it, or null when it wasn't recording. */
 	stopRecording = async (): Promise<string | null> => {
 		if (!(await this.isRecording())) return null;
-		const state = this.recordingState();
+		const state = (this.closing = this.recordingState());
 		const { outputPath } = await this.obs.call('StopRecord');
 		await state;
 		return outputPath;

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
+	import { mapValues } from 'lodash';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import StateTree from './StateTree.svelte';
 	import { TRIGGERS } from './flowOptions';
@@ -31,7 +32,7 @@
 	$: live = Object.values($flowGameState?.players ?? {}).some((p) => p.character);
 	// Public addresses stay hidden here, like everywhere else. A flow still gets the real one.
 	const hideLinks = (st: typeof SAMPLE_GAME_STATE | undefined) =>
-		st && { ...st, links: { tailscale: st.links?.tailscale ? 'hidden' : null, ngrok: st.links?.ngrok ? 'hidden' : null } };
+		st && { ...st, links: mapValues(st.links, (link) => (link ? 'hidden' : null)) };
 	$: now = open ? stateValues(hideLinks(live ? $flowGameState : SAMPLE_GAME_STATE)) : [];
 	$: before = [
 		...(own.length ? [{ title: 'From the cards before', rows: own.map((key) => ({ key, name: names.label(key), label: names.label(key), about: names.about(key), value: names.about(key) })), groups: [] }] : []),

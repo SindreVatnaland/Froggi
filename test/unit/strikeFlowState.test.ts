@@ -1,4 +1,5 @@
 import { stageKey, strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
+import { hasWonSet } from '../../frontend/src/lib/utils/strikeStageStatus';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
 
 const base = {
@@ -50,5 +51,22 @@ describe('{{state.strike}} — the stage striking object for flows', () => {
 	it('no set → empty; stage keys', () => {
 		expect(strikeFlowState(undefined, character)).toBeNull();
 		expect([stageKey("Yoshi's Story"), stageKey('Pokémon Stadium'), stageKey('Fountain of Dreams')]).toEqual(['yoshisStory', 'pokemonStadium', 'fountainOfDreams']);
+	});
+});
+
+describe('who has won the set, for the overlay after it', () => {
+	const won = (state: Partial<StrikeState> | undefined, lastGame: 1 | 2) => ([1, 2] as const).map((side) => hasWonSet(side, state as StrikeState | undefined, lastGame === side));
+
+	it('is the one who has it on the Dashboard, whoever won the last game', () => {
+		expect(won({ ...base, phase: 'setComplete', score: { p1: 2, p2: 1 } }, 1)).toEqual([true, false]);
+		expect(won({ ...base, phase: 'setComplete', score: { p1: 0, p2: 1 }, setWinner: 1 }, 2)).toEqual([true, false]); // Player 2 gave up after game 1
+		expect(won({ ...base, phase: 'setComplete', setWinner: 2 }, 1)).toEqual([false, true]); // a DQ: the last game is one of the match before
+	});
+
+	it('nobody while it is played, and without a set on the Dashboard who won the last game', () => {
+		expect(won({ ...base, phase: 'playing' }, 1)).toEqual([false, false]);
+		expect(won({ ...base, phase: 'lobby' }, 1)).toEqual([true, false]);
+		expect(won(undefined, 2)).toEqual([false, true]);
+		expect(won({ ...base, phase: 'setComplete', score: { p1: 2, p2: 0 }, elsewhere: true }, 2)).toEqual([false, true]); // the set is still there, and others play now
 	});
 });

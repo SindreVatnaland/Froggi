@@ -1,6 +1,6 @@
 import { delay, inject, singleton } from 'tsyringe';
 import Store from 'electron-store';
-import { debounce, isEqual, isPlainObject, mapValues, omitBy } from 'lodash';
+import { debounce, isEqual, isPlainObject, mapValues, omit, omitBy } from 'lodash';
 import type { ElectronLog } from 'electron-log';
 import type { Repository } from 'typeorm';
 import { scopedLog } from '../utils/logger';
@@ -25,6 +25,7 @@ import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
+import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
@@ -36,13 +37,13 @@ import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
-import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
+import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
-import { setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { isPlayed, setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { forFile, renameFile } from '../utils/fileNames';
 import { overlayPicture } from '../utils/overlayPicture';
 import { buildFroggiZip, FROGGI_EXT, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../utils/froggiFile';
@@ -146,6 +147,16 @@ export class FlowService {
 		this.emitFlows();
 		await this.seedSceneFlow();
 		await this.seedHighlightsFlow();
+		await this.keepDiscordLinks();
+	}
+
+	/** Who had beta.102's switch for the players' link on Discord on has the flow that does the same, on. */
+	private async keepDiscordLinks() {
+		const secret = this.startgg.takeDiscord();
+		if (!secret) return;
+		const { description: _, ...example } = DEMO_FLOWS.find((f) => f.id === 'demo-players-link')!;
+		const nodes = example.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? { ...n, data: { ...n.data, url: `{{secret.${secret}}}` } } : n));
+		await this.saveFlow({ ...example, id: 'players-link', nodes, enabled: true });
 	}
 
 	/** Flows from before secrets (or from a computer that couldn't encrypt) still hold tokens as text. */
@@ -209,12 +220,14 @@ export class FlowService {
 
 	/** Save (create or update). Returns validation problems instead of saving when there are any. Typed tokens and private
 	 *  addresses become secrets on the way, whoever saves it: the editor, a phone or an AI. */
-	async saveFlow(input: Flow): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
-		const flow = upgradeHighlightsFlow(migrateFlow(input));
-		const problems = validateFlow(flow);
-		if (problems.length) return { ok: false, problems };
+	/** `away`: not written at this computer (the AI on a phone, a shared file). */
+	async saveFlow(input: Flow, away = false): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
 		await this.sqlite.initializing;
-		const before = this.getFlow(flow.id);
+		const before = this.getFlow(input.id);
+		const flow = ownFilesOnly(upgradeHighlightsFlow(migrateFlow(input)), before, away);
+		// Switching off always works, also for a flow from before a check was there.
+		const problems = before && !flow.enabled && isEqual(flow.nodes, before.nodes) ? [] : validateFlow(flow);
+		if (problems.length) return { ok: false, problems };
 		const saved = await this.store(this.hide(flow));
 		this.emitFlows();
 		// Its web requests changed: where the earlier ones wanted to send a secret is no question any more.
@@ -266,7 +279,7 @@ export class FlowService {
 				const raw = readJsonEntry<Flow>(files, name);
 				if (!raw) continue;
 				const flow = flowForImport(raw, this.flows.map((f) => f.id), () => `flow-${Date.now().toString(36)}${imported}`, this.secrets.takenNames());
-				const result = await this.saveFlow(flow);
+				const result = await this.saveFlow(flow, true);
 				if (result.ok) imported++;
 				else this.log.warn(`Skipped imported flow "${raw.name}": ${result.problems.join('; ')}`);
 			}
@@ -355,6 +368,7 @@ export class FlowService {
 		});
 		this.localEmitter.on('SidesSwapped', () => (this.prevStocks = [])); // by place: the next frame fills it
 		this.localEmitter.on('SetStarted', (set) => this.handle({ type: 'setStart', payload: set, tokens: { ...set } }));
+		this.localEmitter.on('ResultConfirmed', (result, late) => this.handle({ type: 'resultConfirmed', late, payload: result, tokens: { ...result } }));
 		this.strike = { ...this.storeStrike.getStrikeState() }; // Froggi can open in the middle of a set
 		this.localEmitter.on('StrikeState', (state) => this.onStrike(state));
 		this.localEmitter.on('DolphinConnectionState', (state) => {
@@ -367,15 +381,20 @@ export class FlowService {
 		// Highlight Replay elements: a flow list by name (only its replay fields leave Froggi), and the frames
 		// of one window of a .slp by id.
 		this.clientEmitter.on('ReplayListRequest', (name) => {
-			this.watchedLists.add(String(name));
-			this.sendReplayList(String(name));
+			if (typeof name !== 'string' || name.length > 200) return; // anybody with the link can ask
+			this.watchedLists.add(name);
+			// Made-up names go first: a list that a flow fills is on somebody's overlay.
+			const filled = (list: string) => this.flows.some((f) => f.nodes.some((n) => n.kind === 'action' && n.data.type === 'list' && n.data.key?.trim() === list));
+			if (this.watchedLists.size > 500) this.watchedLists.delete([...this.watchedLists].find((list) => !filled(list)) ?? name);
+			this.sendReplayList(name);
 		});
-		this.clientEmitter.on('HighlightFramesRequest', (id, from, to) => {
+		// Megabytes, and every page asks for its own: only that one gets them.
+		this.clientEmitter.on('HighlightFramesRequest', (id, from, to, device) => {
 			if (!MEDIA_ID.test(String(id)) || !Number.isInteger(from) || !Number.isInteger(to)) return;
 			void this.storeHighlights
 				.replayFrames(String(id), from, to)
 				.catch((err) => (this.log.warn(`Replay ${id}: could not read frames`, err), null))
-				.then((frames) => this.messageHandler.sendMessage('HighlightFrames', `${id}:${from}:${to}`, frames));
+				.then((frames) => this.messageHandler.sendInitMessage(device, 'HighlightFrames', `${id}:${from}:${to}`, frames));
 		});
 		this.localEmitter.on('StrikePlayerAction', (a) => this.handle({ type: 'strikeAction', event: a.event, payload: a, tokens: { event: a.event, player: a.player ? `p${a.player}` : null, playerName: a.playerName, phase: a.phase, stage: a.stage ?? null, character: a.character ?? null, rps: a.rps ?? null } }));
 		// No replay found after a game: still "Game ends" (the scene flow moves on from In Game).
@@ -395,8 +414,7 @@ export class FlowService {
 	private onStrike(state: StrikeState | undefined) {
 		const before = this.strike;
 		this.strike = { ...state };
-		const isRunning = ({ phase }: Partial<StrikeState>) => !!phase && phase !== 'lobby' && phase !== 'setComplete';
-		if (!isRunning(before) || isRunning(this.strike)) return;
+		if (!isPlayed(before) || isPlayed(this.strike)) return;
 		const cancelled = state?.phase !== 'setComplete';
 		const { p1Name, p2Name, score } = (cancelled ? before : state) as StrikeState;
 		const winner = cancelled ? null : setWinnerOf(state) === 1 ? p1Name : p2Name;
@@ -816,7 +834,7 @@ export class FlowService {
 						}
 					}
 				};
-				const reel = await this.storeHighlights.setMedia(key, source, { start: seconds(action.start), end: seconds(action.end) });
+				const reel = await this.storeHighlights.setMedia(key, source, { start: seconds(action.start), end: seconds(action.end) }, action.onlyOwn);
 				return reel ? `Media "${key}": ${reel.kind === 'image' ? 'image' : 'video'} ${source}` : `Media "${key}" cleared`;
 			}
 			case 'setText': {
@@ -915,7 +933,7 @@ export class FlowService {
 			case 'overlayPicture': {
 				const overlay = await this.storeOverlay.getOverlayById(action.overlay);
 				if (!overlay || overlay.deletedAt) throw new Error('That overlay is gone. Choose another one on the card.');
-				const { png, empty } = await overlayPicture(action.overlay, overlay.aspectRatio, { longSide: 1920, transparent: true });
+				const { png, empty } = await overlayPicture(action.overlay + (action.scene ? `?scene=${encodeURIComponent(action.scene)}` : ''), overlay.aspectRatio, { longSide: 1920, transparent: true });
 				if (empty) throw new Error(`"${overlay.title}" shows nothing right now`);
 				return this.keepPicture(png, overlay.title, action.folder, event);
 			}
@@ -1013,14 +1031,17 @@ export class FlowService {
 
 	private bodyFor(action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens): unknown {
 		if (action.body === 'trigger') return 'payload' in event ? (event.payload ?? null) : event;
-		if (action.body === 'gameState') return this.gameStateObject();
+		if (action.body === 'gameState') return omit(this.gameStateObject(), 'links.players');
 		if (action.body === 'custom') return null;
 		return this.webhookService.getLatestPayload(action.body);
 	}
 
 	private async request(flow: Flow, action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens): Promise<string> {
 		const method = (action.method || 'POST').toUpperCase();
-		const request = this.secrets.request();
+		// Who has the players' link can pick for them: it only goes where somebody wrote it into a text. A site that repeats what it
+		// got would put it into the problems, the log and {{error}}.
+		const request = this.secrets.request(isPlayed(this.storeStrike.getStrikeState()) ? [this.storeStrike.getKey('set'), this.storeStrike.getKey('station')] : []);
+		const shared = { ...event, tokens: omit(event.tokens, 'state.links.players') };
 		// Custom body: the user's template with {{key}} filled — JSON when it parses, else plain text.
 		// Otherwise Froggi's envelope (never filled: it holds texts from outside).
 		const body =
@@ -1028,7 +1049,7 @@ export class FlowService {
 				? undefined
 				: action.body === 'custom'
 					? fillBody(action.template ?? '', event.tokens, request.inContent)
-					: JSON.stringify({ flow: flow.name, trigger: event.type, timestamp: new Date().toISOString(), tokens: event.tokens ?? {}, payload: this.bodyFor(action, event) });
+					: JSON.stringify({ flow: flow.name, trigger: event.type, timestamp: new Date().toISOString(), tokens: shared.tokens, payload: this.bodyFor(action, shared) });
 		const file = action.file?.trim() && !hasNoBody(method) ? await this.storeHighlights.fileToSend(fillTemplate(action.file, event.tokens, '')) : undefined;
 		return request.send((secret) => fillTemplate(action.url, event.tokens, '', encodeURIComponent, secret), {
 			method,
@@ -1053,6 +1074,7 @@ export class FlowService {
 		const players = (this.storePlayers.getCurrentPlayers() ?? []).slice(0, 4);
 		const score = this.storeGames.getGameScore() ?? [];
 		const fight = this.storeLiveStats.fightStats.snapshot();
+		const strike = this.storeStrike.getStrikeState(), fromOutside = this.messageHandler.getPublicUrl();
 		const isTeams = !!settings?.isTeams;
 		const round = (n: number | null | undefined) => (n != null ? Math.round(n * 10) / 10 : null);
 		const rounded = (stats: FightStats | undefined) => (stats ? mapValues(stats, (n) => Math.round(n * 10) / 10) : null);
@@ -1101,11 +1123,9 @@ export class FlowService {
 			isTeams,
 			match: { id: settings?.matchInfo?.matchId ?? null, gameNumber: settings?.gameInSet ?? null, bestOf: settings?.matchInfo?.bestOf ?? null },
 			set: (() => {
-				const strike = this.storeStrike.getStrikeState();
-				const isActive = !!strike && strike.phase !== 'lobby' && strike.phase !== 'setComplete';
 				// The host can end the set early. Another match on stream (ranked, a friendly after it) has its own score.
 				const isComplete = (strike?.phase === 'setComplete' && this.storeGames.isSetList()) || isSetComplete(score, this.storeLiveStats.getBestOf());
-				return { isActive, isComplete };
+				return { isActive: isPlayed(strike), isComplete };
 			})(),
 			stage: settings?.stageId != null && STAGE_NAMES_BY_ID[settings.stageId] ? { id: settings.stageId, name: STAGE_NAMES_BY_ID[settings.stageId] } : null,
 			rules: {
@@ -1118,7 +1138,7 @@ export class FlowService {
 			score: { 1: score[0] ?? 0, 2: score[1] ?? 0 },
 			players: Object.fromEntries(slots.map((p, i) => [i + 1, p])),
 			teams,
-			strike: strikeFlowState(this.storeStrike.getStrikeState(), (id) => CHARACTER_NAMES_BY_ID[id] ?? null),
+			strike: strikeFlowState(strike, (id) => CHARACTER_NAMES_BY_ID[id] ?? null),
 			startgg: this.startgg.getInfo(),
 			lastGame: (this.webhookService.getLatestPayload(WebhookEvent.GameEnd) as Record<string, unknown> | undefined) ?? null,
 			obs: { scene: ctx.obsScene ?? null, replayBuffer: !!ctx.replayBufferActive },
@@ -1142,7 +1162,11 @@ export class FlowService {
 				};
 			})(),
 			replay: { file: this.storeHighlights.liveReplayFile },
-			links: { tailscale: this.messageHandler.getTailscaleUrl() ?? null, ngrok: this.messageHandler.getNgrokUrl() ?? null },
+			links: {
+				tailscale: this.messageHandler.getTailscaleUrl() ?? null,
+				ngrok: this.messageHandler.getNgrokUrl() ?? null,
+				players: isPlayed(strike) && fromOutside ? `${fromOutside}/set/station?k=${this.storeStrike.getKey('set')}` : null,
+			},
 			time: { now: Date.now(), today: new Date().setHours(0, 0, 0, 0) },
 		};
 	}

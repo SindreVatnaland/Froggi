@@ -10,9 +10,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 let open = 0;
 
 /**
- * An overlay's page as a PNG: `page` = its address after /obs/overlay/, "<id>" as in OBS or "<id>/preview?…". Drawn in a hidden
- * window: never seen or heard, and the user's OBS and overlays are not affected (`?picture` tells the page and the websocket
- * worker). `transparent`: without a background, and `empty` = nothing was drawn. `webPage`: one is in the overlay, and `failed` =
+ * An overlay's page as a PNG: `page` = its address after /obs/overlay/, "<id>" as in OBS or "<id>/preview?…", or a whole page (data:…). Drawn in a hidden
+ * window: never seen or heard, and the user's OBS and overlays are not affected (`?picture` tells the page). `transparent`: without a background, and `empty` = nothing was drawn. `webPage`: one is in the overlay, and `failed` =
  * those that did not load.
  */
 export async function overlayPicture(page: string, ratio: AspectRatio | undefined, { longSide = 1280, transparent = false } = {}) {
@@ -43,7 +42,7 @@ export async function overlayPicture(page: string, ratio: AspectRatio | undefine
 	});
 	const is = (what: string) => win.webContents.executeJavaScript(what).catch(() => false);
 	const draw = async () => {
-		await win.loadURL(`http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${page}${page.includes('?') ? '&' : '?'}picture`);
+		await win.loadURL(page.startsWith('data:') ? page : `http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${page}${page.includes('?') ? '&' : '?'}picture`);
 		// The page says __froggiReady when the overlay and what it shows are in.
 		const deadline = Date.now() + MAX_WAIT_MS;
 		while (!(await is('window.__froggiReady === true'))) {

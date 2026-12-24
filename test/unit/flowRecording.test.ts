@@ -85,6 +85,14 @@ describe('recording from a flow', () => {
 		expect(made).toEqual([stand.file]); // so "File" on a web request may send it
 	});
 
+	it('a match that starts while OBS still closes the last film is recorded too', async () => {
+		Object.assign(stand, { recording: true, file: write('last.mp4') });
+		const last = run({ type: 'obsStopRecording' });
+		await wait(20);
+		expect((await run({ type: 'obsStartRecording' })).said).toBe('Recording started');
+		expect([(await last).recordingPath, stand.recording]).toEqual([stand.file, true]);
+	});
+
 	it('recording already, or not at all, is no error', async () => {
 		stand.recording = true;
 		expect((await run({ type: 'obsStartRecording' })).said).toBe('OBS was recording already');
@@ -175,6 +183,14 @@ describe('recording from a flow', () => {
 		});
 	});
 
+	it('"start.gg has the result" hands on the words and the names', () => {
+		const from = new TypedEmitter(), seen: object[] = [];
+		(make(from) as any).handle = (e: object) => seen.push(e);
+		const result = { result: 'Nova beats Kite 2-1', winner: 'Nova', score: '2-1', p1Name: 'Nova', p2Name: 'Kite', round: 'Winners Final', dq: false, corrected: false };
+		from.emit('ResultConfirmed', result, false);
+		expect(seen).toEqual([{ type: 'resultConfirmed', late: false, payload: result, tokens: result }]);
+	});
+
 	it('the example "Record every set": a file per set, also for one that is cancelled', async () => {
 		const flow = structuredClone(DEMO_FLOWS.find((f) => f.id === 'demo-record-sets')) as Flow;
 		const timer = flow.nodes.find((n) => n.id === 'w')!.data as { seconds: number };
@@ -186,7 +202,7 @@ describe('recording from a flow', () => {
 		from.on('StrikeState', (s) => (active = !!s && !['lobby', 'setComplete'].includes(s.phase)));
 		flows['stateTokens'] = () => ({ 'state.set.isActive': active });
 		flows['context'] = () => ({ players: [] }) as never;
-		const start = (p1Name: string) => (from.emit('StrikeState', { phase: 'charSelect', p1Name, p2Name: 'Kite', score: { p1: 0, p2: 0 } } as never), from.emit('SetStarted', { p1Name, p2Name: 'Kite', bestOf: 3, ruleset: 'singles' }));
+		const start = (p1Name: string) => (from.emit('StrikeState', { phase: 'charSelect', p1Name, p2Name: 'Kite', score: { p1: 0, p2: 0 } } as never), from.emit('SetStarted', { p1Name, p2Name: 'Kite', bestOf: 3, ruleset: 'singles', newSet: true }));
 		stand.file = write('one.mp4', 'one');
 		start('Moss');
 		await wait(150);

@@ -19,6 +19,7 @@ export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string
 	{ type: 'rankChange', group: 'Game', label: 'Rank changes', when: 'a rank changes', make: () => ({ type: 'rankChange' }) },
 	{ type: 'setStart', group: 'Froggi', label: 'A set starts', when: 'a set starts', make: () => ({ type: 'setStart' }) },
 	{ type: 'setEnd', group: 'Froggi', label: 'A set is over', when: 'a set is over', make: () => ({ type: 'setEnd' }) },
+	{ type: 'resultConfirmed', group: 'Froggi', label: 'start.gg has the result', when: 'start.gg has the result', make: () => ({ type: 'resultConfirmed' }) },
 	{ type: 'obsReplaySaved', group: 'OBS', label: 'OBS saved a replay', when: 'OBS saved a replay', make: () => ({ type: 'obsReplaySaved' }) },
 	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', when: 'something happens in stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
 	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', when: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
@@ -134,6 +135,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'rankChange': return 'Rank changes';
 		case 'setStart': return 'A set starts';
 		case 'setEnd': return 'A set is over';
+		case 'resultConfirmed': return 'start.gg has the result';
 		case 'obsReplaySaved': return 'OBS saved a replay';
 		case 'appCall': return 'Another app calls';
 		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
@@ -163,7 +165,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'cancelTimer': return `Cancel timer "${d.key || '…'}"`;
 		case 'gameMode': return `Mode is ${(d.modes as string[]).join(' / ')}`;
 		case 'gameFormat': return d.format === 'doubles' ? 'Doubles games' : 'Singles games';
-		case 'compare': return `If ${d.left || '…'} ${OP[d.op as string] ?? d.op} ${yesNo(String(d.right ?? '')) || '…'}`;
+		case 'compare': return `If ${d.left || '…'} ${OP[d.op as string] ?? d.op} ${yesNo(String(d.right ?? '')) || (['==', '!='].includes(d.op) ? 'empty' : '…')}`;
 		case 'notify': return `Message in Froggi: ${d.message || '…'}`;
 		case 'log': return `Log: ${d.message || '…'}`;
 		case 'scene': return `Scene is ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
@@ -177,7 +179,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save the replay buffer';
-		case 'overlayPicture': return `Picture of "${titleOf(d.overlay as string) || '…'}"${savedIn(d.folder as string)}`;
+		case 'overlayPicture': return `Picture of "${titleOf(d.overlay as string) || '…'}"${d.scene ? ` (${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene})` : ''}${savedIn(d.folder as string)}`;
 		case 'obsStartRecording': return 'Start recording';
 		case 'obsStopRecording': return `Stop recording${(d.fileName as string)?.trim() ? `, named ${d.fileName}` : ''}`;
 		case 'obsPicture': return `Picture of ${d.source ? `"${d.source}"` : 'what viewers see'}${savedIn(d.folder as string)}`;

@@ -2,7 +2,7 @@
 	import Page from '$lib/components/Page.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { electronEmitter, flowFailures, flows, secrets } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowFailures, flows, isElectron, secrets } from '$lib/utils/store.svelte';
 	import { flowProblems } from '$lib/utils/flowProblems';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import type { Flow } from '$lib/models/types/flow';
@@ -75,7 +75,8 @@
 
 <Page>
 	<svelte:fragment slot="actions">
-		<button class="btn" on:click={() => $electronEmitter.emit('FlowImport')}>Import .froggi</button>
+		<!-- These two open a window on the computer. -->
+		{#if $isElectron}<button class="btn" on:click={() => $electronEmitter.emit('FlowImport')}>Import .froggi</button>{/if}
 		<button class="btn btn-main" on:click={newFlow}>New flow</button>
 	</svelte:fragment>
 
@@ -93,7 +94,7 @@
 				<div class="row">
 					<a class="grow" href="/obs/flows/{flow.id}"><b>{flow.name}</b><span class="note">{summary(flow)}</span></a>
 					{#if formatTag(flow)}<span class="tag">{formatTag(flow)}</span>{/if}
-					<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>
+					{#if $isElectron}<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>{/if}
 					<button class="btn-quiet" on:click={() => askDelete(flow)}>Delete</button>
 					<input type="checkbox" class="switch" checked={flow.enabled} on:change={() => toggle(flow)} aria-label="Enabled" />
 				</div>

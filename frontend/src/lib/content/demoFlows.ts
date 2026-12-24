@@ -133,10 +133,44 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'strikeAction', event: 'character' } },
 			{ id: 'c', kind: 'condition', position: { x: 300, y: 120 }, data: { type: 'strikePhase', phase: 'rps' } },
 			{ id: 'a', kind: 'action', position: { x: 560, y: 120 }, data: { type: 'overlayPicture', overlay: 'startgg' } },
-			{ id: 'd', kind: 'action', position: { x: 900, y: 120 }, data: { type: 'httpPost', method: 'POST', url: '{{secret.discord_webhook}}', body: 'custom', template: '{\n  "payload_json": {\n    "content": "Now playing: {{state.strike.p1.name}} vs {{state.strike.p2.name}}",\n    "allowed_mentions": {\n      "parse": []\n    }\n  }\n}', file: '{{picturePath}}' } },
-			{ id: 'n', kind: 'note', position: { x: 300, y: 260 }, data: { type: 'note', text: 'Choose your own overlay on the card "Picture of…".\n\nThe address comes from Discord: the settings of your channel, Integrations, Webhooks, New webhook, Copy webhook URL. Open the last card and add it there as a secret.\n\n"allowed_mentions" keeps a player called @everyone from calling everyone.' } },
+			// A name is "author": Discord shows that as plain text, so a player called **x**, <@1> or [x](https://…) is only a name.
+			{ id: 'd', kind: 'action', position: { x: 900, y: 120 }, data: { type: 'httpPost', method: 'POST', url: '{{secret.discord_webhook}}', body: 'custom', template: '{\n  "payload_json": {\n    "embeds": [\n      {\n        "author": {\n          "name": "Now playing: {{state.strike.p1.name}} vs {{state.strike.p2.name}}"\n        }\n      }\n    ]\n  }\n}', file: '{{picturePath}}' } },
+			{ id: 'n', kind: 'note', position: { x: 300, y: 260 }, data: { type: 'note', text: 'Choose your own overlay on the card "Picture of…".\n\nThe address comes from Discord: the settings of your channel, Integrations, Webhooks, New webhook, Copy webhook URL. Open the last card and add it there as a secret.' } },
 		],
 		edges: [{ id: 'e1', source: 't', target: 'c' }, { id: 'e2', source: 'c', target: 'a' }, { id: 'e3', source: 'a', target: 'd' }],
+	},
+	{
+		id: 'demo-players-link',
+		name: "Post the players' link on Discord",
+		description: 'Both players open it on their phones and pick stages and characters, from anywhere',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'setStart' } },
+			{ id: 's', kind: 'condition', position: { x: 300, y: 120 }, data: { type: 'compare', left: '{{newSet}}', op: '==', right: 'true' } },
+			{ id: 'l', kind: 'condition', position: { x: 560, y: 120 }, data: { type: 'compare', left: '{{state.links.players}}', op: '!=', right: '' } },
+			// The names are "author": Discord shows that as plain text, so a player called **x**, <@1> or [x](https://…) is only a name.
+			// Its own secret, the one of the switch in beta.102: "discord_webhook" can be the viewers' channel, and who has this link can pick for a player.
+			{ id: 'd', kind: 'action', position: { x: 820, y: 120 }, data: { type: 'httpPost', method: 'POST', url: '{{secret.discord_matches}}', body: 'custom', template: '{\n  "embeds": [\n    {\n      "author": {\n        "name": "{{state.strike.p1.name}} vs {{state.strike.p2.name}}"\n      },\n      "title": "Pick stages and characters",\n      "url": "{{state.links.players}}",\n      "description": "{{state.strike.round ?? Next set}}, best of {{state.strike.bestOf}}"\n    }\n  ],\n  "allowed_mentions": {\n    "parse": []\n  }\n}' } },
+			{ id: 'n', kind: 'note', position: { x: 300, y: 260 }, data: { type: 'note', text: 'The link opens your Froggi, and everybody in the channel can pick for a player with it. Use a channel you trust.\n\nThe address comes from Discord: the settings of that channel, Integrations, Webhooks, New webhook, Copy webhook URL. Froggi keeps it as the secret "discord_matches".\n\nIt needs Tailscale or ngrok (Settings, Remote access). Without one, nothing is posted.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 's' }, { id: 'e2', source: 's', target: 'l' }, { id: 'e3', source: 'l', target: 'd' }],
+	},
+	{
+		id: 'demo-result-discord',
+		name: 'Post the result on Discord',
+		description: 'As soon as the bracket has the result, with a picture of your overlay',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'resultConfirmed', late: true } },
+			// Its scene: the overlay is often back on "Menu" when the result is sent.
+			{ id: 'a', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'overlayPicture', overlay: 'startgg', scene: LiveStatsScene.PostSet } },
+			// After the picture: the next match can be on by then, and a DQ or a correction says something else than the games on the overlay.
+			{ id: 's', kind: 'condition', position: { x: 640, y: 120 }, data: { type: 'compare', left: '{{p1Name}} {{score}} {{p2Name}}', op: '==', right: '{{state.strike.p1.name}} {{state.strike.score.p1}}-{{state.strike.score.p2}} {{state.strike.p2.name}}' } },
+			{ id: 'd', kind: 'action', position: { x: 980, y: 120 }, data: { type: 'httpPost', method: 'POST', url: '{{secret.discord_webhook}}', body: 'custom', template: '{\n  "payload_json": {\n    "embeds": [\n      {\n        "author": {\n          "name": "{{result}}"\n        },\n        "description": "{{round}}"\n      }\n    ]\n  }\n}', file: '{{picturePath}}' } },
+			{ id: 'w', kind: 'action', position: { x: 980, y: 330 }, data: { type: 'httpPost', method: 'POST', url: '{{secret.discord_webhook}}', body: 'custom', template: '{\n  "embeds": [\n    {\n      "author": {\n        "name": "{{result}}"\n      },\n      "description": "{{round}}"\n    }\n  ]\n}' } },
+			{ id: 'n', kind: 'note', position: { x: 300, y: 330 }, data: { type: 'note', text: 'It starts when you press "Send result", or when somebody enters the result on start.gg. A corrected result is posted again.\n\nThe picture goes along when your overlay shows this result. After a DQ, or when you are at the next match already, only the words are posted.\n\nChoose your own overlay on the card "Picture of…". The address comes from Discord: the settings of your channel, Integrations, Webhooks, New webhook, Copy webhook URL. Open a card on the right and add it there as a secret.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'a' }, { id: 'e2', source: 'a', target: 's' }, { id: 'e3', source: 's', target: 'd' }, { id: 'e4', source: 's', target: 'w', sourceHandle: 'false' }, { id: 'e5', source: 'a', target: 'w', sourceHandle: 'error' }],
 	},
 	{
 		id: 'demo-app-text',

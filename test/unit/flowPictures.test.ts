@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { FlowAction } from '../../frontend/src/lib/models/types/flow';
 import { describe as inWords } from '../../frontend/src/lib/components/flows/flowOptions';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
@@ -44,6 +45,12 @@ describe('the cards that take a picture', () => {
 		expect(mockDrawn.asked).toEqual([['cup', { width: 16, height: 9 }, { longSide: 1920, transparent: true }]]);
 	});
 
+	it('the scene on the card is drawn instead of the one on stream', async () => {
+		mockDrawn.asked = [];
+		await run({ type: 'overlayPicture', overlay: 'cup', scene: LiveStatsScene.PostSet });
+		expect(mockDrawn.asked[0][0]).toBe('cup?scene=postSet');
+	});
+
 	it('two in the same second are two pictures', async () => {
 		jest.useFakeTimers({ now: new Date('2026-12-23T19:42:10') });
 		const names = [];
@@ -82,6 +89,7 @@ describe('the cards that take a picture', () => {
 		const card = (data: FlowAction) => inWords({ id: 'a', kind: 'action', position: { x: 0, y: 0 }, data }, (id) => (id === 'cup' ? 'My cup' : undefined));
 		expect(card({ type: 'overlayPicture', overlay: 'cup', folder: '/Users/x/My stream/' })).toBe('Picture of "My cup", saved in "My stream"');
 		expect(card({ type: 'overlayPicture', overlay: 'gone' })).toBe('Picture of "…"');
+		expect(card({ type: 'overlayPicture', overlay: 'cup', scene: LiveStatsScene.PostSet })).toBe('Picture of "My cup" (Post set)');
 		expect(card({ type: 'obsPicture', source: '', folder: 'D:\\Stream' })).toBe('Picture of what viewers see, saved in "Stream"');
 		// The path has the account's name in it, and every device sees the message.
 		expect(DEMO_FLOWS.flatMap((f) => f.nodes).filter((n) => /[pP]ath\}\}/.test(JSON.stringify({ ...n.data, file: null })))).toEqual([]);

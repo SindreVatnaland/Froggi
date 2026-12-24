@@ -15,14 +15,14 @@
 <style>
 	.room { height: 3.5rem; } /* the bar covers nothing of the page's end */
 	.scene-bar {
-		position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+		position: fixed; left: 0; right: 0; bottom: var(--bar, 0rem); z-index: 20;
 		display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
-		padding: 0.6rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+		padding: 0.6rem 1rem calc(0.75rem + var(--home-line, env(safe-area-inset-bottom)));
 	}
 	@media (orientation: landscape) { .scene-bar--app { padding-left: 6rem; padding-right: 6rem; } }
-	/* A phone: one line to swipe through, beside the Home button. */
+	/* A phone: one line to swipe through. Beside the floating Home button, where there is one. */
 	@media (orientation: portrait) {
-		.scene-bar { flex-wrap: nowrap; padding-right: 5rem; }
+		.scene-bar { flex-wrap: nowrap; padding-right: calc(1rem + var(--home-button, 4rem)); }
 		.scene-bar :global(.choices) { flex-wrap: nowrap; overflow-x: auto; }
 		.scene-bar :global(.choice) { flex: none; }
 	}

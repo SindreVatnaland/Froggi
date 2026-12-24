@@ -1,7 +1,8 @@
 <script lang="ts">
 	import Page from '$lib/components/Page.svelte';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { onMount, setContext } from 'svelte';
+	import { onMount, setContext, tick } from 'svelte';
 	import { writable } from 'svelte/store';
 	import { SvelteFlow, Background, Controls, type Node, type Edge } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
@@ -10,6 +11,7 @@
 	import { ownSites, type WebRequest } from '$lib/utils/secrets';
 	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
+	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
@@ -86,6 +88,13 @@
 	}
 
 	let selectedId: string | null = null;
+	/** A card fills in its fields as it opens (a number as text, an empty name): that is nobody's edit. */
+	const opened = async () => {
+		const same = baseline !== null && snap(current()) === baseline;
+		await tick();
+		if (same) baseline = snap(current());
+	};
+	$: if (selectedId) void opened();
 	$: selected = $nodes.find((n) => n.id === selectedId)?.data.node as FlowNode | undefined;
 	$: triggerCount = $nodes.filter((n) => (n.data.node as FlowNode).kind === 'trigger').length;
 
@@ -173,6 +182,16 @@
 		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
 	};
+	// Another page would throw the edits away. The window can close as ever.
+	let leaveFor: string | undefined;
+	let asksToLeave = false;
+	beforeNavigate(({ to, type, cancel }) => {
+		if (type === 'leave' || !to || (leaveFor && type === 'goto') || !draft || baseline === null || snap(draft) === baseline) return;
+		cancel();
+		leaveFor = to.url.pathname + to.url.search + to.url.hash;
+		asksToLeave = true;
+	});
+	$: if (!asksToLeave) leaveFor = undefined;
 	let testing = false;
 	const test = () => {
 		const f = current();
@@ -224,7 +243,7 @@
 				>
 					<Background />
 					<Controls />
-					<FitOnLoad />
+					<FitOnLoad nodes={$nodes} />
 				</SvelteFlow>
 			</div>
 			<aside on:pointerdown={() => (inPanel = true)} on:focusin={() => (inPanel = true)}>
@@ -272,6 +291,8 @@
 		</div>
 	{/if}
 </Page>
+
+<ConfirmModal bind:open={asksToLeave} on:confirm={() => leaveFor && goto(leaveFor)}>Leave without saving "{flow?.name}"?</ConfirmModal>
 
 <style>
 	.enabled { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8125rem; }

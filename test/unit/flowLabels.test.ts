@@ -128,6 +128,8 @@ describe('plain names for the values of flows', () => {
 		expect([
 			say('condition', { type: 'compare', left: '{{didKill}}', op: '==', right: 'true' }),
 			say('condition', { type: 'compare', left: '{{state.players.1.percent}}', op: '>=', right: '100' }),
+			say('condition', { type: 'compare', left: '{{state.links.players}}', op: '!=', right: '' }),
+			say('condition', { type: 'compare', left: '', op: '>', right: '' }),
 			say('condition', { type: 'playerStocks', player: 'current', compare: '==', value: 1 }),
 			say('trigger', { type: 'damageTaken', player: 'any', minDamage: 0 }),
 			say('action', { type: 'httpPost', method: 'POST', url: '{{secret.discord_alerts}}' }),
@@ -135,7 +137,7 @@ describe('plain names for the values of flows', () => {
 			say('action', { type: 'httpPost', url: 'https://' }),
 			say('action', { type: 'list', key: 'clips', op: 'sort', formula: '{{item.score}}', order: 'high' }),
 		]).toEqual([
-			'If Did it kill is yes', 'If Player 1 percent ≥ 100', 'Your stocks = 1', 'Any player takes damage', 'POST discord_alerts', 'POST homey.example.com', 'POST …', 'clips: sort by Item score, highest first',
+			'If Did it kill is yes', 'If Player 1 percent ≥ 100', "If Players' link is not empty", 'If … > …', 'Your stocks = 1', 'Any player takes damage', 'POST discord_alerts', 'POST homey.example.com', 'POST …', 'clips: sort by Item score, highest first',
 		]);
 	});
 

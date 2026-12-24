@@ -3,14 +3,14 @@
 	import { onMount } from 'svelte';
 	import { KeyRound } from 'lucide-svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
-	import { electronEmitter, flows, isElectron, secretAsk, secrets, startgg, webhookProfiles } from '$lib/utils/store.svelte';
+	import { electronEmitter, flows, isElectron, secretAsk, secrets, webhookProfiles } from '$lib/utils/store.svelte';
 	import { webSenders } from '$lib/utils/flowEngine';
 	import { secretsIn } from '$lib/utils/secrets';
 
 	// Stream → Automation → Secrets: the names, where each may be sent and who uses it. Values are never shown.
 	onMount(() => $electronEmitter.emit('FlowsRequest'));
 
-	$: senders = webSenders($flows, $webhookProfiles, $startgg?.discord.secret);
+	$: senders = webSenders($flows, $webhookProfiles);
 	const users = (list: typeof senders, name: string) => list.filter((s) => secretsIn(s.requests).includes(name));
 	let deleting = '';
 	const remove = (name: string) => {

@@ -111,6 +111,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		p2Name: 'As typed on the Dashboard. Player (team) 2\'s name.',
 		bestOf: 'The set\'s length. 3 or 5.',
 		ruleset: 'What is played. singles or doubles.',
+		newSet: 'Not the same two starting over. true / false: false when the set before had the same two names and round, nobody had won it, and it had a link for players elsewhere.',
 	},
 	setEnd: {
 		p1Name: 'As typed on the Dashboard. Player (team) 1\'s name.',
@@ -118,6 +119,16 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		score: 'Games won by Player 1 and Player 2. E.g. 2-1.',
 		winner: 'Who won the set. Their name; empty when it was cancelled.',
 		cancelled: 'Yes when the host closed it before it was decided. true / false.',
+	},
+	resultConfirmed: {
+		result: 'Who beat whom, as a text. E.g. Nova beats Kite 2-1, or: Kite is disqualified, Nova wins.',
+		winner: 'Who won the set. Their name on the Dashboard.',
+		score: 'Games won by Player 1 and Player 2. E.g. 2-1; empty after a DQ, or when start.gg only knows who won.',
+		p1Name: 'As typed on the Dashboard. Player (team) 1\'s name.',
+		p2Name: 'As typed on the Dashboard. Player (team) 2\'s name.',
+		round: 'The round of this match. E.g. Winners Final.',
+		dq: 'Yes when the other one was disqualified. true / false.',
+		corrected: 'Yes when it replaces an earlier result. true / false.',
 	},
 	dolphinConnection: { connected: 'Yes when it connected, no when it disconnected. true / false.' },
 	strikeAction: {
@@ -187,6 +198,7 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	rankChange: 'A ranked player\'s new rank arrives after a ranked game.',
 	setStart: 'A set is started on the Dashboard.',
 	setEnd: 'A set from the Dashboard is won, ended by the host or cancelled.',
+	resultConfirmed: 'start.gg has the result of a set from the Dashboard: you sent it, or somebody entered it there.',
 	dolphinConnection: 'Dolphin connects or disconnects.',
 	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
 	obsReplaySaved: 'OBS saves its replay buffer to a file.',
@@ -206,7 +218,7 @@ const typeOf = (v: unknown) => (typeof v === 'number' ? 'number' : typeof v === 
 
 /** A When card's output: every key it hands on, with type, meaning and example (examples from `samples`). */
 /** Examples that differ per trigger (the shared sample has one value per key name). */
-const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { strikeAction: { player: 'p1' } };
+const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { strikeAction: { player: 'p1' }, setStart: { newSet: true }, resultConfirmed: { score: '2-1', round: 'Winners Final' } };
 
 export function triggerSchema(type: FlowTrigger['type'], samples: Record<string, unknown>): SchemaRow[] {
 	const own = { ...samples, ...TRIGGER_SAMPLES[type] };

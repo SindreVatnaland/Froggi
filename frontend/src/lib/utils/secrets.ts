@@ -16,9 +16,6 @@ export interface SecretInfo {
 	added: boolean;
 }
 
-/** Is this the site of a Discord webhook's address? */
-export const isDiscord = (site: string | null | undefined) => /^https:\/\/((canary|ptb)\.)?discord(app)?\.com$/.test(site ?? '');
-
 /** What the "Add a secret" dialog is opened with: by a card, the Secrets page, or an AI (ask_for_secret). */
 export interface SecretAsk {
 	/** The name is decided already: a card waits for it, or its value is replaced. */

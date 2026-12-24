@@ -213,6 +213,12 @@
 		{#if /^\s*[{[]/.test(d.example ?? '') && !isJson(d.example)}<p class="note error">This JSON has a mistake</p>
 		{:else}<p class="note">"Test" uses it, and the next cards offer its values.</p>{/if}
 	{/if}
+	{#if d.type === 'resultConfirmed'}
+		<select class="field" value={String(!!d.late)} on:change={(e) => { d.late = e.currentTarget.value === 'true' || undefined; changed(); }}>
+			<option value="false">only while that set is on the Dashboard</option>
+			<option value="true">also when the next set has started</option>
+		</select>
+	{/if}
 	{#if d.type === 'dolphinConnection'}
 		<select class="field" value={d.connected === undefined ? 'any' : String(d.connected)} on:change={(e) => { const v = e.currentTarget.value; d.connected = v === 'any' ? undefined : v === 'true'; changed(); }}>
 			<option value="true">connects</option>
@@ -305,7 +311,7 @@
 		<select class="field" bind:value={d.op} on:change={changed}>
 			{#each COMPARE_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 		</select>
-		<KeyField bind:value={d.right} {names} placeholder="100" on:change={changed} />
+		<KeyField bind:value={d.right} {names} placeholder={['==', '!='].includes(d.op) ? 'empty' : '100'} on:change={changed} />
 	{/if}
 
 	{#if d.type === 'setHighlightVideo'}
@@ -505,6 +511,12 @@
 			<select class="field" bind:value={d.overlay} on:change={changed}>
 				<option value="" disabled>Choose an overlay</option>
 				{#each pictured as o (o.id)}<option value={o.id}>{o.title}</option>{/each}
+			</select>
+		</label>
+		<label>Scene
+			<select class="field" bind:value={d.scene} on:change={changed}>
+				<option value={undefined}>The one on stream</option>
+				{#each SCENES as scene}<option value={scene}>{SCENE_LABEL[scene]}</option>{/each}
 			</select>
 		</label>
 	{/if}
