@@ -19,7 +19,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'Your stream follows along',
 			blocks: [
 				{ type: 'text', text: 'Viewers see the striking live: which stages are left and whose turn it is. When a game ends, **the result counts itself** from Slippi.' },
-				{ type: 'image', src: '/image/tutorial/tournament/overlay-striking.jpg', caption: 'The Stage Striking demo overlay on stream.' },
+				{ type: 'image', src: '/image/tutorial/tournament/overlay-striking.jpg', caption: 'The Stage striking demo overlay on stream.' },
 				{ type: 'text', text: 'With OBS connected, OBS switches scenes on its own too: striking between games, the game during a game, your camera after.' },
 			],
 		},
@@ -35,7 +35,7 @@ export const tournamentTutorial: Tutorial = {
 		{
 			title: 'What you need',
 			blocks: [
-				{ type: 'list', items: ['**Froggi** on the PC that plays or spectates the games (Slippi Dolphin)', 'A phone or any browser per player (per team in doubles)', 'For online sets: **ngrok** or **Tailscale** (next page)', 'Optional: your tournament on **start.gg**', 'Optional: OBS connected, and an overlay with a Stage striking scene. The **Stage Striking** demo overlay is ready to use'] },
+				{ type: 'list', items: ['**Froggi** on the PC that plays or spectates the games (Slippi Dolphin)', 'A phone or any browser per player (per team in doubles)', 'For online sets: **ngrok** or **Tailscale** (next page)', 'Optional: your tournament on **start.gg**', 'Optional: OBS connected, and an overlay with a Stage striking scene. The **Stage striking** demo overlay is ready to use'] },
 				{ type: 'text', text: 'Now let\'s set it up.' },
 			],
 		},
@@ -44,7 +44,7 @@ export const tournamentTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'Both players scan **the same QR code** on the dashboard and tap their name. Each phone acts for that player (or team) only, and only on their turn. For the next set the phones ask again.' },
 				{ type: 'list', items: ['**Tailscale** (recommended): a permanent public address. The code works at the venue and online and never changes, so you can **print it**. It is used when its **Public link** is on.', '**ngrok**: a free temporary address for online sets, new each time ngrok starts. Turn it on with the **Online** switch on the dashboard.', '**Neither**: devices on the same Wi-Fi as your PC still work.'] },
-				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them the address, for example on Discord: **Copy link** under the code.' },
+				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them the address: **Copy link** under the code. It opens your Froggi, so only to people you trust.' },
 			],
 		},
 		{
@@ -58,18 +58,20 @@ export const tournamentTutorial: Tutorial = {
 			title: 'Sets from start.gg',
 			blocks: [
 				{ type: 'text', text: 'Is your tournament on **start.gg**? Then the next sets are already there, and the results go back by themselves.' },
-				{ type: 'list', ordered: true, items: ['On the dashboard under **Connectivity**, press **Connect** beside start.gg and follow the two steps.', 'Choose your tournament, then the **station** or **stream** this setup plays.', 'Press **Start** beside a set: names, round and best of are filled in, and start.gg shows it as started. **Best of 3 or 5** can be changed under the names at any time.'] },
+				{ type: 'list', ordered: true, items: ['On the dashboard under **Connectivity**, press **Connect** beside start.gg and follow the steps.', 'Choose your tournament, then the **station** or **stream** this setup plays.', 'Press **Start** beside a set: names, round and best of are filled in, and start.gg shows it as started. **Best of 3 or 5** can be changed under the names at any time.'] },
 				{ type: 'image', src: '/image/tutorial/tournament/startgg.jpg', caption: 'The next sets of a station on the dashboard.' },
-				{ type: 'text', text: 'Every game goes to the bracket as it ends. When the set is over, press **Send result**, and the bracket moves on.' },
+				{ type: 'text', text: 'Every game goes to the bracket as it ends. When the set is over, press **Send result**, and the bracket moves on. Somebody didn\'t come? **DQ…** beside the match. A wrong result? **Correct…** under **Finished matches**.' },
 			],
 		},
 		{
 			title: 'The rules on the phones',
 			blocks: [
 				{ type: 'heading', text: 'Game 1' },
-				{ type: 'list', ordered: true, items: ['**Characters**, double blind: both pick at the same time without seeing each other.', '**Rock, paper, scissors**: 30 seconds, a random pick if time runs out, ties go again.', 'The RPS winner chooses to **strike first or second**, then the starters are struck **1, 2, 1**. The last stage is played.'] },
+				{ type: 'list', ordered: true, items: ['**Characters**, double blind: both pick at the same time without seeing each other.', '**Rock, paper, scissors**: ties go again.', 'The RPS winner chooses to **strike first or second**, then the starters are struck **1, 2, 1**. The last stage is played.'] },
 				{ type: 'heading', text: 'Game 2 and later' },
 				{ type: 'list', ordered: true, items: ['The winner **bans** a stage (no ban in a best of 5).', 'The loser **picks** the stage: not one they already won on (**DSR**), unless both agree on their phones.', 'The winner picks a character, then the loser.'] },
+				{ type: 'heading', text: 'Something went wrong?' },
+				{ type: 'list', items: ['**Not Kite?** at the bottom: you tapped the wrong name.', '**Undo** takes back your last choice, until the other player acts.', 'Lost the connection? The phone comes back to the same place by itself.'] },
 				{ type: 'note', text: '**Doubles:** each team\'s phone picks for **both** teammates and confirms them together. Doubles stages: Battlefield, Dream Land, Final Destination, Pokémon Stadium, Yoshi\'s Story.' },
 			],
 		},
@@ -77,7 +79,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'During the set',
 			blocks: [
 				{ type: 'text', text: '**Results come in by themselves**: when a Slippi game ends, Froggi counts the winner and the phones move on. Online only the set\'s players count, and never ranked or unranked games.' },
-				{ type: 'list', items: ['**The set** at the top: the names, the score, the QR code for the phones and the set\'s games. **Edit games** is the one list of results: Slippi games, games you **add** by hand (characters, stage, winner, stocks left) or **from a replay**, delete, reorder, and **✎ change a winner** with a note (forfeit, DQ, LRAS by mistake). The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Fix set…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which color and port.'] },
+				{ type: 'list', items: ['**The set** at the top: the names, the score, the QR code for the phones and the set\'s games. **Edit games** is the one list of results: Slippi games, games you **add** by hand (characters, stage, winner, stocks left) or **from a replay**, delete, reorder, and **✎ change a winner** with a note (forfeit, DQ, LRAS by mistake). The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. **Timer** gives players 30 seconds to 2 minutes for each step. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Fix set…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which color and port.'] },
 				{ type: 'note', text: 'A disconnect that starts a new Slippi session simply continues the set, and a ranked match in between doesn\'t touch it.' },
 			],
 		},

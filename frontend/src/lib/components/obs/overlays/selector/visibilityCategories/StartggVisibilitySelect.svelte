@@ -12,7 +12,9 @@
 		[VisibilityOption.StartggLowerSeedLeads, 'During the set'],
 		[VisibilityOption.StartggPlayedBefore],
 		[VisibilityOption.StartggSet, 'From "Start" until you close it'],
-		[VisibilityOption.StartggStandings, 'For the box behind them'],
+		[VisibilityOption.StartggStandings, 'For the box behind them all'],
+		[VisibilityOption.StartggRowFilled, 'For the box behind one of them. Set its row under Content'],
+		[VisibilityOption.StartggWinner, 'First place is decided'],
 	];
 </script>
 

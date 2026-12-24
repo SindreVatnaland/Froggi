@@ -9,7 +9,7 @@
 
 <div class="flex flex-col gap-2">
 	<p class="heading">Top players</p>
-	<SelectOption value={CustomElement.TournamentStandingsName} description="Row 1 is the best. For a top 8, add rows 1 to 8" on:select={select}>Name</SelectOption>
+	<SelectOption value={CustomElement.TournamentStandingsName} description="One line. Its settings make a top 8 or 16 of it" on:select={select}>Name</SelectOption>
 	<SelectOption value={CustomElement.TournamentStandingsPlace} description="In the standings" on:select={select}>Place</SelectOption>
 	<SelectOption value={CustomElement.TournamentStandingsRecord} description="For example: 7-1" on:select={select}>Sets won and lost</SelectOption>
 	<SelectOption value={CustomElement.TournamentStandingsSeed} on:select={select}>Their seed</SelectOption>

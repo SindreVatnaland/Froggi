@@ -1,15 +1,14 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import type { GameStartTypeExtended, GameStats } from '$lib/models/types/slippiData';
+	import type { GameStartTypeExtended } from '$lib/models/types/slippiData';
 	import { currentPlayers, electronEmitter, recentGames, strikeState } from '$lib/utils/store.svelte';
 	import { STAGE_DATA, Stage } from '$lib/models/constants/stageData';
 	import { Character } from '$lib/models/enum';
-	import { CHARACTERS_EXTERNAL_INTERNAL } from '$lib/models/constants/characterData';
 	import GameStage from './GameStage.svelte';
 	import CharacterIcon from './CharacterIcon.svelte';
 	import Select from '$lib/components/input/Select.svelte';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
-	import { sidesWith } from '$lib/utils/sides';
+	import { gameByHand, portsOnStream, settingsByHand } from '$lib/utils/gameByHand';
 
 	export let open: boolean;
 	export let selectedGameIndex: number;
@@ -29,17 +28,9 @@
 	let stageId: number = Stage.BATTLEFIELD;
 
 	const fill = () => { // once, as it opens
-		ports = $currentPlayers?.length > 1 ? [$currentPlayers[0].playerIndex, $currentPlayers[1].playerIndex] : [0, 1];
+		ports = portsOnStream($currentPlayers);
 		const last = $strikeState?.elsewhere ? undefined : $recentGames.at(-1)?.settings; // another match's characters are not the set's
-		settings =
-			last && ports.every((port) => findSettingsPlayer(last.players, port))
-				? last
-				: ({
-						players: ports.map((port, side) => ({ playerIndex: port, port: port + 1, characterId: Character.Falcon, startStocks: 4, characterColor: 0, connectCode: '', displayName: `Player ${side + 1}`, userId: '' })),
-						matchInfo: {},
-						timerType: 2,
-						startingTimerSeconds: 480,
-				  } as unknown as GameStartTypeExtended);
+		settings = settingsByHand(last, ports);
 		characters = ports.map((port, side) => preset?.chars[side] ?? findSettingsPlayer(settings.players, port)?.characterId ?? Character.Falcon);
 		stocks = [...(preset?.stocks ?? [0, 0])];
 		stageId = preset?.stageId ?? settings.stageId ?? Stage.BATTLEFIELD;
@@ -53,25 +44,7 @@
 	};
 
 	const addGame = () => {
-		$electronEmitter.emit(
-			'RecentGamesMock',
-			{
-				gameEnd: { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: [0, 1, 2, 3].map((port) => ({ playerIndex: port, position: winner !== null && port === ports[winner] ? 0 : 1 })) },
-				isMock: true,
-				lastFrame: {
-					frame: 0,
-					followers: [],
-					players: Object.fromEntries(ports.map((port, side) => [port, { pre: {}, post: { playerIndex: port, internalCharacterId: CHARACTERS_EXTERNAL_INTERNAL[characters[side]], stocksRemaining: stocks[side] } }])),
-				},
-				postGameStats: null,
-				score: [0, 0],
-				settings: { ...settings, stageId, players: settings.players.map((p) => (ports.includes(p?.playerIndex) ? { ...p, characterId: characters[ports.indexOf(p.playerIndex)] } : p)) },
-				sides: sidesWith(settings, ports),
-				timestamp: null,
-				isReplay: false,
-			} as unknown as GameStats,
-			selectedGameIndex,
-		);
+		$electronEmitter.emit('RecentGamesMock', gameByHand({ settings, ports, stageId, characters, stocks, winner }), selectedGameIndex);
 		open = false;
 	};
 </script>

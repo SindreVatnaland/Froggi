@@ -4,10 +4,12 @@ import { ElectronStrikeStore } from './store/storeStrike';
 import { ElectronGamesStore, IDLE_MS } from './store/storeGames';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import type { StrikeEvent } from '../../frontend/src/lib/models/types/flow';
-import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { type MessageEvents, TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
-import type { GameRecord, RpsChoice, StageLogEntry, StrikeRuleset, StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
-import { STRIKE_RULESETS } from '../../frontend/src/lib/models/types/stageStriking';
+import type { GameRecord, RpsChoice, StageLogEntry, StrikeRuleset, StrikeState, StrikeTimer } from '../../frontend/src/lib/models/types/stageStriking';
+import { STRIKE_RULESETS, STRIKE_TIMERS } from '../../frontend/src/lib/models/types/stageStriking';
+import { mustAct, strikeTurn, timeLeftOf } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { STRIKE_PLAYER_TOPICS } from '../../frontend/src/lib/utils/authTopics';
 import type { GameStartTypeExtended, GameStats, Player } from '../../frontend/src/lib/models/types/slippiData';
 import { getGameMode, getWinnerSide } from '../../frontend/src/lib/utils/gamePredicates';
 import { orderTeams, type TeamsPlayer } from '../../frontend/src/lib/utils/teams';
@@ -25,7 +27,6 @@ import { isEqual } from 'lodash';
 // counterpick Pokémon Stadium. Doubles: see STRIKE_RULESETS.
 export const DEFAULT_STARTERS = STRIKE_RULESETS.singles.starters;
 export const DEFAULT_COUNTERPICKS = STRIKE_RULESETS.singles.counterpicks;
-const RPS_DURATION_MS = 30000;
 const RPS_CHOICES: RpsChoice[] = ['rock', 'paper', 'scissors'];
 
 /** Who can be picked: Captain Falcon (0) to Ganondorf (25). */
@@ -48,7 +49,9 @@ export function makeLobbyState(): StrikeState {
 		strikeOrder: [],
 		strikeOrderIndex: 0,
 		rps: { p1: null, p2: null, winner: null },
-		rpsDeadline: null,
+		timer: 0,
+		deadline: null,
+		timeLeft: null,
 		characters: { p1: null, p2: null },
 		partnerCharacters: { p1: null, p2: null },
 		dsrStages: { p1: [], p2: [] },
@@ -76,13 +79,14 @@ function playersBySlot(game: GameStats): (PlayerType | undefined)[] {
 }
 
 /** A finished game seen from the set: winner side (0 = set Player/Team 1), the characters as in playersBySlot, and the
- *  stocks left per side when they show who won (not after a quit, or when the host changed the result). */
+ *  stocks left per side when they show who won (not after a quit, or when the host changed the result). A game added by
+ *  hand has 1 to 0 when only its winner was chosen: that says nothing about the stocks. */
 export function setSlotResult(game: GameStats, games: GameStats[] = [game]): { winner: 0 | 1 | undefined; chars: (number | null)[]; stocks?: [number, number] } {
 	const slots = playersBySlot(game);
 	const winner = getWinnerSide(game, games);
 	const left = (p: PlayerType | undefined) => (p && game.lastFrame?.players?.[p.playerIndex]?.post?.stocksRemaining) || 0;
 	const stocks: [number, number] = [left(slots[0]) + left(slots[2]), left(slots[1]) + left(slots[3])];
-	const shown = winner !== undefined && !game.resultOverride && !game.isMock && stocks[winner] > stocks[winner === 0 ? 1 : 0];
+	const shown = winner !== undefined && !game.resultOverride && (!game.isMock || stocks[winner] > 1) && stocks[winner] > stocks[winner === 0 ? 1 : 0];
 	return { winner, chars: slots.map((p) => p?.characterId ?? null), ...(shown ? { stocks } : {}) };
 }
 
@@ -190,7 +194,7 @@ function flipped(s: StrikeState): StrikeState {
 		lastWinner: flip(s.lastWinner),
 		currentStriker: flip(s.currentStriker),
 		strikeOrder: s.strikeOrder.map(([p, n]) => [other(p), n] as [1 | 2, number]),
-		connectedPlayers: s.connectedPlayers.map((p) => other(p)),
+		connectedPlayers: s.connectedPlayers.map((p) => other(p)).sort(),
 		agreement: s.agreement ? { ...s.agreement, requestedBy: other(s.agreement.requestedBy) } : s.agreement,
 		setWinner: flip(s.setWinner ?? null),
 		stageLog: (s.stageLog ?? []).map((e) => ({ ...e, player: flip(e.player) })),
@@ -212,6 +216,12 @@ function partnersSwapped(s: StrikeState, side: 'p1' | 'p2'): StrikeState {
 		characters: { ...s.characters, [side]: partner[side] },
 	};
 }
+
+/** One step for the timer, or one turn of it: everything that is chosen in it shares its time. */
+const stepOf = (s: StrikeState) => [s.gameNum, s.phase, s.strikeOrderIndex, ...Object.values(strikeTurn(s))].join();
+
+/** What was chosen, without what changes by itself around it. */
+const choices = (s: StrikeState) => JSON.parse(JSON.stringify({ ...s, updatedAt: 0, timer: 0, deadline: 0, timeLeft: 0, connectedPlayers: [], canUndo: false, mayUndo: null }));
 
 /** A game of the set was played, on Slippi: not only added by hand. */
 const wasPlayed = (s: StrikeState) => s.games.some((g) => !g.warmup && g.byName !== 'game');
@@ -239,9 +249,13 @@ const playOn = ([one, two]: (string | undefined)[], p1Name: string, p2Name: stri
 @singleton()
 export class ElectronSetService {
 	private state: StrikeState = makeLobbyState();
-	/** States before each striking action — host undo (in memory only). */
-	private history: StrikeState[] = [];
-	private rpsTimer: ReturnType<typeof setTimeout> | null = null;
+	/** The state before each striking action, and whose phone did it (null = the host). In memory only. */
+	private history: { state: StrikeState; by: 1 | 2 | null }[] = [];
+	/** States a player took back: flows heard of them already. */
+	private takenBack: unknown[] = [];
+	/** Each connected phone's link (1 or 2), by its connection. */
+	private phones = new Map<string, 1 | 2>();
+	private rpsTimer: ReturnType<typeof setTimeout> | undefined;
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -256,14 +270,16 @@ export class ElectronSetService {
 		this.log = scopedLog(this.log, 'StageStriking');
 		this.log.info('Initializing Set Service');
 		const persisted = this.strikeStore.getStrikeState();
-		if (persisted) this.state = { ...persisted, canUndo: false };
-		if (this.state.phase !== 'lobby' && this.state.updatedAt && Date.now() - this.state.updatedAt > IDLE_MS) {
-			this.log.info('Ending a set that was idle for over 3 hours');
-			this.state = makeLobbyState();
+		if (persisted) {
+			// The phones come back by themselves in a moment. A step whose time was running starts over: nobody could act while Froggi was closed.
+			this.state = { ...makeLobbyState(), ...persisted, canUndo: false, mayUndo: null, connectedPlayers: [], deadline: null, timeLeft: persisted.deadline == null ? (persisted.timeLeft ?? null) : null };
+			if (this.state.phase !== 'lobby' && this.state.updatedAt && Date.now() - this.state.updatedAt > IDLE_MS) {
+				this.log.info('Ending a set that was idle for over 3 hours');
+				this.state = { ...makeLobbyState(), timer: this.state.timer };
+				this.newTokens();
+			}
 			this.strikeStore.setStrikeState(this.state);
-			this.newTokens();
 		}
-		this.resumeRpsTimer();
 		this.initListeners();
 		if (this.state.phase === 'lobby') return;
 		setImmediate(() => {
@@ -285,6 +301,7 @@ export class ElectronSetService {
 	private newTokens(): { 1: string; 2: string } {
 		const tokens = { 1: crypto.randomBytes(12).toString('hex'), 2: crypto.randomBytes(12).toString('hex') };
 		this.strikeStore.setPlayerTokens(tokens);
+		this.phones.clear();
 		return tokens;
 	}
 
@@ -298,8 +315,12 @@ export class ElectronSetService {
 		if (token === undefined) return undefined;
 		const tokens = this.tokens();
 		const link = token === tokens[1] ? 1 : token === tokens[2] ? 2 : null;
-		// Swapped sides: each phone keeps its link and now plays the other side.
-		return link && this.state.sidesSwapped ? other(link) : link;
+		return link && this.link(link);
+	}
+
+	/** The link of a player, or the player of a link. Swapped sides: each phone keeps its link and now plays the other side. */
+	private link(player: 1 | 2): 1 | 2 {
+		return this.state.sidesSwapped ? other(player) : player;
 	}
 
 	/**
@@ -309,7 +330,7 @@ export class ElectronSetService {
 	swapSides(kind: 'sides' | 'team1' | 'team2') {
 		if (this.state.phase === 'lobby') return;
 		const swap = (s: StrikeState) => (kind === 'sides' ? flipped(s) : partnersSwapped(s, kind === 'team1' ? 'p1' : 'p2'));
-		this.history = this.history.map(swap); // a step back isn't back to the old sides
+		this.history = this.history.map(({ state, by }) => ({ state: swap(state), by: kind === 'sides' && by ? other(by) : by })); // a step back isn't back to the old sides
 		this.setState(swap(this.state));
 	}
 
@@ -322,7 +343,7 @@ export class ElectronSetService {
 		const people = flipped(s);
 		const games = s.games.map((g, i) => (g.byName === 'game' ? people.games[i] : g.byName ? { ...g, winner: people.games[i].winner } : g));
 		const played = games.some((g) => !g.warmup && !g.byName); // somebody else won them now
-		this.history = played ? [] : this.history.map(flipped); // else the wrong one had the turn in those steps
+		this.history = played ? [] : this.history.map(({ state, by }) => ({ state: flipped(state), by: by && other(by) })); // else the wrong one had the turn in those steps
 		this.setState({
 			...people,
 			...tally(games),
@@ -375,6 +396,8 @@ export class ElectronSetService {
 		if (!this.isPlaying(settings)) return;
 		this.seen ||= players.every((p) => !p.connectCode);
 		this.pickedFor = settings.randomSeed ?? undefined;
+		this.history = this.history.map(({ state }) => ({ state, by: null })); // it is played with what they chose: only the host goes back now
+		if (this.state.mayUndo) this.setState(this.state, true);
 		// The names on stream are right from the first second. Proven only when the game counts: this can be a warm-up.
 		if (!proven(this.state) && sidesFit(this.state, players.map((p) => this.called(p))) === false) this.swapPeople();
 	}
@@ -430,9 +453,14 @@ export class ElectronSetService {
 		return this.state;
 	}
 
-	private setState(state: StrikeState) {
-		this.state = { ...state, canUndo: this.history.length > 0, elsewhere: this.isElsewhere(state), updatedAt: Date.now() };
+	/** `quiet` = nothing was chosen or decided: flows don't hear of it. */
+	private setState(state: StrikeState, quiet = false) {
+		this.state = this.timed({ ...state, canUndo: this.history.length > 0, mayUndo: this.undoable(state), elsewhere: this.isElsewhere(state), updatedAt: quiet ? state.updatedAt : Date.now() });
 		this.strikeStore.setStrikeState(this.state);
+		clearTimeout(this.rpsTimer);
+		if (this.state.phase === 'rps' && this.state.deadline !== null) this.rpsTimer = setTimeout(() => this.onRpsTimeout(), timeLeftOf(this.state)!);
+		if (quiet) return;
+		if (!this.playerActing) this.takenBack = [];
 		// Not a player's choice (game reported, set start, host…): flows hear "change" — once per moment.
 		if (!this.playerActing && !this.changePending) {
 			this.changePending = true;
@@ -462,30 +490,27 @@ export class ElectronSetService {
 		});
 	}
 
-	private clearRpsTimer() {
-		if (this.rpsTimer) { clearTimeout(this.rpsTimer); this.rpsTimer = null; }
+	/**
+	 * The timer of a state: every step and turn starts with the whole time. It runs only while everybody who has to act has a
+	 * phone here, and goes on where it was when one comes back: dropping out gives nobody more time. After a pause it starts over.
+	 */
+	private timed(s: StrikeState): StrikeState {
+		const who = mustAct(s);
+		if (!s.timer || s.paused || !who.length) return { ...s, deadline: null, timeLeft: null };
+		const left = stepOf(s) === stepOf(this.state) ? timeLeftOf(s) : null;
+		if (!who.every((player) => s.connectedPlayers.includes(player))) return { ...s, deadline: null, timeLeft: left };
+		const ms = left ?? s.timer * 1000;
+		return { ...s, deadline: (left !== null && s.deadline) || Date.now() + ms, timeLeft: ms };
 	}
 
-	/** After a restart mid-RPS, finish the countdown that was running (resolves at once if it expired). */
-	private resumeRpsTimer() {
-		if (this.state.phase !== 'rps' || this.state.rpsDeadline === null) return;
-		this.rpsTimer = setTimeout(() => this.onRpsTimeout(), Math.max(0, this.state.rpsDeadline - Date.now()));
-	}
-
-	/** Start the 30s RPS countdown once both players are connected. No-op if already running or not in rps phase. */
-	private maybeStartRpsTimer(s: StrikeState) {
-		if (s.phase !== 'rps') return;
-		if (s.rpsDeadline !== null) return; // already running
-		const connected = s.connectedPlayers ?? [];
-		if (!connected.includes(1) || !connected.includes(2)) return;
-		s.rpsDeadline = Date.now() + RPS_DURATION_MS;
-		this.clearRpsTimer();
-		this.rpsTimer = setTimeout(() => this.onRpsTimeout(), RPS_DURATION_MS);
+	/** The host's choice, for this set and the next ones. The running step starts over with it. */
+	setTimer(timer: StrikeTimer) {
+		if (!STRIKE_TIMERS.includes(timer) || timer === this.state.timer) return;
+		this.setState({ ...this.state, timer, deadline: null, timeLeft: null }, true);
 	}
 
 	/** Auto-pick a random choice for any player who hasn't chosen, then resolve. */
 	private onRpsTimeout() {
-		this.rpsTimer = null;
 		const s = { ...this.state, rps: { ...this.state.rps } };
 		if (s.phase !== 'rps') return;
 		if (!s.rps.p1) s.rps.p1 = RPS_CHOICES[Math.floor(Math.random() * 3)];
@@ -493,20 +518,15 @@ export class ElectronSetService {
 		this.resolveRps(s);
 	}
 
-	/** Apply an RPS result. On a tie, reset choices and restart the countdown. Mutates and commits `s`. */
+	/** Apply an RPS result. On a tie both choose again, with the whole time. Mutates and commits `s`. */
 	private resolveRps(s: StrikeState) {
 		if (!s.rps.p1 || !s.rps.p2) { this.setState(s); return; }
 		const winner = rpsResolve(s.rps.p1, s.rps.p2);
 		if (!winner) {
-			// Tie — fresh round, fresh 30s
 			s.rps = { p1: null, p2: null, winner: null };
-			s.rpsDeadline = Date.now() + RPS_DURATION_MS;
-			this.clearRpsTimer();
-			this.rpsTimer = setTimeout(() => this.onRpsTimeout(), RPS_DURATION_MS);
+			s.deadline = s.timeLeft = null;
 		} else {
 			s.rps = { ...s.rps, winner };
-			s.rpsDeadline = null;
-			this.clearRpsTimer();
 			// The RPS winner chooses whether to strike first or second.
 			s.currentStriker = winner;
 			s.phase = 'rpsResult';
@@ -517,9 +537,8 @@ export class ElectronSetService {
 	/** These two are done: nobody is connected any more, and the next players get new links. */
 	private closeSet() {
 		if (this.state.phase !== 'lobby') this.closed = this.state;
-		this.clearRpsTimer();
 		this.history = [];
-		this.setState(makeLobbyState());
+		this.setState({ ...makeLobbyState(), timer: this.state.timer });
 		this.storeLiveStats.setBestOf(3); // what every other game is counted by
 		this.sendTokens(this.newTokens());
 	}
@@ -530,7 +549,6 @@ export class ElectronSetService {
 	private shown: string[] = [];
 
 	startSet(p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement = true, ruleset: StrikeRuleset = 'singles', tags?: { p1: [string, string]; p2: [string, string] }, round = '') {
-		this.clearRpsTimer();
 		this.history = [];
 		const fallback = ruleset === 'doubles' ? ['Team 1', 'Team 2'] : ['Player 1', 'Player 2'];
 		this.setState({
@@ -545,7 +563,8 @@ export class ElectronSetService {
 			counterpicks: [...STRIKE_RULESETS[ruleset].counterpicks],
 			phase: 'charSelect',
 			// Whose links stay (a rematch): the same phones, each for the same name.
-			connectedPlayers: this.state.connectedPlayers ?? [],
+			connectedPlayers: this.state.connectedPlayers,
+			timer: this.state.timer,
 			sidesSwapped: this.state.sidesSwapped,
 			teamMembers: ruleset === 'doubles' ? withTypedTags(teamMembersOf(this.storeLiveStats.getGameSettings()?.players), tags) : null,
 		});
@@ -630,7 +649,6 @@ export class ElectronSetService {
 			if (s.characters.p1 !== null && s.characters.p2 !== null) {
 				// Game 1 stage not decided yet → RPS + striking; a replayed warmup keeps its stage.
 				s.phase = s.finalStageId !== null ? 'playing' : 'rps';
-				this.maybeStartRpsTimer(s);
 			}
 		} else if (s.phase === 'charLock') {
 			if (player !== s.lastWinner) return;
@@ -697,7 +715,6 @@ export class ElectronSetService {
 	 * reporting, e.g. start.gg); without one the set is cancelled. Phone links stay the same.
 	 */
 	endMatch(winner: 1 | 2 | null) {
-		this.clearRpsTimer();
 		if (winner === null) {
 			this.closeSet();
 			this.log.info('Match cancelled by the host');
@@ -746,27 +763,46 @@ export class ElectronSetService {
 	/** The game that ran at "Cancel game". */
 	private cancelled: string | undefined;
 
-	/** Run a striking action; if it changed the state, remember the state before it (host undo). */
-	private act<T>(fn: () => T): T {
-		const before = structuredClone(this.state);
-		this.history.push(before);
-		const result = fn();
-		const strip = (st: StrikeState) => JSON.stringify({ ...st, updatedAt: 0, rpsDeadline: 0, connectedPlayers: [], canUndo: false });
-		if (strip(before) === strip(this.state)) this.history = this.history.filter((state) => state !== before);
-		else if (this.history.length > 50) this.history.shift();
-		return result;
+	/** Run a striking action. If it changed something, remember the state before it and who did it (null = the host).
+	 *  false = nothing happened. */
+	private act(fn: () => unknown, by: 1 | 2 | null = null): boolean {
+		const step = { state: { ...structuredClone(this.state), timeLeft: timeLeftOf(this.state) }, by };
+		this.history.push(step);
+		fn();
+		if (isEqual(choices(step.state), choices(this.state))) {
+			this.history = this.history.filter((other) => other !== step);
+			if (this.state.canUndo !== this.history.length > 0 || this.state.mayUndo !== this.undoable()) this.setState(this.state, true);
+			return false;
+		}
+		if (this.history.length > 50) this.history.shift();
+		return true;
 	}
 
-	/** Host: step back one striking action. */
-	undoAction() {
-		const prev = this.history.pop();
+	/** Whose phone may take back its last action: nobody has acted since, no game runs with it, and the other one has seen
+	 *  nothing they could use. */
+	private undoable(s = this.state): 1 | 2 | null {
+		const { state: before, by } = this.history.at(-1) ?? { by: null };
+		if (!before || !by || s.paused || (s.phase === 'playing' && this.running())) return null;
+		// Both choose at the same time: only until the other one has chosen too (a tie asks both again).
+		if (before.phase === 'charSelect' || before.phase === 'rps') return s.phase === before.phase && !mustAct(s).includes(by) ? by : null;
+		// A request to play a stage that DSR blocks has its own way back.
+		return (s.agreement ?? before.agreement)?.requestedBy === by ? null : by;
+	}
+
+	/** Step back one striking action: the host any, `by` (a player on their phone) only their own last one. */
+	undoAction(by: 1 | 2 | null = null) {
+		if (by && by !== this.undoable()) return;
+		const prev = this.history.pop()?.state;
 		if (!prev) return;
-		this.clearRpsTimer();
 		if (prev.phase === 'playing') this.cancelled = undefined; // the game counts again
+		if (by) this.takenBack.push(choices(this.state));
 		// A step of the players goes back. Not who they are, what the host learned about them, or who is connected.
-		const { p1Name, p2Name, teamMembers, sidesSwapped, sidesSure, setPlayers, games, connectedPlayers, paused } = this.state;
-		this.setState({ ...prev, p1Name, p2Name, teamMembers, sidesSwapped, sidesSure, setPlayers, games, connectedPlayers, paused, rpsDeadline: null });
-		this.log.info('Host undid the last striking action');
+		const { p1Name, p2Name, teamMembers, sidesSwapped, sidesSure, setPlayers, games, connectedPlayers, paused, timer, deadline, timeLeft } = this.state;
+		// The host starts the step over, a player only has the time they had left.
+		const clock = !by || timer !== prev.timer ? { deadline: null, timeLeft: null } : stepOf(prev) === stepOf(this.state) ? { deadline, timeLeft } : { deadline: null, timeLeft: prev.timeLeft };
+		this.state = { ...prev, p1Name, p2Name, teamMembers, sidesSwapped, sidesSure, setPlayers, games, connectedPlayers, paused, timer, ...clock };
+		this.setState(this.state, !!by);
+		this.log.info(by ? `Player ${by} took back their last action` : 'Host undid the last striking action');
 	}
 
 	/** Host: start the current step over. */
@@ -775,7 +811,7 @@ export class ElectronSetService {
 	}
 
 	private restartStepNow() {
-		const s = { ...this.state };
+		const s: StrikeState = { ...this.state, deadline: null, timeLeft: null };
 		// The step starts over: this game's strikes / bans / picks go from the log.
 		if (['striking', 'stageBan', 'stagePick', 'charLock', 'charPick', 'rps', 'rpsResult'].includes(s.phase)) s.stageLog = (s.stageLog ?? []).filter((e) => e.game !== s.gameNum);
 		switch (s.phase) {
@@ -786,7 +822,6 @@ export class ElectronSetService {
 			case 'rps':
 			case 'rpsResult':
 				s.rps = { p1: null, p2: null, winner: null };
-				s.rpsDeadline = null;
 				s.phase = 'rps';
 				s.currentStriker = null;
 				break;
@@ -805,7 +840,6 @@ export class ElectronSetService {
 				return;
 		}
 		this.setState(s);
-		this.maybeStartRpsTimer(this.state);
 		this.log.info(`Host restarted the ${s.phase} step`);
 	}
 
@@ -872,12 +906,22 @@ export class ElectronSetService {
 		this.setState({ ...s, characters: NOBODY, partnerCharacters: NOBODY, phase: first ? 'charSelect' : 'charLock', currentStriker: first ? null : s.lastWinner });
 	}
 
-	playerConnect(player: 1 | 2) {
-		const already = this.state.connectedPlayers ?? [];
-		if (already.includes(player)) return; // a phone that woke up: it gets the state anyway
-		const s = { ...this.state, connectedPlayers: [...already, player] };
-		this.maybeStartRpsTimer(s); // starts the 30s clock once both are in
-		this.setState(s);
+	/** A phone is here, for this player. */
+	playerConnect(player: 1 | 2, device = `${player}`) {
+		this.phones.set(device, this.link(player));
+		this.seats();
+	}
+
+	/** It left the page, or its connection is gone. */
+	playerGone(device: string) {
+		if (this.phones.delete(device)) this.seats();
+	}
+
+	/** Who has a phone here now: two can hold the same place. */
+	private seats() {
+		const links = [...this.phones.values()];
+		const connectedPlayers = ([1, 2] as const).filter((player) => links.includes(this.link(player)));
+		if (!isEqual(connectedPlayers, this.state.connectedPlayers)) this.setState({ ...this.state, connectedPlayers }, true);
 	}
 
 	private initListeners() {
@@ -908,41 +952,49 @@ export class ElectronSetService {
 		});
 		// Player striking actions also bring the Strike Phase scene up (after Post Game).
 		// `event` names what happened, `actor` who did it — both read before the action changes the state.
-		const striking = <A extends unknown[]>(event: StrikeEvent | (() => StrikeEvent), actor: (first: A[0]) => 1 | 2 | null, fn: (...args: A) => unknown) => (...args: A) => {
+		const striking = <T extends keyof typeof STRIKE_PLAYER_TOPICS>(topic: T, event: StrikeEvent | (() => StrikeEvent), actor: (first: Parameters<MessageEvents[T]>[0]) => 1 | 2 | null, fn: (...args: Parameters<MessageEvents[T]>) => unknown) => this.clientEmitter.on(topic, ((...args: Parameters<MessageEvents[T]>) => {
 			if (this.state.phase === 'lobby' || this.state.phase === 'setComplete') return;
 			const what = typeof event === 'function' ? event() : event;
 			const who = actor(args[0]);
+			const by = this.tokenPlayer(args[STRIKE_PLAYER_TOPICS[topic]!] as string | undefined) ?? null;
 			this.playerActing = true;
-			let accepted: unknown;
+			let happened = false;
 			try {
-				accepted = this.act(() => fn(...args));
+				happened = this.act(() => fn(...args), by);
 			} finally {
 				this.playerActing = false;
 			}
-			if (accepted === false) return; // rejected (wrong player / not their turn)
+			if (!happened) return; // rejected (wrong player, not their turn), or a second tap
+			// The same again after they took it back: flows heard that.
+			if (this.takenBack.some((state) => isEqual(state, choices(this.state)))) return;
+			this.takenBack = [];
 			this.announce(what, who);
-		};
+		}) as MessageEvents[T]);
 		// Phones may only act as themselves (player-argument events) or on their own turn. What they send is checked before it is
 		// kept: a made-up value in the state breaks whatever reads it, also after a restart.
 		const own = (token: string | undefined, player: 1 | 2) => this.allowedAs(token, player);
 		const turn = (token: string | undefined) => this.allowedAs(token, this.state.currentStriker);
-		this.clientEmitter.on('RpsChoice', striking('rps', (player) => player, (player, choice, token) => own(token, player) && RPS_CHOICES.includes(choice) && this.rpsChoice(player, choice)));
-		this.clientEmitter.on('RpsWinnerOrder', striking('order', () => this.state.rps.winner, (first, token) => this.allowedAs(token, this.state.rps.winner) && (first === 1 || first === 2) && this.rpsWinnerOrder(first)));
-		this.clientEmitter.on('StrikeStage', striking(() => (this.state.phase === 'stageBan' ? 'ban' : 'strike'), () => this.state.currentStriker, (stageId, token) => turn(token) && this.strikeStage(stageId)));
-		this.clientEmitter.on('PickStage', striking('pick', () => this.state.currentStriker, (stageId, token) => turn(token) && this.pickStage(stageId)));
-		this.clientEmitter.on('SelectCharacter', striking('character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && isCharacter(charId) && (this.state.ruleset !== 'doubles' || isCharacter(partnerCharId)) && this.selectCharacter(player, charId, partnerCharId)));
+		striking('RpsChoice', 'rps', (player) => player, (player, choice, token) => own(token, player) && RPS_CHOICES.includes(choice) && this.rpsChoice(player, choice));
+		striking('RpsWinnerOrder', 'order', () => this.state.rps.winner, (first, token) => this.allowedAs(token, this.state.rps.winner) && (first === 1 || first === 2) && this.rpsWinnerOrder(first));
+		striking('StrikeStage', () => (this.state.phase === 'stageBan' ? 'ban' : 'strike'), () => this.state.currentStriker, (stageId, token) => turn(token) && this.strikeStage(stageId));
+		striking('PickStage', 'pick', () => this.state.currentStriker, (stageId, token) => turn(token) && this.pickStage(stageId));
+		striking('SelectCharacter', 'character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && isCharacter(charId) && (this.state.ruleset !== 'doubles' || isCharacter(partnerCharId)) && this.selectCharacter(player, charId, partnerCharId));
 		this.clientEmitter.on('StrikeSetName', (player, name, token) => {
 			const who = this.tokenPlayer(token);
 			if (who !== undefined && who !== player) return; // a phone may only rename itself
 			this.setName(player, String(name ?? ''));
 		});
-		this.clientEmitter.on('StrikeAgreeRequest', striking('agreement', (player) => player, (player, stageId, token) => own(token, player) && this.requestAgreement(player, stageId)));
-		this.clientEmitter.on('StrikeAgreeResponse', striking('agreement', (player) => player, (player, accept, token) => own(token, player) && this.answerAgreement(player, accept)));
+		striking('StrikeAgreeRequest', 'agreement', (player) => player, (player, stageId, token) => own(token, player) && this.requestAgreement(player, stageId));
+		striking('StrikeAgreeResponse', 'agreement', (player) => player, (player, accept, token) => own(token, player) && this.answerAgreement(player, accept));
 		this.clientEmitter.on('StrikePeople', (swapped) => this.people(swapped === true));
 		this.clientEmitter.on('StrikeEndMatch', (winner) => this.act(() => this.endMatch(winner)));
-		this.clientEmitter.on('StrikeUndoAction', () => this.undoAction());
+		this.clientEmitter.on('StrikeUndoAction', (_player, token) => {
+			const who = this.tokenPlayer(token);
+			if (who !== null) this.undoAction(who);
+		});
 		this.clientEmitter.on('StrikeRestartStep', () => this.restartStep());
 		this.clientEmitter.on('StrikePause', (paused) => this.setPaused(paused));
+		this.clientEmitter.on('StrikeTimer', (seconds) => this.setTimer(seconds));
 		this.clientEmitter.on('ReportWinner', (player) => this.act(() => this.reportWinner(player)));
 		this.localEmitter.on('RecentGames', (games) => {
 			this.syncFromGames(games ?? []);
@@ -957,12 +1009,15 @@ export class ElectronSetService {
 		this.clientEmitter.on('StrikeNewCode', () => {
 			this.strikeStore.newStation();
 			this.sendTokens(this.newTokens());
-			this.setState({ ...this.state, connectedPlayers: [] });
+			this.seats();
 		});
 		this.localEmitter.on('SidesSwapped', (kind) => this.swapSides(kind));
 		this.localEmitter.on('CurrentPlayers', (players) => (this.shown = (players ?? []).map((p) => p?.displayName ?? '')));
-		this.clientEmitter.on('StrikePlayerConnect', (player, token) => {
-			if (this.allowedAs(token, player)) this.playerConnect(player);
+		this.clientEmitter.on('StrikePlayerConnect', (player, token, device) => {
+			const who = this.tokenPlayer(token) ?? (token === undefined ? player : null); // the link tells: the page doesn't know yet that sides were swapped
+			if (who === 1 || who === 2) this.playerConnect(who, device);
 		});
+		this.clientEmitter.on('StrikePlayerLeave', (player, _token, device) => this.playerGone(device ?? `${player}`));
+		this.localEmitter.on('DeviceGone', (device) => this.playerGone(device));
 	}
 }

@@ -4,7 +4,7 @@ import { ElectronSetService, DEFAULT_COUNTERPICKS, DEFAULT_STARTERS, setSlotResu
 import { ElectronStrikeStore } from '../../electron/services/store/storeStrike';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
-import { setWinnerOf, stageStatus } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { bansLeft, setWinnerOf, stageStatus, timerText } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { isAllowedUnauthenticated } from '../../frontend/src/lib/utils/authTopics';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
@@ -21,10 +21,10 @@ function setup(persisted?: StrikeState, gameSettings?: unknown) {
 	let games: GameStats[] = [];
 	let scene = LiveStatsScene.Menu;
 	const setStatsScene = jest.fn((x) => { scene = x; });
-	const storeLiveStats = { setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
+	const storeLiveStats = { playing: undefined as GameStats['settings'] | undefined, setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
 	const messageHandler = { sendMessage: jest.fn() };
 	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never, { tagOf: () => undefined } as never);
-	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, messageHandler, strikeStore, storeGames, tokens: () => strikeStore.getPlayerTokens()!,
+	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, storeLiveStats, messageHandler, strikeStore, storeGames, tokens: () => strikeStore.getPlayerTokens()!,
 		/** The list on stream has exactly these games now. */
 		list: (...now: GameStats[]) => { games = now; localEmitter.emit('RecentGames', games); },
 		otherList: () => { onStream = false; } };
@@ -53,6 +53,9 @@ const slippiGame = (winnerPort: number, stageId = 31, ports: [number, number] = 
 	lastFrame: { frame: 1, players: Object.fromEntries(ports.map((p, i) => [p, { post: { stocksRemaining: i + 1, percent: i * 10 } }])) },
 	settings: { stageId, players: ports.map((p) => ({ playerIndex: p, port: p + 1, connectCode: '' })), matchInfo: {} },
 } as unknown as GameStats);
+
+const P1 = 'a'.repeat(24);
+const P2 = 'b'.repeat(24);
 
 afterEach(() => jest.useRealTimers());
 
@@ -197,19 +200,157 @@ describe('Stage striking — games Slippi played', () => {
 	});
 });
 
-describe('Stage striking — RPS timer', () => {
-	it('resumes an expired countdown after a restart and auto-picks', () => {
-		jest.useFakeTimers();
-		const persisted = { ...setup().service.getState(), phase: 'rps', rpsDeadline: Date.now() - 1000, rps: { p1: 'rock', p2: null, winner: null } } as StrikeState;
-		const { state } = setup(persisted);
-		jest.runAllTimers();
-		expect(state().rps.p2).not.toBeNull();
-		expect(['rpsResult', 'rps']).toContain(state().phase); // tie → new round
+describe('Stage striking — the timer', () => {
+	const S = 1000;
+	/** Two phones that are connected, a clock that only moves when it is told to, and the timer. */
+	const timed = (seconds: number, persisted?: StrikeState) => {
+		if (!persisted?.deadline) jest.useFakeTimers(); // else the clock of before the restart goes on
+		const f = setup(persisted);
+		const { clientEmitter, localEmitter, service, state, tokens } = f;
+		const on = (player: 1 | 2, device = `phone${player}`) => clientEmitter.emit('StrikePlayerConnect', player, tokens()[player], device);
+		const off = (player: 1 | 2) => localEmitter.emit('DeviceGone', `phone${player}`);
+		if (!persisted) {
+			clientEmitter.emit('StrikeTimer', seconds);
+			service.startSet('A', 'B', 3);
+			on(1);
+			on(2);
+		}
+		/** Seconds left as a phone hears them, null = no timer runs. */
+		const left = () => (state().deadline === null ? null : f.strikeStore.getStrikeState()!.timeLeft! / S);
+		const pass = (seconds: number) => jest.advanceTimersByTime(seconds * S);
+		return { ...f, on, off, left, pass };
+	};
+
+	it('is off until the host chooses it, also in rock-paper-scissors, and stays for the next sets', () => {
+		const { service, clientEmitter, state, left, pass } = timed(0);
+		service.selectCharacter(1, 2);
+		service.selectCharacter(2, 20);
+		pass(3600);
+		expect([state().phase, state().rps.p1, left()]).toEqual(['rps', null, null]);
+		clientEmitter.emit('StrikeTimer', 60); // in the middle of the step
+		expect(left()).toBe(60);
+		for (const wrong of [45, '30', null, -1]) clientEmitter.emit('StrikeTimer', wrong);
+		expect(state().timer).toBe(60);
+		clientEmitter.emit('ResetSet');
+		clientEmitter.emit('StartSet', 'C', 'D', 3);
+		expect(state().timer).toBe(60);
+		clientEmitter.emit('StrikeTimer', 0);
+		expect([state().timer, state().deadline]).toEqual([0, null]);
+	});
+
+	it('only the host may choose it', () => {
+		expect(isAllowedUnauthenticated('StrikeTimer', [30, P1])).toBe(false);
+	});
+
+	it('starts over with every step and every turn, not with every stage of a turn', () => {
+		const { service, left, pass, state } = timed(30);
+		const step = (act: () => void) => { pass(10); act(); return left(); };
+		expect(left()).toBe(30);
+		expect(step(() => service.selectCharacter(1, 2))).toBe(20); // the other one still has to choose
+		expect(step(() => service.selectCharacter(2, 20))).toBe(30);
+		service.rpsChoice(1, 'rock');
+		expect(step(() => service.rpsChoice(2, 'rock'))).toBe(30); // a tie: again
+		service.rpsChoice(1, 'rock');
+		expect(step(() => service.rpsChoice(2, 'scissors'))).toBe(30);
+		expect(step(() => service.rpsWinnerOrder(1))).toBe(30);
+		expect(step(() => service.strikeStage(2))).toBe(30);
+		expect(step(() => service.strikeStage(8))).toBe(20); // their second stage
+		expect(step(() => service.strikeStage(28))).toBe(30);
+		expect(step(() => service.strikeStage(31))).toBe(null); // the game is played
+		service.reportWinner(1);
+		expect(left()).toBe(30);
+		expect(step(() => service.strikeStage(3))).toBe(30);
+		expect(step(() => service.pickStage(31))).toBe(30);
+		expect(step(() => service.selectCharacter(1, 2))).toBe(30);
+		expect([step(() => service.selectCharacter(2, 20)), state().phase]).toEqual([null, 'playing']);
+	});
+
+	it('runs only while whoever has to act has a phone here, and dropping out gives nobody more time', () => {
+		const { service, on, off, left, pass } = timed(60);
+		pass(10);
+		off(2);
+		expect(left()).toBe(null);
+		pass(300);
+		on(2);
+		expect(left()).toBe(50);
+		service.selectCharacter(1, 2);
+		off(1); // has chosen: nobody waits for them
+		pass(5);
+		expect(left()).toBe(45);
+		service.selectCharacter(2, 20);
+		expect(left()).toBe(null); // both again
+		on(1);
+		expect(left()).toBe(60);
+	});
+
+	it('stands still in a pause and starts over after it', () => {
+		const { clientEmitter, left, pass } = timed(30);
+		pass(20);
+		clientEmitter.emit('StrikePause', true);
+		expect(left()).toBe(null);
+		clientEmitter.emit('StrikePause', false);
+		expect(left()).toBe(30);
+	});
+
+	it('time is up: Froggi picks a hand at random, nothing else, and the host acts for the player', () => {
+		const { service, clientEmitter, state, left, pass } = timed(30);
+		pass(100);
+		expect([state().phase, state().characters, left()]).toEqual(['charSelect', { p1: null, p2: null }, 0]);
+		clientEmitter.emit('SelectCharacter', 1, 2);
+		clientEmitter.emit('SelectCharacter', 2, 20);
+		service.rpsChoice(1, 'rock');
+		jest.spyOn(Math, 'random').mockReturnValue(0.99); // scissors
+		pass(30);
+		jest.restoreAllMocks();
+		expect([state().phase, state().rps, left()]).toEqual(['rpsResult', { p1: 'rock', p2: 'scissors', winner: 1 }, 30]);
+		pass(100);
+		service.rpsWinnerOrder(1);
+		pass(100);
+		expect([state().phase, state().strikes, left()]).toEqual(['striking', [], 0]);
+	});
+
+	it('goes on after a restart as soon as the phones are back', () => {
+		const first = timed(30);
+		first.service.selectCharacter(1, 2);
+		first.service.selectCharacter(2, 20);
+		first.pass(12);
+		const again = timed(30, JSON.parse(JSON.stringify(first.state())));
+		jest.clearAllTimers(); // that Froggi is closed: its clock would go on here, and take the hands below when it had two ties
+		jest.advanceTimersByTime(40 * S); // … for longer than there was left
+		expect([again.left(), again.state().connectedPlayers]).toEqual([null, []]);
+		again.on(1);
+		again.pass(60);
+		expect(again.state().phase).toBe('rps'); // the other one can't choose yet
+		again.on(2);
+		expect(again.left()).toBe(30); // nobody could act meanwhile
+		jest.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.99); // rock, scissors
+		again.pass(30);
+		jest.restoreAllMocks();
+		expect(again.state()).toMatchObject({ phase: 'rpsResult', rps: { p1: 'rock', p2: 'scissors', winner: 1 } });
+	});
+
+	it('a state from before the timer still loads: its 30 seconds are gone, the hands stay', () => {
+		const { deadline, timeLeft, timer, ...before } = setup().service.getState();
+		const old = { ...before, phase: 'rps', rpsDeadline: Date.now() - S, rps: { p1: 'rock', p2: null, winner: null }, connectedPlayers: [1, 2] };
+		const { state, on, pass, left } = timed(0, old as never);
+		on(1);
+		on(2);
+		pass(60);
+		expect([state().phase, state().rps.p1, state().rps.p2, state().timer, left()]).toEqual(['rps', 'rock', null, 0, null]);
+	});
+
+	it('sends the time that is left at that moment: a clock can be wrong', () => {
+		const { strikeStore, pass, state } = timed(30);
+		pass(7);
+		expect(strikeStore.getStrikeState()!.timeLeft).toBe(23 * S);
+		expect(state().timeLeft).toBe(30 * S); // as it started
+	});
+
+	it('reads as minutes from one minute on', () => {
+		expect([120, 61, 60, 59, 5, 0].map(timerText)).toEqual(['2:00', '1:01', '1:00', '59', '5', '0']);
 	});
 });
 
-const P1 = 'a'.repeat(24);
-const P2 = 'b'.repeat(24);
 
 describe('Stage striking — phone tokens', () => {
 	it('unauthenticated clients may only send striking actions that carry a token', () => {
@@ -956,6 +1097,15 @@ describe('Who sits where', () => {
 		expect(storeGames.turnNamed).toHaveBeenCalledTimes(1);
 	});
 
+	it('the stocks of a game added by hand count when the host chose them, not the 1 to 0 of a click on the winner', () => {
+		const left = (stocksRemaining: number) => {
+			const byHand = played(0, [2, 20], { isMock: true });
+			byHand.lastFrame!.players[0]!.post.stocksRemaining = stocksRemaining;
+			return setSlotResult(byHand).stocks;
+		};
+		expect([left(3), left(1)]).toEqual([[3, 0], undefined]);
+	});
+
 	it('what the host said about the seats stays when a game is added by hand, and goes with the game it was about', () => {
 		const { state, list, clientEmitter } = start();
 		clientEmitter.emit('StrikePeople', false);
@@ -1106,5 +1256,311 @@ describe("The setup's own code", () => {
 		clientEmitter.emit('SelectCharacter', 1, 9, tokens()[1]); // A's phone is not B
 		clientEmitter.emit('SelectCharacter', 1, 20, tokens()[2]);
 		expect(state().characters).toEqual({ p1: 20, p2: null });
+	});
+});
+
+describe('Bans left', () => {
+	it('what the player whose turn it is still has to strike or ban, nothing in other steps', () => {
+		const { service, state } = setup();
+		const seen: (number | null)[] = [];
+		const then = (act: () => void) => { act(); seen.push(bansLeft(state())); };
+		then(() => service.startSet('A', 'B', 3));
+		then(() => service.selectCharacter(1, 2));
+		then(() => service.selectCharacter(2, 20));
+		service.rpsChoice(1, 'rock');
+		then(() => service.rpsChoice(2, 'scissors'));
+		then(() => service.rpsWinnerOrder(2));
+		for (const stage of [2, 8, 28, 31]) then(() => service.strikeStage(stage));
+		then(() => service.reportWinner(1));
+		then(() => service.strikeStage(3));
+		then(() => service.pickStage(31));
+		expect(seen).toEqual([null, null, null, null, 1, 2, 1, 1, null, 1, null, null]);
+		expect(bansLeft(undefined)).toBeNull();
+	});
+});
+
+describe('Undo on a phone', () => {
+	/** Two phones; what one sends goes past the rule for devices without the password. */
+	const two = (bestOf: 3 | 5 = 3) => {
+		const f = setup();
+		const tap = (topic: string, ...args: unknown[]) => {
+			if (isAllowedUnauthenticated(topic, args)) f.clientEmitter.emit(topic, ...JSON.parse(JSON.stringify(args)));
+		};
+		const p = (player: 1 | 2) => {
+			const token = () => f.tokens()[player];
+			return {
+				undo: () => tap('StrikeUndoAction', player, token()),
+				char: (id: number) => tap('SelectCharacter', player, id, token()),
+				rps: (hand: string) => tap('RpsChoice', player, hand, token()),
+				order: (first: 1 | 2) => tap('RpsWinnerOrder', first, token()),
+				strike: (id: number) => tap('StrikeStage', id, token()),
+				pick: (id: number) => tap('PickStage', id, token()),
+				ask: (id: number) => tap('StrikeAgreeRequest', player, id, token()),
+				answer: (yes: boolean) => tap('StrikeAgreeResponse', player, yes, token()),
+			};
+		};
+		const heard: string[] = [];
+		f.localEmitter.on('StrikePlayerAction', (a) => heard.push([a.event, a.player, a.stage ?? a.character ?? a.rps].filter(Boolean).join(' ')));
+		f.service.startSet('A', 'B', bestOf);
+		const [one, two] = [p(1), p(2)];
+		const toStriking = () => { one.char(2); two.char(20); one.rps('rock'); two.rps('scissors'); one.order(1); };
+		const toPlaying = () => { toStriking(); one.strike(2); two.strike(8); two.strike(28); one.strike(31); };
+		return { ...f, one, two, heard, toStriking, toPlaying };
+	};
+
+	it('takes back their own last action, until the other one acts', () => {
+		const { one, two: other, state, toStriking } = two();
+		toStriking();
+		one.strike(2);
+		expect([state().currentStriker, state().mayUndo]).toEqual([2, 1]);
+		other.undo(); // not theirs
+		expect(state().strikes).toEqual([2]);
+		one.undo();
+		expect([state().currentStriker, state().strikes, state().stageLog]).toEqual([1, [], []]);
+		one.strike(31);
+		other.strike(8);
+		expect(state().mayUndo).toBe(2);
+		one.undo();
+		expect(state().strikes).toEqual([31, 8]);
+		other.strike(28);
+		other.undo();
+		other.undo(); // both of their turn, one after the other
+		other.undo(); // the one before is the other player's
+		expect([state().strikes, state().currentStriker, state().mayUndo]).toEqual([[31], 2, 1]);
+	});
+
+	it('of a hidden choice: only until both have chosen, then the host goes back', () => {
+		const { one, two: other, state, clientEmitter } = two();
+		one.char(2);
+		expect(state().mayUndo).toBe(1);
+		one.undo();
+		expect([state().characters.p1, state().phase]).toEqual([null, 'charSelect']);
+		one.char(9);
+		other.char(20);
+		expect(state().mayUndo).toBeNull();
+		other.undo();
+		expect([state().phase, state().characters]).toEqual(['rps', { p1: 9, p2: 20 }]);
+		other.rps('paper');
+		other.undo();
+		expect(state().rps).toEqual({ p1: null, p2: null, winner: null });
+		one.rps('rock');
+		other.rps('rock'); // a tie tells what the other one took
+		expect(state().mayUndo).toBeNull();
+		other.undo();
+		expect(state().rps).toEqual({ p1: null, p2: null, winner: null });
+		one.rps('rock');
+		other.rps('scissors');
+		for (const player of [one, other]) player.undo();
+		expect([state().phase, state().mayUndo, state().canUndo]).toEqual(['rpsResult', null, true]);
+		clientEmitter.emit('StrikeUndoAction');
+		expect(state().rps).toEqual({ p1: 'rock', p2: null, winner: null });
+	});
+
+	it('never touches what the other one chose', () => {
+		const { one, two: other, state } = two();
+		other.char(20);
+		one.char(2);
+		other.rps('paper');
+		one.undo(); // their character was shown
+		expect([state().characters, state().rps.p2]).toEqual([{ p1: 2, p2: 20 }, 'paper']);
+	});
+
+	it('not of what the host did for them, and not while the host has paused', () => {
+		const { one, state, clientEmitter, toStriking } = two();
+		toStriking();
+		clientEmitter.emit('StrikeStage', 2); // the host, for player 1
+		expect(state().mayUndo).toBeNull();
+		one.undo();
+		expect(state().strikes).toEqual([2]);
+		clientEmitter.emit('StrikeUndoAction');
+		one.strike(8);
+		clientEmitter.emit('StrikePause', true);
+		expect(state().mayUndo).toBeNull();
+		one.undo();
+		expect(state().strikes).toEqual([8]);
+		clientEmitter.emit('StrikePause', false);
+		expect(state().mayUndo).toBe(1);
+	});
+
+	it('the last strike until the game starts, not after it', () => {
+		const { one, state, toPlaying, service, storeLiveStats } = two();
+		toPlaying();
+		expect([state().phase, state().mayUndo]).toEqual(['playing', 1]);
+		one.undo();
+		expect([state().phase, state().finalStageId]).toEqual(['striking', null]);
+		one.strike(31);
+		const { settings } = slippiGame(0, 32);
+		storeLiveStats.playing = settings;
+		one.undo(); // it began this very moment
+		expect(state().phase).toBe('playing');
+		service.gameStarted(settings as never, settings!.players as never);
+		storeLiveStats.playing = undefined; // over again, and it didn't count
+		expect([state().mayUndo, state().canUndo]).toEqual([null, true]);
+		one.undo();
+		expect(state().phase).toBe('playing');
+	});
+
+	it('the ban, the pick and the characters of the next games', () => {
+		const { one, two: other, state, toPlaying, service } = two();
+		toPlaying();
+		service.reportWinner(1);
+		one.strike(3);
+		one.undo();
+		expect([state().phase, state().bans]).toEqual(['stageBan', []]);
+		one.strike(8);
+		other.pick(31);
+		other.undo();
+		expect([state().phase, state().currentStriker, state().bans]).toEqual(['stagePick', 2, [8]]);
+		other.pick(28);
+		one.char(2);
+		one.undo();
+		expect([state().phase, state().finalStageId, state().characters]).toEqual(['charLock', 28, { p1: null, p2: null }]);
+		one.char(9);
+		other.char(20);
+		other.undo();
+		expect([state().phase, state().characters]).toEqual(['charPick', { p1: 9, p2: null }]);
+	});
+
+	it('a request has its own way back, an answer can be taken back', () => {
+		const { one, two: other, state, service } = two(5);
+		service.reportWinner(1); // nothing: no game is played
+		service['state'] = { ...state(), phase: 'stagePick', gameNum: 3, lastWinner: 1, currentStriker: 2, stages: [2, 8, 28, 32, 3], dsrStages: { p1: [], p2: [31] } };
+		other.ask(31);
+		expect(state().mayUndo).toBeNull();
+		one.answer(false);
+		expect(state().mayUndo).toBe(1);
+		one.undo();
+		expect(state().agreement).toEqual({ stageId: 31, requestedBy: 2 });
+		one.answer(true);
+		expect(state().finalStageId).toBe(31);
+	});
+
+	it('a game that counts leaves nothing to take back', () => {
+		const { one, state, toPlaying, list } = two();
+		toPlaying();
+		list(slippiGame(0));
+		one.undo();
+		expect([state().score.p1, state().phase, state().mayUndo]).toEqual([1, 'stageBan', null]);
+	});
+
+	it('goes with the player when the sides are swapped', () => {
+		const { one, state, toStriking, localEmitter } = two();
+		toStriking();
+		one.strike(2);
+		localEmitter.emit('SidesSwapped', 'sides');
+		expect(state().mayUndo).toBe(2);
+		one.undo(); // the same phone
+		expect([state().strikes, state().currentStriker]).toEqual([[], 2]);
+	});
+
+	it('flows hear nothing of it, and not twice of the same choice', async () => {
+		const { one, two: other, heard, toStriking } = two();
+		toStriking();
+		await Promise.resolve();
+		heard.length = 0;
+		one.strike(2);
+		one.undo();
+		one.strike(2);
+		other.strike(8);
+		other.strike(28);
+		other.undo();
+		other.undo();
+		other.strike(8);
+		other.strike(28);
+		await Promise.resolve();
+		expect(heard).toEqual(['strike 1 Fountain of Dreams', "strike 2 Yoshi's Story", 'strike 2 Dream Land N64']);
+		other.undo();
+		other.strike(31); // another one is news
+		await Promise.resolve();
+		expect(heard.slice(3)).toEqual(['strike 2 Battlefield']);
+	});
+
+	it('a second tap on the same stage is no second strike for flows', () => {
+		const { one, two: other, heard, toStriking } = two();
+		toStriking();
+		one.strike(2);
+		heard.length = 0;
+		other.strike(8);
+		other.strike(8);
+		expect(heard).toEqual(["strike 2 Yoshi's Story"]);
+	});
+
+	it('gives no new time: what they had left goes on', () => {
+		jest.useFakeTimers();
+		const { one, state, toStriking, clientEmitter, strikeStore, tokens } = two();
+		clientEmitter.emit('StrikeTimer', 30);
+		for (const player of [1, 2] as const) clientEmitter.emit('StrikePlayerConnect', player, tokens()[player], `phone${player}`);
+		toStriking();
+		jest.advanceTimersByTime(20000);
+		one.strike(2);
+		jest.advanceTimersByTime(5000);
+		one.undo();
+		expect(strikeStore.getStrikeState()!.timeLeft).toBe(10000);
+		one.strike(2);
+		clientEmitter.emit('StrikeUndoAction'); // the host gives the whole time
+		expect([strikeStore.getStrikeState()!.timeLeft, state().currentStriker]).toEqual([30000, 1]);
+	});
+});
+
+describe('Who has a phone here', () => {
+	const seat = (f: ReturnType<typeof setup>, player: 1 | 2, device: string) => f.clientEmitter.emit('StrikePlayerConnect', player, f.tokens()[player], device);
+
+	it('the side is free again when the last phone on it left or dropped out', () => {
+		const f = setup();
+		f.service.startSet('A', 'B', 3);
+		seat(f, 1, 'x'); // tapped the wrong name
+		seat(f, 1, 'y');
+		f.clientEmitter.emit('StrikePlayerLeave', 1, P1, 'x');
+		expect(f.state().connectedPlayers).toEqual([1]);
+		seat(f, 2, 'x');
+		expect(f.state().connectedPlayers).toEqual([1, 2]);
+		f.localEmitter.emit('DeviceGone', 'y');
+		expect(f.state().connectedPlayers).toEqual([2]);
+		f.localEmitter.emit('DeviceGone', 'an overlay');
+		expect(f.state().connectedPlayers).toEqual([2]);
+	});
+
+	it('one that comes back is here again: in a pause, and after the sides were swapped too', () => {
+		const f = setup();
+		f.service.startSet('A', 'B', 3);
+		seat(f, 1, 'x');
+		f.clientEmitter.emit('StrikePause', true);
+		f.localEmitter.emit('DeviceGone', 'x');
+		seat(f, 1, 'x2');
+		expect(f.state().connectedPlayers).toEqual([1]);
+		f.localEmitter.emit('SidesSwapped', 'sides');
+		expect(f.state().connectedPlayers).toEqual([2]);
+		f.localEmitter.emit('DeviceGone', 'x2');
+		seat(f, 1, 'x3'); // it reloaded: it knows its link, not its side yet
+		expect(f.state().connectedPlayers).toEqual([2]);
+	});
+
+	it('phones of the last players are not here any more, a rematch keeps them', () => {
+		const f = setup();
+		f.clientEmitter.emit('StartSet', 'A', 'B', 3);
+		seat(f, 1, 'x');
+		seat(f, 2, 'y');
+		f.service.endMatch(1);
+		f.clientEmitter.emit('StartSet', 'A', 'B', 3);
+		expect(f.state().connectedPlayers).toEqual([1, 2]);
+		f.clientEmitter.emit('StrikeNewCode');
+		expect(f.state().connectedPlayers).toEqual([]);
+		f.localEmitter.emit('DeviceGone', 'x');
+		f.clientEmitter.emit('StrikePlayerConnect', 1, P1, 'x'); // the old link
+		expect(f.state().connectedPlayers).toEqual([]);
+	});
+
+	it('coming and going is nothing that happened in the set: flows hear nothing, and an idle set stays idle', async () => {
+		const f = setup();
+		f.service.startSet('A', 'B', 3);
+		await Promise.resolve();
+		const heard = jest.fn(), { updatedAt } = f.state();
+		f.localEmitter.on('StrikePlayerAction', heard);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+		seat(f, 1, 'x');
+		f.localEmitter.emit('DeviceGone', 'x');
+		f.clientEmitter.emit('StrikeTimer', 30);
+		await Promise.resolve();
+		expect([heard.mock.calls.length, f.state().updatedAt]).toEqual([0, updatedAt]);
 	});
 });

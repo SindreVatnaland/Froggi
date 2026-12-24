@@ -11,7 +11,7 @@ import { ElectronSetService } from '../../../electron/services/setService';
 import { StatsDisplay } from '../../../electron/services/statsDisplay';
 import { SqliteOrm } from '../../../electron/services/sqlite/initiSqlite';
 import { SqliteGame } from '../../../electron/services/sqlite/sqliteGames';
-import { sidesWith } from '../../../frontend/src/lib/utils/sides';
+import { gameByHand, portsOnStream, settingsByHand } from '../../../frontend/src/lib/utils/gameByHand';
 
 /** Froggi's own services from "a game starts" to "the set's score", with the real database and made-up replays. */
 const mockReplays = new Map<string, any>();
@@ -115,7 +115,8 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 	const settled = async () => { for (let i = 0; i < 5; i++) await wait(4); };
 	await settled(); // who played last is on stream again
 	const f = {
-		dir, store, live, set, games, stats, codes,
+		dir, store, live, set, games, stats, codes, players,
+		emitNow: (topic: string, ...payload: unknown[]) => client.emit(topic, ...payload),
 		/** These replays are in the folder. */
 		found: (...list: Game[]) => files.push(...list.map((g) => g.file)),
 		emit: async (topic: string, ...payload: unknown[]) => { client.emit(topic, ...payload); await settled(); },
@@ -138,20 +139,14 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 			while (now().phase === 'striking') await ban();
 		},
 		/** "Add game": side 1 or 2 won (AddGameModal.svelte). */
-		addByHand: async (won: 1 | 2, index = Infinity, characters?: [number, number]) => {
-			const shown = players.getCurrentPlayers() ?? [];
-			const last = set.getState().elsewhere ? undefined : (await games.getRecentGames()).at(-1)?.settings;
-			const ports = shown.length > 1 ? [shown[0].playerIndex, shown[1].playerIndex] : [0, 1];
-			const known = last && ports.every((port) => last.players.some((p) => p.playerIndex === port));
-			const base: any = known ? last : { stageId: 31, matchInfo: {}, players: ports.map((port) => ({ ...at(port + 1, 0) })) };
-			const winner = ports[won - 1];
-			await f.emit('RecentGamesMock', JSON.parse(JSON.stringify({
-				isMock: true, isReplay: false, postGameStats: null, score: [0, 0], timestamp: null, sides: sidesWith(base, ports),
-				gameEnd: { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, position: playerIndex === winner ? 0 : 1 })) },
-				lastFrame: { frame: 0, players: Object.fromEntries(ports.map((port) => [port, { pre: {}, post: { playerIndex: port, stocksRemaining: port === winner ? 1 : 0 } }])) },
-				settings: { ...base, players: base.players.map((p: P) => (characters && ports.includes(p.playerIndex) ? { ...p, characterId: characters[ports.indexOf(p.playerIndex)] } : p)) },
-			})), Math.min(index, (await games.getRecentGames()).length));
+		addByHand: async (won: 1 | 2, index = Infinity, characters: [number, number] = [0, 0]) => {
+			const ports = portsOnStream(players.getCurrentPlayers());
+			const list = await games.getRecentGames();
+			const base = settingsByHand(set.getState().elsewhere ? null : list.at(-1)?.settings, ports);
+			const added = gameByHand({ settings: base, ports, stageId: 31, characters, stocks: won === 1 ? [1, 0] : [0, 1], winner: won - 1 });
+			await f.emit('RecentGamesMock', JSON.parse(JSON.stringify(added)), Math.min(index, list.length));
 		},
+
 		/** What the overlays show: the score, and who has it. */
 		stream: () => games.getGameScore(),
 		shown: () => (players.getCurrentPlayers() ?? []).map((p) => p.displayName),

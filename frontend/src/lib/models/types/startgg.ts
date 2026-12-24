@@ -33,6 +33,18 @@ export interface StartggSet {
 	/** [0] starts as Froggi's Player / Team 1. */
 	entrants: [StartggEntrant, StartggEntrant];
 	winnerId: string | null;
+	/** Games won, as `entrants`. -1 = disqualified. Only where it was asked for. */
+	score?: [number | null, number | null];
+}
+
+/** What start.gg should say about a set. */
+export interface StartggResult {
+	/** null = nobody won: the set is open again. */
+	winnerId: string | null;
+	/** The other one was disqualified. */
+	dq?: boolean;
+	/** Games won: the winner's first. */
+	score?: [number, number] | null;
 }
 
 /** The set that runs in Froggi and on start.gg. */
@@ -44,6 +56,8 @@ export interface StartggLink {
 	done: boolean;
 	/** The host sent the result, and it is on its way. */
 	sending?: boolean;
+	/** Open again on start.gg: the games as they were. Nothing goes out until they change. */
+	rest?: string;
 	/** What the two played against each other before, the latest first: 0 = entrants[0]. Missing: not asked yet. */
 	earlier?: { tournament: string; round: string; score: [number | null, number | null]; won: 0 | 1 }[];
 }
@@ -97,4 +111,21 @@ export interface StartggState {
 	/** The one of `sets` that is played online on this computer. Not sure = not everybody in it was found. */
 	playing: { id: string; sure: boolean } | null;
 	link: StartggLink | null;
+	/** The last sets that are over, the latest first. null = not asked (StartggFinished). */
+	finished: StartggSet[] | null;
+	/** A corrected result that start.gg doesn't have yet. */
+	correcting: {
+		/** The set it is for. */
+		id: string;
+		/** "Nova beats Kite 2-1" */
+		words: string;
+		/** The old result is gone already, so the set is open there. */
+		open: boolean;
+		/** start.gg refused the new one: Froggi waits for the host's "Try again". */
+		stuck: boolean;
+	} | null;
+	/** Each match's link goes to a Discord channel. `secret` = the name of the webhook's address. */
+	discord: { on: boolean; secret: string | null };
+	/** An AI wants to send this, and waits for the person's click (StartggAnswer). */
+	ask: { id: string; by: string; words: string; about: string } | null;
 }

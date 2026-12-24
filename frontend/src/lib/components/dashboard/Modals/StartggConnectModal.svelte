@@ -28,9 +28,10 @@
 	<form class="dialog" on:submit|preventDefault={connect}>
 		<p class="dialog-title">Connect start.gg</p>
 		<ol>
-			<li>Make a token in <a class="underline" href="https://start.gg/admin/profile/developer" target="_blank" rel="noreferrer">your start.gg developer settings</a>.</li>
+			<li>On start.gg, click your picture at the bottom left, then <a class="underline" href="https://start.gg/admin/profile/developer" target="_blank" rel="noreferrer">Developer Settings</a>.</li>
+			<li>Under <b>Personal Access Tokens</b>, press <b>Create new token</b>. Name it “Froggi” and press <b>Save</b>.</li>
 			<li>
-				<label>Paste it here <input class="field" type="password" data-secret autocomplete="off" bind:value={token} /></label>
+				<label>Copy it, you only see it once. Paste it here: <input class="field" type="password" data-secret autocomplete="off" bind:value={token} /></label>
 			</li>
 		</ol>
 		{#if $startgg?.problem && !asking && !$startgg.user}

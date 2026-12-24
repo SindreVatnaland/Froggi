@@ -1,5 +1,5 @@
 import type { GameRecord } from '../models/types/stageStriking';
-import type { StartggEntrant, StartggLink, StartggPerson, StartggSet, TournamentStanding } from '../models/types/startgg';
+import type { StartggEntrant, StartggLink, StartggPerson, StartggResult, StartggSet, TournamentStanding } from '../models/types/startgg';
 
 // What start.gg calls things, and the other way round. No requests here (electron/services/startggService.ts).
 
@@ -9,6 +9,9 @@ export const SET_STARTED = 2;
 export const SET_DONE = 3;
 export const SET_CALLED = 6;
 
+/** The problem of an online bracket nobody has started: only start.gg's own page can do that. */
+export const NOT_STARTED = 'Start the bracket on start.gg first.';
+
 /** start.gg's number of each Melee character, by Slippi's (0 Captain Falcon … 25 Ganondorf). */
 const CHARACTERS = [2, 3, 6, 16, 10, 1, 11, 12, 13, 14, 15, 17, 18, 20, 8, 9, 22, 24, 26, 23, 5, 25, 4, 21, 19, 7];
 /** … and of the tournament stages. */
@@ -17,6 +20,8 @@ const STAGES: Record<number, number> = { 2: 11, 3: 15, 8: 5, 28: 25, 31: 19, 32:
 /** The fields toSet reads. In doubles a set is 16 objects of the 1,000 an answer can have. */
 export const SET_FIELDS = `id state fullRoundText bestOf winnerId event { id name } station { number } stream { streamName }
 	slots { slotIndex entrant { id name initialSeedNum participants { gamerTag player { id } } } }`;
+/** … and how a finished set ended: six more objects each. */
+export const RESULT_FIELDS = SET_FIELDS.replace('slotIndex', 'slotIndex standing { stats { score { value } } }');
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- start.gg's answers, checked here field by field */
 const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
@@ -41,6 +46,7 @@ export function toSet(node: any): StartggSet | null {
 		stream: text(node.stream?.streamName) || null,
 		entrants: [entrant(slots[0]), entrant(slots[1])],
 		winnerId: node.winnerId == null ? null : String(node.winnerId),
+		...(slots.some((slot) => 'standing' in slot) && { score: slots.map((slot) => slot.standing?.stats?.score?.value ?? null) as [number | null, number | null] }),
 	};
 }
 
@@ -100,6 +106,26 @@ export const isDoubles = (set: StartggSet) => set.entrants.every(({ tags }) => t
 /** Who plays Froggi's Player / Team 1 or 2. The set began with entrants[0] on side 1; `swapped` = they changed (StrikeState.sidesSwapped). */
 export const entrantOf = (set: StartggSet, player: 1 | 2, swapped: boolean) => set.entrants[(player === 1) === swapped ? 1 : 0];
 
+const winnerFirst = (set: StartggSet, winnerId: string | null) => (set.entrants[1].id === winnerId ? [set.entrants[1], set.entrants[0]] : set.entrants);
+
+/** "Nova beats Kite 2-1": what a set will say on start.gg. The names are the bracket's, so this is text and nothing else. */
+export function resultWords(set: StartggSet, { winnerId, dq, score }: StartggResult): string {
+	const [winner, loser] = winnerFirst(set, winnerId).map((e) => e.name);
+	if (!winnerId) return `${winner} vs ${loser} is open again`;
+	return dq ? `${loser} is disqualified, ${winner} wins` : `${winner} beats ${loser}${score ? ` ${score.join('-')}` : ''}`;
+}
+
+/** The result a set has on start.gg now. */
+export function resultOf({ entrants, winnerId, score }: StartggSet): StartggResult {
+	const [won, lost] = (score && (entrants[1].id === winnerId ? [score[1], score[0]] : score)) || [null, null];
+	const dq = (lost ?? 0) < 0;
+	return { winnerId, dq, score: winnerId && !dq && won !== null && lost !== null && won > lost ? [won, lost] : null };
+}
+
+/** How a set of this length can end, the winner's games first. */
+export const endings = (bestOf: number | null): [number, number][] =>
+	(bestOf ? [Math.ceil(bestOf / 2)] : [2, 3]).flatMap((won) => Array.from({ length: won }, (_, lost) => [won, lost] as [number, number]));
+
 /** The finished games as start.gg takes them. Always the whole list: it replaces what start.gg had. */
 export const gameData = (games: GameRecord[], set: StartggSet, swapped: boolean) =>
 	games
@@ -116,3 +142,31 @@ export const gameData = (games: GameRecord[], set: StartggSet, swapped: boolean)
 				selections: picks.flatMap(([player, character]) => (character != null && CHARACTERS[character] ? [{ entrantId: id(player), characterId: CHARACTERS[character] }] : [])),
 			};
 		});
+
+/** The people of an entrant with the Discord account they connected on start.gg. */
+export interface DiscordPerson {
+	tag: string;
+	id: string | null;
+}
+
+/** For DISCORD_QUERY's answer: one entrant's people. */
+export const toDiscordPeople = (entrant: any): DiscordPerson[] =>
+	(Array.isArray(entrant?.participants) ? entrant.participants : []).map((p: any) => ({
+		tag: String(p?.gamerTag ?? ''),
+		id: [p?.user?.authorizations].flat().map((a) => String(a?.externalId ?? '')).find((id) => /^\d{5,25}$/.test(id)) ?? null,
+	}));
+
+/** Names are typed by strangers: on Discord they are letters, no mention, link or bold text. */
+const plainOnDiscord = (name: string) => name.replace(/\s+/g, ' ').slice(0, 100).replace(/[\\*_~`|<>@#:()[\]-]/g, '\\$&');
+
+/** What the channel gets when a match starts. Only the two who play are notified, whatever a name says. */
+export function discordPost(set: StartggSet, bestOf: number, link: string, people: DiscordPerson[][]) {
+	const names = set.entrants.map(({ name }, i) => {
+		const team = people[i] ?? [];
+		return team.some((p) => p.id) ? team.map((p) => (p.id ? `<@${p.id}>` : plainOnDiscord(p.tag))).join(' & ') : plainOnDiscord(name);
+	});
+	return {
+		content: `${names.join(' vs ')}\n${plainOnDiscord([set.round, `best of ${bestOf}`].filter(Boolean).join(', '))}\nPick stages and characters: <${link}>`,
+		allowed_mentions: { parse: [], users: [...new Set(people.flat().flatMap((p) => p.id ?? []))] },
+	};
+}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { electronEmitter, strikeSeat, strikeState, urls } from '$lib/utils/store.svelte';
+	import { electronEmitter, isConnected, strikeSeat, strikeState, urls } from '$lib/utils/store.svelte';
 
 	// This setup's own code: the same for everybody who plays here. Each player taps their name and gets their link.
 	$: key = $page.url.searchParams.get('k') ?? '';
@@ -23,7 +23,7 @@
 	{#if old}
 		<p class="title">This code is old</p>
 		<p>Ask for the new one.</p>
-	{:else if !$urls}
+	{:else if !$urls || $isConnected === false}
 		<p>Connecting to Froggi…</p>
 	{:else if s && running}
 		<p class="title">Who are you?</p>

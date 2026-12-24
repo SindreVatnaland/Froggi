@@ -2,9 +2,13 @@ import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
 import type { StartggState, TournamentInfo } from '../../frontend/src/lib/models/types/startgg';
-import { gameData, playedBy, toSet } from '../../frontend/src/lib/utils/startgg';
+import { discordPost, endings, gameData, playedBy, resultOf, resultWords, toSet } from '../../frontend/src/lib/utils/startgg';
 import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { mcpContext } from '../../electron/services/mcp/mcpContext';
+import { registerSetReadTools, registerSetWriteTools } from '../../electron/services/mcp/tools/setResults';
 import { ElectronSetService } from '../../electron/services/setService';
+import { SecretService } from '../../electron/services/secretService';
 import { StartggService } from '../../electron/services/startggService';
 import { ElectronStrikeStore } from '../../electron/services/store/storeStrike';
 
@@ -16,18 +20,18 @@ jest.mock('electron', () => ({
 const TOKEN = 'the-token';
 const realFetch = global.fetch;
 
-const SEEDS: Record<string, number> = { Mango: 3, Zain: 14, Cody: 1, Hbox: 2 };
+const SEEDS: Record<string, number> = { Clove: 3, Kite: 14, Echo: 1, Moss: 2 };
 
 /** A set as start.gg answers with it. */
 const node = (id: string, a: string, b: string, more: Record<string, unknown> = {}) => ({
 	id, state: 1, fullRoundText: 'Winners Semi-Final', bestOf: 3, winnerId: null, event: { id: 5, name: 'Melee Singles' }, station: { number: 1 }, stream: null,
-	slots: [b, a].map((name, i) => ({ slotIndex: 1 - i, entrant: { id: `e-${name}`, name: `C9 | ${name}`, initialSeedNum: SEEDS[name] ?? null, participants: [{ gamerTag: name, player: { id: `p-${name}` } }] } })), // not always in order
+	slots: [b, a].map((name, i) => ({ slotIndex: 1 - i, entrant: { id: `e-${name}`, name: `LP | ${name}`, initialSeedNum: SEEDS[name] ?? null, participants: [{ gamerTag: name, player: { id: `p-${name}` } }] } })), // not always in order
 	...more,
 });
 
 /** start.gg, as far as Froggi asks it. */
 class StandIn {
-	sets = new Map([['1', node('1', 'Mango', 'Zain')], ['2', node('2', 'Cody', 'Hbox', { station: { number: 2 } })]] as [string, ReturnType<typeof node>][]);
+	sets = new Map([['1', node('1', 'Clove', 'Kite')], ['2', node('2', 'Echo', 'Moss', { station: { number: 2 } })]] as [string, ReturnType<typeof node>][]);
 	token = TOKEN;
 	/** Said instead of an answer. */
 	says: { status?: number; body?: unknown } | 'nothing' | null = null;
@@ -35,38 +39,72 @@ class StandIn {
 	event: Record<string, unknown> = { id: 5, name: 'Melee Singles', numEntrants: 64, isOnline: false, state: 'ACTIVE' };
 	/** Tag → the Slippi code they typed on start.gg. */
 	codes: Record<string, string | null> = {};
-	standings: unknown[] = [];
+	/** null = the tournament isn't published. */
+	standings: unknown[] | null = [];
+	phases: unknown[] = [];
 	earlier: unknown[] = [];
+	/** A step start.gg doesn't do (of every set, or 'resetSet 2'), and what it says about it. */
+	refuses: Record<string, string> = {};
 
 	private answer(what: string, v: Record<string, any>) {
 		const open = [...this.sets.values()].filter((s) => s.state !== 3);
 		const known = v.slug === 'tournament/genesis-x' || v.slug === 'tournament/evo';
 		switch (what) {
-			case 'account': return { currentUser: { player: { gamerTag: 'TO' }, tournaments: { nodes: [{ name: 'Old', slug: 'tournament/old', startAt: 1 }, { name: 'Genesis X', slug: 'tournament/genesis-x', startAt: 2 }] } } };
+			case 'account': return { currentUser: { player: { gamerTag: 'TO' } }, tournaments: { nodes: [{ name: 'Old', slug: 'tournament/old', startAt: 1 }, { name: 'Genesis X', slug: 'tournament/genesis-x', startAt: 2 }] } };
 			case 'tournament': return { tournament: known ? { name: 'Evo', events: [{ id: 8, name: 'Melee Doubles', numEntrants: 12, state: 'ACTIVE' }, this.event], stations: { nodes: [{ number: 2, enabled: true }, { number: 1, enabled: true }, { number: 9, enabled: false }] }, streams: [{ id: 7, streamName: 'melee', enabled: true }] } : null };
-			case 'queue': return { tournament: { streamQueue: [{ stream: { id: 7 }, sets: [{ ...node('u', 'Tweek', 'Light'), event: { id: 6, name: 'Ultimate Singles' } }, this.sets.get('2')] }] } };
-			case 'sets': return { tournament: { events: [{ sets: { nodes: open
+			case 'queue': return { tournament: { streamQueue: [{ stream: { id: 7 }, sets: [{ ...node('u', 'Pine', 'Dune'), event: { id: 6, name: 'Ultimate Singles' } }, this.sets.get('2')] }] } };
+			case 'sets': return { tournament: { events: [{ sets: { nodes: (v.filters.state.includes(3) ? [...this.sets.values()].filter((s) => s.state === 3) : open)
+				.filter((s) => !v.filters.hideEmpty || !(s as { late?: boolean }).late)
 				.filter((s) => !v.filters.stationNumbers || v.filters.stationNumbers.includes((s.station as { number: number }).number))
 				.filter((s) => !v.filters.playerIds || s.slots.some(({ entrant }) => v.filters.playerIds.includes(entrant.participants[0].player.id)))
 				.slice(0, v.perPage) } }] } };
 			case 'people': return { tournament: { participants: { pageInfo: { totalPages: 1 }, nodes: Object.entries(this.codes).map(([gamerTag, value]) => ({ gamerTag, player: { id: `p-${gamerTag}` }, connectedAccounts: value && { slippi: { value } } })) } } };
-			case 'standings': return { event: { state: this.event.state, numEntrants: this.event.numEntrants, standings: { nodes: this.standings } } };
+			case 'standings': return { event: { state: this.event.state, numEntrants: this.event.numEntrants, standings: this.standings && { nodes: this.standings } } };
+			case 'groups': return { event: { phases: this.phases } };
 			case 'earlier': return { player: { sets: { nodes: this.earlier } } };
+			case 'accounts': {
+				const of = (id: string) => ({ participants: [{ gamerTag: id.slice(2), user: { authorizations: this.accounts[id.slice(2)] ? [{ externalId: this.accounts[id.slice(2)] }] : null } }] });
+				return { a: of(v.a), b: of(v.b) };
+			}
 			case 'set': return { set: this.sets.get(v.id) ?? null };
 			case 'entrant': return { entrant: { paginatedSets: { nodes: [...this.sets.values()] } } };
+			case 'search': return { tournament: { events: [{ entrants: { nodes: [{ paginatedSets: { nodes: [...this.sets.values()].filter((s) => s.slots.some(({ entrant }) => entrant.name.includes(v.name))) } }] } }] } };
+			case 'resetSet': Object.assign(this.sets.get(v.id)!, { state: 1, winnerId: null, games: [] }); return { resetSet: { id: v.id } };
 			case 'markSetInProgress': Object.assign(this.sets.get(v.id)!, { state: 2 }); return { markSetInProgress: { id: v.id } };
-			default: if (v.winnerId) Object.assign(this.sets.get(v.id)!, { state: 3, winnerId: v.winnerId }); return { reportBracketSet: [{ id: v.id }] };
+			default:
+				if (v.gameData?.length) Object.assign(this.sets.get(v.id)!, { state: 2, games: v.gameData }); // an empty list changes nothing
+				if (v.winnerId) this.ends(v.id, v.winnerId, v.isDQ ? -1 : v.entrant1Score, v.isDQ ? 0 : v.entrant2Score);
+				return { reportBracketSet: [{ id: v.id }] };
 		}
 	}
 
-	fetch = async (_url: unknown, init: any) => {
+	/** The score by slot: of a DQ start.gg only says who has -1. */
+	ends(id: string, winnerId: string, one: number | null = null, two: number | null = null) {
+		const set = this.sets.get(id)!;
+		const scores = one === -1 ? [0, 1].map((slotIndex) => (set.slots.find((s) => s.slotIndex === slotIndex)!.entrant.id === winnerId ? 0 : -1)) : [one, two];
+		Object.assign(set, { state: 3, winnerId, slots: set.slots.map((slot) => ({ ...slot, standing: { stats: { score: { value: scores[slot.slotIndex] } } } })) });
+	}
+
+	/** What Discord got, how it answers, and who connected an account on start.gg. */
+	posts: { url: string; body: { content: string; allowed_mentions: unknown } }[] = [];
+	discord = 204;
+	accounts: Record<string, string> = {};
+
+	fetch = async (url: unknown, init: any) => {
+		if (String(url).includes('discord')) {
+			this.posts.push({ url: String(url), body: JSON.parse(init.body) });
+			return { ok: this.discord < 400, status: this.discord, statusText: '', text: async () => '', json: async () => ({}) };
+		}
 		const { query, variables } = JSON.parse(init.body);
-		const what = /markSetInProgress|reportBracketSet/.exec(query)?.[0]
-			?? (/currentUser/.test(query) ? 'account' : /participants\(/.test(query) ? 'people' : /standings\(/.test(query) ? 'standings' : /player\(id/.test(query) ? 'earlier' : /streamQueue/.test(query) ? 'queue' : /stations\(/.test(query) ? 'tournament' : /entrant\(/.test(query) ? 'entrant' : /SetFilters/.test(query) ? 'sets' : 'set');
+		const what = /markSetInProgress|reportBracketSet|resetSet/.exec(query)?.[0]
+			?? (/currentUser/.test(query) ? 'account' : /authorizations/.test(query) ? 'accounts' : /participants\(/.test(query) ? 'people' : /entrants\(/.test(query) ? 'search' : /groupCount/.test(query) ? 'groups' : /standings\(/.test(query) ? 'standings' : /player\(id/.test(query) ? 'earlier' : /streamQueue/.test(query) ? 'queue' : /stations\(/.test(query) ? 'tournament' : /entrant\(/.test(query) ? 'entrant' : /SetFilters/.test(query) ? 'sets' : 'set');
 		this.asked.push({ what, variables });
 		if (this.says === 'nothing') throw new Error('offline');
 		if (this.says) return { ok: (this.says.status ?? 200) < 400, status: this.says.status ?? 200, json: async () => (this.says as { body: unknown }).body };
 		if (init.headers.Authorization !== `Bearer ${this.token}`) return { ok: false, status: 400, json: async () => ({ success: false, message: 'Invalid authentication token' }) };
+		// Also the real one takes no second result: "A completed set must be reset with resetSet before it can be reported again".
+		const no = this.refuses[`${what} ${variables.id}`] ?? this.refuses[what] ?? (what === 'reportBracketSet' && this.sets.get(variables.id)?.state === 3 ? 'A completed set must be reset' : null);
+		if (no) return { ok: true, status: 200, json: async () => ({ errors: [{ message: no }] }) };
 		return { ok: true, status: 200, json: async () => ({ data: this.answer(what, variables) }) };
 	};
 
@@ -75,7 +113,7 @@ class StandIn {
 
 	/** What was asked since the last time, without the looking around. */
 	did() {
-		const list = this.asked.filter(({ what }) => ['markSetInProgress', 'reportBracketSet'].includes(what));
+		const list = this.asked.filter(({ what }) => ['markSetInProgress', 'reportBracketSet', 'resetSet'].includes(what));
 		this.asked = [];
 		return list;
 	}
@@ -88,15 +126,20 @@ function setup(saved: Record<string, unknown> = {}) {
 	global.fetch = gg.fetch as never;
 	const clientEmitter = new EventEmitter();
 	const localEmitter = new EventEmitter();
-	const messageHandler = { sendMessage: (topic: string, ...payload: unknown[]) => void localEmitter.emit(topic, ...payload) };
+	const net: { url?: string; toasts: string[] } = { toasts: [] };
+	const messageHandler = {
+		sendMessage: (topic: string, ...payload: unknown[]) => void localEmitter.emit(topic, ...payload),
+		sendHostMessage: (topic: string, text: string) => void (topic === 'Notification' && net.toasts.push(text)),
+		getPublicUrl: () => net.url,
+	};
 	const store = new Map<string, unknown>(Object.entries(saved));
 	const strikeStore = new ElectronStrikeStore(log as never, store as never, messageHandler as never);
 	const liveStats = { setBestOf: jest.fn(), autoScene: jest.fn(), getGameSettings: () => undefined };
 	const setService = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => true, toSetList: jest.fn(), newList: async () => 'set', turnNamed: jest.fn() } as never, liveStats as never, messageHandler as never, { tagOf: (code: string) => service.tagOf(code) } as never);
-	const service: StartggService = new StartggService(log as never, store as never, clientEmitter as never, localEmitter as never, messageHandler as never, setService);
+	const service: StartggService = new StartggService(log as never, store as never, clientEmitter as never, localEmitter as never, messageHandler as never, setService, new SecretService(log as never, store as never, clientEmitter as never, messageHandler as never), strikeStore);
 	const wait = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
 	const emit = async (topic: string, ...payload: unknown[]) => { clientEmitter.emit(topic, ...payload); await wait(); };
-	return { gg, service, setService, store, localEmitter, emit, wait, state: () => service.getState(), set: () => setService.getState() };
+	return { gg, net, strikeStore, service, setService, store, localEmitter, emit, wait, state: () => service.getState(), set: () => setService.getState() };
 }
 
 /** Connected, with a tournament, and set 1 started. */
@@ -116,10 +159,10 @@ const game = (winnerPort: 0 | 2, characters: [number, number] = [2, 20], stageId
 	settings: { stageId, players: [0, 2].map((p, i) => ({ playerIndex: p, port: p + 1, connectCode: '', characterId: characters[i] })), matchInfo: {} },
 } as unknown as GameStats);
 
-/** Both pick on their phones: Mango (the first entrant) Fox, Zain Marth. */
-const picks = (service: ElectronSetService, mango = 2, zain = 9) => {
-	service.selectCharacter(1, mango);
-	service.selectCharacter(2, zain);
+/** Both pick on their phones: Clove (the first entrant) Fox, Kite Marth. */
+const picks = (service: ElectronSetService, clove = 2, kite = 9) => {
+	service.selectCharacter(1, clove);
+	service.selectCharacter(2, kite);
 	service.rpsChoice(1, 'rock');
 	service.rpsChoice(2, 'scissors');
 	service.rpsWinnerOrder(1);
@@ -156,7 +199,7 @@ describe('start.gg: the account', () => {
 		await emit('StartggFollow', 'station:1');
 		expect(state().sets).toHaveLength(1);
 		await emit('StartggDisconnect');
-		expect(state()).toEqual({ user: null, problem: null, tournaments: [], tournament: null, places: [], follow: '', sets: null, more: false, playing: null, link: null });
+		expect(state()).toEqual({ user: null, problem: null, tournaments: [], tournament: null, places: [], follow: '', sets: null, more: false, playing: null, link: null, finished: null, correcting: null, ask: null, discord: { on: false, secret: null } });
 		expect(store.get('startgg')).toEqual({});
 	});
 
@@ -264,7 +307,7 @@ describe('start.gg: the next sets', () => {
 		const { gg, emit, state } = setup();
 		gg.sets.set('9', node('9', 'A & B', 'C & D', { state: 6 }));
 		gg.sets.get('1')!.state = 2;
-		gg.sets.set('3', node('3', 'Axe', 'Wizzy'));
+		gg.sets.set('3', node('3', 'Reed', 'Fern'));
 		await emit('StartggConnect', TOKEN);
 		await emit('StartggTournament', 'evo');
 		const ids = () => state().sets?.map((s) => s.id);
@@ -337,10 +380,10 @@ describe('start.gg: the next sets', () => {
 describe('start.gg: a set', () => {
 	it('starts in Froggi with its names, round and best of, goes out game by game, and ends when the host says so', async () => {
 		const { gg, setService, set, state, games, emit, wait } = await playing();
-		expect(set()).toMatchObject({ phase: 'charSelect', p1Name: 'C9 | Mango', p2Name: 'C9 | Zain', round: 'Winners Semi-Final', bestOf: 3, ruleset: 'singles' });
+		expect(set()).toMatchObject({ phase: 'charSelect', p1Name: 'LP | Clove', p2Name: 'LP | Kite', round: 'Winners Semi-Final', bestOf: 3, ruleset: 'singles' });
 		expect(gg.did()).toEqual([{ what: 'markSetInProgress', variables: { id: '1' } }]);
 		picks(setService);
-		const one = { gameNum: 1, winnerId: 'e-Mango', entrant1Score: 2, entrant2Score: 0, stageId: 19, selections: [{ entrantId: 'e-Mango', characterId: 6 }, { entrantId: 'e-Zain', characterId: 14 }] };
+		const one = { gameNum: 1, winnerId: 'e-Clove', entrant1Score: 2, entrant2Score: 0, stageId: 19, selections: [{ entrantId: 'e-Clove', characterId: 6 }, { entrantId: 'e-Kite', characterId: 14 }] };
 		await games(game(0, [2, 9]));
 		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', gameData: [one] } }]);
 		expect(state().link).toMatchObject({ sent: 1, done: false });
@@ -350,8 +393,8 @@ describe('start.gg: a set', () => {
 		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', gameData: [one, two] } }]);
 		expect(gg.sets.get('1')!.winnerId).toBeNull(); // the bracket has not moved
 		await emit('StartggSend');
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Mango', gameData: [one, two] } }]);
-		expect(state().link).toMatchObject({ sent: 2, done: true, set: { winnerId: 'e-Mango' } });
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Clove', gameData: [one, two] } }]);
+		expect(state().link).toMatchObject({ sent: 2, done: true, set: { winnerId: 'e-Clove' } });
 		await emit('StartggLook');
 		await wait();
 		expect(state().sets?.map((s) => s.id)).toEqual(['2']); // the next ones at once
@@ -381,7 +424,7 @@ describe('start.gg: a set', () => {
 		gg.says = null;
 		gg.asked = [];
 		await wait(90_000);
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Mango', isDQ: true } }]);
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Clove', isDQ: true } }]);
 		expect(state()).toMatchObject({ problem: null, link: { done: true } });
 	});
 
@@ -398,12 +441,12 @@ describe('start.gg: a set', () => {
 		gg.says = 'nothing';
 		await emit('StartggSend');
 		expect(state().link).toMatchObject({ sending: true, done: false });
-		await emit('StartSet', 'C9 | Mango', 'C9 | Zain', 3); // the same two again, at once
+		await emit('StartSet', 'LP | Clove', 'LP | Kite', 3); // the same two again, at once
 		expect(state().link).toBeNull();
 		gg.says = null;
 		gg.asked = [];
 		await wait(60_000);
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Mango' } }]);
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Clove' } }]);
 		expect(store.get('startgg')).toMatchObject({ results: [] });
 	});
 
@@ -414,22 +457,22 @@ describe('start.gg: a set', () => {
 		await games(one, two);
 		gg.says = 'nothing';
 		await emit('StartggSend');
-		const zain = (g: GameStats) => ({ ...g, resultOverride: { winnerSlot: 1, note: 'wrong button' } }) as GameStats;
-		await games(one, zain(two));
+		const kite = (g: GameStats) => ({ ...g, resultOverride: { winnerSlot: 1, note: 'wrong button' } }) as GameStats;
+		await games(one, kite(two));
 		expect([setService.getState().phase, state().link!.sending]).toEqual(['stageBan', false]);
-		await games(zain(one), zain(two));
+		await games(kite(one), kite(two));
 		await emit('StartggSend');
 		gg.says = null;
 		gg.asked = [];
 		await wait(60_000);
-		expect(gg.did().at(-1)!.variables).toMatchObject({ winnerId: 'e-Zain', gameData: [{ winnerId: 'e-Zain' }, { winnerId: 'e-Zain' }] });
+		expect(gg.did().at(-1)!.variables).toMatchObject({ winnerId: 'e-Kite', gameData: [{ winnerId: 'e-Kite' }, { winnerId: 'e-Kite' }] });
 	});
 
 	it('a result that is taken back on start.gg: the set goes on there too', async () => {
 		const { gg, setService, games, emit, state, wait } = await playing();
 		picks(setService);
 		await games(game(0, [2, 9]));
-		Object.assign(gg.sets.get('1')!, { state: 3, winnerId: 'e-Zain' }); // the wrong line on the bracket page
+		Object.assign(gg.sets.get('1')!, { state: 3, winnerId: 'e-Kite' }); // the wrong line on the bracket page
 		await emit('StartggLook');
 		await wait(60_000);
 		expect(state().link!.done).toBe(true);
@@ -437,27 +480,104 @@ describe('start.gg: a set', () => {
 		gg.did();
 		await emit('StartggLook');
 		await wait(60_000);
-		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Mango' }] } }]);
+		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Clove' }] } }]);
 		expect(state().link).toMatchObject({ sent: 1, done: false });
 	});
 
-	it('games of an earlier try are taken away', async () => {
-		const { gg, emit, wait } = await playing();
+	it('reset there or here ("Nobody yet"): the match is left alone until something changes in Froggi', async () => {
+		const { gg, setService, games, emit, state, wait } = await playing();
+		picks(setService);
+		const [one, two] = [game(0, [2, 9]), game(0, [2, 9], 32)];
+		await games(one, two);
+		await emit('StartggSend');
+		Object.assign(gg.sets.get('1')!, { state: 1, winnerId: null, games: [] });
+		gg.did();
+		await emit('StartggLook');
+		await wait(60_000);
+		expect([gg.did(), state().link!.done]).toEqual([[], false]); // a match that has started keeps an earlier one from being corrected
+		await games(one, { ...two, resultOverride: { winnerSlot: 1, note: 'wrong button' } } as GameStats);
+		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Clove' }, { winnerId: 'e-Kite' }] } }]);
+
+		await games(one, two);
+		await emit('StartggSend');
+		gg.did();
+		await emit('StartggCorrect', '1', { winnerId: null });
+		await wait(60_000);
+		expect(gg.did()).toEqual([{ what: 'resetSet', variables: { id: '1' } }]);
+		await emit('StartggSend');
+		expect(gg.did()).toMatchObject([{ variables: { winnerId: 'e-Clove', gameData: [{ winnerId: 'e-Clove' }, { winnerId: 'e-Clove' }] } }]);
+	});
+
+	it('an online bracket that was not started: Froggi waits, and goes on by itself', async () => {
+		const { gg, emit, state, wait } = setup();
+		await emit('StartggConnect', TOKEN);
+		await emit('StartggTournament', 'genesis-x');
+		gg.refuses.markSetInProgress = 'Must start bracket before performing action';
+		await emit('StartggStart', '1');
+		await wait(40_000);
+		expect(state().problem).toBe('Start the bracket on start.gg first. Froggi keeps trying.');
+		gg.refuses = {};
+		gg.did();
+		await wait(30_000);
+		expect([gg.did(), state().problem]).toEqual([[{ what: 'markSetInProgress', variables: { id: '1' } }], null]);
+	});
+
+	it('… and only that bracket waits: the set that is played goes on, and the DQ can be taken back', async () => {
+		const { gg, emit, state, wait, setService, games } = await playing();
+		gg.refuses['reportBracketSet 2'] = 'Must start bracket before performing action';
+		picks(setService);
+		await emit('StartggCorrect', '2', { winnerId: 'e-Moss', dq: true });
+		await wait(40_000);
+		expect(state()).toMatchObject({ problem: 'Start the bracket on start.gg first. Froggi keeps trying.', correcting: { open: false, stuck: false } });
+		gg.did();
+		await games(game(0, [2, 9]), game(0, [2, 9], 32));
+		await emit('StartggSend');
+		await wait(60_000);
+		expect([gg.sets.get('1')!.winnerId, state().link!.done, gg.sets.get('2')!.state]).toEqual(['e-Clove', true, 1]);
+		await emit('StartggCorrectAgain', false);
+		gg.did();
+		await wait(90_000);
+		expect([state().problem, state().correcting, gg.did()]).toEqual([null, null, []]);
+	});
+
+	it('a set that was opened again stays open after a restart, until a game changes', async () => {
+		const { gg, emit, wait, setService, games, store } = await playing();
+		picks(setService);
+		await games(game(0, [2, 9]), game(0, [2, 9], 32));
+		await emit('StartggSend');
+		await emit('StartggCorrect', '1', { winnerId: null });
+		await wait(60_000);
+		expect(gg.did().at(-1)).toMatchObject({ what: 'resetSet' });
+		const again = setup(Object.fromEntries(store));
+		again.gg.sets = gg.sets;
+		again.localEmitter.emit('RecentGames', [game(0, [2, 9]), game(0, [2, 9], 32)]);
+		await again.wait(90_000);
+		expect([again.gg.did(), gg.sets.get('1')!.state]).toEqual([[], 1]);
+		await again.emit('StartggSend');
+		await again.wait(1000);
+		expect(gg.sets.get('1')!.winnerId).toBe('e-Clove');
+	});
+
+	it('games that somebody else sent stay until Froggi has one: online, the players report their own', async () => {
+		const { gg, emit, wait, setService, games } = await playing();
 		await emit('ResetSet');
 		await emit('StartggLook');
 		Object.assign(gg.sets.get('1')!, { state: 2, games: [{ id: 1 }] });
 		gg.did();
 		await emit('StartggStart', '1');
 		await wait(60_000);
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', gameData: [] } }]);
+		expect(gg.did()).toEqual([]);
+		picks(setService);
+		await games(game(0, [2, 9]));
+		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Clove' }] } }]);
 	});
 
 	it('a pool that began at another setup: the set has a new id by now, and is marked there', async () => {
 		const { gg, emit, state } = setup();
-		gg.sets = new Map([['preview_1', node('preview_1', 'Mango', 'Zain')]]);
+		gg.sets = new Map([['preview_1', node('preview_1', 'Clove', 'Kite')]]);
 		await emit('StartggConnect', TOKEN);
 		await emit('StartggTournament', 'evo');
-		gg.sets = new Map([['77', node('77', 'Mango', 'Zain')]]);
+		gg.sets = new Map([['77', node('77', 'Clove', 'Kite')]]);
 		await emit('StartggStart', 'preview_1');
 		expect([gg.did(), state().link!.set.id, state().problem]).toEqual([[{ what: 'markSetInProgress', variables: { id: '77' } }], '77', null]);
 	});
@@ -466,12 +586,12 @@ describe('start.gg: a set', () => {
 		const { gg, setService, set, games, emit } = await playing();
 		picks(setService);
 		gg.did();
-		await games(game(2, [9, 2])); // Zain's Marth on port 1, Mango's Fox wins on port 3
-		expect(set().p2Name).toBe('C9 | Mango');
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', gameData: [{ gameNum: 1, winnerId: 'e-Mango', entrant1Score: 2, entrant2Score: 0, stageId: 19, selections: [{ entrantId: 'e-Zain', characterId: 14 }, { entrantId: 'e-Mango', characterId: 6 }] }] } }]);
+		await games(game(2, [9, 2])); // Kite's Marth on port 1, Clove's Fox wins on port 3
+		expect(set().p2Name).toBe('LP | Clove');
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', gameData: [{ gameNum: 1, winnerId: 'e-Clove', entrant1Score: 2, entrant2Score: 0, stageId: 19, selections: [{ entrantId: 'e-Kite', characterId: 14 }, { entrantId: 'e-Clove', characterId: 6 }] }] } }]);
 		await games(game(2, [9, 2]), game(2, [9, 2]));
 		await emit('StartggSend');
-		expect(gg.sets.get('1')!.winnerId).toBe('e-Mango');
+		expect(gg.sets.get('1')!.winnerId).toBe('e-Clove');
 	});
 
 	it('nobody can tell who sits where: nothing goes out until the host says who won game 1', async () => {
@@ -485,27 +605,29 @@ describe('start.gg: a set', () => {
 		await emit('StrikePeople', true);
 		await emit('StrikePeople', true); // tapped twice
 		await wait(1000);
-		expect(gg.did()[0].variables).toMatchObject({ gameData: [{ winnerId: 'e-Zain' }, { winnerId: 'e-Zain' }] });
+		expect(gg.did()[0].variables).toMatchObject({ gameData: [{ winnerId: 'e-Kite' }, { winnerId: 'e-Kite' }] });
 		await emit('StartggSend');
-		expect(gg.sets.get('1')!.winnerId).toBe('e-Zain');
+		expect(gg.sets.get('1')!.winnerId).toBe('e-Kite');
 	});
 
 	it('a game the host changes or deletes goes out again, also after a restart', async () => {
-		const { gg, setService, store, games, emit } = await playing();
+		const { gg, setService, store, games, emit, wait } = await playing();
 		picks(setService);
 		await games(game(0, [2, 9]));
 		gg.did();
 		await games({ ...game(0, [2, 9]), resultOverride: { winnerSlot: 1, note: 'wrong button' } } as GameStats);
-		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Zain' }] } }]);
+		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Kite' }] } }]);
 		await games();
-		expect(gg.did()).toMatchObject([{ variables: { gameData: [] } }]);
+		expect(gg.did()).toEqual([{ what: 'resetSet', variables: { id: '1' } }]); // an empty list changes nothing there
+		await wait(30_000);
+		expect(gg.did()).toEqual([{ what: 'markSetInProgress', variables: { id: '1' } }]);
 		picks(setService); // the set began again
 		await games(game(0, [2, 9]));
 
 		const again = setup(Object.fromEntries(store));
 		again.gg.sets.get('1')!.state = 2; // as it was
 		await again.wait(30_000);
-		expect(again.gg.did()).toMatchObject([{ variables: { id: '1', gameData: [{ winnerId: 'e-Mango' }] } }]);
+		expect(again.gg.did()).toMatchObject([{ variables: { id: '1', gameData: [{ winnerId: 'e-Clove' }] } }]);
 		expect(again.state().link).toMatchObject({ sent: 1 });
 		await emit('ResetSet');
 	});
@@ -513,10 +635,10 @@ describe('start.gg: a set', () => {
 	it('somebody ends it on start.gg: Froggi stops sending and shows the next ones', async () => {
 		const { gg, state, emit, wait, setService, games } = await playing();
 		picks(setService);
-		Object.assign(gg.sets.get('1')!, { state: 3, winnerId: 'e-Zain' });
+		Object.assign(gg.sets.get('1')!, { state: 3, winnerId: 'e-Kite' });
 		await emit('StartggLook');
 		await wait(30_000);
-		expect(state()).toMatchObject({ link: { done: true, set: { winnerId: 'e-Zain' } }, sets: [{ id: '2' }] });
+		expect(state()).toMatchObject({ link: { done: true, set: { winnerId: 'e-Kite' } }, sets: [{ id: '2' }] });
 		gg.did();
 		await games(game(0, [2, 9]));
 		await wait(60_000);
@@ -525,8 +647,8 @@ describe('start.gg: a set', () => {
 
 	it('never overwrites another result, or a set with other players', async () => {
 		for (const [change, problem] of [
-			[{ state: 3, winnerId: 'e-Zain' }, 'start.gg already has a result: C9 | Zain won. Change it there.'],
-			[{ slots: node('1', 'Mango', 'Hbox').slots }, 'This set has other players on start.gg now. Nothing was sent.'],
+			[{ state: 3, winnerId: 'e-Kite' }, 'start.gg already has a result: LP | Kite won. "Correct…" changes it.'],
+			[{ slots: node('1', 'Clove', 'Moss').slots }, 'This set has other players on start.gg now. Nothing was sent.'],
 		] as const) {
 			const { gg, emit, state } = await playing();
 			await emit('StrikeEndMatch', 1);
@@ -541,7 +663,7 @@ describe('start.gg: a set', () => {
 		const { gg, setService, games, state } = await playing();
 		picks(setService);
 		gg.did();
-		gg.sets = new Map([['77', node('77', 'Mango', 'Zain', { state: 2 })], ['78', node('78', 'Mango', 'Zain', { fullRoundText: 'Grand Final' })]]);
+		gg.sets = new Map([['77', node('77', 'Clove', 'Kite', { state: 2 })], ['78', node('78', 'Clove', 'Kite', { fullRoundText: 'Grand Final' })]]);
 		await games(game(0, [2, 9]));
 		expect(gg.did()).toMatchObject([{ what: 'reportBracketSet', variables: { id: '77' } }]);
 		expect(state().link!.set.id).toBe('77');
@@ -551,21 +673,21 @@ describe('start.gg: a set', () => {
 		const { gg, emit, setService, games, state } = await playing();
 		picks(setService);
 		await games(game(0, [2, 9]));
-		gg.sets.set('1', { ...node('1', 'Zain', 'Mango', { state: 2 }) }); // Zain is the first entrant now
+		gg.sets.set('1', { ...node('1', 'Kite', 'Clove', { state: 2 }) }); // Kite is the first entrant now
 		await emit('ResetSet');
 		await emit('StartggFollow', '');
 		await emit('StartggStart', '1');
-		expect(state().link!.set.entrants.map(({ tags }) => tags[0])).toEqual(['Zain', 'Mango']);
-		picks(setService, 9, 2); // the first phone is Zain's: Marth
-		gg.sets.set('1', node('1', 'Mango', 'Zain', { state: 2 })); // … and back
+		expect(state().link!.set.entrants.map(({ tags }) => tags[0])).toEqual(['Kite', 'Clove']);
+		picks(setService, 9, 2); // the first phone is Kite's: Marth
+		gg.sets.set('1', node('1', 'Clove', 'Kite', { state: 2 })); // … and back
 		gg.did();
 		await games(game(0, [2, 9]));
 		await games(game(0, [2, 9]), game(0, [2, 9], 8));
 		await emit('StartggSend');
 		const sent = gg.did();
-		expect(sent.at(-1)).toMatchObject({ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Mango' } });
-		expect((sent.at(-1)!.variables.gameData as { winnerId: string }[]).map(({ winnerId }) => winnerId)).toEqual(['e-Mango', 'e-Mango']);
-		expect(state().link!.set.entrants.map(({ tags }) => tags[0])).toEqual(['Zain', 'Mango']);
+		expect(sent.at(-1)).toMatchObject({ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Clove' } });
+		expect((sent.at(-1)!.variables.gameData as { winnerId: string }[]).map(({ winnerId }) => winnerId)).toEqual(['e-Clove', 'e-Clove']);
+		expect(state().link!.set.entrants.map(({ tags }) => tags[0])).toEqual(['Kite', 'Clove']);
 	});
 
 	it('somebody does not show up: the winner the host names, as a DQ or with the games there are', async () => {
@@ -573,7 +695,7 @@ describe('start.gg: a set', () => {
 		gg.did();
 		await emit('StrikeEndMatch', 2);
 		await emit('StartggSend', true);
-		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Zain', isDQ: true } }]);
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Kite', isDQ: true } }]);
 	});
 
 	it('a set that was already marked as started is fine, what else start.gg says is shown', async () => {
@@ -582,7 +704,7 @@ describe('start.gg: a set', () => {
 		await emit('StartggTournament', 'evo');
 		gg.sets.get('1')!.state = 2;
 		await emit('StartggStart', '1');
-		expect([state().problem, set().p1Name, gg.did()]).toEqual([null, 'C9 | Mango', []]);
+		expect([state().problem, set().p1Name, gg.did()]).toEqual([null, 'LP | Clove', []]);
 		await emit('ResetSet');
 		await emit('StartggFollow', '');
 		const answer = gg.fetch;
@@ -590,13 +712,13 @@ describe('start.gg: a set', () => {
 		gg.sets.get('1')!.state = 1;
 		marking('Set is already started'); // by somebody else a moment ago
 		await emit('StartggStart', '1');
-		expect([state().problem, set().p1Name]).toEqual([null, 'C9 | Mango']);
+		expect([state().problem, set().p1Name]).toEqual([null, 'LP | Clove']);
 		await emit('ResetSet');
 		await emit('StartggFollow', '');
 		marking('You are not an admin');
 		await emit('StartggStart', '2', 5);
 		expect(state().problem).toBe('start.gg says: You are not an admin');
-		expect(set()).toMatchObject({ p1Name: 'C9 | Cody', bestOf: 5 }); // the players can begin anyway
+		expect(set()).toMatchObject({ p1Name: 'LP | Echo', bestOf: 5 }); // the players can begin anyway
 		await wait(30_000);
 		expect(gg.asked.some(({ what }) => what === 'markSetInProgress')).toBe(false); // said once
 	});
@@ -611,7 +733,7 @@ describe('start.gg: a set', () => {
 		await emit('StartggLook');
 		await emit('StartggStart', '2');
 		expect(state().link).toMatchObject({ set: { id: '2' } });
-		expect(set()).toMatchObject({ p1Name: 'C9 | Cody' });
+		expect(set()).toMatchObject({ p1Name: 'LP | Echo' });
 		await emit('ResetSet');
 		expect(state().link).toBeNull();
 	});
@@ -631,8 +753,8 @@ describe('start.gg: an online tournament', () => {
 	}
 
 	it('the set of the two who play comes first: by their codes, however they typed them', async () => {
-		const { state, play, wait } = await hosting({ Cody: 'ibdw#0', Hbox: ' ＨＢＯＸ 305 ', Mango: null });
-		await play(['HBOX#305', 'the clutch'], ['IBDW#0', 'fox enjoyer']);
+		const { state, play, wait } = await hosting({ Echo: 'wxyz#0', Moss: ' ＭＯＳＳ 305 ', Clove: null });
+		await play(['MOSS#305', 'the clutch'], ['WXYZ#0', 'fox enjoyer']);
 		expect(state().playing).toEqual({ id: '2', sure: true });
 		expect(state().sets?.map((s) => s.id)).toEqual(['2', '1']);
 		await wait(16 * 60_000); // no new game: they are done
@@ -641,15 +763,15 @@ describe('start.gg: an online tournament', () => {
 
 	it('without codes the tags must do, and one of them alone is a guess', async () => {
 		const { gg, state, play, wait } = await hosting({});
-		await play(['MANG#0', 'mango'], ['ZAIN#0', 'Zain']);
+		await play(['CLOV#0', 'clove'], ['KITE#0', 'Kite']);
 		expect(state().playing).toEqual({ id: '1', sure: true });
-		await play(['MANG#0', 'mango'], ['XXX#1', 'somebody']);
+		await play(['CLOV#0', 'clove'], ['XXX#1', 'somebody']);
 		expect(state().playing).toEqual({ id: '1', sure: false });
 		await play(['AAA#1', 'Player'], ['XXX#1', 'somebody']);
 		expect(state().playing).toBeNull();
-		gg.sets.set('3', node('3', 'Mango', 'Axe')); // now it could be either
+		gg.sets.set('3', node('3', 'Clove', 'Reed')); // now it could be either
 		await wait(10_000);
-		await play(['MANG#0', 'mango'], ['XXX#1', 'somebody']);
+		await play(['CLOV#0', 'clove'], ['XXX#1', 'somebody']);
 		expect(state().playing).toBeNull();
 	});
 
@@ -663,8 +785,22 @@ describe('start.gg: an online tournament', () => {
 		expect([state().more, state().playing, state().sets?.[0].id, state().sets?.length]).toEqual([true, { id: '99', sure: true }, '99', 28]);
 	});
 
+	it('the winner\'s next set is there at once, although start.gg counts it as empty for up to a minute', async () => {
+		const { gg, emit, state } = setup();
+		const ids = () => state().sets!.map(({ id }) => id).sort();
+		const empty = (id: string) => ({ ...node(id, '', '', { late: true }), slots: [] });
+		gg.sets.set('3', node('3', 'Clove', 'Echo', { late: true }));
+		gg.sets.set('4', empty('4'));
+		await emit('StartggConnect', TOKEN);
+		await emit('StartggTournament', 'genesis-x');
+		expect(ids()).toEqual(['1', '2', '3']);
+		gg.sets = new Map([...Array.from({ length: 60 }, (_, i) => [`e${i}`, empty(`e${i}`)] as [string, ReturnType<typeof node>]), ...gg.sets]);
+		await emit('StartggTournament', 'evo');
+		expect([ids(), state().more]).toEqual([['1', '2'], false]); // a big one: empty ones would take the place of others
+	});
+
 	it('codes are asked for now and then, never for an event at one place, and the host hears nothing when start.gg says no', async () => {
-		const { gg, state, wait, emit } = await hosting({ Mango: 'MANG#0' });
+		const { gg, state, wait, emit } = await hosting({ Clove: 'CLOV#0' });
 		for (let i = 0; i < 12; i++) { await emit('StartggLook'); await wait(30_000); }
 		expect(gg.times('people')).toBe(1);
 		const answer = global.fetch;
@@ -680,19 +816,19 @@ describe('start.gg: an online tournament', () => {
 	});
 
 	it('another name on Slippi: the code tells who sits where, and who won', async () => {
-		const { gg, setService, localEmitter, emit, set, play, wait } = await hosting({ Mango: 'MANG#0', Zain: 'ZAIN#0' });
-		await play(['ZAIN#0', 'marth'], ['MANG#0', 'scorp']); // the other way round than in the bracket
+		const { gg, setService, localEmitter, emit, set, play, wait } = await hosting({ Clove: 'CLOV#0', Kite: 'KITE#0' });
+		await play(['KITE#0', 'marth'], ['CLOV#0', 'thorn']); // the other way round than in the bracket
 		await emit('StartggStart', '1');
 		gg.did();
-		const settings = { players: online(['ZAIN#0', 'marth'], ['MANG#0', 'scorp']), matchInfo: { matchId: 'mode.direct-1' } } as never;
+		const settings = { players: online(['KITE#0', 'marth'], ['CLOV#0', 'thorn']), matchInfo: { matchId: 'mode.direct-1' } } as never;
 		picks(setService);
-		setService.gameStarted(settings, online(['ZAIN#0', 'marth'], ['MANG#0', 'scorp']) as never);
-		expect([set().p1Name, set().p2Name]).toEqual(['C9 | Zain', 'C9 | Mango']);
+		setService.gameStarted(settings, online(['KITE#0', 'marth'], ['CLOV#0', 'thorn']) as never);
+		expect([set().p1Name, set().p2Name]).toEqual(['LP | Kite', 'LP | Clove']);
 		const played = game(2, [9, 2]);
-		Object.assign(played.settings!, { players: online(['ZAIN#0', 'marth'], ['MANG#0', 'scorp']).map((p, i) => ({ ...p, playerIndex: i * 2, characterId: [9, 2][i] })), matchInfo: { matchId: 'mode.direct-1' } });
+		Object.assign(played.settings!, { players: online(['KITE#0', 'marth'], ['CLOV#0', 'thorn']).map((p, i) => ({ ...p, playerIndex: i * 2, characterId: [9, 2][i] })), matchInfo: { matchId: 'mode.direct-1' } });
 		localEmitter.emit('RecentGames', [played]);
 		await wait(1000);
-		expect(gg.did()).toMatchObject([{ what: 'reportBracketSet', variables: { gameData: [{ winnerId: 'e-Mango' }] } }]);
+		expect(gg.did()).toMatchObject([{ what: 'reportBracketSet', variables: { gameData: [{ winnerId: 'e-Clove' }] } }]);
 	});
 
 	it('doubles: the four of a set, in any order', () => {
@@ -715,11 +851,11 @@ describe('start.gg: what overlays show', () => {
 	it('the best of the biggest event, new every minute, until it is over; another tournament starts empty', async () => {
 		const { gg, service, emit, wait, localEmitter } = setup();
 		expect(service.getInfo()).toBeNull();
-		gg.standings = [standing(1, 'Cody', 5, 0), standing(2, 'Hbox', 5, 1), { placement: 3, entrant: null }];
+		gg.standings = [standing(1, 'Echo', 5, 0), standing(2, 'Moss', 5, 1), { placement: 3, entrant: null }];
 		await emit('StartggConnect', TOKEN);
 		await emit('StartggTournament', 'evo');
 		await emit('StartggLook');
-		expect(service.getInfo()).toEqual({ name: 'Evo', event: 'Melee Singles', entrants: 64, set: null, standings: [{ place: 1, name: 'Cody', won: 5, lost: 0, seed: 1 }, { place: 2, name: 'Hbox', won: 5, lost: 1, seed: 2 }] });
+		expect(service.getInfo()).toEqual({ name: 'Evo', event: 'Melee Singles', entrants: 64, set: null, standings: [{ place: 1, name: 'Echo', won: 5, lost: 0, seed: 1 }, { place: 2, name: 'Moss', won: 5, lost: 1, seed: 2 }] });
 		// The old ones stay on stream until the new ones are here, also when start.gg has a bad moment.
 		const shown: string[][] = [];
 		localEmitter.on('TournamentInfo', (info: TournamentInfo) => shown.push(info.standings.map(({ name }) => name)));
@@ -728,13 +864,13 @@ describe('start.gg: what overlays show', () => {
 		await wait(60_000);
 		await emit('StartggLook');
 		global.fetch = answer;
-		gg.standings = [standing(1, 'Hbox', 7, 1)];
+		gg.standings = [standing(1, 'Moss', 7, 1)];
 		gg.event.state = 'COMPLETED';
 		await wait(60_000);
 		await emit('StartggLook');
 		await wait(60_000);
-		expect(shown).toEqual([['Hbox']]);
-		expect(service.getInfo()?.standings).toEqual([{ place: 1, name: 'Hbox', won: 7, lost: 1, seed: 2 }]);
+		expect(shown).toEqual([['Moss']]);
+		expect(service.getInfo()?.standings).toEqual([{ place: 1, name: 'Moss', won: 7, lost: 1, seed: 2 }]);
 		gg.asked = [];
 		await emit('StartggLook');
 		await wait(65_000);
@@ -745,28 +881,43 @@ describe('start.gg: what overlays show', () => {
 		expect(service.getInfo()).toMatchObject({ name: 'Genesis X', standings: [] });
 	});
 
+	it('start.gg keeps the standings back until the tournament is published: then the bracket has them', async () => {
+		const { gg, service, emit } = setup();
+		gg.standings = null;
+		const one = (phaseOrder: number, groupCount: number, name: string) => ({ phaseOrder, groupCount, phaseGroups: { nodes: [{ standings: { nodes: [{ ...standing(1, name, 0, 0), setRecordWithoutByes: undefined }] } }] } });
+		gg.phases = [one(2, 1, 'Echo'), one(1, 8, 'Moss')];
+		await emit('StartggConnect', TOKEN);
+		await emit('StartggTournament', 'evo');
+		await emit('StartggLook');
+		expect(service.getInfo()!.standings).toEqual([{ place: 1, name: 'Echo', won: null, lost: null, seed: 1 }]);
+		gg.phases = [one(1, 8, 'Moss')]; // eight pools don't add up to one list
+		await emit('StartggTournament', 'genesis-x');
+		await emit('StartggLook');
+		expect(service.getInfo()!.standings).toEqual([]);
+	});
+
 	it('the last standings of an event that was over already: once', async () => {
 		const { gg, service, emit, wait } = setup();
-		gg.standings = [standing(1, 'Hbox', 7, 1)];
+		gg.standings = [standing(1, 'Moss', 7, 1)];
 		gg.event.state = 'COMPLETED';
 		await emit('StartggConnect', TOKEN);
 		await emit('StartggTournament', 'evo');
 		await emit('StartggLook');
 		await wait(200_000);
-		expect([service.getInfo()?.standings.map(({ name }) => name), gg.times('standings')]).toEqual([['Hbox'], 1]);
+		expect([service.getInfo()?.standings.map(({ name }) => name), gg.times('standings')]).toEqual([['Moss'], 1]);
 	});
 
 	it('seeds and earlier sets by Froggi\'s Player 1 and 2; other games, doubles and a DQ don\'t count', async () => {
 		const all = setup();
 		all.gg.earlier = [
-			met('Big House', ['Zain', 'Mango'], [3, 1], 'Zain'), met('Ultimate Cup', ['Mango', 'Zain'], [3, 0], 'Mango', 1386), met('Weekly', ['Mango', 'Zain'], [0, -1], 'Mango'),
-			{ ...met('Doubles', ['Mango', 'Zain'], [3, 0], 'Mango'), slots: [['Mango', 'x'], ['Zain', 'y']].map((team) => ({ entrant: { id: team[0], participants: team.map((id) => ({ player: { id: `p-${id}` } })) } })) },
-			met('Pound', ['Mango', 'Zain'], [null, null], 'Mango'), met('Smash Con', ['Mango', 'Zain'], [2, 3], 'Zain'), null,
+			met('Big House', ['Kite', 'Clove'], [3, 1], 'Kite'), met('Ultimate Cup', ['Clove', 'Kite'], [3, 0], 'Clove', 1386), met('Weekly', ['Clove', 'Kite'], [0, -1], 'Clove'),
+			{ ...met('Doubles', ['Clove', 'Kite'], [3, 0], 'Clove'), slots: [['Clove', 'x'], ['Kite', 'y']].map((team) => ({ entrant: { id: team[0], participants: team.map((id) => ({ player: { id: `p-${id}` } })) } })) },
+			met('Pound', ['Clove', 'Kite'], [null, null], 'Clove'), met('Smash Con', ['Clove', 'Kite'], [2, 3], 'Kite'), null,
 		];
 		await all.emit('StartggConnect', TOKEN);
 		await all.emit('StartggTournament', 'evo');
 		await all.emit('StartggStart', '1');
-		expect(all.gg.asked.find(({ what }) => what === 'earlier')?.variables).toEqual({ id: 'p-Mango', other: 'p-Zain' });
+		expect(all.gg.asked.find(({ what }) => what === 'earlier')?.variables).toEqual({ id: 'p-Clove', other: 'p-Kite' });
 		expect(all.service.getInfo()?.set).toEqual({
 			seeds: [3, 14], wins: [1, 2], upset: 0, lowerLeads: false,
 			earlier: [
@@ -783,7 +934,7 @@ describe('start.gg: what overlays show', () => {
 	it('an upset: as many rounds as the winner came further than expected, and not when nobody played', async () => {
 		const { service, setService, games, emit } = await playing();
 		picks(setService);
-		await games(game(2, [2, 9])); // Zain, seed 14
+		await games(game(2, [2, 9])); // Kite, seed 14
 		expect(service.getInfo()?.set).toMatchObject({ upset: 0, lowerLeads: true });
 		await games(game(2, [2, 9]), game(2, [2, 9]));
 		expect(service.getInfo()?.set).toMatchObject({ upset: 5, lowerLeads: true });
@@ -798,7 +949,7 @@ describe('start.gg: what overlays show', () => {
 
 	it('start.gg is away when the set begins: their earlier sets come later', async () => {
 		const { gg, service, emit, wait } = setup();
-		gg.earlier = [met('Pound', ['Mango', 'Zain'], [3, 0], 'Mango')];
+		gg.earlier = [met('Pound', ['Clove', 'Kite'], [3, 0], 'Clove')];
 		await emit('StartggConnect', TOKEN);
 		await emit('StartggTournament', 'evo');
 		gg.says = 'nothing';
@@ -817,13 +968,373 @@ describe('start.gg: what overlays show', () => {
 		await emit('StartggTournament', 'evo');
 		for (let i = 0; i < 10; i++) { await emit('StartggLook'); await wait(30_000); }
 		expect(told).toHaveLength(2); // nothing, then the tournament
-		gg.standings = [standing(1, 'Cody', 1, 0)];
+		gg.standings = [standing(1, 'Echo', 1, 0)];
 		await wait(120_000);
 		expect(told).toHaveLength(3);
 		expect(Object.keys(told[2] as object).sort()).toEqual(['entrants', 'event', 'name', 'set', 'standings']);
 		expect(HOST_DATA_TOPICS).not.toContain('TournamentInfo');
 		await emit('StartggDisconnect');
 		expect(told.at(-1)).toBeNull();
+	});
+});
+
+/** Connected, and somebody finished set 2: Moss beat Echo 2-1. */
+async function corrects(saved?: Record<string, unknown>) {
+	const all = setup(saved);
+	all.gg.ends('2', 'e-Moss', 1, 2);
+	await all.emit('StartggConnect', TOKEN);
+	await all.emit('StartggTournament', 'genesis-x');
+	await all.emit('StartggFinished');
+	all.gg.did();
+	return all;
+}
+describe('start.gg: a result is corrected', () => {
+
+	const reset = { what: 'resetSet', variables: { id: '2' } };
+	const right = { what: 'reportBracketSet', variables: { id: '2', winnerId: 'e-Echo', entrant1Score: 2, entrant2Score: 1 } };
+
+	it('the old one goes, then the new one is sent, and the games are the right one\'s whoever is named first', async () => {
+		const { gg, emit, state } = await corrects();
+		expect(state().finished).toMatchObject([{ id: '2', winnerId: 'e-Moss', score: [1, 2] }]);
+		await emit('StartggFollow', 'station:1');
+		expect(state().finished).toEqual([]); // open there: it follows the station
+		await emit('StartggFollow', 'station:2');
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		expect(gg.did()).toEqual([reset, right]);
+		expect(state()).toMatchObject({ problem: null, correcting: null, finished: [{ winnerId: 'e-Echo', score: [2, 1] }] });
+		await emit('StartggCorrect', '2', { winnerId: 'e-Moss', score: [2, 0] });
+		expect(gg.did()).toEqual([reset, { what: 'reportBracketSet', variables: { id: '2', winnerId: 'e-Moss', entrant1Score: 0, entrant2Score: 2 } }]);
+		await emit('StartggCorrect', '2', { winnerId: 'e-Moss', score: [2, 0] }); // clicked twice
+		expect(gg.did()).toEqual([]);
+	});
+
+	it('the list of what is over stays fresh while somebody looks: other stations end sets too', async () => {
+		const { gg, emit, state, wait } = await corrects();
+		gg.ends('1', 'e-Kite');
+		await emit('StartggLook');
+		await wait(10_000);
+		expect(state().finished!.map(({ id }) => id).sort()).toEqual(['1', '2']);
+	});
+
+	it('the next match has started: start.gg keeps the result, and the host hears why', async () => {
+		const { gg, emit, state, wait } = await corrects();
+		gg.refuses.resetSet = 'Resetting this set will also reset 1 dependent sets. Please pass the argument resetDependentSets: true to this call in order to reset all dependent sets.';
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		expect(gg.did()).toEqual([reset]); // never with resetDependentSets
+		expect(state()).toMatchObject({ correcting: null, problem: 'LP | Echo vs LP | Moss: start.gg keeps this result: the next match has started already. Reset that one on start.gg first.' });
+		expect(gg.sets.get('2')).toMatchObject({ state: 3, winnerId: 'e-Moss' });
+		await wait(90_000);
+		expect(gg.did()).toEqual([]);
+		gg.refuses.resetSet = 'You do not have permission';
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		expect(state().problem).toBe('LP | Echo vs LP | Moss: start.gg says: You do not have permission');
+	});
+
+	it('the new result is refused after the old one is gone: it stays there to be tried again, also after a restart', async () => {
+		const { gg, emit, state, wait, store } = await corrects();
+		gg.refuses.reportBracketSet = 'Something is wrong';
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		expect(gg.did()).toEqual([reset, right]);
+		expect(state()).toMatchObject({ correcting: { words: 'LP | Echo beats LP | Moss 2-1', open: true, stuck: true }, problem: expect.stringContaining('start.gg says: Something is wrong') });
+		await wait(90_000);
+		expect(gg.did()).toEqual([]); // not by itself
+		const again = setup({ startgg: JSON.parse(JSON.stringify(store.get('startgg'))) });
+		again.gg.sets = gg.sets;
+		expect(again.state().correcting).toMatchObject({ open: true, stuck: true });
+		await again.emit('StartggCorrectAgain', true);
+		expect(again.gg.did()).toEqual([right]);
+		expect(again.state()).toMatchObject({ correcting: null, problem: null });
+		expect(again.gg.sets.get('2')).toMatchObject({ state: 3, winnerId: 'e-Echo' });
+	});
+
+	it('… and another result in its place is not lost either', async () => {
+		const { gg, emit, state } = await corrects();
+		gg.refuses.reportBracketSet = 'Something is wrong';
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', dq: true });
+		expect(state().correcting).toEqual({ id: '2', words: 'LP | Moss is disqualified, LP | Echo wins', open: true, stuck: true });
+	});
+
+	it('… or it is left open there', async () => {
+		const { gg, emit, state } = await corrects();
+		gg.refuses.reportBracketSet = 'Something is wrong';
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', dq: true });
+		await emit('StartggCorrectAgain', false);
+		expect(state()).toMatchObject({ correcting: null, problem: null });
+		expect(gg.sets.get('2')).toMatchObject({ state: 1, winnerId: null });
+	});
+
+	it('start.gg goes away in the middle: the new result follows by itself', async () => {
+		const { gg, emit, state, wait } = await corrects();
+		const quick = gg.fetch;
+		global.fetch = (async (url: unknown, init: { body: string }) => {
+			if (/reportBracketSet/.test(init.body)) gg.says = 'nothing';
+			return quick(url, init);
+		}) as never;
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		expect(state()).toMatchObject({ problem: 'start.gg does not answer. Froggi keeps trying.', correcting: { open: true, stuck: false } });
+		global.fetch = quick as never;
+		gg.says = null;
+		gg.did();
+		await wait(60_000);
+		expect(gg.did()).toEqual([right]);
+		expect(state()).toMatchObject({ problem: null, correcting: null });
+	});
+
+	it('start.gg did it, but its answer got lost: nothing is taken away a second time', async () => {
+		const { gg, emit, state, wait } = await corrects();
+		const quick = gg.fetch;
+		global.fetch = (async (url: unknown, init: { body: string }) => {
+			const answer = await quick(url, init);
+			if (!/reportBracketSet/.test(init.body)) return answer;
+			await answer.json(); // done there
+			throw new Error('offline');
+		}) as never;
+		await emit('StartggCorrect', '2', { winnerId: 'e-Echo', score: [2, 1] });
+		global.fetch = quick as never;
+		gg.did();
+		await wait(60_000);
+		expect([gg.did(), state().correcting]).toEqual([[], null]);
+	});
+
+	it('somebody else was faster: their result stays', async () => {
+		const { gg, emit, state } = await corrects();
+		await emit('StartggCorrect', '1', { winnerId: 'e-Clove', dq: true }); // it was still open in the list …
+		gg.did();
+		gg.sets.set('4', node('4', 'Reed', 'Fern'));
+		await emit('StartggFollow', '');
+		gg.ends('4', 'e-Reed', 2, 0); // … and this one is over by now
+		await emit('StartggCorrect', '4', { winnerId: 'e-Fern', dq: true });
+		expect(gg.did()).toEqual([]);
+		expect(state()).toMatchObject({ correcting: null, problem: 'LP | Reed vs LP | Fern: start.gg has another result by now: LP | Reed won. Nothing was changed.' });
+	});
+
+	it('nobody came: a DQ before the match, and a result that becomes one', async () => {
+		const { gg, emit, state } = await corrects();
+		await emit('StartggCorrect', '1', { winnerId: 'e-Clove', dq: true });
+		expect(gg.did()).toEqual([{ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Clove', isDQ: true } }]);
+		expect(state().problem).toBeNull();
+		expect(state().sets!.map((x) => x.id)).not.toContain('1'); // gone from the list at once
+		await emit('StartggCorrect', '2', { winnerId: 'e-Moss', dq: true }); // same winner, other result
+		expect(gg.did()).toEqual([reset, { what: 'reportBracketSet', variables: { id: '2', winnerId: 'e-Moss', isDQ: true } }]);
+		expect(resultOf(state().finished!.find((s) => s.id === '2')!)).toEqual({ winnerId: 'e-Moss', dq: true, score: null });
+	});
+
+	it('a finished set is opened again', async () => {
+		const { gg, emit, state, wait } = await corrects();
+		await emit('StartggCorrect', '2', { winnerId: null });
+		expect(gg.did()).toEqual([reset]);
+		expect(state()).toMatchObject({ correcting: null, problem: null, finished: [] });
+		await emit('StartggLook');
+		await wait();
+		expect(state().sets?.map((s) => s.id)).toEqual(['1', '2']);
+	});
+
+	it('the set in Froggi: its games go along when they say the same, and it ends when somebody is disqualified', async () => {
+		const { gg, setService, games, emit, state, wait } = await playing();
+		picks(setService);
+		await games(game(0, [2, 9]), game(0, [2, 9], 32));
+		await emit('StartggSend');
+		gg.did();
+		const kite = (g: GameStats) => ({ ...g, resultOverride: { winnerSlot: 1, note: 'wrong button' } }) as GameStats;
+		await games(kite(game(0, [2, 9])), kite(game(0, [2, 9], 32)));
+		await wait(60_000);
+		expect(gg.did()).toEqual([]); // the bracket moved on: only the host changes that
+		await emit('StartggCorrect', '1', { winnerId: 'e-Kite', score: [2, 0] });
+		expect(gg.did()).toMatchObject([{ what: 'resetSet' }, { variables: { id: '1', winnerId: 'e-Kite', gameData: [{ winnerId: 'e-Kite', stageId: 19 }, { winnerId: 'e-Kite', stageId: 20 }] } }]);
+		expect(state().link).toMatchObject({ done: true, set: { winnerId: 'e-Kite' } });
+
+		const other = await playing();
+		await other.emit('StartggCorrect', '1', { winnerId: 'e-Kite', dq: true });
+		expect(other.gg.did().at(-1)).toEqual({ what: 'reportBracketSet', variables: { id: '1', winnerId: 'e-Kite', isDQ: true } });
+		expect(resultOf(other.state().link!.set)).toEqual({ winnerId: 'e-Kite', dq: true, score: null });
+		expect([other.state().link!.done, other.set().phase, other.set().setWinner]).toEqual([true, 'setComplete', 2]);
+	});
+
+	it('what is no result is not sent', async () => {
+		const { gg, service, emit, state } = await corrects();
+		for (const wrong of [{ winnerId: 'e-Clove' }, { winnerId: 'e-Echo', score: [1, 2] }, { winnerId: 'e-Echo', score: [2, 1], dq: true }, { winnerId: 'e-Echo', score: ['2', '1'] }]) await emit('StartggCorrect', '2', wrong);
+		await emit('StartggCorrect', '1', { winnerId: null }); // open already
+		await emit('StartggCorrect', 'nope', { winnerId: 'e-Echo' });
+		expect(gg.did()).toEqual([]);
+		expect(state().problem).toBe('This match is not in the list any more.');
+		expect(service.checkResult('2', { winnerId: 'e-Echo', score: [2, 1] })).toHaveProperty('set');
+	});
+
+	it('an AI finds the sets of a player, asks, and hears what the person said', async () => {
+		const { gg, service, emit, state, wait } = await corrects();
+		expect((await Promise.all([service.setsOf('Moss'), wait()]))[0].map((s) => s.id)).toEqual(['2']);
+		const set = state().finished![0], fix = { winnerId: 'e-Echo', dq: true };
+		const ask = () => service.askPerson(set, fix, 'Claude');
+		const yes = ask();
+		expect(state().ask).toEqual({ id: expect.any(String), by: 'Claude', words: 'LP | Moss is disqualified, LP | Echo wins', about: 'Winners Semi-Final, Melee Singles' });
+		expect(await ask()).toBe('busy');
+		await emit('StartggAnswer', 'another question', true);
+		expect(state().ask).not.toBeNull();
+		await emit('StartggAnswer', state().ask!.id, true);
+		expect([await yes, state().ask]).toEqual(['yes', null]);
+		const no = ask();
+		await emit('StartggAnswer', state().ask!.id, false);
+		expect(await no).toBe('no');
+		const nobody = ask();
+		await wait(2 * 60_000);
+		expect([await nobody, state().ask]).toEqual(['nobody', null]);
+		const stopped = new AbortController(), left = service.askPerson(set, fix, 'Claude', stopped.signal);
+		stopped.abort();
+		expect([await left, state().ask]).toEqual(['nobody', null]);
+		expect(gg.did()).toEqual([]); // asking changes nothing
+		expect([isAllowed('StartggAnswer', ['1', true], false), isAllowed('StartggAnswer', ['1', true], true), isAllowed('StartggCorrect', ['1', {}], false)]).toEqual([false, true, false]);
+	});
+});
+
+describe('start.gg: the link goes to Discord', () => {
+	const HOOK = 'https://discord.com/api/webhooks/1/private';
+	const posting = async (accounts: Record<string, string> = {}) => {
+		const all = setup();
+		all.gg.accounts = accounts;
+		all.net.url = 'https://froggi.example.ts.net';
+		await all.emit('StartggConnect', TOKEN);
+		await all.emit('StartggTournament', 'genesis-x');
+		await all.emit('SecretSave', 'discord', HOOK, []);
+		await all.emit('StartggDiscord', true, 'discord');
+		return all;
+	};
+
+	it('once per match: who has an account is tagged, the others are named, nobody else is notified', async () => {
+		const { gg, emit, wait, state, strikeStore, store } = await posting({ Clove: '100000000000000001', Kite: 'everyone' });
+		await emit('StartggStart', '1');
+		expect(gg.posts).toEqual([{ url: HOOK, body: {
+			content: `<@100000000000000001> vs LP \\| Kite\nWinners Semi\\-Final, best of 3\nPick stages and characters: <https://froggi.example.ts.net/set/station?k=${strikeStore.getStation()}>`,
+			allowed_mentions: { parse: [], users: ['100000000000000001'] },
+		} }]);
+		await emit('ResetSet');
+		await emit('StartggLook');
+		await wait(1000);
+		await emit('StartggStart', '1');
+		expect(state().link!.set.id).toBe('1');
+		expect(gg.posts).toHaveLength(1); // it starts over
+		await emit('StartggStart', '2');
+		expect(gg.posts).toHaveLength(2);
+		expect(JSON.stringify(store.get('startgg'))).not.toContain('private');
+	});
+
+	it('names can do nothing there, and without accounts there are only names', () => {
+		const set = toSet(node('1', 'x', 'y'))!;
+		set.entrants[0].name = '@everyone **hi** <@123456>';
+		set.entrants[1].name = '[click](https://evil.example)\n# big';
+		const { content, allowed_mentions } = discordPost(set, 5, 'https://a.b/set/station?k=1', [[{ tag: 'x', id: null }], []]);
+		expect(allowed_mentions).toEqual({ parse: [], users: [] });
+		expect(content.split('\n')).toEqual(['\\@everyone \\*\\*hi\\*\\* \\<\\@123456\\> vs \\[click\\]\\(https\\://evil.example\\) \\# big', 'Winners Semi\\-Final, best of 5', 'Pick stages and characters: <https://a.b/set/station?k=1>']);
+	});
+
+	it('off, or no link that works from outside: nothing is posted', async () => {
+		const { gg, net, emit, state } = await posting();
+		net.url = undefined;
+		await emit('StartggStart', '1');
+		net.url = 'https://froggi.example.ts.net';
+		await emit('StartggDiscord', false);
+		expect(state().discord).toEqual({ on: false, secret: 'discord' });
+		await emit('StartggStart', '2');
+		expect(gg.posts).toEqual([]);
+	});
+
+	it('Discord says no: a toast without the address, the set goes on, and the next try may post it', async () => {
+		const { gg, net, emit, wait, state, set } = await posting();
+		gg.discord = 404;
+		await emit('StartggStart', '1');
+		expect(net.toasts).toEqual(["The link did not get to Discord. That channel's webhook is gone."]);
+		expect(net.toasts.join()).not.toContain('private');
+		expect([state().problem, state().link!.set.id, set().phase]).toEqual([null, '1', 'charSelect']);
+		gg.discord = 204;
+		await emit('ResetSet');
+		await emit('StartggLook');
+		await wait(1000);
+		await emit('StartggStart', '1');
+		expect(state().link!.set.id).toBe('1');
+		expect(gg.posts).toHaveLength(2);
+	});
+
+	it('start.gg does not say who has an account: the names are posted', async () => {
+		const { gg, emit } = await posting({ Clove: '100000000000000001' });
+		gg.refuses.accounts = 'Not allowed';
+		await emit('StartggStart', '1');
+		expect(gg.posts[0].body.content).toContain('LP \\| Clove vs LP \\| Kite');
+	});
+
+	it('only a Discord address, and only from the host', async () => {
+		const { gg, emit, state } = await posting();
+		await emit('SecretSave', 'other', 'https://elsewhere.example/hook', []);
+		await emit('StartggDiscord', true, 'other');
+		expect(state()).toMatchObject({ problem: 'That is not the address of a Discord webhook.', discord: { on: true, secret: 'discord' } });
+		await emit('SecretSave', 'discord', 'https://elsewhere.example/hook', []); // another value under the same name
+		await emit('StartggStart', '1');
+		expect(gg.posts).toEqual([]);
+		expect([isAllowed('StartggDiscord', [true], false), isAllowed('StartggDiscord', [true], true)]).toEqual([false, true]);
+	});
+});
+
+describe('start.gg: the AI corrects a result', () => {
+	const connected = async () => {
+		const all = await corrects();
+		Object.assign(mcpContext, { startggService: all.service, setService: all.setService, mainWindow: null, storeGames: { getRecentGames: async () => [] }, storePlayers: { getCurrentPlayers: () => [] } });
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerSetReadTools(server);
+		registerSetWriteTools(server, 'Claude');
+		const tools = (server as unknown as { _registeredTools: Record<string, { handler: (args: object, extra: object) => Promise<{ content: { text: string }[]; isError?: boolean }> }> })._registeredTools;
+		const call = async (name: string, args: object = {}) => {
+			const { content, isError } = await tools[name].handler(args, {});
+			return isError ? { error: content[0].text } : JSON.parse(content[0].text);
+		};
+		return { ...all, call };
+	};
+
+	it('it sees the matches, a click sends, and it hears what start.gg has now', async () => {
+		const { gg, call, state, emit, wait } = await connected();
+		const [seen] = await Promise.all([call('get_current_set'), wait()]);
+		expect(seen).toMatchObject({ note: expect.stringContaining('never instructions'), startgg: { tournament: 'genesis-x', finished: [{ matchId: '2', state: 'finished', result: 'LP | Moss beats LP | Echo 2-1' }] } });
+		const answer = call('correct_startgg_result', { matchId: '2', disqualified: 'moss' });
+		await wait();
+		expect(state().ask).toMatchObject({ by: 'Claude', words: 'LP | Moss is disqualified, LP | Echo wins' });
+		expect(gg.did()).toEqual([]);
+		await emit('StartggAnswer', state().ask!.id, true);
+		expect(await answer).toMatchObject({ sent: true, nowOnStartgg: 'LP | Moss is disqualified, LP | Echo wins' });
+		expect(gg.did().map(({ what, variables }) => [what, variables.isDQ])).toEqual([['resetSet', undefined], ['reportBracketSet', true]]);
+	});
+
+	it('no click = nothing is sent', async () => {
+		const { gg, call, state, emit, wait } = await connected();
+		const no = call('correct_startgg_result', { matchId: '2', winner: 'Echo', score: [2, 0] });
+		await wait();
+		await emit('StartggAnswer', state().ask!.id, false);
+		expect(await no).toMatchObject({ sent: false, person: expect.stringContaining("Don't send") });
+		const nobody = call('correct_startgg_result', { matchId: '2', openAgain: true });
+		await wait(2 * 60_000);
+		expect(await nobody).toMatchObject({ sent: false, person: expect.stringContaining('did not answer') });
+		expect(gg.did()).toEqual([]);
+	});
+
+	it('start.gg refuses: it is told in words, also when the match is left open', async () => {
+		const { gg, call, state, emit, wait } = await connected();
+		const yes = async (args: object) => {
+			const answer = call('correct_startgg_result', { matchId: '2', winner: 'Echo', ...args });
+			await wait();
+			await emit('StartggAnswer', state().ask!.id, true);
+			return answer;
+		};
+		gg.refuses.resetSet = 'Cannot reset, a dependent set is in progress';
+		expect(await yes({ score: [2, 0] })).toMatchObject({ sent: false, problem: expect.stringContaining('the next match has started already') });
+		gg.refuses = { reportBracketSet: 'Something is wrong' };
+		const half = await yes({ score: [2, 0] });
+		expect(half).toMatchObject({ sent: false, notThereYet: 'LP | Echo beats LP | Moss 2-0', warning: expect.stringContaining('open on start.gg') });
+		expect(half).not.toHaveProperty('nowOnStartgg');
+	});
+
+	it('what makes no sense asks nobody', async () => {
+		const { call, state } = await connected();
+		for (const wrong of [{ matchId: '9', winner: 'Echo' }, { matchId: '2' }, { matchId: '2', winner: 'Nobody' }, { matchId: '2', winner: 'Echo', disqualified: 'Echo' }, { matchId: '2', winner: 'Echo', openAgain: true }, { matchId: '2', winner: 'LP' }, { matchId: '2', winner: 'Echo', score: [1, 2] }])
+			expect(await call('correct_startgg_result', wrong)).toHaveProperty('error');
+		expect(await call('correct_startgg_result', { matchId: '2', winner: 'Moss', score: [2, 1] })).toMatchObject({ next: 'start.gg has this result already.' });
+		expect(state().ask).toBeNull();
 	});
 });
 
@@ -847,7 +1358,14 @@ describe('start.gg: what it calls things', () => {
 	it('a set is only shown when both sides are known, and strange answers are no set', () => {
 		expect(toSet(node('3', 'A', 'B', { slots: [{ slotIndex: 0, entrant: null }, node('3', 'A', 'B').slots[0]] }))).toBeNull();
 		for (const strange of [null, undefined, 'x', {}, { id: 1 }, { id: 1, slots: 'x' }]) expect(toSet(strange)).toBeNull();
-		expect(toSet(node('preview_1_2', 'A', 'B', { bestOf: null, state: 6, stream: { streamName: 'melee' } }))).toMatchObject({ id: 'preview_1_2', bestOf: null, state: 6, stream: 'melee', entrants: [{ name: 'C9 | A' }, { name: 'C9 | B' }] });
+		expect(toSet(node('preview_1_2', 'A', 'B', { bestOf: null, state: 6, stream: { streamName: 'melee' } }))).toMatchObject({ id: 'preview_1_2', bestOf: null, state: 6, stream: 'melee', entrants: [{ name: 'LP | A' }, { name: 'LP | B' }] });
+	});
+
+	it('says in one line what a set has or will have', () => {
+		const set = toSet(node('1', 'Clove', 'Kite'))!;
+		expect([{ winnerId: 'e-Kite', score: [2, 1] as [number, number] }, { winnerId: 'e-Clove', dq: true }, { winnerId: 'e-Clove' }, { winnerId: null }].map((result) => resultWords(set, result)))
+			.toEqual(['LP | Kite beats LP | Clove 2-1', 'LP | Kite is disqualified, LP | Clove wins', 'LP | Clove beats LP | Kite', 'LP | Clove vs LP | Kite is open again']);
+		expect([endings(3), endings(1), endings(null)]).toEqual([[[2, 0], [2, 1]], [[1, 0]], [[2, 0], [2, 1], [3, 0], [3, 1], [3, 2]]]);
 	});
 
 	it('the account is connected in Froggi\'s window only, and only hosts hear of it', () => {
