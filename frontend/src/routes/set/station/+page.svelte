@@ -1,29 +1,75 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
+	import { forgetPage } from '$lib/utils/lastPage';
+	import { keepPlayer, ownPlayer, sideOf } from '$lib/utils/ownPlayer';
 	import { electronEmitter, isConnected, strikeSeat, strikeState, urls } from '$lib/utils/store.svelte';
+	import { isPlayed } from '$lib/utils/strikeStageStatus';
 
-	// This setup's own code: the same for everybody who plays here. Each player taps their name and gets their link.
+	// The players' code: this setup's own, the same for everybody who plays here, or one set's (over Tailscale or ngrok). Each player
+	// taps their name once and gets their link. From then on their phone knows them and sits down by itself, also when they play
+	// the next match here.
 	$: key = $page.url.searchParams.get('k') ?? '';
 	$: s = $strikeState;
-	$: running = !!s && s.phase !== 'lobby' && s.phase !== 'setComplete';
+	$: running = isPlayed(s);
+	$: oneSet = $page.url.protocol === 'https:';
 	$: names = s ? [s.p1Name, s.p2Name] : [];
 
-	let asked = false;
-	const sit = (player: 1 | 2) => {
+	let own = ownPlayer();
+	$: mine = sideOf(own?.names ?? [], names);
+
+	/** Asked for: the place this phone has already, or the one of a name. 'seated' = on the way there. */
+	let asked: '' | 'again' | 'name' | 'seated' = '';
+	const askAgain = () => {
+		asked = 'again';
 		strikeSeat.set(undefined);
-		asked = true;
+		$electronEmitter.emit('StrikePlayerConnect', 1, own?.token); // the secret tells which side
+	};
+	const askFor = (player: 1 | 2) => {
+		asked = 'name';
+		strikeSeat.set(undefined);
 		$electronEmitter.emit('StationSeat', player, key);
 	};
-	$: if (asked && $strikeSeat) goto(`/set/p/${$strikeSeat.link}?t=${$strikeSeat.token}&k=${key}`, { replaceState: true });
-	$: old = asked && $strikeSeat === null;
+	/** The set this code was looked at for: an old one says so before anybody searches for their name. */
+	let checked = '';
+	const check = () => {
+		if (checked === names.join()) return;
+		checked = names.join();
+		strikeSeat.set(undefined);
+		$electronEmitter.emit('StationSeat', 0, key);
+	};
+	const sit = (player: 1 | 2) => {
+		own = { names: [names[player - 1]] };
+		askFor(player);
+	};
+	/** Whatever is new: sit down when Froggi gave a place, else ask for the one of this phone's player, unless somebody has a phone there. */
+	const follow = () => {
+		if (!running || !$isConnected || !s) return (asked = checked = '');
+		if (asked === 'again' && $strikeSeat === null) {
+			own = { names: own?.names ?? [] }; // that set is over
+			asked = '';
+		}
+		if (!asked) return own?.token ? askAgain() : mine && !s.connectedPlayers?.includes(mine) ? askFor(mine) : check();
+		if (asked === 'seated' || !$strikeSeat) return;
+		const { link, token } = $strikeSeat;
+		// The two changed sides while the question was on its way: that is the other one's place.
+		if (asked === 'name' && mine && mine !== (s.sidesSwapped ? 3 - link : link)) return askFor(mine);
+		asked = 'seated';
+		keepPlayer({ names: own?.names ?? [], token });
+		// "Back" leads to the names, once: a page that has them below it already is replaced.
+		goto(`/set/p/${link}?t=${token}&k=${key}`, { replaceState: !!history.state?.below, state: { below: true } });
+	};
+	$: s, $isConnected, $strikeSeat, follow();
+	$: old = $strikeSeat === null && (asked === 'name' || (!asked && !!checked));
+	$: over = oneSet && !!s && !running;
+	$: if (old || over) forgetPage();
 </script>
 
 <div class="station">
 	{#if old}
-		<p class="title">This code is old</p>
-		<p>Ask for the new one.</p>
-	{:else if !$urls || $isConnected === false}
+		<p class="title">This {oneSet ? 'link' : 'code'} is old</p>
+		<p>{oneSet ? 'Each set has its own. ' : ''}Ask for the new one.</p>
+	{:else if !$urls || $isConnected === false || asked}
 		<p>Connecting to Froggi…</p>
 	{:else if s && running}
 		<p class="title">Who are you?</p>
@@ -32,6 +78,9 @@
 			<button on:click={() => sit(i === 0 ? 1 : 2)}>{name}{#if taken}<span class="note">has a phone here</span>{/if}</button>
 		{/each}
 		{#if s.round}<p>{s.round}, best of {s.bestOf}</p>{/if}
+	{:else if over}
+		<p class="title">This set is over</p>
+		<p>The next one has its own link.</p>
 	{:else}
 		<p class="title">Waiting for the next set</p>
 		<p>Your name shows up here.</p>

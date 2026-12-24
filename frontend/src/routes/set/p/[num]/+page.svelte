@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { onMount, onDestroy } from 'svelte';
 	import { Pencil } from 'lucide-svelte';
@@ -8,6 +8,7 @@
 	import PhoneLiveGame from '$lib/components/set/PhoneLiveGame.svelte';
 	import CharPicker from '$lib/components/set/CharPicker.svelte';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
+	import { alsoCalled, forgetPlayer, sideOf } from '$lib/utils/ownPlayer';
 	import { bansLeft, setWinnerOf, stageStatus, timerText } from '$lib/utils/strikeStageStatus';
 
 	// The player's secret from their QR link (/set/p/N?t=…) — phones aren't authorised, so every
@@ -24,7 +25,10 @@
 	const saveName = () => {
 		if (!editingName) return;
 		editingName = false;
-		if (nameDraft.trim() && nameDraft.trim() !== myName) $electronEmitter.emit('StrikeSetName', playerNum, nameDraft, token());
+		if (!nameDraft.trim() || nameDraft.trim() === myName) return;
+		if (station && sideOf([nameDraft], [myName, oppName]) === 2) return notMe(); // they had tapped the wrong name
+		$electronEmitter.emit('StrikeSetName', playerNum, nameDraft, token());
+		alsoCalled(nameDraft);
 	};
 
 	// Keep the phone screen on while striking. Wake Lock needs HTTPS (ngrok / Tailscale links);
@@ -97,7 +101,17 @@
 	}
 	$: over = !!token() && $strikeSeat === null;
 	$: station = $page.url.searchParams.get('k');
-	$: if (over && station) goto(`/set/station?k=${station}`, { replaceState: true });
+	/** To the names of this setup. This page is replaced, and what is below it stays known (station page). */
+	const toNames = () => goto(`/set/station?k=${station}`, { replaceState: true, state: { below: history.state?.below } });
+	$: if (over && station) toNames();
+	const notMe = () => {
+		forgetPlayer(); // or this phone sits down for them again
+		toNames();
+	};
+	// The browser's back and the swipe mean the same, as long as "Not …?" is there.
+	beforeNavigate(({ type }) => {
+		if (type === 'popstate' && phase !== 'setComplete') forgetPlayer();
+	});
 
 	$: myName = playerNum === 1 ? (s?.p1Name ?? 'Player 1') : (s?.p2Name ?? 'Player 2');
 	$: oppName = playerNum === 1 ? (s?.p2Name ?? 'Player 2') : (s?.p1Name ?? 'Player 1');
@@ -190,7 +204,7 @@
 				<!-- svelte-ignore a11y-autofocus -->
 				<input class="name-input" maxlength="30" bind:value={nameDraft} on:keydown={(e) => e.key === 'Enter' && saveName()} on:blur={saveName} autofocus />
 			{:else}
-				<button class="top-name top-name--edit" title="Change your name" disabled={offline} on:click={startEditName}>{myName} <Pencil size={13} class="inline" /></button>
+				<button class="top-name top-name--edit" title="Change your name" disabled={offline || phase === 'setComplete'} on:click={startEditName}>{myName}{#if phase !== 'setComplete'} <Pencil size={13} class="inline" />{/if}</button>
 			{/if}
 			<span class="top-pts pts-active">{(playerNum === 1 ? s?.score?.p1 : s?.score?.p2) ?? 0}</span>
 		</div>
@@ -428,7 +442,7 @@
 			</div>
 			{:else}
 			<div class="turn" class:row-waits={!blocked}>
-				<p class="phase-title">Pick your character</p>
+				<p class="phase-title">{myName}, pick your character{myMembers.length ? 's' : ''}</p>
 				<p class="phase-sub">Double blind: don't show your screen</p>
 			</div>
 			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
@@ -554,16 +568,17 @@
 	</fieldset>
 	{#if phase !== 'lobby' && phase !== 'setComplete' && (station || s?.mayUndo === playerNum)}
 	<div class="foot">
-		{#if station}<button class="btn-quiet not-me" disabled={offline} on:click={() => goto(`/set/station?k=${station}`, { replaceState: true })}>Not {myName}?</button>{/if}
+		{#if station}<button class="btn-quiet not-me" disabled={offline} on:click={notMe}>Not {myName}?</button>{/if}
 		{#if s?.mayUndo === playerNum}<button class="btn" disabled={offline} on:click={undo}>Undo</button>{/if}
 	</div>
 	{/if}
 	{/if}
 </div>
 
-<style>
-	:global(body) { overflow: hidden; }
+<!-- Here and not in the styles below: those stay after the page is left, and Home could not scroll any more. -->
+<svelte:head><style>body { overflow: hidden; }</style></svelte:head>
 
+<style>
 	.player-root {
 		position: fixed; inset: 0;
 		display: flex; flex-direction: column;
@@ -637,7 +652,7 @@
 	/* My turn: yellow. */
 	.turn { display: flex; flex-direction: column; gap: 0.25rem; }
 	.turn.row-waits { padding: 0.5rem 0.75rem 0.5rem 0.875rem; border-radius: 0.25rem; }
-	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; }
+	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
 	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; }
 
 	.clock {

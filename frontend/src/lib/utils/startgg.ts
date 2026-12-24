@@ -17,8 +17,8 @@ const CHARACTERS = [2, 3, 6, 16, 10, 1, 11, 12, 13, 14, 15, 17, 18, 20, 8, 9, 22
 /** … and of the tournament stages. */
 const STAGES: Record<number, number> = { 2: 11, 3: 15, 8: 5, 28: 25, 31: 19, 32: 20 };
 
-/** The fields toSet reads. In doubles a set is 16 objects of the 1,000 an answer can have. */
-export const SET_FIELDS = `id state fullRoundText bestOf winnerId event { id name } station { number } stream { streamName }
+/** The fields toSet reads. In doubles a set is 18 objects of the 1,000 an answer can have. */
+export const SET_FIELDS = `id state fullRoundText bestOf winnerId event { id name } station { number } stream { streamName } phaseGroup { id phase { id } }
 	slots { slotIndex entrant { id name initialSeedNum participants { gamerTag player { id } } } }`;
 /** … and how a finished set ended: six more objects each. */
 export const RESULT_FIELDS = SET_FIELDS.replace('slotIndex', 'slotIndex standing { stats { score { value } } }');
@@ -35,6 +35,7 @@ export function toSet(node: any): StartggSet | null {
 		const tags = people.map((p: any) => text(p.gamerTag));
 		return { id: String(e.id), name: text(e.name) || tags.join(' & ') || 'Player', tags, people: people.map((p: any) => String(p.player?.id ?? '')), seed: Number(e.initialSeedNum) || null };
 	};
+	const place = [node.event?.id, node.phaseGroup?.phase?.id, node.phaseGroup?.id].map(String);
 	return {
 		id: String(node.id),
 		event: text(node.event?.name),
@@ -44,6 +45,7 @@ export function toSet(node: any): StartggSet | null {
 		state: Number(node.state) || 1,
 		station: node.station?.number ?? null,
 		stream: text(node.stream?.streamName) || null,
+		bracket: place.every((id) => /^\d+$/.test(id)) ? place.join('/') : null,
 		entrants: [entrant(slots[0]), entrant(slots[1])],
 		winnerId: node.winnerId == null ? null : String(node.winnerId),
 		...(slots.some((slot) => 'standing' in slot) && { score: slots.map((slot) => slot.standing?.stats?.score?.value ?? null) as [number | null, number | null] }),
@@ -112,7 +114,8 @@ const winnerFirst = (set: StartggSet, winnerId: string | null) => (set.entrants[
 export function resultWords(set: StartggSet, { winnerId, dq, score }: StartggResult): string {
 	const [winner, loser] = winnerFirst(set, winnerId).map((e) => e.name);
 	if (!winnerId) return `${winner} vs ${loser} is open again`;
-	return dq ? `${loser} is disqualified, ${winner} wins` : `${winner} beats ${loser}${score ? ` ${score.join('-')}` : ''}`;
+	const [are, win, beat] = isDoubles(set) ? ['are', 'win', 'beat'] : ['is', 'wins', 'beats'];
+	return dq ? `${loser} ${are} disqualified, ${winner} ${win}` : `${winner} ${beat} ${loser}${score ? ` ${score.join('-')}` : ''}`;
 }
 
 /** The result a set has on start.gg now. */
@@ -142,31 +145,3 @@ export const gameData = (games: GameRecord[], set: StartggSet, swapped: boolean)
 				selections: picks.flatMap(([player, character]) => (character != null && CHARACTERS[character] ? [{ entrantId: id(player), characterId: CHARACTERS[character] }] : [])),
 			};
 		});
-
-/** The people of an entrant with the Discord account they connected on start.gg. */
-export interface DiscordPerson {
-	tag: string;
-	id: string | null;
-}
-
-/** For DISCORD_QUERY's answer: one entrant's people. */
-export const toDiscordPeople = (entrant: any): DiscordPerson[] =>
-	(Array.isArray(entrant?.participants) ? entrant.participants : []).map((p: any) => ({
-		tag: String(p?.gamerTag ?? ''),
-		id: [p?.user?.authorizations].flat().map((a) => String(a?.externalId ?? '')).find((id) => /^\d{5,25}$/.test(id)) ?? null,
-	}));
-
-/** Names are typed by strangers: on Discord they are letters, no mention, link or bold text. */
-const plainOnDiscord = (name: string) => name.replace(/\s+/g, ' ').slice(0, 100).replace(/[\\*_~`|<>@#:()[\]-]/g, '\\$&');
-
-/** What the channel gets when a match starts. Only the two who play are notified, whatever a name says. */
-export function discordPost(set: StartggSet, bestOf: number, link: string, people: DiscordPerson[][]) {
-	const names = set.entrants.map(({ name }, i) => {
-		const team = people[i] ?? [];
-		return team.some((p) => p.id) ? team.map((p) => (p.id ? `<@${p.id}>` : plainOnDiscord(p.tag))).join(' & ') : plainOnDiscord(name);
-	});
-	return {
-		content: `${names.join(' vs ')}\n${plainOnDiscord([set.round, `best of ${bestOf}`].filter(Boolean).join(', '))}\nPick stages and characters: <${link}>`,
-		allowed_mentions: { parse: [], users: [...new Set(people.flat().flatMap((p) => p.id ?? []))] },
-	};
-}

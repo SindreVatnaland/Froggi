@@ -12,6 +12,7 @@
 		strikeState: StrikeState | undefined,
 	): boolean => {
 		const phase = strikeState?.phase;
+		const over = phase === 'setComplete' && !strikeState?.elsewhere; // else others play on
 
 		const check = (opt: VisibilityOption, cond: boolean): boolean | undefined => {
 			if (option[opt] === VisibilityToggle.True && cond) return true;
@@ -27,8 +28,8 @@
 			return check(VisibilityOption.StrikePhaseCharSelect, phase === 'charSelect')!;
 		if (check(VisibilityOption.StrikePhasePlaying, phase === 'playing') != null)
 			return check(VisibilityOption.StrikePhasePlaying, phase === 'playing')!;
-		if (check(VisibilityOption.StrikePhaseComplete, phase === 'setComplete') != null)
-			return check(VisibilityOption.StrikePhaseComplete, phase === 'setComplete')!;
+		if (check(VisibilityOption.StrikePhaseComplete, over) != null)
+			return check(VisibilityOption.StrikePhaseComplete, over)!;
 		const phaseChecks: [VisibilityOption, boolean][] = [
 			[VisibilityOption.StrikePhaseRpsResult, phase === 'rpsResult'],
 			[VisibilityOption.StrikePhaseStageBan, phase === 'stageBan'],

@@ -91,7 +91,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Froggi is started. `dir` = with the data of an earlier one ("the host restarts it"). */
 export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-set-'))) {
 	const client = new EventEmitter().setMaxListeners(100), local = new EventEmitter().setMaxListeners(100);
-	const messages = { sendMessage: (topic: string, ...payload: unknown[]) => void local.emit(topic, ...payload), sendHostMessage() {}, sendInitMessage() {} } as never;
+	const messages = { sendMessage: (topic: string, ...payload: unknown[]) => void local.emit(topic, ...payload), sendHostMessage() {}, sendInitMessage() {}, getPublicUrl: () => undefined } as never;
 	const store = new Store({ cwd: dir });
 	const live = new ElectronLiveStatsStore(quiet, client as never, messages);
 	const strike = new ElectronStrikeStore(quiet, store as never, messages);
@@ -124,19 +124,20 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 		end: async (g: Game) => { await stats.handleGameEnd(g.replay.getGameEnd(), g.replay.getLatestFrame(), g.live()); await settled(); },
 		play: async (...list: Game[]) => { for (const g of list) { await f.start(g); await f.end(g); } },
 		startSet: (bestOf: 3 | 5, names: [string, string] = ['Mango', 'Zain']) => f.emit('StartSet', ...names, bestOf, true, 'singles'),
-		/** Both pick, and strike until the game can be played. */
-		strike: async (one: number, two: number, partners: number[] = []) => {
+		/** Both pick, and strike until the game can be played, or only until this step: the rest without their phones. */
+		strike: async (one: number, two: number, partners: number[] = [], until: 'rps' | 'rpsResult' | 'striking' | 'playing' = 'playing') => {
 			const now = () => set.getState();
 			const pick = (side: 1 | 2) => f.emit('SelectCharacter', side, side === 1 ? one : two, undefined, partners[side - 1]);
 			const ban = () => f.emit('StrikeStage', now().stages.find((stage) => !now().strikes.includes(stage)));
 			if (now().phase === 'stageBan') await ban();
 			if (now().phase === 'stagePick') await f.emit('PickStage', now().stages[0]);
 			for (const side of (now().lastWinner === 2 ? [2, 1] : [1, 2]) as (1 | 2)[]) await pick(side);
-			if (now().phase !== 'rps') return;
+			if (now().phase !== 'rps' || until === 'rps') return;
 			await f.emit('RpsChoice', 1, 'rock');
 			await f.emit('RpsChoice', 2, 'scissors');
+			if (until === 'rpsResult') return;
 			await f.emit('RpsWinnerOrder', 1);
-			while (now().phase === 'striking') await ban();
+			while (now().phase === 'striking' && until !== 'striking') await ban();
 		},
 		/** "Add game": side 1 or 2 won (AddGameModal.svelte). */
 		addByHand: async (won: 1 | 2, index = Infinity, characters: [number, number] = [0, 0]) => {

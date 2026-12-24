@@ -1,10 +1,12 @@
-import type { StrikeState } from '../models/types/stageStriking';
+import { characterNameByExternalId } from '../models/constants/ids';
+import type { GameRecord, StrikeState } from '../models/types/stageStriking';
 import { plainTag } from './startgg';
 
 /**
  * Do the people sit where the set has them? Froggi's sides follow the ports (Player 1 = the lower one), a set's names and
  * phones follow people. Online the names tell (one that is found is enough), else what both picked on their phones against
- * what is played.
+ * what is played: only when they found the stage there too. Two who picked and then went on without their phones may play
+ * something else, or a friendly: then the host is asked.
  * `players` by side: [1, 2], in doubles also the second player of team 1 and of team 2.
  * null = that doesn't tell: nobody picked, both picked the same, or somebody took another character.
  */
@@ -30,5 +32,19 @@ export function sidesFit(
 	);
 }
 
+/** Nobody typed it: that is what the side is called. */
+export const isLabel = (name: string) => /^(Player|Team|Port) \d$/.test(name);
+
 /** Every result is about a person: a game or the host showed who sits where, or the host said all winners by name. */
 export const winnersKnown = ({ sidesSure, games }: Pick<StrikeState, 'sidesSure' | 'games'>) => !!sidesSure || games.every((game) => game.warmup || !!game.byName);
+
+/**
+ * What the host is asked when they aren't known. The ports tell which character won a game, only not who played it. With the same
+ * ones on both sides that tells nothing: then it is who won. Either way one of the set's two names (or teams) is the answer.
+ */
+export function askWho({ winner, p1Char, p2Char, p1PartnerChar, p2PartnerChar }: GameRecord, game: number): string {
+	const [one, two] = [[p1Char, p1PartnerChar], [p2Char, p2PartnerChar]].map((side) => side.flatMap((id) => characterNameByExternalId[id ?? -1] ?? []).sort());
+	const won = (winner === 1 ? one : winner === 2 ? two : []).join(' and ');
+	if (!won || one.length !== two.length || one.join() === two.join()) return `Who won game ${game}?`;
+	return `${won} won game ${game}. ${one.length > 1 ? 'Which team is that?' : `Who played ${won}?`}`;
+}

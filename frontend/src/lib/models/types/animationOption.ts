@@ -158,6 +158,8 @@ export enum VisibilityOption {
     MatchStatsPlayer2Score1 = "Player 2 Score 1",
     MatchStatsPlayer2Score2 = "Player 2 Score 2",
     MatchStatsPlayer2Score3 = "Player 2 Score 3",
+    MatchPlayer1WonSet = "Player 1 Won The Set",
+    MatchPlayer2WonSet = "Player 2 Won The Set",
 
     PostGameCurrentPlayerWin = "Post Game Current Player Win",
     PostGamePlayer1Win = "Post Game Player 1 Win",

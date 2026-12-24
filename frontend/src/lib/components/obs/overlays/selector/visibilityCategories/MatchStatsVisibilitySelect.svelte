@@ -25,7 +25,7 @@
 	on:select={select}
 />
 <SelectOption
-	value={VisibilityOption.MatchStatsPlayer1Score1}
+	value={VisibilityOption.MatchStatsPlayer1Score3}
 	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score3]}
 	on:select={select}
 />
@@ -41,7 +41,18 @@
 	on:select={select}
 />
 <SelectOption
-	value={VisibilityOption.MatchStatsPlayer2Score1}
+	value={VisibilityOption.MatchStatsPlayer2Score3}
 	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score3]}
+	on:select={select}
+/>
+
+<SelectOption
+	value={VisibilityOption.MatchPlayer1WonSet}
+	bind:selected={selectedVisibilityOption[VisibilityOption.MatchPlayer1WonSet]}
+	on:select={select}
+/>
+<SelectOption
+	value={VisibilityOption.MatchPlayer2WonSet}
+	bind:selected={selectedVisibilityOption[VisibilityOption.MatchPlayer2WonSet]}
 	on:select={select}
 />

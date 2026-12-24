@@ -61,7 +61,7 @@ for p in (1, 2):
               box(cell, BAND, MIDDLE // 2, 288 - BAND, YELLOW, vis=won, vis_in=after(SHUFFLE, move(320, MIDDLE // 2, 288 - BAND, dy=-(288 - BAND) * 3.75))), el(f'StrikeRpsPlayer{p}Icon', *spot, color=INK, vis=won, vis_in=after(SHUFFLE, anim('fade', 120))),
               text('Strikes first', cell + 4, 232, 126, 22, color=INK, bold=0.6, vis=won, vis_in=after(SHUFFLE + 200)), text('or second?', cell + 4, 254, 126, 22, color=INK, bold=0.6, vis=won, vis_in=after(SHUFFLE + 200))]
     # The result. Which side won is told by the set's score.
-    ahead = on(OVER) + [{f'Player {p} Score 1': 1}, {f'Player {3 - p} Score 3': 2}, {f'Player {p} Score 2': 1, f'Player {3 - p} Score 1': 2}, {f'Player {p} Score 3': 1, f'Player {3 - p} Score 2': 2}]
+    ahead = on(OVER) + [{f'Player {p} Won The Set': 1}]
     results += [said(f'StrikePlayer{p}Score', cell, 96, 134, 130, font=NAMES, color=color, vis=on(OVER), vis_in=after(250, STAMP)),
                 box(cell, BAND, MIDDLE // 2, 288 - BAND, YELLOW, vis=ahead, vis_in=after(700, move(320, MIDDLE // 2, 288 - BAND, dy=-(288 - BAND) * 3.75))),
                 said(f'StrikePlayer{p}Score', cell, 96, 134, 130, font=NAMES, color=INK, vis=ahead, vis_in=after(700, anim('fade', 120))),

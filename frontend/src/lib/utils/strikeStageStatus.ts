@@ -1,6 +1,9 @@
 import type { StageStatus, StrikeState } from '../models/types/stageStriking';
 import { VisibilityOption } from '../models/types/animationOption';
 
+/** A set is being played: it has begun and nobody has won it yet. */
+export const isPlayed = (state: Partial<StrikeState> | null | undefined): boolean => !!state?.phase && state.phase !== 'lobby' && state.phase !== 'setComplete';
+
 /**
  * Display state of one stage (Melee ruleset):
  *  - picked  — the stage this game is played on
@@ -42,6 +45,10 @@ export const STRIKE_STAGES: { stageId: number; name: string; conditions: Record<
 /** Who won the set: the one the host named when it ended early, else the one with more games. */
 export const setWinnerOf = (state: StrikeState): 1 | 2 => state.setWinner ?? (state.score.p1 > state.score.p2 ? 1 : 2);
 
+/** Has this side won the set? The Dashboard says it, also after a DQ or when somebody gave up. Without a set there, or with another match on stream: whoever won the last game. */
+export const hasWonSet = (side: 1 | 2, state: StrikeState | undefined, wonLastGame: boolean) =>
+	state?.elsewhere ? wonLastGame : state?.phase === 'setComplete' ? setWinnerOf(state) === side : !isPlayed(state) && wonLastGame;
+
 export type StrikeAction =
 	| 'waiting' | 'pickCharacter' | 'rps' | 'chooseStrikeOrder' | 'strike' | 'ban' | 'pick'
 	| 'answerAgreement' | 'play' | 'done';
@@ -76,7 +83,7 @@ export function mustAct(state: StrikeState): (1 | 2)[] {
 
 /** What stands still until the host does something, the most urgent first: `order` = who strikes first, when the winner can't say it. */
 export function strikeWaits(state: StrikeState | undefined, seconds: number | null): 'paused' | 'agreement' | 'order' | 'time' | null {
-	if (!state || state.phase === 'lobby' || state.phase === 'setComplete') return null;
+	if (!state || !isPlayed(state)) return null;
 	if (state.paused) return 'paused';
 	if (state.agreement) return 'agreement';
 	const winner = state.phase === 'rpsResult' && state.rps.winner;

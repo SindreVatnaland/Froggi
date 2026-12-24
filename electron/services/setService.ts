@@ -14,7 +14,7 @@ import type { GameStartTypeExtended, GameStats, Player } from '../../frontend/sr
 import { getGameMode, getWinnerSide } from '../../frontend/src/lib/utils/gamePredicates';
 import { orderTeams, type TeamsPlayer } from '../../frontend/src/lib/utils/teams';
 import { sidesOf, turnNamed } from '../../frontend/src/lib/utils/sides';
-import { sidesFit } from '../../frontend/src/lib/utils/strikeSides';
+import { isLabel, sidesFit } from '../../frontend/src/lib/utils/strikeSides';
 import { plainTag } from '../../frontend/src/lib/utils/startgg';
 import type { GameStartType, PlayerType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { MessageHandler } from './messageHandler';
@@ -173,9 +173,6 @@ function withGames(set: StrikeState, all: GameRecord[]): StrikeState {
 	return { ...next, phase: s.bestOf === 5 ? 'stagePick' : 'stageBan', currentStriker: s.bestOf === 5 ? loser : s.lastWinner, stages: free.length ? free : legal };
 }
 
-/** Nobody typed it: that is what the side is called. */
-const isLabel = (name: string) => /^(Player|Team|Port) \d$/.test(name);
-
 /** The set with everything on the other side: 1 is 2 and 2 is 1. */
 function flipped(s: StrikeState): StrikeState {
 	const flip = (n: 1 | 2 | null | undefined) => (n === 1 ? 2 : n === 2 ? 1 : (n ?? null));
@@ -225,6 +222,9 @@ const choices = (s: StrikeState) => JSON.parse(JSON.stringify({ ...s, updatedAt:
 
 /** A game of the set was played, on Slippi: not only added by hand. */
 const wasPlayed = (s: StrikeState) => s.games.some((g) => !g.warmup && g.byName !== 'game');
+
+/** Both have picked for the game that comes, or that is played now. */
+const PICKED: StrikeState['phase'][] = ['rps', 'rpsResult', 'striking', 'playing'];
 
 /** Nothing can show any more that the people sit the other way round. */
 const proven = ({ sidesSure }: StrikeState) => !!sidesSure && sidesSure !== 'offline';
@@ -307,7 +307,7 @@ export class ElectronSetService {
 
 	/** To the host only: the window, and devices with the host password (HOST_DATA_TOPICS). */
 	private sendTokens(tokens = this.tokens()) {
-		this.messageHandler.sendMessage('StrikePlayerTokens', { ...tokens, station: this.strikeStore.getStation() });
+		this.messageHandler.sendMessage('StrikePlayerTokens', { ...tokens, station: this.strikeStore.getKey('station'), set: this.strikeStore.getKey('set') });
 	}
 
 	/** Which player a token belongs to; undefined = no token (host). null = invalid token. */
@@ -363,7 +363,7 @@ export class ElectronSetService {
 		const slots = playersBySlot(game), called = slots.map((p) => this.called(p)), online = slots.every((p) => !p || p.connectCode);
 		if (this.state.sidesSure === 'offline' && online) this.state = { ...this.state, sidesSure: undefined };
 		// What they picked says nothing about another game: one from its replay, or the last one while the next can begin.
-		const picked = (game.settings?.randomSeed ?? undefined) === this.pickedFor;
+		const picked = !this.oneLeft() && (game.settings?.randomSeed ?? undefined) === this.pickedFor;
 		const fits = (s: StrikeState) => sidesFit(picked ? s : { ...s, phase: 'stagePick' }, called);
 		const wrong = !proven(this.state) && fits(this.state) === false;
 		if (wrong) this.swapPeople();
@@ -399,7 +399,8 @@ export class ElectronSetService {
 		this.history = this.history.map(({ state }) => ({ state, by: null })); // it is played with what they chose: only the host goes back now
 		if (this.state.mayUndo) this.setState(this.state, true);
 		// The names on stream are right from the first second. Proven only when the game counts: this can be a warm-up.
-		if (!proven(this.state) && sidesFit(this.state, players.map((p) => this.called(p))) === false) this.swapPeople();
+		const s = this.oneLeft() ? { ...this.state, phase: 'stagePick' as const } : this.state;
+		if (!proven(s) && sidesFit(s, players.map((p) => this.called(p))) === false) this.swapPeople();
 	}
 
 	/** The game of this set that is played now. */
@@ -413,7 +414,7 @@ export class ElectronSetService {
 	 *  hold each other's phone. */
 	tradedPlaces(settings: GameStartType, players: PlayerType[]): boolean {
 		const s = this.state;
-		return s.sidesSure === 'picks' && wasPlayed(s) && this.isPlaying(settings) && players.every((p) => !p.connectCode) && sidesFit(s, players) === false;
+		return s.sidesSure === 'picks' && !this.oneLeft() && wasPlayed(s) && this.isPlaying(settings) && players.every((p) => !p.connectCode) && sidesFit(s, players) === false;
 	}
 
 	/** Somebody as this set calls them: on Slippi they can have another name, and start.gg knows whose code it is. */
@@ -547,9 +548,15 @@ export class ElectronSetService {
 	private closed: StrikeState | undefined;
 	/** The names on stream, by side. */
 	private shown: string[] = [];
+	/** The names the last set was started with: a player or the host can have typed another one since. */
+	private startedAs: string[] = [];
+	/** Froggi had a public address when the last set started: a flow could send out the players' link. */
+	private hadLink = false;
 
 	startSet(p1Name: string, p2Name: string, bestOf: 3 | 5, allowAgreement = true, ruleset: StrikeRuleset = 'singles', tags?: { p1: [string, string]; p2: [string, string] }, round = '') {
 		this.history = [];
+		this.pickedOn = { 1: [], 2: [] };
+		this.satAt = new Map(this.phones);
 		const fallback = ruleset === 'doubles' ? ['Team 1', 'Team 2'] : ['Player 1', 'Player 2'];
 		this.setState({
 			...makeLobbyState(),
@@ -639,7 +646,7 @@ export class ElectronSetService {
 	}
 
 	/** Doubles: a team picks both its players' characters at once (`partnerCharId` = teamMembers[1]). */
-	selectCharacter(player: 1 | 2, charId: number, partnerCharId?: number) {
+	selectCharacter(player: 1 | 2, charId: number, partnerCharId?: number, onPhone = false) {
 		const doubles = this.state.ruleset === 'doubles';
 		if (doubles && typeof partnerCharId !== 'number') return;
 		const s = { ...this.state };
@@ -663,6 +670,8 @@ export class ElectronSetService {
 			return;
 		}
 		this.pickedFor = this.running()?.randomSeed ?? undefined;
+		const link = this.link(player);
+		this.pickedOn[link] = onPhone ? [...this.phones].flatMap(([phone, at]) => (at === link ? [phone] : [])) : [];
 		this.setState(s);
 	}
 
@@ -909,7 +918,36 @@ export class ElectronSetService {
 	/** A phone is here, for this player. */
 	playerConnect(player: 1 | 2, device = `${player}`) {
 		this.phones.set(device, this.link(player));
+		this.satAt.set(device, this.link(player));
+		this.sortPicks();
 		this.seats();
+	}
+
+	/** The phones at each link when its character was picked there, and the link every phone had last, also when it is gone. */
+	private pickedOn: Record<1 | 2, string[]> = { 1: [], 2: [] };
+	private satAt = new Map<string, 1 | 2>();
+
+	/** Who picked at this link and then took the other name, where somebody else had picked. (One phone may pick for both.) */
+	private left(link: 1 | 2): string[] {
+		const there = this.pickedOn[other(link)];
+		return there.length ? this.pickedOn[link].filter((phone) => this.satAt.get(phone) === other(link) && !there.includes(phone)) : [];
+	}
+
+	/** One of them picked under the wrong name: what was picked doesn't tell who plays what. */
+	private oneLeft = () => !!(this.left(1).length || this.left(2).length);
+
+	/** They had each other's name, and now both have their own: what they picked goes along. What a game before showed by it is open again. */
+	private sortPicks() {
+		const s = this.state;
+		if (!([1, 2] as const).every((link) => this.pickedOn[link].length && this.left(link).length === this.pickedOn[link].length)) return;
+		const [one, two] = [this.pickedOn[1], this.pickedOn[2]], partners = s.partnerCharacters;
+		const comes = PICKED.includes(s.phase);
+		this.pickedOn = comes ? { 1: two, 2: one } : { 1: [], 2: [] };
+		if (comes) {
+			this.history = []; // back would be with the other one's character
+			this.setState({ ...s, characters: { p1: s.characters.p2, p2: s.characters.p1 }, ...(partners && { partnerCharacters: { p1: partners.p2, p2: partners.p1 } }) });
+		} else if (s.sidesSure === 'picks') this.setState({ ...s, sidesSure: false });
+		this.log.info(`The players had each other's name on their phones${comes ? ': their characters went along' : ''}`);
 	}
 
 	/** It left the page, or its connection is gone. */
@@ -925,9 +963,10 @@ export class ElectronSetService {
 	}
 
 	private initListeners() {
-		this.clientEmitter.on('StartSet', async (p1Name, p2Name, bestOf, allowAgreement, ruleset, teams, round) => {
-			// Someone else's turn at this setup: new links. A rematch keeps them, and so does a set that starts over, also when
-			// one of its names was wrong or it had none.
+		this.clientEmitter.on('StartSet', async (p1Name, p2Name, length, allowAgreement, ruleset, teams, round) => {
+			const bestOf = length === 5 ? 5 : 3; // any other number from another device: the win chance would never reach it
+			// Someone else's turn at this setup, also only one new name: new links, or the phone of who sat there would be theirs
+			// (phones that know their player are back by themselves). A rematch keeps them, and so does a set that had no names.
 			const last = this.state;
 			const others = [last.p1Name !== p1Name, last.p2Name !== p2Name];
 			const open = last.phase !== 'lobby' && !isLabel(last.p1Name);
@@ -936,9 +975,17 @@ export class ElectronSetService {
 			const stay = (names: (string | undefined)[]) => playOn(names, p1Name, p2Name);
 			const lists: [(string | undefined)[], string][] = [[[before?.p1Name, before?.p2Name], this.storeGames.getSetList()], [this.shown, this.storeGames.getRecentGameId()]];
 			const [names, after] = lists.find(([names]) => stay(names) === 2) ?? lists.find(([names]) => stay(names)) ?? [[], ''];
-			if (last.phase === 'setComplete' ? others.some(Boolean) : open && others.every(Boolean)) this.closeSet();
+			if ((last.phase === 'setComplete' || open) && others.some(Boolean)) this.closeSet();
 			// Start first so player actions right after the start aren't dropped while games clear.
 			this.startSet(p1Name, p2Name, bestOf, allowAgreement ?? true, ruleset ?? 'singles', teams?.tags, String(round ?? ''));
+			const played = [this.state.p1Name, this.state.p2Name].sort();
+			const again = !(round && before?.round && round !== before.round); // two can meet twice
+			const startsOver = again && before?.phase !== 'setComplete' && [[before?.p1Name, before?.p2Name], this.startedAs].some((names) => isEqual([...names].sort(), played));
+			const hadLink = this.hadLink;
+			this.hadLink = !!this.messageHandler.getPublicUrl();
+			// The link for players elsewhere is this set's own: a flow sends it out once, so it stays when the host starts the same set over.
+			if (!startsOver) this.strikeStore.newKey('set');
+			this.sendTokens();
 			this.storeLiveStats.setBestOf(bestOf); // for overlays, win chances and when the set is over
 			const running = this.running(), crossed = stay(names) < 0;
 			this.seen = !!running?.players.every((p) => !p?.connectCode);
@@ -948,7 +995,9 @@ export class ElectronSetService {
 			if (turn && running) this.swapPeople();
 			else if (turn) this.localEmitter.emit('PlayersTurned');
 			await list;
-			this.localEmitter.emit('SetStarted', { p1Name: this.state.p1Name, p2Name: this.state.p2Name, bestOf, ruleset: ruleset ?? 'singles' });
+			const { p1Name: one, p2Name: two } = this.state;
+			this.startedAs = [one, two];
+			this.localEmitter.emit('SetStarted', { p1Name: one, p2Name: two, bestOf, ruleset: ruleset ?? 'singles', newSet: !startsOver || !hadLink });
 		});
 		// Player striking actions also bring the Strike Phase scene up (after Post Game).
 		// `event` names what happened, `actor` who did it — both read before the action changes the state.
@@ -978,10 +1027,10 @@ export class ElectronSetService {
 		striking('RpsWinnerOrder', 'order', () => this.state.rps.winner, (first, token) => this.allowedAs(token, this.state.rps.winner) && (first === 1 || first === 2) && this.rpsWinnerOrder(first));
 		striking('StrikeStage', () => (this.state.phase === 'stageBan' ? 'ban' : 'strike'), () => this.state.currentStriker, (stageId, token) => turn(token) && this.strikeStage(stageId));
 		striking('PickStage', 'pick', () => this.state.currentStriker, (stageId, token) => turn(token) && this.pickStage(stageId));
-		striking('SelectCharacter', 'character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && isCharacter(charId) && (this.state.ruleset !== 'doubles' || isCharacter(partnerCharId)) && this.selectCharacter(player, charId, partnerCharId));
+		striking('SelectCharacter', 'character', (player) => player, (player, charId, token, partnerCharId) => own(token, player) && isCharacter(charId) && (this.state.ruleset !== 'doubles' || isCharacter(partnerCharId)) && this.selectCharacter(player, charId, partnerCharId, token !== undefined));
 		this.clientEmitter.on('StrikeSetName', (player, name, token) => {
 			const who = this.tokenPlayer(token);
-			if (who !== undefined && who !== player) return; // a phone may only rename itself
+			if (who === null || (who !== undefined && (who !== player || this.state.phase === 'setComplete'))) return; // a phone may only rename itself, until the set is over
 			this.setName(player, String(name ?? ''));
 		});
 		striking('StrikeAgreeRequest', 'agreement', (player) => player, (player, stageId, token) => own(token, player) && this.requestAgreement(player, stageId));
@@ -1007,7 +1056,7 @@ export class ElectronSetService {
 		this.clientEmitter.on('ResetSet', () => this.closeSet());
 		this.clientEmitter.on('StrikePlayerTokensRequest', () => this.sendTokens());
 		this.clientEmitter.on('StrikeNewCode', () => {
-			this.strikeStore.newStation();
+			for (const of of ['station', 'set'] as const) this.strikeStore.newKey(of);
 			this.sendTokens(this.newTokens());
 			this.seats();
 		});

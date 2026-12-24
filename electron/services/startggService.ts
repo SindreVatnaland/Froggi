@@ -3,21 +3,18 @@ import { randomUUID } from 'crypto';
 import { safeStorage } from 'electron';
 import type Store from 'electron-store';
 import type { ElectronLog } from 'electron-log';
-import { partition, uniqBy } from 'lodash';
+import { partition, pick, uniqBy } from 'lodash';
 import type { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import type { StartggLink, StartggPerson, StartggResult, StartggSet, StartggState, TournamentInfo, TournamentStanding } from '../../frontend/src/lib/models/types/startgg';
 import type { Player } from '../../frontend/src/lib/models/types/slippiData';
-import { NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, type DiscordPerson, discordPost, entrantOf, gameData, isDoubles, peopleIn, plainCode, playedBy, resultOf, resultWords, toDiscordPeople, toEarlier, toSet, toStandings } from '../../frontend/src/lib/utils/startgg';
+import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
+import { NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, entrantOf, gameData, isDoubles, peopleIn, plainCode, playedBy, resultOf, resultWords, toEarlier, toSet, toStandings } from '../../frontend/src/lib/utils/startgg';
 import { winnersKnown } from '../../frontend/src/lib/utils/strikeSides';
-import { NotificationType } from '../../frontend/src/lib/models/enum';
-import { fillSecrets, isDiscord, secretKey } from '../../frontend/src/lib/utils/secrets';
 import { setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { upsetFactor } from '../../frontend/src/lib/utils/tournament';
 import { scopedLog } from '../utils/logger';
 import { MessageHandler } from './messageHandler';
 import { ElectronSetService } from './setService';
-import { SecretService } from './secretService';
-import { ElectronStrikeStore } from './store/storeStrike';
 
 const API = 'https://api.start.gg/gql/alpha';
 const MELEE = 1; // start.gg's number of the game
@@ -40,7 +37,7 @@ const FOLLOWING_MS = 3 * 60 * 60_000;
 /** … and after the start of an online game, its two still play. */
 const PLAYING_MS = 15 * 60_000;
 /** An answer has 1,000 objects at most (see SET_FIELDS). */
-const SETS = 55;
+const SETS = 54;
 /** So many finished sets are in the list. */
 const FINISHED = 20;
 /** So long an AI's question waits for the person. */
@@ -61,15 +58,14 @@ interface Saved {
 	follow?: string;
 	link?: StartggLink | null;
 	results?: Result[];
-	discord?: StartggState['discord'];
-	/** Matches whose link was posted already: a set that starts over is no news. */
-	posted?: string[];
 }
 
 /** What the host sent with "Send result" or "Correct…". It waits here until start.gg has it, whatever is played by then. */
 interface Result extends StartggResult {
 	set: StartggSet;
 	games: unknown[];
+	/** Of the match that was on the Dashboard: its names there, for flows. The next one can be on by the time start.gg has it. */
+	names?: Names;
 	/** Only of a corrected one: the winner start.gg had when the host looked (null = nobody yet). That result may be taken away. */
 	instead?: string | null;
 	/** start.gg was asked to take the old result away, so the set can be open there. */
@@ -77,6 +73,8 @@ interface Result extends StartggResult {
 	/** Why start.gg refused it. Kept only while the set is open there. */
 	stuck?: string;
 }
+
+type Names = Pick<StrikeState, 'p1Name' | 'p2Name' | 'sidesSwapped'>;
 
 interface MeleeEvent {
 	id: string;
@@ -112,6 +110,8 @@ export class StartggService {
 	private refusal: string | null = null;
 	/** The last look at start.gg did not work: goes away by itself. */
 	private trouble: string | null = null;
+	/** The bracket that has to be started there first (NOT_STARTED). */
+	private bracket: string | null = null;
 	private tournaments: StartggState['tournaments'] | null = null;
 	private places: StartggState['places'] = [];
 	/** The tournament's Melee events, the biggest first. */
@@ -159,11 +159,9 @@ export class StartggService {
 		@inject('ElectronLog') private log: ElectronLog,
 		@inject('ElectronStore') private store: Store,
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
-		@inject('LocalEmitter') localEmitter: TypedEmitter,
+		@inject('LocalEmitter') private localEmitter: TypedEmitter,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ElectronSetService)) private setService: ElectronSetService,
-		@inject(delay(() => SecretService)) private secrets: SecretService,
-		@inject(delay(() => ElectronStrikeStore)) private strikeStore: ElectronStrikeStore,
 	) {
 		this.log = scopedLog(this.log, 'start.gg');
 		this.saved = (this.store.get('startgg') as Saved | undefined) ?? {};
@@ -178,8 +176,6 @@ export class StartggService {
 		clientEmitter.on('StartggCorrect', (id, result) => void this.correct(String(id), result));
 		clientEmitter.on('StartggCorrectAgain', (again) => this.correctAgain(again === true));
 		clientEmitter.on('StartggAnswer', (id, yes) => this.question?.id === id && this.question.answer(yes === true ? 'yes' : 'no'));
-		clientEmitter.on('StartggDiscord', (on, secret) => this.setDiscord(on === true, secret));
-		this.secrets.usedNames.push(() => (this.saved.discord?.secret ? [this.saved.discord.secret] : []));
 		clientEmitter.prependListener('StartSet', () => this.unlink()); // before the set itself is another one
 		localEmitter.on('StrikeState', (state) => {
 			if (this.starting) return;
@@ -206,6 +202,7 @@ export class StartggService {
 		return {
 			user: this.refused || this.key === null ? null : user,
 			problem: this.refusal ?? this.trouble,
+			bracket: this.bracket,
 			tournaments: this.tournaments ?? [],
 			tournament,
 			places: this.places,
@@ -216,7 +213,6 @@ export class StartggService {
 			link,
 			finished: this.finished,
 			correcting: this.correcting && { id: this.correcting.set.id, words: resultWords(this.correcting.set, this.correcting), open: !!this.correcting.opened, stuck: !!this.correcting.stuck },
-			discord: this.saved.discord ?? { on: false, secret: null },
 			ask: this.question && { id: this.question.id, by: this.question.by, words: this.question.words, about: this.question.about },
 		};
 	}
@@ -273,6 +269,13 @@ export class StartggService {
 	tagOf(connectCode: string): string | undefined {
 		const code = plainCode(connectCode);
 		return code ? [...this.people.values()].find((person) => person.code === code)?.tag : undefined;
+	}
+
+	/** beta.102 had a switch "Post each match's link on Discord", a flow today: the name of its secret if it was on. Asked once. */
+	takeDiscord(): string | null {
+		const { discord } = this.saved as Saved & { discord?: { on: boolean; secret: string | null } };
+		if (discord) this.save({ discord: undefined, posted: undefined } as Partial<Saved>);
+		return (discord?.on && discord.secret) || null;
 	}
 
 	private save(change: Saved) {
@@ -344,7 +347,7 @@ export class StartggService {
 		this.question?.answer('nobody');
 		this.key = null;
 		this.refused = false;
-		this.refusal = this.trouble = this.tournaments = this.sets = this.finished = null;
+		this.refusal = this.trouble = this.bracket = this.tournaments = this.sets = this.finished = null;
 		this.found = [];
 		this.places = [];
 		this.forget();
@@ -646,9 +649,10 @@ export class StartggService {
 		let sets: StartggSet[] = [];
 		const problem = await this.answer(async () => {
 			const { tournament } = await this.ask(
-				`query ($slug: String, $name: String) { tournament(slug: $slug) { events(filter: { videogameId: [${MELEE}] }) {
-					entrants(query: { page: 1, perPage: 2, filter: { name: $name } }) { nodes { paginatedSets(page: 1, perPage: 8) { nodes { completedAt ${RESULT_FIELDS} } } } } } } }`,
-				{ slug: `tournament/${this.saved.tournament}`, name: player },
+				`query ($slug: String, $name: String, $perPage: Int) { tournament(slug: $slug) { events(filter: { videogameId: [${MELEE}] }) {
+					entrants(query: { page: 1, perPage: 2, filter: { name: $name } }) { nodes { paginatedSets(page: 1, perPage: $perPage) { nodes { completedAt ${RESULT_FIELDS} } } } } } } }`,
+				// two people by that name, 21 sets of each at most: what fits into one answer
+				{ slug: `tournament/${this.saved.tournament}`, name: player, perPage: Math.max(1, Math.min(8, Math.floor(20 / Math.max(1, this.events.length)))) },
 			);
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any -- toSet checks what it reads
 			const nodes = (tournament?.events ?? []).flatMap((e: any) => (e?.entrants?.nodes ?? []).flatMap((entrant: any) => entrant?.paginatedSets?.nodes ?? []));
@@ -683,51 +687,13 @@ export class StartggService {
 			await this.keepUp();
 			await this.besides(() => this.loadEarlier());
 		});
-		void this.postOnDiscord(set);
-	}
-
-	private setDiscord(on: boolean, secret?: string) {
-		const name = secret ?? this.saved.discord?.secret ?? null;
-		if (on && !this.isChannel(name)) return void this.act(async () => { throw new Problem('That is not the address of a Discord webhook.'); });
-		this.refusal = null;
-		this.save({ discord: { on, secret: name } });
-	}
-
-	private isChannel = (name: string | null) => isDiscord(this.secrets.list().find((s) => s.name === name)?.own);
-
-	/** One message in the tournament's channel: who plays, and the link to the phones' page. The set doesn't wait for it. */
-	private async postOnDiscord(set: StartggSet) {
-		const { discord, posted = [] } = this.saved;
-		const base = this.messageHandler.getPublicUrl();
-		if (!discord?.on || !this.isChannel(discord.secret) || !base) return;
-		// Not its id: that changes when the pool begins.
-		const key = [set.event, set.round, ...set.entrants.map((e) => e.id).sort()].join('|');
-		if (posted.includes(key)) return;
-		this.save({ posted: [...posted, key].slice(-200) });
-		const { bestOf } = this.setService.getState();
-		const people: DiscordPerson[][] = [];
-		const theirs = '{ participants { gamerTag user { authorizations(types: [DISCORD]) { externalId } } } }';
-		await this.now(() => this.besides(async () => {
-			const { a, b } = await this.ask(`query ($a: ID!, $b: ID!) { a: entrant(id: $a) ${theirs} b: entrant(id: $b) ${theirs} }`, { a: set.entrants[0].id, b: set.entrants[1].id });
-			people.push(toDiscordPeople(a), toDiscordPeople(b));
-		}));
-		try {
-			await this.secrets.request().send((get) => fillSecrets(secretKey(discord.secret!), get), {
-				method: 'POST', headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify(discordPost(set, bestOf, `${base}/set/station?k=${this.strikeStore.getStation()}`, people)),
-			});
-		} catch (err) {
-			this.log.warn('Discord:', (err as Error).message);
-			this.save({ posted: this.saved.posted?.filter((k) => k !== key) });
-			const why = /^40[14]/.test((err as Error).message) ? "That channel's webhook is gone." : (err as Error).message;
-			this.messageHandler.sendHostMessage('Notification', `The link did not get to Discord. ${why}`.slice(0, 200), NotificationType.Danger, 8000, '/obs/secrets');
-		}
 	}
 
 	/** The set in Froggi is over or another one. A result that was sent stays in `results` and still goes out. */
 	private unlink() {
 		if (this.starting || !this.saved.link) return;
-		this.sets = null; // the list is as old as that set
+		// The list is as old as that set. Without start.gg it is the only one there is, and the next match can start from it.
+		this.sets = (this.trouble && this.sets?.filter((s) => !this.still(s))) || null;
 		this.refusal = null; // about that set
 		this.save({ link: null });
 		this.soon(0);
@@ -780,6 +746,10 @@ export class StartggService {
 			else this.sentGames = null;
 		}
 		if (done || link.done || now.id !== link.set.id || now.state !== link.set.state) this.update(now, { done });
+		if (done && (!link.done || now.winnerId !== link.set.winnerId)) {
+			this.confirmed(now, link.done, this.names());
+			this.saved.results?.forEach((r) => this.still(r.set) && r.winnerId === now.winnerId && delete r.names); // the host's own is on its way: said already
+		}
 		if (done) return;
 		if (!this.marked && now.state !== SET_STARTED) {
 			await this.ask(`mutation ($id: ID!) { markSetInProgress(setId: $id) { id } }`, { id: now.id }).catch((err: Error) => {
@@ -840,7 +810,13 @@ export class StartggService {
 		const results = (this.saved.results ?? []).filter(({ set }) => !this.still(set));
 		const sending = state.phase === 'setComplete'; // else a game was taken out, and the set goes on
 		const swapped = !!state.sidesSwapped;
-		if (sending) results.push({ set: link.set, dq, winnerId: entrantOf(link.set, setWinnerOf(state), swapped).id, games: winnersKnown(state) ? gameData(state.games, link.set, swapped) : [] });
+		if (sending) {
+			const winnerId = entrantOf(link.set, setWinnerOf(state), swapped).id;
+			const games = winnersKnown(state) ? gameData(state.games, link.set, swapped) : [];
+			// "Correct…" changes the winner, not the games. With enough of them for the other one they would say that the winner lost.
+			const against = games.filter((game) => game.winnerId !== winnerId).length >= Math.ceil(state.bestOf / 2);
+			results.push({ set: link.set, names: this.names(), dq, winnerId, games: against ? [] : games });
+		}
 		this.save({ link: { ...link, sending }, results });
 	}
 
@@ -852,18 +828,27 @@ export class StartggService {
 			if (result.stuck && !again) continue;
 			result.stuck = undefined;
 			let done = false;
+			let news: { corrected: boolean } | null = null;
 			let now = set;
 			try {
 				const there = await this.current(set);
 				now = there.now;
 				if (now.state === SET_DONE && !saysSo(now, result)) now = await this.takeAway(now, result);
-				if (now.state !== SET_DONE && winnerId) {
+				const has = now.state === SET_DONE; // somebody entered it there: nothing goes out, and its score is the one that counts
+				if (!has && winnerId) {
 					const [one, two] = score && (winnerId === now.entrants[there.turned ? 1 : 0].id ? score : [score[1], score[0]]) || [];
 					await this.report(now, { winnerId, ...(dq ? { isDQ: true } : games.length ? { gameData: games } : one !== undefined ? { entrant1Score: one, entrant2Score: two } : {}) });
 				}
-				const [won, lost] = dq ? [0, -1] : (score ?? [null, null]);
-				now = { ...now, state: winnerId ? SET_DONE : SET_WAITING, winnerId, score: winnerId === now.entrants[0].id ? [won, lost] : [lost, won] };
+				const wins = (games as { winnerId?: string }[]).filter((game) => game.winnerId === winnerId).length;
+				const [won, lost] = dq ? [0, -1] : (score ?? (games.length ? [wins, games.length - wins] : [null, null]));
+				const theirs = has && now.score?.some((n) => n !== null) ? now.score : null;
+				now = { ...now, state: winnerId ? SET_DONE : SET_WAITING, winnerId, score: theirs ?? (winnerId === now.entrants[0].id ? [won, lost] : [lost, won]) };
 				done = true;
+				if (winnerId && result.names) {
+					const link = this.still(set) ? this.saved.link! : null; // else the host went on already
+					const had = link ? link.done : result.instead != null;
+					if (!link || !had || inWords(link.set) !== inWords(now)) news = { corrected: had };
+				}
 				if (winnerId) this.sets = this.sets?.filter((s) => s.id !== now.id) ?? null; // not "Start" again until the next look
 				this.log.info(winnerId ? `Sent the result of set ${now.id}` : `Set ${now.id} is open again`);
 			} catch (err) {
@@ -884,12 +869,29 @@ export class StartggService {
 			this.update(now, done ? { sent: games.length, done: !!winnerId, sending: false, rest: undefined } : { sending: false });
 			if (done && !winnerId && this.still(set)) this.rest(); // the games went with it
 			if (done && result.instead !== undefined) this.endHere(result);
+			if (news) this.confirmed(now, news.corrected, this.still(set) ? this.names() : result.names!); // before anything is asked: the host can go on meanwhile
 			if (this.finished && (done || result.opened)) await this.besides(() => this.loadFinished());
 			this.soon(0); // the next sets
 		}
 		if (!closed) return;
 		if (!this.timer) this.soon(RUNNING_MS); // it waits
 		throw closed;
+	}
+
+	private names = (): Names => pick(this.setService.getState(), 'p1Name', 'p2Name', 'sidesSwapped');
+
+	/** For flows: start.gg has a result that it didn't have before. Only of a match that was on the Dashboard when it was sent or
+	 *  entered: a flow that stops the recording must not do it for an old one somebody corrects while the next is played. */
+	private confirmed(set: StartggSet, corrected: boolean, { p1Name, p2Name, sidesSwapped }: Names) {
+		const [first, second] = sidesSwapped ? [p2Name, p1Name] : [p1Name, p2Name];
+		const result = resultOf(set);
+		const one = result.winnerId === entrantOf(set, 1, !!sidesSwapped).id;
+		this.localEmitter.emit('ResultConfirmed', {
+			result: resultWords({ ...set, entrants: [{ ...set.entrants[0], name: first }, { ...set.entrants[1], name: second }] }, result),
+			winner: one ? p1Name : p2Name,
+			score: result.score ? (one ? result.score : [...result.score].reverse()).join('-') : null,
+			p1Name, p2Name, round: set.round, dq: !!result.dq, corrected,
+		}, !this.still(set));
 	}
 
 	/** Froggi's own set has the winner start.gg has now: somebody who didn't come, or a result the host corrected. */
@@ -943,7 +945,7 @@ export class StartggService {
 		const { link } = this.saved;
 		const ours = !!link && this.still(seen);
 		const set = ours ? link.set : seen; // Froggi's sides are counted from it
-		const result: Result = { set, winnerId, dq, score, games: ours && winnerId && !dq ? this.gamesOf(winnerId, score) : [], instead: seen.state === SET_DONE ? seen.winnerId : null };
+		const result: Result = { set, ...(ours && { names: this.names() }), winnerId, dq, score, games: ours && winnerId && !dq ? this.gamesOf(winnerId, score) : [], instead: seen.state === SET_DONE ? seen.winnerId : null };
 		// Its earlier one is given up. When that had taken the old result away already, this one still has to fill the gap.
 		const [others, earlier] = partition(this.saved.results ?? [], (r) => r.set.id !== set.id && !(ours && this.still(r.set)));
 		result.opened = earlier.some((r) => r.opened);
@@ -1060,7 +1062,10 @@ export class StartggService {
 			this.breakUntil = Date.now() + BREAK_MS;
 			throw new Later('start.gg needs a minute.');
 		}
-		if (/must start bracket/i.test(wrong)) throw new Later(NOT_STARTED);
+		if (/must start bracket/i.test(wrong)) {
+			this.bracket = this.known(String(variables.id))?.bracket ?? null; // whatever asks for that is about one set
+			throw new Later(NOT_STARTED);
+		}
 		if (wrong) throw new Problem(`start.gg says: ${wrong}`);
 		return body.data ?? {};
 	}
@@ -1070,6 +1075,7 @@ export class StartggService {
 const slugOf = (text: string) => /tournament\/([\w-]+)/.exec(text)?.[1] ?? text.trim().replace(/[^\w-]/g, '');
 const pair = (tags: string[]): [string, string] => [tags[0] ?? '', tags[1] ?? ''];
 const sameTwo = (a: StartggSet, b: StartggSet) => a.entrants.every((one) => b.entrants.some((other) => other.id === one.id));
+const inWords = (set: StartggSet) => resultWords(set, resultOf(set));
 /** Does start.gg have this result already? For one the host only sent, the winner is enough. */
 const saysSo = (now: StartggSet, { winnerId, dq, score, games, instead, opened }: Result) => {
 	if (now.winnerId !== winnerId) return false;

@@ -31,6 +31,7 @@ describe('start.gg on overlays', () => {
 		const name = (elementId: number, data = {}) => elementName({ elementId, data });
 		expect([name(CustomElement.TournamentStandingsName), name(CustomElement.TournamentStandingsRecord, { row: 8 }), name(CustomElement.TournamentEarlierSetScore, { row: 2 }), name(CustomElement.TournamentPlayer2HeadToHead), name(CustomElement.TournamentName)])
 			.toEqual(['Top name 1', 'Top record 8', 'Earlier set score 2', 'Player 2 head to head', 'Tournament name']);
+		expect([name(CustomElement.InGamePlayerRadar), name(CustomElement.InGamePlayerRadarAnimated)]).toEqual(['Player radar dots', 'Player radar characters']);
 		expect(rowMeaning(CustomElement.TournamentPlayer1Seed)).toBe('');
 		expect(playerOptions(CustomElement.TournamentPlayer1Seed).map((o) => o.value)).toEqual(['p1', 'p2']);
 	});

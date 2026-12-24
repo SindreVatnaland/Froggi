@@ -37,9 +37,15 @@ describe('the overlays Froggi ships', () => {
 	});
 
 	it('beside a game in the middle nothing lies on it, 4:3 or 73:60; the HUD lies on it in both', () => {
-		for (const id of ['scoreboard', 'startgg', 'top-8'])
+		for (const id of ['scoreboard', 'startgg'])
 			expect(shown(byId(id), LiveStatsScene.InGame).filter((i) => box(i).x < 448 && box(i).x + box(i).w > 64)).toEqual([]);
 		expect(shown(byId('hud'), LiveStatsScene.InGame).filter((i) => box(i).x < 81 || box(i).x + box(i).w > 431)).toEqual([]);
+	});
+
+	it('the top 8 leaves the picture to the game while they play, and is there before and after the set', () => {
+		const lines = (scene: LiveStatsScene) => [scene, shown(byId('top-8'), scene).filter((i) => named(i) === 'TournamentStandingsName').length, shown(byId('top-8'), scene).length > 0];
+		expect([LiveStatsScene.InGame, LiveStatsScene.PostGame].map(lines)).toEqual([[LiveStatsScene.InGame, 0, false], [LiveStatsScene.PostGame, 0, false]]);
+		expect([LiveStatsScene.Menu, LiveStatsScene.PostSet].map(lines)).toEqual([[LiveStatsScene.Menu, 8, true], [LiveStatsScene.PostSet, 8, true]]);
 	});
 
 	it('doubles: the characters, names and scores stay left of the game', () => {
@@ -89,7 +95,7 @@ describe('the overlays Froggi ships', () => {
 
 	it('standings: a line has a plate only while somebody stands in it, and start.gg is named wherever its data is', () => {
 		const lists = ['startgg', 'top-8'].flatMap((id) => SCENES.filter((s) => own(byId(id), s).some((i) => named(i)?.startsWith('TournamentStandings'))).map((s) => ({ id, s, items: own(byId(id), s) })));
-		expect(lists.map(({ id, s }) => [id, s])).toEqual([['startgg', LiveStatsScene.Menu], ['top-8', LiveStatsScene.Menu], ['top-8', LiveStatsScene.InGame]]);
+		expect(lists.map(({ id, s }) => [id, s])).toEqual([['startgg', LiveStatsScene.Menu], ['top-8', LiveStatsScene.Menu]]);
 		for (const { id, s, items } of lists) {
 			const names = items.filter((i) => named(i) === 'TournamentStandingsName');
 			expect([id, s, names.map((i) => i.data.row)]).toEqual([id, s, [1, 2, 3, 4, 5, 6, 7, 8]]);
@@ -102,13 +108,12 @@ describe('the overlays Froggi ships', () => {
 	});
 
 	it('a top 16 and a top 4 fit in the place of the top 8', () => {
-		for (const scene of [LiveStatsScene.Menu, LiveStatsScene.InGame])
-			for (const count of [4, 16]) {
-				let n = 0;
-				const layers = withRows(byId('top-8')[scene].layers, '1 is the best', count, undefined, (i) => ({ ...cloneDeep(i), id: `copy${++n}` }));
-				expect([rowsOf(layers, '1 is the best'), layerOverlaps({ layers } as never).size]).toEqual([{ rows: count, columns: 2 }, 0]);
-				expect(layers.flatMap((l) => l.items).filter((i) => box(i).x < 0 || box(i).y < 0 || box(i).x + box(i).w > 512 || box(i).y + box(i).h > 288).map(named)).toEqual([]);
-			}
+		for (const count of [4, 16]) {
+			let n = 0;
+			const layers = withRows(byId('top-8')[LiveStatsScene.Menu].layers, '1 is the best', count, undefined, (i) => ({ ...cloneDeep(i), id: `copy${++n}` }));
+			expect([rowsOf(layers, '1 is the best'), layerOverlaps({ layers } as never).size]).toEqual([{ rows: count, columns: 2 }, 0]);
+			expect(layers.flatMap((l) => l.items).filter((i) => box(i).x < 0 || box(i).y < 0 || box(i).x + box(i).w > 512 || box(i).y + box(i).h > 288).map(named)).toEqual([]);
+		}
 	});
 
 	it('nobody is called an upset', () => expect(demos.filter((d) => /upset/i.test(JSON.stringify(d))).map((d) => d.id)).toEqual([]));

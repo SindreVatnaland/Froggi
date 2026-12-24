@@ -94,7 +94,7 @@
 				inGamePlayer2VisibilityOption(option, gameFrame, currentPlayers) ||
 				doublesVisibilityOption(option, gameFrame, currentPlayers, !!gameSettings?.isTeams, gameSettings?.stageId) ||
 				matchStatsVisibilityOption(option, gameScore) ||
-				postGameVisibilityOption(option, currentPlayers, currentPlayer, postGame) ||
+				postGameVisibilityOption(option, currentPlayers, currentPlayer, postGame, strikeStateVal) ||
 				postGame1SummaryVisibilityOption(
 					option,
 					currentPlayers,

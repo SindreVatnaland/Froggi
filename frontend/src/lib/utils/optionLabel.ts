@@ -70,6 +70,7 @@ const RULES: [RegExp, (...m: string[]) => string | undefined][] = [
 	[/^Game (\d)$/, (g) => `Game ${g} of the set`],
 	[/^(Player \d) Score (\d)$/, (who, n) => `${who} has won ${n} game${n === '1' ? '' : 's'} or more`],
 	[/^Post Game (Player \d) Win$/, (who) => `${who} won the last game`],
+	[/^(Player \d) Won The Set$/, (who) => `${who} won the set`],
 	[/^Post Game (Player \d) Stock (\d)$/, (who, n) => `${who} ended the last game with ${stocks(n)} or more`],
 	[/^Post Game (\d) Summary Completed$/, (g) => `Game ${g} is finished`],
 	[/^Post Game (\d) Summary (Current Player|Player \d) Win$/, (g, who) => `${who === 'Current Player' ? 'You' : who} won game ${g}`],

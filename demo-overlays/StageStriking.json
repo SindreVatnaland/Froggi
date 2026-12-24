@@ -2124,18 +2124,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 1 Score 1": 1
-                  },
-                  {
-                    "Player 2 Score 3": 2
-                  },
-                  {
-                    "Player 1 Score 2": 1,
-                    "Player 2 Score 1": 2
-                  },
-                  {
-                    "Player 1 Score 3": 1,
-                    "Player 2 Score 2": 2
+                    "Player 1 Won The Set": 1
                   }
                 ]
               },
@@ -2267,18 +2256,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 1 Score 1": 1
-                  },
-                  {
-                    "Player 2 Score 3": 2
-                  },
-                  {
-                    "Player 1 Score 2": 1,
-                    "Player 2 Score 1": 2
-                  },
-                  {
-                    "Player 1 Score 3": 1,
-                    "Player 2 Score 2": 2
+                    "Player 1 Won The Set": 1
                   }
                 ]
               },
@@ -2410,18 +2388,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 2 Score 1": 1
-                  },
-                  {
-                    "Player 1 Score 3": 2
-                  },
-                  {
-                    "Player 2 Score 2": 1,
-                    "Player 1 Score 1": 2
-                  },
-                  {
-                    "Player 2 Score 3": 1,
-                    "Player 1 Score 2": 2
+                    "Player 2 Won The Set": 1
                   }
                 ]
               },
@@ -2553,18 +2520,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 2 Score 1": 1
-                  },
-                  {
-                    "Player 1 Score 3": 2
-                  },
-                  {
-                    "Player 2 Score 2": 1,
-                    "Player 1 Score 1": 2
-                  },
-                  {
-                    "Player 2 Score 3": 1,
-                    "Player 1 Score 2": 2
+                    "Player 2 Won The Set": 1
                   }
                 ]
               },
@@ -2704,18 +2660,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 1 Score 1": 1
-                  },
-                  {
-                    "Player 2 Score 3": 2
-                  },
-                  {
-                    "Player 1 Score 2": 1,
-                    "Player 2 Score 1": 2
-                  },
-                  {
-                    "Player 1 Score 3": 1,
-                    "Player 2 Score 2": 2
+                    "Player 1 Won The Set": 1
                   }
                 ]
               },
@@ -2847,18 +2792,7 @@
                     "Strike Phase: Complete": 1
                   },
                   {
-                    "Player 2 Score 1": 1
-                  },
-                  {
-                    "Player 1 Score 3": 2
-                  },
-                  {
-                    "Player 2 Score 2": 1,
-                    "Player 1 Score 1": 2
-                  },
-                  {
-                    "Player 2 Score 3": 1,
-                    "Player 1 Score 2": 2
+                    "Player 2 Won The Set": 1
                   }
                 ]
               },

@@ -60,7 +60,9 @@ async function simulate(kind: Kind, seed: number, steps: number): Promise<{ log:
 		let one = (sideOf(0) === 1 ? 0 : 1) as Person, two = (1 - one) as Person;
 		if (mixed && put && r() < 0.2) { say('they swap phones'); mixed = false; }
 		if (mixed) [one, two] = [two, one];
-		await f.strike(chars[one][0], chars[two][0], [chars[one][1], chars[two][1]]);
+		const until = pick(['playing', 'playing', 'playing', 'rps', 'rpsResult', 'striking'] as const);
+		await f.strike(chars[one][0], chars[two][0], [chars[one][1], chars[two][1]], until);
+		if (state().phase !== 'playing') say(`(only until ${state().phase}, the rest without the phones)`);
 	};
 	const answer = async () => { // StartggCard.svelte
 		const s = state(), all = s.games.filter((g) => !g.warmup), first = all.findIndex((g) => !g.byName);
@@ -201,7 +203,7 @@ async function simulate(kind: Kind, seed: number, steps: number): Promise<{ log:
 			await f.start(playing);
 			foreign = false;
 			if (!put && f.shown()[seat[0][0] < seat[1][0] === (f.live1()[0].playerIndex < f.live1()[1].playerIndex) ? 0 : 1] !== names[0]) { say('  the host puts the names right'); await f.emit('StrikePeople', !state().sidesSwapped); }
-			put = true;
+			put = kind !== 'mixed' || !!state().sidesSure; // with each other's phone the names can turn later: the host sees that too
 			wrong = seated();
 			if (!wrong && r() < 0.3) { const op = pick(ops.filter((o) => ['swap', 'hand', 'answer', 'restart', 'delete', 'undo', 'cancel', 'cancel', 'rename', 'member', 'correct', 'misclick'].includes(o))); say('  (while it is played)'); await between[op](); wrong = seated(); }
 			if (counted().over) { // a game by hand decided it: this one is a friendly, but Froggi can't know while nobody said who is who

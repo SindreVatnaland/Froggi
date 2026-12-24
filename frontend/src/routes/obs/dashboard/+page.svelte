@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/stores';
+	import { copyText } from '$lib/utils/copyText';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import QrReveal from '$lib/components/QrReveal.svelte';
 	import Page from '$lib/components/Page.svelte';
@@ -31,6 +33,7 @@
 		gameSettings,
 		gameState,
 		isElectron,
+		isMobile,
 		obsConnection,
 		obsProcessStatus,
 		recentGames,
@@ -48,6 +51,7 @@
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
+	import { isPlayed } from '$lib/utils/strikeStageStatus';
 	import { waitingRow } from '$lib/utils/waitingRow';
 
 	let isScoreModalOpen = false;
@@ -56,7 +60,7 @@
 	$: p1 = $currentPlayers?.at(0);
 	$: p2 = $currentPlayers?.at(1);
 	// Singles / Doubles: Auto follows the game being played (Slippi teams flag); you can force either.
-	const FORMAT_KEY = 'froggi.dashboard.format';
+	const FORMAT_KEY = 'froggi.dashboard.format', PHONES_KEY = 'froggi.dashboard.phones';
 	type DashFormat = 'auto' | 'singles' | 'doubles';
 	let formatPref: DashFormat = 'auto';
 	onMount(() => (formatPref = (localStorage.getItem(FORMAT_KEY) as DashFormat) || 'auto'));
@@ -131,11 +135,17 @@
 
 	$: matchId = $gameSettings?.matchInfo?.matchId ?? '';
 	$: isOnline = ngrokRunning;
-	// The players' phones: Tailscale's permanent address when it's on (public, works online and at the venue),
-	// else ngrok when it runs, else this network's address.
-	$: strikeBase = $remoteAccess.tailscale ?? (isOnline ? $remoteAccess.ngrok : undefined) ?? $urls?.external ?? '';
-	// One code for this setup, whoever plays: each player taps their name. It carries a secret only the host gets.
-	$: stationUrl = strikeBase && $strikeTokens ? `${strikeBase}/set/station?k=${$strikeTokens.station}` : '';
+	// One code for both players' phones: each player taps their name. It carries a secret only the host gets. On this network it
+	// stays the same, whoever plays. Over Tailscale (its address works at the venue too) or ngrok it is for one set.
+	$: away = $remoteAccess.tailscale ?? (isOnline ? $remoteAccess.ngrok : undefined) ?? '';
+	$: here = $urls?.external ?? '';
+	let phones: 'here' | 'away' = 'away';
+	onMount(() => localStorage.getItem(PHONES_KEY) === 'here' && (phones = 'here'));
+	const setPhones = (where: typeof phones) => localStorage.setItem(PHONES_KEY, (phones = where));
+	$: phonesHere = !away || (phones === 'here' && !!here);
+	/** For the phone this is open on: over https it came from anywhere, and only the set's own code counts. */
+	$: ownKey = $page.url.protocol !== 'https:' ? $strikeTokens?.station : isPlayed($strikeState) ? $strikeTokens?.set : '';
+	$: stationUrl = !$strikeTokens ? '' : phonesHere ? here && `${here}/set/station?k=${$strikeTokens.station}` : isPlayed($strikeState) ? `${away}/set/station?k=${$strikeTokens.set}` : '';
 	onMount(() => $electronEmitter.emit('StrikePlayerTokensRequest'));
 	// Remote dashboards (TO's phone with the host password) get the links once authorized.
 	let tokensAsked = false;
@@ -234,7 +244,7 @@
 	};
 	let copied = '';
 	const copy = async (text: string) => {
-		await navigator.clipboard.writeText(text);
+		await copyText(text);
 		copied = text;
 		setTimeout(() => (copied = ''), 2000);
 	};
@@ -261,13 +271,24 @@
 					<div class="middle">
 						<button class="score" title="Edit games" on:click={openEditGames}>{score0}<span>–</span>{score1}</button>
 						{#if setOnStream?.round}<span class="note">{setOnStream.round}</span>{/if}
-						{#if stationUrl}
-							<QrReveal value={stationUrl} size={96} text="QR code for both phones" />
-							<button class="btn-quiet" on:click={() => copy(stationUrl)}>{copied === stationUrl ? 'Copied' : 'Copy link'}</button>
-						{/if}
 					</div>
 				{/if}
 			{/each}
+			<div class="phones">
+				{#if away && here}
+					<div class="choices">
+						<button class="choice" aria-pressed={phonesHere} on:click={() => setPhones('here')}>On this network</button>
+						<button class="choice" aria-pressed={!phonesHere} on:click={() => setPhones('away')}>From anywhere</button>
+					</div>
+				{/if}
+				{#if stationUrl}
+					<QrReveal value={stationUrl} size={96} text="QR code for both phones" />
+					<button class="btn-quiet" on:click={() => copy(stationUrl)}>{copied === stationUrl ? 'Copied' : 'Copy link'}</button>
+				{/if}
+				<!-- The app on an iPhone's home screen opens no codes and no links: this is its way to the player's page. -->
+				{#if $isMobile && ownKey}<a class="btn-quiet" href="/set/station?k={ownKey}">Pick on this phone</a>{/if}
+				{#if away}<span class="note">{phonesHere ? 'The same for every set' : stationUrl ? 'Works until the set is over' : 'Start the set to get its link'}</span>{/if}
+			</div>
 		</div>
 		{#if setInProgress && !setOnStream}
 			<p class="row note"><span>Another match is on stream. The set goes on with its next game.</span></p>
@@ -292,8 +313,8 @@
 			{/if}
 			<button class="btn" on:click={() => (isSetGamesOpen = true)}>Fix set…</button>
 		</div>
-		{#if !strikeBase}
-			<p class="row note"><span>There is no address for the phones yet. <a class="underline" href="/settings#remote-access">Set up Tailscale or ngrok</a>.</span></p>
+		{#if !away && !here}
+			<p class="row note"><span>There is no address for the phones yet. {#if $isElectron}<a class="underline" href="/settings#remote-access">Set up Tailscale or ngrok</a>{:else}Set up Tailscale or ngrok at the computer{/if}.</span></p>
 		{/if}
 		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
 		{#each $recentGames as game, i}
@@ -487,7 +508,8 @@
 	.name { max-width: 100%; overflow: hidden; font-size: 1rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 	.name:hover, .score:hover { text-decoration: underline; text-underline-offset: 3px; }
 	.right { align-items: flex-end; }
-	.middle { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+	.middle, .phones { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; }
+	.phones { grid-column: 1 / -1; }
 	/* The one big number of the page. */
 	.score { display: flex; gap: 0.5rem; font-size: 2.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 	.score span { color: var(--line-color); }

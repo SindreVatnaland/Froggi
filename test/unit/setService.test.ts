@@ -22,7 +22,7 @@ function setup(persisted?: StrikeState, gameSettings?: unknown) {
 	let scene = LiveStatsScene.Menu;
 	const setStatsScene = jest.fn((x) => { scene = x; });
 	const storeLiveStats = { playing: undefined as GameStats['settings'] | undefined, setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
-	const messageHandler = { sendMessage: jest.fn() };
+	const messageHandler = { sendMessage: jest.fn(), getPublicUrl: () => undefined };
 	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never, { tagOf: () => undefined } as never);
 	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, storeLiveStats, messageHandler, strikeStore, storeGames, tokens: () => strikeStore.getPlayerTokens()!,
 		/** The list on stream has exactly these games now. */
@@ -221,6 +221,15 @@ describe('Stage striking — the timer', () => {
 		return { ...f, on, off, left, pass };
 	};
 
+	it('a length another device made up is best of 3', async () => {
+		const { service, clientEmitter } = setup();
+		for (const length of [5, 7, NaN, 1e9, null, 'x']) {
+			clientEmitter.emit('StartSet', 'A', 'B', length as never);
+			await new Promise((ok) => setImmediate(ok));
+			expect(service.getState().bestOf).toBe(length === 5 ? 5 : 3);
+		}
+	});
+
 	it('is off until the host chooses it, also in rock-paper-scissors, and stays for the next sets', () => {
 		const { service, clientEmitter, state, left, pass } = timed(0);
 		service.selectCharacter(1, 2);
@@ -388,22 +397,24 @@ describe('Stage striking — phone tokens', () => {
 		const before = tokens()[1];
 		clientEmitter.emit('ResetSet');
 		expect(tokens()[1]).not.toBe(before);
-		expect(messageHandler.sendMessage).toHaveBeenCalledWith('StrikePlayerTokens', { ...tokens(), station: strikeStore.getStation() });
+		expect(messageHandler.sendMessage).toHaveBeenCalledWith('StrikePlayerTokens', { ...tokens(), station: strikeStore.getKey('station'), set: strikeStore.getKey('set') });
 	});
 
-	it('the next pair gets new links, a rematch and a set that starts over keep theirs', () => {
+	it('the next pair gets new links, a rematch and a set that starts over keep theirs. One new name is a new pair', () => {
 		const { clientEmitter, service, state, tokens } = setup();
 		const before = tokens()[1];
 		service.playerConnect(1); // scanned before the set starts
 		clientEmitter.emit('StartSet', 'A', 'B', 3);
-		clientEmitter.emit('StartSet', 'A', 'C', 3); // a wrong name: the phones are in already
+		clientEmitter.emit('StartSet', 'A', 'B', 5); // starts over: the phones are in already
 		service.endMatch(1);
-		clientEmitter.emit('StartSet', 'A', 'C', 3);
+		clientEmitter.emit('StartSet', 'A', 'B', 3);
 		expect([tokens()[1], state().connectedPlayers]).toEqual([before, [1]]);
+		clientEmitter.emit('StartSet', 'C', 'B', 3); // C plays B before anybody ended the set: A's phone must not be C's
+		expect([tokens()[1] !== before, state().connectedPlayers]).toEqual([true, []]);
 		service.endMatch(2);
 		clientEmitter.emit('StartSet', 'D', 'E', 3);
 		const next = tokens()[1];
-		expect(next).not.toBe(before);
+		expect([before, null]).not.toContain(next);
 		expect([state().p1Name, state().connectedPlayers]).toEqual(['D', []]);
 		// Ended without a result: it is over for these two as well.
 		service.playerConnect(1);
@@ -920,6 +931,7 @@ describe('Stage striking — names from phones', () => {
 		service.startSet('', '', 3);
 		clientEmitter.emit('StrikeSetName', 1, '  Mango  ', tokens()[1]);
 		clientEmitter.emit('StrikeSetName', 2, 'Hacker', tokens()[1]); // P1's token can't rename P2
+		for (const player of [null, undefined, 1, 2]) clientEmitter.emit('StrikeSetName', player as never, 'A viewer', 'made-up-made-up-made-up'); // a made-up link is nobody's
 		expect([state().p1Name, state().p2Name]).toEqual(['Mango', 'Player 2']);
 		clientEmitter.emit('StrikeSetName', 2, 'Zain'); // host (no token)
 		clientEmitter.emit('StrikeSetName', 1, 'Mango (TO fix)');
@@ -1215,15 +1227,47 @@ describe('What a phone may send', () => {
 describe("The setup's own code", () => {
 	it('gives whoever taps a name the link of that name, only while a set runs and only with the right code', () => {
 		const { service, strikeStore, tokens, clientEmitter } = setup();
-		const key = strikeStore.getStation();
-		expect(strikeStore.takeSeat(1, key)).toBeNull(); // nobody plays
+		const key = strikeStore.getKey('station');
+		expect(strikeStore.takeSeat(1, key, false)).toBeNull(); // nobody plays
 		service.startSet('A', 'B', 3);
-		expect(strikeStore.takeSeat(2, key)).toEqual({ link: 2, token: tokens()[2] });
-		for (const [player, code] of [[1, 'x'.repeat(24)], [1, undefined], [3, key], ['1', key]]) expect(strikeStore.takeSeat(player, code)).toBeNull();
+		expect(strikeStore.takeSeat(2, key, false)).toEqual({ link: 2, token: tokens()[2] });
+		for (const [player, code] of [[1, 'x'.repeat(24)], [1, undefined], [0, key], [3, key], ['1', key]]) expect(strikeStore.takeSeat(player, code, false)).toBeNull();
 		clientEmitter.emit('StrikePeople', true); // A turned out to sit on the other side
 		expect(service.getState().p2Name).toBe('A');
-		expect(strikeStore.takeSeat(2, key)).toEqual({ link: 1, token: tokens()[1] });
-		expect(strikeStore.getStation()).toBe(key); // the same for everybody who plays here
+		expect(strikeStore.takeSeat(2, key, false)).toEqual({ link: 1, token: tokens()[1] });
+		expect(strikeStore.getKey('station')).toBe(key); // the same for everybody who plays here
+	});
+
+	it('over a public address only the link of this set works, and only until the set is over', () => {
+		const { service, strikeStore, clientEmitter, tokens, state } = setup();
+		const [here, away] = [false, true], start = (...names: [string, string]) => clientEmitter.emit('StartSet', ...names, 3), link = () => strikeStore.getKey('set');
+		start('A', 'B');
+		const first = link(), station = strikeStore.getKey('station');
+		expect(first).not.toBe(station);
+		// The setup's own code never works from outside, the set's works everywhere.
+		expect([strikeStore.isCode(station, away), strikeStore.isCode(first, away), strikeStore.isCode(first, here)]).toEqual([false, true, true]);
+		expect([strikeStore.takeSeat(1, station, away), strikeStore.takeSeat(1, first, away)]).toEqual([null, { link: 1, token: tokens()[1] }]);
+		// The host starts the same set over: the link that was sent to the players stays.
+		start('A', 'B');
+		clientEmitter.emit('ResetSet');
+		expect(strikeStore.isCode(first, away)).toBe(false);
+		start('B', 'A');
+		expect([link(), strikeStore.isCode(first, away)]).toEqual([first, true]);
+		// Over: nobody new comes in, and who was there changes nothing any more. Unless the set goes on.
+		clientEmitter.emit('StrikeEndMatch', 1);
+		expect([strikeStore.isCode(first, away), strikeStore.isCode(first, here), strikeStore.takeSeat(1, first, away)]).toEqual([false, false, null]);
+		clientEmitter.emit('StrikeSetName', 1, 'Somebody', tokens()[1]);
+		expect(state().p1Name).toBe('B');
+		clientEmitter.emit('StrikeUndoAction', 1, undefined); // the host: it wasn't over
+		expect([state().phase === 'setComplete', strikeStore.isCode(first, away)]).toEqual([false, true]);
+		service.endMatch(1);
+		// The next set has its own, also when the same two play again. The setup's code stays.
+		start('A', 'B');
+		const second = link();
+		expect([second === first, strikeStore.isCode(first, away), strikeStore.isCode(second, away)]).toEqual([false, false, true]);
+		start('C', 'D');
+		expect([strikeStore.isCode(second, away), strikeStore.isCode(link(), away), strikeStore.isCode(station, here)]).toEqual([false, true, true]);
+		for (const none of [undefined, null, '', 0, {}]) expect([strikeStore.isCode(none, away), strikeStore.isCode(none, here)]).toEqual([false, false]);
 	});
 
 	it("a link knows when its set is over: others play, or the host made a new code", () => {
@@ -1239,11 +1283,12 @@ describe("The setup's own code", () => {
 		expect(strikeStore.seatOf(mine)).toBeNull();
 		for (const none of [undefined, null, '', {}]) expect(strikeStore.seatOf(none)).toBeNull();
 
-		const [key, link] = [strikeStore.getStation(), tokens()[1]];
+		const [key, away, link] = [strikeStore.getKey('station'), strikeStore.getKey('set'), tokens()[1]];
 		clientEmitter.emit('StrikeNewCode');
-		expect(strikeStore.takeSeat(1, key)).toBeNull();
+		expect([strikeStore.takeSeat(1, key, false), strikeStore.takeSeat(1, away, true)]).toEqual([null, null]);
 		expect(strikeStore.seatOf(link)).toBeNull();
-		expect(strikeStore.takeSeat(1, strikeStore.getStation())).not.toBeNull();
+		expect(strikeStore.takeSeat(1, strikeStore.getKey('station'), false)).not.toBeNull();
+		expect(strikeStore.takeSeat(1, strikeStore.getKey('set'), true)).not.toBeNull();
 	});
 
 	it('a rematch keeps each phone with its name, also when the two had changed sides', () => {

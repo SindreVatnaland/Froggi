@@ -40,11 +40,11 @@ export const tournamentTutorial: Tutorial = {
 			],
 		},
 		{
-			title: 'One QR code per setup',
+			title: 'One QR code for both phones',
 			blocks: [
-				{ type: 'text', text: 'Both players scan **the same QR code** on the dashboard and tap their name. Each phone acts for that player (or team) only, and only on their turn. For the next set the phones ask again.' },
-				{ type: 'list', items: ['**Tailscale** (recommended): a permanent public address. The code works at the venue and online and never changes, so you can **print it**. It is used when its **Public link** is on.', '**ngrok**: a free temporary address for online sets, new each time ngrok starts. Turn it on with the **Online** switch on the dashboard.', '**Neither**: devices on the same Wi-Fi as your PC still work.'] },
-				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them the address: **Copy link** under the code. It opens your Froggi, so only to people you trust.' },
+				{ type: 'text', text: 'Both players scan **the same QR code** on the dashboard and tap their name. Each phone acts for that player (or team) only, and only on their turn.' },
+				{ type: 'list', items: ['**On this network**: for phones on the same Wi-Fi as your PC. The code stays the same for every set, so you can **print it**, and a phone remembers its player.', '**From anywhere**: for players far away, and it works at the venue too. A link for one set: it stops working **when the set is over**, and the next set has its own.', 'From anywhere is there with **Tailscale** (recommended) and its **Public link**, or with **ngrok** and the **Online** switch on the dashboard. Both are free.'] },
+				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them **Copy link** under the code. Its address opens your Froggi, so only to people you trust.' },
 			],
 		},
 		{
@@ -71,7 +71,7 @@ export const tournamentTutorial: Tutorial = {
 				{ type: 'heading', text: 'Game 2 and later' },
 				{ type: 'list', ordered: true, items: ['The winner **bans** a stage (no ban in a best of 5).', 'The loser **picks** the stage: not one they already won on (**DSR**), unless both agree on their phones.', 'The winner picks a character, then the loser.'] },
 				{ type: 'heading', text: 'Something went wrong?' },
-				{ type: 'list', items: ['**Not Kite?** at the bottom: you tapped the wrong name.', '**Undo** takes back your last choice, until the other player acts.', 'Lost the connection? The phone comes back to the same place by itself.'] },
+				{ type: 'list', items: ['Tapped the wrong name? **Not Kite?** at the bottom, or simply go back.', '**Undo** takes back your last choice, until the other player acts.', 'Lost the connection? The phone comes back to the same place by itself. **Pull the page down** to refresh it.'] },
 				{ type: 'note', text: '**Doubles:** each team\'s phone picks for **both** teammates and confirms them together. Doubles stages: Battlefield, Dream Land, Final Destination, Pokémon Stadium, Yoshi\'s Story.' },
 			],
 		},

@@ -98,6 +98,196 @@ describe('Every win stays with its person', () => {
 		expect([chars(f), f.winners(), sent(f)]).toEqual([{ Mango: FOX, Zain: MARTH }, ['Mango'], ['Mango']]);
 	});
 
+	it('both picked and struck on their phones: that tells who sits where, nobody is asked', async () => {
+		for (const [seats, right] of [[[at(1, FOX), at(2, MARTH)], 1], [[at(1, MARTH), at(2, FOX)], 2]] as const) {
+			const f = await froggi();
+			await f.startSet(5);
+			await f.strike(FOX, MARTH);
+			const one = game(right, { players: seats as never }); // Mango's Fox wins
+			await f.start(one);
+			expect(chars(f)).toEqual({ Mango: FOX, Zain: MARTH }); // from the first second
+			await f.end(one);
+			expect([f.winners(), sent(f), onStream(f), f.set.getState().sidesSure]).toEqual([['Mango'], ['Mango'], { Mango: 1, Zain: 0 }, 'picks']);
+		}
+	});
+
+	it.each(['rps', 'rpsResult', 'striking'] as const)('both picked and went on without their phones (%s): it can be a friendly, or somebody else\'s character, so the host is asked', async (until) => {
+		const f = await froggi();
+		await f.startSet(5);
+		await f.strike(MARTH, FOX, [], until);
+		await f.play(game(1)); // Mango's Fox wins on port 1
+		expect([f.winners(), sent(f)]).toEqual([['Mango'], 'who won?']);
+		await f.emit('StrikePeople', false);
+		expect(sent(f)).toEqual(['Mango']);
+	});
+
+	it('what the host said before game 1 stays when they went on without their phones', async () => {
+		const f = await froggi();
+		await f.startSet(5);
+		await f.strike(FOX, MARTH, [], 'rps');
+		await f.emit('StrikePeople', true);
+		await f.play(game(2)); // Mango on port 2 wins with Marth
+		expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+	});
+
+	it.each([['the same character twice', [FOX, FOX], [FOX, FOX]], ['one of them took another character', [FOX, MARTH], [FOX, FALCO]]] as const)('… %s: the host is asked', async (_, [one, two], [first, second]) => {
+		const f = await froggi();
+		await f.startSet(5);
+		await f.strike(one, two);
+		await f.play(game(1, { players: [at(1, first), at(2, second)] }));
+		expect(sent(f)).toBe('who won?');
+	});
+
+	it('… in doubles both of a team have to fit', async () => {
+		for (const [picked, asked] of [[[FOX, MARTH, SHEIK, FALCO], ['Blue Whales']], [[FOX, MARTH, SHEIK, SHEIK], 'who won?']] as const) {
+			const f = await froggi();
+			await f.emit('StartSet', ...BOTH, 5, true, 'doubles', TEAMS, '');
+			await f.strike(picked[0], picked[1], [picked[2], picked[3]]);
+			await f.play(game(1, { players: [at(1, MARTH, 0), at(2, FALCO, 0), at(3, FOX, 1), at(4, SHEIK, 1)] })); // the Whales on ports 1 and 2
+			expect(sent(f, BOTH)).toEqual(asked);
+		}
+	});
+
+	it('… and a game that is added from its replay meanwhile is not the one they picked for', async () => {
+		const f = await froggi(), missed = game(1, { players: [at(1, MARTH), at(2, FOX)] });
+		await f.startSet(5);
+		await f.strike(FOX, MARTH);
+		f.found(missed);
+		await f.emit('AddSetGameFromReplay', missed.file);
+		expect(sent(f)).toBe('who won?');
+	});
+
+	describe('who are you? They tapped each other\'s name', () => {
+		const names = ['Mango', 'Zain'];
+		/** M is Mango's phone and Z is Zain's: which name one taps, and what is picked under a name there. */
+		const phones = (f: Froggi, [a, b] = names) => {
+			const side = (name: string) => (f.set.getState().p1Name === name ? 1 : 2);
+			const link = (name: string) => (f.set as any).tokens()[(f.set as any).link(side(name))] as string;
+			return {
+				tap: (phone: 'M' | 'Z', name: string) => f.emit('StrikePlayerConnect', side(name), link(name), phone),
+				leave: (phone: 'M' | 'Z') => f.emit('StrikePlayerLeave', 1, undefined, phone),
+				pick: (name: string, char: number, partner?: number) => f.emit('SelectCharacter', side(name), char, link(name), partner),
+				/** Both tap the other one's name and pick what they play: Mango Fox, Zain Marth. */
+				wrong: async () => { const p = phones(f, [a, b]); await p.tap('M', b); await p.tap('Z', a); await p.pick(b, FOX, SHEIK); await p.pick(a, MARTH, FALCO); },
+				right: async () => { const p = phones(f, [a, b]); await p.tap('M', a); await p.tap('Z', b); },
+				picked: () => { const { characters, p1Name, p2Name } = f.set.getState(); return { [p1Name]: characters.p1, [p2Name]: characters.p2 }; },
+			};
+		};
+		const REST = { rps: 0, rpsResult: 1, striking: 2, playing: 3 } as const;
+		/** Goes on from what both picked. */
+		const until = async (f: Froggi, step: keyof typeof REST) => {
+			const now = () => f.set.getState();
+			if (REST[step] > 0 && now().phase === 'rps') { await f.emit('RpsChoice', 1, 'rock'); await f.emit('RpsChoice', 2, 'scissors'); }
+			if (REST[step] > 1 && now().phase === 'rpsResult') await f.emit('RpsWinnerOrder', 1);
+			while (REST[step] > 2 && now().phase === 'striking') await f.emit('StrikeStage', now().stages.find((stage) => !now().strikes.includes(stage)));
+			expect(phase(f)).toBe(step);
+		};
+
+		it.each(['rps', 'rpsResult', 'striking', 'playing'] as const)('and then their own (%s): their characters go along, nobody is asked', async (when) => {
+			for (const seats of [[at(1, FOX), at(2, MARTH)], [at(1, MARTH), at(2, FOX)]]) {
+				const f = await froggi(), p = phones(f);
+				await f.startSet(5);
+				await p.wrong();
+				await until(f, when);
+				expect(p.picked()).toEqual({ Mango: MARTH, Zain: FOX });
+				await p.right();
+				expect(p.picked()).toEqual({ Mango: FOX, Zain: MARTH });
+				await until(f, 'playing');
+				const one = game(seats[0].characterId === FOX ? 1 : 2, { players: seats as never }); // Mango's Fox wins
+				await f.start(one);
+				expect(chars(f)).toEqual({ Mango: FOX, Zain: MARTH });
+				await f.end(one);
+				expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+			}
+		});
+
+		it('… while game 1 is played, also when a phone is locked at once', async () => {
+			const f = await froggi(), p = phones(f), one = game(1);
+			await f.startSet(5);
+			await p.wrong();
+			await until(f, 'playing');
+			await f.start(one);
+			await p.right();
+			await p.leave('M');
+			await f.end(one);
+			expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+		});
+
+		it('… after game 1: the host is asked who won it, and the games after it are right', async () => {
+			const f = await froggi(), p = phones(f);
+			await f.startSet(5);
+			await p.wrong();
+			await until(f, 'playing');
+			await f.play(game(1));
+			expect(sent(f)).toEqual(['Zain']); // nobody could know
+			await p.right();
+			expect(sent(f)).toBe('who won?');
+			await f.emit('StrikePeople', !f.set.getState().sidesSwapped); // "Mango"
+			expect([f.winners(), sent(f), onStream(f)]).toEqual([['Mango'], ['Mango'], { Mango: 1, Zain: 0 }]);
+			await f.play(game(2, { stage: 8 }));
+			expect([f.winners(), sent(f)]).toEqual([['Mango', 'Zain'], ['Mango', 'Zain']]);
+		});
+
+		it('only one of them goes to the right name: the host is asked', async () => {
+			for (const locked of [false, true]) {
+				const f = await froggi(), p = phones(f);
+				await f.startSet(5);
+				await p.wrong();
+				await p.tap('M', 'Mango');
+				if (locked) await p.leave('M');
+				await until(f, 'playing');
+				await f.play(game(1));
+				expect(sent(f)).toBe('who won?');
+			}
+		});
+
+		it('back and forth ends where it began', async () => {
+			const f = await froggi(), p = phones(f);
+			await f.startSet(5);
+			await p.right();
+			await p.pick('Mango', FOX);
+			await p.pick('Zain', MARTH);
+			await p.tap('M', 'Zain');
+			await p.tap('Z', 'Mango');
+			await p.right();
+			expect(p.picked()).toEqual({ Mango: FOX, Zain: MARTH });
+			await until(f, 'playing');
+			await f.play(game(1));
+			expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+		});
+
+		it('one phone picks for both: that is as good as two', async () => {
+			const f = await froggi(), p = phones(f);
+			await f.startSet(5);
+			for (const [name, char] of [['Mango', FOX], ['Zain', MARTH]] as const) { await p.tap('M', name); await p.pick(name, char); }
+			await until(f, 'playing');
+			await f.play(game(2, { players: [at(1, MARTH), at(2, FOX)] }));
+			expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+		});
+
+		it('what the host picked for them stays, whatever their phones do', async () => {
+			const f = await froggi(), p = phones(f);
+			await f.startSet(5);
+			await p.tap('M', 'Zain');
+			await p.tap('Z', 'Mango');
+			await f.strike(FOX, MARTH);
+			await p.right();
+			await f.play(game(1));
+			expect([f.winners(), sent(f)]).toEqual([['Mango'], ['Mango']]);
+		});
+
+		it('doubles: both characters of a team go along', async () => {
+			const f = await froggi();
+			await f.emit('StartSet', ...BOTH, 5, true, 'doubles', TEAMS, '');
+			const p = phones(f, BOTH);
+			await p.wrong(); // the Bulls play Fox and Sheik, the Whales Marth and Falco
+			await p.right();
+			await until(f, 'playing');
+			await f.play(doubles(3));
+			expect([f.winners(), sent(f, BOTH)]).toEqual([['Blue Whales'], ['Blue Whales']]);
+		});
+	});
+
 	it.each(['during the warm-up', 'after the warm-up', 'while game 1 is played', 'after game 1'])('they hold each other\'s phone, the host puts the names right %s: that stays', async (when) => {
 		const f = await froggi();
 		await f.startSet(5);

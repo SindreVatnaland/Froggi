@@ -1,6 +1,6 @@
 """Generates Top8.json: the standings from start.gg, and what an AI starts from when somebody wants a list of the best.
-Between sets and before the finals: eight big plates in two columns. While they play: the same eight in the columns beside a 4:3 or
-73:60 game. A line = everything with the same `row`; its plate and its own words are only there while somebody stands in it.
+Between sets and before the finals: eight big plates in two columns. While they play it shows nothing. A line = everything with
+the same `row`; its plate and its own words are only there while somebody stands in it.
 Another number of lines: "Rows" in the editor, or set_overlay_rows (frontend/src/lib/utils/overlayRows.ts)."""
 import pathlib, random, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -45,24 +45,6 @@ standings = scene(
     layer('Background', box(0, 0, 512, 288, INK, vis=STANDINGS)),
     into=anim('fly', 420, 'cubicOut', y=320), out=anim('fade', 200, 'sineIn'), stagger=70)
 
-# ── While they play: beside the game ────────────────────────────────────────────────────────────
-HEAD, LOW, PITCH = 36, 60, 63
-words, plates = [], []
-for n in range(1, 9):
-    x, y = (n > FIRST) * (512 - COLUMN), HEAD + (n - 1) % FIRST * PITCH
-    plate, big, small = look(n)
-    plates.append(box(x, y, COLUMN, LOW, plate, row=n, vis=FILLED))
-    words += [said('TournamentStandingsPlace', x + 5, y + 3, 24, 25, font=NAMES, align=LEFT, **big), said('TournamentStandingsRecord', x + 30, y + 7, 30, 17, font=NAMES, align=RIGHT, **big),
-              wrapped('TournamentStandingsName', x + 5, y + 28, 55, 30, font=NAMES, align=LEFT, **big)]
-
-right = 512 - COLUMN
-beside = scene(
-    layer('Lines', *words), winner(0, HEAD, COLUMN, LOW), layer('Plates', *plates),
-    layer('Tournament', wrapped('TournamentName', 4, 3, 56, 18, color=CREAM, bold=0.6, vis=STANDINGS), said('TournamentEvent', 4, 21, 56, 12, color=QUIET[INK], bold=0.6, vis=STANDINGS),
-          text('Standings', right + 4, 4, 56, 16, color=CREAM, bold=0.6, vis=STANDINGS), text('start.gg', right + 4, 21, 56, 12, color=QUIET[INK], bold=0.6, vis=STANDINGS)),
-    layer('Columns', *[box(x, 0, COLUMN, 288, INK, vis=STANDINGS) for x in (0, right)]),
-    into=BESIDE, out=anim('fade', 200, 'sineIn'), stagger=30)
-
-save('Top8.json', 'top-8', 'Top 8 (start.gg)', 'The standings of a tournament from start.gg. Between sets: the top 8 over the whole picture. While they play: the same eight beside a 4:3 or 73:60 game. '
+save('Top8.json', 'top-8', 'Top 8 (start.gg)', 'The top 8 of a tournament from start.gg over the whole picture, before the finals and between sets. While they play, it makes room for the game. '
      'For another number, duplicate it, select a line and change "Rows".',
-     menu=standings, inGame=beside, postGame=off('inGame'))
+     menu=standings, inGame=off('inGame'), postGame=off('inGame'))

@@ -5,13 +5,16 @@
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
 	import type { GameStats, Player } from '$lib/models/types/slippiData';
+	import type { StrikeState } from '$lib/models/types/stageStriking';
 	import { getPlayerSlot, getWinnerSide } from '$lib/utils/gamePredicates';
+	import { hasWonSet } from '$lib/utils/strikeStageStatus';
 
 	export const postGameVisibilityOption = (
 		option: SelectedVisibilityCondition,
 		players: Player[],
 		player: Player | undefined,
 		gameStats: GameStats,
+		strike: StrikeState | undefined,
 	) => {
 		// The side that won, as the set's score counts it: in doubles the team. undefined = no game has ended yet, or nobody won.
 		const winner = () => (gameStats?.gameEnd ? getWinnerSide(gameStats) : undefined);
@@ -19,12 +22,13 @@
 		// game): by connect code, else by port.
 		const seat = (who: Player | undefined) => gameStats.settings?.players?.find((p) => p?.connectCode && p.connectCode === who?.connectCode) ?? who;
 		const won = (who: Player | undefined) => winner() !== undefined && winner() === getPlayerSlot(gameStats, seat(who)?.playerIndex);
-		const asks = (is: VisibilityOption, who: Player | undefined) =>
-			(option[is] === VisibilityToggle.True && won(who)) || (option[is] === VisibilityToggle.False && !won(who));
+		const asks = (is: VisibilityOption, yes: boolean) => option[is] === (yes ? VisibilityToggle.True : VisibilityToggle.False);
 
-		if (asks(VisibilityOption.PostGameCurrentPlayerWin, player)) return true;
-		if (asks(VisibilityOption.PostGamePlayer1Win, players?.at(0))) return true;
-		if (asks(VisibilityOption.PostGamePlayer2Win, players?.at(1))) return true;
+		if (asks(VisibilityOption.PostGameCurrentPlayerWin, won(player))) return true;
+		if (asks(VisibilityOption.PostGamePlayer1Win, won(players?.at(0)))) return true;
+		if (asks(VisibilityOption.PostGamePlayer2Win, won(players?.at(1)))) return true;
+		if (asks(VisibilityOption.MatchPlayer1WonSet, hasWonSet(1, strike, won(players?.at(0))))) return true;
+		if (asks(VisibilityOption.MatchPlayer2WonSet, hasWonSet(2, strike, won(players?.at(1))))) return true;
 
 		if (option[VisibilityOption.PostGamePlayer1Stock1] === VisibilityToggle.True)
 			if (

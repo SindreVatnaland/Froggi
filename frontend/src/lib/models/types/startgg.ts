@@ -30,6 +30,8 @@ export interface StartggSet {
 	state: number;
 	station: number | null;
 	stream: string | null;
+	/** Its bracket in the organizer's address on start.gg: event/phase/pool. */
+	bracket?: string | null;
 	/** [0] starts as Froggi's Player / Team 1. */
 	entrants: [StartggEntrant, StartggEntrant];
 	winnerId: string | null;
@@ -97,6 +99,8 @@ export interface StartggState {
 	user: string | null;
 	/** What doesn't work right now, in words for the host. */
 	problem: string | null;
+	/** When that is a bracket nobody has started (NOT_STARTED): where it is (StartggSet.bracket). null = not known. */
+	bracket: string | null;
 	tournaments: { slug: string; name: string }[];
 	/** The chosen one's slug. */
 	tournament: string | null;
@@ -124,8 +128,6 @@ export interface StartggState {
 		/** start.gg refused the new one: Froggi waits for the host's "Try again". */
 		stuck: boolean;
 	} | null;
-	/** Each match's link goes to a Discord channel. `secret` = the name of the webhook's address. */
-	discord: { on: boolean; secret: string | null };
 	/** An AI wants to send this, and waits for the person's click (StartggAnswer). */
 	ask: { id: string; by: string; words: string; about: string } | null;
 }

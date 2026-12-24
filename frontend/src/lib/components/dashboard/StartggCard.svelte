@@ -5,11 +5,10 @@
 	import StartggResultModal from './Modals/StartggResultModal.svelte';
 	import type { StartggResult, StartggSet } from '$lib/models/types/startgg';
 	import { NOT_STARTED, SET_CALLED, SET_STARTED, entrantOf, resultOf, resultWords } from '$lib/utils/startgg';
-	import { isDiscord } from '$lib/utils/secrets';
-	import { winnersKnown } from '$lib/utils/strikeSides';
-	import { setWinnerOf } from '$lib/utils/strikeStageStatus';
+	import { askWho, winnersKnown } from '$lib/utils/strikeSides';
+	import { isPlayed, setWinnerOf } from '$lib/utils/strikeStageStatus';
 	import { waitingRow } from '$lib/utils/waitingRow';
-	import { electronEmitter, isAuthorized, isElectron, remoteAccess, secretAsk, secrets, startgg, strikeState } from '$lib/utils/store.svelte';
+	import { electronEmitter, isAuthorized, isElectron, startgg, strikeState } from '$lib/utils/store.svelte';
 
 	/** Opens the dialog for the token (Froggi's window only). */
 	export let connect: () => void;
@@ -37,7 +36,7 @@
 	$: link = $startgg?.link;
 	$: running = !!link && !link.done;
 	$: s = $strikeState;
-	$: inSet = !!s && s.phase !== 'lobby' && s.phase !== 'setComplete';
+	$: inSet = isPlayed(s);
 	$: place = $startgg?.places.find((p) => p.value === $startgg?.follow)?.label;
 
 	const versus = (set: StartggSet) => set.entrants.map((e) => e.name).join(' vs ');
@@ -55,6 +54,8 @@
 	$: winner = running && s && over ? entrantOf(link!.set, setWinnerOf(s), !!s.sidesSwapped) : null;
 	$: score = !s ? [0, 0] : setWinnerOf(s) === 1 ? [s.score.p1, s.score.p2] : [s.score.p2, s.score.p1];
 	$: gaveUp = !!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2);
+	/** The host took the result back here, or named the other one: the bracket still has the old winner. */
+	$: differs = !!link?.done && !!s && over && (winnersKnown(s) || !!s.setWinner) && entrantOf(link.set, setWinnerOf(s), !!s.sidesSwapped).id !== link.set.winnerId;
 	/** The set has the names by port: 1 = the lower one. */
 	const wonFirst = (player: 1 | 2) => {
 		$electronEmitter.emit('StrikePeople', !!s?.sidesSwapped !== (player !== counted[first].winner));
@@ -74,11 +75,6 @@
 		changing = set;
 	};
 
-	// Each match's link on Discord: the address of the channel's webhook is a secret.
-	$: discord = $startgg?.discord;
-	$: hasAddress = !!$secrets?.some((secret) => secret.name === discord?.secret && secret.added && isDiscord(secret.own));
-	$: missing = discord?.on && !hasAddress ? "The channel's address is missing" : !($remoteAccess.tailscale || $remoteAccess.ngrok) ? 'Needs Tailscale or ngrok' : '';
-
 	// The one thing here that stands still until the host does something, the most urgent first.
 	const waits = waitingRow();
 	$: next = (askLength && $startgg?.sets?.find((set) => set.id === askLength)?.id) || (!inSet && !typing && $startgg?.tournament && $startgg.sets?.[0]?.id) || '';
@@ -89,25 +85,10 @@
 		: unclear ? 'who'
 		: running && winner ? (link?.sending ? '' : 'send')
 		: !$startgg?.user ? ''
-		: !running && next ? 'next'
-		: discord?.on && !hasAddress && $isElectron ? 'address' : '';
-	$: waits.set(!todo ? 0 : todo === 'next' || todo === 'address' ? 1 : 2);
+		: differs ? 'differs'
+		: !running && next ? 'next' : '';
+	$: waits.set(!todo ? 0 : todo === 'next' ? 1 : 2);
 	$: yellow = $waits ? todo : '';
-
-	const askAddress = () =>
-		secretAsk.set({
-			name: 'discord_matches', // its own: another one may belong to a flow
-			sites: [],
-			title: 'The Discord channel for the links',
-			where: "In Discord: the channel's settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.",
-			fits: (secret) => isDiscord(secret.own),
-			pick: (name) => $electronEmitter.emit('StartggDiscord', true, name),
-		});
-	const postLinks = (box: HTMLInputElement) => {
-		if (!box.checked || hasAddress) return $electronEmitter.emit('StartggDiscord', box.checked);
-		box.checked = false; // on when the address is there
-		askAddress();
-	};
 
 	let other = false;
 	let address = '';
@@ -157,7 +138,7 @@
 			<div class="row wrap" class:row-waits={yellow === 'connect' || yellow === 'bracket'}>
 				{#if yellow !== 'connect' && yellow !== 'bracket'}<span class="dot dot-danger" />{/if}
 				<span class="grow">{$startgg.problem}</span>
-				{#if notStarted}<a class="btn btn-main" href="https://www.start.gg/admin/tournament/{$startgg.tournament}/brackets" target="_blank" rel="noreferrer">Open start.gg</a>{/if}
+				{#if notStarted}<a class="btn btn-main" href="https://www.start.gg/admin/tournament/{$startgg.tournament}/brackets{$startgg.bracket ? `/${$startgg.bracket}` : ''}" target="_blank" rel="noreferrer">Open start.gg</a>{/if}
 				{#if !$startgg.user && $isElectron}<button class="btn btn-main" on:click={connect}>Connect</button>{/if}
 			</div>
 		{/if}
@@ -186,9 +167,13 @@
 					<span class="note">{about({ ...link.set, bestOf: null })}</span>
 				</span>
 				{#if unclear && s}
-					<span>Who won game {first + 1}?</span>
-					<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(1)}>{s.p1Name}</button>
-					<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(2)}>{s.p2Name}</button>
+					<span class="both">
+						<span>{askWho(counted[first], first + 1)}</span>
+						<span class="both">
+							<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(1)}>{s.p1Name}</button>
+							<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(2)}>{s.p2Name}</button>
+						</span>
+					</span>
 				{:else if winner}
 					<span>{winner.name} wins{score[0] > score[1] ? ` ${score[0]}–${score[1]}` : ''}</span>
 					{#if link.sending}
@@ -198,16 +183,18 @@
 						<button class="btn btn-main" disabled={answered} on:click={() => $electronEmitter.emit('StartggSend')}>Send result</button>
 					{/if}
 				{:else}
-					<span class="note">{games(link.sent)}</span>
-					{#if $startgg?.user}<button class="btn-quiet" on:click={() => change(link.set)}>DQ…</button>{/if}
+					<span class="both">
+						<span class="note">{games(link.sent)}</span>
+						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} on:click={() => change(link.set)}>DQ…</button>{/if}
+					</span>
 				{/if}
 			</div>
 		{:else if $startgg?.user}
 			{#if link?.set.winnerId && link.set.id !== $startgg.correcting?.id}
-				<div class="row">
-					<span class="dot dot-ok" />
-					<span class="grow"><b>{versus(link.set)}</b><span class="note">start.gg has the result: {resultWords(link.set, resultOf(link.set))}</span></span>
-					<button class="btn-quiet" on:click={() => link && change(link.set)}>Correct…</button>
+				<div class="row" class:row-waits={yellow === 'differs'}>
+					<span class="dot {differs ? 'dot-warning' : 'dot-ok'}" />
+					<span class="grow"><b>{versus(link.set)}</b><span class="note">start.gg has {differs ? 'another winner' : 'the result'}: {resultWords(link.set, resultOf(link.set))}</span></span>
+					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} on:click={() => link && change(link.set)}>Correct…</button>
 				</div>
 			{/if}
 			<div class="row wrap">
@@ -284,14 +271,6 @@
 					{/each}
 				</div>
 			</details>
-			<div class="row" class:row-waits={yellow === 'address'}>
-				<span class="grow">
-					<label for="discord-links">Post each match's link on Discord</label>
-					<span class="note">{missing || 'The link opens your Froggi. Use a channel you trust.'}</span>
-				</span>
-				{#if discord?.on || hasAddress}<button class={yellow === 'address' ? 'btn btn-main' : 'btn-quiet'} on:click={askAddress}>{hasAddress ? 'Change…' : 'Add…'}</button>{/if}
-				<input id="discord-links" type="checkbox" class="switch" checked={discord?.on} on:change={(e) => postLinks(e.currentTarget)} />
-			</div>
 		{/if}
 	</div>
 {/if}
@@ -302,9 +281,9 @@
 
 <style>
 	.sets { max-height: 20rem; overflow-y: auto; border-top: 1px solid var(--line-color); }
-	label { display: block; }
-	.both { display: flex; align-items: center; gap: 0.75rem; }
-	.finished { border-top: 1px solid var(--line-color); border-bottom: 1px solid var(--line-color); font-size: 0.875rem; }
+	.both { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; min-width: 0; max-width: 100%; }
+	.both .btn { max-width: 100%; height: auto; min-height: 2rem; white-space: normal; overflow-wrap: anywhere; } /* a team with sponsors, on a phone */
+	.finished { border-top: 1px solid var(--line-color); font-size: 0.875rem; }
 	.finished summary { width: 100%; padding: 0.6875rem 0.875rem; }
 	select.grow { max-width: 24rem; }
 </style>
