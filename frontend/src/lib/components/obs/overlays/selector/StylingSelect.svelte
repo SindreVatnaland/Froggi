@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { IRONMAN_BOX_ELEMENTS, IRONMAN_TEXT_ELEMENTS, STRIKE_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
 	import { playerOptions, selectedPlayerOption } from '$lib/utils/playerVariants';
+	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import { allPacks, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
 	import { PACK_CHARACTER_ELEMENTS, STRIKE_CHARACTER_ELEMENTS } from '../elementCategories';
 	import Select from '$lib/components/input/Select.svelte';
@@ -53,7 +54,6 @@
 	$: controllerSettings = selectedElementId >= 3100 && selectedElementId < 3170;
 	$: isTriggerBar = selectedElementId >= 3150 && selectedElementId < 3160;
 	$: isStick = selectedElementId >= 3160 && selectedElementId < 3170;
-	$: svgSettings = selectedElementId === 3200;
 	$: customPercentSettings = selectedElementId >= 1007 && selectedElementId <= 1012;
 	$: percentSettings = customPercentSettings || (selectedElementId >= 1001 && selectedElementId <= 1006) || (selectedElementId >= 1013 && selectedElementId <= 1015);
 
@@ -132,12 +132,18 @@
 		lines[what] = number;
 		$electronEmitter.emit('OverlayRows', $page.params.overlay, $statsScene, selectedItemId, lines.rows, lines.columns);
 	};
+	/** They draw the game: the players, what they hold and what they do. */
+	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera];
+	/** They draw the stage's lines in the color of the element's line. */
+	const STAGE_VIEWS = [CustomElement.InGamePlayerRadar, ...GAME_VIEWS];
+	/** What it draws them in as long as nobody chose a color. */
+	$: stageColor = stageLine(payload?.css?.stroke, selectedElementId === CustomElement.HighlightReplay ? '#450d21' : '#ffffff');
 	$: hasContent =
 		playerChoices.length > 0 ||
 		!!list ||
 		isPackCharacter ||
 		rpsIconSettings ||
-		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, CustomElement.HighlightReplay].includes(selectedElementId);
+		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, ...GAME_VIEWS, ...STAGE_VIEWS].includes(selectedElementId);
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);
 
 	$: fontName = { [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '';
@@ -201,7 +207,7 @@
 	$: zoom = payload.zoom ?? (box ? oldZoom(box, overlay.aspectRatio) : 100);
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description'];
+	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors'];
 	$: styleKey = `${$statsScene}-${getSettingsType(selectedElementId)}`;
 	let savedStyle: ElementPayload | null = null;
 	$: savedStyle = JSON.parse(localStorage.getItem(styleKey) ?? 'null');
@@ -275,6 +281,18 @@
 			<datalist id="flow-lists">{#each keysOf('replay', filledKeys) as key}<option value={key} />{/each}</datalist>
 		{:else if selectedElementId === CustomElement.CustomImage}
 			<FileUpload fileName={selectedItemId} directory="image" label="Picture" acceptedExtensions={[...PICTURES, 'mp4', 'webm']} on:change={(event) => (payload.image.name = event.detail)} />
+		{/if}
+		{#if GAME_VIEWS.includes(selectedElementId)}
+			<Select label="Items and effects" selected={payload.effectColors ?? 'player'} on:change={(e) => (payload.effectColors = e.detail)}>
+				<option value="player">Player's color</option>
+				<option value="own">Own colors</option>
+			</Select>
+		{/if}
+		{#if STAGE_VIEWS.includes(selectedElementId)}
+			<ColorInput label="Stage" value={stageColor} on:change={(e) => (payload.css.stroke = e.detail)} />
+			{#if selectedElementId === CustomElement.InGamePlayerRadar || selectedElementId === CustomElement.InGamePlayerRadarAnimated}
+				<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
+			{/if}
 		{/if}
 		{#if playerChoices.length}
 			<Select label="Player" selected={playerChoice} on:change={(e) => pickPlayer(e.detail)}>
@@ -379,25 +397,20 @@
 	</Part>
 {/if}
 
-{#if (controllerSettings && payload.controller) || svgSettings}
+{#if controllerSettings && payload.controller}
 	<Part name="Controller" open>
-		{#if svgSettings}
-			<ColorInput label="Line" bind:value={payload.css.stroke} />
-			<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
-		{:else if payload.controller}
-			{#if controllerPreview}
-				<label class="prop"><span>Show pressed</span><input type="checkbox" class="switch" bind:checked={$controllerPreview} /></label>
-			{/if}
-			{#if isTriggerBar}
-				<!-- The analog L/R bar: its frame and corners are in Box, its track is the box's background. -->
-				<ColorInput label="Bar" bind:valueConcat={payload.controller.fillPressed} opacity />
-			{:else}
-				<ColorInput label="Outline" bind:valueConcat={payload.controller.outline} opacity />
-				{#if !isStick}<ColorInput label="Pressed" bind:valueConcat={payload.controller.outlinePressed} opacity />{/if}
-				<NumberInput label="Outline size" max={20} step={0.5} bind:value={payload.controller.width} />
-				<ColorInput label="Fill" bind:valueConcat={payload.controller.fill} opacity />
-				{#if !isStick}<ColorInput label="Pressed" bind:valueConcat={payload.controller.fillPressed} opacity />{/if}
-			{/if}
+		{#if controllerPreview}
+			<label class="prop"><span>Show pressed</span><input type="checkbox" class="switch" bind:checked={$controllerPreview} /></label>
+		{/if}
+		{#if isTriggerBar}
+			<!-- The analog L/R bar: its frame and corners are in Box, its track is the box's background. -->
+			<ColorInput label="Bar" bind:valueConcat={payload.controller.fillPressed} opacity />
+		{:else}
+			<ColorInput label="Outline" bind:valueConcat={payload.controller.outline} opacity />
+			{#if !isStick}<ColorInput label="Pressed" bind:valueConcat={payload.controller.outlinePressed} opacity />{/if}
+			<NumberInput label="Outline size" max={20} step={0.5} bind:value={payload.controller.width} />
+			<ColorInput label="Fill" bind:valueConcat={payload.controller.fill} opacity />
+			{#if !isStick}<ColorInput label="Pressed" bind:valueConcat={payload.controller.fillPressed} opacity />{/if}
 		{/if}
 	</Part>
 {/if}

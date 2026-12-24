@@ -1,5 +1,5 @@
 // `npm run site:viewer`: builds the site viewer (vite.config.ts) and copies what it plays — the sample clip, plus the
-// animation data and stock icons of the characters in it — into docs/viewer/.
+// animation data and stock icons of the characters in it, and where hands are — into docs/viewer/.
 import { execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -16,6 +16,7 @@ const copy = (rel, to = rel) => {
 	fs.copyFileSync(path.join(STATIC, rel), dest);
 };
 copy('demo/sample-game.json', 'sample-game.json');
+copy('animations/hands.zip');
 const clip = JSON.parse(fs.readFileSync(path.join(STATIC, 'demo/sample-game.json'), 'utf8'));
 // Same order as animationCache.ts (external character id → zip).
 const src = fs.readFileSync(path.join(here, '../src/lib/utils/viewer/animationCache.ts'), 'utf8');

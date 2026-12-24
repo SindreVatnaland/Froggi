@@ -11,6 +11,7 @@
 	import { gameState } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
+	import { stageLine } from '$lib/utils/viewer/stageLine';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview = false;
@@ -20,16 +21,19 @@
 
 	$: live = $gameState === InGameState.Running || $gameState === InGameState.Paused;
 	$: hasGame = live && settings?.stageId != null && !!frame?.players;
+	$: ownColors = dataItem?.data?.effectColors === 'own';
+	// The stage has the element's line color: the app's own is too dark on most streams.
+	$: line = `--stage-color: ${stageLine(dataItem?.data?.css?.stroke)}`;
 </script>
 
 <div
 	class="live-camera {style.classValue}"
-	style={`${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
+	style={`${line}; ${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
 >
 	{#if defaultPreview}
-		<ReplayDemo />
+		<ReplayDemo {ownColors} stageEdge />
 	{:else if hasGame}
-		<GameStateRender {settings} {frame} camera="live" fit="cover" />
+		<GameStateRender {settings} {frame} camera="live" fit="cover" {ownColors} stageEdge />
 	{/if}
 </div>
 

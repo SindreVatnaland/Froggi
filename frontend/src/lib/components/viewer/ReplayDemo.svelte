@@ -26,6 +26,10 @@
 	export let camera: 'static' | 'live' = 'static';
 	/** Overlay the SlippiLab-style HUD (names, %, stocks, timer) over the gameplay. */
 	export let hud = false;
+	/** Items and effects in the drawings' own colors instead of their player's. */
+	export let ownColors = false;
+	/** See GameStateRender. */
+	export let stageEdge = false;
 
 	interface DemoData {
 		source: string;
@@ -110,7 +114,7 @@
 <div class="replay-demo">
 	<div class="replay-stage">
 		{#if data && current}
-			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} />
+			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} {ownColors} {stageEdge} />
 			{#if hud}
 				<LiveHud
 					settings={data.settings}

@@ -1,4 +1,4 @@
-import { ComboComputer, ConversionComputer, Stats, moves } from '@slippi/slippi-js';
+import { ComboComputer, ConversionComputer, moves } from '@slippi/slippi-js';
 import type { ComboType as SlpComboType, FrameEntryType as SlpFrameEntryType, GameStartType as SlpGameStartType } from '@slippi/slippi-js';
 import type { ComboType, ConversionType, FrameEntryType, GameStartType, PreFrameUpdateType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { nulled, unnulled } from '../../frontend/src/lib/models/types/slippiTypes';
@@ -80,13 +80,25 @@ export interface SequenceEvent {
 
 const MULTI_KILL_MS = 5000;
 
+type Computer = ConversionComputer | ComboComputer;
+type Pair = { playerIndex: number; opponentIndex: number };
+/** What slippi-js keeps to itself: the pairs of players a computer compares, and how far each pair is. */
+const inside = (c: Computer) => c as unknown as { playerPermutations: Pair[]; state: Map<Pair, unknown> };
+
 /**
  * Live punish / combo detection: feeds every frame to slippi-js's ConversionComputer and ComboComputer
  * and reports each sequence when it ends. Keeps a small snapshot per frame (stocks, percent, position) and
  * the wall-clock time each frame arrived, so a highlight window maps onto the stream recording.
+ *
+ * Not slippi-js's own `Stats` around them: it waits for ever for a frame that never came (two at the same moment,
+ * Froggi opened during a game) and for somebody who is out (doubles).
  */
 export class SequenceTracker {
-	private stats: Stats | null = null;
+	private computers: { computer: Computer; pairs: Pair[] }[] = [];
+	/** The frame before this one, whatever its number. */
+	private previous: SlpFrameEntryType | null = null;
+	/** The newest frame that was counted (online the last ones come again). */
+	private counted = -Infinity;
 	private settings: GameStartType | null = null;
 	private snapshots = new Map<number, Record<number, PlayerSnapshot>>();
 	private times = new Map<number, number>();
@@ -104,6 +116,8 @@ export class SequenceTracker {
 		this.times.clear();
 		this.kills = [];
 		this.latestFrame = 0;
+		this.previous = null;
+		this.counted = -Infinity;
 		const conversions = new ConversionComputer();
 		const combos = new ComboComputer();
 		// The event carries the LAST sequence in the list, which can be another player's when two overlap —
@@ -115,18 +129,17 @@ export class SequenceTracker {
 		};
 		conversions.on('CONVERSION', () => flush('punish', conversions.fetch())); // fetch fills in openingType
 		combos.on('COMBO_END', () => flush('combo', combos.fetch()));
-		this.stats = new Stats({ processOnTheFly: true });
-		this.stats.register(conversions, combos); // before setup — setup sets up the registered computers
-		this.stats.setup(unnulled<SlpGameStartType>(settings));
+		for (const c of [conversions, combos]) c.setup(unnulled<SlpGameStartType>(settings));
 		if ((settings.players?.length ?? 0) > 2) this.everyPair(settings, conversions, combos);
+		this.computers = [conversions, combos].map((computer) => ({ computer, pairs: inside(computer).playerPermutations }));
 	}
 
 	stop() {
-		this.stats = null;
+		this.computers = [];
 	}
 
 	frame(frame: FrameEntryType | null | undefined) {
-		if (!this.stats || frame?.frame == null) return;
+		if (!this.computers.length || frame?.frame == null) return;
 		const snap: Record<number, PlayerSnapshot> = {};
 		for (const [index, data] of Object.entries(frame.players ?? {})) {
 			const post = data?.post;
@@ -140,7 +153,20 @@ export class SequenceTracker {
 		this.snapshots.set(frame.frame, snap);
 		this.times.set(frame.frame, this.now());
 		this.latestFrame = frame.frame;
-		this.stats.addFrame(unnulled<SlpFrameEntryType>(frame));
+		this.compute(unnulled<SlpFrameEntryType>(frame));
+	}
+
+	/** Every pair, now and one frame ago. The last frame that came stands in for a lost one; who is out is in none, and their pairs wait. */
+	private compute(now: SlpFrameEntryType) {
+		const before = this.previous;
+		this.previous = now;
+		if (now.frame <= this.counted) return;
+		this.counted = now.frame;
+		const there = ({ playerIndex, opponentIndex }: Pair) => [playerIndex, opponentIndex].every((i) => now.players?.[i]?.post && (!before || before.players?.[i]?.post));
+		for (const { computer, pairs } of this.computers) {
+			inside(computer).playerPermutations = pairs.filter(there);
+			computer.processFrame(now, before ? { [now.frame - 1]: before } : {});
+		}
 	}
 
 	/** When a frame arrived (frames Froggi missed: estimated at 60 fps from the newest one). */
@@ -149,7 +175,7 @@ export class SequenceTracker {
 	 * They count any damage on the victim, so report() keeps only hits Slippi credits to the attacker.
 	 * ponytail: sets slippi-js internals (playerPermutations / state) — recheck on a slippi-js upgrade.
 	 */
-	private everyPair(settings: GameStartType, ...computers: (ConversionComputer | ComboComputer)[]) {
+	private everyPair(settings: GameStartType, ...computers: Computer[]) {
 		const players = settings.players ?? [];
 		const pairs = players.flatMap((a) =>
 			players
@@ -157,9 +183,8 @@ export class SequenceTracker {
 				.map((v) => ({ playerIndex: a.playerIndex, opponentIndex: v.playerIndex })),
 		);
 		for (const c of computers) {
-			const internals = c as unknown as { playerPermutations: unknown[]; state: Map<unknown, unknown> };
-			internals.playerPermutations = pairs;
-			internals.state = new Map(pairs.map((p) => [p, { conversion: undefined, combo: undefined, move: undefined, resetCounter: 0, lastHitAnimation: undefined, event: undefined }]));
+			inside(c).playerPermutations = pairs;
+			inside(c).state = new Map(pairs.map((p) => [p, { conversion: undefined, combo: undefined, move: undefined, resetCounter: 0, lastHitAnimation: undefined, event: undefined }]));
 		}
 	}
 

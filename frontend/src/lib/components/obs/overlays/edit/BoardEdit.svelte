@@ -119,7 +119,8 @@
 		on:pointerdown|capture={pick}
 	>
 		{#if showReplay}
-			<div class="fill"><GameStateRender settings={$gameSettings} frame={$gameFrame} camera="live" fit="cover" /></div>
+			<!-- The ground's opposite, whatever look the app has. -->
+			<div class="fill" style="--stage-color: {light ? '#450d21' : '#d1d1d1'}"><GameStateRender settings={$gameSettings} frame={$gameFrame} camera="live" fit="cover" /></div>
 		{/if}
 		<BoardContainer {scene} preview={true} {overlayId} />
 		<div class="fill lines" style="--cols:{overlay.aspectRatio.width * 2};--rows:{overlay.aspectRatio.height * 2}" />

@@ -8,13 +8,14 @@
  * history accessor is optional: a live view, which only has the current frame,
  * passes what it remembers instead (`since`): when the action began, and the frame before.
  */
-import type { CharacterAnimations } from './animationCache';
+import type { CharacterAnimations, Hands } from './animationCache';
 import { actionNameById, characterNameByExternalId, characterNameByInternalId } from './ids';
 import { actionMapByInternalId } from './characters';
 import type { Character } from './characters/character';
 import type { ActionName } from './ids';
 import { bodyArt, type BodyArt } from './bodyArt';
 import type { ItemOwner } from './itemArt';
+import { NOBODY } from './shapes';
 
 export interface ViewerPlayerState {
 	playerIndex: number;
@@ -145,8 +146,16 @@ export interface RenderData {
 	shield?: { cx: number; cy: number; r: number; color: string } | null;
 	/** What the move does around the body: fire, lightning, Fox's shine (bodyArt.ts). */
 	effect: BodyArt | null;
+	/** Which way the figure looks, and where things hang on it (animationCache.ts `Hands`, in world space). */
+	facing: number;
+	hands: (Place | null)[] | null;
 	/** True when invulnerable/intangible (hurtbox not vulnerable) — drives a blink. */
 	invulnerable?: boolean;
+}
+
+interface Place {
+	x: number;
+	y: number;
 }
 
 export interface RenderOptions {
@@ -159,6 +168,8 @@ export interface RenderOptions {
 	since?: Seen;
 	/** Internal id of the character that is throwing this one. */
 	thrownBy?: number;
+	/** The character's hands by animation (animationCache.ts). */
+	hands?: Hands;
 }
 
 const ZELDA_INTERNAL = characterNameByInternalId.indexOf('Zelda');
@@ -245,8 +256,24 @@ export function computeRenderData(
 		],
 		animationName,
 		characterData,
+		facing: facingDirection,
+		hands: handsAt(opts.hands?.[animationName], frameIndex, state, facingDirection, rotation),
 		invulnerable: state.hurtboxCollisionState !== 0,
 	};
+}
+
+/** Where things hang in the pose that is drawn, turned around the same point as the figure (`transforms`). */
+function handsAt(ways: Hands[string] | undefined, frame: number, state: ViewerPlayerState, facing: number, rotation: number): (Place | null)[] | null {
+	if (!ways) return null;
+	const sin = Math.sin((rotation * Math.PI) / 180), cos = Math.cos((rotation * Math.PI) / 180);
+	return ways.map((way) => {
+		if (!way) return null;
+		let k = 0;
+		while (k + 3 < way.length && way[k + 3] <= frame) k += 3;
+		const part = k + 3 < way.length ? Math.max(0, frame - way[k]) / (way[k + 3] - way[k]) : 0;
+		const [x, y] = [1, 2].map((n) => (way[k + n] + (part ? (way[k + 3 + n] - way[k + n]) * part : 0)) / 10);
+		return { x: state.xPosition + facing * x * cos - (y - 8) * sin, y: state.yPosition + 8 + facing * x * sin + (y - 8) * cos };
+	});
 }
 
 /** Nobody to see: KO'd (koEffects.ts), inside Kirby or an egg (bodyArt.ts), gone for a moment (Sheik's and Zelda's up B). */
@@ -283,11 +310,11 @@ export function thrownBy(frame: ViewerFrame, { actionStateId: thrown }: MinimalP
 }
 
 /** Who holds or made an item, for itemArt.ts. */
-export function itemOwner(item: MinimalItem, frame: ViewerFrame, color = '#18181b'): ItemOwner | null {
+export function itemOwner(item: MinimalItem, frame: ViewerFrame, color = '#18181b', drawn?: Pick<RenderData, 'facing' | 'hands'>, needles?: number): ItemOwner | null {
 	const post = item.owner == null ? null : frame.players?.[item.owner]?.post;
 	if (!post) return null;
 	const partner = frame.followers?.[item.owner!]?.post;
-	return { x: post.positionX ?? 0, y: post.positionY ?? 0, facing: (post.facingDirection ?? 1) < 0 ? -1 : 1, color, action: post.actionStateId ?? 0, counter: Math.max(0, post.actionStateCounter ?? 0), partner: partner ? { x: partner.positionX ?? 0, y: partner.positionY ?? 0 } : null };
+	return { x: post.positionX ?? 0, y: post.positionY ?? 0, facing: (drawn?.facing ?? post.facingDirection ?? 1) < 0 ? -1 : 1, hands: drawn?.hands ?? null, color, action: post.actionStateId ?? 0, counter: Math.max(0, post.actionStateCounter ?? 0), partner: partner ? { x: partner.positionX ?? 0, y: partner.positionY ?? 0 } : null, needles };
 }
 
 const GUARD_ANIMATIONS = ['GuardOn', 'Guard', 'GuardReflect', 'GuardDamage'];
@@ -336,6 +363,27 @@ export function follow(last: Seen | undefined, state: ViewerPlayerState): Seen {
 	const same = last.state.actionStateId === state.actionStateId && (again || last.state.actionStateFrameCounter <= state.actionStateFrameCounter);
 	const previous = [last.state, last.previous].find((s) => s && s.frameNumber < state.frameNumber);
 	return { state, previous, ...(same ? { start: last.start, before: last.before } : { start: state, before: last.state.actionStateId }) };
+}
+
+/** How many needles Sheik holds, and what she did on that frame. */
+export interface Needles {
+	count: number;
+	frame: number;
+	part: string;
+	counter: number;
+}
+/**
+ * One frame on. The replay doesn't say how many she has charged, so they are counted the way the game does: one as she starts, one
+ * more each time her charging motion begins again, six at most. They stay when she stops, and are gone once they are thrown, or
+ * when she is hit while she charges. (In 293 throws of recorded games 277 had just that many.)
+ */
+export function countNeedles(last: Needles | undefined, { internalCharacterId, actionStateId, actionStateFrameCounter: counter, frameNumber: frame }: ViewerPlayerState): Needles {
+	if (last && last.frame >= frame && last.frame - frame < 15) return last; // drawn again, or the last frames come again (online)
+	const part = /^(?:Sk)?Special(?:Air)?N(Start|Loop|Can|End)/.exec(actionMapByInternalId[internalCharacterId]?.specialsMap.get(actionStateId) ?? '')?.[1] ?? '';
+	const before = last && last.frame < frame ? last : { count: 0, part: '', counter: 0 };
+	const lost = actionStateId <= 10 || (!part && before.part !== '' && before.part !== 'Can');
+	const count = lost ? 0 : part === 'Start' || part === 'Loop' ? Math.max(1, before.count) + (part === before.part && part === 'Loop' && counter < before.counter ? 1 : 0) : before.count;
+	return { count: Math.min(6, count), frame, part, counter };
 }
 
 /** Walk back to the first frame of the current action (needs a history accessor). */
@@ -396,3 +444,7 @@ export function getPlayerColor(playerIndex: number, opts: RenderOptions): string
 	const palette = ['#b91c1c', '#1d4ed8', '#eab308', '#15803d']; // P1 red, P2 blue, P3 yellow, P4 green
 	return palette[playerIndex] ?? '#000000';
 }
+
+/** What a player holds and does is in the color their body is drawn in, also when that isn't drawn right now. */
+export const ownerColor = (playerIndex: number | null | undefined, settings: ViewerSettings | null | undefined): string =>
+	playerIndex == null || playerIndex < 0 ? NOBODY : getPlayerColor(playerIndex, { isTeams: settings?.isTeams ?? false, teamId: settings?.players?.find((p) => p?.playerIndex === playerIndex)?.teamId ?? undefined });

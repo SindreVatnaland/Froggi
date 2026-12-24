@@ -1,15 +1,19 @@
 import fs from 'fs';
+import { SlippiGame } from '@slippi/slippi-js/node';
 import { strFromU8, unzipSync } from 'fflate';
+import type { Hands } from '../../frontend/src/lib/utils/viewer/animationCache';
 import { itemArt, type ItemOwner } from '../../frontend/src/lib/utils/viewer/itemArt';
 import { actionMapByInternalId } from '../../frontend/src/lib/utils/viewer/characters';
 import { actionNameById, characterNameByInternalId } from '../../frontend/src/lib/utils/viewer/ids';
-import { computeRenderData, follow, getPlayerColor, thrownBy, toViewerState, type MinimalItem, type Seen } from '../../frontend/src/lib/utils/viewer/renderData';
+import { computeRenderData, countNeedles, follow, getPlayerColor, itemOwner, ownerColor, thrownBy, toViewerState, type MinimalItem, type Needles, type Seen } from '../../frontend/src/lib/utils/viewer/renderData';
+import { stageLine } from '../../frontend/src/lib/utils/viewer/stageLine';
+import { inColor, NOBODY, tones, type Shape } from '../../frontend/src/lib/utils/viewer/shapes';
 import { scoreByPort } from '../../frontend/src/lib/utils/sides';
 import { TEAM_COLORS } from '../../frontend/src/lib/utils/teams';
 
 /** Every kind and state seen in 106 real games (and Kirby's copies, and what Peach pulls). */
 const SEEN: Record<number, number[]> = {
-	0x06: [0, 2], 0x07: [0, 2], 0x0c: [0, 2],
+	0x06: [2, 4, 5, 7, 9, 11], 0x07: [1, 2, 3, 4, 5], 0x0c: [0, 2, 3],
 	0x30: [0], 0x31: [0], 0x32: [0], 0x33: [0], 0x34: [0], 0x36: [0, 1], 0x37: [0, 1], 0x38: [1, 2], 0x39: [0, 1, 2], 0x3a: [0, 2, 3, 4, 5], 0x3b: [0, 2, 3, 4, 5], 0x3c: [0, 1, 2, 3], 0x3d: [0, 1, 2, 3],
 	0x3e: [0, 1, 3, 4, 5, 6, 7, 8], 0x3f: [0, 1, 3, 4, 5, 6, 7, 8], 0x40: [0, 1, 4], 0x41: [0, 1, 4], 0x42: [0], 0x43: [0], 0x44: [0, 1, 2], 0x45: [0], 0x46: [0], 0x47: [0], 0x48: [0], 0x49: [0],
 	0x4a: [0, 1, 2, 3, 4, 5, 6, 7], 0x4b: [0, 1, 2, 3, 4, 5, 6, 7, 8], 0x4c: [0, 1, 2, 3, 5], 0x4d: [0, 1, 2, 3, 5], 0x4e: [0], 0x4f: [0, 1, 2, 4], 0x50: [0], 0x51: [0, 1, 2], 0x52: [0, 1, 2], 0x53: [0], 0x54: [0], 0x55: [0], 0x56: [0, 1, 2],
@@ -55,7 +59,7 @@ describe('items in the game view', () => {
 	});
 
 	it('what is held goes along with its owner: the game keeps telling where it was made', () => {
-		for (const [kind, state] of [[0x06, 0], [0x33, 0], [0x3a, 0], [0x3e, 3], [0x4b, 1], [0x4c, 1], [0x50, 0], [0x53, 0], [0x56, 0], [0x5e, 0], [0x60, 3], [0x61, 3], [0x63, 0], [0x65, 0], [0x67, 2], [0x68, 0], [0x70, 0], [0x78, 0]]) {
+		for (const [kind, state] of [[0x06, 7], [0x07, 4], [0x0c, 2], [0x33, 0], [0x3a, 0], [0x3e, 3], [0x4b, 1], [0x4c, 1], [0x50, 0], [0x53, 0], [0x56, 0], [0x5e, 0], [0x60, 3], [0x61, 3], [0x63, 0], [0x65, 0], [0x67, 2], [0x68, 0], [0x70, 0], [0x78, 0]]) {
 			const at = (who: ItemOwner) => itemArt(item(kind, state, { positionX: -500, positionY: -500 }), { frame: 9, owner: who })!;
 			const right = at(owner), further = at({ ...owner, x: 70, y: 25 }), left = at({ ...owner, facing: -1 });
 			expect([kind, Math.abs(right.x - owner.x) < 15, Math.round((further.x - right.x) * 100), Math.round((further.y - right.y) * 100)]).toEqual([kind, true, 4000, 1500]);
@@ -137,6 +141,168 @@ describe('bodies in the game view', () => {
 	});
 });
 
+describe('what somebody holds is in their hand', () => {
+	const table = file('hands') as unknown as Record<string, Hands>;
+
+	it('the table has every fighter and nearly every animation, with places close to the body only', () => {
+		const names = fs.readdirSync('frontend/static/animations').map((name) => name.replace('.zip', '')).filter((name) => name !== 'hands');
+		expect(Object.keys(table).sort()).toEqual(names.sort());
+		for (const name of names) {
+			expect([name, Object.keys(file(name)).filter((animation) => !table[name][animation]).length < 25]).toEqual([name, true]);
+			for (const [animation, ways] of Object.entries(table[name]))
+				for (const way of ways)
+					if (way && !(way.length % 3 === 0 && way[0] === 0 && way.every((n, k) => (k % 3 ? Math.abs(n) < 650 : k === 0 || n > way[k - 3])))) throw new Error(`${name} ${animation}: ${way}`);
+		}
+	});
+
+	it('goes in a straight line from place to place, turned the way the figure is', () => {
+		const hands: Hands = { [drawn('Fox', 14).animationName]: [[0, 100, 50, 10, 200, 50], null, [0, 100, 150]] };
+		expect(drawn('Fox', 14, {}, { hands }).hands).toEqual([{ x: 15, y: 5 }, null, { x: 10, y: 15 }]);
+		expect(drawn('Fox', 14, { facingDirection: -1, positionX: 100 }, { hands }).hands![0]).toEqual({ x: 85, y: 5 });
+		expect(drawn('Fox', 14).hands).toBeNull(); // the table isn't there (yet)
+	});
+
+	it('the bow is in the one hand and bends, its string and the arrow go back to the other', () => {
+		const archer = (far: number, facing: number): ItemOwner => ({ ...owner, facing, action: 345, counter: 5, hands: [{ x: 30 + 4 * facing, y: 19 }, { x: 30 + (4 - far) * facing, y: 19 }] });
+		for (const facing of [1, -1]) {
+			const bow = (far: number) => itemArt(item(0x4c, 1), { frame: 9, owner: archer(far, facing) })!, arrow = itemArt(item(0x40), { frame: 9, owner: archer(10, facing) })!;
+			expect([bow(10).x, bow(10).y, Math.abs(bow(10).turn), bow(10).flip]).toEqual([30 + 4 * facing, 19, 0, facing < 0]);
+			expect(bow(10).shapes[1].d).toContain('L-10 0L');
+			const top = (far: number) => Number(bow(far).shapes[0].d.match(/^M\S+ (\S+)Q/)![1]);
+			expect(top(10)).toBeLessThan(top(4));
+			expect([Math.abs(arrow.x - (30 - 6 * facing)) < 8, arrow.y, arrow.flip]).toEqual([true, 19, facing < 0]);
+		}
+	});
+
+	it('Sheik holds as many needles as she has charged', () => {
+		let needles: Needles | undefined, frame = 0;
+		/** One action, a number per frame: how far into it she is. */
+		const does = (actionStateId: number, frames: number[], internalCharacterId = 7) => {
+			for (const actionStateFrameCounter of frames) needles = countNeedles(needles, { internalCharacterId, actionStateId, actionStateFrameCounter, frameNumber: ++frame } as any);
+			return needles!.count;
+		};
+		const loop = [0, 1, 2, 3], [START, LOOP, CANCEL, END] = [341, 342, 343, 344];
+		expect(does(14, [0, 1])).toBe(0);
+		expect([does(START, [1, 2]), does(LOOP, loop), does(LOOP, loop), does(LOOP, loop)]).toEqual([1, 1, 2, 3]);
+		// She keeps them when she stops, and goes on from there.
+		expect([does(CANCEL, [0, 1]), does(14, [0, 1]), does(START, [1]), does(LOOP, loop), does(LOOP, loop)]).toEqual([3, 3, 3, 3, 4]);
+		expect(does(LOOP, [...loop, ...loop, ...loop, ...loop])).toBe(6);
+		// The last frames come again (online), or the same frame is drawn twice: nothing is counted twice.
+		const now = needles; frame -= 3;
+		expect(does(LOOP, [1, 2, 3])).toBe(6); expect(needles).toEqual(now);
+		expect([does(END, [0, 5, 20]), does(14, [0])]).toEqual([6, 0]);
+		// Hit while she charges, or out: they are gone.
+		expect([does(START, [1]), does(LOOP, loop), does(LOOP, loop), does(75, [0])]).toEqual([1, 1, 2, 0]);
+		expect([does(START, [1]), does(LOOP, loop), does(CANCEL, [0]), does(14, [0]), does(0, [0]), does(14, [0])]).toEqual([1, 1, 1, 1, 0, 0]);
+		// Kirby with her power: the same with his own moves.
+		expect([does(467, [1], 4), does(468, loop, 4), does(468, loop, 4), does(468, loop, 4)]).toEqual([1, 1, 2, 3]);
+		// Another game: from the start.
+		does(START, [1]); does(LOOP, [...loop, ...loop]); frame = -123;
+		expect(does(14, [0])).toBe(0);
+		const lines = (count?: number) => itemArt(item(0x50, 0), { frame: 9, owner: { ...owner, needles: count } })!.shapes.length;
+		expect([undefined, 0, 1, 2, 3, 6, 9].map(lines)).toEqual([1, 1, 1, 2, 3, 6, 6]);
+	});
+
+	it('the needles stand out from her fingertips, away from her body', () => {
+		const hands = table.sheik, from = (action: number, frame: number, facingDirection: 1 | -1) => {
+			const at = { ...post('Sheik', action), actionStateCounter: frame, positionX: 0, positionY: 0, facingDirection } as any, figure = computeRenderData(toViewerState(at, undefined, frame), drawings('Sheik'), { hands })!;
+			const art = itemArt(item(0x50, 0), { frame, owner: itemOwner({ ...item(0x50, 0), owner: 1 } as any, { players: { 1: { post: at } } } as any, '#18181b', figure, 6)! })!;
+			return { turn: ((art.turn ?? 0) + 360) % 360, behind: -(art.x ?? 0) * facingDirection, y: art.y ?? 0 };
+		};
+		for (const action of [342, 346]) for (const facing of [1, -1] as const) for (let frame = 0; frame <= 18; frame++) {
+			const { turn, behind, y } = from(action, frame, facing);
+			expect(turn).toBeGreaterThan(45); expect(turn).toBeLessThan(190); // 0 is the way she faces, 90 up: never forward, never down
+			expect(behind).toBeGreaterThan(2); expect(y).toBeGreaterThan(9);
+		}
+	});
+	it('in a real game as many needles fly as she held', () => {
+		const frames = new SlippiGame('test/sample-games/direct-set-1/Replay 2 [W].slp').getFrames(), throws: [number, number][] = [];
+		const needles: Record<number, Needles> = {}, open: Record<number, { held: number; before: Set<unknown>; flew: Set<unknown> } | undefined> = {};
+		for (const n of Object.keys(frames).map(Number).sort((a, b) => a - b)) {
+			const frame = frames[n] as any;
+			for (const { post, pre } of (Object.values(frame.players) as any[]).filter((p) => p?.post?.internalCharacterId === 7)) {
+				const who = post.playerIndex, flying = (frame.items ?? []).filter((i: any) => i.typeId === 0x4f && i.owner === who).map((i: any) => i.spawnId);
+				needles[who] = countNeedles(needles[who], toViewerState(post, pre, n));
+				if (needles[who].part === 'End') (open[who] ??= { held: needles[who].count, before: new Set(flying), flew: new Set() });
+				const one = open[who]; if (!one) continue;
+				for (const id of flying) if (!one.before.has(id)) one.flew.add(id);
+				if (needles[who].part !== 'End') { throws.push([one.held, one.flew.size]); open[who] = undefined; }
+			}
+		}
+		expect(throws.length).toBeGreaterThan(3);
+		expect(throws.filter(([held, flew]) => held === flew).length / throws.length).toBeGreaterThan(0.8);
+	});
+
+	it('the Bob-omb walks on its feet: they stay under its body, one on the ground', () => {
+		const feet = (state: number, frame: number) => itemArt(item(0x06, state), { frame, owner: null })!.shapes.filter((shape) => shape.d.includes('a1.15 0.65')).map((shape) => /M(-?[\d.]+) (-?[\d.]+)/.exec(shape.d)!.slice(1).map(Number));
+		for (let frame = 0; frame < 48; frame++) {
+			const two = feet(2, frame);
+			expect(two).toHaveLength(2);
+			expect(two.every(([, y]) => y >= -3.3 && y <= -2.4)).toBe(true);
+			expect(Math.min(...two.map(([, y]) => y))).toBeCloseTo(-3.25, 1);
+		}
+		expect(new Set(Array.from({ length: 24 }, (_, frame) => feet(2, frame)[0][0].toFixed(1))).size).toBeGreaterThan(6);
+	});
+
+	it('in real games a thrown thing leaves from the very place it was held at', () => {
+		const zip = (id: number) => OWN[characterNameByInternalId[id]] ?? characterNameByInternalId[id].toLowerCase();
+		// Peach's turnips; Young Link's bombs, boomerangs and arrows; Mewtwo's Shadow Ball.
+		for (const [game, kinds, atLeast] of [['direct-set-2/Replay 2 [W].slp', [0x63], 10], ['online-teams-1/Replay 2 [W].slp', [0x3b, 0x3d, 0x41], 10], ['direct-set-3/Replay 1 [W].slp', [0x70], 6]] as const) {
+			const frames = new SlippiGame(`test/sample-games/${game}`).getFrames();
+			const seen: Record<number, Seen> = {};
+			let held = new Set<unknown>(), thrown = 0;
+			for (const n of Object.keys(frames).map(Number).sort((a, b) => a - b)) {
+				const frame = frames[n] as any;
+				for (const p of Object.values(frame.players) as any[]) if (p?.post) seen[p.post.playerIndex] = follow(seen[p.post.playerIndex], toViewerState(p.post, p.pre, n));
+				const mine = (frame.items ?? []).filter((i: any) => (kinds as readonly number[]).includes(i.typeId) && frame.players[i.owner]?.post);
+				for (const i of mine.filter((i: any) => i.state !== 0 && held.has(i.spawnId))) {
+					const { post } = frame.players[i.owner], name = zip(post.internalCharacterId);
+					const figure = computeRenderData(toViewerState(post, undefined, n), file(name), { since: seen[i.owner], hands: table[name] })!;
+					const art = itemArt({ ...i, state: 0 }, { frame: n, owner: itemOwner(i, frame, '#dc2626', figure) })!;
+					const off = Math.min(Math.hypot(art.x - i.positionX, art.y - i.positionY), Math.hypot(art.x - i.positionX + i.velocityX, art.y - i.positionY + i.velocityY));
+					expect([game, n, i.typeId, off < 2.5]).toEqual([game, n, i.typeId, true]);
+					thrown++;
+				}
+				held = new Set(mine.filter((i: any) => i.state === 0).map((i: any) => i.spawnId));
+			}
+			expect([game, thrown >= atLeast]).toEqual([game, true]);
+		}
+	});
+});
+
+describe("in a player's color", () => {
+	const RED = getPlayerColor(0, {}), used = (shapes: Shape[]) => [...new Set(shapes.flatMap((s) => [s.fill, s.stroke]).filter((c) => c && c !== 'none'))];
+	const effects = playing.flatMap((name) => Array.from({ length: 540 }, (_, action) => drawn(name, action, { actionStateCounter: 9 }).effect?.shapes ?? []));
+	const items = Object.entries(SEEN).flatMap(([kind, states]) => states.flatMap((state) => [70, 20, 4].map((expirationTimer) => itemArt(item(Number(kind), state, { expirationTimer }), { frame: 100, owner: { ...owner, color: RED } })?.shapes ?? [])));
+
+	it('everything a player holds, throws and does has at most three tones of one color, and the same shapes', () => {
+		const form = (shapes: Shape[]) => JSON.stringify(shapes.map(({ d, width, opacity }) => ({ d, width, opacity })));
+		expect([items, effects].map((all) => all.filter((shapes) => shapes.length).length > 100)).toEqual([true, true]);
+		for (const color of [RED, '#eab308', NOBODY]) {
+			const three = Object.values(tones(color));
+			expect(new Set(three).size).toBe(3);
+			const wrong = [...items, ...effects].filter((shapes) => {
+				const own = JSON.stringify(shapes), painted = inColor(shapes, color);
+				return used(painted).some((c) => !three.includes(c!)) || form(painted) !== form(shapes) || JSON.stringify(shapes) !== own; // "Own colors" draws these
+			});
+			expect([color, wrong]).toEqual([color, []]);
+		}
+	});
+
+	it('what only a color said is still there: a bomb blinks before it blows', () => {
+		const bomb = (frame: number, expirationTimer: number) => JSON.stringify(inColor(itemArt(item(0x3a, 2, { expirationTimer }), { frame, owner })!.shapes, RED).map((s) => s.fill));
+		const looks = (left: number) => new Set(Array.from({ length: 12 }, (_, frame) => bomb(frame, left))).size;
+		expect([looks(20), looks(200)]).toEqual([2, 1]);
+	});
+
+	it("is the body's color: the port's, in teams the team's; what nobody owns is grey", () => {
+		const players = [{ playerIndex: 0, teamId: 2 }, { playerIndex: 3, teamId: 0 }] as never;
+		expect([0, 1, 2, 3].map((port) => ownerColor(port, { stageId: 31, players }))).toEqual([0, 1, 2, 3].map((port) => getPlayerColor(port, {})));
+		expect([0, 3].map((port) => ownerColor(port, { stageId: 31, isTeams: true, players }))).toEqual([2, 0].map((teamId) => getPlayerColor(0, { isTeams: true, teamId })));
+		expect([null, undefined, -1].map((nobody) => ownerColor(nobody, { stageId: 31, players }))).toEqual([NOBODY, NOBODY, NOBODY]);
+	});
+});
+
 describe('what a live view remembers of a move', () => {
 	const at = (frameNumber: number, actionStateId: number, actionStateFrameCounter: number) => ({ playerIndex: 0, internalCharacterId: 1, frameNumber, actionStateId, actionStateFrameCounter }) as Seen['state'];
 	const seen = (...states: Seen['state'][]) => states.reduce<Seen | undefined>((last, state) => follow(last, state), undefined)!;
@@ -171,4 +337,9 @@ describe('who is who in the game view', () => {
 		// Doubles, as Team 1, 2, 1, 2: a team's higher port can come first.
 		expect([on(0, 1, 2, 3), on(2, 1, 0, 3), on(1, 0, 3, 2)]).toEqual([[2, 1], [2, 1], [1, 2]]);
 	});
+});
+
+it("the stage's lines: the color somebody chose, and white when it is the see-through one of a box", () => {
+	expect(['#fbf0e5ff', '#450d21', undefined, '#ff000000'].map((stroke) => stageLine(stroke))).toEqual(['#fbf0e5ff', '#450d21', '#ffffff', '#ffffff']);
+	expect(stageLine('#FF000000', '')).toBe('');
 });

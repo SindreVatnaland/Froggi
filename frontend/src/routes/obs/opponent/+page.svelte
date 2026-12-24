@@ -48,7 +48,8 @@
 
 <style>
 	.opp-root { position: fixed; inset: 0; overflow: hidden; }
-	.opp-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+	/* Light lines on the dark ground in both looks, as on /live. */
+	.opp-stage { --secondary-color: #d1d1d1; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 	.opp-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; font-size: 0.875rem; }
 	.opp-icon { width: 4rem; height: 4rem; }
 	.opp-title { font-size: 1.375rem; font-weight: 700; }

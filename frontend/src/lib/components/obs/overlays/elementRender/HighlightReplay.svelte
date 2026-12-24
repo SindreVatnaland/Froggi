@@ -13,6 +13,7 @@
 	import { SELF, hasTriggerAnimation, triggerAnimations } from '$lib/utils/elementTriggers';
 	import { toViewerState, type ViewerFrame, type ViewerPlayerState, type ViewerSettings } from '$lib/utils/viewer/renderData';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
+	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 
 	export let dataItem: GridContentItem;
@@ -122,6 +123,9 @@
 		return p?.post ? toViewerState(p.post, p.pre ?? undefined, frameNumber) : undefined;
 	};
 
+	// The element's line color. The shipped ones never chose one and stand on a light plate: Froggi's own dark red, as ever.
+	$: stageColor = stageLine(dataItem?.data?.css?.stroke, '');
+
 	let listRetry: ReturnType<typeof setInterval>;
 	onMount(() => {
 		if (preview) return;
@@ -136,10 +140,10 @@
 </script>
 
 <!-- data-trigger-value: the highlight the clock is on — element triggers (e.g. a fade) fire once per highlight. -->
-<div class="replay {style.classValue}" style={`${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`} data-trigger-value={clockKey}>
+<div class="replay {style.classValue}" style={`${stageColor && `--stage-color: ${stageColor}; `}${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`} data-trigger-value={clockKey}>
 	{#if frame && settings}
 		{#key shownKey}
-			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" lastFrame={frames.at(-1)?.frame ?? null} bind:twinkling />
+			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:twinkling />
 		{/key}
 		<!-- Context for the moment: players centred with percent + stocks, the timer and its last-5-seconds countdown -->
 		<LiveHud {settings} {frame} showScore={false} showNames={false} />

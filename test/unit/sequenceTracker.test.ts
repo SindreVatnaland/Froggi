@@ -4,8 +4,8 @@ import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiT
 import { SequenceTracker, type SequenceEvent } from '../../electron/utils/sequenceTracker';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
 
-/** Play a replay frame by frame through the tracker, as Froggi does live. */
-const play = (file: string) => {
+/** Play a replay frame by frame through the tracker, as Froggi does live: every frame, or only those that arrive. */
+const play = (file: string, arrives: (frame: number) => boolean = () => true) => {
 	const game = new SlippiGame(path.join(__dirname, '../sample-games', file));
 	const frames = nulled(game.getFrames());
 	let clock = 0;
@@ -13,11 +13,11 @@ const play = (file: string) => {
 	const tracker = new SequenceTracker((e) => events.push(e), () => clock);
 	tracker.start(nulled(game.getSettings())!);
 	const numbers = Object.keys(frames).map(Number).sort((a, b) => a - b);
-	for (const n of numbers) {
+	for (const n of numbers.filter(arrives)) {
 		clock = 1_000_000 + (n * 1000) / 60;
 		tracker.frame(frames[n] as FrameEntryType);
 	}
-	return { game, events };
+	return { game, events, frames, numbers };
 };
 
 describe('live sequences', () => {
@@ -37,6 +37,25 @@ describe('live sequences', () => {
 		const kill = punishes.find((e) => e.didKill)!;
 		expect(kill.after[kill.victimIndex].stocks).toBe(kill.before[kill.victimIndex].stocks - 1);
 		expect(events.some((e) => e.kind === 'combo')).toBe(true);
+	});
+
+	it('goes on after a frame that never came, and in a game Froggi came into', () => {
+		const file = 'direct-set-1/Replay 2 [W].slp', found = (arrives?: (frame: number) => boolean) => play(file, arrives).events.filter((e) => e.kind === 'punish').map((e) => `${e.startFrame} ${e.endFrame} ${e.didKill}`);
+		const all = found(), kills = all.filter((e) => e.endsWith('true'));
+		expect([all.length, kills.length]).toEqual([31, 4]);
+		expect(found((n) => ![512, 943, 1179, 1374, 1617].includes(n))).toEqual(all);
+		// The very frame of a KO is lost: the next one says it. (The game's last frame always comes: statsDisplay.ts.)
+		const lost = kills.slice(0, -1).map((e) => Number(e.split(' ')[1]));
+		expect(found((n) => !lost.includes(n))).toEqual(all.map((e) => e.replace(/ (\d+) /, (_, end) => ` ${Number(end) + (lost.includes(Number(end)) && e.endsWith('true') ? 1 : 0)} `)));
+		expect(found((n) => n >= 5900)).toEqual(all.filter((e) => Number(e.split(' ')[0]) >= 5900));
+	});
+
+	it('doubles: goes on when somebody is out', () => {
+		for (const file of ['direct-doubles-set-1/Replay 1 [W].slp', 'online-teams-1/Replay 1 [W].slp', 'online-teams-1/Replay 2 [W].slp', 'online-teams-1/Replay 3 [W].slp']) {
+			const { game, events, frames, numbers } = play(file), players = game.getSettings()!.players.map((p) => p.playerIndex);
+			const out = numbers.find((n) => players.some((i) => !frames[n].players[i]?.post))!;
+			expect([file, events.some((e) => e.kind === 'punish' && e.didKill && e.startFrame > out)]).toEqual([file, true]);
+		}
 	});
 
 	it('doubles: KOs by the same team within 5 s count as a multi-kill', () => {

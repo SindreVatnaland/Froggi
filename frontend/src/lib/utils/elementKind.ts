@@ -66,6 +66,8 @@ const SHORTER: [RegExp, string][] = [
 	[/^CustomBox$/, 'Box'],
 	[/^CustomBoxIframe$/, 'WebPage'],
 	[/^PostGameHighlightVideo$/, 'Media'],
+	[/^InGamePlayerRadar$/, 'PlayerRadarDots'],
+	[/^InGamePlayerRadarAnimated$/, 'PlayerRadarCharacters'],
 	[/^(PostGameMatch|LiveMatch)(?=\w)/, 'Set'],
 	[/^CurrentSetGameRecent/, 'LastGame'],
 	[/^CurrentSet(?=Game)/, ''],

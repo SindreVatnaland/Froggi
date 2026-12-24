@@ -9,6 +9,7 @@
 	import type { GameStartTypeExtended } from '$lib/models/types/slippiData';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
+	import { stageLine } from '$lib/utils/viewer/stageLine';
 
 	export let dataItem: GridContentItem;
 	export let defaultPreview = false;
@@ -17,16 +18,20 @@
 	export let frame: FrameEntryType | null | undefined;
 
 	$: hasGame = settings?.stageId != null && !!frame?.players;
+	$: ownColors = dataItem?.data?.effectColors === 'own';
+	// The stage as on the radar with dots: the element's line, in its color and width.
+	$: css = dataItem?.data?.css;
+	$: line = `--stage-color: ${stageLine(css?.stroke)}; --stage-width: ${css?.strokeWidth ?? 3}; --stage-solid: 1`;
 </script>
 
 <div
 	class="radar-anim {style.classValue}"
-	style={`${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
+	style={`${line}; ${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
 >
 	{#if defaultPreview}
-		<ReplayDemo />
+		<ReplayDemo {ownColors} stageEdge />
 	{:else if hasGame}
-		<GameStateRender {settings} {frame} />
+		<GameStateRender {settings} {frame} {ownColors} stageEdge />
 	{/if}
 </div>
 

@@ -9,6 +9,8 @@ export interface Shape {
 	stroke?: string;
 	width?: number;
 	opacity?: number;
+	/** In a player's color (`inColor`), where its own color doesn't say it (`as`). */
+	tone?: Tone;
 }
 /** Where it is drawn, mirrored (`flip`), turned (degrees, counterclockwise) and sized, with its shapes from back to front. */
 export interface Art {
@@ -32,10 +34,31 @@ export const between = (n: number, from: number, to: number) => clamp((n - from)
 /** A number from 0 to 1 that looks like chance, and is always the same for the same n. */
 export const chance = (n: number) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
+/** One player's color in three tones: light for what glows, the color itself, dark for lines. */
+export type Tone = 'light' | 'color' | 'dark';
+/** What nobody owns. */
+export const NOBODY = '#9ca3af';
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toward = (hex: string, end: number, part: number) => `#${channels(hex).map((c) => Math.round(c + (end - c) * part).toString(16).padStart(2, '0')).join('')}`;
+export const tones = (color: string): Record<Tone, string> => ({ light: toward(color, 255, 0.72), color, dark: toward(color, 0, 0.72) });
+/** 0 (black) to 1 (white), as the eye sees it. */
+const lightness = (hex: string) => { const [red, green, blue] = channels(hex); return (0.299 * red + 0.587 * green + 0.114 * blue) / 255; };
+const painted = new Map<string, string>();
+const paint = (own: string, color: string, tone?: Tone) => {
+	const key = own + color + (tone ?? '');
+	if (!painted.has(key)) painted.set(key, tones(color)[tone ?? (own === color ? 'color' : lightness(own) > 0.8 ? 'light' : lightness(own) < 0.25 ? 'dark' : 'color')]);
+	return painted.get(key)!;
+};
+/** A drawing in one player's color: what is light in it gets the light tone, what is dark the dark one, all the rest the color. */
+export const inColor = (shapes: Shape[], color: string): Shape[] =>
+	shapes.map(({ fill = 'none', stroke, tone, ...shape }) => ({ ...shape, fill: fill === 'none' ? fill : paint(fill, color, tone), stroke: stroke && paint(stroke, color, fill === 'none' ? tone : undefined) }));
+
 const EDGE = '#141414';
 export const solid = (d: string, fill: string, opacity?: number): Shape => ({ d, fill, stroke: EDGE, width: 0.3, opacity });
 export const flat = (d: string, fill: string, opacity?: number): Shape => ({ d, fill, opacity });
 export const line = (d: string, stroke: string, width: number, opacity?: number): Shape => ({ d, fill: 'none', stroke, width, opacity });
+/** In a player's color this one is light, dark or the color itself, whatever its own color is. */
+export const as = (tone: Tone, shape: Shape): Shape => ({ ...shape, tone });
 
 type Point = [number, number];
 export const polar = (radius: number, degrees: number): Point => [radius * Math.cos((degrees * Math.PI) / 180), radius * Math.sin((degrees * Math.PI) / 180)];
@@ -55,7 +78,7 @@ export const flame = (radius: number, length: number, frame: number, x = 0) => {
 /** A flame that flies: outer color, inner color. */
 export const fireball = (radius: number, length: number, frame: number, [outer, inner]: [string, string]): Shape[] => [
 	solid(flame(radius, length, frame), outer),
-	flat(flame(radius * 0.58, length * 0.55, frame + 2), inner),
+	as('light', flat(flame(radius * 0.58, length * 0.55, frame + 2), inner)),
 ];
 /** Fire standing on the ground or on a body: `n` tongues side by side, up to `height`. */
 export const fire = (width: number, height: number, n: number, frame: number, x = 0, y = 0) => {
@@ -85,7 +108,7 @@ export const blast = (age: number, life: number, radius: number, [outer, inner]:
 		opacity: 1 - clamp(p) ** 3,
 		shapes: [
 			...[0, 1, 2, 3, 4, 5].map((i) => { const [x, y] = polar(size * (0.35 + 0.3 * p), i * 60 + 20); return flat(dot(size * (0.42 - 0.2 * p), x, y + p * 3), '#57534e', 0.55 * between(p, 0.1, 0.5)); }),
-			...(burning > 0 ? [solid(star(11, size, 0.68, age * 2), outer, burning), flat(star(9, size * 0.66, 0.7, -age * 3), inner, burning), flat(dot(size * 0.34 * burning), '#ffffff', burning)] : []),
+			...(burning > 0 ? [solid(star(11, size, 0.68, age * 2), outer, burning), as('light', flat(star(9, size * 0.66, 0.7, -age * 3), inner, burning)), flat(dot(size * 0.34 * burning), '#ffffff', burning)] : []),
 		],
 	};
 };

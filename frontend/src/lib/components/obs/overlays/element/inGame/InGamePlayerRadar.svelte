@@ -3,6 +3,7 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import PlayerSpot from './PlayerSpot.svelte';
 	import StageRender from './StageRender.svelte';
+	import { stageLine } from '$lib/utils/viewer/stageLine';
 
 	export let dataItem: GridContentItem | undefined = undefined;
 	export let defaultPreview: boolean = false;
@@ -28,11 +29,9 @@
 				dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
 			}; `}
 		>
-			<g class="origin-top-left scale-[1.2]">
+			<g class="origin-top-left scale-[1.2]" style="stroke: {stageLine(dataItem?.data?.css?.stroke)}">
 				<StageRender stageId={stage} />
-				{#if !defaultPreview}
-					<PlayerSpot />
-				{/if}
+				<PlayerSpot example={defaultPreview} />
 			</g>
 		</g>
 	</svg>

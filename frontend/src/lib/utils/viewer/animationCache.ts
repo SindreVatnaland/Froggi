@@ -20,6 +20,13 @@ export interface CharacterAnimations {
 	[animationName: string]: AnimationFrames;
 }
 
+/**
+ * Where things hang on a character in each animation: the hand that holds things, the place of another thing (the
+ * arrow, Samus's muzzle), and the place ten units along something long in the first hand. Each a list of frame, x, y
+ * (tenths of a unit from the feet, facing right), with straight lines in between; the last two only where they are used.
+ */
+export type Hands = Record<string, (number[] | null)[]>;
+
 const animationsCache = new Map<number, CharacterAnimations>();
 const inFlight = new Map<number, Promise<CharacterAnimations>>();
 
@@ -89,7 +96,14 @@ export async function fetchAnimations(externalCharacterId: number): Promise<Char
 	return promise;
 }
 
-async function load(url: string): Promise<CharacterAnimations> {
+let hands: Promise<Record<string, Hands>> | undefined;
+/** Everybody's hands are in one small file. Without it, held things are drawn at one place in front of the body. */
+export async function fetchHands(externalCharacterId: number): Promise<Hands | undefined> {
+	hands ??= load<Hands>(viewerAsset('/animations/hands.zip')).catch(() => ((hands = undefined), {}));
+	return (await hands)[characterZipUrlByExternalId[externalCharacterId]?.slice('/animations/'.length, -'.zip'.length)];
+}
+
+async function load<T = AnimationFrames>(url: string): Promise<Record<string, T>> {
 	// ngrok-skip-browser-warning so ngrok viewers get the zip, not the interstitial HTML.
 	const response = await fetch(url, { headers: { 'ngrok-skip-browser-warning': 'true' } });
 	const buffer = new Uint8Array(await response.arrayBuffer());

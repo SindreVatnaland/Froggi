@@ -40,7 +40,7 @@
 </main>
 
 <style>
-	.live-root { position: fixed; inset: 0; overflow: hidden; }
+	.live-root { position: fixed; inset: 0 0 var(--bar, 0rem); overflow: hidden; }
 	/* The game itself is dark. */
 	.playing { --secondary-color: #d1d1d1; background: #0b0e13; }
 	.live-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }

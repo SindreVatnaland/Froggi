@@ -12,16 +12,19 @@
 	import { getOffStageZone } from '$lib/utils/gamePredicates';
 	import StageRender from '$lib/components/obs/overlays/element/inGame/StageRender.svelte';
 	import ViewerArt from './ViewerArt.svelte';
-	import { fetchAnimations, prefetchAnimations, type CharacterAnimations } from '$lib/utils/viewer/animationCache';
+	import { fetchAnimations, fetchHands, prefetchAnimations, type CharacterAnimations, type Hands } from '$lib/utils/viewer/animationCache';
 	import {
 		bodies,
 		computeRenderData,
+		countNeedles,
 		follow,
 		FOLLOWER,
 		itemOwner,
+		ownerColor,
 		resolveFetchExternalId,
 		thrownBy,
 		toViewerState,
+		type Needles,
 		type RenderData,
 		type RenderOptions,
 		type Seen,
@@ -45,6 +48,10 @@
 	/** 'contain' letterboxes to fit; 'cover' fills the container (crops overflow). The live camera always frames
 	 *  a 73:60 view (the game's own) and a wider or taller box shows more around it, outside the camera limits. */
 	export let fit: 'contain' | 'cover' = 'contain';
+	/** Items and effects in the colors they are drawn with (fire orange, bolts yellow) instead of their player's. */
+	export let ownColors = false;
+	/** On an overlay nobody knows what is behind it: a thin dark edge lets a light line show on a light box too. */
+	export let stageEdge = false;
 	$: aspect = camera === 'live' || fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
 
 	// The box's size (px) — what is on screen beyond the 73:60 frame.
@@ -165,6 +172,7 @@
 
 	// Lazy-loaded animations per playerIndex; reassigned on load to trigger render.
 	let animationsByPlayer: Record<number, CharacterAnimations> = {};
+	let handsByPlayer: Record<number, Hands | undefined> = {};
 	let loadedExternalId: Record<number, number> = {};
 
 	function externalFromInternal(internalId: number): number {
@@ -182,9 +190,11 @@
 			.then((anims) => {
 				animationsByPlayer = { ...animationsByPlayer, [playerIndex]: anims };
 			})
-			.catch(() => {
-				/* leave unloaded; player simply won't render until data arrives */
-			});
+			.catch(() => setTimeout(() => {
+				// Asked for again with a frame after that: a connection that was gone for a moment must not hide them for the whole game.
+				if (loadedExternalId[playerIndex] === fetchId) loadedExternalId = { ...loadedExternalId, [playerIndex]: -1 };
+			}, 3000));
+		fetchHands(fetchId).then((hands) => (handsByPlayer = { ...handsByPlayer, [playerIndex]: hands }));
 	}
 
 	function settingsExternalId(playerIndex: number): number | undefined {
@@ -217,6 +227,7 @@
 
 	/** Without a history: what each body did up to now, so that a flight points where it was aimed. */
 	const seen: Record<number, Seen> = {};
+	const needles: Record<number, Needles> = {};
 
 	/** `key`: the player's index, or the second Ice Climber's (renderData.ts `bodies`). A star-KO'd player also
 	 *  carries where the flight has them (`starPlace`) and the spin (degrees). */
@@ -235,12 +246,14 @@
 			// Star KO: not drawn once the star has twinkled (until the respawn), nor when the flight's start wasn't seen.
 			if (dying && (!start || t >= STAR_FRAMES)) continue;
 			const raw = toViewerState(player.post, player.pre, frame.frame ?? 0);
+			needles[key] = countNeedles(needles[key], raw);
 			// The flight has no animation here: a still tumble pose (DamageFlyN, 88) that spins like a wheel instead.
 			const state = dying ? { ...raw, actionStateId: 88, actionStateFrameCounter: 0 } : raw;
 			const drawn = computeRenderData(state, anims, {
 				...renderOptions,
 				teamId: teamId ?? undefined,
 				thrownBy: thrownBy(frame, player.post),
+				hands: handsByPlayer[playerIndex],
 				...((key >= FOLLOWER || !getStateOnFrame) && { getStateOnFrame: undefined, since: (seen[key] = follow(seen[key], raw)) }),
 			});
 			const rd: DrawData | null = drawn && { ...drawn, key };
@@ -259,8 +272,8 @@
 	})();
 
 	$: items = (frame?.items ?? []).flatMap((item) => {
-		const color = renderDatas.find((rd) => rd.key === item.owner)?.innerColor;
-		return itemArt(item, { frame: frame?.frame ?? 0, owner: itemOwner(item, frame!, color) }) ?? [];
+		const color = ownerColor(item.owner, settings), art = itemArt(item, { frame: frame?.frame ?? 0, owner: itemOwner(item, frame!, color, renderDatas.find((rd) => rd.key === item.owner), needles[item.owner ?? -1]?.count) });
+		return art ? { art, color: ownColors ? null : color } : [];
 	});
 
 	// ── KO effects (utils/viewer/koEffects.ts): Melee-style blast off the sides / bottom, star off the top ──
@@ -406,6 +419,7 @@
 		<g class="-scale-y-100">
 			<g transform={cameraTransform}>
 			{#if showStage}
+				{#if stageEdge}<g class="viewer-stage edge"><StageRender {stageId} {frame} showBounds={false} /></g>{/if}
 				<g class="viewer-stage">
 					<StageRender {stageId} {frame} />
 				</g>
@@ -421,7 +435,7 @@
 					</g>
 				{/if}
 				{#if rd.effect?.behind}
-					<ViewerArt art={rd.effect} />
+					<ViewerArt art={rd.effect} color={ownColors ? null : rd.innerColor} />
 				{/if}
 				{#if rd.path && rd.starPlace}
 					<g transform={rd.starPlace}>
@@ -444,12 +458,12 @@
 					<circle cx={rd.shield.cx} cy={rd.shield.cy} r={rd.shield.r} fill={rd.shield.color} opacity="0.6" />
 				{/if}
 				{#if rd.effect && !rd.effect.behind}
-					<ViewerArt art={rd.effect} />
+					<ViewerArt art={rd.effect} color={ownColors ? null : rd.innerColor} />
 				{/if}
 			{/each}
 
-			{#each items as art, i (i)}
-				<ViewerArt {art} />
+			{#each items as { art, color }, i (i)}
+				<ViewerArt {art} {color} />
 			{/each}
 
 			{#each effects as e (e.id)}
@@ -477,7 +491,7 @@
 						{/each}
 					{:else}
 						<g class="ko-star">
-							<circle r="22" fill="#fff7cc" opacity="0.35" />
+							<circle r="22" fill={e.color} opacity="0.5" />
 							<path d="M0 -18 L4 -4 L18 0 L4 4 L0 18 L-4 4 L-18 0 L-4 -4 Z" fill="#ffffff" />
 							<circle r="4" fill={e.color} />
 						</g>
@@ -543,17 +557,21 @@
 	/* A star-KO'd player spins around the middle of what is drawn (its bounding box), whatever the character. */
 	.star-spin { transform-box: fill-box; transform-origin: center; }
 
-	/* Stage rendered as thin outlines so the character renders read clearly. */
+	/* Stage rendered as thin outlines so the character renders read clearly. The radar shows the whole stage in a
+	   small box: it asks for wider, solid lines (--stage-width, --stage-solid). An element has its own color (--stage-color). */
 	.viewer-stage :global(polyline) {
 		fill: none;
-		stroke: var(--secondary-color, #888);
-		stroke-width: 1.5;
-		opacity: 0.55;
+		stroke: var(--stage-color, var(--secondary-color, #888));
+		stroke-width: var(--stage-width, 1.5);
+		opacity: var(--stage-solid, 0.55);
 	}
+	.edge :global(polyline) { stroke: #2a0714; stroke-width: calc(var(--stage-width, 1.5) + 0.8); }
 	.viewer-stage :global(rect) {
 		fill: none;
-		stroke: var(--secondary-color, #888);
-		stroke-width: 0.5;
-		opacity: 0.2;
+		stroke: var(--stage-color, var(--secondary-color, #888));
+		stroke-width: var(--stage-width, 0.5);
+		opacity: var(--stage-solid, 0.2);
 	}
+	/* The off-stage zone, inside the blast zones. */
+	.viewer-stage :global(rect:last-child) { opacity: calc(var(--stage-solid, 0.4) / 2); }
 </style>
