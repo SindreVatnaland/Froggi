@@ -1,6 +1,41 @@
 import { Character } from "./character";
 import { ActionName } from "../ids";
 
+/** 399 to 537: the neutral B he copies, character by character in the game's order. */
+const START_LOOP_END = "SpecialNStart SpecialNLoop SpecialNEnd SpecialAirNStart SpecialAirNLoop SpecialAirNEnd";
+const ONE = "SpecialN SpecialAirN";
+const CHARGED = "SpecialNStart SpecialNHold SpecialNHold SpecialNCancel SpecialN SpecialAirNStart SpecialNHold SpecialNHold SpecialNCancel SpecialAirN";
+const SWORD = "SpecialNStart SpecialNLoop SpecialNEnd SpecialNEnd SpecialAirNStart SpecialAirNLoop SpecialAirNEnd SpecialAirNEnd";
+const COPIED = [
+  ["Mr", ONE],
+  ["Lk", START_LOOP_END],
+  ["Ss", "SpecialNStart SpecialNHold SpecialNCancel SpecialN SpecialAirNStart SpecialAirN"],
+  ["Ys", "SpecialN1 SpecialN2 SpecialN2 SpecialN2 SpecialN2 SpecialAirN1 SpecialAirN2 SpecialAirN2 SpecialAirN2 SpecialAirN2"],
+  ["Fx", START_LOOP_END],
+  ["Pk", ONE],
+  ["Lg", ONE],
+  ["Ca", ONE],
+  ["Ns", "SpecialNStart SpecialNHold SpecialNEnd SpecialNEnd SpecialAirNStart SpecialAirNHold SpecialAirNEnd SpecialAirNEnd"],
+  ["Kp", "SpecialNStart SpecialN SpecialNEnd SpecialAirNStart SpecialAirN SpecialAirNEnd"],
+  ["Pe", "SpecialLw SpecialLwHit SpecialAirLw SpecialAirLwHit"],
+  ["Pp", ONE],
+  ["Dk", "SpecialNStart SpecialNLoop SpecialNCansel SpecialN SpecialN SpecialAirNStart SpecialAirNLoop SpecialAirNCancel SpecialAirN SpecialAirN"],
+  ["Zd", ONE],
+  ["Sk", "SpecialNStart SpecialNLoop SpecialNCancel SpecialNEnd SpecialAirNStart SpecialAirNLoop SpecialAirNCancel SpecialAirNEnd"],
+  ["", "- - - - - - - - - - - - - - - - -"], // Jigglypuff's roll: no drawings
+  ["Ms", SWORD],
+  ["Ss", CHARGED], // Mewtwo's: no drawings, Samus's come close
+  ["Gw", ONE],
+  ["Mr", ONE], // Dr. Mario
+  ["Lk", START_LOOP_END], // Young Link
+  ["Fc", START_LOOP_END],
+  ["Pk", ONE], // Pichu
+  ["Gn", ONE],
+  ["Ms", SWORD], // Roy
+]
+  .flatMap(([who, moves]) => moves.split(" ").map((move) => who + move))
+  .map((name, i): [number, string] => [399 + i, name]);
+
 export const kirby: Character = {
   scale: 0.92,
   shieldOffset: [0, 4.828],
@@ -40,9 +75,9 @@ export const kirby: Character = {
     ["DamageBind", ""],
     ["DamageIce", ""],
     ["DamageIceJump", "Fall"],
-    ["DamageSong", ""],
-    ["DamageSongRv", ""],
-    ["DamageSongWait", ""],
+    ["DamageSong", "FuraSleepStart"],
+    ["DamageSongRv", "FuraSleepEnd"],
+    ["DamageSongWait", "FuraSleepLoop"],
     ["DeadDown", ""],
     ["DeadLeft", ""],
     ["DeadRight", ""],
@@ -96,6 +131,7 @@ export const kirby: Character = {
     ["ShoulderedWalkFast", ""],
     ["ShoulderedWalkMiddle", ""],
     ["ShoulderedWalkSlow", ""],
+    ["SquatWait", "SquatWait1"],
     ["SwordSwing1", "Swing1"],
     ["SwordSwing3", "Swing3"],
     ["SwordSwing4", "Swing4"],
@@ -139,7 +175,7 @@ export const kirby: Character = {
     [355, "SpecialNEnd"],
     [356, "Eat"], // Capture (Eat?)
     [357, ""], // ???
-    [358, ""], // Captured (used as swallowed character state? or is that ThrownKirby?)
+    [358, "EatWait"], // Captured
     [359, "EatWait"],
     [360, "EatWalkSlow"],
     [361, "EatWalkMiddle"],
@@ -157,7 +193,7 @@ export const kirby: Character = {
     [373, "SpecialNEnd"],
     [374, "Eat"], // Air Capture (Eat?)
     [375, ""], // ???
-    [376, ""], // Air Captured (see 358)
+    [376, "EatWait"], // Air Captured
     [377, "EatWait"],
     [378, "SpecialNDrink"], // Air Digest (Drink?)
     [379, ""], // ???
@@ -180,6 +216,6 @@ export const kirby: Character = {
     [396, "SpecialAirLw1"],
     [397, "SpecialAirLw1"],
     [398, "SpecialAirLw2"],
-    // 399 - 537 are hat neutralBs
+    ...COPIED,
   ]),
 };

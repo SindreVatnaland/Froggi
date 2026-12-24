@@ -639,8 +639,8 @@ export const itemNamesById = [
   "Fan (Harisen)", // 0x18
   "Fire Flower (F Flower)", // 0x19
   "Super Mushroom (Kinoko)", // 0x1A
-  "", // 0x1B
-  "", // 0x1C
+  "Poison Mushroom", // 0x1B
+  "Hammer", // 0x1C
   "Warp Star (WStar)", // 0x1D
   "Screw Attack (ScBall)", // 0x1E
   "Bunny Hood (RabbitC)", // 0x1F
@@ -667,10 +667,10 @@ export const itemNamesById = [
 
   // Character Related
   "Mario's fire", // 0x30
-  "", // 0x31
+  "Dr. Mario's Pill", // 0x31
   "Kirby's Cutter beam", // 0x32
   "Kirby's Hammer", // 0x33
-  "", // 0x34
+  "Kirby's Ability Star", // 0x34
   "", // 0x35
   "Fox's Laser", // 0x36
   "Falco's Laser", // 0x37
@@ -682,11 +682,11 @@ export const itemNamesById = [
   "Young Link's boomerang", // 0x3D
   "Link's Hookshot", // 0x3E
   "Young Link's Hookshot", // 0x3F
-  "Arrow", // 0x40
-  "Fire Arrow", // 0x41
+  "Arrow (Flying)", // 0x40
+  "Fire Arrow (Flying)", // 0x41
   "PK Fire", // 0x42
-  "PK Flash", // 0x43
-  "PK Flash", // 0x44
+  "PK Fire Pillar", // 0x43
+  "PK Flash (Charging)", // 0x44
   "PK Thunder (Primary)", // 0x45
   "PK Thunder", // 0x46
   "PK Thunder", // 0x47
@@ -694,9 +694,9 @@ export const itemNamesById = [
   "PK Thunder", // 0x49
   "Fox's Blaster", // 0x4A
   "Falco's Blaster", // 0x4B
-  "Link's Arrow", // 0x4C
-  "Young Link's arrow", // 0x4D
-  "PK Flash (explosion)", // 0x4E
+  "Bow (Link)", // 0x4C
+  "Bow (Young Link)", // 0x4D
+  "PK Flash Explosion", // 0x4E
   "Needle(thrown)", // 0x4F
   "Needle", // 0x50
   "Pikachu's Thunder", // 0x51
@@ -716,7 +716,7 @@ export const itemNamesById = [
   "Missile", // 0x5F
   "Grapple beam", // 0x60
   "Sheik's chain", // 0x61
-  "", // 0x62
+  "Peach Bomber Explosion", // 0x62
   "Turnip", // 0x63
   "Bowser's flame", // 0x64
   "Ness's bat", // 0x65
@@ -728,7 +728,7 @@ export const itemNamesById = [
   "Blizzard", // 0x6B
   "Zelda's fire", // 0x6C
   "Zelda's fire (explosion)", // 0x6D
-  "", // 0x6E
+  "Mewtwo's Disable", // 0x6E
   "Toad's spore", // 0x6F
   "Mewtwo's Shadowball", // 0x70
   "Iceclimbers' UpB", // 0x71
@@ -739,7 +739,7 @@ export const itemNamesById = [
   "Turtle", // 0x76
   "Sperky", // 0x77
   "Judge", // 0x78
-  "", // 0x79
+  "Oil Panic", // 0x79
   "Sausage", // 0x7A
   "Milk (Young Link)", // 0x7B
   "Firefighter(G&W)", // 0x7C
@@ -774,7 +774,7 @@ export const itemNamesById = [
   "Kirby copy Sheik's Needle (ground) (B)", // 0x99
   "Kirby copy Bowser's Flame (B)", // 0x9A
   "Kirby copy Mr. Game & Watch's Sausage (B)", // 0x9B
-  "(unique)", // 0x9C
+  "Kirby's Copy of Chef", // 0x9C
   "Yoshi's Tongue?? (B)", // 0x9D
   "(unique)", // 0x9E
   "Coin", // 0x9F

@@ -5,15 +5,16 @@
  *
  * Decoupled from any store: give it a single player's state + that character's
  * loaded animations and it returns the SVG path + transforms to draw. A frame
- * history accessor is optional — realtime callers with only the current frame
- * can omit it and the few history-dependent details (start-of-action facing,
- * missed-L-cancel tint, DamageFlyRoll / spacie up-B rotation) degrade safely.
+ * history accessor is optional: a live view, which only has the current frame,
+ * passes what it remembers instead (`since`): when the action began, and the frame before.
  */
 import type { CharacterAnimations } from './animationCache';
 import { actionNameById, characterNameByExternalId, characterNameByInternalId } from './ids';
 import { actionMapByInternalId } from './characters';
 import type { Character } from './characters/character';
 import type { ActionName } from './ids';
+import { bodyArt, type BodyArt } from './bodyArt';
+import type { ItemOwner } from './itemArt';
 
 export interface ViewerPlayerState {
 	playerIndex: number;
@@ -142,8 +143,8 @@ export interface RenderData {
 	characterData: Character;
 	/** Translucent shield bubble while guarding; null otherwise. */
 	shield?: { cx: number; cy: number; r: number; color: string } | null;
-	/** Fox's and Falco's shine, while it is out. */
-	shine?: { x: number; y: number } | null;
+	/** What the move does around the body: fire, lightning, Fox's shine (bodyArt.ts). */
+	effect: BodyArt | null;
 	/** True when invulnerable/intangible (hurtbox not vulnerable) — drives a blink. */
 	invulnerable?: boolean;
 }
@@ -154,6 +155,10 @@ export interface RenderOptions {
 	teamShade?: number;
 	/** Look up an earlier/other frame's state for the same player (enables full fidelity). */
 	getStateOnFrame?: (playerIndex: number, frameNumber: number) => ViewerPlayerState | undefined;
+	/** Without a history (live): what `follow` remembers. */
+	since?: Seen;
+	/** Internal id of the character that is throwing this one. */
+	thrownBy?: number;
 }
 
 const ZELDA_INTERNAL = characterNameByInternalId.indexOf('Zelda');
@@ -179,17 +184,18 @@ export function computeRenderData(
 	const characterData = actionMapByInternalId[state.internalCharacterId];
 	if (!characterData) return null;
 
-	const startState = getStartOfActionState(state, opts) ?? state;
+	const startState = opts.since?.start ?? getStartOfActionState(state, opts) ?? state;
 	const actionName = actionNameById[state.actionStateId] as ActionName | undefined;
-	const animationName =
+	const named =
 		(actionName !== undefined ? characterData.animationMap.get(actionName) : undefined) ??
 		characterData.specialsMap.get(state.actionStateId) ??
 		(actionName ?? '');
+	const animationName = isHidden(state, actionName) ? '' : animations[named] ? named : standIn(actionName, animations, opts.thrownBy);
 
 	const animationFrames = animations[animationName];
-	// Floor fractional counters; wrap looping animations (Wait, Guard, Entry…).
+	// Floor fractional counters; wrap looping animations (Wait, Guard, Entry…). A stand-in is one still pose.
 	const frameIndex =
-		Math.floor(Math.max(0, state.actionStateFrameCounter)) % (animationFrames?.length ?? 1);
+		(animationName === TUMBLE && named !== TUMBLE ? TUMBLE_FRAME : Math.floor(Math.max(0, state.actionStateFrameCounter))) % (animationFrames?.length ?? 1);
 	// Duplicate frames are stored as "frameN" references back to an earlier frame.
 	const ref = animationFrames?.[frameIndex];
 	const path =
@@ -199,7 +205,7 @@ export function computeRenderData(
 
 	const rotation =
 		animationName === 'DamageFlyRoll'
-			? getDamageFlyRollRotation(state, opts)
+			? getDamageFlyRollRotation(state, opts.since?.previous ?? opts.getStateOnFrame?.(state.playerIndex, state.frameNumber - 1))
 			: isSpacieUpB(state)
 			? getSpacieUpBRotation(startState)
 			: 0;
@@ -218,7 +224,12 @@ export function computeRenderData(
 		path,
 		innerColor,
 		shield: computeShield(state, startState, characterData, animationName, innerColor),
-		shine: isShining(state) ? { x: state.xPosition, y: state.yPosition + characterData.shieldOffset[1] * characterData.scale } : null,
+		effect: bodyArt(state, {
+			facing: facingDirection,
+			middle: characterData.shieldOffset[1] * characterData.scale,
+			rotation: isSpacieUpB(state) ? rotation * facingDirection : 0,
+			before: opts.since?.before ?? opts.getStateOnFrame?.(state.playerIndex, startState.frameNumber - 1)?.actionStateId,
+		}),
 		outerColor:
 			startState.lCancelStatus === 2
 				? 'red'
@@ -236,6 +247,47 @@ export function computeRenderData(
 		characterData,
 		invulnerable: state.hurtboxCollisionState !== 0,
 	};
+}
+
+/** Nobody to see: KO'd (koEffects.ts), inside Kirby or an egg (bodyArt.ts), gone for a moment (Sheik's and Zelda's up B). */
+const isHidden = (state: ViewerPlayerState, name = '') =>
+	state.actionStateId <= 10 ||
+	['YoshiEgg', 'KirbyYoshiEgg', 'CaptureWaitKirby', 'ThrownKirby', 'ThrownKirbyStar', 'ThrownCopyStar'].includes(name) ||
+	(state.internalCharacterId === SHEIK_INTERNAL && [356, 359].includes(state.actionStateId)) ||
+	(state.internalCharacterId === ZELDA_INTERNAL && [350, 353].includes(state.actionStateId)) ||
+	(characterNameByInternalId[state.internalCharacterId] === 'Yoshi' && [341, 342, 344, 357, 358, 361, 362].includes(state.actionStateId));
+
+const TUMBLE = 'DamageFlyHi';
+const TUMBLE_FRAME = 15;
+/** Whose own throw a file has the thrown pose for. */
+const THROWER: Record<string, string> = { 'Captain Falcon': 'Captain', Fox: 'Fox', Falco: 'Falco', Sheik: 'Seak', Marth: 'Mars', Peach: 'Peach' };
+
+/**
+ * A pose for what the character's file has no drawing of: being thrown, carried, held. Without one the player is
+ * gone for as long as that takes; the replay's own place moves the pose.
+ */
+function standIn(name: ActionName | undefined, animations: CharacterAnimations, thrownBy: number | undefined): string {
+	const own = [
+		name?.startsWith('Thrown') && thrownBy !== undefined ? `T${THROWER[characterNameByInternalId[thrownBy]]}${name.replace('Thrown', 'Throw')}` : '',
+		name === 'CaptureCaptain' ? 'TCaptainSpecialHi' : '',
+		name === 'DamageBind' ? 'FuraFura' : '',
+		name === 'DownReflect' ? 'DownBoundU' : '',
+		name === 'FlyReflectCeil' ? 'WallDamage' : '',
+	].find((x) => animations[x]);
+	return own ?? (name && /^(Thrown|Capture|Shouldered|DamageIce|Bury|DownReflect|FlyReflect)/.test(name) ? TUMBLE : 'Fall');
+}
+
+/** The character that is throwing this player: ThrowF to ThrowLw are 20 before ThrownF to ThrownLw. */
+export function thrownBy(frame: ViewerFrame, { actionStateId: thrown }: MinimalPost): number | undefined {
+	return thrown != null && thrown >= 239 && thrown <= 242 ? bodies(frame).find((b) => b.post.actionStateId === thrown - 20)?.post.internalCharacterId ?? undefined : undefined;
+}
+
+/** Who holds or made an item, for itemArt.ts. */
+export function itemOwner(item: MinimalItem, frame: ViewerFrame, color = '#18181b'): ItemOwner | null {
+	const post = item.owner == null ? null : frame.players?.[item.owner]?.post;
+	if (!post) return null;
+	const partner = frame.followers?.[item.owner!]?.post;
+	return { x: post.positionX ?? 0, y: post.positionY ?? 0, facing: (post.facingDirection ?? 1) < 0 ? -1 : 1, color, action: post.actionStateId ?? 0, counter: Math.max(0, post.actionStateCounter ?? 0), partner: partner ? { x: partner.positionX ?? 0, y: partner.positionY ?? 0 } : null };
 }
 
 const GUARD_ANIMATIONS = ['GuardOn', 'Guard', 'GuardReflect', 'GuardDamage'];
@@ -267,6 +319,25 @@ function computeShield(
 	};
 }
 
+/** This player now, when the action began, the action before it, and the frame before this one. */
+export interface Seen {
+	state: ViewerPlayerState;
+	start: ViewerPlayerState;
+	before?: number;
+	previous?: ViewerPlayerState;
+}
+/** What a live view remembers of a player, one frame on. */
+export function follow(last: Seen | undefined, state: ViewerPlayerState): Seen {
+	if (last?.state.frameNumber === state.frameNumber) return last;
+	// The first frame, another game, or a jump back to before this action.
+	if (!last || state.frameNumber < last.start.frameNumber) return { state, start: state };
+	// Online the last frames come again, corrected: that isn't a new action.
+	const again = state.frameNumber < last.state.frameNumber;
+	const same = last.state.actionStateId === state.actionStateId && (again || last.state.actionStateFrameCounter <= state.actionStateFrameCounter);
+	const previous = [last.state, last.previous].find((s) => s && s.frameNumber < state.frameNumber);
+	return { state, previous, ...(same ? { start: last.start, before: last.before } : { start: state, before: last.state.actionStateId }) };
+}
+
 /** Walk back to the first frame of the current action (needs a history accessor). */
 function getStartOfActionState(
 	state: ViewerPlayerState,
@@ -288,8 +359,7 @@ function getStartOfActionState(
 	}
 }
 
-function getDamageFlyRollRotation(state: ViewerPlayerState, opts: RenderOptions): number {
-	const prev = opts.getStateOnFrame?.(state.playerIndex, state.frameNumber - 1);
+function getDamageFlyRollRotation(state: ViewerPlayerState, prev: ViewerPlayerState | undefined): number {
 	if (!prev) return 0;
 	const dx = state.xPosition - prev.xPosition;
 	const dy = state.yPosition - prev.yPosition;
@@ -300,11 +370,6 @@ const isSpacie = (state: ViewerPlayerState) => ['Fox', 'Falco'].includes(charact
 
 function isSpacieUpB(state: ViewerPlayerState): boolean {
 	return isSpacie(state) && [355, 356].includes(state.actionStateId);
-}
-
-/** 360 to 369: the shine on the ground and in the air (start, held, reflecting, turning), without its two endings. */
-function isShining(state: ViewerPlayerState): boolean {
-	return isSpacie(state) && state.actionStateId >= 360 && state.actionStateId <= 369 && ![363, 368].includes(state.actionStateId);
 }
 
 function getSpacieUpBRotation(startState: ViewerPlayerState): number {
@@ -323,8 +388,8 @@ export function getPlayerColor(playerIndex: number, opts: RenderOptions): string
 	if (opts.isTeams && opts.teamId !== undefined) {
 		const teams = [
 			['#991b1b', '#dc2626'], // red 800 / 600
-			['#166534', '#16a34a'], // green 800 / 600
 			['#1e40af', '#2563eb'], // blue 800 / 600
+			['#166534', '#16a34a'], // green 800 / 600
 		];
 		return teams[opts.teamId]?.[opts.teamShade ?? 0] ?? '#000000';
 	}

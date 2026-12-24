@@ -11,19 +11,24 @@
 	import { STAGE_DATA } from '$lib/models/constants/stageData';
 	import { getOffStageZone } from '$lib/utils/gamePredicates';
 	import StageRender from '$lib/components/obs/overlays/element/inGame/StageRender.svelte';
-	import ViewerItem from './ViewerItem.svelte';
+	import ViewerArt from './ViewerArt.svelte';
 	import { fetchAnimations, prefetchAnimations, type CharacterAnimations } from '$lib/utils/viewer/animationCache';
 	import {
 		bodies,
 		computeRenderData,
+		follow,
 		FOLLOWER,
+		itemOwner,
 		resolveFetchExternalId,
+		thrownBy,
 		toViewerState,
 		type RenderData,
 		type RenderOptions,
+		type Seen,
 		type ViewerFrame,
 		type ViewerSettings,
 	} from '$lib/utils/viewer/renderData';
+	import { itemArt } from '$lib/utils/viewer/itemArt';
 	import { characterNameByExternalId, characterNameByInternalId } from '$lib/utils/viewer/ids';
 	import { detectKos, koKind, koPlacement, KO_DURATION_MS, STAR_FRAMES, starEnd, starFlight, type KoKind, type KoStart, type Rect } from '$lib/utils/viewer/koEffects';
 	import { onDestroy, onMount } from 'svelte';
@@ -47,8 +52,9 @@
 	let boxW = 0;
 	let boxH = 0;
 	onMount(() => {
-		const ro = new ResizeObserver(([e]) => ((boxW = e.contentRect.width), (boxH = e.contentRect.height)));
-		const watch = () => svgEl && ro.observe(svgEl);
+		// What it is in, not the <svg>: Chromium 103 (OBS 30) measures that one by what is drawn in it.
+		const ro = new ResizeObserver(() => ((boxW = svgEl?.clientWidth ?? 0), (boxH = svgEl?.clientHeight ?? 0)));
+		const watch = () => svgEl?.parentElement && ro.observe(svgEl.parentElement);
 		watch();
 		const t = setInterval(() => svgEl && (watch(), clearInterval(t)), 200);
 		return () => (ro.disconnect(), clearInterval(t));
@@ -75,6 +81,7 @@
 	let camScale: number | null = null;
 	let camVelocity: [number, number] = [0, 0];
 	let camStageId: number | null = null;
+	let camFrame = 0;
 
 	$: if (camera === 'live' && frame) {
 		// Reset smoothing when the game/stage changes.
@@ -118,30 +125,35 @@
 			const xRange = Math.max(xMax - xMin, MIN);
 			const yRange = Math.max(yMax - yMin, MIN);
 			const scaling = Math.min(640 / xRange, 480 / yRange);
-			camScale = zoom * smooth(camScale ?? 5, scaling, FOLLOW);
-			// Like Melee's camera, the 73:60 view aims inside the off-stage zone (the inner border drawn on the
-			// radar — utils/gamePredicates.ts getOffStageZone), never out at the blast zones.
-			// The centre's limits: the view's edges on the zone's edges.
-			let lim: { x: [number, number]; y: [number, number] } | null = null;
-			const zone = stageId != null ? getOffStageZone(stageId) : undefined;
-			if (zone) {
-				const [[left, bottom], [right, top]] = zone;
-				camScale = Math.max(camScale, 730 / (right - left), 600 / (top - bottom)); // never bigger than the zone
-				const hw = 365 / camScale;
-				const hh = 300 / camScale;
-				lim = { x: [left + hw, right - hw], y: [bottom + hh, top - hh] };
-			}
-			const keep = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
-			const target: [number, number] = lim ? [keep(ncx, lim.x), keep(ncy, lim.y)] : [ncx, ncy];
-			const from = camCenter ?? target;
-			camVelocity = [camVelocity[0] * CAMERA_DAMPING + (target[0] - from[0]) * CAMERA_SPRING, camVelocity[1] * CAMERA_DAMPING + (target[1] - from[1]) * CAMERA_SPRING];
-			camCenter = [from[0] + camVelocity[0], from[1] + camVelocity[1]];
-			// The view never leaves the zone: on its edge the camera stops there (no swing past).
-			if (lim) {
-				const [x, y] = camCenter;
-				camCenter = [keep(x, lim.x), keep(y, lim.y)];
-				if (camCenter[0] !== x) camVelocity[0] = 0;
-				if (camCenter[1] !== y) camVelocity[1] = 0;
+			// Per frame of the game, so that a page that draws only some of them (the dashboard) has the same camera.
+			const now = frame.frame ?? 0, steps = Math.min(4, Math.max(1, now - camFrame));
+			camFrame = now;
+			for (let step = 0; step < steps; step++) {
+				camScale = zoom * smooth(camScale ?? 5, scaling, FOLLOW);
+				// Like Melee's camera, the 73:60 view aims inside the off-stage zone (the inner border drawn on the
+				// radar — utils/gamePredicates.ts getOffStageZone), never out at the blast zones.
+				// The centre's limits: the view's edges on the zone's edges.
+				let lim: { x: [number, number]; y: [number, number] } | null = null;
+				const zone = stageId != null ? getOffStageZone(stageId) : undefined;
+				if (zone) {
+					const [[left, bottom], [right, top]] = zone;
+					camScale = Math.max(camScale, 730 / (right - left), 600 / (top - bottom)); // never bigger than the zone
+					const hw = 365 / camScale;
+					const hh = 300 / camScale;
+					lim = { x: [left + hw, right - hw], y: [bottom + hh, top - hh] };
+				}
+				const keep = (v: number, [lo, hi]: [number, number]) => Math.min(hi, Math.max(lo, v));
+				const target: [number, number] = lim ? [keep(ncx, lim.x), keep(ncy, lim.y)] : [ncx, ncy];
+				const from = camCenter ?? target;
+				camVelocity = [camVelocity[0] * CAMERA_DAMPING + (target[0] - from[0]) * CAMERA_SPRING, camVelocity[1] * CAMERA_DAMPING + (target[1] - from[1]) * CAMERA_SPRING];
+				camCenter = [from[0] + camVelocity[0], from[1] + camVelocity[1]];
+				// The view never leaves the zone: on its edge the camera stops there (no swing past).
+				if (lim) {
+					const [x, y] = camCenter;
+					camCenter = [keep(x, lim.x), keep(y, lim.y)];
+					if (camCenter[0] !== x) camVelocity[0] = 0;
+					if (camCenter[1] !== y) camVelocity[1] = 0;
+				}
 			}
 		}
 	}
@@ -203,6 +215,9 @@
 		getStateOnFrame,
 	} as RenderOptions;
 
+	/** Without a history: what each body did up to now, so that a flight points where it was aimed. */
+	const seen: Record<number, Seen> = {};
+
 	/** `key`: the player's index, or the second Ice Climber's (renderData.ts `bodies`). A star-KO'd player also
 	 *  carries where the flight has them (`starPlace`) and the spin (degrees). */
 	type DrawData = RenderData & { key: number; starPlace?: string; starSpin?: number };
@@ -222,7 +237,12 @@
 			const raw = toViewerState(player.post, player.pre, frame.frame ?? 0);
 			// The flight has no animation here: a still tumble pose (DamageFlyN, 88) that spins like a wheel instead.
 			const state = dying ? { ...raw, actionStateId: 88, actionStateFrameCounter: 0 } : raw;
-			const drawn = computeRenderData(state, anims, { ...renderOptions, teamId: teamId ?? undefined, ...(key >= FOLLOWER && { getStateOnFrame: undefined }) });
+			const drawn = computeRenderData(state, anims, {
+				...renderOptions,
+				teamId: teamId ?? undefined,
+				thrownBy: thrownBy(frame, player.post),
+				...((key >= FOLLOWER || !getStateOnFrame) && { getStateOnFrame: undefined, since: (seen[key] = follow(seen[key], raw)) }),
+			});
 			const rd: DrawData | null = drawn && { ...drawn, key };
 			if (rd && dying && start) {
 				const x = player.post.positionX ?? 0;
@@ -238,7 +258,10 @@
 		return out;
 	})();
 
-	$: items = frame?.items ?? [];
+	$: items = (frame?.items ?? []).flatMap((item) => {
+		const color = renderDatas.find((rd) => rd.key === item.owner)?.innerColor;
+		return itemArt(item, { frame: frame?.frame ?? 0, owner: itemOwner(item, frame!, color) }) ?? [];
+	});
 
 	// ── KO effects (utils/viewer/koEffects.ts): Melee-style blast off the sides / bottom, star off the top ──
 	export let koEffects = true;
@@ -397,6 +420,9 @@
 						<rect x="-11" y="-2.6" width="22" height="1" rx="0.5" fill={rd.innerColor} opacity="0.8" />
 					</g>
 				{/if}
+				{#if rd.effect?.behind}
+					<ViewerArt art={rd.effect} />
+				{/if}
 				{#if rd.path && rd.starPlace}
 					<g transform={rd.starPlace}>
 						<g class="star-spin" style={`transform: rotate(${rd.starSpin ?? 0}deg)`}>
@@ -417,18 +443,13 @@
 				{#if rd.shield}
 					<circle cx={rd.shield.cx} cy={rd.shield.cy} r={rd.shield.r} fill={rd.shield.color} opacity="0.6" />
 				{/if}
-				{#if rd.shine}
-					<path d="M0 7L6.06 3.5V-3.5L0 -7L-6.06 -3.5V3.5Z" transform={`translate(${rd.shine.x} ${rd.shine.y})`} fill="#8abce9" fill-opacity="0.35" stroke="#8abce9" stroke-width="1.8" />
+				{#if rd.effect && !rd.effect.behind}
+					<ViewerArt art={rd.effect} />
 				{/if}
 			{/each}
 
-			{#each items as item, i (i)}
-				<ViewerItem
-					{item}
-					ownerX={item.owner != null ? frame?.players?.[item.owner]?.post?.positionX ?? null : null}
-					ownerY={item.owner != null ? frame?.players?.[item.owner]?.post?.positionY ?? null : null}
-					ownerFacing={(item.owner != null ? frame?.players?.[item.owner]?.post?.facingDirection : 1) ?? 1}
-				/>
+			{#each items as art, i (i)}
+				<ViewerArt {art} />
 			{/each}
 
 			{#each effects as e (e.id)}

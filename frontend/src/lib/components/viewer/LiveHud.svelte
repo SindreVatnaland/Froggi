@@ -13,6 +13,9 @@
 	export let p2Name = 'Player 2';
 	export let p1Index = 0;
 	export let p2Index = 1;
+	/** By port; without one the names above, else P3 and P4. */
+	export let names: Record<number, string> = {};
+	/** As the players stand below: `scoreByPort` (utils/sides). */
 	export let score: number[] = [0, 0];
 	/** Off for a lighter HUD (highlight replays): no set score, no names — players, percent, stocks, timer. */
 	export let showScore = true;
@@ -27,7 +30,7 @@
 		.map((p) => ({
 			...p,
 			port: p.playerIndex + 1,
-			name: p.playerIndex === p1Index ? p1Name : p.playerIndex === p2Index ? p2Name : `P${p.playerIndex + 1}`,
+			name: names[p.playerIndex] || (p.playerIndex === p1Index ? p1Name : p.playerIndex === p2Index ? p2Name : `P${p.playerIndex + 1}`),
 			color: settings?.isTeams && p.teamId != null ? TEAM_COLOR[p.teamId] ?? '#fff' : PORT_COLOR[p.playerIndex] ?? '#fff',
 			post: frame?.players?.[p.playerIndex]?.post,
 		}))

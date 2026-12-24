@@ -6,6 +6,7 @@
 	 */
 	import { gameFrame, gameSettings, currentPlayers, gameScore, gameState } from '$lib/utils/store.svelte';
 	import { InGameState } from '$lib/models/enum';
+	import { scoreByPort } from '$lib/utils/sides';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
@@ -19,8 +20,7 @@
 
 	$: p1Index = $currentPlayers?.[0]?.playerIndex ?? 0;
 	$: p2Index = $currentPlayers?.[1]?.playerIndex ?? 1;
-	$: p1Name = $currentPlayers?.[0]?.displayName || 'Player 1';
-	$: p2Name = $currentPlayers?.[1]?.displayName || 'Player 2';
+	$: names = Object.fromEntries(($currentPlayers ?? []).map((p) => [p.playerIndex, p.displayName]));
 </script>
 
 <main class="live-root" class:playing={hasGame}>
@@ -28,7 +28,7 @@
 		<div class="live-stage">
 			<GameStateRender {settings} {frame} camera="live" />
 		</div>
-		<LiveHud {settings} {frame} {p1Name} {p2Name} {p1Index} {p2Index} score={$gameScore} />
+		<LiveHud {settings} {frame} {names} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} />
 	{:else}
 		<div class="live-idle">
 			<img src="/icon.png" alt="Froggi" class="idle-icon" />
@@ -42,7 +42,7 @@
 <style>
 	.live-root { position: fixed; inset: 0; overflow: hidden; }
 	/* The game itself is dark. */
-	.playing { background: #0b0e13; }
+	.playing { --secondary-color: #d1d1d1; background: #0b0e13; }
 	.live-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 	.live-idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; font-size: 0.875rem; }
 	.idle-icon { width: 4.5rem; height: 4.5rem; }

@@ -1,0 +1,69 @@
+<script lang="ts">
+	/** The game being played, drawn from its data as on /live. Before its first frame and between the games of a set: who plays. */
+	import { InGameState } from '$lib/models/enum';
+	import { resolvePack } from '$lib/models/types/assetPack';
+	import type { FrameEntryType } from '$lib/models/types/slippiTypes';
+	import PackImage from '$lib/components/PackImage.svelte';
+	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
+	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
+	import { scoreByPort } from '$lib/utils/sides';
+	import { assetPacks, currentPlayers, gameFrame, gameSettings, gameState, isElectron, urls } from '$lib/utils/store.svelte';
+	import { onMount } from 'svelte';
+
+	/** Of the two sides, and their games so far. */
+	export let names: [string, string];
+	export let score: [number, number];
+
+	$: playing = $gameState === InGameState.Running || $gameState === InGameState.Paused;
+	// Every second frame: 30 pictures a second are enough here, and a phone shows this page too. None while nobody looks.
+	let frame: FrameEntryType | null = null;
+	$: if (!playing) frame = null;
+	onMount(() =>
+		gameFrame.subscribe((now) => {
+			if (playing && !document.hidden && now?.players && (!frame || now.frame < frame.frame || now.frame > frame.frame + 1)) frame = now;
+		}),
+	);
+
+	// In doubles the players come as Team 1, Team 2, Team 1, Team 2.
+	$: teams = !!$gameSettings?.isTeams;
+	$: sides = [0, 1].map((side) => $currentPlayers.filter((_, i) => (teams ? i % 2 === side : i === side)));
+	$: byPort = Object.fromEntries(sides.flatMap((side, i) => side.map((p) => [p.playerIndex, teams ? p.displayName : names[i]])));
+	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
+</script>
+
+<div class="frame live">
+	{#if frame && $gameSettings?.stageId != null}
+		<div class="game"><GameStateRender settings={$gameSettings} {frame} camera="live" /></div>
+		<LiveHud settings={$gameSettings} {frame} names={byPort} score={scoreByPort($currentPlayers, score)} />
+		{#if $gameState === InGameState.Paused}<span class="tag tag-warning paused">Paused</span>{/if}
+	{:else}
+		<div class="sides">
+			{#each sides as side, i}
+				<div class="side">
+					<div class="people">
+						{#each side as { characterId, characterColor, playerIndex } (playerIndex)}
+							<div class="person"><PackImage {...resolvePack($assetPacks, i ? 'builtin-render-right' : 'builtin-render-left', characterId ?? 0, characterColor ?? 0, resourceBase)} fit="crop" alt="" /></div>
+						{/each}
+					</div>
+					<span class="name">{names[i]}</span>
+				</div>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	/* Dark like the game itself, in both themes. */
+	.live { --secondary-color: #d1d1d1; position: relative; overflow: hidden; aspect-ratio: 16 / 9; background: #0b0e13; color: #fff; }
+	.game { position: absolute; inset: 0; }
+	.paused { position: absolute; top: 0.75rem; left: 0.75rem; }
+	/* The close-ups end at the box's edges and at thin lines, never in the air. */
+	.sides { --line: 1px solid rgb(255 255 255 / 0.18); position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; }
+	.side { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+	.side + .side { border-left: var(--line); }
+	.people { display: grid; flex: 1; grid-auto-rows: minmax(0, 1fr); min-height: 0; }
+	.person + .person { border-top: var(--line); }
+	.name { overflow: hidden; border-top: var(--line); padding: 0.5rem 0.875rem; font-weight: 600; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+	/* A phone: the game's own shape. */
+	@media (max-width: 640px) { .live { aspect-ratio: 73 / 60; } }
+</style>
