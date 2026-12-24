@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Froggi: Stream &amp; tournament tool for Melee</title>
   <link rel="icon" type="image/png" href="icon.png" />
-  <meta name="description" content="Froggi is a free desktop app for Super Smash Bros. Melee: live Slippi overlays for OBS, stage striking on phones, a tournament dashboard, automation, highlights, minigames and a built-in MCP server for AI." />
+  <meta name="description" content="Froggi is a free desktop app for Super Smash Bros. Melee: live Slippi overlays for OBS, stage striking on phones, a tournament dashboard, automation, highlights, minigames and an AI chat that builds with you." />
   <meta name="keywords" content="Slippi, Melee, SSBM, stream overlay, OBS overlay, tournament, stage striking, Froggi, ranked overlay, doubles overlay" />
 
   <meta property="og:title" content="Froggi: Stream &amp; tournament tool for Melee" />
@@ -28,19 +28,25 @@
       <h1>Stream and tournament tool for Super Smash Bros. Melee</h1>
       <p class="lead">Live overlays, stage striking on phones, automation and minigames, straight from Slippi.</p>
       <div class="download">
-        <a class="btn btn-main" id="dl-btn" href="https://github.com/SindreVatnaland/Froggi/releases">Download Froggi</a>
-        <p class="note" id="dl-sub">For Windows, macOS and Linux</p>
+        <div>
+          <a class="btn btn-main" id="dl-btn" href="https://github.com/SindreVatnaland/Froggi/releases">Download Froggi</a>
+          <p class="note" id="dl-sub">For Windows, macOS and Linux</p>
+        </div>
+        <div class="beta">
+          <a class="btn" id="beta-btn" href="https://github.com/SindreVatnaland/Froggi/releases">Try the 2.0 beta</a>
+          <p class="note" id="beta-sub">A test version</p>
+        </div>
       </div>
       <div class="others">
         <a id="dl-win" href="https://github.com/SindreVatnaland/Froggi/releases">Windows</a>
         <a id="dl-mac" href="https://github.com/SindreVatnaland/Froggi/releases">macOS</a>
         <a id="dl-linux" href="https://github.com/SindreVatnaland/Froggi/releases">Linux</a>
-        <a href="https://github.com/SindreVatnaland/Froggi/releases">Get the Froggi 2 beta</a>
       </div>
+      <p class="beta note">This site shows the 2.0 beta.</p>
     </div>
     <figure>
-      <div class="viewer" data-froggi-viewer></div>
-      <figcaption>A sample game, drawn live in your browser.</figcaption>
+      <img src="image/site/hero.jpg" width="1440" height="810" alt="A Melee game on stream with a Froggi overlay: characters, names and score beside the game, stocks and percent on it" />
+      <figcaption>A stream with Froggi's overlays.</figcaption>
     </figure>
   </section>
 
@@ -52,7 +58,6 @@
       <div class="frame">
         <a class="row on" href="features/live-overlays.html"><span class="grow"><b>Live overlays</b><span class="note">Percent, stocks, rank, win chance and more. Build your own or start from a demo.</span></span></a>
         <a class="row" href="features/obs-one-click.html"><span class="grow"><b>OBS in one click</b><span class="note">Adds your overlay and switches scenes by itself.</span></span></a>
-        <a class="row" href="features/share-live-game.html"><span class="grow"><b>Share your live game</b><span class="note">Send a link and friends watch your game live in their browser.</span></span></a>
         <a class="row" href="features/game-window.html"><span class="grow"><b>On the game window</b><span class="note">Overlays right on the Dolphin game window, on Windows.</span></span></a>
         <a class="row" href="features/highlights.html"><span class="grow"><b>Highlights</b><span class="note">The best moments of each game, set and day, as video or redrawn from the replay.</span></span></a>
         <a class="row" href="features/singles-doubles.html"><span class="grow"><b>Singles &amp; doubles</b><span class="note">Every element works for all four players.</span></span></a>
@@ -60,25 +65,47 @@
       <div class="view" aria-hidden="true">
         <a href="features/live-overlays.html" tabindex="-1"><img src="image/site/live-overlays/editor.png" alt="" loading="lazy" /></a>
         <a href="features/obs-one-click.html" tabindex="-1" hidden><img src="image/tutorial/integrate-obs/obs-live-preview.png" alt="" loading="lazy" /></a>
-        <a href="features/share-live-game.html" tabindex="-1" hidden><img src="image/site/share-live-game/live.png" alt="" loading="lazy" /></a>
-        <a href="features/game-window.html" tabindex="-1" hidden><img src="image/site/game-window/scoreboard.png" alt="" loading="lazy" /></a>
+        <a href="features/game-window.html" tabindex="-1" hidden><img src="image/site/game-window/hud.png" alt="" loading="lazy" /></a>
         <a href="features/highlights.html" tabindex="-1" hidden><img src="image/site/highlights/moment.png" alt="" loading="lazy" /></a>
         <a href="features/singles-doubles.html" tabindex="-1" hidden><img src="image/site/singles-doubles/doubles.png" alt="" loading="lazy" /></a>
       </div>
     </div>
   </section>
 
+  <section class="features share">
+    <div>
+      <h2>Share your live game</h2>
+      <p class="lead">Send a friend a link and they watch your game live in their browser.</p>
+      <p class="sent">Watch me play! <u>nova.example/live</u></p>
+      <a class="btn" href="features/share-live-game.html">See more</a>
+    </div>
+    <figure><div class="browser"><p class="bar"><span class="address">nova.example/live</span></p><div class="viewer" data-froggi-viewer></div></div><figcaption>A sample game. Your friend sees yours while you play it.</figcaption></figure>
+  </section>
+
   <section class="features">
     <h2>Build with AI</h2>
     <div class="pair">
       <div class="frame">
-        <a class="row on" href="features/mcp-server.html"><span class="grow"><b>Built-in MCP server</b><span class="note">Connect Claude, Cursor or VS Code and build overlays, flows and your OBS setup by chatting.</span></span></a>
-        <a class="row" href="features/ai-fixes.html"><span class="grow"><b>Quick fixes</b><span class="note">Your AI reads Froggi's logs and helps you fix things fast.</span></span></a>
+        <a class="row on" href="features/ai-chat.html#colors"><span class="grow"><b>Make me a scoreboard in purple and mint.</b><span class="note">A scoreboard in your colors</span></span></a>
+        <a class="row" href="features/ai-chat.html#drawing"><span class="grow"><b>Can you build what I drew?</b><span class="note">Your drawing as a real overlay</span></span></a>
+        <a class="row" href="features/ai-chat.html#light"><span class="grow"><b>Turn the light in my room red on my last stock.</b><span class="note">A flow for your lights</span></span></a>
+        <a class="row" href="features/ai-chat.html#set"><span class="grow"><b>Game 2 was won by Nova.</b><span class="note">The right score, everywhere</span></span></a>
+        <a class="row" href="features/ai-chat.html#falco"><span class="grow"><b>How do I do against Falco?</b><span class="note">Answers from your own games</span></span></a>
+        <a class="row" href="features/ai-chat.html#discord"><span class="grow"><b>Post our result on Discord after every set.</b><span class="note">A flow that posts for you</span></span></a>
       </div>
       <div class="view" aria-hidden="true">
-        <a href="features/mcp-server.html" tabindex="-1"><ul class="asks"><li>Build me an Ultimate-style HUD for a 4:3 game window.</li><li>Flash my lights when I lose my last stock.</li><li>Add my overlay to OBS.</li></ul></a>
-        <a href="features/ai-fixes.html" tabindex="-1" hidden><ul class="asks"><li>My overlay is empty in OBS. What happened?</li><li>Why did the scene change in the middle of the game?</li><li>Send a crash report to the developer.</li></ul></a>
+        <a href="features/ai-chat.html#colors" tabindex="-1"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Make me a scoreboard in purple and mint.</p><p>Done. Characters, names and score stand beside your game.</p></div></div><img class="result" src="image/site/ai-chat/colors.jpg" alt="A scoreboard in your colors" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#drawing" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine"><img src="image/site/ai-chat/sketch.png" alt="A drawing of an overlay" />Can you build what I drew?</p><p>Here it is, with live names, stocks, percent and score.</p></div></div><img class="result" src="image/site/ai-chat/drawing.jpg" alt="Your drawing as a real overlay" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#light" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">ChatGPT<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Turn the light in my room red on my last stock.</p><p>Done. One stock left, and your light turns red.</p></div></div><img class="result" src="image/site/ai-chat/light.png" alt="A flow for your lights" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#set" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Game 2 was won by Nova.</p><p>Fixed. Nova leads 2-0, on stream too.</p></div></div><img class="result" src="image/site/ai-chat/set.png" alt="The right score, everywhere" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#falco" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">How do I do against Falco?</p><p>You won 37 of 64 games, that is 58%. Battlefield is your best stage.</p><p class="mine">Show that on my waiting screen.</p><p>Done.</p></div></div><img class="result" src="image/site/ai-chat/falco.jpg" alt="Answers from your own games" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#discord" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">ChatGPT<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Post our result on Discord after every set.</p><p>Done. Your channel gets the score and a picture of the stats.</p></div></div><img class="result" src="image/site/ai-chat/discord.png" alt="A flow that posts for you" loading="lazy" /></div></a>
       </div>
+    </div>
+    <div class="frame pages">
+      <a class="row" href="features/ai-chat.html"><span class="grow"><b>AI chat</b><span class="note">Claude, ChatGPT and others right beside the app. Ask in your own words.</span></span></a>
+      <a class="row" href="features/mcp-server.html"><span class="grow"><b>Built-in MCP server</b><span class="note">Build overlays, flows and your OBS setup from the AI app you already use, like Claude, Cursor or VS Code.</span></span></a>
+      <a class="row" href="features/ai-fixes.html"><span class="grow"><b>Quick fixes</b><span class="note">Your AI reads Froggi's logs and helps you fix things fast.</span></span></a>
     </div>
   </section>
 
@@ -137,52 +164,48 @@
     rows.forEach((row) => ['pointerenter', 'focus'].forEach((on) => row.addEventListener(on, () => show(row))));
   });
 </script>
-<script>
-  // The newest stable (non-beta) release that has a file for this OS (files are uploaded OS by OS, so the
-  // newest release may not have this OS's file yet). Betas: the link beside the systems.
+<script id="downloads">
+  // Two buttons, each with the visitor's file: the newest stable release, and the newest beta. Files are uploaded OS by OS,
+  // so the newest release may not have this one yet: then the one before it. No answer from GitHub: both lead to the releases.
   (async function () {
-    const RELEASES = 'https://github.com/SindreVatnaland/Froggi/releases';
-    const LATEST = 'https://api.github.com/repos/SindreVatnaland/Froggi/releases/latest';
-    const API = 'https://api.github.com/repos/SindreVatnaland/Froggi/releases?per_page=100';
+    const API = 'https://api.github.com/repos/SindreVatnaland/Froggi/releases';
     const ua = navigator.userAgent;
-    const os = /Win/i.test(ua) ? 'win' : /Mac/i.test(ua) && !(navigator.maxTouchPoints > 1) ? 'mac' : /Linux/i.test(ua) && !/Android/i.test(ua) ? 'linux' : null;
+    const os = /Win/i.test(ua) ? 'win' : /Macintosh/i.test(ua) && !(navigator.maxTouchPoints > 1) ? 'mac' : /Linux/i.test(ua) && !/Android/i.test(ua) ? 'linux' : null;
     const isArm = /arm|aarch/i.test(navigator.platform || ua);
-    const btn = document.getElementById('dl-btn');
-    const sub = document.getElementById('dl-sub');
-    if (!os) return;
-    document.getElementById('dl-' + os).hidden = true;
-    btn.textContent = 'Download for ' + { win: 'Windows', mac: 'macOS', linux: 'Linux' }[os];
-    sub.textContent = 'Finding the newest version…';
+    const el = (id) => document.getElementById(id);
+    if (os) {
+      el('dl-' + os).hidden = true;
+      el('dl-btn').textContent = 'Download for ' + { win: 'Windows', mac: 'macOS', linux: 'Linux' }[os];
+      el('dl-sub').textContent = 'Finding the newest version…';
+    }
 
     const pick = (assets) => {
       if (os === 'mac') {
         const dmgs = assets.filter((a) => a.name.endsWith('.dmg'));
         return dmgs.find((a) => (isArm ? /arm64/i : /x64/i).test(a.name)) || dmgs[0];
       }
-      if (os === 'win') return assets.find((a) => a.name.endsWith('.exe'));
-      return assets.find((a) => a.name.endsWith('.AppImage'));
+      return assets.find((a) => a.name.endsWith(os === 'win' ? '.exe' : '.AppImage'));
     };
-    try {
-      // GitHub's "latest" = the newest stable release; if it lacks this OS's file, the newest stable one that has it.
-      const latest = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' } }).then((r) => (r.ok ? r.json() : null));
-      const candidates = [latest].filter(Boolean);
-      if (!latest || !pick(latest.assets || [])) {
-        const res = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } });
-        if (!res.ok) throw new Error('API error');
-        candidates.push(...(await res.json()).filter((r) => !r.draft && !r.prerelease).sort((x, y) => new Date(y.published_at) - new Date(x.published_at)));
-      }
-      for (const r of candidates) {
-        const asset = pick(r.assets || []);
-        if (!asset) continue;
-        btn.href = asset.browser_download_url;
-        sub.textContent = 'Version ' + r.tag_name.replace(/^v/, '') + ', ' + Math.round(asset.size / 1e6) + ' MB';
-        return;
-      }
-      throw new Error('no file');
-    } catch (_) {
-      btn.href = RELEASES;
-      sub.textContent = 'Pick your file on the next page';
-    }
+    const ask = (path) => fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    // "latest" = the newest stable one: with this many betas it can be missing in the list.
+    const [latest, list] = await Promise.all([ask('/latest'), ask('?per_page=100')]);
+    const newest = (all) => all.filter((r) => r && !r.draft).sort((a, b) => new Date(b.published_at) - new Date(a.published_at));
+    const stable = newest([latest, ...(list || []).filter((r) => !r.prerelease)]);
+    const betas = newest((list || []).filter((r) => r.prerelease));
+    // The beta became the stable version: one button is enough.
+    if (betas[0] && stable[0] && new Date(stable[0].published_at) > new Date(betas[0].published_at)) document.querySelectorAll('.beta').forEach((e) => (e.hidden = true));
+    if (!os) return;
+
+    const offer = (releases, btn, sub, words) => {
+      const release = releases.find((r) => pick(r.assets || []));
+      if (!release) return false;
+      const file = pick(release.assets);
+      el(btn).href = file.browser_download_url;
+      el(sub).textContent = words(release.tag_name.replace(/^v/, ''), Math.round(file.size / 1e6) + ' MB');
+      return true;
+    };
+    if (!offer(stable, 'dl-btn', 'dl-sub', (version, size) => 'Version ' + version + ', ' + size)) el('dl-sub').textContent = 'Pick your file on the next page';
+    offer(betas, 'beta-btn', 'beta-sub', (version) => 'A test version, ' + version.replace(/^.*-/, ''));
   })();
 </script>
 

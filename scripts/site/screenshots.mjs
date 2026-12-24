@@ -200,9 +200,9 @@ async function chatPicture() {
 	await sleep(2000);
 	const { overlayId } = await tool('duplicate_overlay', { overlayId: 'scoreboard', title: 'My scoreboard' });
 	const { inGame } = await tool('get_overlay', { overlayId, verbose: true });
-	const scores = inGame.layers.flatMap((l) => l.items).filter((i) => [CustomElement.MatchPlayer1Score, CustomElement.MatchPlayer2Score].includes(i.elementId));
+	const scores = inGame.layers.flatMap((l) => l.items).filter((i) => [CustomElement.CurrentSetGameRecentPlayer1Score, CustomElement.CurrentSetGameRecentPlayer2Score].includes(i.elementId));
 	const version = (title, type, options) => ({ title, changes: scores.map(({ id }) => ({ itemId: id, payload: { animationTrigger: { in: { type, options: { duration: 400, easing: 'backOut', ...options } }, elementTriggers: [{ source: 'self', when: 'change' }] } } })) });
-	const { shown, shape } = await tool('preview_overlay_options', { overlayId, background: 'melee-16x9-default', options: [version('Pop', 'scale', { start: 0.4 }), version('Drop in', 'fly', { y: -40 })] });
+	const { shown, shape } = await tool('preview_overlay_options', { overlayId, background: 'melee-4x3-no-hud', options: [version('Pop', 'scale', { start: 0.4 }), version('Drop in', 'fly', { y: -40 })] });
 	await win.send('Emulation.setDeviceMetricsOverride', { width: 1300, height: 780, deviceScaleFactor: 1.5, mobile: false });
 	await open(`/obs/overlay/${overlayId}`, 4000);
 	await press({ text: 'In game' });
@@ -218,7 +218,7 @@ async function chatPicture() {
 			{ kind: 'text', text: 'Which one do you like?' },
 		] },
 	];
-	const status = { ai: 'claude', setup: 'ready', models: [{ id: 'opus', name: 'Opus', efforts: ['low', 'medium', 'high'] }], model: 'opus', effort: 'high', busy: false, signingIn: false, hasKey: true, plan: false, cost: 0.12, usage: null };
+	const status = { ai: 'claude', setup: 'ready', models: [{ id: 'opus', name: 'Opus', efforts: ['low', 'medium', 'high'] }], model: 'opus', effort: 'high', busy: false, signingIn: false, hasKey: true, cost: 0.12, usage: null };
 	await stores(`s.chatStatus.set(${JSON.stringify(status)}); s.chatMessages.set(${JSON.stringify(messages)})`);
 	await sleep(7000); // the versions load
 	return (await win.send('Page.captureScreenshot', { format: 'jpeg', quality: 85 })).data;

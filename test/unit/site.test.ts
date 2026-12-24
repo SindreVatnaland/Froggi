@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import vm from 'vm';
 import { SITE_FEATURES, siteShotSrc } from '../../frontend/src/lib/content/site';
+import { CHAT_AIS } from '../../frontend/src/lib/models/types/chat';
 import { TUTORIALS } from '../../frontend/src/lib/content/tutorials';
 import { renderSource } from '../../scripts/site/generateSite';
 import { TUTORIAL_SHOTS } from '../../scripts/site/tutorialShots';
@@ -51,5 +53,66 @@ describe('site feature pages', () => {
 			expect(fs.existsSync(path.join(ROOT, 'docs/features', `${f.id}.html`))).toBe(true);
 			expect(index).toContain(`href="features/${f.id}.html"`);
 		}
+	});
+
+	it('start.gg is named on the privacy page only, and nobody reads "Claude Code"', () => {
+		expect(PAGES.filter((f) => /start\.gg/i.test(read(f)))).toEqual(['docs/privacy.html']);
+		expect(PAGES.filter((f) => f !== 'docs/privacy.html' && /Claude Code/.test(read(f)))).toEqual([]);
+	});
+
+	it('the sample game stands in a browser with a made-up address, not at the top of the landing page', () => {
+		const index = read('docs/index.html');
+		expect(index.slice(0, index.indexOf('id="features"'))).not.toContain('data-froggi-viewer');
+		for (const page of [index, read('docs/features/share-live-game.html')]) expect(page).toMatch(/class="address">[\w.-]+\.example\/live<\/span><\/p><div class="viewer"/);
+	});
+
+	it('every chat example names an AI of the chat, ends with its answer and stands on both pages', () => {
+		const examples = SITE_FEATURES.flatMap((f) => f.examples ?? []);
+		expect(examples.length).toBeGreaterThan(4);
+		for (const e of examples) {
+			expect(Object.values(CHAT_AIS).map((ai) => ai.name)).toContain(e.ai);
+			expect(e.talk.length % 2).toBe(0);
+			expect(read('docs/index.html')).toContain(`href="features/ai-chat.html#${e.id}"`);
+			expect(read('docs/features/ai-chat.html')).toContain(`<section id="${e.id}">`);
+		}
+	});
+});
+
+describe('the download buttons', () => {
+	const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+	const release = (tag: string, day: string, files = ['.exe', '-arm64.dmg', '-x64.dmg', '.AppImage']) => ({
+		tag_name: tag, prerelease: tag.includes('beta'), draft: false, published_at: day, assets: files.map((end) => ({ name: `Froggi${end}`, size: 1.5e8, browser_download_url: `${tag}${end}` })),
+	});
+	const STABLE = release('v1.0.17', '2025-06-01'), BETA = release('v2.0.0-beta.102', '2026-12-24'), OLDER = release('v2.0.0-beta.101', '2026-12-23');
+	/** The landing page's own script with this visitor and this answer from GitHub (null = none). */
+	const visit = async (userAgent: string, list: ReturnType<typeof release>[] | null, latest = STABLE) => {
+		const make = () => ({ href: 'releases', textContent: '', hidden: false });
+		const all: Record<string, ReturnType<typeof make>> = {}, beta = [make()];
+		const document = { getElementById: (id: string) => (all[id] ??= make()), querySelectorAll: () => beta };
+		const fetch = async (url: string) => {
+			if (!list) throw new Error('offline');
+			return { ok: true, json: async () => (url.endsWith('/latest') ? latest : list) };
+		};
+		const script = /<script id="downloads">([\s\S]*?)<\/script>/.exec(read('docs/index.html'))![1];
+		vm.runInNewContext(script, { document, fetch, navigator: { userAgent, platform: '', maxTouchPoints: 0 } });
+		await new Promise((done) => setTimeout(done, 20));
+		return { stable: all['dl-btn']?.href ?? 'releases', beta: all['beta-btn']?.href ?? 'releases', betaNote: all['beta-sub']?.textContent, betaHidden: beta[0].hidden };
+	};
+
+	it('the main one gives the stable version, the other one the newest beta', async () => {
+		expect(await visit(WINDOWS, [BETA, OLDER])).toEqual({ stable: 'v1.0.17.exe', beta: 'v2.0.0-beta.102.exe', betaNote: 'A test version, beta.102', betaHidden: false });
+	});
+
+	it("a beta that still lacks this system's file: the one before it", async () => {
+		expect((await visit(WINDOWS, [release('v2.0.0-beta.102', '2026-12-24', ['-arm64.dmg']), OLDER])).beta).toBe('v2.0.0-beta.101.exe');
+	});
+
+	it('no answer, or a phone: both lead to the releases page', async () => {
+		expect(await visit(WINDOWS, null)).toMatchObject({ stable: 'releases', beta: 'releases', betaHidden: false });
+		expect(await visit(IPHONE, [BETA])).toMatchObject({ stable: 'releases', beta: 'releases' });
+	});
+
+	it('the stable version is newer than the last beta: the beta button is gone', async () => {
+		expect(await visit(WINDOWS, [BETA], release('v2.0.0', '2027-02-01'))).toMatchObject({ stable: 'v2.0.0.exe', betaHidden: true });
 	});
 });

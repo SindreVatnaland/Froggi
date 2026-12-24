@@ -40,10 +40,11 @@ a.row:focus-visible { outline-offset: -3px; }
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; padding-block: 3.5rem; }
 .hero h1 { font-size: clamp(2rem, 1.2rem + 2.4vw, 2.875rem); }
 .hero .lead { margin-top: 1rem; max-width: 26rem; font-size: 1.0625rem; }
-.download { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; margin-top: 1.75rem; }
-.download .btn { height: 2.75rem; padding: 0 1.25rem; font-size: 1rem; }
-.download .note { overflow-wrap: anywhere; }
-.others { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.75rem; font-size: 0.9375rem; }
+.download { display: flex; flex-wrap: wrap; gap: 1rem 0.75rem; margin-top: 1.75rem; }
+.download .btn { height: 2.75rem; padding: 0 1.125rem; font-size: 1rem; }
+.download .note { margin-top: 0.5rem; }
+.others { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 1rem; font-size: 0.9375rem; }
+.others + .note { margin-top: 0.75rem; }
 
 .features { padding-block: 1.75rem; }
 .features h2 { margin-bottom: 0.875rem; }
@@ -54,9 +55,15 @@ a.row:focus-visible { outline-offset: -3px; }
 .view { position: relative; display: grid; place-items: center; min-height: 22rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--tint); overflow: hidden; }
 /* All of a list's pictures lie in one cell, and the high ones count while they are hidden: the box never changes its height. */
 .view > a { grid-area: 1 / 1; display: grid; place-items: center; width: 100%; height: 100%; text-decoration: none; }
-.view > a[hidden]:has(.asks, .dc-card) { display: grid !important; visibility: hidden; }
+.view > a[hidden]:has(.example, .dc-card) { display: grid !important; visibility: hidden; }
 .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.view:has(> a .asks), .view:has(> .asks) { min-height: 0; }
+.view:has(.example), .view:has(> .asks) { min-height: 0; }
+.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.25rem; }
+.pages .row + .row { border-top: 0; border-left: 1px solid var(--line); }
+.share { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; }
+.share .sent { margin-top: 1rem; }
+figure > .sent { margin-bottom: 0.75rem; }
+.share .btn { margin-top: 1.25rem; }
 
 .support { padding-block: 1.75rem 3.5rem; }
 .support h2 { margin-bottom: 0.875rem; }
@@ -115,20 +122,45 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 .view .dc-card img { position: static; object-fit: cover; }
 .view .dc-card .dc-badge { position: absolute; inset: auto -6px -6px auto; width: 1.875rem; height: 1.875rem; }
 
+/* The live part in a browser, and the message that brought the link. */
+.browser { border: 1px solid var(--ink); border-radius: 0.375rem; overflow: hidden; }
+.browser .viewer { border: 0; border-radius: 0; }
+.bar { display: flex; justify-content: center; padding: 0.5rem; border-bottom: 1px solid var(--line); }
+.address { width: min(100%, 22rem); padding: 0.1875rem 0.75rem; border-radius: 0.25rem; background: var(--tint); font-size: 0.875rem; text-align: center; }
+.sent { width: fit-content; padding: 0.55rem 0.8rem; border-radius: 0.375rem; background: var(--tint); }
+
+/* A chat as in the app's panel, and what came out of it. */
+.chat { display: flex; flex-direction: column; min-width: 0; background: var(--paper); font-size: 0.9375rem; }
+.chat svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ai { display: flex; align-items: center; gap: 0.25rem; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--line); font-weight: 600; }
+.talk { flex: 1; display: flex; flex-direction: column; gap: 0.75rem; padding: 0.9rem; }
+.mine { align-self: flex-end; max-width: 88%; padding: 0.55rem 0.8rem; border-radius: 0.375rem; background: var(--tint); }
+.example { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.example .chat { flex: 1; }
+.example .result { position: static; width: 100%; height: auto; aspect-ratio: 16 / 9; border-top: 1px solid var(--line); object-fit: contain; background: var(--tint); }
+.example .mine img { position: static; width: 6.5rem; height: auto; margin-bottom: 0.375rem; border-radius: 0.25rem; }
+.examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem 1.25rem; }
+.examples section { display: flex; flex-direction: column; gap: 0.75rem; scroll-margin-top: 1.5rem; }
+.examples h2 { font-size: 1.125rem; }
+
 /* What you can ask an AI: a chat's own bubbles. */
 .asks { display: flex; flex-direction: column; align-items: flex-end; gap: 0.625rem; width: min(100%, 32rem); padding: 1.25rem; list-style: none; }
 .asks li { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--paper); }
 
 @media (max-width: 56rem) {
-  .hero, .pair { grid-template-columns: minmax(0, 1fr); }
+  .hero, .pair, .share { grid-template-columns: minmax(0, 1fr); }
   .hero { gap: 2rem; padding-block: 2rem 1.5rem; }
   .pair .view { order: -1; min-height: 0; aspect-ratio: 16 / 10; }
-  .pair .view:has(> a .asks) { aspect-ratio: auto; }
+  .pair .view:has(.example) { aspect-ratio: auto; }
+  .view > a[hidden]:has(.example) { display: none !important; }
+  .share { gap: 1.25rem; }
+  .pages { grid-template-columns: minmax(0, 1fr); }
+  .pages .row + .row { border-top: 1px solid var(--line); border-left: 0; }
   a.row.on { background: none; }
 }
 @media (max-width: 40rem) {
   .topbar .quiet { display: none; }
-  .shots, .split { grid-template-columns: minmax(0, 1fr); }
+  .shots, .split, .examples { grid-template-columns: minmax(0, 1fr); }
   .split-side { width: min(100%, 18rem); margin-inline: auto; }
   .support .row { flex-wrap: wrap; }
 }

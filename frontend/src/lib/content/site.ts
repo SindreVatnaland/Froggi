@@ -4,7 +4,7 @@ import type { MessageEvents } from '../utils/customEventEmitter';
 /**
  * The GitHub Pages site (docs/): one page per landing-page feature card. Pages sell what is possible: pictures
  * first, then a short `intro`; step-by-step setup stays in the app (tutorials + the AI), so visitors aren't
- * overwhelmed, and the only download button is the header's (user decisions). The text and pictures come from the app's own tutorials and
+ * overwhelmed, and the only download buttons are the header's and the landing page's (user decisions). The text and pictures come from the app's own tutorials and
  * explainer topics, so the pages change with the app; `shots` are fresh screenshots taken by `npm run site:shots` (scripts/site/screenshots.mjs, a clean
  * "site" profile) into frontend/static/image/site/<feature>/<shot>.png. `npm run site` (part of every compile)
  * writes the pages: scripts/site/generateSite.ts. test/unit/site.test.ts checks every source and picture exists.
@@ -50,6 +50,20 @@ export const RUNNING_SET: PageShot['page']['messages'] = [
 	{ StrikePlayerConnect: [1] }, { StrikePlayerConnect: [2] },
 ];
 
+/** A short chat with the AI in Froggi, drawn as its panel, and a picture of what came out (in static/image/site/ai-chat, taken by hand). */
+export interface ChatExample {
+	id: string;
+	/** Who answers: a name from CHAT_AIS. */
+	ai: string;
+	/** What the person asks and the AI answers, in turns. */
+	talk: string[];
+	/** A picture the person sent along. */
+	file?: string;
+	/** What comes out, in a few words. */
+	result: string;
+	picture: string;
+}
+
 export interface SiteFeature {
 	id: string;
 	title: string;
@@ -63,12 +77,16 @@ export interface SiteFeature {
 	 * by `npm run site:viewer`); `discordCards` = Discord profile cards showing what Froggi's Rich Presence sends.
 	 */
 	embed?: 'liveViewer' | 'discordCards';
+	/** The live part stands in a browser with this made-up address, and has a part of its own on the landing page. */
+	address?: string;
 	/** What stands under the live part. */
 	embedCaption?: string;
 	/** The picture beside the landing page's list (a path in frontend/static), when it isn't the first shot. */
 	cover?: string;
 	/** What people can ask an AI here, as they write it: shown instead of a picture. */
 	asks?: string[];
+	/** Chats with what came out: the whole page, and the landing page's list with the feature's section. */
+	examples?: ChatExample[];
 }
 
 export interface SiteSection {
@@ -77,8 +95,6 @@ export interface SiteSection {
 }
 
 export const siteShotSrc = (feature: SiteFeature, shot: SiteShot) => `/image/site/${feature.id}/${shot.id}.png`;
-
-const GAME = 'melee-16x9-default';
 
 export const SITE_SECTIONS: SiteSection[] = [
 	{
@@ -89,7 +105,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'Live overlays',
 				card: 'Percent, stocks, rank, win chance and more. Build your own or start from a demo.',
 				shots: [
-					{ id: 'editor', caption: 'The overlay editor: your layers on the left, the overlay in the middle, its settings on the right.', page: { messages: [{ OverlayDuplicate: ['doubles'] }], route: '/obs/overlay', width: 1440, height: 900, waitMs: 3000, clicks: [{ text: 'Doubles (game right, webcams left) - copy' }, { text: 'Edit' }, { text: 'In game' }, { text: 'Team 1 name' }] } },
+					{ id: 'editor', caption: 'The overlay editor: your layers on the left, the overlay in the middle, its settings on the right.', page: { messages: [{ OverlayDuplicate: ['rank-preview'] }], route: '/obs/overlay', width: 1440, height: 900, waitMs: 3000, clicks: [{ text: 'Rank - copy' }, { text: 'Edit' }, { text: 'Menu' }, { text: 'Rank your rank text' }] } },
 				],
 				intro: [{ tutorial: 'new-overlay', pages: ['What you can build'] }],
 			},
@@ -102,21 +118,11 @@ export const SITE_SECTIONS: SiteSection[] = [
 				intro: [{ tutorial: 'integrate-obs', pages: ['What it gives you'] }],
 			},
 			{
-				id: 'share-live-game',
-				title: 'Share your live game',
-				card: 'Send a link and friends watch your game live in their browser.',
-				embed: 'liveViewer',
-				embedCaption: 'A sample game drawn live in your browser, just like friends see it when you share the link.',
-				cover: '/image/site/share-live-game/live.png',
-				shots: [],
-				intro: [{ topic: 'share-live-game' }],
-			},
-			{
 				id: 'game-window',
 				title: 'On the game window',
 				card: 'Overlays right on the Dolphin game window, on Windows.',
 				shots: [
-					{ id: 'scoreboard', caption: 'An overlay on the game itself: the set score above the action.', overlay: { id: 'scoreboard', scene: 'inGame', background: GAME, replay: 'latest', atSeconds: 40 } },
+					{ id: 'hud', caption: 'An overlay on the game itself: percent, stocks, names and timer in your own look.', overlay: { id: 'hud', scene: 'inGame', background: 'melee-4x3-no-hud', replay: 'latest', atSeconds: 40 } },
 				],
 				intro: [{ topic: 'overlay-injection' }],
 			},
@@ -135,9 +141,24 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'Singles & doubles',
 				card: 'Every element works for all four players.',
 				shots: [
-					{ id: 'doubles', caption: 'The Doubles demo: teams, stocks and percent for all four players.', overlay: { id: 'doubles', scene: 'inGame', replay: 'latest', atSeconds: 40 } },
+					{ id: 'doubles', caption: 'The Doubles demo: characters, teams, score, stocks and percent for all four players.', overlay: { id: 'doubles', scene: 'inGame', replay: 'latest', atSeconds: 40 } },
 				],
 				intro: [{ topic: 'overlay-doubles' }],
+			},
+		],
+	},
+	{
+		title: 'Share your live game',
+		features: [
+			{
+				id: 'share-live-game',
+				title: 'Share your live game',
+				card: 'Send a friend a link and they watch your game live in their browser.',
+				embed: 'liveViewer',
+				address: 'nova.example/live',
+				embedCaption: 'A sample game. Your friend sees yours while you play it.',
+				shots: [],
+				intro: [],
 			},
 		],
 	},
@@ -145,10 +166,24 @@ export const SITE_SECTIONS: SiteSection[] = [
 		title: 'Build with AI',
 		features: [
 			{
+				id: 'ai-chat',
+				title: 'AI chat',
+				card: 'Claude, ChatGPT and others right beside the app. Ask in your own words.',
+				shots: [],
+				examples: [
+					{ id: 'colors', ai: 'Claude', talk: ['Make me a scoreboard in purple and mint.', 'Done. Characters, names and score stand beside your game.'], result: 'A scoreboard in your colors', picture: '/image/site/ai-chat/colors.jpg' },
+					{ id: 'drawing', ai: 'Claude', talk: ['Can you build what I drew?', 'Here it is, with live names, stocks, percent and score.'], file: '/image/site/ai-chat/sketch.png', result: 'Your drawing as a real overlay', picture: '/image/site/ai-chat/drawing.jpg' },
+					{ id: 'light', ai: 'ChatGPT', talk: ['Turn the light in my room red on my last stock.', 'Done. One stock left, and your light turns red.'], result: 'A flow for your lights', picture: '/image/site/ai-chat/light.png' },
+					{ id: 'set', ai: 'Claude', talk: ['Game 2 was won by Nova.', 'Fixed. Nova leads 2-0, on stream too.'], result: 'The right score, everywhere', picture: '/image/site/ai-chat/set.png' },
+					{ id: 'falco', ai: 'Claude', talk: ['How do I do against Falco?', 'You won 37 of 64 games, that is 58%. Battlefield is your best stage.', 'Show that on my waiting screen.', 'Done.'], result: 'Answers from your own games', picture: '/image/site/ai-chat/falco.jpg' },
+					{ id: 'discord', ai: 'ChatGPT', talk: ['Post our result on Discord after every set.', 'Done. Your channel gets the score and a picture of the stats.'], result: 'A flow that posts for you', picture: '/image/site/ai-chat/discord.png' },
+				],
+				intro: [{ topic: 'ai-chat' }],
+			},
+			{
 				id: 'mcp-server',
 				title: 'Built-in MCP server',
-				card: 'Connect Claude, Cursor or VS Code and build overlays, flows and your OBS setup by chatting.',
-				asks: ['Build me an Ultimate-style HUD for a 4:3 game window.', 'Flash my lights when I lose my last stock.', 'Add my overlay to OBS.'],
+				card: 'Build overlays, flows and your OBS setup from the AI app you already use, like Claude, Cursor or VS Code.',
 				shots: [{ id: 'settings', caption: 'You decide what your AI sees and what it may change.', page: { route: '/settings', width: 1000, height: 480, scrollTo: 'AI assistant' } }],
 				intro: [{ tutorial: 'ai-assistant', pages: ['What it does'] }],
 			},
