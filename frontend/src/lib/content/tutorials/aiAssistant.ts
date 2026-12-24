@@ -28,7 +28,7 @@ export const aiAssistantTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'Press the **speech bubble** in the left bar. The chat opens beside the app, and every change shows up right there.' },
 				{ type: 'image', src: '/image/tutorial/ai/chat.jpg', caption: 'Choices come as live versions: press play to see the animation, and "Use this" to pick one.' },
-				{ type: 'list', items: ['**Claude** and **ChatGPT**: the chat shows what to install and where to sign in or add an API key.', '**OpenCode**: many models in one program, some of them free.', '**LM Studio**: free models that run on your own computer.', '**Effort**: how long it thinks. More for big builds, less for quick questions.'] },
+				{ type: 'list', items: ['**Claude** and **ChatGPT**: the chat shows what to install. Then sign in with your own account, or add an API key.', '**OpenCode**: many models in one program, some of them free.', '**LM Studio**: free models that run on your own computer.', '**Effort**: how long it thinks. More for big builds, less for quick questions.'] },
 				{ type: 'text', text: 'It knows the page you have open, so *"make this bigger"* is enough. The **clock** at the top holds your earlier chats.' },
 				{ type: 'text', text: 'Hand it your own images, videos and fonts with **+**, or drag them in: *"put this logo top left"*.' },
 				{ type: 'text', text: 'Type `/` for more. `/usage` shows how much you have used. `/mcp` adds other MCP servers, like your smart home or notes, and asks you before a step that changes something there.' },

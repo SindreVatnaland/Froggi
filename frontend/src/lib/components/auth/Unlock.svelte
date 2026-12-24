@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
-	import { accessWait, unlocks } from '$lib/utils/store.svelte';
+	import { accessChecking, unlocks } from '$lib/utils/store.svelte';
 	import { unlock } from './access';
 
 	// The host password, typed on another device. After that it may control Froggi.
 	const dispatch = createEventDispatcher<{ ok: void }>();
 	let key = '';
-	let state: 'idle' | 'checking' | 'wrong' | 'wait' | 'noAnswer' = 'idle';
+	let state: 'idle' | 'checking' | 'wrong' | 'noAnswer' = 'idle';
+
+	/** Also when this device asks by itself, with the password it knows. */
+	$: checking = state === 'checking' || ($accessChecking && !key);
 
 	async function submit() {
 		if (!key.trim() || state === 'checking') return;
@@ -31,12 +34,10 @@
 			bind:value={key}
 			on:input={() => state !== 'checking' && (state = 'idle')}
 		/>
-		<button class="btn btn-main" disabled={!key.trim() || state === 'checking'}>{state === 'checking' ? 'Checking…' : 'Unlock'}</button>
+		<button class="btn btn-main" disabled={!key.trim() || checking}>{checking ? 'Checking…' : 'Unlock'}</button>
 	</div>
 	{#if state === 'wrong'}
 		<p class="answer" role="alert"><span class="dot dot-danger" /> Wrong password</p>
-	{:else if state === 'wait'}
-		<p class="answer" role="alert"><span class="dot dot-danger" /> Too many wrong passwords. Try again in {$accessWait < 90 ? `${$accessWait} seconds` : `${Math.ceil($accessWait / 60)} minutes`}</p>
 	{:else if state === 'noAnswer'}
 		<p class="answer" role="alert"><span class="dot dot-danger" /> No answer. Is Froggi running?</p>
 	{:else}

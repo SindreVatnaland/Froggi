@@ -38,6 +38,10 @@ export class ElectronFroggiStore {
         this.store.set("settings.froggi.crashReportsEnabled", enabled);
     }
 
+    getDiscordStatusEnabled(): boolean {
+        return this.getFroggiConfig().discordStatusEnabled !== false;
+    }
+
     getMcpReadEnabled(): boolean {
         return this.getFroggiConfig().mcpReadEnabled === true;
     }
@@ -135,6 +139,9 @@ export class ElectronFroggiStore {
         });
         this.clientEmitter.on('SetCrashReportsEnabled', (enabled: boolean) => {
             this.setCrashReportsEnabled(enabled);
+        });
+        this.clientEmitter.on('SetDiscordStatusEnabled', (enabled: boolean) => {
+            this.store.set("settings.froggi.discordStatusEnabled", enabled);
         });
         this.clientEmitter.on('SetMcpReadEnabled', (enabled: boolean) => {
             this.setMcpReadEnabled(enabled);

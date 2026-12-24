@@ -28,10 +28,11 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top).',
+					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage, the characters moving with their projectiles and effects, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top).',
 					'"Permanent link" (Tailscale) never changes. "Temporary link" (ngrok) is new each time ngrok starts. Both stay hidden until you click them, and Copy works either way. "Open it in a window" shows it on this computer.',
 					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access.',
-					'Viewers can only watch (up to 5). Controlling Froggi still needs the host password.',
+					'Up to 5 people can watch at a time. Controlling Froggi still needs the host password.',
+					'The same link opens the rest of your Froggi too (public-link), so share it only with people you trust.',
 				],
 			},
 		],
@@ -54,7 +55,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'It works when the Discord desktop app is running on the same computer. Discord\'s own setting (User Settings → Activity Privacy) decides whether others can see it.',
+				text: 'It works when the Discord desktop app is running on the same computer. Turn it off with "Show your game on Discord" in Settings → Privacy (then friends can\'t join from your profile either). Discord\'s own setting (User Settings → Activity Privacy) decides whether others can see it.',
 			},
 		],
 	},
@@ -123,8 +124,9 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'What each AI needs (the chat shows the next step by itself):',
 				items: [
-					'Claude: Claude Code on this computer, and an API key from platform.claude.com (the key button at the top). To use a Claude plan, connect Claude Desktop or Claude Code to Froggi instead (connect-ai-app)',
+					'Claude: Claude Code on this computer, then "Sign in to Claude Code" and finish in the browser, with the person\'s own account and plan. Or an API key from platform.claude.com. If the browser doesn\'t open: run "claude auth login" in a terminal',
 					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser, or an API key',
+					'Everybody signs in with their own account, in the AI\'s own program. Froggi never sees, keeps or passes on a login',
 					'OpenCode: many models in one program. It starts with free ones (they may keep what you write), and /connect in OpenCode adds your own providers, like OpenRouter or Ollama. Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
 					'LM Studio: free models on this computer. Start its server under Developer, turn on "Allow per-request MCPs" in the Server Settings, and download a model with tool use',
 					'The AI assistant switches in Settings decide what it may do: "Read & explain" and "Allow edits"',
@@ -253,7 +255,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors.',
 					'Manually: Settings → Feedback → Bug report, optionally with logs attached.',
-					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Updates.',
+					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Privacy.',
 					'Before anything is sent, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them.',
 				],
 			},

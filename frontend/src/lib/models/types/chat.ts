@@ -51,8 +51,6 @@ export interface ChatStatus {
 	signingIn: boolean;
 	/** An API key is stored. The key itself never leaves Electron. */
 	hasKey: boolean;
-	/** The AI can be used with the person's own plan (sign in) instead of an API key. */
-	plan: boolean;
 	/** US dollars this chat has cost so far; null when it isn't paid per use, or the AI doesn't say. */
 	cost: number | null;
 	/** How much of the person's plan is used; null without a plan, or before its first answer. */

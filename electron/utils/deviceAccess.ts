@@ -3,8 +3,8 @@ import type { IncomingMessage } from 'http';
 /** Who is at the other end, and whether they came through the public link (or from the same network). */
 export interface Visitor { who: string; link: boolean }
 
-/** After this many wrong passwords, from one person and from all together, there is a pause. Each further one doubles it. They count for a day. */
-const FREE = { one: 5, all: 30 }, PAUSE = 30_000, LONGEST = 3_600_000, DAY = 86_400_000;
+/** A new password is looked at this often at most: of one person, and of all together. */
+const EACH = 2000, ALL = 1000;
 
 const plain = (address: string) => address.trim().replace(/^::ffff:/i, '');
 
@@ -25,23 +25,29 @@ export function visitorOf(request: Pick<IncomingMessage, 'headers'> & { socket: 
 /**
  * Which of the connected devices may control Froggi: those that sent the host password that counts now (none set = nobody).
  * Never accept anything Froggi itself sends out (match ids, codes): every viewer of a public link gets that.
+ *
+ * Guessing is slow, whatever connections it comes over: a password waits in line until it is looked at, right or wrong.
  */
 export class DeviceAccess {
+	/** The password of each device that was looked at last. */
 	private sent = new Map<string, string>();
+	/** The newest one of each device in line, the first one next. */
+	private line = new Map<string, string>();
+	private looks: { who: string; at: number }[] = [];
+	private next: ReturnType<typeof setTimeout> | undefined;
 	private visitors = new Map<string, Visitor & { device?: string }>();
 	/** A device's own id (made up by its page, nobody else knows it) and the password it has shown to know. */
 	private proven = new Map<string, string>();
-	private wrong: (Visitor & { key: string; at: number })[] = [];
 
-	constructor(private readonly password: () => string, private readonly now: () => number = Date.now) {}
+	/** `later`: a password that had to wait was looked at. `isNew` = the device has access from now on. */
+	constructor(private readonly password: () => string, private readonly later: (socketId: string, isNew: boolean) => void = () => {}) {}
 
 	arrived(socketId: string, visitor: Visitor) {
 		this.visitors.set(socketId, visitor);
 	}
 
-	private isRight(key: unknown): boolean {
-		const password = this.password();
-		return Boolean(password) && typeof key === 'string' && key.trim() === password;
+	private isRight(key: string | undefined): boolean {
+		return Boolean(key) && key === this.password();
 	}
 
 	/** Compared with the password of this moment, so a new one shuts a device out at once. */
@@ -49,49 +55,74 @@ export class DeviceAccess {
 		return this.isRight(this.sent.get(socketId));
 	}
 
-	/** Milliseconds until a password from here is looked at again. */
-	wait(socketId: string): number {
-		const { who, link, device } = this.visitor(socketId);
-		// A device that knew it is always let in: somebody else on the same Wi-Fi, or with the same link, can't shut it out.
-		if (device && this.isRight(this.proven.get(device))) return 0;
-		this.wrong = this.wrong.filter(({ at }) => this.now() - at < DAY);
-		const left = (tries: { at: number }[], free: number) =>
-			tries.length < free ? 0 : Math.max(0, tries[tries.length - 1].at + Math.min(LONGEST, PAUSE * 2 ** (tries.length - free)) - this.now());
-		const sameWay = this.wrong.filter((one) => one.link === link);
-		return Math.max(left(sameWay, FREE.all), left(sameWay.filter((one) => one.who === who), FREE.one));
+	/** Its password is in line. There is no answer until it was looked at. */
+	isWaiting(socketId: string): boolean {
+		return this.line.has(socketId);
 	}
 
 	/** The password in a device's message (a keep-alive has none and changes nothing). True = the device has access from now on. */
 	note(socketId: string, key: unknown, device?: unknown): boolean {
-		if (typeof key !== 'string' || !key || key.length > 500) return false;
+		if (typeof key !== 'string' || key.length > 500) return false;
+		const tried = key.trim(); // a phone keyboard adds a space
+		if (!tried) return false;
 		if (typeof device === 'string' && device.length === 32) this.visitors.set(socketId, { ...this.visitor(socketId), device });
-		const had = this.has(socketId);
-		// During a pause it isn't looked at, so the answer says nothing about it.
-		if (key !== this.sent.get(socketId) && !this.wait(socketId)) {
-			this.sent.set(socketId, key);
-			const { who, link } = this.visitor(socketId), tried = key.trim(); // as isRight reads it: spaces around it are no other password
-			// The same one again is no new try: a phone sends the password it knows with every message.
-			if (!this.isRight(key) && !this.wrong.some((one) => one.who === who && one.key === tried)) this.wrong.push({ who, link, key: tried, at: this.now() });
+		// The same one again is no new try: a phone sends the password it knows with every message.
+		if (tried === this.sent.get(socketId)) {
+			this.line.delete(socketId);
+			return false;
 		}
+		// Who knows the password already can't learn anything: nobody else with the same link, or on the same Wi-Fi, holds them up.
+		const known = this.visitor(socketId).device;
+		if (this.has(socketId) || (known && this.isRight(this.proven.get(known)))) return this.look(socketId, tried);
+		this.line.set(socketId, tried); // a newer one of the same device keeps its place
+		if (this.turn() === socketId) return this.look(socketId, tried, true);
+		this.plan();
+		return false;
+	}
+
+	private look(socketId: string, key: string, counts = false): boolean {
+		this.line.delete(socketId);
+		if (counts) this.looks.push({ who: this.visitor(socketId).who, at: performance.now() });
+		const had = this.has(socketId);
+		this.sent.set(socketId, key);
 		const has = this.has(socketId);
-		if (has) this.knows(socketId, this.sent.get(socketId)!);
+		if (has) this.knows(socketId, key);
 		return !had && has;
 	}
 
-	/** The password is another one now: guesses at the old one say nothing about it. */
-	startOver() {
-		this.wrong = [];
+	/** Milliseconds until a password from here can be looked at. */
+	private wait(socketId: string): number {
+		const { who } = this.visitor(socketId), now = performance.now(); // not the clock: that one can be set back
+		this.looks = this.looks.filter(({ at }) => now - at < EACH);
+		return Math.max(0, ...this.looks.map((one) => one.at + (one.who === who ? EACH : ALL) - now));
+	}
+
+	/** The first in line that can be looked at now. */
+	private turn(): string | undefined {
+		return [...this.line.keys()].find((id) => !this.wait(id));
+	}
+
+	private plan() {
+		clearTimeout(this.next);
+		if (!this.line.size) return;
+		this.next = setTimeout(() => {
+			const id = this.turn();
+			if (id) this.later(id, this.look(id, this.line.get(id)!, true));
+			this.plan();
+		}, Math.ceil(Math.min(...[...this.line.keys()].map((id) => this.wait(id)))));
 	}
 
 	/** This device has the password that counts now (it may have just changed it). */
 	knows(socketId: string, password: string) {
 		this.sent.set(socketId, password);
+		this.line.delete(socketId);
 		const { device } = this.visitor(socketId);
 		if (device) this.proven.set(device, password);
 	}
 
 	forget(socketId: string) {
 		this.sent.delete(socketId);
+		this.line.delete(socketId);
 		this.visitors.delete(socketId);
 	}
 

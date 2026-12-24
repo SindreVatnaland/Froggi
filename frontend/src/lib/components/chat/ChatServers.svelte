@@ -4,6 +4,7 @@
 	import { Trash2 } from 'lucide-svelte';
 	import type { ChatServer } from '$lib/models/types/chat';
 	import { chatServers, electronEmitter } from '$lib/utils/store.svelte';
+	import { waitingRow } from '$lib/utils/waitingRow';
 
 	let adding = false;
 	let before = 0;
@@ -15,6 +16,9 @@
 
 	onMount(() => $electronEmitter.emit('ChatServersRequest'));
 	$: servers = $chatServers.servers;
+	const waits = waitingRow();
+	$: signIn = servers.find((server) => server.state === 'sign-in');
+	$: waits.set(signIn ? 1 : 0);
 	$: if ($chatServers.problem) problem = $chatServers.problem;
 	$: if (adding && servers.length > before) close();
 	$: takesKey = /^(https?:\/\/|localhost|[\w-]+(\.[\w-]+)+\/)/i.test(place.trim());
@@ -43,14 +47,15 @@
 		<input id="server-froggi" type="checkbox" class="switch" checked disabled />
 	</li>
 	{#each servers as server (server.id)}
-		<li class="row">
+		{@const yellow = $waits && server === signIn}
+		<li class="row" class:row-waits={yellow}>
 			{#if removing === server.id}
 				<span class="grow">Remove {server.name}?</span>
 				<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatServerRemove', server.id)}>Remove</button>
 				<button class="btn-quiet" on:click={() => (removing = null)}>Keep</button>
 			{:else}
 				<label class="grow" for="server-{server.id}"><b>{server.name}</b><span class="note">{words(server)}</span>{#if server.problem}<span class="note problem">{server.problem}</span>{/if}</label>
-				{#if server.state === 'sign-in'}<button class="btn" on:click={() => $electronEmitter.emit('ChatServerSignIn', server.id)}>Sign in</button>
+				{#if server.state === 'sign-in'}<button class="btn" class:btn-main={yellow} on:click={() => $electronEmitter.emit('ChatServerSignIn', server.id)}>Sign in</button>
 				{:else if server.state === 'failed'}<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatServersRequest')}>Try again</button>{/if}
 				<button class="btn-quiet" title="Remove" aria-label="Remove {server.name}" on:click={() => (removing = server.id)}><Trash2 size={16} strokeWidth={1.75} /></button>
 				<input id="server-{server.id}" type="checkbox" class="switch" checked={server.on} on:change={(e) => $electronEmitter.emit('ChatServerTick', server.id, e.currentTarget.checked)} />

@@ -25,8 +25,6 @@ export type ChatEvent =
 /** How the person's AI is reached. */
 export interface ChatAccess {
 	key: string | null;
-	/** May a plan login be used? (Claude: only on a developer's own computer, see claude.ts) */
-	plan: boolean;
 	/** The chat's own folder; programs run in an empty folder inside it. */
 	folder: string;
 }
@@ -63,7 +61,7 @@ export interface Running {
 export interface ChatEngine {
 	check(access: ChatAccess): Promise<{ setup: ChatSetup; models: ChatModel[] }>;
 	ask(question: ChatQuestion, on: (event: ChatEvent) => void): Running;
-	/** Signs in with the person's own plan, in their browser. */
+	/** Starts the program's own sign-in for the person's own plan, in their browser. */
 	signIn?(access: ChatAccess): Running;
 }
 

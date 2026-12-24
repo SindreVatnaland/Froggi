@@ -73,7 +73,6 @@ export class ChatService {
 		@inject('AppDir') appDir: string,
 		@inject('App') app: Electron.App,
 		@inject('BrowserWindow') window: BrowserWindow,
-		@inject('Dev') private dev: boolean,
 		@inject('ElectronLog') private log: ElectronLog,
 		@inject('ElectronStore') private store: Store,
 		@inject('ClientEmitter') private clientEmitter: TypedEmitter,
@@ -100,7 +99,7 @@ export class ChatService {
 		this.clientEmitter.on('ChatDelete', (id) => void this.deleteChat(id));
 		this.clientEmitter.on('ChatPick', (ai, model, effort) => this.pick(ai, model, effort));
 		this.clientEmitter.on('ChatKey', (key) => this.setKey(key));
-		this.clientEmitter.on('ChatSignIn', () => void this.signIn());
+		this.clientEmitter.on('ChatSignIn', (on) => (on === false ? this.signingIn?.stop() : void this.signIn()));
 		this.clientEmitter.on('ChatServersRequest', () => {
 			this.sendServers();
 			void this.servers.ready();
@@ -140,6 +139,11 @@ export class ChatService {
 		return isAi(ai) ? ai : 'claude';
 	}
 
+	/** What the person calls it: "Claude". */
+	get aiName(): string {
+		return CHAT_AIS[this.ai].name;
+	}
+
 	private get model(): string {
 		const picked = this.store.get(`chat.models.${this.ai}`);
 		return (this.models.find((m) => m.id === picked) ?? this.models[0])?.id ?? '';
@@ -148,11 +152,6 @@ export class ChatService {
 	private get effort(): ChatEffort | '' {
 		const picked = this.store.get(`chat.efforts.${this.ai}`);
 		return this.models.find((m) => m.id === this.model)?.efforts.find((e) => e === picked) ?? '';
-	}
-
-	/** May the person's plan be used? ChatGPT: yes, they sign in to Codex itself. Claude: see claude.ts. */
-	private get plan(): boolean {
-		return this.ai === 'chatgpt' || (this.ai === 'claude' && this.dev);
 	}
 
 	private get hasKey(): boolean {
@@ -167,7 +166,7 @@ export class ChatService {
 	}
 
 	private get access(): ChatAccess {
-		return { key: this.readKey(), plan: this.plan, folder: this.folder };
+		return { key: this.readKey(), folder: this.folder };
 	}
 
 	private readKey(): string | null {
@@ -198,9 +197,9 @@ export class ChatService {
 	}
 
 	private sendStatus() {
-		const { ai, setup, models, model, effort, plan, hasKey, usage } = this;
+		const { ai, setup, models, model, effort, hasKey, usage } = this;
 		const cost = hasKey || ai === 'opencode' ? this.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, model, effort, plan, hasKey, busy: !!this.answer, signingIn: !!this.signingIn, cost, usage });
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, model, effort, hasKey, busy: !!this.answer, signingIn: !!this.signingIn, cost, usage });
 	}
 
 	private sendServers(problem?: string) {

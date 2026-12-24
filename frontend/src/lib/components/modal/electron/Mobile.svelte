@@ -12,10 +12,6 @@
 		<p class="dialog-title">Mobile app</p>
 		<div class="frame"><OtherDevice title="Scan it with your phone" bind:anywhere on:click={() => (open = false)} /></div>
 		<p class="note">“Add to Home Screen” keeps it as an app.</p>
-		{#if anywhere}
-			<p class="note">Anyone with the address can watch. Controlling Froggi needs your host password.</p>
-		{:else}
-			<p class="note">Stopped working? Scan the code again.</p>
-		{/if}
+		{#if !anywhere}<p class="note">Stopped working? Scan the code again.</p>{/if}
 	</div>
 </Modal>

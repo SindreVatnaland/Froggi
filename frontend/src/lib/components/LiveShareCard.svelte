@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * Share the live game view (/live). Both links are public and viewers install nothing: Tailscale Funnel's never
-	 * changes, ngrok's lives until ngrok stops. Viewers only watch; sending commands still needs the host password.
+	 * changes, ngrok's lives until ngrok stops. The same address opens the rest of Froggi too, without the password only to look.
 	 */
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import { electronEmitter, isElectron, ngrokStatus, remoteAccess, tailscaleStatus } from '$lib/utils/store.svelte';
@@ -47,3 +47,4 @@
 		</div>
 	{/each}
 </div>
+{#if links.some((link) => link.url)}<p class="note">The same link opens your Froggi. Share it only with people you trust.</p>{/if}

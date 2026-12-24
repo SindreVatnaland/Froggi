@@ -50,8 +50,8 @@
 	export const authPromptOpen = writable<boolean>(false);
 	/** Counts Froggi's answers about access: whoever asked waits for the next one (components/auth/access.ts). */
 	export const accessAnswers = writable<number>(0);
-	/** Seconds until Froggi looks at a password from this device again, after too many wrong ones. */
-	export const accessWait = writable<number>(0);
+	/** Froggi has this device's password and looks at it in a moment. */
+	export const accessChecking = writable<boolean>(false);
 	/** Counts the times the person unlocked this device: the open page starts over, so it gets what it was refused before. */
 	export const unlocks = writable<number>(0);
 	export const isBrowser = writable<boolean>(!window.electron && browser);
@@ -110,7 +110,10 @@
 	export const recentRankedSets = writable<GameStats[]>([]);
 	export const recentGames = writable<GameStats[]>([]);
 	export const sessionStats = writable<SessionStats | undefined>();
+	/** The scene this page shows: the live one, or in the editor the tab you picked. */
 	export const statsScene = writable<LiveStatsScene>(LiveStatsScene.WaitingForDolphin);
+	/** The scene Froggi is in now, also on stream. */
+	export const liveScene = writable<LiveStatsScene>(LiveStatsScene.WaitingForDolphin);
 
 	export const injectedOverlays = writable<string[]>([]);
 	/** Custom character asset packs (built-ins are BUILTIN_ASSET_PACKS in models/types/assetPack). */
@@ -141,6 +144,17 @@
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
 	export const strikeState = writable<StrikeState | undefined>(undefined);
+	/** Seconds left of this step of the striking. null = no timer runs. */
+	export const strikeSeconds = derived<typeof strikeState, number | null>(strikeState, ($state, set) => {
+		const end = $state?.deadline;
+		if (end == null) return set(null);
+		const tick = () => set(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+		tick();
+		const ticking = setInterval(tick, 200);
+		return () => clearInterval(ticking);
+	}, null);
+	/** In a browser: is this page connected to Froggi? null = not yet, or Froggi's own window. */
+	export const isConnected = writable<boolean | null>(null);
 	/** Host only: per-player tokens for the phone links (/set/p/N?t=…) and the setup's own code (/set/station?k=…). */
 	export const strikeTokens = writable<{ 1: string; 2: string; station: string } | undefined>(undefined);
 	/** This phone's place in the set. undefined = not answered yet, null = none (any more). */
@@ -151,6 +165,8 @@
 	export const tournament = writable<import('$lib/models/types/startgg').TournamentInfo | null>(null);
 	/** Automation flows (SQLite, run in Electron). */
 	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
+	/** What flows wrote on overlays ("Set text"): name → text. */
+	export const flowTexts = writable<Record<string, string>>({});
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});
 	/** Replay windows Highlight Replay elements asked for ("<file id>:<from>:<to>" → frames, null = no replay). */
 	export const highlightFrames = writable<Record<string, import('$lib/utils/highlightReel').HighlightFrames | null>>({});
@@ -162,6 +178,8 @@
 	export const serverClockOffset = writable<number>(0);
 	export const flowFailures = writable<import('$lib/models/types/flow').FlowFailure[]>([]);
 	export const flowGameState = writable<import('$lib/utils/flowState').FlowGameState | undefined>();
+	/** By "<flow id>/<card id>". */
+	export const flowAddresses = writable<Record<string, string>>({});
 	export const flowTestResult = writable<Parameters<import('$lib/utils/customEventEmitter').MessageEvents['FlowTestResult']>[0] | undefined>();
 	/** Doubles team names set by the host ('' = "Tag & Tag"). */
 	export const teamNames = writable<[string, string]>(['', '']);
@@ -174,8 +192,8 @@
 	export const webhooksEnabled = writable<boolean>(true);
 	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). undefined = this device doesn't get them. */
 	export const secrets = writable<import('$lib/utils/secrets').SecretInfo[] | undefined>(undefined);
-	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it. */
-	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void }) | null>(null);
+	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it, `title` and `where` = what it is for and where to find it, `fits` = only these can be picked. */
+	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void; title?: string; where?: string; fits?: (secret: import('$lib/utils/secrets').SecretInfo) => boolean }) | null>(null);
 	/** What an AI asked for while that dialog was open: it comes after, somebody may be typing in this one. */
 	export const nextSecretAsks = writable<import('$lib/utils/secrets').SecretAsk[]>([]);
 

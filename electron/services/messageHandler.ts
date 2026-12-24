@@ -44,7 +44,9 @@ import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../..
 import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
 import { DeviceAccess, visitorOf, type Visitor } from '../utils/deviceAccess';
+import { AppCalls } from '../utils/appCalls';
 import { mayFetch } from '../utils/devFiles';
+import { FlowService } from './flowService';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
 
@@ -63,7 +65,10 @@ export class MessageHandler {
 	// a lot over the wire, so remote viewers at 60fps cost far less bandwidth.
 	private expressWss: WebSocketServer = new WebSocketServer({ noServer: true, perMessageDeflate: true });
 	private expressWsConnections: Map<string, WebSocket> = new Map();
-	private access = new DeviceAccess(() => this.storeSettings.getAuthorizationKey());
+	private access = new DeviceAccess(() => this.storeSettings.getAuthorizationKey(), (socketId, isNew) => {
+		if (isNew) this.welcome(socketId);
+		this.sendAuthorizedMessage(socketId);
+	});
 	readonly bingoPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
 	readonly ironManPeerWss: WebSocketServer = new WebSocketServer({ noServer: true });
 
@@ -102,6 +107,9 @@ export class MessageHandler {
 	) {
 		this.log = scopedLog(this.log, 'MessageHandler');
 		this.log.info('Initializing Message Handler');
+		// Before cors: the answers to a call are for no website. Express has taken /in off its url.
+		const calls = new AppCalls((token) => container.resolve(FlowService).calledCard(token));
+		this.app.use('/in', (req: express.Request, res: express.Response) => void calls.answer(req, res));
 		this.app.use(cors());
 		this.server = http.createServer(this.app);
 
@@ -237,7 +245,7 @@ export class MessageHandler {
 
 			socket.on('close', () => {
 				this.expressWsConnections.delete(socketId);
-				this.access.forget(socketId);
+				this.deviceGone(socketId);
 				this.log.info('Express WS disconnected:', socketId);
 			});
 
@@ -290,7 +298,7 @@ export class MessageHandler {
 	private initWebSocket() {
 		this.webSocketWorker.on('message', (value: string | { closed: string } | { opened: string; visitor: Visitor }) => {
 			try {
-				if (typeof value === 'object' && 'closed' in value) return void this.access.forget(value.closed);
+				if (typeof value === 'object' && 'closed' in value) return this.deviceGone(value.closed);
 				if (typeof value === 'object' && 'opened' in value) return void this.access.arrived(value.opened, value.visitor);
 				const { socketId, ...data } = JSON.parse(value as string);
 				if (!socketId) return;
@@ -308,25 +316,34 @@ export class MessageHandler {
 		this.localEmitter.emit(topic, ...payload);
 	}
 
+	private deviceGone(socketId: string) {
+		this.access.forget(socketId);
+		this.localEmitter.emit('DeviceGone', socketId);
+	}
+
 	/** A message from another device, over the Wi-Fi port (3100) or the public link (3200). */
 	private fromDevice(socketId: string, { AuthorizationKey: key, AuthorizationDevice: device, ...message }: Record<string, unknown>) {
-		const isNew = this.access.note(socketId, key, device), hasPassword = Boolean(key) && this.access.has(socketId);
-		if (isNew) {
-			this.sendHostData(socketId);
-			// A page that was opened directly asked for its flows before it was connected.
-			this.clientEmitter.emit('FlowsRequest');
-		}
+		if (this.access.note(socketId, key, device)) this.welcome(socketId);
+		const hasPassword = Boolean(key) && this.access.has(socketId);
 		for (const [topic, value] of Object.entries(message)) {
 			// Dropped without a word: the device asks for the password by itself when the person tapped something.
 			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
 			const args = value as unknown[];
 			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
 			else if (topic === 'StationSeat') this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.takeSeat(args[0], args[1]));
+			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
 			// A phone asks whether its link still plays (the host's own pages have none).
 			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]));
 		}
 		this.sendAuthorizedMessage(socketId);
+	}
+
+	/** The device has access from now on. */
+	private welcome(socketId: string) {
+		this.sendHostData(socketId);
+		// A page that was opened directly asked for its flows before it was connected.
+		this.clientEmitter.emit('FlowsRequest');
 	}
 
 	/**
@@ -337,7 +354,6 @@ export class MessageHandler {
 		const password = typeof key === 'string' ? key.trim() : '';
 		if (socketId && !password) return;
 		this.storeSettings.setAuthorizationKey(password);
-		this.access.startOver();
 		if (socketId) this.access.knows(socketId, password);
 		this.sendAuthKey();
 		for (const id of this.access.devices()) {
@@ -352,6 +368,11 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'Secrets', this.secrets.list());
 		this.sendInitMessage(socketId, 'DirectState', this.direct.state);
 		this.sendInitMessage(socketId, 'StartggState', this.startgg.getState());
+		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.tailscaleUrl, 'tailscale');
+		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.ngrokUrl, 'ngrok');
+		// Otherwise only told when it changes: a page that opens later would say "not installed".
+		this.sendInitMessage(socketId, 'TailscaleStatus', this.tailscaleLastStatus ?? { installed: false, authenticated: false, funnelActive: false });
+		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
 	}
 
 	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */
@@ -415,6 +436,7 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'TeamNames', this.storePlayers.getTeamNames());
 		this.sendInitMessage(socketId, 'ContinueSetAcrossSessions', this.storeGames.getContinueSetAcrossSessions());
 		const highlights = container.resolve(ElectronHighlightStore);
+		this.sendInitMessage(socketId, 'FlowTexts', highlights.currentTexts());
 		this.sendInitMessage(socketId, 'HighlightReels', highlights.current(), Date.now(), highlights.currentVolumes());
 		this.sendInitMessage(socketId, 'CurrentPlayer', await this.storeCurrentPlayer.getCurrentPlayer());
 		this.sendInitMessage(socketId, 'CurrentPlayers', this.storePlayers.getCurrentPlayers());
@@ -451,17 +473,10 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'FroggiSettings', this.storeFroggi.getFroggiConfig());
 		this.sendInitMessage(socketId, 'InjectedOverlays', this.overlayInjector.injectedOverlayIds);
 		this.sendInitMessage(socketId, 'AutoInjectOverlays', this.storeFroggi.getAutoInjectOverlayIds());
-		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.tailscaleUrl, 'tailscale');
-		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.ngrokUrl, 'ngrok');
-		// TailscaleStatus is otherwise only broadcast on change — a client connecting after
-		// the startup detection would miss it and show "not installed". Send the last known
-		// status to every connecting client.
-		this.sendInitMessage(socketId, 'TailscaleStatus', this.tailscaleLastStatus ?? { installed: false, authenticated: false, funnelActive: false });
 		if (!socketId) {
 			this.detectTailscaleStatus();
 			this.detectRemoteAccess();
 		}
-		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
 		this.sendHostData(socketId);
 		this.sendInitMessage(socketId, 'WebhooksEnabled', this.storeWebhook.getEnabled());
 		this.sendInitMessage(socketId, 'BingoLobbyState', this.bingoService.getLobby());
@@ -474,8 +489,7 @@ export class MessageHandler {
 	}
 
 	private sendAuthorizedMessage(socketId: string) {
-		const yes = this.access.has(socketId);
-		this.sendInitMessage(socketId, 'Authorize', yes, yes ? 0 : Math.ceil(this.access.wait(socketId) / 1000));
+		this.sendInitMessage(socketId, 'Authorize', this.access.has(socketId), this.access.isWaiting(socketId));
 	}
 
 	private sendAuthKey() {
@@ -494,6 +508,11 @@ export class MessageHandler {
 	/** Public tunnel URL for remote clients, preferring Tailscale Funnel over ngrok. Undefined if neither is up. */
 	getRemoteAccessUrl(): string | undefined {
 		return this.tailscaleUrl ?? this.ngrokUrl;
+	}
+
+	/** Froggi's address that works from anywhere, or undefined. */
+	getPublicUrl(): string | undefined {
+		return (this.tailscaleLastStatus?.funnelActive ? this.tailscaleUrl : undefined) ?? this.ngrokUrl;
 	}
 
 	/** ngrok URL only — used for the public lobby invite / connect code (kept consistent with the RPC join secret). */

@@ -104,8 +104,8 @@ export function groupSteps(parts: ChatPart[]): Shown[] {
 	return shown;
 }
 
-/** "get_obs_layout" → "Get OBS layout", and of an added server "home__turn_on" → "Home: turn on" */
-export const stepName = ({ name }: { name: string }) => (name.charAt(0).toUpperCase() + name.slice(1)).replace('__', ': ').replace(/_/g, ' ').replace(/\bobs\b/i, 'OBS');
+/** "get_obs_layout" → "Get OBS layout", "correct_startgg_result" → "Correct start.gg result", and of an added server "home__turn_on" → "Home: turn on" */
+export const stepName = ({ name }: { name: string }) => (name.charAt(0).toUpperCase() + name.slice(1)).replace('__', ': ').replace(/_/g, ' ').replace(/\bobs\b/i, 'OBS').replace(/\bstartgg\b/, 'start.gg');
 
 /** Does a step take or show a picture, look at something, or change something? */
 export const stepKind = ({ name }: ToolPart) => (/screenshot|preview/.test(name) ? 'picture' : /(^|__)(get|list|explain|describe|query|read|search|diagnose)(_|$)/.test(name) ? 'look' : 'change');

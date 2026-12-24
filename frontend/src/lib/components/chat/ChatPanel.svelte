@@ -47,6 +47,7 @@
 	import { contentOf, lookAt } from '$lib/utils/chatFiles';
 	import { groupSteps, openPageLine, stepKind, stepName, stepsWords } from '$lib/utils/chatText';
 	import { extensionsOf, fileProblem } from '$lib/utils/overlayFiles';
+	import { waitingRow } from '$lib/utils/waitingRow';
 	import { chatHistory, chatMessages, chatStatus, currentOverlayEditor, isEditPage, overlays, statsScene } from '$lib/utils/store.svelte';
 
 	const AIS = Object.entries(CHAT_AIS) as [ChatAi, (typeof CHAT_AIS)[ChatAi]][];
@@ -56,6 +57,10 @@
 	$: status = $chatStatus;
 	$: ai = CHAT_AIS[status?.ai ?? 'claude'];
 	$: ready = status?.setup === 'ready';
+	// Its question, or what it needs before it can answer.
+	const waits = waitingRow();
+	$: question = $chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open');
+	$: waits.set(!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0);
 	$: efforts = status?.models.find((m) => m.id === status?.model)?.efforts ?? [];
 	$: examples = $isEditPage
 		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
@@ -305,7 +310,7 @@
 					<p>{ai.name} uses your API key.</p>
 					<button class="btn" on:click={() => saveKey('')}>Remove key</button>
 				{:else}
-					<p>{ai.name} uses your own plan. You can use an API key instead.</p>
+					<p>{ai.name} uses your own account in {ai.program}. You can use an API key instead.</p>
 					<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
 						<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
 						<button class="btn" disabled={!key.trim()}>Save</button>
@@ -334,7 +339,7 @@
 							<div class="frame error"><span class="dot dot-danger" /><div class="min-w-0"><ChatText text={part.text} /></div></div>
 						{:else if part.kind === 'ask'}
 							{#if part.state === 'open'}
-								<div class="frame ask" role="alert">
+								<div class="frame ask" class:row-waits={$waits && part === question} role="alert">
 									<p>{part.server}: <b>{stepName({ name: part.step })}</b></p>
 									{#if part.input}<pre>{part.input}</pre>{/if}
 									<div>
@@ -391,7 +396,7 @@
 			{#if !status || status.setup === 'checking'}
 				<p class="note">One moment</p>
 			{:else if !ready}
-				<div class="frame setup">
+				<div class="frame setup" class:row-waits={$waits}>
 					{#if status.setup === 'mcp-off'}
 						<p class="font-bold">Let {ai.name} into Froggi</p>
 						<p>It can look at your overlays, flows, stats and Froggi's window, and change things when you ask.</p>
@@ -417,11 +422,15 @@
 						{/if}
 					{:else}
 						<p class="font-bold">Connect {ai.name}</p>
-						{#if status.ai === 'chatgpt'}
-							<button class="btn btn-main" disabled={status.signingIn} on:click={() => $electronEmitter.emit('ChatSignIn')}>{status.signingIn ? 'Finish in your browser' : 'Sign in with ChatGPT'}</button>
-							<p class="note">or use an API key</p>
-						{:else if status.plan}
-							<p>Sign in once with <code>claude</code> in a terminal, or use an API key.</p>
+						{#if ai.program !== ai.name}
+							{#if status.signingIn}
+								<p>Finish in your browser.</p>
+								<button class="btn" on:click={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
+							{:else}
+								<button class="btn btn-main" on:click={() => $electronEmitter.emit('ChatSignIn')}>{status.ai === 'chatgpt' ? 'Sign in with ChatGPT' : `Sign in to ${ai.program}`}</button>
+							{/if}
+							<p class="note">With your own account. Froggi never sees your login.</p>
+							<p class="note">Or use an API key:</p>
 						{/if}
 						<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
 							<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />

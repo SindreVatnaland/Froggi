@@ -44,7 +44,7 @@
 		<input type="checkbox" class="switch" checked={!!$directState?.isPublic} on:change={(e) => $electronEmitter.emit('SetLobbyPublic', e.currentTarget.checked)} />
 	</label>
 	<div class="row">
-		<b class="grow">Your friend can't connect?</b>
+		<span class="grow"><b>Your friend can't connect?</b>{#if longCode}<span class="note">The long code opens your Froggi too. Only for people you trust.</span>{/if}</span>
 		{#if longCode}
 			<button class="btn" on:click={() => copy(longCode)}>{copied === longCode ? 'Copied' : 'Copy long code'}</button>
 		{:else}

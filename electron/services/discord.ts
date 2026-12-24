@@ -11,6 +11,7 @@ import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { ElectronGamesStore } from './store/storeGames';
 import { ElectronCurrentPlayerStore } from './store/storeCurrentPlayer';
+import { ElectronFroggiStore } from './store/storeFroggi';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from './messageHandler';
 import { debounce, throttle, startCase } from 'lodash';
@@ -38,6 +39,7 @@ export class DiscordRpc {
 		@inject(delay(() => ElectronCurrentPlayerStore))
 		private storeCurrentPlayer: ElectronCurrentPlayerStore,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
+		@inject(delay(() => ElectronFroggiStore)) private storeFroggi: ElectronFroggiStore,
 	) {
 		this.initDiscordJs();
 	}
@@ -73,6 +75,9 @@ export class DiscordRpc {
 	private gameStartId: string | undefined;
 
 	private initDiscordEvents = () => {
+		// The switch in Settings: off takes the status away at once, on brings back what is going on now.
+		this.localEmitter.on('FroggiSettings', (settings) => (settings?.discordStatusEnabled === false ? void this.rpc.clearActivity(process.pid) : this.updateActivity()));
+
 		this.localEmitter.on('LiveStatsSceneChange', async (scene: LiveStatsScene) => {
 			if ([LiveStatsScene.InGame].includes(scene)) return;
 			await this.setNonGameActivity('Menu');
@@ -353,6 +358,7 @@ export class DiscordRpc {
 	};
 
 	updateActivity = throttle(() => {
+		if (!this.activity || !this.storeFroggi.getDiscordStatusEnabled()) return;
 		try {
 			const a = this.activity;
 			// Use request() directly — setActivity() strips the buttons array before sending

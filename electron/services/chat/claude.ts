@@ -3,14 +3,14 @@ import fs from 'fs';
 import path from 'path';
 import type { ChatEffort, ChatModel } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
-import { askProgram, cleanEnvironment, findProgram, output, type Program } from './program';
+import { askProgram, cleanEnvironment, findProgram, output, signInWith, type Program } from './program';
 
 /**
  * Claude = the person's own, unchanged Claude Code, started once per message.
  *
- * With an API key (`--bare`) it only ever uses that key. A plan login is used in the dev version only: Anthropic lets
- * people run Claude Code with their own plan, but apps may not send requests through plans, so a release needs their
- * answer first (code.claude.com/docs/en/legal-and-compliance).
+ * With an API key (`--bare`) it only ever uses that key. Without one it uses the plan the person signed in to Claude Code
+ * with, in Claude Code itself: Froggi only starts its sign-in, and never sees, keeps or passes on a login. That is what
+ * Anthropic allows (code.claude.com/docs/en/legal-and-compliance): no login of Froggi's own, no requests past the program.
  */
 const FROGGI_TOOL = 'mcp__froggi__';
 const efforts: ChatEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -104,7 +104,6 @@ export const claude: ChatEngine = {
 		const program = await findProgram('claude');
 		if (!program) return { setup: 'not-installed', models: MODELS };
 		if (access.key) return { setup: 'ready', models: MODELS };
-		if (!access.plan) return { setup: 'not-signed-in', models: MODELS };
 		const { text } = await output(program, ['auth', 'status'], { cwd: path.join(access.folder, 'empty'), env: environment(program, access) });
 		let signedIn = false;
 		try {
@@ -112,6 +111,9 @@ export const claude: ChatEngine = {
 		} catch { /* an old version without this command */ }
 		return { setup: signedIn ? 'ready' : 'not-signed-in', models: MODELS };
 	},
+
+	/** Claude Code opens the browser itself, waits for the person and keeps the login. What it writes is nobody's business. */
+	signIn: (access) => signInWith('claude', ['auth', 'login'], (program) => ({ cwd: path.join(access.folder, 'empty'), env: environment(program, { ...access, key: null }) })),
 
 	ask(question, on) {
 		const id = question.conversation ?? randomUUID();

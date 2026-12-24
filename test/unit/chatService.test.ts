@@ -63,7 +63,7 @@ async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir()
 	const tokens = new McpTokens(store as never);
 	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
 	const mcp = { on: mcpOn };
-	new ChatService(folder, app as never, window as never, false, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats);
+	new ChatService(folder, app as never, window as never, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats);
 	client.emit('ChatRequest');
 	await wait();
 	/** What the clock shows, once everything is stored. */
@@ -94,7 +94,7 @@ const answer = (seen: { messages: ChatMessage[] }) => seen.messages.at(-1)!.part
 describe('the chat', () => {
 	it('sends a question, shows the answer and goes on with the same conversation', async () => {
 		const { client, seen, tokens, log } = await start();
-		expect(seen.status).toMatchObject({ ai: 'claude', setup: 'ready', model: 'opus', busy: false, plan: false, cost: null });
+		expect(seen.status).toMatchObject({ ai: 'claude', setup: 'ready', model: 'opus', busy: false, cost: null });
 		client.emit('ChatSend', '  Hello  ');
 		const [first] = asked;
 		expect(first.question).toMatchObject({ text: 'Hello', conversation: null, model: 'opus', key: null });
@@ -220,6 +220,26 @@ describe('the chat', () => {
 		await wait(50);
 		expect(seen).toMatchObject({ messages: [], history: [] });
 		expect(await chats.all()).toEqual([]);
+	});
+
+	it('signs in only after a click, and stops when the person changed their mind', async () => {
+		const { client, seen, log, data } = await start();
+		let end = () => {};
+		const signIn = jest.fn(() => ({ done: new Promise<void>((resolve) => (end = resolve)), stop: () => end() }));
+		Object.assign(mockAi, { signIn });
+		client.emit('ChatRequest');
+		await wait();
+		expect(signIn).not.toHaveBeenCalled();
+		client.emit('ChatSignIn');
+		client.emit('ChatSignIn');
+		expect(signIn).toHaveBeenCalledTimes(1);
+		expect(seen.status!.signingIn).toBe(true);
+		client.emit('ChatSignIn', false);
+		await wait();
+		expect(seen.status!.signingIn).toBe(false);
+		expect(data).toEqual({}); // nothing is kept or written down about it
+		expect(JSON.stringify([log.info.mock.calls, log.warn.mock.calls])).not.toMatch(/sign|login/i);
+		delete (mockAi as { signIn?: unknown }).signIn;
 	});
 
 	it('says so when nothing came back', async () => {

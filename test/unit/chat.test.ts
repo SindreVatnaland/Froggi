@@ -9,12 +9,12 @@ import { groupSteps, openPageLine, parseChatText, stepKind, stepName, stepsWords
 import { PAGES, pageTitle } from '../../frontend/src/lib/utils/pages';
 import { answerWriter, hasContent } from '../../electron/services/chat/answer';
 import { codexArguments, codexSettings, readCodex, readCodexUsage } from '../../electron/services/chat/chatgpt';
-import { claudeArguments, readClaude } from '../../electron/services/chat/claude';
+import { claude, claudeArguments, readClaude } from '../../electron/services/chat/claude';
 import { chatInstructions, type ChatEvent } from '../../electron/services/chat/engine';
 import { chatAsText, forHistory, titleOf } from '../../electron/services/chat/history';
 import { contextFor, effortsOf, eventsOf, lmStudioProblem, lmStudioReader } from '../../electron/services/chat/lmStudio';
 import { openCodeArguments, openCodeEnvironment, openCodeSettings, readModels, readModels2, readOpenCode, theirSettings, versionOf } from '../../electron/services/chat/openCode';
-import { cleanEnvironment, output, readCmdShim } from '../../electron/services/chat/program';
+import { cleanEnvironment, findProgram, output, readCmdShim } from '../../electron/services/chat/program';
 import { MCP_INSTRUCTIONS } from '../../electron/services/mcp/instructions';
 import { getNewOverlay } from '../../electron/utils/overlayHandler';
 
@@ -94,6 +94,73 @@ describe('Claude only gets Froggi’s tools', () => {
 	it('tells an error from a stop', () => {
 		expect(readClaude(line({ type: 'result', is_error: true, terminal_reason: 'api_error', result: 'Not logged in', total_cost_usd: 0.5 }))).toEqual([{ type: 'cost', dollars: 0.5 }, { type: 'error', text: 'Not logged in' }]);
 		expect(readClaude(line({ type: 'result', is_error: true, terminal_reason: 'aborted_streaming', errors: ['x'] }))).toEqual([]);
+	});
+});
+
+// A stand-in for the program: it writes down how it was started, and "signs in" by making a file of its own.
+(process.platform === 'win32' ? describe.skip : describe)('Claude with the person’s own plan', () => {
+	const before = { ...process.env };
+	let home = '', folder = '';
+	/** Never the real one on this computer: in Jest a changed HOME alone doesn't move os.homedir(). */
+	const standIn = async () => {
+		const found = await findProgram('claude');
+		if (found?.file !== path.join(home, '.local', 'bin', 'claude')) throw new Error(`not the stand-in: ${found?.file}`);
+		return claude;
+	};
+	beforeEach(() => {
+		home = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-claude-'));
+		jest.spyOn(os, 'homedir').mockReturnValue(home);
+		folder = path.join(home, 'froggi', 'chat');
+		fs.mkdirSync(path.join(folder, 'empty'), { recursive: true });
+		fs.mkdirSync(path.join(home, '.local', 'bin'), { recursive: true });
+		fs.writeFileSync(path.join(home, '.local', 'bin', 'claude'), `#!/bin/sh
+{ echo "ARGS $*"; env; } >> "$HOME/started"
+case "$1 $2" in
+	"auth login") echo "If the browser didn't open, visit: https://example.test/?code=LOGIN-SECRET"; echo LOGIN-SECRET >&2; [ -e "$HOME/waits" ] && exec sleep 30; echo LOGIN-SECRET > "$HOME/login" ;;
+	"auth status") [ -e "$HOME/login" ] && echo '{"loggedIn": true, "email": "nova@example.test"}' || echo '{"loggedIn": false}' ;;
+	*) cat > "$HOME/question"; echo '{"type":"result","is_error":false}' ;;
+esac
+`, { mode: 0o755 });
+		Object.assign(process.env, { HOME: home, ANTHROPIC_API_KEY: 'SOMEBODY-ELSES', ANTHROPIC_AUTH_TOKEN: 'SOMEBODY-ELSES', CLAUDE_CODE_OAUTH_TOKEN: 'SOMEBODY-ELSES' });
+	});
+	afterEach(() => {
+		jest.restoreAllMocks();
+		process.env = { ...before };
+		fs.rmSync(home, { recursive: true, force: true });
+	});
+	const started = () => fs.readFileSync(path.join(home, 'started'), 'utf8');
+
+	it('signs in inside Claude Code, and Froggi keeps and hears nothing of it', async () => {
+		const claude = await standIn(), access = { key: null, folder };
+		expect((await claude.check(access)).setup).toBe('not-signed-in');
+		expect(await claude.signIn!(access).done).toBeUndefined();
+		const checked = await claude.check(access);
+		expect(checked.setup).toBe('ready');
+		expect(JSON.stringify(checked)).not.toMatch(/LOGIN-SECRET|nova@/);
+		const events: ChatEvent[] = [];
+		await claude.ask({ ...access, text: 'Hello', servers: [], conversation: null, model: 'opus', effort: '', token: 'froggi-token' }, (event) => events.push(event)).done;
+		expect(events).toEqual([]);
+		expect(fs.readFileSync(path.join(home, 'question'), 'utf8')).toBe('Hello');
+		expect(started()).toContain('ARGS auth login\n');
+		expect(started()).not.toMatch(/--bare|SOMEBODY-ELSES|ANTHROPIC_|OAUTH|CLAUDE_CONFIG_DIR/); // its own login only, in its own place
+		const kept = fs.readdirSync(path.join(home, 'froggi'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => fs.readFileSync(path.join(f.parentPath, f.name), 'utf8')).join();
+		expect(kept).not.toMatch(/LOGIN-SECRET|nova@/);
+	});
+
+	it('stops waiting when the person changed their mind', async () => {
+		fs.writeFileSync(path.join(home, 'waits'), '');
+		const claude = await standIn(), signingIn = claude.signIn!({ key: null, folder });
+		while (!fs.existsSync(path.join(home, 'started'))) await new Promise((r) => setTimeout(r, 20));
+		signingIn.stop();
+		await signingIn.done;
+		expect((await claude.check({ key: null, folder })).setup).toBe('not-signed-in');
+	});
+
+	it('Froggi has no login or key of anybody, and no other way in', () => {
+		const files = (dir: string): string[] => fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => /\.(ts|svelte|js|json)$/.test(f)).map((f) => path.join(dir, f));
+		const root = path.join(__dirname, '../../..');
+		for (const file of [...files(path.join(root, 'electron')), ...files(path.join(root, 'frontend', 'src'))])
+			expect([file, fs.readFileSync(file, 'utf8').match(/sk-ant-|\.credentials\.json|setup-token|OAUTH_TOKEN|claude\.ai\/oauth|api\.anthropic\.com/)?.[0]]).toEqual([file, undefined]);
 	});
 });
 
@@ -289,7 +356,7 @@ describe('OpenCode only gets Froggi’s tools', () => {
 
 describe('a step says what it is about', () => {
 	it('in words, with OBS as OBS', () => {
-		expect(['get_obs_layout', 'list_flows', 'obs_create_scene'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene']);
+		expect(['get_obs_layout', 'list_flows', 'obs_create_scene', 'correct_startgg_result'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene', 'Correct start.gg result']);
 	});
 	it('of an added server with that server in front, and whether it only looks', () => {
 		const steps = ['home__list_devices', 'home__turn_on', 'my_notes__search', 'search_flows', 'get_attached_file'].map((name) => ({ kind: 'tool' as const, id: '1', name, state: 'done' as const, started: 0 }));

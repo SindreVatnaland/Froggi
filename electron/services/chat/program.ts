@@ -135,6 +135,26 @@ export async function output(program: Program, args: string[], options: Omit<Run
 	return { ...result, text: lines.join('\n') };
 }
 
+/** The program's own sign-in, in the person's browser. Its input stays open: it may offer to paste a code there. */
+export function signInWith(name: 'claude' | 'codex', args: string[], prepare: (program: Program) => Pick<RunOptions, 'cwd' | 'env'>): Running {
+	let stopped = false;
+	let running: { stop: () => void } | null = null;
+	const signIn = async () => {
+		const program = await findProgram(name);
+		if (!program || stopped) return;
+		const started = run(program, args, { ...prepare(program), input: null });
+		running = started;
+		await started.done;
+	};
+	return {
+		done: signIn().catch(() => {}),
+		stop: () => {
+			stopped = true;
+			running?.stop();
+		},
+	};
+}
+
 /** One answer from an installed program: `prepare` gives its arguments, `read` turns its lines into events. */
 export function askProgram<P extends Program>(
 	find: () => Promise<P | null>,

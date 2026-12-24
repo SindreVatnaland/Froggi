@@ -10,6 +10,8 @@
 		recentRankedSets,
 		sessionStats,
 		statsScene,
+		liveScene,
+		isEditPage,
 		urls,
 		gameFrame,
 		opponentGameState,
@@ -27,7 +29,7 @@
 		isAuthorized,
 		authPromptOpen,
 		accessAnswers,
-		accessWait,
+		accessChecking,
 		authorizationKey,
 		sceneSwitch,
 		controller,
@@ -43,12 +45,15 @@
 		strikeState,
 		strikeTokens,
 		strikeSeat,
+		isConnected,
 		startgg,
 		tournament,
 		flows,
+		flowAddresses,
 		flowTestResult,
 		flowGameState,
 		flowFailures,
+		flowTexts,
 		highlightReels,
 		highlightFrames,
 		replayLists,
@@ -145,15 +150,16 @@
 				break;
 			case 'Authorize':
 				(async () => {
-					const yes = Boolean(payload[0]) || (await getIsElectron()), wait = Number(payload[1] ?? 0);
+					const yes = Boolean(payload[0]) || (await getIsElectron());
+					accessChecking.set(!yes && Boolean(payload[1]));
+					if (get(accessChecking)) return;
 					if (yes) device.startOver();
-					else if (!wait && (get(accessWait) || device.another())) {
-						accessWait.set(0); // the pause is over: only now Froggi looks at the password
+					else if (device.another()) {
+						accessChecking.set(true); // the other one it knows
 						authorizationKey.set(device.now);
 						return void (await getElectronEmitter()).emit('Ping');
 					}
 					isAuthorized.set(yes);
-					accessWait.set(wait);
 					accessAnswers.update((n) => n + 1);
 				})();
 				break;
@@ -388,7 +394,8 @@
 						MessageEvents['LiveStatsSceneChange']
 					>[0];
 					if (!value) return;
-					statsScene.set(value);
+					liveScene.set(value);
+					if (!get(isEditPage)) statsScene.set(value); // the editor stays on the tab you picked
 				})();
 				break;
 			case 'Url':
@@ -462,6 +469,9 @@
 			case 'Flows':
 				flows.set(payload[0] as Parameters<MessageEvents['Flows']>[0]);
 				break;
+			case 'FlowTexts':
+				flowTexts.set(payload[0] as Parameters<MessageEvents['FlowTexts']>[0]);
+				break;
 			case 'HighlightReels':
 				highlightReels.set(payload[0] as Parameters<MessageEvents['HighlightReels']>[0]);
 				serverClockOffset.set((payload[1] as number) - Date.now());
@@ -484,6 +494,9 @@
 			case 'FlowState':
 				flowGameState.set(payload[0] as Parameters<MessageEvents['FlowState']>[0]);
 				break;
+			case 'FlowAddresses':
+				flowAddresses.set(payload[0] as Record<string, string>);
+				break;
 			case 'FlowTestResult':
 				flowTestResult.set(payload[0] as Parameters<MessageEvents['FlowTestResult']>[0]);
 				break;
@@ -499,9 +512,12 @@
 			case 'TournamentInfo':
 				tournament.set(payload[0] as Parameters<MessageEvents['TournamentInfo']>[0]);
 				break;
-			case 'StrikeState':
-				strikeState.set(payload[0] as Parameters<MessageEvents['StrikeState']>[0]);
+			case 'StrikeState': {
+				const state = payload[0] as Parameters<MessageEvents['StrikeState']>[0];
+				// This device's clock can be minutes off: it counts from the time that was left as Froggi sent it.
+				strikeState.set(state && { ...state, deadline: state.deadline == null || state.timeLeft == null ? null : Date.now() + state.timeLeft });
 				break;
+			}
 			case 'WebhookProfiles':
 				webhookProfiles.set(payload[0] as Parameters<MessageEvents['WebhookProfiles']>[0]);
 				break;
@@ -743,7 +759,10 @@
 			else if (hiddenAt && Date.now() - hiddenAt > 5000) reconnectNow();
 		});
 		window.addEventListener('online', reconnectNow);
+		window.addEventListener('offline', () => isConnected.set(false));
 	};
+	/** A player's phone says itself that it has no connection, and tries again soon: somebody waits for it. */
+	const isPlayersPhone = () => /^\/set\/(p|station)(\/|$)/.test(window.location.pathname);
 
 	export const initElectronEvents = async () => {
 		console.log('Initializing electron');
@@ -793,7 +812,19 @@
 		wsOpenedAt = Date.now();
 		listenForRevive();
 
+		// Every message gets an answer. Without one the connection is dead, also when nobody closed it (out of the Wi-Fi's reach).
+		// Only a player's phone acts on that: an overlay waits for a busy Froggi.
+		let heardAt = 0;
+		const expectAnswer = () => {
+			if (!isPlayersPhone()) return;
+			const askedAt = Date.now();
+			setTimeout(() => {
+				if (currentSocketCleanup === cleanup && socket.readyState !== WebSocket.CLOSED && heardAt < askedAt) reconnectNow();
+			}, 8000);
+		};
 		const handleWebSocketMessage = ({ data }: { data: any }) => {
+			heardAt = Date.now();
+			isConnected.set(true);
 			const parse = JSON.parse(data);
 			for (const [key, value] of Object.entries(parse)) {
 				messageDataHandler(key as keyof MessageEvents, ...(value as any));
@@ -814,7 +845,10 @@
 			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive && !needsPassword(pathOf(window.location.pathname))) authPromptOpen.set(true);
 			const message = JSON.stringify({ [event as string]: data, AuthorizationKey: get(authorizationKey), AuthorizationDevice: device.id });
 			if (socket.readyState === WebSocket.CONNECTING) waiting.push(message);
-			else socket.send(message);
+			else {
+				socket.send(message);
+				expectAnswer();
+			}
 		};
 		_electronEmitter.onAny(emitElectronMessage);
 
@@ -831,13 +865,17 @@
 			waiting.splice(0).forEach((message) => socket.send(message));
 			stopKeepAlive();
 			keepAlive = setInterval(() => {
-				if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ Ping: [] }));
+				if (socket.readyState !== WebSocket.OPEN) return;
+				socket.send(JSON.stringify({ Ping: [] }));
+				expectAnswer();
 			}, 20000);
 		};
 
 		socket.onclose = () => {
 			if (currentSocketCleanup !== cleanup) return; // replaced by reconnectNow()
 			wsActive = false;
+			isConnected.set(false);
+			accessChecking.set(false);
 			stopKeepAlive();
 			socket.removeEventListener('message', handleWebSocketMessage);
 			_electronEmitter.offAny(emitElectronMessage);
@@ -848,6 +886,8 @@
 
 		const cleanup = () => {
 			wsActive = false;
+			isConnected.set(false);
+			accessChecking.set(false);
 			stopKeepAlive();
 			socket.onclose = null;
 			socket.removeEventListener('message', handleWebSocketMessage);
@@ -855,6 +895,7 @@
 			socket.close();
 		};
 		currentSocketCleanup = cleanup;
+		expectAnswer(); // to connecting too
 		return cleanup;
 	};
 
@@ -863,7 +904,7 @@
 		if (lifetime < 2500) {
 			// Closed right after connecting → rejected (stream full) or host unreachable.
 			// Back off so we don't hammer it, and say what's actually happening.
-			wsReconnectDelay = Math.min(wsReconnectDelay * 2, 20000);
+			wsReconnectDelay = Math.min(wsReconnectDelay * 2, isPlayersPhone() ? 4000 : 20000);
 			notifications.warning('Froggi is full or out of reach, trying again…', 4000);
 		} else {
 			wsReconnectDelay = 3000;

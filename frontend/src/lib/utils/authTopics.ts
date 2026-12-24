@@ -23,10 +23,13 @@ export const HOST_ONLY_TOPICS: string[] = [
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
 export const HOST_DATA_TOPICS: string[] = [
-    "Flows", "FlowFailures", "FlowTestResult", "FlowState", "WebhookProfiles", "Secrets",
+    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowState", "WebhookProfiles", "Secrets",
     "DirectState", // with the code a stranger could join
     "StartggState",
     "StrikePlayerTokens", // the players' links
+    "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
+    "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
+    "OBSPreview", // a picture of OBS every second
 ] satisfies (keyof MessageEvents)[];
 
 /** A message as another device gets it. The OBS password never leaves this computer, not even with the host password. */
@@ -37,7 +40,7 @@ export const forDevices = (topic: string, payload: unknown[], socketId?: string)
  *  token (StationSeat: the setup's code). It must be in that very place: setService takes an action without a token for the host's, and otherwise checks
  *  it against the player and the turn. */
 export const STRIKE_PLAYER_TOPICS: { [topic in keyof MessageEvents]?: number } = {
-    StrikePlayerConnect: 1, StationSeat: 1, RpsWinnerOrder: 1, StrikeStage: 1, PickStage: 1,
+    StrikePlayerConnect: 1, StrikePlayerLeave: 1, StrikeUndoAction: 1, StationSeat: 1, RpsWinnerOrder: 1, StrikeStage: 1, PickStage: 1,
     RpsChoice: 2, SelectCharacter: 2, StrikeAgreeRequest: 2, StrikeAgreeResponse: 2, StrikeSetName: 2,
 };
 

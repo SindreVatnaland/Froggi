@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type { ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion, type ServerForAi } from './engine';
-import { askProgram, cleanEnvironment, findProgram, output, run, type Program } from './program';
+import { askProgram, cleanEnvironment, findProgram, output, signInWith, type Program } from './program';
 
 /**
  * ChatGPT = the person's own Codex, started once per message with Froggi's own settings folder (CODEX_HOME), so their
@@ -120,18 +120,11 @@ export const chatgpt: ChatEngine = {
 	},
 
 	/** Codex opens the browser itself and waits for the person. */
-	signIn(access) {
-		let running: { stop: () => void } | null = null;
-		const signIn = async () => {
-			const program = await findProgram('codex');
-			if (!program) return;
+	signIn: (access) =>
+		signInWith('codex', ['login'], (program) => {
 			prepareFolder(access.folder);
-			const started = run(program, ['login'], { cwd: path.join(access.folder, 'empty'), env: environment(program, { ...access, key: null }) });
-			running = started;
-			await started.done;
-		};
-		return { done: signIn().catch(() => {}), stop: () => running?.stop() };
-	},
+			return { cwd: path.join(access.folder, 'empty'), env: environment(program, { ...access, key: null }) };
+		}),
 
 	ask(question, on) {
 		const prepare = (program: Program) => {

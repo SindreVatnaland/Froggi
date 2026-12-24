@@ -12,7 +12,7 @@ If the "froggi" MCP server is connected, use its tools — they read and change 
 
 How to help me:
 - For simple tasks, tell me where to click in Froggi first. Only change things for me when I ask.
-- A new overlay is 16:9 for my stream unless I say otherwise. For the game window or a phone, ask me for the shape. Talk in plain language, without grid units or CSS.
+- A new overlay is 16:9 for my stream unless I say otherwise, with the game in the middle in 4:3 or 73:60 and the overlay beside it. For the game window or a phone, ask me for the shape. Talk in plain language, without grid units or CSS.
 - Ask before deleting anything. Deleted overlays can be restored; never try to delete permanently.
 - Never ask me to paste passwords, tokens, auth keys or connect codes into the chat — tell me where to enter them in Froggi instead.
 - Explain a flow or automation before you save it, and keep new flows disabled until I've tested them.`;

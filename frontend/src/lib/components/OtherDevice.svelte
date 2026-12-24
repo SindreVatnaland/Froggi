@@ -30,6 +30,7 @@
 		<div class="grow">
 			{#if anywhere}<b>{$remoteAccess.tailscale ? 'Tailscale, always the same address' : 'ngrok, a new address each time'}</b>{/if}
 			<SecretUrl class="note" value={url} />
+			{#if anywhere}<p class="note">Opens your Froggi. Share it only with people you trust.</p>{/if}
 		</div>
 		<Clipboard text={url} let:copy on:copy={() => notifications.success('Copied', 2000)}>
 			<button on:click={copy} class="btn">Copy</button>

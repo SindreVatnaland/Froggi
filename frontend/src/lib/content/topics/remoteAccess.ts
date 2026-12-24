@@ -30,19 +30,49 @@ export const remoteAccessTopics: ContentTopic[] = [
 		],
 	},
 	{
+		id: 'public-link',
+		title: 'What a public link opens',
+		category: 'remote-access',
+		summary: 'A Tailscale or ngrok link opens your whole Froggi, not only one page. Share it only with people you trust.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'Anyone with the link sees, without the password:',
+				items: [
+					'Your live game, recent games and stats, with names, connect codes and ranks, also of the people you play',
+					'All your overlays with their texts, pictures and clips, not only the one you shared',
+					'The set, the tournament and the minigame you are in. While your minigame waits for a friend, they can join it',
+					'The names of your OBS scenes and sources, your scene and controller commands, your Twitch name, and your computer\'s address on your own network',
+				],
+			},
+			{
+				type: 'list',
+				text: 'They never get, without the password:',
+				items: [
+					'Control: they can\'t change overlays, scores or settings, or switch scenes in OBS',
+					'Your passwords, tokens, secrets, flows and webhooks, the chat with the AI, the picture from OBS or the other files on your computer',
+				],
+			},
+			{
+				type: 'note',
+				text: 'Every link to your Froggi has the same address: the one for your live game, an overlay, the players\' QR code and a match link on Discord open the rest too. Up to 5 people can have it open at a time. To close it, turn "Public link" off in Settings → Remote access. An ngrok link is gone for good then. Tailscale\'s address stays the same, so whoever has it can come back when you turn it on again.',
+			},
+		],
+	},
+	{
 		id: 'host-password',
 		title: 'Host password: controlling Froggi from another device',
 		category: 'remote-access',
-		summary: 'Other devices (phone, a co-host\'s browser) can always watch; to control Froggi they need the host password, set on the host PC in Settings → Host password.',
+		summary: 'Other devices (phone, a co-host\'s browser) can look around in Froggi without it (public-link); to control it they need the host password, set on the host PC in Settings → Host password.',
 		blocks: [
 			{
 				type: 'list',
 				text: 'How it works:',
 				items: [
 					'On the host PC: Froggi → Settings → Host password. Type one and press Save, or press Generate, which saves it too. Without one, no other device can control Froggi.',
-					'On the other device, what needs the password is grayed out with a lock: Minigames, the Tournament dashboard, OBS connection, Automation, the scene buttons and most of the Settings. Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is checked right away and remembered on that device.',
-					'Nobody can guess it by trying: after 5 wrong passwords the same person has to wait, 30 seconds at first and longer after each further one, up to an hour. After 30 in a day everyone who comes the same way (the public link, or your own network) has to wait too. A device that had access since Froggi started is let in all the same, until the password is changed.',
-					'Without the password a device can still watch: overlays, the live game, OBS browser sources. Players\' stage-striking phone links work without it (they carry their own token).',
+					'On the other device, what needs the password is grayed out with a lock: Minigames, the Tournament dashboard, OBS connection, Automation, the scene buttons and most of the Settings. Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is remembered on that device.',
+					'Guessing is slow: Froggi looks at one password every two seconds per person, and one a second for everybody together. "Checking…" means it waits its turn. Nobody is locked out, and a device that had access doesn\'t wait. Generate makes a good password; a short one, like four digits, can still be guessed in a few hours.',
+					'Without the password a device can still see a lot: overlays, the live game, OBS browser sources, and more (public-link). Players\' stage-striking phone links work without it (they carry their own token).',
 					'Your flows and webhooks only go to devices with the host password, and their secrets by name only. The OBS password never leaves the host PC.',
 					'You can change it on the host PC or on a device that already has access. The device you change it on keeps its access, every other device has to enter the new one.',
 				],

@@ -39,7 +39,7 @@ export const remoteObsTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'On your own Wi-Fi nothing is needed. To control Froggi from anywhere, or give a co-host a link that never changes, use **Tailscale** (free).' },
 				{ type: 'list', ordered: true, items: ['Open [Settings → Remote access](/settings#remote-access) in Froggi and follow the steps under Tailscale: install it and sign in.', 'Turn on its **Public link** to get your permanent link. It stays hidden until you click it; Copy always works.'] },
-				{ type: 'note', text: 'Anyone with the link can open Froggi, but controlling it needs your host password. Set it in [Settings → Host password](/settings). The other device asks for it the first time it tries to control something.' },
+				{ type: 'note', text: 'The link opens your Froggi, so share it only with people you trust. Controlling it needs your host password. Set it in [Settings → Host password](/settings). The other device asks for it the first time it tries to control something.' },
 			],
 		},
 		{

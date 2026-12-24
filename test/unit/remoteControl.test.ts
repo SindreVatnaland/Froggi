@@ -67,15 +67,15 @@ describe('a device keeps its access', () => {
 		expect(access.note('phone', 'first')).toBe(true);
 		expect([access.note('phone', undefined), access.note('phone', ''), access.has('phone')]).toEqual([false, false, true]);
 		access.note('phone', 'wrong');
-		expect(access.has('phone')).toBe(false);
+		expect([access.has('phone'), access.isWaiting('phone')]).toEqual([false, false]);
 	});
 
 	it('the one that changes the password, and only that one', () => {
 		const { access, setPassword } = host('first');
-		access.note('phone', 'first');
-		access.note('tablet', 'first');
+		access.knows('phone', 'first');
+		access.knows('tablet', 'first');
 		setPassword('second');
-		access.note('phone', 'second');
+		access.knows('phone', 'second');
 		expect([access.has('phone'), access.has('tablet'), access.devices()]).toEqual([true, false, ['phone', 'tablet']]);
 		access.forget('phone');
 		expect(access.has('phone')).toBe(false);
@@ -92,81 +92,98 @@ describe('a device keeps its access', () => {
 	});
 });
 
-describe('the password cannot be guessed by trying', () => {
-	const MINUTE = 60_000, id = (n: number) => String(n).padStart(32, '0');
-	/** One connection per try, as a script would do it. */
+describe('guessing the password is slow', () => {
+	const id = (n: number) => String(n).padStart(32, '0');
+	beforeEach(() => jest.useFakeTimers());
+	afterEach(() => jest.useRealTimers());
+
+	/** One connection per password, as a script would do it. `answers`: what was looked at, by its connection. */
 	const setup = () => {
-		let time = 0, password = 'right', socket = 0;
-		const access = new DeviceAccess(() => password, () => time);
-		const tries = (key: string, who: string, { link = true, device = undefined as string | undefined } = {}) => {
-			const name = `s${++socket}`;
-			access.arrived(name, { who, link });
+		let password = 'right', socket = 0;
+		const answers: Record<string, boolean> = {};
+		const access = new DeviceAccess(() => password, (name) => (answers[name] = access.has(name)));
+		const tries = (key: string, who: string, device?: string, name = `s${++socket}`) => {
+			access.arrived(name, { who, link: true });
 			access.note(name, key, device);
-			return { in: access.has(name), wait: Math.ceil(access.wait(name) / 1000) };
+			if (!access.isWaiting(name)) answers[name] = access.has(name);
+			return name;
 		};
-		return { access, tries, later: (ms: number) => (time += ms), change: (to: string) => { password = to; access.startOver(); } };
+		return { access, answers, tries, change: (to: string) => (password = to) };
 	};
 
-	it('five wrong ones, then a pause that doubles, and in it not even the right one is looked at', () => {
-		const { tries, later } = setup();
-		for (let n = 1; n < 5; n++) expect(tries(`wrong ${n}`, 'a')).toEqual({ in: false, wait: 0 });
-		expect(tries('wrong 5', 'a')).toEqual({ in: false, wait: 30 });
-		expect(tries('right', 'a')).toEqual({ in: false, wait: 30 });
-		expect(tries('right', 'b').in).toBe(true); // somebody else
-		later(30_000);
-		expect(tries('wrong 6', 'a').wait).toBe(60);
-		for (let n = 7; n < 40; n++) { later(60 * MINUTE); expect(tries(`wrong ${n}`, 'a').wait).toBeLessThanOrEqual(3600); }
-		later(60 * MINUTE);
-		expect(tries('right', 'a').in).toBe(true);
+	it('one person: the first at once, then one every two seconds, whatever connection it comes over', () => {
+		const { access, answers, tries } = setup();
+		const [first, second, third] = [tries('wrong 1', 'a'), tries('wrong 2', 'a'), tries('right', 'a')];
+		expect(answers).toEqual({ [first]: false });
+		jest.advanceTimersByTime(1990);
+		expect([access.isWaiting(second), access.isWaiting(third), access.has(third)]).toEqual([true, true, false]); // right or wrong, there is no answer yet
+		jest.advanceTimersByTime(20);
+		expect(answers).toEqual({ [first]: false, [second]: false });
+		jest.advanceTimersByTime(2000);
+		expect(answers[third]).toBe(true);
 	});
 
-	it('the same wrong one again is no new try: a phone sends what it knows with every message', () => {
-		const { tries } = setup();
-		for (let n = 0; n < 50; n++) expect(tries(n % 2 ? 'from yesterday' : 'from before', 'a').wait).toBe(0);
+	it('all together: one a second, in the order they came', () => {
+		const { answers, tries } = setup();
+		const names = [1, 2, 3, 4].map((n) => tries(`wrong ${n}`, `stranger ${n}`)), mine = tries('right', 'me');
+		expect(Object.keys(answers)).toEqual([names[0]]);
+		jest.advanceTimersByTime(2010);
+		expect(Object.keys(answers)).toEqual(names.slice(0, 3));
+		jest.advanceTimersByTime(2000);
+		expect(answers[mine]).toBe(true);
 	});
 
-	it('spaces around it make no new password, and a huge one is not kept', () => {
+	it('an hour of trying from everywhere is an hour of seconds, and then the right one still gets in', () => {
+		const { answers, tries } = setup();
+		for (let n = 0; n < 3600; n++) {
+			tries(`wrong ${n}`, `stranger ${n}`, undefined, `s${n % 5}`); // five may be connected
+			tries(`more ${n}`, 'the same', undefined, `s${n % 5}`);
+			jest.advanceTimersByTime(1000);
+		}
+		const mine = tries('right', 'me');
+		jest.advanceTimersByTime(8000);
+		expect(answers[mine]).toBe(true);
+	});
+
+	it('only the newest one of a device counts, and it keeps its place', () => {
+		const { access, answers, tries } = setup();
+		tries('wrong', 'a');
+		const phone = tries('typo', 'b'), other = tries('wrong too', 'c');
+		access.note(phone, 'right');
+		jest.advanceTimersByTime(1010);
+		expect([answers[phone], answers[other]]).toEqual([true, undefined]);
+	});
+
+	it('one that is gone holds nobody up', () => {
+		const { access, answers, tries } = setup();
+		tries('wrong', 'a');
+		access.forget(tries('wrong 2', 'b'));
+		const mine = tries('right', 'c');
+		jest.advanceTimersByTime(1010);
+		expect(answers[mine]).toBe(true);
+	});
+
+	it('the same wrong one again is no new try, and a huge one is not looked at', () => {
 		const { access, tries } = setup();
-		for (let n = 0; n < 5; n++) tries(`${[' ', '\t', '\u00a0'][n % 3].repeat(300)}guess ${n}`, 'a');
-		expect(tries('right', 'a')).toEqual({ in: false, wait: 30 });
-		for (let n = 0; n < 50; n++) tries(`${n}${'x'.repeat(5000)}`, 'b');
-		expect([access['wrong'].length, tries('right', 'b').in]).toEqual([5, true]);
+		const phone = tries('from yesterday', 'a');
+		for (let n = 0; n < 50; n++) expect([access.note(phone, ' from yesterday '), access.isWaiting(phone)]).toEqual([false, false]);
+		expect(access.isWaiting(tries('x'.repeat(5000), 'a'))).toBe(false);
 	});
 
-	it('a new password ends the pause: guesses at the old one say nothing about it', () => {
-		const { tries, change } = setup();
-		for (let n = 0; n < 9; n++) tries(`wrong ${n}`, 'home');
-		expect(tries('right', 'home').in).toBe(false);
-		change('easier');
-		expect(tries('easier', 'home')).toEqual({ in: true, wait: 0 });
-	});
-
-	it('many people together, each way in by itself', () => {
-		const { tries, later } = setup();
-		for (let n = 0; n < 30; n++) tries(`wrong ${n}`, `stranger ${n}`);
-		expect(tries('right', 'new')).toEqual({ in: false, wait: 30 });
-		expect(tries('right', '192.168.1.20', { link: false }).in).toBe(true); // at home
-		// A day of trying from everywhere: about 60 passwords.
-		let looked = 0;
-		for (let n = 0; n < 24 * 60; n++) { later(MINUTE); if (tries(`next ${n}`, `other ${n}`).wait > 0 && n % 60 === 0) looked++; }
-		expect(looked).toBeLessThan(40);
-	});
-
-	it('a device that had access gets in all the same, until the password is another one', () => {
-		const { access, tries, change } = setup();
-		expect(tries('right', 'venue', { device: id(1) }).in).toBe(true);
-		for (let n = 0; n < 9; n++) tries(`wrong ${n}`, 'venue', { device: id(2) });
-		expect(tries('right', 'venue', { device: id(2) }).in).toBe(false);
-		expect(tries('right', 'venue', { device: id(1) }).in).toBe(true);
+	it('a device that had access never waits, until the password is another one', () => {
+		const { access, answers, tries, change } = setup();
+		tries('right', 'venue', id(1));
+		tries('wrong', 'venue', id(2));
+		expect(answers[tries('right', 'venue', id(1))]).toBe(true);
+		expect(answers[tries('right', 'venue', id(2))]).toBeUndefined();
 		change('another');
-		for (let n = 0; n < 9; n++) tries(`next ${n}`, 'venue', { device: id(2) });
-		expect(tries('another', 'venue', { device: id(1) }).in).toBe(false);
-		// The one that changes it keeps its access, pause or not.
+		expect(answers[tries('another', 'venue', id(1))]).toBeUndefined();
+		// The one that changes it keeps its access.
 		access.arrived('it', { who: 'venue', link: true });
 		access.note('it', 'x', id(3));
 		access.knows('it', 'another');
-		expect(access.has('it')).toBe(true);
-		expect(tries('another', 'venue', { device: id(3) }).in).toBe(true);
+		expect([access.has('it'), access.isWaiting('it')]).toEqual([true, false]);
+		expect(answers[tries('another', 'venue', id(3))]).toBe(true);
 	});
 
 	it('knows a person by the address the tunnel wrote, not by one they made up', () => {
@@ -198,8 +215,8 @@ describe('what another device gets', () => {
 		expect(forDevices('Notification', ['Hi', { password: 'x' }])).toBe('{"Notification":["Hi",{"password":"x"}]}');
 	});
 
-	it('automation is for hosts only', () => {
-		expect(HOST_DATA_TOPICS).toEqual(expect.arrayContaining(['Flows', 'FlowFailures', 'FlowTestResult', 'FlowState', 'WebhookProfiles', 'Secrets']));
+	it('automation, addresses, folders and pictures of OBS are for hosts only', () => {
+		expect(HOST_DATA_TOPICS).toEqual(expect.arrayContaining(['Flows', 'FlowFailures', 'FlowTestResult', 'FlowState', 'WebhookProfiles', 'Secrets', 'RemoteAccessStatus', 'TailscaleStatus', 'NgrokStatus', 'HistoryStatus', 'ObsReplaySaved', 'OBSPreview']));
 	});
 
 	it('no password, link to this computer or private address in a log that is sent', () => {
@@ -254,5 +271,12 @@ describe('what another device gets', () => {
 		const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../..', file), 'utf8');
 		expect(read('electron/services/messageHandler.ts')).toContain('if (!mayFetch(req.url, this.rootDir)) return void res.status(403).end();');
 		expect(read('frontend/vite.config.js')).toContain('plugins: [guard, sveltekit()]');
+	});
+});
+
+// The same address opens all of Froggi, whichever page was shared.
+describe('where a public link is switched on, copied or shown', () => {
+	it.each(['routes/settings/+page.svelte', 'routes/obs/dashboard/+page.svelte', 'lib/components/OtherDevice.svelte', 'lib/components/LiveShareCard.svelte', 'lib/components/HostCode.svelte', 'lib/components/HostSetupModal.svelte', 'lib/components/dashboard/StartggCard.svelte'])('%s says who it is for', (file) => {
+		expect(fs.readFileSync(path.join(__dirname, '../../../frontend/src', file), 'utf8')).toMatch(/you trust\./);
 	});
 });
