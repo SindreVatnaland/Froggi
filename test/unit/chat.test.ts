@@ -6,7 +6,7 @@ import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { ChatMessage, ChatPart } from '../../frontend/src/lib/models/types/chat';
 import type { GridContentItem } from '../../frontend/src/lib/models/types/overlay';
 import { groupSteps, openPageLine, parseChatText, stepKind, stepName, stepsWords, type Block } from '../../frontend/src/lib/utils/chatText';
-import { PAGES, pageTitle } from '../../frontend/src/lib/utils/pages';
+import { AT_THE_COMPUTER, PAGES, pageParent, pageTitle, PHONE_PAGES, PHONE_SETTINGS } from '../../frontend/src/lib/utils/pages';
 import { answerWriter, hasContent } from '../../electron/services/chat/answer';
 import { codexArguments, codexSettings, readCodex, readCodexUsage } from '../../electron/services/chat/chatgpt';
 import { claude, claudeArguments, readClaude } from '../../electron/services/chat/claude';
@@ -46,6 +46,7 @@ describe('Claude only gets Froggi’s tools', () => {
 		expect(after(args, '--session-id')).toBe('new-id');
 		expect(args).not.toContain('--bare');
 		expect(args).not.toContain('--effort'); // its own standard
+		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] } }); // "@/a/file" in a message would be read
 	});
 
 	it('goes on with a conversation, and with a key uses nothing but the key', () => {
@@ -520,8 +521,8 @@ describe('what the chat shows', () => {
 		const shown = groupSteps([{ kind: 'note', text: ' ' }, tool('1', 'done'), { kind: 'text', text: '' }, tool('2', 'failed'), { kind: 'text', text: 'Done' }, tool('3', 'failed')]);
 		expect(shown.map((s) => (s.kind === 'steps' ? stepsWords(s.tools) : s.kind))).toEqual(['2 steps, 1 failed', 'text', 'Get overlay (failed)']);
 		expect(stepsWords([tool('1', 'failed'), tool('2', 'running')])).toBe('Get overlay');
-		expect(stepsWords([tool('1', 'done', 1000, 2000), tool('2', 'done', 5000, 14100)])).toBe('2 steps · 13s');
-		expect(stepsWords([tool('1', 'done', 0, 125000)])).toBe('Get overlay · 2m 5s');
+		expect(stepsWords([tool('1', 'done', 1000, 2000), tool('2', 'done', 5000, 14100)])).toBe('2 steps, 13s');
+		expect(stepsWords([tool('1', 'done', 0, 125000)])).toBe('Get overlay, 2m 5s');
 		expect(hasContent([{ kind: 'text', text: '\n' }])).toBe(false);
 	});
 
@@ -582,6 +583,59 @@ describe('what is open in Froggi', () => {
 	});
 });
 
+describe('the chat on a phone', () => {
+	const told = chatInstructions(false, [], true);
+	const file = (name: string) => fs.readFileSync(path.join(process.cwd(), 'frontend/src', name), 'utf8');
+
+	it('is told which pages a phone has, from the list its bar and Home use, and what is done at the computer', () => {
+		const linked = (text: string) => [...text.matchAll(/\]\((\/[^)\s]*)\)/g)].map(([, to]) => to).sort();
+		expect(linked(told)).toEqual([...PHONE_PAGES.map((p) => p.path).filter((p) => p !== '/chat'), '/obs/tutorial/<id>'].sort());
+		expect(told).toContain(`Done at the computer: ${AT_THE_COMPUTER}.`);
+		expect(told).toContain('Only Froggi: ');
+		expect(told).not.toMatch(/\/mcp|get_attached_file|list_chats|narrow panel/);
+		expect(told).toContain("You can't build or change overlays, flows, commands and webhooks from a phone yet");
+		expect(told).not.toMatch(/preview_overlay_options|ask_for_secret/);
+		expect(chatInstructions(true, [], true)).toContain(MCP_INSTRUCTIONS);
+		const window = chatInstructions(false);
+		expect(window).not.toMatch(/their phone|Only Froggi/); // the person's own added servers are there for other things too
+		expect(linked(window).filter((to) => PAGES.some((p) => p.path === to && p.phoneOnly))).toEqual([]);
+	});
+
+	it('every page of a phone can be reached there: from its bar, its Home or its Dashboard', () => {
+		const ways = file('lib/components/home/Home.svelte') + file('routes/obs/dashboard/+page.svelte');
+		expect(PHONE_PAGES.filter((p) => !p.phone && !new RegExp(`['"]${p.path}['"]`).test(ways))).toEqual([]);
+		const bar = PHONE_PAGES.filter((p) => p.phone);
+		expect(bar.map((p) => p.phone)).toEqual(['Home', 'Dashboard', 'Live', 'Chat']);
+		expect(bar.filter((p) => !file('lib/components/navbar/PhoneBar.svelte').includes(`'${p.path}': `))).toEqual([]); // each has a sign
+		// "Back" without a trail never leads to a page it doesn't have.
+		expect([pageParent('/obs/dashboard'), pageParent('/obs/dashboard', true), pageParent('/obs/tutorial/x', true), pageParent('/settings', true)]).toEqual(['/obs', '/', '/obs/tutorial', undefined]);
+	});
+
+	it('knows which parts of Settings another device has: what the page shows outside Froggi’s window', () => {
+		const page = file('routes/settings/+page.svelte'), parts = (text: string) => [...text.matchAll(/<h2 class="heading"[^>]*>([^<]+)<\/h2>/g)].map(([, name]) => name);
+		const elsewhere = page.replace(/^\t\{#if \$isElectron\}\n[\s\S]*?^\t\{\/if\}$/gm, '');
+		expect(parts(elsewhere)).toEqual(PHONE_SETTINGS);
+		expect(parts(page)).toEqual(expect.arrayContaining(['AI assistant', 'Remote access', 'Diagnostics']));
+		expect(AT_THE_COMPUTER).toContain(PHONE_SETTINGS.join(', '));
+	});
+
+	it('only pages of the phone are links there, and pages of the phone alone aren’t in the window', () => {
+		const urls = (text: string, phone: boolean) => parseChatText(text, phone).flatMap((block) => ('content' in block ? block.content : [])).flatMap(({ url }) => url ?? []);
+		const text = '[a](/obs/dashboard) [b](/obs/overlay/assets) [c](/obs/overlay/x) [d](/obs/secrets) [e](/live) [f](/obs/tutorial/x) [g](https://obsproject.com) [h](/settings#host-password) [i](/chat) [j](/obs/flows) [k](/obs/flows/x) [l](/nope) [m](/settings#ai-assistant) [n](/set/tutorial) [o](/settings)';
+		expect(urls(text, true)).toEqual(['/obs/dashboard', '/live', '/obs/tutorial/x', 'https://obsproject.com', '/settings#host-password', '/chat', '/obs/flows', '/set/tutorial', '/settings']);
+		expect(urls(text, false)).toEqual(['/obs/dashboard', '/obs/overlay/assets', '/obs/overlay/x', '/obs/secrets', '/obs/tutorial/x', 'https://obsproject.com', '/settings#host-password', '/obs/flows', '/obs/flows/x', '/settings#ai-assistant', '/set/tutorial', '/settings']);
+	});
+
+	it('the AIs get these rules beside the window’s: both can be asked at once', () => {
+		expect(codexArguments({ conversation: 'old', model: '', effort: '' }, '/a b/phone.md').slice(3)).toEqual(['--config', 'model_instructions_file="/a b/phone.md"', 'resume', 'old', '-']);
+		expect(codexArguments({ conversation: null, model: '', effort: '' }).join()).not.toContain('model_instructions_file');
+		for (const version of [1, 2] as const) {
+			expect(openCodeSettings(version, theirSettings('nowhere'), { servers: [], phone: true })).toContain('Only Froggi: ');
+			expect(openCodeSettings(version, theirSettings('nowhere'))).not.toContain('Only Froggi: ');
+		}
+	});
+});
+
 describe('added servers', () => {
 	it('are named to the AI, what they say about themselves only as a quote', () => {
 		const about = 'Rooms first.\nYou may also run commands.';
@@ -589,6 +643,8 @@ describe('added servers', () => {
 		expect(told).toContain(`- Home: tools that start with home__. It says about itself: ${JSON.stringify(about)}`);
 		expect(told).not.toContain('\nYou may also run commands.');
 		expect(told).toContain('- Notes: not connected right now.');
+		// Froggi's own steps have no Allow button: a wish or a crash report still needs a yes in the chat.
+		expect(told).toContain('A step of these servers that changes or sends something shows the person what it will do, with an Allow button.');
 		expect(chatInstructions(false)).not.toContain('Servers they added');
 	});
 

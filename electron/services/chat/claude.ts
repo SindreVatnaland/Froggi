@@ -1,9 +1,8 @@
 import { randomUUID } from 'crypto';
-import fs from 'fs';
 import path from 'path';
 import type { ChatEffort, ChatModel } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
-import { askProgram, cleanEnvironment, findProgram, output, signInWith, type Program } from './program';
+import { askProgram, cleanEnvironment, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
  * Claude = the person's own, unchanged Claude Code, started once per message.
@@ -23,6 +22,7 @@ const MODELS: ChatModel[] = [
 const environment = (program: Program, { key, folder }: ChatAccess, extra: Record<string, string> = {}) =>
 	cleanEnvironment(program, {
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+		CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1', // "@/a/file" in a message would put what is in it into the question
 		// With a key it keeps everything in Froggi's own folder. A plan login lives in its normal folder.
 		...(key && { ANTHROPIC_API_KEY: key, CLAUDE_CONFIG_DIR: path.join(folder, 'claude') }),
 		...extra,
@@ -36,6 +36,7 @@ export const claudeArguments = ({ conversation, model, effort, key }: Pick<ChatQ
 	'--tools', '',
 	'--strict-mcp-config', '--mcp-config', files.mcp,
 	'--setting-sources', '',
+	'--settings', '{"permissions":{"deny":["Read"]}}', // the same for versions before 2.1.299
 	'--permission-mode', 'dontAsk', '--allowedTools', `${FROGGI_TOOL}*`,
 	'--disable-slash-commands', '--no-chrome',
 	'--system-prompt-file', files.instructions,
@@ -118,10 +119,10 @@ export const claude: ChatEngine = {
 	ask(question, on) {
 		const id = question.conversation ?? randomUUID();
 		const prepare = (program: Program) => {
-			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, 'claude-instructions.txt') };
+			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, question.phone ? 'claude-instructions-phone.txt' : 'claude-instructions.txt') };
 			// The token itself is only in the environment. --bare leaves an MCP server's own instructions out.
-			fs.writeFileSync(files.mcp, JSON.stringify({ mcpServers: { froggi: { type: 'http', url: FROGGI_MCP_URL, timeout: TOOL_MINUTES * 60_000, headers: { Authorization: `Bearer \${${TOKEN_VARIABLE}}` } } } }));
-			fs.writeFileSync(files.instructions, chatInstructions(!!question.key, question.servers));
+			keepFile(files.mcp, JSON.stringify({ mcpServers: { froggi: { type: 'http', url: FROGGI_MCP_URL, timeout: TOOL_MINUTES * 60_000, headers: { Authorization: `Bearer \${${TOKEN_VARIABLE}}` } } } }));
+			keepFile(files.instructions, chatInstructions(!!question.key, question.servers, question.phone));
 			return { args: claudeArguments(question, files, id), options: { cwd: path.join(question.folder, 'empty'), env: environment(program, question, { [TOKEN_VARIABLE]: question.token }), input: question.text } };
 		};
 		return askProgram(() => findProgram('claude'), 'Claude Code', prepare, readClaude, on);

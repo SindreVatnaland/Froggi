@@ -33,6 +33,10 @@ const mockAi = {
 jest.mock('../../electron/services/chat/claude', () => ({ claude: mockAi }));
 jest.mock('../../electron/services/chat/openCode', () => ({ openCode: mockAi }));
 import { ChatService } from '../../electron/services/chat/chatService';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { registerAssetPackWriteTools } from '../../electron/services/mcp/tools/assetPacks';
+import { fileOf } from '../../electron/services/mcp/tools/chats';
+import { registerOverlayWriteTools } from '../../electron/services/mcp/tools/overlayWrite';
 
 const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,7 +67,7 @@ async function start(mcpOn = true, folder = fs.mkdtempSync(path.join(os.tmpdir()
 	const tokens = new McpTokens(store as never);
 	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
 	const mcp = { on: mcpOn };
-	new ChatService(folder, app as never, window as never, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats);
+	new ChatService(folder, app as never, window as never, log as never, store as never, client as never, messageHandler as never, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats, new EventEmitter() as never);
 	client.emit('ChatRequest');
 	await wait();
 	/** What the clock shows, once everything is stored. */
@@ -203,9 +207,9 @@ describe('the chat', () => {
 		expect(await chat.otherChats('banana')).toEqual([]);
 		expect(await chat.readChat((await chat.otherChats())[0].id)).toBe('Person: Make a stock counter\n\nAI: Done, it pops.');
 		expect(await chat.readChat('nope')).toBeNull();
-		expect(tokens.isTemporary(token)).toBe(false); // its answer is done
-		expect(tokens.isTemporary(tokens.temporary().token)).toBe(true);
-		expect(tokens.isTemporary(tokens.create('cursor'))).toBe(false);
+		expect(tokens.callerOf(token)).toBe('app'); // its answer is done
+		expect(tokens.callerOf(tokens.temporary().token)).toBe('window');
+		expect(tokens.callerOf(tokens.create('cursor'))).toBe('app');
 	});
 
 	it('an answer that is cut off by another chat keeps what was written; a deleted chat is gone', async () => {
@@ -325,6 +329,23 @@ describe('the chat', () => {
 			expect([fs.readFileSync(found.file, 'utf8'), found.picture]).toEqual(['the original', picture]);
 			expect(fs.readFileSync(chat.attachedFile('Title.ttf')!.file, 'utf8')).toBe('letters');
 			for (const elsewhere of ['../../../froggi.sqlite', found.file, 'look', '', 'nope.png']) expect(chat.attachedFile(elsewhere)).toBeNull();
+			// Only the chat they are attached to finds them by name.
+			expect(fileOf('window', names[0])).toEqual({ filePath: found.file });
+			expect(fileOf('app', names[0])).toEqual({ filePath: names[0] });
+		});
+
+		it('a phone gets no file of this computer: not by name, not by path, no window to pick one there', async () => {
+			mcpContext.overlayStore = { getOverlayById: async () => null } as never;
+			for (const [name, register] of [['overlay', registerOverlayWriteTools], ['pack', registerAssetPackWriteTools]] as const) {
+				const server = new McpServer({ name, version: '0' });
+				register(server, 'phone');
+				const tools = Object.entries((server as any)._registeredTools as Record<string, any>).filter(([, tool]) => tool.inputSchema?.shape?.filePath);
+				expect(tools.map(([tool]) => tool)).toEqual(name === 'overlay' ? ['add_overlay_image', 'add_overlay_font'] : ['set_asset_pack_slot']);
+				for (const [, tool] of tools) for (const source of [{ filePath: '/a/picture.png' }, { filePath: 'My logo.png' }, { picker: true }]) {
+					expect(await tool.handler({ overlayId: 'any', packId: 'any', characterId: 1, skinId: 0, ...source }, {})).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("can't use files of the computer") }] });
+				}
+			}
+			expect(fileOf('phone')).toEqual({});
 		});
 
 		it('can come without words, have their picture again later, and go with the chat', async () => {

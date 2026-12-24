@@ -59,7 +59,7 @@ import { changeContext } from '../../utils/overlayHistory';
 import { blockFunnel } from './blockFunnel';
 import { froggiMcpServer } from './instructions';
 import { addServerTools } from '../chat/servers';
-import { extensionWithToken, McpTokens, requireToken } from './mcpTokens';
+import { extensionWithToken, McpTokens, requireToken, type McpCaller } from './mcpTokens';
 import { MCP_APP_LABELS, type McpApp } from '../../../frontend/src/lib/models/types/mcp';
 import { registerObsSetupTools } from './tools/obsSetup';
 import { registerObsReadTools } from './tools/obsRead';
@@ -71,6 +71,7 @@ import { registerInjectionWriteTools } from './tools/injectionWrite';
 import { registerChatTools } from './tools/chats';
 import { registerSetReadTools, registerSetWriteTools } from './tools/setResults';
 import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } from './tools/crashDiagnosis';
+import { registerFeatureRequestWriteTools } from './tools/featureRequest';
 
 /**
  * Embeds an MCP server inside Electron main so a local MCP client (Claude Desktop/Code)
@@ -253,7 +254,8 @@ export class McpServerService {
 		return 'Claude Desktop not found';
 	}
 
-	private buildMcpServer(ownChat: boolean): McpServer {
+	private buildMcpServer(caller: McpCaller): McpServer {
+		const ownChat = caller === 'window';
 		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
 		if (ownChat && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers);
 
@@ -277,19 +279,23 @@ export class McpServerService {
 			if (ownChat) registerChatTools(server);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
-			registerFlowWriteTools(server);
-			registerWebhookWriteTools(server);
-			registerSecretWriteTools(server);
-			registerOverlayWriteTools(server);
-			registerOverlayHistoryWriteTools(server);
+			// The AI on a phone doesn't build or change overlays and automation yet (user, 2026-12-24).
+			if (caller !== 'phone') {
+				registerFlowWriteTools(server, caller);
+				registerWebhookWriteTools(server);
+				registerSecretWriteTools(server);
+				registerOverlayWriteTools(server, caller);
+				registerOverlayHistoryWriteTools(server);
+				registerAssetPackWriteTools(server, caller);
+				registerAutomationComboTools(server);
+				registerAutomationSceneTriggerTools(server);
+				registerInjectionWriteTools(server);
+			}
 			registerObsSetupTools(server);
 			registerObsAddSourceTools(server);
-			registerAutomationComboTools(server);
-			registerAutomationSceneTriggerTools(server);
-			registerInjectionWriteTools(server);
 			registerCrashDiagnosisWriteTools(server);
+			registerFeatureRequestWriteTools(server);
 			registerOnlinePlayWriteTools(server);
-			registerAssetPackWriteTools(server);
 			registerGameHistoryWriteTools(server);
 			registerSetWriteTools(server, ownChat ? mcpContext.chatService?.aiName : undefined);
 		}
@@ -314,7 +320,7 @@ export class McpServerService {
 
 			const handlePost = async (req: express.Request, res: express.Response) => {
 				try {
-					const server = this.buildMcpServer(res.locals.ownChat === true);
+					const server = this.buildMcpServer(res.locals.caller);
 					const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 					res.on('close', () => {
 						void transport.close();

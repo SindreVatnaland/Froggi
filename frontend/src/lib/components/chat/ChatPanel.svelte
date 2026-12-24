@@ -64,7 +64,7 @@
 	$: efforts = status?.models.find((m) => m.id === status?.model)?.efforts ?? [];
 	$: examples = $isEditPage
 		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
-		: ['Make an overlay with names, percent and stocks', 'Is my OBS connected?', 'Switch my OBS scene when a game starts'];
+		: ['Make an overlay with names, percent and stocks', 'Is my OBS connected?', 'Switch my OBS scene when a game starts', 'I wish Froggi could…'];
 
 	let text = '';
 	let key = '';
@@ -104,7 +104,7 @@
 	const say = (words: string, attached: ChatFile[] = []) => {
 		if (!(words.trim() || attached.length) || !ready || status?.busy) return false;
 		$electronEmitter.emit('ChatSend', words, openPageLine($page.url.pathname, $statsScene, $isEditPage ? $overlays[$page.params.overlay] : undefined, $currentOverlayEditor?.itemId), attached);
-		follow = true;
+		list?.scrollTo(0, list.scrollHeight); // also for who had scrolled up: the answer comes there
 		return true;
 	};
 	const send = () => {
@@ -209,7 +209,7 @@
 		if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
 	};
 	const fill = (example: string) => {
-		text = example;
+		text = example.replace('…', ' '); // they write the rest
 		input?.focus();
 	};
 	const newChat = () => {

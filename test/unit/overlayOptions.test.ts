@@ -11,7 +11,7 @@ import { Animation, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { getDefaultElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 import { registerOverlayWriteTools } from '../../electron/services/mcp/tools/overlayWrite';
-import { paintOver } from '../../electron/services/mcp/windowPicture';
+import { paintOver, PLACES } from '../../electron/services/mcp/windowPicture';
 import { getNewOverlay } from '../../electron/utils/overlayHandler';
 import { buildGridItem, focusOn } from '../../electron/utils/overlayItems';
 import { getPreviewOption } from '../../electron/utils/previewStates';
@@ -96,6 +96,15 @@ describe('a picture of Froggi’s window', () => {
 		paintOver(bitmap, width, height, [{ x: 1, y: 1, width: 1, height: 1 }, { x: 3.5, y: -1, width: 5, height: 1.5 }, { x: 0, y: 9, width: 2, height: 2 }], scale);
 		const rows = Array.from({ length: height }, (_, y) => Array.from({ length: width }, (_, x) => (bitmap[(y * width + x) * 4] === 128 ? '#' : '.')).join(''));
 		expect(rows).toEqual(['.......#', '........', '..##....', '..##....', '........', '........']);
+	});
+
+	it('they are found where they are in the window, also when the page is scrolled and the chat is open beside it', () => {
+		const at = (x: number, y: number) => ({ getBoundingClientRect: () => ({ x, y, width: 100, height: 30 }) });
+		const page = { querySelector: () => at(320, -500), querySelectorAll: () => [at(400, 60), at(330, -40)], body: null };
+		expect(new Function('document', 'innerHeight', `return ${PLACES}`)(page, 700)).toEqual({
+			page: { x: 320, y: 0, width: 100, height: 700 },
+			secrets: [{ x: 80, y: 60, width: 100, height: 30 }, { x: 10, y: -40, width: 100, height: 30 }],
+		});
 	});
 
 	it('every place with a password, a link to this computer, an invite code or a webhook address is marked', () => {

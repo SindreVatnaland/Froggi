@@ -1,0 +1,237 @@
+import { randomUUID } from 'crypto';
+import type { ElectronLog } from 'electron-log';
+import type Store from 'electron-store';
+import { NotificationType } from '../../../frontend/src/lib/models/enum';
+import { CHAT_AIS, type ChatAi, type ChatModel, type ChatPhone } from '../../../frontend/src/lib/models/types/chat';
+import type { MessageEvents, TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
+import type { McpTokens } from '../mcp/mcpTokens';
+import type { MessageHandler } from '../messageHandler';
+import { Conversation, ENGINES, isAi } from './conversation';
+import type { ChatAccess, ChatQuestion } from './engine';
+
+/** A phone that may use the chat. `hash` = its own id, as deviceAccess.ts tells it; `id` = made up, for the list in Settings. */
+interface AllowedPhone {
+	id: string;
+	hash: string;
+	name: string;
+	since: number;
+	/** The AI it picked. */
+	ai?: ChatAi;
+}
+const KEY = 'chat.devices';
+const AIS = Object.keys(CHAT_AIS) as ChatAi[];
+const LONGEST_MESSAGE = 20_000;
+/** Looking starts every AI's own program, so what it found counts for a while: shorter while none is ready, somebody may be signing in. */
+const LOOK_AGAIN_MS = 5 * 60_000;
+const NONE_READY_MS = 60_000;
+/** How long the computer shows that a phone asks. */
+const TOAST_MS = 15_000;
+
+/** What all chats share: the person's AIs, and what is picked and typed in for them at the computer. */
+interface Shared {
+	/** The one picked there. */
+	readonly ai: ChatAi;
+	/** An AI can do nothing here while Froggi's MCP server is off. */
+	readonly mcpOn: boolean;
+	access(ai: ChatAi): ChatAccess;
+	picked(ai: ChatAi, models: ChatModel[]): Pick<ChatQuestion, 'model' | 'effort'>;
+}
+
+/**
+ * The chat on phones: only on those somebody at the computer allowed. Every message is looked up here for the phone it came
+ * from; messageHandler lets it this far only with the host password. Each phone has a conversation of its own, beside the
+ * window's: Froggi's own tools, no files, no added servers, nothing in the database. It ends with Froggi.
+ * Neither a phone's name nor its hash is ever logged. See .claude/rules/chat.md.
+ */
+export class PhoneChats {
+	/** Those that asked and aren't allowed, by hash. One question each, a newer one takes its place. */
+	private asking = new Map<string, { id: string; name: string; at: number; refused?: boolean }>();
+	/** The open pages of each phone. */
+	private pages = new Map<string, Set<string>>();
+	private talks = new Map<string, Conversation>();
+	/** The models of each AI that was looked at; null = it can't answer. */
+	private found = new Map<ChatAi, ChatModel[] | null>();
+	private lookedAt = 0;
+	private looking = false;
+
+	constructor(
+		private readonly shared: Shared,
+		private readonly log: ElectronLog,
+		private readonly store: Store,
+		private readonly tokens: McpTokens,
+		private readonly messageHandler: MessageHandler,
+		clientEmitter: TypedEmitter,
+		localEmitter: TypedEmitter,
+	) {
+		localEmitter.on('ChatFromPhone', (device, phone, topic, value) => this.hear(device, phone, topic, value));
+		localEmitter.on('DeviceGone', (device) => {
+			for (const [phone, pages] of this.pages) if (pages.delete(device) && !pages.size) this.pages.delete(phone);
+		});
+		localEmitter.on('PasswordChanged', () => this.stop()); // who doesn't know the new one is out
+		clientEmitter.on('InitElectron', () => this.sendDevices());
+		clientEmitter.on('ChatAccessAnswer', (id, yes) => this.decide(id, yes === true));
+		clientEmitter.on('ChatAccessTake', (id) => this.takeAway(id));
+	}
+
+	/** A switch for AIs in Settings was used. Without them nothing answers a phone, and it says why. */
+	switched() {
+		if (!this.shared.mcpOn) this.stop();
+		for (const phone of this.pages.keys()) this.sendState(phone);
+	}
+
+	/** Ends every answer that is being written. */
+	stop() {
+		for (const talk of this.talks.values()) talk.answer?.stop();
+	}
+
+	/** An AI keeps its conversations in another place with another key: the next message tells it what was said so far. */
+	keyChanged() {
+		for (const talk of this.talks.values()) talk.aiId = null;
+	}
+
+	/** An AI was asked whether it can answer (null = no), also by the chat in the window: somebody signed in there, or typed in a key. */
+	saw(ai: ChatAi, models: ChatModel[] | null) {
+		this.found.set(ai, models);
+		for (const phone of this.pages.keys()) this.sendState(phone);
+	}
+
+	private get allowed(): AllowedPhone[] {
+		const stored = this.store.get(KEY);
+		return Array.isArray(stored) ? stored : [];
+	}
+
+	private hear(device: string, phone: string, topic?: string, value?: unknown) {
+		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
+		const allowed = this.allowed.find((p) => p.hash === phone);
+		// It just arrived, maybe with a chat on its screen that ended with Froggi.
+		if (allowed && !topic && !this.talks.get(phone)?.messages.length) this.messageHandler.sendInitMessage(device, 'ChatMessages', []);
+		if (topic === 'ChatAccessAsk') this.askAccess(phone, value);
+		else if (allowed && topic === 'ChatRequest') {
+			this.send(phone, 'ChatMessages', this.talk(phone).messages);
+			void this.look();
+		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value);
+		else if (allowed && topic === 'ChatStop') this.talk(phone).answer?.stop();
+		else if (allowed && topic === 'ChatNew') {
+			this.talk(phone).restart();
+			this.send(phone, 'ChatMessages', []);
+		} else if (allowed && topic === 'ChatPick') this.pick(allowed, value);
+		this.sendState(phone);
+	}
+
+	private askAccess(phone: string, value: unknown) {
+		const name = [...(typeof value === 'string' ? value : '').replace(/[\s\p{C}\p{Default_Ignorable_Code_Point}\u2800]+/gu, ' ').trim()].slice(0, 40).join(''); // nothing unseen
+		const before = this.asking.get(phone);
+		const isNew = !before || !!before.refused;
+		if (!name || this.allowed.some((p) => p.hash === phone)) return;
+		if (isNew) this.asking.delete(phone); // one that was refused is a new question, behind the others
+		const again = isNew || Date.now() - before.at > TOAST_MS; // nobody saw the last one
+		this.asking.set(phone, { id: isNew ? randomUUID() : before.id, name, at: again ? Date.now() : before.at });
+		this.sendDevices();
+		if (again) this.messageHandler.sendHostMessage('Notification', `${name} wants to use the chat`, NotificationType.Warning, TOAST_MS, '/');
+	}
+
+	/** No or Allow, from the window. */
+	private decide(id: string, yes: boolean) {
+		const [phone, question] = [...this.asking].find(([, q]) => q.id === id && !q.refused) ?? [];
+		if (!phone || !question) return;
+		if (yes) {
+			this.asking.delete(phone);
+			this.store.set(KEY, [...this.allowed, { id, hash: phone, name: question.name, since: Date.now() } satisfies AllowedPhone]);
+		} else question.refused = true;
+		this.log.info(`The chat on a phone was ${yes ? 'allowed' : 'refused'}`);
+		this.sendDevices();
+		this.sendState(phone);
+	}
+
+	private takeAway(id: string) {
+		const phone = this.allowed.find((p) => p.id === id)?.hash;
+		if (!phone) return;
+		this.store.set(KEY, this.allowed.filter((p) => p.id !== id));
+		this.talks.get(phone)?.restart();
+		this.talks.delete(phone);
+		this.log.info('The chat on a phone was taken away');
+		this.sendDevices();
+		this.send(phone, 'ChatMessages', []);
+		this.sendState(phone);
+	}
+
+	private pick(phone: AllowedPhone, ai: unknown) {
+		if (!isAi(ai) || !this.found.get(ai) || this.talk(phone.hash).answer) return;
+		this.store.set(KEY, this.allowed.map((p) => (p.id === phone.id ? { ...p, ai } : p)));
+	}
+
+	private talk(phone: string): Conversation {
+		const talk = this.talks.get(phone) ?? new Conversation({
+			log: this.log,
+			store: this.store,
+			send: (topic, ...payload) => this.send(phone, topic, ...payload),
+			changed: () => this.sendState(phone),
+			token: () => this.tokens.temporary('phone'),
+		});
+		this.talks.set(phone, talk);
+		return talk;
+	}
+
+	private async ask(phone: AllowedPhone, value: unknown) {
+		const text = typeof value === 'string' ? value.trim().slice(0, LONGEST_MESSAGE) : '';
+		const talk = this.talk(phone.hash);
+		const { ai } = this.aisFor(phone);
+		if (!text || !ai || talk.answer) return;
+		const wrong = await talk.ask({
+			ai, ...this.shared.picked(ai, this.found.get(ai) ?? []), phone: true,
+			said: [{ kind: 'text', text }], hears: text,
+			access: () => ({ ...this.shared.access(ai), servers: [] }),
+		});
+		if (!wrong) return;
+		this.lookedAt = 0; // maybe signed out, or the program is gone
+		void this.look();
+	}
+
+	/** Which AIs can answer now? All are asked at once, and each counts as soon as it said so. */
+	private async look() {
+		const known = [...this.found.values()].some(Boolean) ? LOOK_AGAIN_MS : NONE_READY_MS;
+		if (this.looking || Date.now() - this.lookedAt < known || !this.shared.mcpOn) return;
+		this.looking = true;
+		await Promise.all(AIS.map(async (ai) => {
+			const { setup, models } = await ENGINES[ai].check(this.shared.access(ai)).catch((err) => {
+				this.log.warn(`Check of ${ai} failed:`, err);
+				return { setup: 'not-installed' as const, models: [] };
+			});
+			this.saw(ai, setup === 'ready' ? models : null);
+		}));
+		this.looking = false;
+		this.lookedAt = Date.now();
+	}
+
+	/** The AIs a phone can pick from, and the one that answers it: its own pick, else the computer's, else the first that is ready. */
+	private aisFor({ ai }: AllowedPhone): Pick<ChatPhone, 'ais' | 'ai' | 'off'> {
+		if (!this.shared.mcpOn) return { ais: [], ai: null, off: true };
+		const ais = AIS.filter((id) => this.found.get(id));
+		const first = ai ?? this.shared.ai;
+		if (!ais.includes(first) && this.found.size < AIS.length) return { ais: null, ai: null }; // still looking
+		return { ais, ai: [first, this.shared.ai].find((id) => ais.includes(id)) ?? ais[0] ?? null };
+	}
+
+	private sendState(phone: string) {
+		const allowed = this.allowed.find((p) => p.hash === phone);
+		const question = this.asking.get(phone);
+		const access = allowed ? 'yes' : !question ? 'none' : question.refused ? 'no' : 'asked';
+		this.send(phone, 'ChatPhone', {
+			access, name: (allowed ?? question)?.name ?? '',
+			...(allowed ? this.aisFor(allowed) : { ais: null, ai: null }),
+			busy: !!this.talks.get(phone)?.answer,
+		});
+	}
+
+	/** To every open page of one phone. sendInitMessage leaves out one that doesn't know today's password. */
+	private send<J extends 'ChatPhone' | 'ChatMessages' | 'ChatPart'>(phone: string, topic: J, ...payload: Parameters<MessageEvents[J]>) {
+		for (const device of this.pages.get(phone) ?? []) this.messageHandler.sendInitMessage(device, topic, ...payload);
+	}
+
+	private sendDevices() {
+		this.messageHandler.sendHostMessage('ChatDevices', [
+			...[...this.asking.values()].filter(({ refused }) => !refused).map(({ id, name }) => ({ id, name, since: null })),
+			...this.allowed.map(({ id, name, since }) => ({ id, name, since })),
+		]);
+	}
+}

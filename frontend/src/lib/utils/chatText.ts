@@ -2,7 +2,7 @@ import { CustomElement } from '../models/constants/customElement';
 import type { LiveStatsScene } from '../models/enum';
 import type { ChatPart } from '../models/types/chat';
 import type { Overlay } from '../models/types/overlay';
-import { pageTitle } from './pages';
+import { PAGES, PHONE_PAGES, pageTitle } from './pages';
 
 /** What is open in Froggi, for the AI only: goes in front of each message. A title can come from someone else's
  *  overlay file, so it is quoted and short. */
@@ -30,33 +30,41 @@ export interface Inline {
 }
 export type Block = { kind: 'paragraph' | 'heading'; content: Inline[] } | { kind: 'item'; mark: string; depth: number; content: Inline[] } | { kind: 'code'; text: string };
 
-const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|(https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?'"])|(?<![\w*])\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])/g;
-/** Web pages and Froggi's own. A page that doesn't exist would reload the whole window. */
-const isSafe = (url: string) => /^https?:\/\//i.test(url) || !!pageTitle(url.split(/[?#]/)[0]);
+// No lookbehind for what stands before a *: iPhones before iOS 16.4 can't read the file then, and every page stays empty.
+const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|(https?:\/\/[^\s<>)\]]*[^\s<>)\].,;:!?'"])|\*([^\s*](?:[^*]*[^\s*])?)\*(?![\w*])/g;
+/** Web pages and Froggi's own, as far as this device has them. A page that doesn't exist would reload the whole window. */
+const isSafe = (url: string, phone: boolean) => {
+	if (/^https?:\/\//i.test(url)) return true;
+	const [page, part] = url.split('#'), path = page.split('?')[0];
+	// Its Settings has only one part with an address.
+	if (phone) return (PHONE_PAGES.some((p) => p.path === path) && (!part || part === 'host-password')) || /^\/(obs\/tutorial\/[^/]+|set\/tutorial)$/.test(path);
+	return !!pageTitle(path) && !PAGES.some((p) => p.path === path && p.phoneOnly);
+};
 
-function parseInline(text: string, style: Omit<Inline, 'text'> = {}): Inline[] {
+function parseInline(text: string, phone: boolean, style: Omit<Inline, 'text'> = {}): Inline[] {
 	const found: Inline[] = [];
 	let end = 0;
 	for (const match of text.matchAll(INLINE)) {
 		const [whole, code, bold, label, url, bare, italic] = match;
+		if (italic && /[\w*]/.test(text[match.index! - 1] ?? '')) continue; // 2*3*4
 		if (match.index! > end) found.push({ ...style, text: text.slice(end, match.index) });
 		end = match.index! + whole.length;
 		if (code) found.push({ ...style, code: true, text: code });
-		else if (bold) found.push(...parseInline(bold, { ...style, bold: true }));
-		else if (italic) found.push(...parseInline(italic, { ...style, italic: true }));
+		else if (bold) found.push(...parseInline(bold, phone, { ...style, bold: true }));
+		else if (italic) found.push(...parseInline(italic, phone, { ...style, italic: true }));
 		else if (bare) found.push({ ...style, text: bare, url: bare });
-		else found.push(...parseInline(label, isSafe(url) ? { ...style, url } : style));
+		else found.push(...parseInline(label, phone, isSafe(url, phone) ? { ...style, url } : style));
 	}
 	if (end < text.length) found.push({ ...style, text: text.slice(end) });
 	return found;
 }
 
 /** Works on unfinished text too: it is called while the answer is still being written. */
-export function parseChatText(text: string): Block[] {
+export function parseChatText(text: string, phone = false): Block[] {
 	const blocks: Block[] = [];
 	let open: { block: { content: Inline[] }; text: string } | null = null;
 	const close = () => {
-		if (open) open.block.content = parseInline(open.text);
+		if (open) open.block.content = parseInline(open.text, phone);
 		open = null;
 	};
 	const start = (block: Extract<Block, { content: Inline[] }>, first: string) => {
@@ -117,5 +125,5 @@ export function stepsWords(tools: ToolPart[]): string {
 	const failed = tools.filter((t) => t.state === 'failed').length;
 	const what = tools.length === 1 ? `${stepName(tools[0])}${failed ? ' (failed)' : ''}` : `${tools.length} steps${failed ? `, ${failed} failed` : ''}`;
 	const seconds = Math.round((Math.max(...tools.map((t) => t.ended ?? t.started)) - tools[0].started) / 1000);
-	return [what, seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : seconds && `${seconds}s`].filter(Boolean).join(' · ');
+	return [what, seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : seconds && `${seconds}s`].filter(Boolean).join(', ');
 }

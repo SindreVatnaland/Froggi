@@ -32,6 +32,7 @@ export const aiAssistantTutorial: Tutorial = {
 				{ type: 'text', text: 'It knows the page you have open, so *"make this bigger"* is enough. The **clock** at the top holds your earlier chats.' },
 				{ type: 'text', text: 'Hand it your own images, videos and fonts with **+**, or drag them in: *"put this logo top left"*.' },
 				{ type: 'text', text: 'Type `/` for more. `/usage` shows how much you have used. `/mcp` adds other MCP servers, like your smart home or notes, and asks you before a step that changes something there.' },
+				{ type: 'text', text: 'On your phone too: tap **Chat** at the bottom, and say yes at the computer.' },
 			],
 		},
 		{
@@ -58,7 +59,7 @@ export const aiAssistantTutorial: Tutorial = {
 			title: 'Getting good results',
 			blocks: [
 				{ type: 'text', text: 'Talk to it like a co-streamer who knows Froggi. Things to try:' },
-				{ type: 'list', items: ['"Build a 16:9 HUD for my Melee stream that **replaces the game HUD**: names, percent and stocks along the bottom."', '"Make my post-game scene show the **set score and both players\' damage dealt**."', '"When I lose my **last stock**, switch OBS to my **close-up camera** for 5 seconds."', '"Post the **set score to my server** after every game." It builds the flow, and you paste the URL and token in the editor.', '"Why is my overlay **blank in OBS**?" It checks the connection, the scene and Froggi\'s logs.'] },
+				{ type: 'list', items: ['"Build a 16:9 HUD for my Melee stream that **replaces the game HUD**: names, percent and stocks along the bottom."', '"Make my post-game scene show the **set score and both players\' damage dealt**."', '"When I lose my **last stock**, switch OBS to my **close-up camera** for 5 seconds."', '"Post the **set score to my server** after every game." It builds the flow, and you paste the URL and token in the editor.', '"Why is my overlay **blank in OBS**?" It checks the connection, the scene and Froggi\'s logs.', '"**I wish Froggi could…**" Not there yet? It helps you ask Froggi\'s developer for it.'] },
 				{ type: 'heading', text: 'Iterate in small steps' },
 				{ type: 'text', text: 'Keep the **preview** open next to the chat (Claude shows it in the conversation; other apps give you a link to the editor) and adjust one thing at a time: "bigger percent", "move the stocks under the name", "use the Ultimate font". It checks each change with a screenshot from your own replays, and every change can be undone.' },
 				{ type: 'note', text: 'It explains first and only changes things when you ask. It never deletes anything for good, and never asks for passwords, tokens or connect codes in chat.' },

@@ -125,6 +125,11 @@ export function run(program: Program, args: string[], { cwd, env, input = '', on
 	return { done, stop };
 }
 
+/** Writes a file a program reads. Not again when it says the same: the answer to another chat may be reading it right now. */
+export function keepFile(file: string, text: string) {
+	if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) fs.writeFileSync(file, text);
+}
+
 /** Everything a short command writes. */
 export async function output(program: Program, args: string[], options: Omit<RunOptions, 'onLine'>): Promise<Result & { text: string }> {
 	const lines: string[] = [];

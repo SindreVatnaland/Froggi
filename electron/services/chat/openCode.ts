@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { CHAT_EFFORTS, type ChatEffort, type ChatModel } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion, type ServerForAi } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, findPrograms, output, run, type Program } from './program';
 
 /**
@@ -49,8 +49,11 @@ export function theirSettings(configHome = process.env.XDG_CONFIG_HOME || path.j
 	return { both: {}, two: {} };
 }
 
-export function openCodeSettings(version: Version, { both, two }: TheirSettings, servers?: ServerForAi[]): string {
-	const prompt = chatInstructions(false, servers); // it passes Froggi's MCP instructions on itself
+/** What the AI's rules depend on. */
+type RulesFor = Pick<ChatQuestion, 'servers' | 'phone'>;
+
+export function openCodeSettings(version: Version, { both, two }: TheirSettings, rules?: RulesFor): string {
+	const prompt = chatInstructions(false, rules?.servers, rules?.phone); // it passes Froggi's MCP instructions on itself
 	const froggi = { type: 'remote', url: FROGGI_MCP_URL, oauth: false, headers: { Authorization: `Bearer {env:${TOKEN_VARIABLE}}` } };
 	const wait = TOOL_MINUTES * 60_000;
 	const always = { default_agent: 'froggi', share: 'disabled', lsp: false, formatter: false };
@@ -73,13 +76,13 @@ export function openCodeSettings(version: Version, { both, two }: TheirSettings,
 	});
 }
 
-export const openCodeEnvironment = (version: Version, program: Program, folder: string, extra: Record<string, string> = {}, servers?: ServerForAi[]) =>
+export const openCodeEnvironment = (version: Version, program: Program, folder: string, extra: Record<string, string> = {}, rules?: RulesFor) =>
 	cleanEnvironment(program, {
 		XDG_CONFIG_HOME: path.join(own(folder), 'config'), // their sign-ins live elsewhere (XDG_DATA_HOME) and still work
 		OPENCODE_TEST_HOME: path.join(own(folder), 'home'), // it reads ~/.opencode too (MCP servers, plugins), whatever else is set
 		// Froggi keeps the chats itself. Version 2 has the sign-ins in there too, so there they go to its archive.
 		...(version === 1 ? { OPENCODE_DB: path.join(own(folder), 'opencode.db') } : {}),
-		OPENCODE_CONFIG_CONTENT: openCodeSettings(version, theirSettings(), servers),
+		OPENCODE_CONFIG_CONTENT: openCodeSettings(version, theirSettings(), rules),
 		OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
 		OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1', OPENCODE_DISABLE_SHARE: '1', OPENCODE_PURE: '1',
 		...extra,
@@ -182,11 +185,11 @@ async function listModels(program: Program, folder: string): Promise<ChatModel[]
 
 /** Version 2 as a server for Froggi alone (any free port, a new password). It ends when its input closes, so with
  *  Froggi at the latest. */
-function startServer(program: Program, folder: string, extra: Record<string, string> = {}, servers?: ServerForAi[]) {
+function startServer(program: Program, folder: string, extra: Record<string, string> = {}, rules?: RulesFor) {
 	const password = randomUUID();
 	let started = (_url: string) => {};
 	const { done, stop } = run(program, ['serve', '--stdio', '--port', '0'], {
-		cwd: path.join(folder, 'empty'), env: openCodeEnvironment(2, program, folder, { ...extra, OPENCODE_PASSWORD: password }, servers), input: null,
+		cwd: path.join(folder, 'empty'), env: openCodeEnvironment(2, program, folder, { ...extra, OPENCODE_PASSWORD: password }, rules), input: null,
 		onLine: (line) => started(line.match(/"url":\s*"([^"]+)"/)?.[1] ?? ''),
 	});
 	const url = new Promise<string>((resolve, reject) => {
@@ -227,6 +230,8 @@ async function toolsConnected({ get }: Server) {
 
 /** Two that start at the same moment fail ("database is locked"), so one waits for the other. */
 let listing: Promise<unknown> = Promise.resolve();
+/** How long an answer has to start before the next OpenCode does. Not measured: longer when "database is locked" shows up. */
+const HEAD_START_MS = 1500;
 
 export const openCode: ChatEngine = {
 	async check({ folder }) {
@@ -240,18 +245,20 @@ export const openCode: ChatEngine = {
 	},
 
 	ask(question, on) {
-		const { folder, servers, text: input } = question;
+		const { folder, text: input } = question;
 		const token = { [TOKEN_VARIABLE]: question.token };
 		let server: Server | null = null;
 		let asked = false;
 		const prepare = async ({ version, ...program }: Program & { version: Version | null }) => {
 			if (!version) throw new Error('The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.');
-			await listing;
+			const before = listing;
+			listing = before.then(() => new Promise((resolve) => setTimeout(resolve, HEAD_START_MS))); // the window and a phone can ask at once
+			await before;
 			const cwd = path.join(folder, 'empty');
-			if (version === 1) return { args: openCodeArguments(question), options: { cwd, env: openCodeEnvironment(1, program, folder, token, servers), input } };
-			server = startServer(program, folder, token, servers);
+			if (version === 1) return { args: openCodeArguments(question), options: { cwd, env: openCodeEnvironment(1, program, folder, token, question), input } };
+			server = startServer(program, folder, token, question);
 			// It would quietly start a new one: the person updated OpenCode or deleted the chat there.
-			if (question.conversation && !(await server.get(`session/${question.conversation}`))) throw new Error('OpenCode no longer has this chat. Type /resume and open it again to go on.');
+			if (question.conversation && !(await server.get(`session/${question.conversation}`))) throw new Error(`OpenCode no longer has this chat. ${question.phone ? 'Start a new one' : 'Type /resume and open it again'} to go on.`);
 			await toolsConnected(server);
 			asked = true;
 			return { args: openCodeArguments(question, await server.url), options: { cwd, env: openCodeEnvironment(2, program, folder, { OPENCODE_PASSWORD: server.password }), input } };

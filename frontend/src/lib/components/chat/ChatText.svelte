@@ -2,12 +2,13 @@
 	/** An AI's text as elements (utils/chatText.ts), never as HTML. */
 	import { goto } from '$app/navigation';
 	import { parseChatText } from '$lib/utils/chatText';
-	import { electronEmitter } from '$lib/utils/store.svelte';
+	import { electronEmitter, isElectron } from '$lib/utils/store.svelte';
 
 	export let text: string;
-	$: blocks = parseChatText(text);
+	$: blocks = parseChatText(text, !$isElectron);
 
-	const open = (url: string) => (url.startsWith('/') ? goto(url) : $electronEmitter.emit('OpenUrl', url));
+	// OpenUrl opens the computer's browser: a phone uses its own.
+	const open = (url: string) => (url.startsWith('/') ? goto(url) : $isElectron ? $electronEmitter.emit('OpenUrl', url) : window.open(url, '_blank', 'noopener'));
 </script>
 
 {#each blocks as block}

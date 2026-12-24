@@ -123,3 +123,26 @@ export interface ChatSummary {
 	/** Ms. */
 	updatedAt: number;
 }
+
+/** A phone that may use the chat, or asks to (`since` = null). For Froggi's own window: `id` only means something in this list. */
+export interface ChatDevice {
+	id: string;
+	name: string;
+	/** Ms. */
+	since: number | null;
+}
+
+/** What a phone knows about its own chat. */
+export interface ChatPhone {
+	/** `no` = somebody at the computer said no. */
+	access: 'none' | 'asked' | 'no' | 'yes';
+	name: string;
+	/** The AIs that can answer now; null = Froggi is still looking. */
+	ais: ChatAi[] | null;
+	/** AIs may do nothing in Froggi: both switches in Settings are off. */
+	off?: boolean;
+	/** The one that answers this phone; null = none is ready. */
+	ai: ChatAi | null;
+	/** An answer is being written. */
+	busy: boolean;
+}

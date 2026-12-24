@@ -13,18 +13,20 @@ export function paintOver(bitmap: Buffer, width: number, height: number, boxes: 
 	}
 }
 
+/** Runs in the window: where the page is, and what is secret on it. Both from the window's top, like the picture, also when the page is scrolled. */
+export const PLACES = `(() => {
+	const page = (document.querySelector('.app') ?? document.body).getBoundingClientRect();
+	const box = (r) => ({ x: r.x - page.x, y: r.y, width: r.width, height: r.height });
+	return { page: { x: page.x, y: 0, width: page.width, height: innerHeight }, secrets: [...document.querySelectorAll('[data-secret]')].map((e) => box(e.getBoundingClientRect())) };
+})()`;
+
 /**
  * Froggi's window as the person sees it, without the chat, as a PNG (base64). Everything marked `data-secret` (the host
  * password, links to this computer, invite codes, webhook addresses) is painted over before it goes to an AI.
  */
 export async function windowPicture(window: BrowserWindow): Promise<{ png: string } | { error: string }> {
 	if (!window.isVisible() || window.isMinimized()) return { error: "Froggi's window is closed or minimized, so there is nothing to see." };
-	const places = (): Promise<{ page: Box; secrets: Box[] }> =>
-		window.webContents.executeJavaScript(`(() => {
-			const page = (document.querySelector('.app') ?? document.body).getBoundingClientRect();
-			const box = (r) => ({ x: r.x - page.x, y: r.y - page.y, width: r.width, height: r.height });
-			return { page: { x: page.x, y: 0, width: page.width, height: innerHeight }, secrets: [...document.querySelectorAll('[data-secret]')].map((e) => box(e.getBoundingClientRect())) };
-		})()`);
+	const places = (): Promise<{ page: Box; secrets: Box[] }> => window.webContents.executeJavaScript(PLACES);
 	for (let tries = 0; tries < 5; tries++) {
 		const before = await places();
 		const { x, y, width, height } = before.page;

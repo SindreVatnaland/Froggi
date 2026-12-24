@@ -1,12 +1,17 @@
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import type { McpCaller } from '../mcpTokens';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
-/** A `filePath` that is the bare name of a file attached to Froggi's own chat → where that file is. */
-export const attachedPath = (filePath?: string) => (filePath && mcpContext.chatService?.attachedFile(filePath)?.file) || filePath;
+/** Which file of this computer a tool may take. The bare name of an attached file is found for the chat it is attached to (the window's),
+ *  and nobody away from the computer gets a file of it. */
+export function fileOf(caller: McpCaller, filePath?: string, picker?: boolean): { filePath?: string; picker?: boolean } | { error: string } {
+	if (caller === 'phone' && (filePath || picker)) return { error: "The chat on a phone can't use files of the computer. Use a url, or have it done in the chat at the computer." };
+	return { filePath: (caller === 'window' && filePath && mcpContext.chatService?.attachedFile(filePath)?.file) || filePath, picker };
+}
 
 /** Only for the chat inside Froggi (mcpServerService): a connected AI app can't read what was said there. */
 export function registerChatTools(server: McpServer) {

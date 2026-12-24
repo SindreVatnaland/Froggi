@@ -1,13 +1,12 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { nativeImage, safeStorage } from 'electron';
+import { safeStorage } from 'electron';
 import type { BrowserWindow } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { DEMO_FLOWS } from '../../../frontend/src/lib/content/demoFlows';
 import { CHAT_AIS, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
 import { scopedLog } from '../../utils/logger';
 import { mcpContext } from '../mcp/mcpContext';
@@ -15,56 +14,38 @@ import { McpTokens } from '../mcp/mcpTokens';
 import { MessageHandler } from '../messageHandler';
 import { SqliteChats } from '../sqlite/sqliteChats';
 import { ElectronFroggiStore } from '../store/storeFroggi';
-import { answerWriter, hasContent } from './answer';
 import { ChatWindow } from './chatWindow';
-import { chatgpt } from './chatgpt';
-import { claude } from './claude';
-import type { ChatAccess, ChatEngine, ChatEvent, Running } from './engine';
+import { Conversation, ENGINES, isAi } from './conversation';
+import type { ChatAccess, Running } from './engine';
 import { attachedLine, ChatFiles } from './files';
 import { chatAsText, forHistory, titleOf } from './history';
-import { lmStudio } from './lmStudio';
-import { openCode } from './openCode';
+import { PhoneChats } from './phoneChats';
 import { ChatServers, type StepToAllow } from './servers';
-
-const ENGINES: Record<ChatAi, ChatEngine> = { claude, chatgpt, opencode: openCode, 'lm-studio': lmStudio };
-const isAi = (value: unknown): value is ChatAi => typeof value === 'string' && Object.hasOwn(CHAT_AIS, value);
-const SEND_EVERY_MS = 50; // words come in faster than a window needs them
-const SHRUNK_WIDTH = 640;
-
-/** Everything a step will be given, for the person to read before they allow it. */
-const inputWords = (input: Record<string, unknown>) => Object.entries(input).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`).join('\n');
-
-/** Which flow a step is about. (The window knows the overlays' names itself.) */
-const flowName = (id?: string) => [...(mcpContext.flowService?.getFlows() ?? []), ...DEMO_FLOWS].find((f) => f.id === id)?.name ?? id;
 
 /**
  * The chat inside Froggi: one conversation at a time with the AI the person picked. The AI is a program (or LM Studio)
  * they already have; it only ever sees Froggi's MCP server, which also passes on the tools of the servers the person
  * added (servers.ts). Every chat is kept in the database (sqliteChats.ts).
- * Everything goes to Froggi's own window only (HOST_ONLY_TOPICS + sendHostMessage). See .claude/rules/chat.md.
+ * Everything goes to Froggi's own window only (HOST_ONLY_TOPICS + sendHostMessage). A phone the person allowed has a chat
+ * of its own (phoneChats.ts) with the same AIs. See .claude/rules/chat.md.
  */
 @singleton()
 export class ChatService {
 	private readonly folder: string;
 	private readonly files: ChatFiles;
 	readonly servers: ChatServers;
-	/** Steps of added servers that wait for the person's click. */
-	private waiting = new Map<string, (yes: boolean) => void>();
-	private askPerson: (step: StepToAllow, signal: AbortSignal) => Promise<boolean> = async () => false;
-	private messages: ChatMessage[] = [];
+	private readonly talk: Conversation;
+	private readonly phones: PhoneChats;
+	private askPerson = (step: StepToAllow, signal: AbortSignal) => this.talk.askPerson(step, signal);
 	/** This chat in the database; null = nothing was said yet. */
 	private id: string | null = null;
 	private saving: Promise<void> = Promise.resolve();
-	/** The AI's own id of this conversation; null = the next message starts one, with what was said before as text. */
-	private conversation: string | null = null;
-	private cost: number | null = null;
 	/** What the AI's program or app said. */
 	private found: ChatSetup = 'checking';
 	private models: ChatModel[] = [];
 	private checks = 0;
 	/** When the newest check began, 0 = done. */
 	private checking = 0;
-	private answer: Running | null = null;
 	private signingIn: Running | null = null;
 	/** Keys that can't be stored safely on this computer, for as long as Froggi is open. */
 	private unsavedKeys = new Map<ChatAi, string>();
@@ -80,19 +61,31 @@ export class ChatService {
 		@inject(ElectronFroggiStore) private froggiStore: ElectronFroggiStore,
 		@inject(McpTokens) private tokens: McpTokens,
 		@inject(SqliteChats) private chats: SqliteChats,
+		@inject('LocalEmitter') localEmitter: TypedEmitter,
 	) {
 		this.log = scopedLog(this.log, 'Chat');
 		mcpContext.chatService = this;
 		this.folder = path.join(appDir, 'chat');
 		this.files = new ChatFiles(path.join(this.folder, 'files'));
-		this.servers = new ChatServers(store, path.join(this.folder, 'servers'), this.log, () => this.sendServers(), (step, signal) => this.askPerson(step, signal));
+		this.servers = new ChatServers(store, path.join(this.folder, 'servers'), this.log, () => this.sendServers(), this.askPerson);
+		this.talk = new Conversation({
+			log: this.log,
+			store,
+			send: (topic, ...payload) => this.messageHandler.sendHostMessage(topic, ...payload),
+			changed: () => {
+				this.save();
+				this.sendStatus();
+			},
+			token: () => this.tokens.temporary(),
+		});
+		this.phones = new PhoneChats(this, this.log, store, tokens, messageHandler, clientEmitter, localEmitter);
 		this.prepareFolder();
 		const chatWindow = new ChatWindow(window);
 		this.clientEmitter.on('ChatOpen', (open) => chatWindow.show(open === true));
 		// The panel asks every few seconds until the AI is ready. A slow computer needs longer, so a running check goes on.
 		this.clientEmitter.on('ChatRequest', () => this.sendAll(Date.now() - this.checking > 45_000));
 		this.clientEmitter.on('ChatSend', (text, open, files) => void this.ask(text, open, files));
-		this.clientEmitter.on('ChatStop', () => this.answer?.stop());
+		this.clientEmitter.on('ChatStop', () => this.talk.answer?.stop());
 		this.clientEmitter.on('ChatNew', () => this.newChat());
 		this.clientEmitter.on('ChatHistoryRequest', () => void this.sendHistory());
 		this.clientEmitter.on('ChatShow', (id) => void this.showChat(id));
@@ -108,11 +101,15 @@ export class ChatService {
 		this.clientEmitter.on('ChatServerTick', (id, on) => this.servers.tick(id, on === true));
 		this.clientEmitter.on('ChatServerSignIn', (id) => void this.servers.signIn(id));
 		this.clientEmitter.on('ChatServerRemove', (id) => this.servers.remove(id));
-		this.clientEmitter.on('ChatAllow', (id, yes) => this.waiting.get(id)?.(yes === true));
-		for (const topic of ['SetMcpReadEnabled', 'SetMcpWriteEnabled'] as const) this.clientEmitter.on(topic, () => this.sendStatus());
+		this.clientEmitter.on('ChatAllow', (id, yes) => this.talk.allow(id, yes === true));
+		for (const topic of ['SetMcpReadEnabled', 'SetMcpWriteEnabled'] as const) this.clientEmitter.on(topic, () => {
+			this.sendStatus();
+			this.phones.switched();
+		});
 		app.on('before-quit', () => {
 			chatWindow.show(false); // before the window's size is saved for the next start
-			this.answer?.stop();
+			this.talk.answer?.stop();
+			this.phones.stop();
 			this.signingIn?.stop();
 			this.servers.close();
 		});
@@ -134,7 +131,7 @@ export class ChatService {
 		}
 	}
 
-	private get ai(): ChatAi {
+	get ai(): ChatAi {
 		const ai = this.store.get('chat.ai');
 		return isAi(ai) ? ai : 'claude';
 	}
@@ -144,14 +141,11 @@ export class ChatService {
 		return CHAT_AIS[this.ai].name;
 	}
 
-	private get model(): string {
-		const picked = this.store.get(`chat.models.${this.ai}`);
-		return (this.models.find((m) => m.id === picked) ?? this.models[0])?.id ?? '';
-	}
-
-	private get effort(): ChatEffort | '' {
-		const picked = this.store.get(`chat.efforts.${this.ai}`);
-		return this.models.find((m) => m.id === this.model)?.efforts.find((e) => e === picked) ?? '';
+	/** What is picked for an AI, out of the models it has now. */
+	picked(ai: ChatAi, models: ChatModel[]): { model: string; effort: ChatEffort | '' } {
+		const model = models.find((m) => m.id === this.store.get(`chat.models.${ai}`)) ?? models[0];
+		const effort = this.store.get(`chat.efforts.${ai}`);
+		return { model: model?.id ?? '', effort: model?.efforts.find((e) => e === effort) ?? '' };
 	}
 
 	private get hasKey(): boolean {
@@ -165,12 +159,11 @@ export class ChatService {
 		return known && limits.length ? { limits, at: known.at } : null;
 	}
 
-	private get access(): ChatAccess {
-		return { key: this.readKey(), folder: this.folder };
+	access(ai: ChatAi): ChatAccess {
+		return { key: this.readKey(ai), folder: this.folder };
 	}
 
-	private readKey(): string | null {
-		const { ai } = this;
+	private readKey(ai: ChatAi): string | null {
 		const stored = this.store.get(`chat.keys.${ai}`);
 		if (typeof stored !== 'string' || !stored) return this.unsavedKeys.get(ai) ?? null;
 		try {
@@ -187,19 +180,23 @@ export class ChatService {
 		this.store.delete(`chat.keys.${ai}`);
 		if (key.trim() && safeStorage.isEncryptionAvailable()) this.store.set(`chat.keys.${ai}`, safeStorage.encryptString(key.trim()).toString('base64'));
 		else if (key.trim()) this.unsavedKeys.set(ai, key.trim());
+		this.phones.keyChanged();
 		this.newChat(); // a key keeps its conversations in another place than a plan
 	}
 
 	/** An AI can do nothing here while Froggi's MCP server is off. */
+	get mcpOn(): boolean {
+		return this.froggiStore.getMcpReadEnabled() || this.froggiStore.getMcpWriteEnabled();
+	}
+
 	private get setup(): ChatSetup {
-		const mcpOn = this.froggiStore.getMcpReadEnabled() || this.froggiStore.getMcpWriteEnabled();
-		return this.found === 'ready' && !mcpOn ? 'mcp-off' : this.found;
+		return this.found === 'ready' && !this.mcpOn ? 'mcp-off' : this.found;
 	}
 
 	private sendStatus() {
-		const { ai, setup, models, model, effort, hasKey, usage } = this;
-		const cost = hasKey || ai === 'opencode' ? this.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, model, effort, hasKey, busy: !!this.answer, signingIn: !!this.signingIn, cost, usage });
+		const { ai, setup, models, hasKey, usage, talk } = this;
+		const cost = hasKey || ai === 'opencode' ? talk.cost : null; // Claude names a price with a plan too
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, cost, usage });
 	}
 
 	private sendServers(problem?: string) {
@@ -215,16 +212,16 @@ export class ChatService {
 	}
 
 	private sendAll(check = true) {
-		this.messageHandler.sendHostMessage('ChatMessages', this.messages);
+		this.messageHandler.sendHostMessage('ChatMessages', this.talk.messages);
 		this.sendStatus();
-		if (check && !this.answer) void this.check();
+		if (check && !this.talk.answer) void this.check();
 	}
 
 	/** Is the picked AI ready to answer? */
 	private async check() {
 		const run = ++this.checks;
 		this.checking = Date.now();
-		const { setup, models } = await ENGINES[this.ai].check(this.access).catch((err) => {
+		const { setup, models } = await ENGINES[this.ai].check(this.access(this.ai)).catch((err) => {
 			this.log.warn('Check failed:', err);
 			return { setup: 'not-installed' as const, models: [] };
 		});
@@ -232,25 +229,23 @@ export class ChatService {
 		this.checking = 0;
 		this.models = models;
 		this.found = setup;
+		this.phones.saw(this.ai, setup === 'ready' ? models : null);
 		this.sendStatus();
 	}
 
 	/** An empty chat, or an earlier one to go on with. */
 	private newChat(id: string | null = null, messages: ChatMessage[] = []) {
-		if (this.answer) this.save(); // what was written so far
-		this.answer?.stop();
-		this.answer = null;
-		this.messages = messages;
+		if (this.talk.answer) this.save(); // what was written so far
+		this.talk.restart(messages);
 		this.id = id;
-		this.conversation = null;
-		this.cost = null;
 		this.sendAll();
 	}
 
 	private save() {
 		const { id, ai } = this;
 		if (!id) return;
-		const chat = { id, ai, title: titleOf(this.messages), messages: forHistory(this.messages), updatedAt: Date.now() };
+		const { messages } = this.talk;
+		const chat = { id, ai, title: titleOf(messages), messages: forHistory(messages), updatedAt: Date.now() };
 		this.saving = this.saving.then(() => this.chats.save(chat)).catch((err) => this.log.warn('Could not save the chat:', err));
 	}
 
@@ -309,7 +304,7 @@ export class ChatService {
 	private async signIn() {
 		const engine = ENGINES[this.ai];
 		if (this.signingIn || !engine.signIn) return;
-		const signingIn = (this.signingIn = engine.signIn(this.access));
+		const signingIn = (this.signingIn = engine.signIn(this.access(this.ai)));
 		this.sendStatus();
 		await signingIn.done;
 		this.signingIn = null;
@@ -317,112 +312,28 @@ export class ChatService {
 	}
 
 	private async ask(text: string, open?: string, files: ChatFile[] = []) {
-		if (this.answer || this.setup !== 'ready' || typeof text !== 'string' || !(text.trim() || files.length)) return;
-		const { ai, model, effort } = this;
-		const before = !this.conversation && this.messages.length ? `[Earlier in this chat:\n\n${chatAsText(this.messages)}]` : '';
-		const parts: ChatMessage['parts'] = [];
+		if (this.talk.answer || this.setup !== 'ready' || typeof text !== 'string' || !(text.trim() || files.length)) return;
+		const { ai, talk } = this;
 		const id = (this.id ??= randomUUID());
 		const attached: ReturnType<ChatFiles['add']>[] = [];
+		let problem = '';
 		try {
 			for (const file of files) attached.push(this.files.add(id, file));
 		} catch (err) {
-			parts.push({ kind: 'error', text: (err as Error).message });
+			problem = (err as Error).message;
 		}
-		const index = this.messages.push({ from: 'user', parts: [...attached, ...(text.trim() ? [{ kind: 'text' as const, text: text.trim() }] : [])] }, { from: 'ai', parts }) - 1;
-		this.save();
-		if (parts.length) return this.messageHandler.sendHostMessage('ChatMessages', this.messages); // a file didn't come along: the person sees why
-		const write = answerWriter(parts, shrink, flowName);
-		const started = Date.now();
-		const pass = this.tokens.temporary();
-
-		const changed = new Set<number>();
-		let sending: NodeJS.Timeout | null = null;
-		const send = () => {
-			sending = null;
-			if (this.answer === answer) for (const part of changed) this.messageHandler.sendHostMessage('ChatPart', index, part, parts[part]);
-			changed.clear();
-		};
-		const show = (part: number) => {
-			changed.add(part);
-			sending ??= setTimeout(send, SEND_EVERY_MS);
-		};
-		let stopped = false;
-		let running: Running | null = null;
-		let stopConnecting = () => {};
-		const on = (event: ChatEvent) => {
-			if (this.answer !== answer) return; // a new chat was started
-			if (event.type === 'conversation') this.conversation = event.id;
-			else if (event.type === 'cost') this.cost = event.dollars + ((event.step && this.cost) || 0);
-			else if (event.type === 'usage') this.store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now() });
-			else if (event.type === 'unsafe') {
-				this.log.error(`${ai} has something that isn't one of Froggi's tools:`, event.what);
-				running?.stop();
-				event = { type: 'error', text: `Stopped: ${CHAT_AIS[ai].name} got access to more than Froggi's own tools (${event.what}). Please report this under Settings, Feedback.` };
-			}
-			write(event).forEach(show);
-		};
-		this.askPerson = (step, signal) =>
-			new Promise((resolve) => {
-				if (signal.aborted || this.answer !== answer) return resolve(false);
-				const part: Extract<ChatPart, { kind: 'ask' }> = { kind: 'ask', id: randomUUID(), server: step.server, step: step.step, input: inputWords(step.input), state: 'open' };
-				const place = parts.push(part) - 1;
-				const decide = (yes: boolean) => {
-					if (!this.waiting.delete(part.id)) return;
-					part.state = yes ? 'yes' : 'no';
-					show(place);
-					resolve(yes);
-				};
-				this.waiting.set(part.id, decide);
-				signal.addEventListener('abort', () => decide(false), { once: true }); // nobody waits for it anymore
-				show(place);
-			});
-
-		const start = async () => {
-			if (this.servers.used) await Promise.race([this.servers.ready(), new Promise<void>((resolve) => (stopConnecting = resolve))]);
-			if (stopped) return;
-			running = ENGINES[ai].ask({ ...this.access, text: [before, open, attachedLine(attached), text.trim()].filter(Boolean).join('\n\n'), conversation: this.conversation, model, effort, token: pass.token, servers: this.servers.forAi() }, on);
-			await running.done;
-		};
-		const answer: Running = {
-			done: start(),
-			stop: () => {
-				stopped = true;
-				stopConnecting();
-				running?.stop();
-			},
-		};
-		this.answer = answer;
-		this.messageHandler.sendHostMessage('ChatMessages', this.messages);
-		this.sendStatus();
-		await answer.done;
-		pass.end();
-		for (const part of parts) if (part.kind === 'ask') this.waiting.get(part.id)?.(false);
-		if (this.answer !== answer) return;
-
-		parts.forEach((part, i) => {
-			if (part.kind !== 'tool' || part.state !== 'running') return;
-			part.state = 'failed';
-			part.ended = Date.now();
-			changed.add(i);
+		const said: ChatPart[] = [...attached, ...(text.trim() ? [{ kind: 'text' as const, text: text.trim() }] : [])];
+		if (problem) {
+			talk.messages.push({ from: 'user', parts: said }, { from: 'ai', parts: [{ kind: 'error', text: problem }] });
+			this.save();
+			return this.messageHandler.sendHostMessage('ChatMessages', talk.messages); // a file didn't come along: the person sees why
+		}
+		const wrong = await talk.ask({
+			ai, ...this.picked(ai, this.models), said,
+			hears: [open, attachedLine(attached), text.trim()].filter(Boolean).join('\n\n'),
+			ready: this.servers.used ? this.servers.ready() : undefined,
+			access: () => ({ ...this.access(ai), servers: this.servers.forAi() }),
 		});
-		if (stopped) {
-			on({ type: 'start', kind: 'note' });
-			on({ type: 'words', text: 'Stopped' });
-		} else if (!hasContent(parts)) on({ type: 'error', text: `No answer from ${CHAT_AIS[ai].name}. Try again.` });
-		if (sending) clearTimeout(sending);
-		send();
-		this.answer = null;
-		this.save();
-		const error = parts.find((p) => p.kind === 'error');
-		this.log.info(`${[ai, model, effort].filter(Boolean).join(' ')} answered in ${Math.round((Date.now() - started) / 1000)} s${stopped ? ' (stopped)' : ''}`, error ? `error: ${error.text.slice(0, 200)}` : '');
-		this.sendStatus();
-		if (error) void this.check(); // maybe signed out, or the program is gone
+		if (wrong) void this.check(); // maybe signed out, or the program is gone
 	}
 }
-
-/** Smaller pictures for the narrow panel: a full screenshot is several megabytes. */
-const shrink = (image: string): string => {
-	const picture = nativeImage.createFromDataURL(image);
-	if (picture.isEmpty() || picture.getSize().width <= SHRUNK_WIDTH) return image;
-	return `data:image/jpeg;base64,${picture.resize({ width: SHRUNK_WIDTH }).toJPEG(80).toString('base64')}`;
-};

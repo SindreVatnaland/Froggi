@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '$lib/utils/copyText';
 	import { directState, electronEmitter, froggiSettings } from '$lib/utils/store.svelte';
 	import { joinLink } from '$lib/utils/shortCode';
 	import { encryptUrl } from '$lib/utils/urlCrypto';
@@ -14,7 +15,7 @@
 	let copied = '';
 
 	async function copy(text: string) {
-		await navigator.clipboard.writeText(text);
+		await copyText(text);
 		copied = text;
 		setTimeout(() => (copied = ''), 1500);
 	}
