@@ -3,6 +3,7 @@
 	import SecondaryOverlay from '$lib/components/obs/overlays/SecondaryOverlay.svelte';
 	import { isElectron, overlays } from '$lib/utils/store.svelte';
 	import { page } from '$app/stores';
+	import { LiveStatsScene } from '$lib/models/enum';
 
 	// ?edit opens the editor in a regular browser — loopback only (this machine), never remote clients.
 	const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes($page.url.hostname);
@@ -15,10 +16,13 @@
 
 	// A picture of it (electron/utils/overlayPicture.ts) waits for this, as in ./preview: the overlay and the game are in.
 	$: if (!showEditor && $overlays[overlayId]) setTimeout(() => ((window as unknown as { __froggiReady?: boolean }).__froggiReady = true), 1500);
+
+	// The card "Take a picture of an overlay" can ask for a scene (?scene=postSet): a result is often sent when the next one is on.
+	const scene = Object.values(LiveStatsScene).find((s) => s === $page.url.searchParams.get('scene'));
 </script>
 
 {#if showEditor}
 	{#key overlayId}<MainOverlay />{/key}
 {:else}
-	<SecondaryOverlay />
+	<SecondaryOverlay sceneOverride={scene} />
 {/if}

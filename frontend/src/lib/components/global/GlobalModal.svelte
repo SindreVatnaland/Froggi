@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { isPwa } from '$lib/utils/store.svelte';
+	import { isOverlayPage, isPwa } from '$lib/utils/store.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { onMount } from 'svelte';
 	import PwaHowTo from '$lib/components/modal/mobile/PwaHowTo.svelte';
@@ -7,7 +7,7 @@
 	let isPwaOpen = false;
 
 	onMount(() => {
-		if (Boolean(localStorage.getItem('skipPwaTutorial'))) return;
+		if ($isOverlayPage || localStorage.getItem('skipPwaTutorial')) return; // a player who only visits doesn't need the app
 
 		setTimeout(() => {
 			isPwaOpen = !$isPwa;

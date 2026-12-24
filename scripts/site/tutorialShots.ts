@@ -40,5 +40,5 @@ export const TUTORIAL_SHOTS: Record<string, PageShot['page']> = {
 	'tournament/phone-striking': { messages: RUNNING_SET, route: '/set/p/2', width: 390, height: 844, mobile: true, clipHeight: 560 },
 	'tournament/overlay-striking': { messages: RUNNING_SET, route: '/obs/overlay/stage-striking', inObs: true, width: 1280, height: 720 },
 	'tournament/dashboard-striking': { messages: RUNNING_SET, route: '/obs/dashboard', width: 1000, height: 780, only: '.strike' },
-	'tournament/phone-dashboard': { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 844, mobile: true, clipHeight: 640 },
+	'tournament/phone-dashboard': { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 752, mobile: true },
 };

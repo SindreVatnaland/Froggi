@@ -255,7 +255,7 @@ main {
 		font-weight: 600;
 		white-space: nowrap;
 	}
-	.choice:hover:not(:disabled) {
+	.choice:hover:not(:disabled):not([aria-pressed='true']) {
 		background-color: var(--tint-color);
 	}
 	.choice[aria-pressed='true'] {
@@ -281,6 +281,10 @@ main {
 		background-color: var(--primary-color);
 		color: var(--secondary-color);
 		font-size: 0.875rem;
+	}
+	/* A phone zooms in on a field with smaller text. */
+	@media (pointer: coarse) {
+		.field { font-size: 1rem; }
 	}
 	textarea.field {
 		height: auto;

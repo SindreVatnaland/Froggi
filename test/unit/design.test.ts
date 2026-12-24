@@ -108,3 +108,8 @@ describe('design system (.claude/rules/design.md)', () => {
 		expect(idle).toEqual([]);
 	});
 });
+
+it('no regular expression looks behind: iPhones before iOS 16.4 can\'t read such a file, and every page stays empty', () => {
+	const names: string[] = (fs as any).globSync('**/*.{ts,js,svelte}', { cwd: SRC });
+	expect(names.filter((name) => /\(\?<[=!]/.test(fs.readFileSync(path.join(SRC, name), 'utf8')))).toEqual([]);
+});

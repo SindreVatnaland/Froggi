@@ -46,6 +46,7 @@
 		strikeTokens,
 		strikeSeat,
 		isConnected,
+		isMobile,
 		startgg,
 		tournament,
 		flows,
@@ -66,6 +67,8 @@
 		mcpConnections,
 		chatStatus,
 		chatHistory,
+		chatDevices,
+		chatPhone,
 		chatServers,
 		chatMessages,
 		previewFrozen,
@@ -277,7 +280,9 @@
 				const timeout = Number(
 					(payload[2] as Parameters<MessageEvents['Notification']>[0]) ?? 2000,
 				);
-				notifications.send(message, type, timeout, payload[3] as Parameters<MessageEvents['Notification']>[3]);
+				const link = payload[3] as Parameters<MessageEvents['Notification']>[3];
+				if (link === '/' && ['/', '/settings'].includes(pathOf(window.location.pathname))) return; // both show the phone that asks (PhoneAsks.svelte)
+				notifications.send(message, type, timeout, link);
 				break;
 			case 'Obs':
 				(() => {
@@ -429,6 +434,12 @@
 				break;
 			case 'ChatHistory':
 				chatHistory.set(payload[0] as Parameters<MessageEvents['ChatHistory']>[0]);
+				break;
+			case 'ChatDevices':
+				chatDevices.set(payload[0] as Parameters<MessageEvents['ChatDevices']>[0]);
+				break;
+			case 'ChatPhone':
+				chatPhone.set(payload[0] as Parameters<MessageEvents['ChatPhone']>[0]);
 				break;
 			case 'ChatServers':
 				(() => {
@@ -807,20 +818,21 @@
 		const isHttps = window.location.protocol === 'https:';
 		const wsUrl = isHttps
 			? `wss://${window.location.host}`
-			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}${_page.url.searchParams.has('picture') ? '/?picture' : ''}`;
+			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}`;
 		const socket = new WebSocket(wsUrl);
 		wsOpenedAt = Date.now();
 		listenForRevive();
 
 		// Every message gets an answer. Without one the connection is dead, also when nobody closed it (out of the Wi-Fi's reach).
-		// Only a player's phone acts on that: an overlay waits for a busy Froggi.
+		// Only a player's phone and the pages with a password act on that (later: the whole state can take a while over a slow line):
+		// an overlay waits for a busy Froggi.
 		let heardAt = 0;
 		const expectAnswer = () => {
-			if (!isPlayersPhone()) return;
+			if (!isPlayersPhone() && !needsPassword(pathOf(window.location.pathname))) return;
 			const askedAt = Date.now();
 			setTimeout(() => {
 				if (currentSocketCleanup === cleanup && socket.readyState !== WebSocket.CLOSED && heardAt < askedAt) reconnectNow();
-			}, 8000);
+			}, isPlayersPhone() ? 8000 : 20_000);
 		};
 		const handleWebSocketMessage = ({ data }: { data: any }) => {
 			heardAt = Date.now();
@@ -905,10 +917,10 @@
 			// Closed right after connecting → rejected (stream full) or host unreachable.
 			// Back off so we don't hammer it, and say what's actually happening.
 			wsReconnectDelay = Math.min(wsReconnectDelay * 2, isPlayersPhone() ? 4000 : 20000);
-			notifications.warning('Froggi is full or out of reach, trying again…', 4000);
+			if (!get(isMobile)) notifications.warning('Froggi is full or out of reach, trying again…', 4000); // a phone's bar says it
 		} else {
 			wsReconnectDelay = 3000;
-			notifications.danger('Lost connection to Froggi', 2000);
+			if (!get(isMobile)) notifications.danger('Lost connection to Froggi', 2000);
 		}
 		reconnectTimer = setTimeout(() => {
 			reconnectTimer = null;

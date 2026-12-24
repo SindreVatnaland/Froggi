@@ -2,13 +2,13 @@
 	import NavButton from '$lib/components/navbar/NavButton.svelte';
 	import { fly } from 'svelte/transition';
 	import {
+		chatDevices,
 		chatOpen,
 		chatStatus,
 		dolphinState,
 		electronEmitter,
 		isElectron,
 		isIframe,
-		isMobile,
 		isOverlayPage,
 		obsConnection,
 	} from '$lib/utils/store.svelte';
@@ -25,14 +25,14 @@
 
 	// Non-overlay pages: Electron always on, browser timer-based.
 	// Overlay pages: timer-based for both (auto-hide, reveal on activity).
-	let isVisible = $isMobile;
+	let isVisible = false;
 	let visibilityTimer: ReturnType<typeof setTimeout>;
 
 	function startHideTimer() {
 		clearTimeout(visibilityTimer);
 		visibilityTimer = setTimeout(() => {
 			isVisible = false;
-		}, $isMobile ? 5000 : 4000);
+		}, 4000);
 	}
 
 	function onActivity() {
@@ -83,6 +83,7 @@
 				<div class="flex flex-col gap-2 justify-center flex-1">
 					<div class="flex flex-col items-center gap-2">
 						<div
+							class="relative"
 							use:tooltip={{
 								content: `<p>Home</p>`,
 								html: true,
@@ -94,6 +95,8 @@
 							<NavButton active={path === '/'} click={() => goto('/')}>
 								<House size={22} strokeWidth={1.5} />
 							</NavButton>
+							<!-- A phone waits for an answer there (PhoneAsks.svelte). -->
+							{#if path !== '/' && $chatDevices.some((phone) => phone.since === null)}<span class="absolute top-0 right-0 dot dot-warning" />{/if}
 						</div>
 					</div>
 					<div class="flex flex-col items-center gap-2">
@@ -277,7 +280,7 @@
 			</div>
 		{/if}
 	{:else}
-		<!-- Mobile / portrait: a single floating Home button. Everything else is
+		<!-- Portrait (a tablet, a narrow window; a phone has PhoneBar.svelte): a single floating Home button. Everything else is
 		     reached from the home page's nav grid, so the bar no longer overlaps content. -->
 		{#if $page.url.pathname !== '/'}
 			<button

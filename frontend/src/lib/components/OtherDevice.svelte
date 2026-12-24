@@ -4,7 +4,7 @@
 	import QrReveal from '$lib/components/QrReveal.svelte';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
-	import { remoteAccess, urls } from '$lib/utils/store.svelte';
+	import { isElectron, remoteAccess, urls } from '$lib/utils/store.svelte';
 	// @ts-ignore
 	import Clipboard from 'svelte-clipboard';
 
@@ -39,6 +39,6 @@
 {:else if anywhere}
 	<div class="row">
 		<span class="grow note">With Tailscale or ngrok, both are free</span>
-		<a class="btn" href="/settings#remote-access" on:click>Set up</a>
+		{#if $isElectron}<a class="btn" href="/settings#remote-access" on:click>Set up</a>{:else}<span class="note">At the computer</span>{/if}
 	</div>
 {/if}

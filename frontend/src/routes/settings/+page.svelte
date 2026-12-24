@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { copyText } from '$lib/utils/copyText';
 	import { ChevronDown } from 'lucide-svelte';
 	import Page from '$lib/components/Page.svelte';
 	import SetupStep from '$lib/components/settings/SetupStep.svelte';
 	import CopyAssistantInstructions from '$lib/components/CopyAssistantInstructions.svelte';
 	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
+	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import GameHistorySettings from '$lib/components/settings/GameHistorySettings.svelte';
 	import McpConnections from '$lib/components/settings/McpConnections.svelte';
@@ -16,6 +18,7 @@
 	import {
 		authorizationKey,
 		autoUpdater,
+		chatDevices,
 		chatOpen,
 		electronEmitter,
 		froggiSettings,
@@ -89,6 +92,9 @@
 		});
 		feedbackMessage = '';
 	};
+	/** Since when a phone may use the chat: "today", else "Dec 20, 2026". */
+	/** With the time: one phone can be there twice, in the browser and as an app, with the same name. */
+	const since = (ms: number) => `${new Date(ms).toDateString() === new Date().toDateString() ? 'today' : new Date(ms).toLocaleDateString([], { dateStyle: 'medium' })}, ${new Date(ms).toLocaleTimeString([], { timeStyle: 'short' })}`;
 	const toggleBeta = () => $electronEmitter.emit('BetaOptIn', !$froggiSettings.betaOptIn);
 	const setCloseAction = (action: 'minimize' | 'quit' | null) => $electronEmitter.emit('SetCloseAction', action);
 	const toggleDiscord = () => $electronEmitter.emit('SetDiscordStatusEnabled', $froggiSettings?.discordStatusEnabled === false);
@@ -109,14 +115,14 @@
 	let ngrokCopied = false;
 	const copyTsUrl = async () => {
 		if (!$remoteAccess.tailscale) return;
-		await navigator.clipboard.writeText($remoteAccess.tailscale);
+		await copyText($remoteAccess.tailscale);
 		tsCopied = true;
 		setTimeout(() => (tsCopied = false), 2000);
 	};
 	const copyNgrokUrl = async () => {
 		const url = $remoteAccess.ngrok;
 		if (!url) return;
-		await navigator.clipboard.writeText(url);
+		await copyText(url);
 		ngrokCopied = true;
 		setTimeout(() => (ngrokCopied = false), 2000);
 	};
@@ -306,11 +312,20 @@
 		</div>
 
 		<h2 class="heading" id="ai-assistant">AI assistant</h2>
+		<PhoneAsks />
 		<div class="frame">
 			<div class="row">
 				<span class="grow"><b>Chat in Froggi</b><span class="note">Claude, ChatGPT, OpenCode or LM Studio</span></span>
 				<button class="btn" on:click={() => showChat(!$chatOpen)}>{$chatOpen ? 'Close' : 'Open'}</button>
 			</div>
+			{#each $chatDevices as { id, name, since: allowed } (id)}
+				{#if allowed}
+					<div class="row">
+						<span class="grow"><b>{name}</b><span class="note">May use the chat since {since(allowed)}</span></span>
+						<button class="btn" on:click={() => $electronEmitter.emit('ChatAccessTake', id)}>Take away</button>
+					</div>
+				{/if}
+			{/each}
 			<label class="row">
 				<span class="grow"><b>Read &amp; explain</b><span class="note">Froggi, OBS, logs and what Froggi's window shows</span></span>
 				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpReadEnabled === true} on:change={toggleMcpRead} />
@@ -373,14 +388,16 @@
 		<button class="btn btn-main" disabled={!feedbackMessage.trim()}>Send</button>
 	</form>
 
-	<h2 class="heading">Diagnostics</h2>
-	<div class="frame">
-		<div class="row">
-			<span class="grow"><b>Logs</b></span>
-			<button class="btn" on:click={copyLogs}>Copy logs</button>
-			<button class="btn" on:click={saveLogs}>Save logs</button>
+	{#if $isElectron}
+		<h2 class="heading">Diagnostics</h2>
+		<div class="frame">
+			<div class="row">
+				<span class="grow"><b>Logs</b></span>
+				<button class="btn" on:click={copyLogs}>Copy logs</button>
+				<button class="btn" on:click={saveLogs}>Save logs</button>
+			</div>
 		</div>
-	</div>
+	{/if}
 	</Locked>
 </Page>
 

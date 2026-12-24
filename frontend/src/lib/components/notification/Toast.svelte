@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { page } from '$app/stores';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
 	import { notifications, type NotificationType } from './Notifications.svelte';
@@ -14,7 +15,7 @@
 </script>
 
 {#if $isElectron || !$isOverlayPage}
-	<div class="notifications">
+	<div class="notifications" class:above={$page.url.pathname === '/chat'} class:over-scenes={/^\/obs\/overlay(\/deleted)?\/?$/.test($page.url.pathname)}>
 		{#each $notifications as notification (notification.id)}
 			<button
 				on:click={() => onClick(notification.id, notification.link)}
@@ -38,7 +39,7 @@
 	.notifications {
 		position: fixed;
 		right: 1rem;
-		bottom: 1rem;
+		bottom: calc(1rem + var(--bar, 0rem)); /* above a phone's bar */
 		z-index: 9999;
 		display: flex;
 		flex-direction: column;
@@ -50,10 +51,14 @@
 		pointer-events: none;
 	}
 
-	/* Above the phone's Home button. */
+	/* Above the floating Home button. */
 	@media (orientation: portrait) {
-		.notifications { bottom: 5rem; }
+		.notifications { bottom: calc(1rem + var(--bar, 4rem)); }
 	}
+	/* Overlays has a line with the scenes there. */
+	.notifications.over-scenes { bottom: calc(4.25rem + var(--bar, 0rem)); }
+	/* The chat on a phone: below its top, not on the field and Send. */
+	.notifications.above { top: 3.5rem; bottom: auto; }
 
 	.toast {
 		pointer-events: auto;

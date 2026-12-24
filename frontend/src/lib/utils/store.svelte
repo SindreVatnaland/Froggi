@@ -140,6 +140,10 @@
 	export const chatMessages = writable<import('$lib/models/types/chat').ChatMessage[]>([]);
 	export const chatServers = writable<{ servers: import('$lib/models/types/chat').ChatServer[]; problem?: string }>({ servers: [] });
 	export const chatHistory = writable<import('$lib/models/types/chat').ChatSummary[]>([]);
+	/** Host only: the phones that may use the chat, and those that ask to. */
+	export const chatDevices = writable<import('$lib/models/types/chat').ChatDevice[]>([]);
+	/** On another device: may it use the chat, and which AIs has the computer? undefined = not told, it needs the host password. */
+	export const chatPhone = writable<import('$lib/models/types/chat').ChatPhone | undefined>(undefined);
 	export const autoInjectOverlays = writable<string[]>([]);
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
@@ -156,7 +160,7 @@
 	/** In a browser: is this page connected to Froggi? null = not yet, or Froggi's own window. */
 	export const isConnected = writable<boolean | null>(null);
 	/** Host only: per-player tokens for the phone links (/set/p/N?t=…) and the setup's own code (/set/station?k=…). */
-	export const strikeTokens = writable<{ 1: string; 2: string; station: string } | undefined>(undefined);
+	export const strikeTokens = writable<{ 1: string; 2: string; station: string; set: string } | undefined>(undefined);
 	/** This phone's place in the set. undefined = not answered yet, null = none (any more). */
 	export const strikeSeat = writable<import('$lib/models/types/stageStriking').StrikeSeat | undefined>(undefined);
 	/** Host only: start.gg on the dashboard. */
@@ -192,8 +196,8 @@
 	export const webhooksEnabled = writable<boolean>(true);
 	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). undefined = this device doesn't get them. */
 	export const secrets = writable<import('$lib/utils/secrets').SecretInfo[] | undefined>(undefined);
-	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it, `title` and `where` = what it is for and where to find it, `fits` = only these can be picked. */
-	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void; title?: string; where?: string; fits?: (secret: import('$lib/utils/secrets').SecretInfo) => boolean }) | null>(null);
+	/** The open secrets dialog. `pick` = the field that waits for a name, `back` = the cursor goes back into it. */
+	export const secretAsk = writable<(import('$lib/utils/secrets').SecretAsk & { pick?: (name: string) => void; back?: () => void }) | null>(null);
 	/** What an AI asked for while that dialog was open: it comes after, somebody may be typing in this one. */
 	export const nextSecretAsks = writable<import('$lib/utils/secrets').SecretAsk[]>([]);
 

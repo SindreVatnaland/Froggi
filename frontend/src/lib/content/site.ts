@@ -222,7 +222,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'remote-control',
 				title: 'Remote tournament control',
 				card: 'Run your sets from your phone, at the venue or from anywhere.',
-				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 844, mobile: true, clipHeight: 360 } }],
+				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 556, mobile: true } }],
 				intro: [{ topic: 'remote-tournament-control' }],
 			},
 		],

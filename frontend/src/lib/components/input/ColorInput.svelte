@@ -14,6 +14,7 @@
 
 <script lang="ts">
 	import { clamp } from 'lodash';
+	import { createEventDispatcher } from 'svelte';
 
 	/** A colour: its swatch, its code, and with `opacity` how solid it is (written to `valueConcat` as #rrggbbaa). */
 	export let label = 'Color';
@@ -24,9 +25,11 @@
 	$: ({ hex, solid } = read(opacity ? valueConcat : value));
 
 	// Writes only when someone changes it, like NumberInput. A see-through colour that is picked becomes solid.
+	const dispatch = createEventDispatcher<{ change: string }>();
 	const write = (color: string, percent = solid || 100) => {
 		if (!opacity) value = color;
 		else valueConcat = color + Math.round(clamp(percent, 0, 100) * 2.55).toString(16).padStart(2, '0');
+		dispatch('change', color);
 	};
 	const typed = (input: HTMLInputElement) => {
 		const code = `#${input.value.trim().replace(/^#/, '').toLowerCase()}`;

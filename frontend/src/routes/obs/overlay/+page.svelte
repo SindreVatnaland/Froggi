@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Page from '$lib/components/Page.svelte';
 	import OverlayCard from '$lib/components/obs/overlays/OverlayCard.svelte';
-	import { isAuthorized, isElectron, overlays } from '$lib/utils/store.svelte';
+	import { isAuthorized, isElectron, isMobile, overlays } from '$lib/utils/store.svelte';
 	import OverlayModal from '$lib/components/obs/overlays/OverlayModal.svelte';
 	import OverlayPreviewModal from '$lib/components/obs/overlays/OverlayPreviewModal.svelte';
 	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
@@ -68,8 +68,10 @@
 <Page wide>
 	<svelte:fragment slot="actions">
 		<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={search} />
-		<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
-		{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
+		{#if !$isMobile}
+			<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
+			{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
+		{/if}
 		{#if $isElectron}<button class="btn btn-main" on:click={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
 	</svelte:fragment>
 

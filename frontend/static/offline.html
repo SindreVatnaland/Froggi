@@ -3,12 +3,13 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>Froggi — Disconnected</title>
+		<title>No connection to Froggi</title>
 		<style>
 			* { margin: 0; padding: 0; box-sizing: border-box; }
 
 			body {
-				background: transparent;
+				background: #fbf0e5;
+				color: #450d21;
 				width: 100vw;
 				height: 100vh;
 				display: flex;
@@ -17,6 +18,11 @@
 				font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 				padding: 1.5rem;
 			}
+			@media (prefers-color-scheme: dark) {
+				body { background: #1a1a1a; color: #d1d1d1; }
+			}
+			/* In OBS it lies over the game. */
+			body.over { background: transparent; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.8); }
 
 			.card {
 				display: flex;
@@ -28,15 +34,10 @@
 			.title {
 				font-size: 1rem;
 				font-weight: 700;
-				color: #fff;
-				text-shadow: 0 1px 4px rgba(0,0,0,0.8);
-				letter-spacing: 0.01em;
 			}
 
 			.hint {
-				font-size: 0.75rem;
-				color: rgba(255,255,255,0.7);
-				text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+				font-size: 0.8125rem;
 				line-height: 1.5;
 			}
 
@@ -62,9 +63,7 @@
 			}
 
 			.status-text {
-				font-size: 0.7rem;
-				color: rgba(255,255,255,0.55);
-				text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+				font-size: 0.75rem;
 			}
 
 			@keyframes pulse {
@@ -74,10 +73,10 @@
 		</style>
 	</head>
 	<body>
+		<script>if (window.obsstudio || location.pathname.startsWith('/obs/overlay/')) document.body.className = 'over';</script>
 		<div class="card">
-			<p class="title">Froggi Disconnected</p>
-			<p class="hint">Make sure the Froggi app is open on the host device.</p>
-			<p class="hint">If the IP changed, scan the QR code again from the dashboard.</p>
+			<p class="title">No connection to Froggi</p>
+			<p class="hint">Open Froggi on the computer. If its address changed, scan the QR code again.</p>
 			<div class="status">
 				<div class="dot" id="dot"></div>
 				<span class="status-text" id="status">Reconnecting…</span>
@@ -104,10 +103,10 @@
 					status.textContent = `Checking… (attempt ${attempts})`;
 
 					try {
-						const res = await fetch('.', { cache: 'no-store' });
+						const res = await fetch('.', { method: 'HEAD', cache: 'no-store' }); // the service worker answers a GET itself, with this page
 						if (res.status >= 200 && res.status < 500) {
 							dot.classList.add('dot--ok');
-							status.textContent = 'Reconnected — reloading…';
+							status.textContent = 'Connected';
 							await new Promise(r => setTimeout(r, 500));
 							window.location.reload();
 							return;

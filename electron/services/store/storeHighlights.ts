@@ -99,6 +99,12 @@ export class ElectronHighlightStore {
 		return this.register(file);
 	}
 
+	/** Froggi or OBS made it, or it is in Froggi's public folder. */
+	private isOwn(file: string): boolean {
+		const real = realPath(file), inPublic = this.appDir ? path.relative(realPath(path.join(this.appDir, 'public')), real) : '..';
+		return this.own.has(real) || !(/^\.\.($|[\\/])/.test(inPublic) || path.isAbsolute(inPublic));
+	}
+
 	/**
 	 * A file for a web request, by path or id. Only one Froggi or OBS made, or one in Froggi's public folder: a flow somebody
 	 * shared, or one an AI wrote, must not send anything else from this computer. The reasons name no folder.
@@ -107,9 +113,7 @@ export class ElectronHighlightStore {
 		const src = source.trim();
 		if (!src) throw new Error('There is no file to send: the value on the card is empty');
 		const file = realPath((MEDIA_ID.test(src) && (await this.path(src))) || src);
-		const inPublic = this.appDir ? path.relative(realPath(path.join(this.appDir, 'public')), file) : '..';
-		if (!this.own.has(file) && (/^\.\.($|[\\/])/.test(inPublic) || path.isAbsolute(inPublic)))
-			throw new Error('Only pictures, clips and recordings that Froggi or OBS just made can be sent, not other files');
+		if (!this.isOwn(file)) throw new Error('Only pictures, clips and recordings that Froggi or OBS just made can be sent, not other files');
 		const name = path.basename(file);
 		const size = await fs.promises.stat(file).then((s) => (s.isFile() ? s.size : null), () => null);
 		if (size === null) throw new Error(`The file "${name}" is gone`);
@@ -180,9 +184,9 @@ export class ElectronHighlightStore {
 	/**
 	 * Put ONE thing on media key `key` (the flow card "Set media"): a file id ({{file}}), a file path or a web
 	 * link, with `start` / `end` = seconds into the video (empty = all of it). Images show as images.
-	 * Nothing → the key is cleared. Throws with a readable reason.
+	 * Nothing → the key is cleared. Throws with a readable reason. `onlyOwn`: no file somebody else made.
 	 */
-	async setMedia(key: string, source: string, range: { start?: number | null; end?: number | null } = {}): Promise<HighlightReel | null> {
+	async setMedia(key: string, source: string, range: { start?: number | null; end?: number | null } = {}, onlyOwn = false): Promise<HighlightReel | null> {
 		const src = source.trim();
 		if (!src) {
 			this.reels = Object.fromEntries(Object.entries(this.reels).filter(([k]) => k !== key));
@@ -200,6 +204,7 @@ export class ElectronHighlightStore {
 		if (/^https?:\/\//i.test(src)) return set(src, kindOf(src));
 		const file = MEDIA_ID.test(src) ? await this.path(src) : src;
 		if (!file) throw new Error(`No file with id ${src}`);
+		if (onlyOwn && !this.isOwn(file)) throw new Error('This card shows only what Froggi or OBS made: it was not written at this computer. For another file, make the card again there');
 		if (!fs.existsSync(file)) {
 			this.log.warn('No media file at', file);
 			throw new Error(`No file "${path.basename(file)}" at that place`); // everyone with the link can see it

@@ -44,10 +44,10 @@
 
 <style>
 	/* Always in the same place, also under a long step. */
-	.steps { position: sticky; bottom: 0; display: flex; align-items: center; gap: 0.25rem; margin-top: 1.5rem; padding: 0.75rem 0; background: var(--primary-color); }
+	.steps { position: sticky; bottom: var(--bar, 0rem); display: flex; align-items: center; gap: 0.25rem; margin-top: 1.5rem; padding: 0.75rem 0; background: var(--primary-color); }
 	.step { flex: 1; height: 1.5rem; border-block: 0.5625rem solid var(--primary-color); background: var(--line-color); }
 	.step--done, .step:hover { background: var(--secondary-color); }
 	.steps .btn:first-child { margin-right: 0.5rem; }
 	.steps .btn:last-child { margin-left: 0.5rem; }
-	@media (orientation: portrait) { .steps { padding-right: 4rem; } } /* beside the floating Home button */
+	@media (orientation: portrait) { .steps { padding-right: var(--home-button, 4rem); } }
 </style>

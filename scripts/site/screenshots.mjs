@@ -167,6 +167,7 @@ async function pagePicture({ messages = [], inObs = false, route, width = 1280, 
 		for (let i = 0; i < 60 && !(await drawn()); i++) await sleep(500); // the page's first load in dev is slow
 		await sleep(waitMs);
 	}
+	if (mobile) await stores(`s.isMobile.set(true); s.chatPhone.update((c) => ({ ...c, access: 'yes' }));`).then(() => sleep(800)); // a phone has its bar at the bottom
 	for (const click of clicks) await press(click);
 	if (until) await shows(until).then(() => sleep(1500));
 	if (then) {

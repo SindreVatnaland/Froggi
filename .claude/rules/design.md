@@ -56,9 +56,9 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 ## Controls
 
 - `.btn`; `.btn-main` for the one thing to do here (one per view, and the answers in a waiting row); `.btn-icon` (with `aria-label` + `title`); `.btn-quiet` for small actions in a row.
-- `.row-waits` = this row stands still until the person does something: pale yellow, an orange line at its left, its answer filled (`.btn-main`; two equal answers, "Who won game 1?", are both filled). Only that: a row that informs, a setup nobody has begun, a dialog (it already stands in front) and something wrong (red) stay plain. Of a list only the next step. No dot and no `.tag-warning` in it, the row says it (a plain `.tag` may); nothing in it blinks or moves. **At most two on a screen, the most urgent:** `utils/waitingRow.ts` counts: `const waits = waitingRow()`, `$: waits.set(0…3)` (3 = somebody waits, 2 = something isn't sent or doesn't work until then, 1 = it can wait), `class:row-waits={$waits}`. Players' phones have one ("your turn") and don't count.
+- `.row-waits` = this row stands still until the person does something: pale yellow, an orange line at its left, its answer filled (`.btn-main`; two equal answers, "Fox won game 1. Who played Fox?", are both filled). Only that: a row that informs, a setup nobody has begun, a dialog (it already stands in front) and something wrong (red) stay plain. Of a list only the next step. No dot and no `.tag-warning` in it, the row says it (a plain `.tag` may); nothing in it blinks or moves. **At most two on a screen, the most urgent:** `utils/waitingRow.ts` counts: `const waits = waitingRow()`, `$: waits.set(0…3)` (3 = somebody waits, 2 = something isn't sent or doesn't work until then, 1 = it can wait), `class:row-waits={$waits}`. Players' phones have one ("your turn") and don't count.
 - On / off = `<input type="checkbox" class="switch">`. One of a few = `.choices` + `.choice[aria-pressed]`. One of many = `<select class="field">`.
-- `.field` for text, numbers, lists. The label stands above as `.note`, or left in a `.prop` row (editor panels).
+- `.field` for text, numbers, lists. On a touch screen its text is 16 px: an iPhone zooms the page in for anything smaller, and out again only by hand. The label stands above as `.note`, or left in a `.prop` row (editor panels).
 - What folds out is a `<details>`: a whole row gets `ChevronDown` on its right, a line of text gets `class="fold"` with `ChevronRight` in front. The arrow turns by itself.
 - `.value` = a value inside a text (flows, webhooks): its name as a small label, with a lock for a secret (a background picture, `--lock-icon` per colour scheme: a button shows no `::before`), underlined in red when nothing makes it. Only `keyHtml` makes them (`flows.md`).
 - `.tag` = a short state or kind. With a colour only when it means good (`.tag-ok`: set, up to date, playing now), waits for you (`.tag-warning`: called; in a yellow row the tag is plain) or wrong (`.tag-danger`); "Windows only", "singles" and the like stay plain. Not a tag and a dot for the same thing. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
@@ -75,4 +75,10 @@ Panels on the sides (user decision), as in Figma: layers with their elements lef
 
 ## Phones and the stream
 
-Everything works at 375 px. The players' striking page and `/live` use the same tokens (the live game itself is dark). `/obs/game-preview`, Bingo and Iron Man show on stream: same look, transparent outside the board.
+Everything works at 375 px.
+
+**A phone (`$isMobile`, no tablet) has a bar at the bottom instead of the menus** (user, 2026-12-24: simple, not every feature of the computer): `navbar/PhoneBar.svelte`, at most five places with a sign and one word. Those, and the pages reached from Home or the Dashboard, are the ones with `phone` in `utils/pages.ts`; the AI is told the same list (chat.md). So a new page gets `phone` or not, and a button that leads to a page without it isn't shown on a phone. Players' pages, overlays and a shared link to the live game have no bar.
+
+`--bar` = its height with the iPhone's home line, not set anywhere else. What fills the screen or stands at its bottom counts with it: `calc(100dvh - var(--bar, 0rem))`, `bottom: var(--bar, 0rem)`. `--home-line` and `--home-button` (the room for them where there is no bar) are 0 on a phone.
+
+The players' striking page and `/live` use the same tokens (the live game itself is dark). `/obs/game-preview`, Bingo and Iron Man show on stream: same look, transparent outside the board.

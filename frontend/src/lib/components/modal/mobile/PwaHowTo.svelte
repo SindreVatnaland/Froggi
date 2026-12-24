@@ -29,6 +29,8 @@
 	{#if deviceType === 'iOS'}
 		<img src="/image/tutorial/embed/add-to-homescreen-ios-1.png" alt="Add app to home screen" />
 		<img src="/image/tutorial/embed/add-to-homescreen-ios-2.png" alt="Add app to home screen" />
+	{:else if deviceType === 'Android'}
+		<p>Open the browser's menu and tap "Add to home screen".</p>
 	{/if}
 </div>
 

@@ -37,7 +37,7 @@
 <style>
 	main { max-width: 45rem; margin: 0 auto; padding: 1.25rem 0.75rem 2.5rem; font-size: 0.875rem; line-height: 1.45; }
 	main.wide { max-width: 70rem; }
-	main.fill { display: flex; flex-direction: column; max-width: none; height: 100vh; padding-bottom: 1rem; }
+	main.fill { display: flex; flex-direction: column; max-width: none; height: calc(100vh - var(--bar, 0rem)); padding-bottom: 1rem; }
 	.fill .content { display: flex; flex: 1; flex-direction: column; gap: 0.75rem; min-height: 0; margin-top: 0.75rem; }
 	header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-height: 2.25rem; }
 	.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
@@ -45,5 +45,5 @@
 	.lead { max-width: 62ch; margin-top: 0.25rem; color: var(--muted-color); }
 	.content { margin-top: 1rem; }
 	.unlock { max-width: 25rem; }
-	@media (orientation: portrait) { main, main.fill { padding-bottom: 5.5rem; } } /* the floating Home button */
+	@media (orientation: portrait) { main, main.fill { padding-bottom: calc(1.5rem + var(--home-button, 4rem)); } }
 </style>

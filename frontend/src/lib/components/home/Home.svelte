@@ -1,13 +1,14 @@
 <script lang="ts">
-	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron } from '$lib/utils/store.svelte';
+	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile } from '$lib/utils/store.svelte';
 	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { ConnectionState } from '$lib/models/enum';
 	import type { GameStats } from '$lib/models/types/slippiData';
 	import { getWinnerSide } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 	import { characterNameByExternalId, stageNameByExternalId } from '$lib/models/constants/ids';
-	import { Settings, Gamepad2, BookOpen, ChevronRight, Lock, Monitor, Radio } from 'lucide-svelte';
-	import { needsPassword } from '$lib/utils/pages';
+	import { Settings, Gamepad2, BookOpen, ChevronRight, Layers, Lock, Monitor, Radio } from 'lucide-svelte';
+	import { needsPassword, PHONE_PAGES } from '$lib/utils/pages';
+	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { bmcOpen } from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
 	import { fly, fade } from 'svelte/transition';
@@ -72,14 +73,15 @@
 		return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
 	}
 
-	// Quick nav
+	// Quick nav. A phone has fewer pages (utils/pages.ts), and those in its bar aren't here again.
 	const nav = [
 		{ label: 'Minigames',  icon: Gamepad2, path: '/minigames',     desc: 'Bingo and Iron Man' },
 		{ label: 'Stream',     icon: Monitor,  path: '/obs',           desc: 'Overlays, dashboard, automation' },
+		{ label: 'Overlays',   icon: Layers,   path: '/obs/overlay',   desc: 'How they look now' },
 		{ label: 'Share live game', icon: Radio, path: '',             desc: 'Friends watch in their browser' },
 		{ label: 'Tutorials',  icon: BookOpen, path: '/obs/tutorial',  desc: 'Step by step' },
-		{ label: 'Settings',   icon: Settings, path: '/settings',      desc: 'Password, updates, AI' },
-	];
+		{ label: 'Settings',   icon: Settings, path: '/settings',      desc: $isMobile ? 'Password and updates' : 'Password, updates, AI' },
+	].filter(({ path }) => !path || ($isMobile ? PHONE_PAGES.some((p) => p.path === path) : path !== '/obs/overlay'));
 
 	// Live game modal
 	let showLive = false;
@@ -89,7 +91,7 @@
 	$: obsState = obsStatus($obsConnection, $obsProcessStatus?.running);
 </script>
 
-<div class="home">
+<div class="home" class:window={$isElectron}>
 	<header>
 		{#if connected && player}
 			<img class="rank" src="/image/rank-icons/{rankIcon}.svg" alt={rankIcon} />
@@ -115,6 +117,7 @@
 
 	<div class="body">
 		{#if $isElectron}
+			<PhoneAsks />
 			<h1 class="heading">Recent games</h1>
 			{#if games.length}
 				<div class="frame games">
@@ -151,7 +154,7 @@
 				<img src="/image/icons/bmc-cup.svg" alt="" />
 				<span><span class="font-cookie">Buy me a coffee</span><span>Support Froggi</span></span>
 			</button>
-			<a class="tile obs" class:locked={!$isAuthorized} href={$obsConnection?.state === ConnectionState.Connected ? '/obs' : '/obs/setup'}>
+			<a class="tile obs" class:locked={!$isAuthorized} href={$isMobile ? '/obs/dashboard' : $obsConnection?.state === ConnectionState.Connected ? '/obs' : '/obs/setup'}>
 				<span class="dot" class:dot-ok={$obsConnection?.state === ConnectionState.Connected} />
 				<span class="grow"><b>OBS</b><span class="note">{obsState === 'notSetUp' ? 'Not set up yet' : OBS_STATUS_TEXT[obsState]}</span></span>
 				{#if $isAuthorized}<ChevronRight size={16} />{:else}<Lock size={16} aria-label="Needs the host password" />{/if}
@@ -167,14 +170,15 @@
 		<p class="note">What your friends see, up to five at a time</p>
 		{#if $isAuthorized}<LiveShareCard />{/if}
 		<div class="dialog-actions">
-			<button class="btn" on:click={openLiveView}>Open it in a window</button>
+			{#if !$isMobile}<button class="btn" on:click={openLiveView}>Open it in a window</button>{/if}
 			<button class="btn btn-main" on:click={() => (showLive = false)}>Done</button>
 		</div>
 	</div>
 </Modal>
 
 <style>
-	.home { display: flex; flex-direction: column; height: 100dvh; font-size: 0.875rem; line-height: 1.45; }
+	.home { display: flex; flex-direction: column; min-height: calc(100dvh - var(--bar, 0rem)); font-size: 0.875rem; line-height: 1.45; }
+	.window { height: 100dvh; } /* the games scroll inside it */
 	header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.625rem 1.25rem; border-bottom: 1px solid var(--line-color); }
 	.rank { width: 2rem; height: 2rem; }
 	.who { display: flex; flex-direction: column; }

@@ -7,14 +7,18 @@
 	import '$lib/styles/tooltip.css';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { pathOf, recordNavigation } from '$lib/utils/navHistory';
+	import { navTrail, pathOf, recordNavigation } from '$lib/utils/navHistory';
 	import Navbar from '$lib/components/navbar/Navbar.svelte';
+	import PhoneBar from '$lib/components/navbar/PhoneBar.svelte';
 	import {
 		chatOpen,
 		electronEmitter,
+		isAuthorized,
 		isElectron,
 		isEditPage,
+		isMobile,
 		isOverlayPage,
+		isPwa,
 		liveScene,
 		localEmitter,
 		statsScene,
@@ -27,6 +31,9 @@
 	$: nonav = $page.url.searchParams.has('nonav');
 	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
 	$: chromeless = nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url, $isElectron));
+	// A phone has its bar instead, also below the live game. Not for somebody who followed a shared link to the game: they came to watch.
+	$: watching = $page.url.pathname.startsWith('/live');
+	$: phoneBar = $isMobile && !nonav && (watching ? $isAuthorized || $isPwa || $navTrail[0] !== '/live' : !chromeless);
 	// The .nav-pad class reserves room for the bars at the sides (landscape) or the Home button below (portrait).
 	import GlobalModal from '$lib/components/global/GlobalModal.svelte';
 	import BuyMeACoffeeModal from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
@@ -35,16 +42,21 @@
 	import StartggAsk from '$lib/components/dashboard/StartggAsk.svelte';
 	import ChatPanel from '$lib/components/chat/ChatPanel.svelte';
 	import Toast from '$lib/components/notification/Toast.svelte';
+	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import { initClient } from '$lib/utils/init.svelte';
 	import { page } from '$app/stores';
+	import { goto } from '$app/navigation';
+	import { keepPage, lastPage } from '$lib/utils/lastPage';
 
 	let ready: boolean = false;
+	const goOn = lastPage(); // before this start is written down as the last one
 
 	$: hasWakeLockSupport = 'wakeLock' in navigator;
 
 	onMount(async () => {
 		await initClient();
 		initWakeLock();
+		if (goOn) await goto(goOn); // above Home, so "back" leads there
 		ready = true;
 
 		$localEmitter.setMaxListeners(100);
@@ -96,11 +108,13 @@
 	const initWakeLock = () => {
 		requestWakeLock();
 		document.addEventListener('visibilitychange', requestWakeLock);
+		document.addEventListener('visibilitychange', () => keepPage(location));
 	};
 	let pageArea: HTMLElement; // beside the chat the page scrolls in here instead of in the window
 	$: besideChat = !!$isElectron && $chatOpen;
 
 	afterNavigate(({ from, to }) => {
+		keepPage(location);
 		if (to) recordNavigation(pathOf(to.url)); // trail for the dynamic back button (components/navigation/BackButton.svelte)
 		// A link to a part of a page (#…) has already scrolled there. The first page has no "from" address.
 		if (!to?.url?.hash && from?.url?.pathname !== to?.url?.pathname) pageArea?.scrollTo(0, 0);
@@ -113,18 +127,19 @@
 	</div>
 {/if}
 
+<PullToRefresh />
 {#if ready}
 	<div class:beside={besideChat}>
 		{#if $isElectron}<ChatPanel />{/if}
-		<div class="app">
-			{#if !chromeless}<Navbar />{/if}
+		<div class="app" class:phone={phoneBar} class:watching>
+			{#if phoneBar}<PhoneBar />{:else if !chromeless}<Navbar />{/if}
 			<GlobalModal />
 			<BuyMeACoffeeModal />
 			<AuthPrompt />
 			<SecretDialog />
 			<StartggAsk />
 			<Toast />
-			<div class="page" class:nav-pad={!chromeless} bind:this={pageArea}>
+			<div class="page" class:nav-pad={!chromeless && !phoneBar} bind:this={pageArea}>
 				{#key $unlocks}<slot />{/key}
 			</div>
 		</div>
@@ -160,6 +175,13 @@
 	/* The end of a page can be scrolled clear of the Home button. */
 	@media (orientation: portrait) {
 		.nav-pad { padding-bottom: 4rem; }
+	}
+	/* A phone: the bar's height, also for what is fixed to the bottom of a page. An iPhone's home line is in it, and there is
+	   no floating Home button to keep clear of. */
+	.phone { --bar: calc(3.5rem + env(safe-area-inset-bottom)); --home-line: 0rem; --home-button: 0rem; }
+	.phone .page { padding-bottom: var(--bar); }
+	@media (orientation: landscape) {
+		.phone.watching { --bar: 0rem; }
 	}
 
 	/* The chat and the app side by side. "contain" keeps everything the app fixes to the window (bars, dialogs, the

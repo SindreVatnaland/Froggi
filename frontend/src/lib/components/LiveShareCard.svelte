@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { copyText } from '$lib/utils/copyText';
 	/**
 	 * Share the live game view (/live). Both links are public and viewers install nothing: Tailscale Funnel's never
 	 * changes, ngrok's lives until ngrok stops. The same address opens the rest of Froggi too, without the password only to look.
@@ -26,7 +27,7 @@
 
 	let copied = '';
 	const copy = async (url: string) => {
-		await navigator.clipboard.writeText(url);
+		await copyText(url);
 		copied = url;
 		setTimeout(() => (copied = ''), 1500);
 	};
@@ -41,8 +42,10 @@
 			{#if link.url}
 				<button class="btn" on:click={() => open(link.url)}>Open</button>
 				<button class="btn" on:click={() => copy(link.url)}>{copied === link.url ? 'Copied' : 'Copy'}</button>
-			{:else}
+			{:else if $isElectron}
 				<a class="btn" href="/settings#remote-access">Set up</a>
+			{:else}
+				<span class="note">At the computer</span>
 			{/if}
 		</div>
 	{/each}

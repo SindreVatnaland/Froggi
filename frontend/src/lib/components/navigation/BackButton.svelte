@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/stores';
 	import { backTarget, navTrail, pathOf } from '$lib/utils/navHistory';
+	import { isMobile } from '$lib/utils/store.svelte';
 
 	// One back button for every page: goes to the page you came from (in-app trail), else the
 	// page's parent. `href`/`label` override it for in-page sub views (e.g. a selected asset pack).
@@ -9,7 +10,7 @@
 	/** Does something instead of opening a page: leaves a game, stops hosting. */
 	export let action: (() => void) | undefined = undefined;
 
-	$: target = href ? { href, label: label ?? 'Back' } : backTarget($navTrail, pathOf($page.url));
+	$: target = href ? { href, label: label ?? 'Back' } : backTarget($navTrail, pathOf($page.url), $isMobile);
 </script>
 
 {#if action}

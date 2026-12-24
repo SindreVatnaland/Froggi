@@ -62,6 +62,38 @@ describe('what an AI app is told', () => {
 		}
 	});
 
+	it('the Claude Desktop extension does not say that nothing leaves the computer: a wish or report does, after a yes', () => {
+		const { long_description } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../mcp-extension/manifest.json'), 'utf8'));
+		expect(long_description).toContain('The connection stays on your machine.');
+		expect(long_description).not.toMatch(/nothing leaves/i);
+	});
+
+	const names = async (client: Client) => (await client.listTools()).tools.map((t) => t.name);
+	const handedOut = async (write: boolean, caller = 'window') => {
+		const { McpServerService } = require('../../electron/services/mcp/mcpServerService');
+		const froggiStore = { getFroggiConfig: () => ({}), getMcpReadEnabled: () => true, getMcpWriteEnabled: () => write };
+		const client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
+		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, caller).connect(a), client.connect(b)]);
+		return names(client);
+	};
+
+	it('gets every tool, and with only "Read & explain" none that changes or sends something', async () => {
+		expect((await handedOut(true)).sort()).toEqual((await names(await connect())).sort());
+		const readOnly = await handedOut(false);
+		for (const name of ['submit_feature_request', 'submit_crash_report', 'correct_startgg_result', 'save_flow', 'delete_overlay']) expect(readOnly).not.toContain(name);
+	});
+
+	it('on a phone it has none that builds or changes overlays and automation, but runs sets and helps with OBS', async () => {
+		const window = await handedOut(true), phone = await handedOut(true, 'phone');
+		const missing = window.filter((name) => !phone.includes(name));
+		expect(phone.filter((name) => !window.includes(name))).toEqual([]);
+		// Whatever changes one of these isn't there. What only looks, tries out or shows is.
+		const changes = /^(?!get_|list_|test_|show_|capture_|describe_).*(overlay|element|layer|scene_command|controller_command|scene_switch|flow|webhook|secret|asset_pack|inject|font)/;
+		expect(phone.filter((name) => changes.test(name))).toEqual(['obs_add_overlay_browser_source']);
+		expect(missing).toEqual(expect.arrayContaining(['save_flow', 'delete_flow', 'create_overlay', 'preview_overlay_options', 'undo_overlay_change', 'set_overlay_injection', 'add_scene_command', 'save_webhook', 'ask_for_secret', 'list_chats']));
+		expect(phone).toEqual(expect.arrayContaining(['correct_startgg_result', 'obs_enable_and_connect', 'submit_feature_request', 'list_overlays', 'get_flow', 'capture_overlay_screenshot']));
+	});
+
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {
 		const { tools } = await (await connect()).listTools();
 		for (const { name, _meta } of tools) expect([name, _meta]).toEqual([name, expect.objectContaining(LONG_ANSWERS)]);

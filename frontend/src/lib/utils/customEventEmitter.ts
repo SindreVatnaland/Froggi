@@ -1,4 +1,4 @@
-import type { ChatAi, ChatFile, ChatMessage, ChatPart, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
+import type { ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import {
 	Obs,
@@ -104,12 +104,22 @@ export interface MessageEvents {
 	ChatServerRemove: (id: string) => void;
 	/** A step that waits for the person (ChatPart 'ask'): may it run? */
 	ChatAllow: (id: string, yes: boolean) => void;
-	/** The next four go to Froggi's own window only. `problem` = why a server couldn't be added. */
+	/** The next three go to Froggi's own window only. `problem` = why a server couldn't be added. */
 	ChatServers: (servers: ChatServer[], problem?: string) => void;
 	ChatStatus: (status: ChatStatus) => void;
+	/** The phones that may use the chat, and those that ask to. */
+	ChatDevices: (devices: ChatDevice[]) => void;
+	/** The next two go to the window, or to a phone with its own chat. */
 	ChatMessages: (messages: ChatMessage[]) => void;
 	/** One new or changed piece of an answer, while it is written. */
 	ChatPart: (message: number, index: number, part: ChatPart) => void;
+	/** From a phone: may it use the chat? `name` = what the person at the computer sees. */
+	ChatAccessAsk: (name: string) => void;
+	/** From the window: No or Allow, and "Take away". `id` = the one in ChatDevices. */
+	ChatAccessAnswer: (id: string, yes: boolean) => void;
+	ChatAccessTake: (id: string) => void;
+	/** To that one phone. */
+	ChatPhone: (state: ChatPhone) => void;
 	SetAutoInjectEnabled: (enabled: boolean) => void;
 	/** The persisted set of overlays toggled for injection (auto-injected on Dolphin connect). */
 	AutoInjectOverlays: (overlayIds: string[]) => void;
@@ -128,7 +138,6 @@ export interface MessageEvents {
 	CloseInjectedOverlay: (overlayId: string) => void;
 	CloseAllInjectedOverlays: (overlayId: string) => void;
 	InitElectron: () => void;
-	InitData: (socketId: string, authorizeKey: string | undefined) => void;
 	ImportCustomFile: (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[]) => void;
 	ImportCustomFileComplete: (fileName: string) => void;
 	Log: (message: string, severity: LogType) => void;
@@ -172,6 +181,8 @@ export interface MessageEvents {
 	AssetPackRemoveSlot: (packId: string, characterId: number, skinId: number) => void;
 	/** A character's close-up. null = Froggi's own again. */
 	AssetPackSetCrop: (packId: string, characterId: number, crop: Crop | null) => void;
+	/** Yes or no to what an AI suggested (AssetPack.suggested): for one character, or for all. */
+	AssetPackSuggested: (packId: string, yes: boolean, characterId?: number) => void;
 	AssetPackImportFolder: (packId: string) => void;
 	AssetPackExport: (packId: string) => void;
 	AssetPackImport: () => void;
@@ -236,6 +247,11 @@ export interface MessageEvents {
 	StrikePlayerLeave: (player: 1 | 2, token?: string, device?: string) => void;
 	/** Electron-internal: a device's connection is gone. */
 	DeviceGone: (device: string) => void;
+	/** Inside Electron: what a phone with the host password wants from its own chat (DEVICE_CHAT_TOPICS); no topic = only how it stands.
+	 *  `device` = its connection, `phone` = the same for all of its pages (deviceAccess.ts). */
+	ChatFromPhone: (device: string, phone: string, topic?: string, value?: unknown) => void;
+	/** Inside Electron: there is another host password from now on. */
+	PasswordChanged: () => void;
 	/** Host (Fix set…): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */
 	SwapSides: (kind: 'sides' | 'team1' | 'team2') => void;
 	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
@@ -258,12 +274,13 @@ export interface MessageEvents {
 	StrikePause: (paused: boolean) => void;
 	/** Host: seconds the players have for each step, 0 = no timer. */
 	StrikeTimer: (seconds: import('../models/types/stageStriking').StrikeTimer) => void;
-	/** The host only: the players' links, and the setup's own code (/set/station), where each player taps their name. */
-	StrikePlayerTokens: (tokens: { 1: string; 2: string; station: string }) => void;
+	/** The host only: the players' links, and the codes for /set/station, where each player taps their name: the setup's own (this
+	 *  network), and the set's (over a public address, until it is over). */
+	StrikePlayerTokens: (tokens: { 1: string; 2: string; station: string; set: string }) => void;
 	/** Host: a new code for this setup and new links. The old ones stop working. */
 	StrikeNewCode: () => void;
-	/** A phone with the setup's code: who holds it. Answered with StrikeSeat, to that phone only. */
-	StationSeat: (player: 1 | 2, key: string) => void;
+	/** A phone with a code: who holds it. Answered with StrikeSeat, to that phone only. 0 = does this code still work? (no answer = yes) */
+	StationSeat: (player: 0 | 1 | 2, key: string) => void;
 	/** To one phone: its link, or null when that one doesn't play (any more). Also the answer to StrikePlayerConnect. */
 	StrikeSeat: (seat: import('../models/types/stageStriking').StrikeSeat) => void;
 	StrikePlayerTokensRequest: () => void;
@@ -311,7 +328,8 @@ export interface MessageEvents {
 	ReplayListRequest: (name: string) => void;
 	ReplayList: (list: import('./highlightReel').ReplayList) => void;
 	/** Frames from…to of a .slp by file id; answered with HighlightFrames("<id>:<from>:<to>", frames | null). */
-	HighlightFramesRequest: (id: string, from: number, to: number) => void;
+	/** `device` = who asked, set by messageHandler; the window has none. */
+	HighlightFramesRequest: (id: string, from: number, to: number, device?: string) => void;
 	HighlightFrames: (key: string, frames: import('./highlightReel').HighlightFrames | null) => void;
 	/** A game started in a different set than the last one (statsDisplay: recent games are cleared). */
 	NewSetDetected: () => void;
@@ -348,7 +366,9 @@ export interface MessageEvents {
 	/** Electron-internal: a player did a striking action on their phone (flows trigger). */
 	/** Something happened in stage striking (a player's choice, or event "change") — flows' "Stage Striking" trigger. */
 	StrikePlayerAction: (action: { event: import('../models/types/flow').StrikeEvent; player: 1 | 2 | null; playerName: string | null; phase: string; stage?: string | null; character?: string | null; rps?: string | null }) => void;
-	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string }) => void;
+	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string; newSet: boolean }) => void;
+	/** Electron-internal: start.gg has a result of the set in Froggi that it didn't have before (flows trigger). */
+	ResultConfirmed: (result: { result: string; winner: string; score: string | null; p1Name: string; p2Name: string; round: string; dq: boolean; corrected: boolean }, late: boolean) => void;
 	ReportWinner: (player: 1 | 2) => void;
 	MarkWarmup: () => void;
 	ResetSet: () => void;
@@ -450,8 +470,6 @@ export interface MessageEvents {
 	StartggCorrectAgain: (again: boolean) => void;
 	/** The person's answer to StartggState.ask. */
 	StartggAnswer: (askId: string, yes: boolean) => void;
-	/** Post each match's link on Discord. With the name of the secret that holds the webhook's address, when it is another one. */
-	StartggDiscord: (on: boolean, secret?: string) => void;
 	StartggState: (state: StartggState) => void;
 	/** For everybody: what overlays show of the tournament and the set (names, places, seeds). null = nothing from start.gg. */
 	TournamentInfo: (info: TournamentInfo | null) => void;
