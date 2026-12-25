@@ -3,12 +3,16 @@
 	import type { CustomElement } from '$lib/models/constants/customElement';
 	import ElementCategorySelect from './elementCategories/ElementCategorySelect.svelte';
 
-	export let selectedElementId: CustomElement | undefined;
-	export let open = false;
-	export let title = 'Add element';
+	interface Props {
+		selectedElementId: CustomElement | undefined;
+		open?: boolean;
+		title?: string;
+	}
+
+	let { selectedElementId = $bindable(), open = $bindable(false), title = 'Add element' }: Props = $props();
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(94vw, 54rem); height: 80vh">
 		<p class="dialog-title">{title}</p>
 		<ElementCategorySelect bind:selectedElementId bind:open />

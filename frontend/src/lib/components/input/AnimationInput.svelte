@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { Animation } from '$lib/models/enum';
 	export const ANIMATION_NAMES: Partial<Record<Animation, string>> = {
 		[Animation.None]: 'None',
@@ -21,18 +21,28 @@
 	import NumberInput from './NumberInput.svelte';
 
 	/** How something comes in or goes out. */
-	export let animation: AnimationSettings;
-	export let label: string;
-	/** The longest it may take, waiting included, in ms. */
-	export let max: number = SCENE_TRANSITION_DELAY;
-	export let isSceneElementAnimation = false;
-	/** "In" of a trigger animation can count its number instead of replaying the element. */
-	export let allowCount = false;
+	interface Props {
+		animation: AnimationSettings;
+		label: string;
+		/** The longest it may take, waiting included, in ms. */
+		max?: number;
+		isSceneElementAnimation?: boolean;
+		/** "In" of a trigger animation can count its number instead of replaying the element. */
+		allowCount?: boolean;
+	}
 
-	$: kinds = Object.entries(ANIMATION_NAMES).filter(
+	let {
+		animation = $bindable(),
+		label,
+		max = SCENE_TRANSITION_DELAY,
+		isSceneElementAnimation = false,
+		allowCount = false
+	}: Props = $props();
+
+	let kinds = $derived(Object.entries(ANIMATION_NAMES).filter(
 		([kind]) => (kind !== Animation.FlyAutomatic || isSceneElementAnimation) && (kind !== Animation.Count || allowCount),
-	);
-	$: moves = [Animation.Fly, Animation.FlyRandom, Animation.Slide].includes(animation?.type);
+	));
+	let moves = $derived([Animation.Fly, Animation.FlyRandom, Animation.Slide].includes(animation?.type));
 
 	const pickKind = () => {
 		const { options } = animation;
@@ -41,7 +51,6 @@
 			options.duration = 250;
 			options.delay = 0;
 		}
-		animation = animation;
 	};
 	const fitWait = () => (animation.options.delay = Math.min(Number(animation.options.delay) || 0, max - animation.options.duration));
 </script>
@@ -49,7 +58,7 @@
 {#if animation}
 	<label class="prop">
 		<span>{label}</span>
-		<select class="field" bind:value={animation.type} on:change={pickKind}>
+		<select class="field" bind:value={animation.type} onchange={pickKind}>
 			{#each kinds as [kind, name] (kind)}<option value={kind}>{name}</option>{/each}
 		</select>
 	</label>
@@ -57,7 +66,7 @@
 		<div class="prop">
 			<span class="note">ms</span>
 			<div class="insets">
-				<NumberInput inset label="Time" step={max / 100} {max} bind:value={animation.options.duration} on:change={fitWait} />
+				<NumberInput inset label="Time" step={max / 100} {max} bind:value={animation.options.duration} onchange={fitWait} />
 				<NumberInput inset label="Wait" step={max / 100} max={max - (Number(animation.options.duration) || 0)} bind:value={animation.options.delay} />
 			</div>
 		</div>

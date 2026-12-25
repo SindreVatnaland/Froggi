@@ -17,24 +17,28 @@
 		open = false;
 	}
 
-	export let open = false;
+	interface Props {
+		open?: boolean;
+	}
+
+	let { open = $bindable(false) }: Props = $props();
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog">
 		<p class="dialog-title">New overlay</p>
 		<div class="shapes">
-			<button class="shape" on:click={createHorizontalOverlay}>
-				<span class="picture" style="aspect-ratio: 16 / 9;" />
+			<button class="shape" onclick={createHorizontalOverlay}>
+				<span class="picture" style="aspect-ratio: 16 / 9;"></span>
 				<span><b>Horizontal</b><span class="note">16:9</span></span>
 			</button>
-			<button class="shape" on:click={createVerticalOverlay}>
-				<span class="picture" style="aspect-ratio: 9 / 16;" />
+			<button class="shape" onclick={createVerticalOverlay}>
+				<span class="picture" style="aspect-ratio: 9 / 16;"></span>
 				<span><b>Vertical</b><span class="note">9:16</span></span>
 			</button>
 		</div>
 		<div class="dialog-actions">
-			<button class="btn" on:click={importOverlay}>Import .froggi</button>
+			<button class="btn" onclick={importOverlay}>Import .froggi</button>
 		</div>
 	</div>
 </Modal>

@@ -19,7 +19,11 @@
 	import StrikeAnimationTriggerSelect from './StrikeAnimationTriggerSelect.svelte';
 	import { LEGACY_TRIGGERS } from '$lib/utils/elementTriggers';
 
-	export let selectedOption: SelectedAnimationTriggerCondition;
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+	}
+
+	let { selectedOption = $bindable() }: Props = $props();
 
 	// Categories whose triggers are all legacy (an element trigger does the same) are hidden unless one is in use.
 	const T = AnimationTrigger;
@@ -35,8 +39,8 @@
 		return !list || list.some((t) => !LEGACY_TRIGGERS.has(t) || selectedOption[t]);
 	};
 
-	function select(event: CustomEvent<AnimationTrigger>) {
-		selectedOption[event.detail] = !selectedOption[event.detail];
+	function select(trigger: AnimationTrigger) {
+		selectedOption[trigger] = !selectedOption[trigger];
 	}
 
 	const buttons = [
@@ -102,40 +106,42 @@
 		},
 	];
 	const groups = buttons.filter((b) => b.visible && hasOptions(b.category)).map((b) => b.category);
-	let selectedCategory: string = groups[0];
+	let selectedCategory: string = $state(groups[0]);
 </script>
 
 {#if groups.length}
-<Picker {groups} bind:group={selectedCategory} let:shown>
-	{#if shown === AnimationTriggerCategory.GameState}
-		<GameStateAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.MatchState}
-		<MatchStateAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.CurrentPlayerState}
-		<CurrentPlayerStateAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.Player1State}
-		<Player1StateAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.Player2State}
-		<Player2StateAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.Player1Data}
-		<Player1DataAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.Player2Data}
-		<Player2DataAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.RankStats}
-		<RankStatsAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.SessionStats}
-		<SessionStatsAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-	{#if shown === AnimationTriggerCategory.StageStriking}
-		<StrikeAnimationTriggerSelect on:select={select} {selectedOption} />
-	{/if}
-</Picker>
+<Picker {groups} bind:group={selectedCategory}>
+	{#snippet children({ shown })}
+				{#if shown === AnimationTriggerCategory.GameState}
+			<GameStateAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.MatchState}
+			<MatchStateAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.CurrentPlayerState}
+			<CurrentPlayerStateAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.Player1State}
+			<Player1StateAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.Player2State}
+			<Player2StateAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.Player1Data}
+			<Player1DataAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.Player2Data}
+			<Player2DataAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.RankStats}
+			<RankStatsAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.SessionStats}
+			<SessionStatsAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+		{#if shown === AnimationTriggerCategory.StageStriking}
+			<StrikeAnimationTriggerSelect onselect={select} {selectedOption} />
+		{/if}
+			{/snippet}
+		</Picker>
 {/if}

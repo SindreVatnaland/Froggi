@@ -5,10 +5,14 @@
 	import { InGameState } from '$lib/models/enum';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
 
-	export let p1Name: string;
-	export let p2Name: string;
+	interface Props {
+		p1Name: string;
+		p2Name: string;
+	}
 
-	$: live = $gameState === InGameState.Running || $gameState === InGameState.Paused;
+	let { p1Name, p2Name }: Props = $props();
+
+	let live = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
 
 	const side = (slot: number, frame: typeof $gameFrame, settings: typeof $gameSettings, players: typeof $currentPlayers) => {
 		const port = players?.[slot]?.playerIndex ?? slot;
@@ -20,12 +24,12 @@
 			icon: settingsPlayer ? `/image/characters/${settingsPlayer.characterId}/${settingsPlayer.characterColor ?? 0}/stock.png` : '',
 		};
 	};
-	$: p1 = side(0, $gameFrame, $gameSettings, $currentPlayers);
-	$: p2 = side(1, $gameFrame, $gameSettings, $currentPlayers);
+	let p1 = $derived(side(0, $gameFrame, $gameSettings, $currentPlayers));
+	let p2 = $derived(side(1, $gameFrame, $gameSettings, $currentPlayers));
 
 	// Timer counts down from the match length; frames before 0 are the intro.
-	$: seconds = Math.max(0, Math.ceil(($gameSettings?.startingTimerSeconds ?? 480) - Math.max(0, $gameFrame?.frame ?? 0) / 60));
-	$: timer = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	let seconds = $derived(Math.max(0, Math.ceil(($gameSettings?.startingTimerSeconds ?? 480) - Math.max(0, $gameFrame?.frame ?? 0) / 60)));
+	let timer = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 </script>
 
 {#if live}
@@ -38,7 +42,7 @@
 					<span class="percent">{p.percent}%</span>
 					<div class="stocks">
 						{#each Array(Math.max(0, p.stocks)) as _}
-							{#if p.icon}<img src={p.icon} alt="" />{:else}<span class="dot" />{/if}
+							{#if p.icon}<img src={p.icon} alt="" />{:else}<span class="dot"></span>{/if}
 						{/each}
 					</div>
 				</div>

@@ -4,25 +4,35 @@
 	import { fly } from 'svelte/transition';
 	import NavButton from './NavButton.svelte';
 
-	export let connectionState: ConnectionState = ConnectionState.None;
-	export let iconPath: string = '';
-	export let style: string = '';
-	export { _class as class };
-	export let click = () => {};
-	export let label = '';
-	/** The page you are on is this button's. */
-	export let active = false;
+	interface Props {
+		connectionState?: ConnectionState;
+		iconPath?: string;
+		style?: string;
+		click?: any;
+		label?: string;
+		/** The page you are on is this button's. */
+		active?: boolean;
+		class?: string;
+	}
 
-	let _class = '';
+	let {
+		connectionState = ConnectionState.None,
+		iconPath = '',
+		style = '',
+		click = () => {},
+		label = '',
+		active = false,
+		class: _class = ''
+	}: Props = $props();
 
-	$: waiting = connectionState === ConnectionState.Searching || connectionState === ConnectionState.Connecting;
-	$: connected = connectionState === ConnectionState.Connected;
+	let waiting = $derived(connectionState === ConnectionState.Searching || connectionState === ConnectionState.Connecting);
+	let connected = $derived(connectionState === ConnectionState.Connected);
 </script>
 
 <div
 	class="relative {_class}"
 	{style}
-	transition:fly={{ duration: 150, x: -50 }}
+	transition:fly|global={{ duration: 150, x: -50 }}
 	use:tooltip={{
 		content: `<p>${label ? `${label}, OBS ` : ''}${connectionState}</p>`,
 		html: true,
@@ -33,9 +43,9 @@
 >
 	<NavButton {click} {active}>
 		<!-- The picture as a stencil, so it has the ink of the icons around it. -->
-		<span class="icon" role="img" aria-label="connection status" style:--src="url({iconPath})" />
+		<span class="icon" role="img" aria-label="connection status" style:--src="url({iconPath})"></span>
 	</NavButton>
-	<span class="dot state" class:dot-ok={connected} class:dot-warning={waiting} class:dot-danger={!connected && !waiting} class:animate-pulse={waiting} />
+	<span class="dot state" class:dot-ok={connected} class:dot-warning={waiting} class:dot-danger={!connected && !waiting} class:animate-pulse={waiting}></span>
 </div>
 
 <style>

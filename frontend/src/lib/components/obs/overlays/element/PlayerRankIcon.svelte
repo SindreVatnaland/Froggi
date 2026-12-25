@@ -1,20 +1,29 @@
 <script lang="ts">
 	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import type { Player } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let rank: string | undefined;
-	export let preview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let fallbackIcon = 'GOLD 2';
+	interface Props {
+		dataItem: GridContentItem;
+		rank: string | undefined;
+		preview?: boolean;
+		style: GridContentItemStyle;
+		fallbackIcon?: string;
+	}
 
-	$: getRankIcon = (rankIcon: string | undefined) => {
+	let {
+		dataItem,
+		rank,
+		preview = false,
+		style,
+		fallbackIcon = 'GOLD 2'
+	}: Props = $props();
+
+	let getRankIcon = $derived((rankIcon: string | undefined) => {
 		if (preview) return fallbackIcon;
 		if (rankIcon) return rankIcon;
 		return '';
-	};
-	$: rankIcon = getRankIcon(rank);
+	});
+	let rankIcon = $derived(getRankIcon(rank));
 </script>
 
 {#if rankIcon}

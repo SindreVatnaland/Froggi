@@ -1,10 +1,10 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import {
-		SelectedVisibilityCondition,
+		type SelectedVisibilityCondition,
 		VisibilityOption,
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
-	import type { CurrentPlayer, GameStats, Player } from '$lib/models/types/slippiData';
+	import type { GameStats, Player } from '$lib/models/types/slippiData';
 	import { gameWinnerSlot, getWinnerIndex, shownGame } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 

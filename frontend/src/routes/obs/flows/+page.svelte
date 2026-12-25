@@ -11,6 +11,7 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { MODAL_CLOSE_MS } from '$lib/models/const';
 	import { DEMO_FLOWS } from '$lib/content/demoFlows';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** Copy a demo into your flows (disabled) and open it to set your URL / scene names. */
 	const useDemo = (demo: Flow) => {
@@ -49,8 +50,8 @@
 		return `${t ? describe(t) : 'Never starts'}, ${actions} action${actions === 1 ? '' : 's'}`;
 	};
 
-	let deleting: Flow | null = null;
-	let confirmOpen = false;
+	let deleting: Flow | null = $state(null);
+	let confirmOpen = $state(false);
 	const askDelete = (flow: Flow) => {
 		deleting = flow;
 		confirmOpen = true;
@@ -65,25 +66,27 @@
 		const c = flow.nodes.find((n) => n.kind === 'condition' && n.data.type === 'gameFormat');
 		return c?.kind === 'condition' && c.data.type === 'gameFormat' ? c.data.format : '';
 	};
-	$: sorted = [...$flows].sort((a, b) => a.name.localeCompare(b.name));
+	let sorted = $derived([...$flows].sort((a, b) => a.name.localeCompare(b.name)));
 	// Flows → Problems (generic checks: scenes nothing switches to, invalid flows, failures).
-	$: problems = flowProblems($flows, $flowFailures, $secrets);
-	$: problemCount = problems.length;
+	let problems = $derived(flowProblems($flows, $flowFailures, $secrets));
+	let problemCount = $derived(problems.length);
 	// A flow that is on and can't run.
 	const waits = waitingRow();
-	$: waits.set(problems.some((p) => p.kind === 'invalid') ? 1 : 0);
+	watch(() => (problems.some((p) => p.kind === 'invalid') ? 1 : 0), waits.set);
 </script>
 
 <Page>
-	<svelte:fragment slot="actions">
-		<!-- These two open a window on the computer. -->
-		{#if $isElectron}<button class="btn" on:click={() => $electronEmitter.emit('FlowImport')}>Import .froggi</button>{/if}
-		<button class="btn btn-main" on:click={newFlow}>New flow</button>
-	</svelte:fragment>
+	{#snippet actions()}
+	
+			<!-- These two open a window on the computer. -->
+			{#if $isElectron}<button class="btn" onclick={() => $electronEmitter.emit('FlowImport')}>Import .froggi</button>{/if}
+			<button class="btn btn-main" onclick={newFlow}>New flow</button>
+		
+	{/snippet}
 
 	{#if problemCount}
 		<a class="frame row mb-4" class:row-waits={$waits} href="/obs/flows/problems">
-			{#if !$waits}<span class="dot dot-warning" />{/if}
+			{#if !$waits}<span class="dot dot-warning"></span>{/if}
 			<span class="grow">{problemCount} problem{problemCount === 1 ? '' : 's'}</span>
 			<span class={$waits ? 'btn btn-main' : 'btn-quiet'}>See {problemCount === 1 ? 'it' : 'them'}</span>
 		</a>
@@ -95,8 +98,8 @@
 				<div class="row">
 					<a class="grow" href="/obs/flows/{flow.id}"><b>{flow.name}</b><span class="note">{summary(flow)}</span></a>
 					{#if formatTag(flow)}<span class="tag">{formatTag(flow)}</span>{/if}
-					{#if $isElectron}<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>{/if}
-					<button class="btn-quiet" on:click={() => askDelete(flow)}>Delete</button>
+					{#if $isElectron}<button class="btn-quiet" onclick={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>{/if}
+					<button class="btn-quiet" onclick={() => askDelete(flow)}>Delete</button>
 					<FlowSwitch {flow} set={() => toggle(flow)} />
 				</div>
 			{/each}
@@ -111,10 +114,10 @@
 			<div class="row">
 				<span class="grow"><b>{demo.name}</b><span class="note">{demo.description}</span></span>
 				{#if formatTag(demo)}<span class="tag">{formatTag(demo)}</span>{/if}
-				<button class="btn" on:click={() => useDemo(demo)}>Use</button>
+				<button class="btn" onclick={() => useDemo(demo)}>Use</button>
 			</div>
 		{/each}
 	</div>
 </Page>
 
-<ConfirmModal bind:open={confirmOpen} on:confirm={doDelete}>Delete the flow "{deleting?.name}"?</ConfirmModal>
+<ConfirmModal bind:open={confirmOpen} onconfirm={doDelete}>Delete the flow "{deleting?.name}"?</ConfirmModal>

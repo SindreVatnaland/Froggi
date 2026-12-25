@@ -3,27 +3,32 @@
 	import { getOffStageZone } from '$lib/utils/gamePredicates';
 	import { gameFrame } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	/** Draw the blast zones and the off-stage zone. The live camera stays inside the off-stage zone, so they only
+	interface Props {
+		/** Draw the blast zones and the off-stage zone. The live camera stays inside the off-stage zone, so they only
 	 *  show in a box wider / taller than its 73:60 view. */
-	export let showBounds = true;
-	export let stageId: number;
-	/**
+		showBounds?: boolean;
+		stageId: number;
+		/**
 	 * Frame to read dynamic stage state from (FoD platform heights, Randall).
 	 * Defaults to the live `gameFrame` store so the radar element keeps working
 	 * unchanged; the viewer passes its own (live or demo) frame.
 	 */
-	export let frame:
+		frame?: 
 		| {
 				frame?: number | null;
 				stageEvents?: { frame?: number | null; platform?: number | null; height?: number | null }[] | null;
 		  }
 		| null
-		| undefined = undefined;
+		| undefined;
+	}
 
-	$: stage = STAGE_DATA[stageId];
-	$: offStageZone = getOffStageZone(stageId);
-	$: effFrame = frame ?? $gameFrame;
+	let { showBounds = true, stageId, frame = undefined }: Props = $props();
+
+	let stage = $derived(STAGE_DATA[stageId]);
+	let offStageZone = $derived(getOffStageZone(stageId));
+	let effFrame = $derived(frame ?? $gameFrame);
 
 	// ── Fountain of Dreams moving platforms ─────────────────────────────
 	// stageEvents (FodPlatformType) are emitted only when a platform's height
@@ -33,11 +38,26 @@
 	const FOD_COEFF = 0.80625;
 	const FOD_INIT_LEFT_Y = 16.125; // 20.0    * 0.80625
 	const FOD_INIT_RIGHT_Y = 22.125; // 27.4419 * 0.80625
-	let fodLeftY = FOD_INIT_LEFT_Y;
-	let fodRightY = FOD_INIT_RIGHT_Y;
+	let fodLeftY = $state(FOD_INIT_LEFT_Y);
+	let fodRightY = $state(FOD_INIT_RIGHT_Y);
 	let lastFodFrame: number | null = null;
 
-	$: if (stageId === FOD_STAGE_ID && effFrame) {
+	function setPlatformY(platform: string[], y: number): string[] {
+		return platform.map((pt) => `${pt.split(',')[0].trim()}, ${y}`);
+	}
+
+	// FoD: override the two side-platform heights; top platform stays static.
+	let platforms = $derived((() => {
+		if (!stage?.platforms) return [];
+		if (stageId !== FOD_STAGE_ID) return stage.platforms;
+		const p = stage.platforms.map((pl) => [...pl]);
+		if (p[0]) p[0] = setPlatformY(stage.platforms[0], fodLeftY);
+		if (p[1]) p[1] = setPlatformY(stage.platforms[1], fodRightY);
+		return p;
+	})());
+
+	watch(() => [stageId, effFrame], () => {
+		if (stageId !== FOD_STAGE_ID || !effFrame) return;
 		const fn = effFrame.frame ?? 0;
 		// Reset on a new game / loop / backward scrub (accumulated heights would be stale).
 		if (lastFodFrame === null || fn < lastFodFrame) {
@@ -53,21 +73,7 @@
 				else if (ev.platform === 0) fodRightY = y;
 			}
 		}
-	}
-
-	function setPlatformY(platform: string[], y: number): string[] {
-		return platform.map((pt) => `${pt.split(',')[0].trim()}, ${y}`);
-	}
-
-	// FoD: override the two side-platform heights; top platform stays static.
-	$: platforms = (() => {
-		if (!stage?.platforms) return [];
-		if (stageId !== FOD_STAGE_ID) return stage.platforms;
-		const p = stage.platforms.map((pl) => [...pl]);
-		if (p[0]) p[0] = setPlatformY(stage.platforms[0], fodLeftY);
-		if (p[1]) p[1] = setPlatformY(stage.platforms[1], fodRightY);
-		return p;
-	})();
+	});
 </script>
 
 {#if !isNil(stage)}

@@ -4,6 +4,7 @@
  * `npm run site:viewer` (site-viewer/build.mjs) into docs/viewer/. Mounts on every [data-froggi-viewer].
  */
 import './viewer.css';
+import { mount } from 'svelte';
 import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 import { setViewerAssetBase } from '$lib/utils/viewer/assetBase';
 
@@ -12,5 +13,5 @@ import { setViewerAssetBase } from '$lib/utils/viewer/assetBase';
 const base = import.meta.url.replace(/[^/]*$/, '');
 setViewerAssetBase(base);
 document.querySelectorAll<HTMLElement>('[data-froggi-viewer]').forEach((target) => {
-	new ReplayDemo({ target, props: { src: `${base}sample-game.json`, hud: true, camera: 'live', controls: false } });
+	mount(ReplayDemo, { target, props: { src: `${base}sample-game.json`, hud: true, camera: 'live', controls: false } });
 });

@@ -2,12 +2,16 @@
 	import { gameFrame, gameSettings } from '$lib/utils/store.svelte';
 	import { ownerColor } from '$lib/utils/viewer/renderData';
 
-	/** The editor's preview: two places on Battlefield, one on the ground and one on a platform. */
-	export let example = false;
+	interface Props {
+		/** The editor's preview: two places on Battlefield, one on the ground and one on a platform. */
+		example?: boolean;
+	}
+
+	let { example = false }: Props = $props();
 
 	const EXAMPLE = [{ port: 0, x: -35, y: 0 }, { port: 1, x: 39, y: 27 }];
 	// Everybody who is in the game right now. In doubles somebody without stocks isn't.
-	$: spots = example ? EXAMPLE : Object.entries($gameFrame?.players ?? {}).flatMap(([port, player]) => (player?.post ? [{ port: Number(port), x: player.post.positionX ?? 0, y: player.post.positionY ?? 0 }] : []));
+	let spots = $derived(example ? EXAMPLE : Object.entries($gameFrame?.players ?? {}).flatMap(([port, player]) => (player?.post ? [{ port: Number(port), x: player.post.positionX ?? 0, y: player.post.positionY ?? 0 }] : [])));
 </script>
 
 <!-- A dot for each player, in the color the live view draws them in: their port's, in doubles their team's. -->

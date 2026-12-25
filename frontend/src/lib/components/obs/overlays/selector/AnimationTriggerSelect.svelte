@@ -6,26 +6,38 @@
 	import { optionLabel } from '$lib/utils/optionLabel';
 	import { uniqBy } from 'lodash';
 	import { X } from 'lucide-svelte';
-	import { createEventDispatcher, setContext } from 'svelte';
+	import { setContext } from 'svelte';
 	import { writable } from 'svelte/store';
 	import AnimationTriggerCategorySelect from './animationTriggerCategories/AnimationTriggerCategorySelect.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** What makes one of the element's animations play. */
-	export let selectedOption: SelectedAnimationTriggerCondition;
-	export let elementTriggers: ElementTrigger[] = [];
-	/** Triggers used by the element's other animations (named ones + elementTriggerKey): one animation each. */
-	export let taken: Set<string> = new Set();
-	/** Elements of the scene a trigger can watch ("self" first). */
-	export let elements: { value: string; label: string }[] = [];
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+		elementTriggers?: ElementTrigger[];
+		/** Triggers used by the element's other animations (named ones + elementTriggerKey): one animation each. */
+		taken?: Set<string>;
+		/** Elements of the scene a trigger can watch ("self" first). */
+		elements?: { value: string; label: string }[];
+		onupdate: (triggers: { selectedOptions: SelectedAnimationTriggerCondition; elementTriggers: ElementTrigger[] }) => void;
+	}
 
+	let {
+		selectedOption,
+		elementTriggers = [],
+		taken = new Set(),
+		elements = [],
+		onupdate
+	}: Props = $props();
+
+	// svelte-ignore state_referenced_locally
 	const takenStore = writable(taken);
-	$: takenStore.set(taken);
 	setContext('animationTriggerTaken', takenStore);
 
-	const dispatch = createEventDispatcher<{ update: { selectedOptions: SelectedAnimationTriggerCondition; elementTriggers: ElementTrigger[] } }>();
-	let open = false;
-	let draft = selectedOption;
-	let draftTriggers: ElementTrigger[] = [];
+	let open = $state(false);
+	// svelte-ignore state_referenced_locally
+	let draft = $state(selectedOption);
+	let draftTriggers: ElementTrigger[] = $state([]);
 
 	const words = (triggers: ElementTrigger[], options: SelectedAnimationTriggerCondition) => [
 		...triggers.map(
@@ -40,18 +52,20 @@
 		open = true;
 	};
 	const save = () => {
-		dispatch('update', { selectedOptions: draft, elementTriggers: uniqBy(draftTriggers, elementTriggerKey).filter((t) => !taken.has(elementTriggerKey(t))) });
+		onupdate({ selectedOptions: draft, elementTriggers: uniqBy(draftTriggers, elementTriggerKey).filter((t) => !taken.has(elementTriggerKey(t))) });
 		open = false;
 	};
-	$: repeated = (t: ElementTrigger, i: number) =>
-		taken.has(elementTriggerKey(t)) || draftTriggers.findIndex((o) => elementTriggerKey(o) === elementTriggerKey(t)) < i;
-	$: now = words(elementTriggers, selectedOption);
+	let repeated = $derived((t: ElementTrigger, i: number) =>
+		taken.has(elementTriggerKey(t)) || draftTriggers.findIndex((o) => elementTriggerKey(o) === elementTriggerKey(t)) < i);
+	let now = $derived(words(elementTriggers, selectedOption));
+
+	watch(() => taken, takenStore.set);
 </script>
 
 <p class="now">{now.length ? `Plays when: ${now.join(', or ')}` : 'Nothing plays it yet.'}</p>
-<button class="btn" on:click={start}>{now.length ? 'Change when it plays' : 'Choose when it plays'}</button>
+<button class="btn" onclick={start}>{now.length ? 'Change when it plays' : 'Choose when it plays'}</button>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(94vw, 54rem); height: 80vh">
 		<p class="dialog-title">Play the animation when</p>
 		<div class="watched">
@@ -63,21 +77,21 @@
 					<select class="field" aria-label="What happens" bind:value={trigger.when}>
 						{#each ELEMENT_TRIGGER_WHEN as { value, label } (value)}<option {value}>{label}</option>{/each}
 					</select>
-					<button class="btn btn-icon" title="Remove" aria-label="Remove" on:click={() => (draftTriggers = draftTriggers.filter((_, j) => j !== i))}><X size={16} /></button>
+					<button class="btn btn-icon" title="Remove" aria-label="Remove" onclick={() => (draftTriggers = draftTriggers.filter((_, j) => j !== i))}><X size={16} /></button>
 				</div>
 				{#if repeated(trigger, i)}
 					<p class="note">Already used by {taken.has(elementTriggerKey(trigger)) ? 'another animation of this element' : 'this animation'}, so it is left out.</p>
 				{/if}
 			{/each}
-			<button class="btn" on:click={() => (draftTriggers = [...draftTriggers, { source: SELF, when: 'change' }])}>
+			<button class="btn" onclick={() => (draftTriggers = [...draftTriggers, { source: SELF, when: 'change' }])}>
 				{draftTriggers.length ? 'Watch another element' : 'Watch an element'}
 			</button>
 		</div>
 		<AnimationTriggerCategorySelect bind:selectedOption={draft} />
 		<p class="note">{words(draftTriggers, draft).join(', or ') || 'Any of them is enough. An element that only appears does not count.'}</p>
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Cancel</button>
-			<button class="btn btn-main" on:click={save}>Save</button>
+			<button class="btn" onclick={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" onclick={save}>Save</button>
 		</div>
 	</div>
 </Modal>

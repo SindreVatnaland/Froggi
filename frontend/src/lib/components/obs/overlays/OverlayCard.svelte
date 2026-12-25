@@ -2,12 +2,17 @@
 	import type { Overlay } from '$lib/models/types/overlay';
 	import OverlayPreviewScaled from './preview/OverlayPreviewScaled.svelte';
 
-	/** One overlay in a gallery: its picture, its name and a line about it. */
-	export let overlay: Overlay;
-	export let note = '';
+	// One overlay in a gallery: its picture, its name and a line about it.
+	interface Props {
+		overlay: Overlay;
+		note?: string;
+		onclick: () => void;
+	}
+
+	let { overlay, note = '', onclick }: Props = $props();
 </script>
 
-<button class="card" data-overlay-id={overlay.id} on:click>
+<button class="card" data-overlay-id={overlay.id} {onclick}>
 	<div class="picture" style="aspect-ratio: {overlay.aspectRatio?.width ?? 16} / {overlay.aspectRatio?.height ?? 9};">
 		<OverlayPreviewScaled overlayId={overlay.id} />
 	</div>

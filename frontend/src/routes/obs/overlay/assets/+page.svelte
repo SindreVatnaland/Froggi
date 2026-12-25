@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Page from '$lib/components/Page.svelte';
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { goto } from '$app/navigation';
 	import { assetPacks, chatStatus, electronEmitter, isElectron, urls } from '$lib/utils/store.svelte';
 	import { allPacks, asSuggested, BUILTIN_ASSET_PACKS, DEFAULT_ASSET_PACK_ID, framedSkin, resolvePack, resolvePackImage, type AssetPack } from '$lib/models/types/assetPack';
@@ -13,21 +14,21 @@
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
 	import { waitingRow } from '$lib/utils/waitingRow';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Character asset packs: one image per Melee character per skin, used by the "Player N / Current
 	// Player Character" overlay elements. Built-in packs are read-only (duplicate to customise).
-	$: packs = allPacks($assetPacks);
-	$: selectedId = $page.url.searchParams.get('pack');
-	$: selected = packs.find((p) => p.id === selectedId);
-	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
+	let packs = $derived(allPacks($assetPacks));
+	let selectedId = $derived($page.url.searchParams.get('pack'));
+	let selected = $derived(packs.find((p) => p.id === selectedId));
+	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
 
 	const TOTAL_SLOTS = MELEE_CHARACTER_SKINS.reduce((n, c) => n + c.skins.length, 0);
 	const filled = (pack: AssetPack) =>
 		pack.builtIn ? TOTAL_SLOTS : Object.values(pack.slots ?? {}).reduce((n, skins) => n + Object.keys(skins).length, 0);
 
 	// Slot files keep their name when replaced — bust the cache whenever the pack list changes.
-	let version = 0;
-	$: $assetPacks, (version = Date.now());
+	let version = $state(0);
 	const slotSrc = (pack: AssetPack, characterId: number, skinId: number) => {
 		const src = resolvePackImage(packs, pack.id, characterId, skinId, resourceBase);
 		return src.startsWith('/image/') ? src : `${src}?v=${version}`;
@@ -49,42 +50,48 @@
 		before = undefined;
 		goto(`/obs/overlay/assets?pack=${copy.id}`);
 	};
-	$: openCopy(packs);
 
 	/** The character whose close-up is open, and the packs it starts from: as they are, or as the AI suggests. */
-	let framing: { characterId: number; packs: AssetPack[] } | undefined;
-	$: framed = framing?.packs.find((p) => p.id === selectedId);
+	let framing: { characterId: number; packs: AssetPack[] } | undefined = $state();
+	let framed = $derived(framing?.packs.find((p) => p.id === selectedId));
 
 	// The person's AI can suggest close-ups. They stand beside what is there now until the person says yes or no.
 	const askStatus = () => $chatStatus?.setup !== 'ready' && $electronEmitter.emit('ChatRequest');
-	$: if ($isElectron) askStatus();
-	$: aiReady = $isElectron && $chatStatus?.setup === 'ready';
-	$: asked = packs.map(asSuggested);
-	$: suggested = $isElectron ? MELEE_CHARACTER_SKINS.filter((c) => selected?.suggested?.[c.id]) : [];
+	let aiReady = $derived($isElectron && $chatStatus?.setup === 'ready');
+	let asked = $derived(packs.map(asSuggested));
+	let suggested = $derived($isElectron ? MELEE_CHARACTER_SKINS.filter((c) => selected?.suggested?.[c.id]) : []);
 	const waits = waitingRow();
-	$: waits.set(suggested.length ? 1 : 0);
 	const answer = (yes: boolean, characterId?: number) => selected && $electronEmitter.emit('AssetPackSuggested', selected.id, yes, characterId);
 
-	let newTitle = '';
+	let newTitle = $state('');
 	const createPack = () => {
 		$electronEmitter.emit('AssetPackCreate', newTitle.trim() || 'My character pack');
 		newTitle = '';
 	};
 
-	let editingTitle = '';
-	const fill = (pack: AssetPack | undefined) => (editingTitle = pack?.title ?? ''); // a function: typing must not run it again
-	$: fill(selected);
+	let editingTitle = $state('');
+	const fill = (pack: AssetPack | undefined) => (editingTitle = pack?.title ?? '');
 	const saveTitle = () => {
 		if (selected && editingTitle.trim() && editingTitle.trim() !== selected.title) $electronEmitter.emit('AssetPackUpdate', selected.id, editingTitle.trim());
 	};
 
-	let confirmDeleteOpen = false;
+	let confirmDeleteOpen = $state(false);
 	const deletePack = () => {
 		if (!selected) return;
 		const id = selected.id;
 		goto('/obs/overlay/assets');
 		$electronEmitter.emit('AssetPackDelete', id);
 	};
+
+	watch(() => $assetPacks, () => {
+		version = Date.now();
+	});
+	watch(() => packs, openCopy);
+	watch(() => $isElectron, (app) => {
+		if (app) askStatus();
+	});
+	watch(() => (suggested.length ? 1 : 0), waits.set);
+	watch(() => selected, (pack) => void fill(pack));
 </script>
 
 <Page
@@ -94,25 +101,29 @@
 		? selected.builtIn ? 'Comes with Froggi. Duplicate it to change it.' : ''
 		: ''}
 >
-	<svelte:fragment slot="back">
-		{#if selected}<BackButton href="/obs/overlay/assets" label="Asset packs" />{:else}<BackButton />{/if}
-	</svelte:fragment>
-	<svelte:fragment slot="actions">
-		{#if $isElectron && !selected}
-			<button class="btn" on:click={() => $electronEmitter.emit('AssetPackImport')}>Import .froggi</button>
-		{:else if $isElectron && selected}
-			{#if !selected.builtIn}
-				<button class="btn" on:click={() => (confirmDeleteOpen = true)}>Delete</button>
-				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackExport', selected.id)}>Export .froggi</button>
-				<button class="btn" on:click={() => selected && $electronEmitter.emit('AssetPackImportFolder', selected.id)}>Import folder</button>
+	{#snippet back()}
+	
+			{#if selected}<BackButton href="/obs/overlay/assets" label="Asset packs" />{:else}<BackButton />{/if}
+		
+	{/snippet}
+	{#snippet actions()}
+	
+			{#if $isElectron && !selected}
+				<button class="btn" onclick={() => $electronEmitter.emit('AssetPackImport')}>Import .froggi</button>
+			{:else if $isElectron && selected}
+				{#if !selected.builtIn}
+					<button class="btn" onclick={() => (confirmDeleteOpen = true)}>Delete</button>
+					<button class="btn" onclick={() => selected && $electronEmitter.emit('AssetPackExport', selected.id)}>Export .froggi</button>
+					<button class="btn" onclick={() => selected && $electronEmitter.emit('AssetPackImportFolder', selected.id)}>Import folder</button>
+				{/if}
+				<button class="btn" class:btn-main={selected.builtIn} onclick={duplicate}>Duplicate</button>
 			{/if}
-			<button class="btn" class:btn-main={selected.builtIn} on:click={duplicate}>Duplicate</button>
-		{/if}
-	</svelte:fragment>
+		
+	{/snippet}
 
 		{#if !selected}
 			{#if $isElectron}
-				<form class="new" on:submit|preventDefault={createPack}>
+				<form class="new" onsubmit={prevent(createPack)}>
 					<input class="field" placeholder="Name of a new pack" bind:value={newTitle} />
 					<button class="btn btn-main">New pack</button>
 				</form>
@@ -136,7 +147,7 @@
 					{#if $isElectron}
 						<label class="row">
 							<span class="grow"><b>Name</b></span>
-							<input class="field" bind:value={editingTitle} on:blur={saveTitle} on:keydown={(e) => e.key === 'Enter' && saveTitle()} />
+							<input class="field" bind:value={editingTitle} onblur={saveTitle} onkeydown={(e) => e.key === 'Enter' && saveTitle()} />
 						</label>
 					{/if}
 					<div class="row flex-wrap">
@@ -146,7 +157,7 @@
 								<button
 									class="choice"
 									aria-pressed={selected.fallback === fb.id}
-									on:click={() => selected && $electronEmitter.emit('AssetPackUpdate', selected.id, undefined, fb.id)}
+									onclick={() => selected && $electronEmitter.emit('AssetPackUpdate', selected.id, undefined, fb.id)}
 								>
 									{fb.title.replace('Default ', '')}
 								</button>
@@ -161,16 +172,16 @@
 				<div class="top" class:mt-6={!selected.builtIn}>
 					<h2 class="heading">Close-ups</h2>
 					{#if aiReady && !selected.builtIn}
-						<button class="btn inline-flex items-center gap-1" on:click={() => askChat(`Suggest close-ups for my asset pack "${selected?.title}"`)}><ChatIcon size={16} /> Suggest close-ups</button>
+						<button class="btn inline-flex items-center gap-1" onclick={() => askChat(`Suggest close-ups for my asset pack "${selected?.title}"`)}><ChatIcon size={16} /> Suggest close-ups</button>
 					{/if}
 				</div>
 				{#if suggested.length}
 					<div class="frame mb-4">
 						<div class="row flex-wrap" class:row-waits={$waits}>
 							<b class="grow">Suggested by your AI</b>
-							<button class="btn-quiet" on:click={() => answer(false)}>{suggested.length > 1 ? 'Dismiss all' : 'Dismiss'}</button>
-							{#if aiReady}<button class="btn" on:click={() => askChat(`Change the close-ups you suggested for "${selected?.title}": `)}>Ask for changes</button>{/if}
-							<button class="btn btn-main" on:click={() => answer(true)}>{suggested.length > 1 ? 'Use all' : 'Use'}</button>
+							<button class="btn-quiet" onclick={() => answer(false)}>{suggested.length > 1 ? 'Dismiss all' : 'Dismiss'}</button>
+							{#if aiReady}<button class="btn" onclick={() => askChat(`Change the close-ups you suggested for "${selected?.title}": `)}>Ask for changes</button>{/if}
+							<button class="btn btn-main" onclick={() => answer(true)}>{suggested.length > 1 ? 'Use all' : 'Use'}</button>
 						</div>
 						<div class="row pairs">
 							{#each suggested as character (character.id)}
@@ -183,7 +194,7 @@
 											<figcaption class="note">Now</figcaption>
 										</figure>
 										<figure>
-											<button class="closeup" title={`Move ${character.name}'s frame`} on:click={() => (framing = { characterId: character.id, packs: asked })}>
+											<button class="closeup" title={`Move ${character.name}'s frame`} onclick={() => (framing = { characterId: character.id, packs: asked })}>
 												<PackImage {...resolvePack(asked, selected.id, character.id, skin, resourceBase)} src={slotSrc(selected, character.id, skin)} fit="crop" alt={`${character.name} as suggested`} />
 											</button>
 											<figcaption class="note">Suggested</figcaption>
@@ -191,8 +202,8 @@
 									</div>
 									{#if suggested.length > 1}
 										<div class="answers">
-											<button class="btn" on:click={() => answer(true, character.id)}>Use</button>
-											<button class="btn-quiet" on:click={() => answer(false, character.id)}>Dismiss</button>
+											<button class="btn" onclick={() => answer(true, character.id)}>Use</button>
+											<button class="btn-quiet" onclick={() => answer(false, character.id)}>Dismiss</button>
 										</div>
 									{/if}
 								</div>
@@ -203,7 +214,7 @@
 				<div class="closeups">
 					{#each MELEE_CHARACTER_SKINS as character (character.id)}
 						{@const skin = framedSkin(selected, character.id)}
-						<button class="closeup" disabled={selected.builtIn || !$isElectron} title={selected.builtIn || !$isElectron ? character.name : `Move ${character.name}'s frame`} on:click={() => (framing = { characterId: character.id, packs })}>
+						<button class="closeup" disabled={selected.builtIn || !$isElectron} title={selected.builtIn || !$isElectron ? character.name : `Move ${character.name}'s frame`} onclick={() => (framing = { characterId: character.id, packs })}>
 							<PackImage {...resolvePack(packs, selected.id, character.id, skin, resourceBase)} src={slotSrc(selected, character.id, skin)} fit="crop" alt={character.name} />
 						</button>
 					{/each}
@@ -225,7 +236,7 @@
 										class="slot-img"
 										disabled={selected.builtIn || !$isElectron}
 										title={selected.builtIn ? `${skinName} (skin ${skinId})` : `Upload ${character.name}, ${skinName} (skin ${skinId})`}
-										on:click={() => selected && $electronEmitter.emit('AssetPackSetSlot', selected.id, character.id, skinId)}
+										onclick={() => selected && $electronEmitter.emit('AssetPackSetSlot', selected.id, character.id, skinId)}
 									>
 										<img class="slot-current" src={slotSrc(selected, character.id, skinId)} alt={skinName} />
 										{#if !present}
@@ -235,11 +246,11 @@
 											class="skin-dot"
 											class:skin-dot--default={!skinColor(character.id, skinId)}
 											style:background={skinColor(character.id, skinId)}
-										/>
+										></span>
 									</button>
 									<span class="slot-label">{skinId} {skinName}{skinId === 0 && !selected.builtIn && !selected.copy ? ' *' : ''}</span>
 									{#if !selected.builtIn && selected.slots?.[character.id]?.[skinId] && $isElectron}
-										<button class="slot-remove" title="Remove" aria-label="Remove" on:click={() => selected && $electronEmitter.emit('AssetPackRemoveSlot', selected.id, character.id, skinId)}><X size={12} /></button>
+										<button class="slot-remove" title="Remove" aria-label="Remove" onclick={() => selected && $electronEmitter.emit('AssetPackRemoveSlot', selected.id, character.id, skinId)}><X size={12} /></button>
 									{/if}
 								</div>
 							{/each}
@@ -256,15 +267,15 @@
 		pack={framed}
 		characterId={framing.characterId}
 		{resourceBase}
-		on:close={() => (framing = undefined)}
-		on:save={(e) => {
-			if (framed && framing) $electronEmitter.emit('AssetPackSetCrop', framed.id, framing.characterId, e.detail);
+		onclose={() => (framing = undefined)}
+		onsave={(crop) => {
+			if (framed && framing) $electronEmitter.emit('AssetPackSetCrop', framed.id, framing.characterId, crop);
 			framing = undefined;
 		}}
 	/>
 {/if}
 
-<ConfirmModal bind:open={confirmDeleteOpen} on:confirm={deletePack}>
+<ConfirmModal bind:open={confirmDeleteOpen} onconfirm={deletePack}>
 	Delete this asset pack and its images? Overlays using it fall back to the default stock icons.
 </ConfirmModal>
 

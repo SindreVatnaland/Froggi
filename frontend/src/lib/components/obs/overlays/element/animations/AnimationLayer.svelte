@@ -30,7 +30,7 @@
 	import { rankStateTrigger } from '$lib/components/obs/overlays/element/animations/animationTriggers/RankChangeTriggers';
 	import { matchStateTrigger } from '$lib/components/obs/overlays/element/animations/animationTriggers/MatchChangeTriggers';
 	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
-	import {
+	import type {
 		CurrentPlayer,
 		GameStartTypeExtended,
 		Player,
@@ -44,15 +44,30 @@
 		player1RankDataTrigger,
 		player2RankDataTrigger,
 	} from './animationTriggers/SlippiDataChangeTriggers';
-	export let animationIn: Function;
-	export let animationOut: Function;
-	export let dataItem: GridContentItem;
-	export let preview: boolean = false;
-	export let overlayId: string | undefined = undefined;
-	/** The animation this layer plays (animation 1 = data.animationTrigger, see AnimationStack). */
-	export let trigger: TriggerAnimation = dataItem?.data.animationTrigger;
+	import { watch } from '$lib/utils/watch.svelte';
 
-	let key: number | undefined = 0;
+	interface Props {
+		animationIn: Function;
+		animationOut: Function;
+		dataItem: GridContentItem;
+		preview?: boolean;
+		overlayId?: string | undefined;
+		/** The animation this layer plays (animation 1 = data.animationTrigger, see AnimationStack). */
+		trigger?: TriggerAnimation;
+		children?: import('svelte').Snippet;
+	}
+
+	let {
+		animationIn,
+		animationOut,
+		dataItem,
+		preview = false,
+		overlayId = undefined,
+		trigger = dataItem?.data.animationTrigger,
+		children
+	}: Props = $props();
+
+	let key: number | undefined = $state(0);
 	let prevGameFrame: FrameEntryType | null | undefined;
 	let prevScore: number[] | undefined;
 	let prevPlayer: CurrentPlayer | undefined;
@@ -119,8 +134,6 @@
 		gameSettings: GameStartTypeExtended,
 		sessionStats: SessionStats | undefined | null,
 		gameScore: number[],
-		// eslint-disable-next-line @typescript-eslint/no-unused-vars
-		_techniqueEvents?: Record<number, TechniqueDetectedPayload | null>,
 	) => {
 		const next = updateKeyValue(
 			gameFrame,
@@ -141,16 +154,6 @@
 		prevTechniques = { ...$techniqueEvents };
 	};
 
-	$: updateTriggerValues(
-		$gameFrame,
-		$currentPlayer,
-		$currentPlayers,
-		$gameSettings,
-		$sessionStats,
-		$gameScore,
-		$techniqueEvents,
-	);
-
 	// Element triggers: this or another element of the scene changed what it shows.
 	let prevElementValues: Record<string, string | undefined> = {};
 	const elementTriggerFired = (values: Record<string, string>) => {
@@ -163,8 +166,8 @@
 
 	// A trigger fired: replay the element — or, for a Count animation, count its number to the new value
 	// when that value arrives (utils/countUp.ts; only when old and new are both pure numbers).
-	$: isCount = trigger?.in?.type === Animation.Count;
-	let contentEl: HTMLElement | undefined;
+	let isCount = $derived(trigger?.in?.type === Animation.Count);
+	let contentEl: HTMLElement | undefined = $state();
 	let pendingCountUntil = 0;
 	let countRun: CountRun | null = null;
 	const fire = () => {
@@ -174,7 +177,6 @@
 	const onValues = (values: Record<string, string>) => {
 		if (elementTriggerFired(values)) fire();
 	};
-	$: onValues($elementValues);
 
 	// Count elements watch their OWN text and start counting the moment it changes — before it is painted
 	// (via the per-frame published value the new number flashed for a frame first). Only Count elements do
@@ -209,7 +211,6 @@
 		ownObserver = new MutationObserver(onOwnText);
 		ownObserver.observe(el, { subtree: true, childList: true, characterData: true });
 	};
-	$: watchOwn(contentEl, isCount);
 	onDestroy(() => ownObserver?.disconnect());
 	onDestroy(() => countRun?.stop());
 
@@ -223,21 +224,26 @@
 
 	// Preview renders replay on request (see previewTestAnimation in store.svelte).
 	let lastTest = $previewTestAnimation?.n ?? 0;
-	$: if (preview && $previewTestAnimation && $previewTestAnimation.n !== lastTest) {
-		const req = $previewTestAnimation;
+
+	watch(() => [$gameFrame, $currentPlayer, $currentPlayers, $gameSettings, $sessionStats, $gameScore, $techniqueEvents, $strikeState] as const,
+		([frame, player, players, settings, session, score]) => updateTriggerValues(frame, player, players, settings, session, score));
+	watch(() => $elementValues, onValues);
+	watch(() => [contentEl, isCount] as const, ([el, on]) => watchOwn(el, on));
+	watch(() => $previewTestAnimation, (req) => {
+		if (!preview || !req || req.n === lastTest) return;
 		lastTest = req.n;
 		const matches = (!req.overlayId || !overlayId || req.overlayId === overlayId) && (!req.itemId || req.itemId === dataItem?.id) && (!req.itemIds || req.itemIds.includes(dataItem?.id));
 		if (matches && req.only !== 'shown') replay();
-	}
+	});
 </script>
 
 {#key key}
 	<div
 		bind:this={contentEl}
 		class="w-full h-full absolute top-0 left-0"
-		in:animationIn|local
-		out:animationOut|local
+		in:animationIn
+		out:animationOut
 	>
-		<slot />
+		{@render children?.()}
 	</div>
 {/key}

@@ -1,16 +1,15 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { InGameState } from '$lib/models/enum';
 	import {
-		SelectedVisibilityCondition,
+		type SelectedVisibilityCondition,
 		VisibilityOption,
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
-	import { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
+	import type { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
 	import { getOffStageZone } from '$lib/utils/gamePredicates';
 	import { nextRadarSide, type RadarSide } from '$lib/utils/radarSide';
 	import { gameSettings } from '$lib/utils/store.svelte';
-	import { type Stage } from '@slippi/slippi-js';
-	import type { FrameEntryType, GameStartType, PreFrameUpdateType } from '../../../../../../models/types/slippiTypes';
+	import type { FrameEntryType, PreFrameUpdateType } from '../../../../../../models/types/slippiTypes';
 	import { isNil } from 'lodash';
 
 	export const inGameVisibilityOption = (

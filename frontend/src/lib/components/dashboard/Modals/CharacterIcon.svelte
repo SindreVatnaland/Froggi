@@ -1,11 +1,13 @@
 <script lang="ts">
 	import type { Character } from '$lib/models/enum';
 
-	export { _class as class };
-	export let characterId: Character | undefined | null;
-	export let objectFit: 'contain' | 'cover' = 'contain';
+	interface Props {
+		characterId: Character | undefined | null;
+		objectFit?: 'contain' | 'cover';
+		class?: string;
+	}
 
-	let _class: string;
+	let { characterId, objectFit = 'contain', class: _class = '' }: Props = $props();
 
 	// TODO: Include colors
 </script>

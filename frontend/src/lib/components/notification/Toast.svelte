@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { flip } from 'svelte/animate';
 	import { fly } from 'svelte/transition';
 	import { notifications, type NotificationType } from './Notifications.svelte';
@@ -18,15 +18,15 @@
 	<div class="notifications" class:above={$page.url.pathname === '/chat'} class:over-scenes={/^\/obs\/overlay(\/deleted)?\/?$/.test($page.url.pathname)}>
 		{#each $notifications as notification (notification.id)}
 			<button
-				on:click={() => onClick(notification.id, notification.link)}
-				on:mouseenter={() => notifications.hold(notification.id)}
-				on:mouseleave={() => notifications.release(notification.id, notification.timeout)}
+				onclick={() => onClick(notification.id, notification.link)}
+				onmouseenter={() => notifications.hold(notification.id)}
+				onmouseleave={() => notifications.release(notification.id, notification.timeout)}
 				animate:flip
 				class="toast"
-				in:fly={{ x: 40, duration: 200 }}
-				out:fly={{ x: 40, duration: 200 }}
+				in:fly|global={{ x: 40, duration: 200 }}
+				out:fly|global={{ x: 40, duration: 200 }}
 			>
-				<span class="dot {DOTS[notification.type]}" />
+				<span class="dot {DOTS[notification.type]}"></span>
 				<span>{notification.message}</span>
 			</button>
 		{/each}

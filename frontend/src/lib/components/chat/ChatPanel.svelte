@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	import { tick } from 'svelte';
 	import { get } from 'svelte/store';
 	import { chatOpen, chatQuestion, electronEmitter } from '$lib/utils/store.svelte';
@@ -31,13 +31,14 @@
 </script>
 
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	/**
 	 * The chat with the person's own AI: a column beside the app (routes/+layout.svelte), never on top of it. Electron
 	 * holds the conversation (electron/services/chat/chatService.ts); this shows it and sends what the person types.
 	 */
-	import { afterUpdate, beforeUpdate, onMount } from 'svelte';
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
 	import ChatServers from './ChatServers.svelte';
 	import ChatText from './ChatText.svelte';
@@ -50,41 +51,28 @@
 	import { attachProblem, REPORT_FILES } from '$lib/utils/reportFiles';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { chatHistory, chatMessages, chatStatus, currentOverlayEditor, isEditPage, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
+	import { opens } from '$lib/utils/opens';
 
 	const AIS = Object.entries(CHAT_AIS) as [ChatAi, (typeof CHAT_AIS)[ChatAi]][];
 	const ICONS = { look: Eye, picture: Image, change: Wrench };
 	const MOST_FILES = 20;
 
-	$: status = $chatStatus;
-	$: ai = CHAT_AIS[status?.ai ?? 'claude'];
-	$: ready = status?.setup === 'ready';
 	// Its question, or what it needs before it can answer.
 	const waits = waitingRow();
-	$: question = $chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open');
-	$: waits.set(!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0);
-	$: efforts = status?.models.find((m) => m.id === status?.model)?.efforts ?? [];
-	$: examples = $isEditPage
-		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
-		: ['Make an overlay with names, percent and stocks', 'Is my OBS connected?', 'Switch my OBS scene when a game starts', 'I wish Froggi could…'];
 
-	let text = '';
-	let key = '';
+	let text = $state('');
+	let key = $state('');
 	/** What is open under the header. */
-	let box: 'key' | 'history' | null = null;
+	let box: 'key' | 'history' | null = $state(null);
 	/** What is open above the message field. */
-	let sheet: 'usage' | 'servers' | null = null;
-	let deleting: string | null = null;
-	let input: HTMLTextAreaElement;
-	let list: HTMLElement;
-	let modelPicker: HTMLSelectElement;
-	let effortPicker: HTMLSelectElement;
+	let sheet: 'usage' | 'servers' | null = $state(null);
+	let deleting: string | null = $state(null);
+	let input: HTMLTextAreaElement = $state()!;
+	let list: HTMLElement = $state()!;
+	let modelPicker: HTMLSelectElement = $state()!;
+	let effortPicker: HTMLSelectElement = $state()!;
 
-	$: if ($chatOpen) open();
-	$: if ($chatOpen && $chatQuestion) {
-		text = text.trim() ? `${text}\n${$chatQuestion}` : $chatQuestion;
-		chatQuestion.set('');
-		tick().then(() => input?.focus());
-	}
 	async function open() {
 		$electronEmitter.emit('ChatRequest');
 		await tick();
@@ -98,9 +86,12 @@
 
 	// Follow the answer, unless the person scrolled up to read.
 	let follow = true;
+	const onScroll = () => (follow = list.scrollHeight - list.scrollTop - list.clientHeight < 80);
 	const toEnd = () => follow && list?.scrollTo(0, list.scrollHeight);
-	beforeUpdate(() => (follow = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 80));
-	afterUpdate(toEnd);
+	$effect(() => {
+		void [$chatMessages, status, examples];
+		toEnd();
+	});
 
 	const say = (words: string, attached: ChatFile[] = []) => {
 		if (!(words.trim() || attached.length) || !ready || status?.busy) return false;
@@ -140,10 +131,7 @@
 		{ name: 'clear', about: 'New chat', run: () => newChat() },
 		{ name: 'resume', about: 'Earlier chats', run: () => box !== 'history' && toggle('history') },
 	];
-	let marked = 0;
-	$: typed = /^\/(\w*)$/.exec(text)?.[1].toLowerCase();
-	$: commands = typed === undefined ? [] : COMMANDS.filter(({ name }) => name.startsWith(typed ?? '') && (name !== 'model' || modelPicker) && (name !== 'effort' || effortPicker));
-	$: marked = Math.min(marked, Math.max(0, commands.length - 1));
+	let marked = $state(0);
 	const run = (command: (typeof COMMANDS)[number]) => {
 		text = '';
 		marked = 0;
@@ -151,10 +139,10 @@
 	};
 
 	/** Attached to the message that is being written. */
-	let files: ChatFile[] = [];
-	let reading = 0;
-	let fileNote = '';
-	let picker: HTMLInputElement;
+	let files: ChatFile[] = $state([]);
+	let reading = $state(0);
+	let fileNote = $state('');
+	let picker: HTMLInputElement = $state()!;
 	async function attach(added: File[]) {
 		fileNote = '';
 		for (const file of added) {
@@ -185,7 +173,7 @@
 		e.preventDefault();
 		void attach(pasted);
 	};
-	let dropping = false;
+	let dropping = $state(false);
 	let left: ReturnType<typeof setTimeout>;
 	const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files');
 	const onDragOver = (e: DragEvent) => {
@@ -247,10 +235,6 @@
 	};
 	const pickModel = (e: Event) => status && $electronEmitter.emit('ChatPick', status.ai, (e.currentTarget as HTMLSelectElement).value);
 	const pickEffort = (e: Event) => status && $electronEmitter.emit('ChatPick', status.ai, status.model, (e.currentTarget as HTMLSelectElement).value);
-	/** The limit that is closest to its end. */
-	$: limit = status?.usage?.limits.reduce((a, b) => (b.used > a.used ? b : a));
-	$: used = limit ? `${limit.used}%` : (status?.cost ?? 0) >= 0.005 ? `$${status?.cost?.toFixed(2)}` : '';
-	$: waiting = $chatMessages.at(-1)?.parts.some((p) => p.kind === 'ask' && p.state === 'open');
 	const openPage = (url: string | undefined) => url && $electronEmitter.emit('OpenUrl', url);
 
 	type Preview = Extract<ChatPart, { kind: 'preview' }>;
@@ -262,28 +246,55 @@
 		const { width, height } = $overlays[overlayId]?.aspectRatio ?? { width: 16, height: 9 };
 		return width / height;
 	};
+	let status = $derived($chatStatus);
+	let ai = $derived(CHAT_AIS[status?.ai ?? 'claude']);
+	let ready = $derived(status?.setup === 'ready');
+	let question = $derived($chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open'));
+	watch(() => (!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0), waits.set);
+	let efforts = $derived(status?.models.find((m) => m.id === status?.model)?.efforts ?? []);
+	let examples = $derived($isEditPage
+		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
+		: ['Make an overlay with names, percent and stocks', 'Is my OBS connected?', 'Switch my OBS scene when a game starts', 'I wish Froggi could…']);
+	watch(() => $chatOpen, (isOpen) => {
+		if (isOpen) void open();
+	});
+	watch(() => ($chatOpen ? $chatQuestion : ''), (asked) => {
+		if (!asked) return;
+		text = text.trim() ? `${text}\n${asked}` : asked;
+		chatQuestion.set('');
+		void tick().then(() => input?.focus());
+	});
+	let typed = $derived(/^\/(\w*)$/.exec(text)?.[1].toLowerCase());
+	let commands = $derived(typed === undefined ? [] : COMMANDS.filter(({ name }) => name.startsWith(typed ?? '') && (name !== 'model' || modelPicker) && (name !== 'effort' || effortPicker)));
+	watch(() => commands.length, (n) => {
+		marked = Math.min(marked, Math.max(0, n - 1));
+	});
+	/** The limit that is closest to its end. */
+	let limit = $derived(status?.usage?.limits.reduce((a, b) => (b.used > a.used ? b : a)));
+	let used = $derived(limit ? `${limit.used}%` : (status?.cost ?? 0) >= 0.005 ? `$${status?.cost?.toFixed(2)}` : '');
+	let waiting = $derived($chatMessages.at(-1)?.parts.some((p) => p.kind === 'ask' && p.state === 'open'));
 </script>
 
-<svelte:window on:dragover={keepWindow} on:drop={keepWindow} />
+<svelte:window ondragover={keepWindow} ondrop={keepWindow} />
 
 {#if $chatOpen}
 	<!-- The app has shortcuts of its own (arrows, undo, delete): typing here must not reach them. -->
-	<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-	<aside class="chat background-primary-color text-secondary-color" style="width: {CHAT_WIDTH}px" aria-label="Chat" class:dropping on:keydown|stopPropagation on:dragover={onDragOver} on:drop={onDrop}>
+	<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+	<aside class="chat background-primary-color text-secondary-color" style="width: {CHAT_WIDTH}px" aria-label="Chat" class:dropping onkeydown={(e) => e.stopPropagation()} ondragover={onDragOver} ondrop={onDrop}>
 		<header>
 			<span class="pick ai">
-				<select aria-label="AI" value={status?.ai} on:change={pickAi}>
+				<select aria-label="AI" value={status?.ai} onchange={pickAi}>
 					{#each AIS as [id, { name }]}<option value={id}>{name}</option>{/each}
 				</select>
 				<ChevronDown size={14} />
 			</span>
-			<span class="flex-1" />
+			<span class="flex-1"></span>
 			{#if ready && ai.keyPage}
-				<button class="btn btn-icon border-transparent" title="API key" aria-label="API key" aria-expanded={box === 'key'} on:click={() => toggle('key')}><KeyRound size={15} strokeWidth={1.75} /></button>
+				<button class="btn btn-icon border-transparent" title="API key" aria-label="API key" aria-expanded={box === 'key'} onclick={() => toggle('key')}><KeyRound size={15} strokeWidth={1.75} /></button>
 			{/if}
-			<button class="btn btn-icon border-transparent" title="Earlier chats" aria-label="Earlier chats" aria-expanded={box === 'history'} on:click={() => toggle('history')}><History size={16} strokeWidth={1.75} /></button>
-			<button class="btn btn-icon border-transparent" title="New chat" aria-label="New chat" disabled={!$chatMessages.length} on:click={newChat}><SquarePen size={16} strokeWidth={1.75} /></button>
-			<button class="btn btn-icon border-transparent" title="Close" aria-label="Close chat" on:click={() => showChat(false)}><X size={18} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="Earlier chats" aria-label="Earlier chats" aria-expanded={box === 'history'} onclick={() => toggle('history')}><History size={16} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="New chat" aria-label="New chat" disabled={!$chatMessages.length} onclick={newChat}><SquarePen size={16} strokeWidth={1.75} /></button>
+			<button class="btn btn-icon border-transparent" title="Close" aria-label="Close chat" onclick={() => showChat(false)}><X size={18} strokeWidth={1.75} /></button>
 		</header>
 
 		{#if box === 'history'}
@@ -292,11 +303,11 @@
 					<li class="row">
 						{#if deleting === id}
 							<span class="grow">Delete this chat?</span>
-							<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatDelete', id)}>Delete</button>
-							<button class="btn-quiet" on:click={() => (deleting = null)}>Keep</button>
+							<button class="btn-quiet" onclick={() => $electronEmitter.emit('ChatDelete', id)}>Delete</button>
+							<button class="btn-quiet" onclick={() => (deleting = null)}>Keep</button>
 						{:else}
-							<button class="grow text-left" on:click={() => showOld(id)}><span class="block truncate">{title}</span><span class="note">{CHAT_AIS[ai].name}, {when(updatedAt)}</span></button>
-							<button class="btn btn-icon border-transparent" title="Delete" aria-label="Delete this chat" on:click={() => (deleting = id)}><Trash2 size={14} strokeWidth={1.75} /></button>
+							<button class="grow text-left" onclick={() => showOld(id)}><span class="block truncate">{title}</span><span class="note">{CHAT_AIS[ai].name}, {when(updatedAt)}</span></button>
+							<button class="btn btn-icon border-transparent" title="Delete" aria-label="Delete this chat" onclick={() => (deleting = id)}><Trash2 size={14} strokeWidth={1.75} /></button>
 						{/if}
 					</li>
 				{:else}
@@ -307,10 +318,10 @@
 			<div class="access">
 				{#if status.hasKey}
 					<p>{ai.name} uses your API key.</p>
-					<button class="btn" on:click={() => saveKey('')}>Remove key</button>
+					<button class="btn" onclick={() => saveKey('')}>Remove key</button>
 				{:else}
 					<p>{ai.name} uses your own account in {ai.program}. You can use an API key instead.</p>
-					<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
+					<form class="flex w-full gap-2" onsubmit={prevent(() => saveKey(key))}>
 						<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
 						<button class="btn" disabled={!key.trim()}>Save</button>
 					</form>
@@ -318,12 +329,12 @@
 			</div>
 		{/if}
 
-		<div class="messages" role="log" bind:this={list}>
+		<div class="messages" role="log" bind:this={list} onscroll={onScroll}>
 			{#each $chatMessages as message, i}
 				{#if message.from === 'user'}
 					<div class="mine">
 						{#each message.parts as part}
-							{#if part.kind === 'file'}<figure title={part.about}>{#if part.picture}<img src={part.picture} alt="" on:load={toEnd} />{/if}<figcaption class="note">{part.name}</figcaption></figure>{:else if 'text' in part}<p>{part.text}</p>{/if}
+							{#if part.kind === 'file'}<figure title={part.about}>{#if part.picture}<img src={part.picture} alt="" onload={toEnd} />{/if}<figcaption class="note">{part.name}</figcaption></figure>{:else if 'text' in part}<p>{part.text}</p>{/if}
 						{/each}
 					</div>
 				{:else}
@@ -335,50 +346,51 @@
 						{:else if part.kind === 'note'}
 							<p class="note">{part.text}</p>
 						{:else if part.kind === 'error'}
-							<div class="frame error"><span class="dot dot-danger" /><div class="min-w-0"><ChatText text={part.text} /></div></div>
+							<div class="frame error"><span class="dot dot-danger"></span><div class="min-w-0"><ChatText text={part.text} /></div></div>
 						{:else if part.kind === 'ask'}
 							{#if part.state === 'open'}
 								<div class="frame ask" class:row-waits={$waits && part === question} role="alert">
 									<p>{part.server}: <b>{stepName({ name: part.step })}</b></p>
 									{#if part.input}<pre>{part.input}</pre>{/if}
 									<div>
-										<button class="btn btn-main" on:click={() => $electronEmitter.emit('ChatAllow', part.id, true)}>Allow</button>
-										<button class="btn-quiet" on:click={() => $electronEmitter.emit('ChatAllow', part.id, false)}>Don't allow</button>
+										<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatAllow', part.id, true)}>Allow</button>
+										<button class="btn-quiet" onclick={() => $electronEmitter.emit('ChatAllow', part.id, false)}>Don't allow</button>
 									</div>
 								</div>
 							{:else}
 								<p class="note">{part.server}: {stepName({ name: part.step })}, {part.state === 'yes' ? 'allowed' : 'not allowed'}</p>
 							{/if}
 						{:else if part.kind === 'image'}
-							<img class="frame picture" src={part.src} alt="Screenshot the AI took" on:load={toEnd} />
+							<img class="frame picture" src={part.src} alt="Screenshot the AI took" onload={toEnd} />
 						{:else if part.kind === 'preview'}
 							{@const overlay = $overlays[part.overlayId]}
 							<div class="frame card">
-								<iframe title="Overlay preview" loading="lazy" src={previewUrl(part)} style="aspect-ratio: {shape(part.overlayId)}; width: min(100%, {26 * shape(part.overlayId)}rem)" />
+								<iframe title="Overlay preview" loading="lazy" src={previewUrl(part)} style="aspect-ratio: {shape(part.overlayId)}; width: min(100%, {26 * shape(part.overlayId)}rem)"></iframe>
 								<div class="under">
 									<span>{overlay?.title ?? 'Preview'}</span>
-									{#if overlay && $page.params.overlay !== part.overlayId}<button class="btn-quiet" on:click={() => goto(`/obs/overlay/${overlay.id}`)}>Open in the editor</button>{/if}
+									{#if overlay && $page.params.overlay !== part.overlayId}<button class="btn-quiet" onclick={() => goto(`/obs/overlay/${overlay.id}`)}>Open in the editor</button>{/if}
 								</div>
 							</div>
 						{:else if part.kind === 'options'}
 							{#each part.options as { id, title } (id)}
 								<div class="frame card">
-									<iframe {title} loading="lazy" src={optionUrl(id)} style="aspect-ratio: {part.shape}; width: min(100%, {26 * part.shape}rem)" />
+									<iframe {title} loading="lazy" src={optionUrl(id)} style="aspect-ratio: {part.shape}; width: min(100%, {26 * part.shape}rem)"></iframe>
 									<div class="under">
 										<span>{title}</span>
-										<button class="btn" disabled={!ready || status?.busy} on:click={() => say(`Use "${title}".`)}>Use this</button>
+										<button class="btn" disabled={!ready || status?.busy} onclick={() => say(`Use "${title}".`)}>Use this</button>
 									</div>
 								</div>
 							{/each}
 						{:else if part.kind === 'steps'}
 							<!-- Open while it happens, one line when it is done. -->
-							<details class="steps" open={writing && p === shown.length - 1}>
+							<details class="steps" use:opens={writing && p === shown.length - 1}>
 								<summary class="fold" class:busy={part.tools.some((t) => t.state === 'running')}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
 								<ul class="frame">
 									{#each part.tools as tool (tool.id)}
 										{@const about = $overlays[tool.about ?? '']?.title ?? tool.about ?? ''}
+										{@const Icon = ICONS[stepKind(tool)]}
 										<li>
-											<svelte:component this={ICONS[stepKind(tool)]} size={14} strokeWidth={1.75} />
+											<Icon size={14} strokeWidth={1.75} />
 											<span>{stepName(tool)}</span>
 											<code title={about}>{about}</code>
 											{#if tool.state === 'running'}<LoaderCircle size={14} class="running" />{:else if tool.state === 'failed'}<X size={14} class="failed" aria-label="Failed" />{:else}<Check size={14} class="done" aria-label="Done" />{/if}
@@ -390,7 +402,7 @@
 					{/each}
 				{/if}
 			{/each}
-			{#if status?.busy && !waiting}<p class="writing" aria-label="Writing"><i /><i /><i /></p>{/if}
+			{#if status?.busy && !waiting}<p class="writing" aria-label="Writing"><i></i><i></i><i></i></p>{/if}
 
 			{#if !status || status.setup === 'checking'}
 				<p class="note">One moment</p>
@@ -399,19 +411,19 @@
 					{#if status.setup === 'mcp-off'}
 						<p class="font-bold">Let {ai.name} into Froggi</p>
 						<p>It can look at your overlays, flows, stats and Froggi's window, and change things when you ask.</p>
-						<button class="btn btn-main" on:click={turnOn}>Turn on</button>
+						<button class="btn btn-main" onclick={turnOn}>Turn on</button>
 					{:else if status.setup === 'not-installed'}
 						<p class="font-bold">Install {ai.program}</p>
 						<p>{ai.name === ai.program ? '' : `${ai.name} answers through ${ai.program} on this computer. `}The chat starts by itself when it is installed.</p>
-						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Install page</button>
+						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Install page</button>
 					{:else if status.setup === 'unsupported'}
 						<p class="font-bold">Update {ai.program}</p>
 						<p>The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.</p>
-						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Install page</button>
+						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Install page</button>
 					{:else if status.setup === 'not-running'}
 						<p class="font-bold">Start LM Studio</p>
 						<p>In LM Studio, open <b>Developer</b> and start the server. In its <b>Server Settings</b>, turn on <b>Allow per-request MCPs</b>.</p>
-						<button class="btn btn-main" on:click={() => openPage(ai.installPage)}>Get LM Studio</button>
+						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Get LM Studio</button>
 					{:else if status.setup === 'no-model'}
 						<p class="font-bold">Get a model</p>
 						{#if status.ai === 'opencode'}
@@ -424,25 +436,25 @@
 						{#if ai.program !== ai.name}
 							{#if status.signingIn}
 								<p>Finish in your browser.</p>
-								<button class="btn" on:click={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
+								<button class="btn" onclick={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
 							{:else}
-								<button class="btn btn-main" on:click={() => $electronEmitter.emit('ChatSignIn')}>{status.ai === 'chatgpt' ? 'Sign in with ChatGPT' : `Sign in to ${ai.program}`}</button>
+								<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatSignIn')}>{status.ai === 'chatgpt' ? 'Sign in with ChatGPT' : `Sign in to ${ai.program}`}</button>
 							{/if}
 							<p class="note">With your own account. Froggi never sees your login.</p>
 							<p class="note">Or use an API key:</p>
 						{/if}
-						<form class="flex w-full gap-2" on:submit|preventDefault={() => saveKey(key)}>
+						<form class="flex w-full gap-2" onsubmit={prevent(() => saveKey(key))}>
 							<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
 							<button class="btn" disabled={!key.trim()}>Save</button>
 						</form>
-						{#if ai.keyPage}<button class="btn-quiet" on:click={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
+						{#if ai.keyPage}<button class="btn-quiet" onclick={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
 					{/if}
 				</div>
 			{:else if !$chatMessages.length}
 				<div class="start">
 					<p class="font-bold">Ask {ai.name}, or let it build</p>
 					<div class="frame">
-						{#each examples as example}<button class="row" on:click={() => fill(example)}>{example}</button>{/each}
+						{#each examples as example}<button class="row" onclick={() => fill(example)}>{example}</button>{/each}
 					</div>
 				</div>
 			{/if}
@@ -451,28 +463,28 @@
 		{#if commands.length}
 			<ul class="commands" id="chat-commands" role="listbox" aria-label="Commands">
 				{#each commands as command, i (command.name)}
-					<!-- svelte-ignore a11y-click-events-have-key-events (the message field has the keys) -->
-					<li id="chat-{command.name}" role="option" aria-selected={i === marked} on:mouseenter={() => (marked = i)} on:mousedown|preventDefault={() => run(command)}><b>/{command.name}</b><span class="note">{command.about}</span></li>
+					<!-- svelte-ignore a11y_click_events_have_key_events (the message field has the keys) -->
+					<li id="chat-{command.name}" role="option" aria-selected={i === marked} onmouseenter={() => (marked = i)} onmousedown={prevent(() => run(command))}><b>/{command.name}</b><span class="note">{command.about}</span></li>
 				{/each}
 			</ul>
 		{:else if sheet && status}
 			<section class="sheet" aria-label={sheet === 'usage' ? 'Usage' : 'MCP servers'}>
 				<div class="sheet-top">
 					<p class="font-bold">{sheet === 'usage' ? 'Usage' : 'MCP servers'}</p>
-					<button class="btn btn-icon border-transparent" title="Close" aria-label="Close" on:click={() => (sheet = null)}><X size={16} strokeWidth={1.75} /></button>
+					<button class="btn btn-icon border-transparent" title="Close" aria-label="Close" onclick={() => (sheet = null)}><X size={16} strokeWidth={1.75} /></button>
 				</div>
 				{#if sheet === 'usage'}<ChatUsage {status} />{:else}<ChatServers />{/if}
 			</section>
 		{/if}
 
-		<form class="write" on:submit|preventDefault={send}>
+		<form class="write" onsubmit={prevent(send)}>
 			{#if files.length || reading || fileNote}
 				<div class="files">
 					{#each files as file, i (file)}
 						<div class="attached" title={file.about}>
 							{#if file.picture}<img src={file.picture} alt="" />{:else}<FileText size={16} strokeWidth={1.75} />{/if}
 							<span>{file.name}</span>
-							<button class="btn-quiet" type="button" title="Take away" aria-label="Take {file.name} away" on:click={() => (files = files.filter((_, n) => n !== i))}><X size={13} /></button>
+							<button class="btn-quiet" type="button" title="Take away" aria-label="Take {file.name} away" onclick={() => (files = files.filter((_, n) => n !== i))}><X size={13} /></button>
 						</div>
 					{/each}
 					{#if reading}<LoaderCircle size={16} class="running" aria-label="Reading the file" />{/if}
@@ -481,19 +493,19 @@
 			{/if}
 			<textarea
 				rows="1" placeholder="Ask {ai.name}" aria-label="Message" aria-controls="chat-commands" aria-activedescendant={commands.length ? `chat-${commands[marked]?.name}` : undefined}
-				bind:this={input} bind:value={text} on:keydown={onKey} on:paste={onPaste}
-			/>
+				bind:this={input} bind:value={text} onkeydown={onKey} onpaste={onPaste}
+			></textarea>
 			<div class="tools">
-				<input type="file" hidden multiple accept={[...extensionsOf('image', 'video', 'font'), ...REPORT_FILES].join()} bind:this={picker} on:change={pickFiles} />
-				<button class="btn btn-icon border-transparent" type="button" title="Attach files" aria-label="Attach files" on:click={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
+				<input type="file" hidden multiple accept={[...extensionsOf('image', 'video', 'font'), ...REPORT_FILES].join()} bind:this={picker} onchange={pickFiles} />
+				<button class="btn btn-icon border-transparent" type="button" title="Attach files" aria-label="Attach files" onclick={() => picker.click()}><Plus size={17} strokeWidth={1.75} /></button>
 				{#if used}
-					{#if (limit?.used ?? 0) >= 90}<span class="dot dot-danger" />{/if}
-					<button class="btn-quiet tabular-nums" type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} on:click={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>
+					{#if (limit?.used ?? 0) >= 90}<span class="dot dot-danger"></span>{/if}
+					<button class="btn-quiet tabular-nums" type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} onclick={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>
 				{/if}
-				<span class="flex-1" />
+				<span class="flex-1"></span>
 				{#if status && status.models.length > 1}
 					<span class="pick" title={status.models.find((m) => m.id === status?.model)?.name}>
-						<select aria-label="Model" value={status.model} on:change={pickModel} bind:this={modelPicker}>
+						<select aria-label="Model" value={status.model} onchange={pickModel} bind:this={modelPicker}>
 							{#each status.models as { id, name }}<option value={id}>{name}</option>{/each}
 						</select>
 						<ChevronDown size={14} />
@@ -501,7 +513,7 @@
 				{/if}
 				{#if status && efforts.length}
 					<span class="pick shrink-0" title="More effort: it thinks longer and uses more">
-						<select aria-label="Effort" value={status.effort} on:change={pickEffort} bind:this={effortPicker}>
+						<select aria-label="Effort" value={status.effort} onchange={pickEffort} bind:this={effortPicker}>
 							<option value="">Standard effort</option>
 							{#each efforts as effort}<option value={effort}>{CHAT_EFFORTS[effort]}</option>{/each}
 						</select>
@@ -509,7 +521,7 @@
 					</span>
 				{/if}
 				{#if status?.busy}
-					<button class="btn btn-main btn-icon" title="Stop" aria-label="Stop" type="button" on:click={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
+					<button class="btn btn-main btn-icon" title="Stop" aria-label="Stop" type="button" onclick={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
 				{:else}
 					<button class="btn btn-main btn-icon" title="Send" aria-label="Send" disabled={!ready || !!reading || !(text.trim() || files.length)}><ArrowUp size={16} strokeWidth={2} /></button>
 				{/if}

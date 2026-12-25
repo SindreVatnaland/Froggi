@@ -3,7 +3,11 @@
 	import NumberInput from '$lib/components/input/NumberInput.svelte';
 	import type { Shadow } from '$lib/models/types/overlay';
 
-	export let value: Shadow;
+	interface Props {
+		value: Shadow;
+	}
+
+	let { value = $bindable() }: Props = $props();
 </script>
 
 {#if value}

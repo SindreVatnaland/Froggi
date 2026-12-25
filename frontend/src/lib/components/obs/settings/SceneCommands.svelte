@@ -9,11 +9,11 @@
 	import { electronEmitter, sceneSwitch } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
-	let isAddModalOpen = false;
-	let isDeleteModalOpen = false;
-	let selectedScene: LiveStatsScene = LiveStatsScene.WaitingForDolphin;
-	let selectedCommand: Command;
-	let addForScene: LiveStatsScene = LiveStatsScene.WaitingForDolphin;
+	let isAddModalOpen = $state(false);
+	let isDeleteModalOpen = $state(false);
+	let selectedScene: LiveStatsScene = $state(LiveStatsScene.WaitingForDolphin);
+	let selectedCommand: Command = $state()!;
+	let addForScene: LiveStatsScene = $state(LiveStatsScene.WaitingForDolphin);
 
 	const scenes: LiveStatsScene[] = Object.values(LiveStatsScene);
 
@@ -34,14 +34,14 @@
 		notifications.success('Command deleted', 1500);
 	};
 
-	$: sceneCommands = $sceneSwitch as SceneSwitchCommands | undefined;
+	let sceneCommands = $derived($sceneSwitch as SceneSwitchCommands | undefined);
 </script>
 
 {#if !isNil(sceneCommands)}
 	<div class="frame">
 		<label class="row">
 			<b class="grow">Switch scenes by themselves</b>
-			<input type="checkbox" class="switch" checked={$sceneSwitch?.enabled} on:change={toggleSceneSwitch} />
+			<input type="checkbox" class="switch" checked={$sceneSwitch?.enabled} onchange={toggleSceneSwitch} />
 		</label>
 	</div>
 
@@ -57,7 +57,7 @@
 							{#if command.format && command.format !== 'any'}<span class="tag">{command.format}</span>{/if}
 							<button
 								class="btn-quiet"
-								on:click={() => {
+								onclick={() => {
 									selectedScene = scene;
 									selectedCommand = command;
 									isDeleteModalOpen = true;
@@ -68,14 +68,14 @@
 						<span class="note">Nothing yet</span>
 					{/each}
 				</span>
-				<button class="btn" on:click={() => openAdd(scene)}>Add</button>
+				<button class="btn" onclick={() => openAdd(scene)}>Add</button>
 			</div>
 		{/each}
 	</div>
 {/if}
 
 <AddSceneCommandModal bind:open={isAddModalOpen} initialScene={addForScene} />
-<ConfirmModal bind:open={isDeleteModalOpen} on:confirm={confirmDelete}>
+<ConfirmModal bind:open={isDeleteModalOpen} onconfirm={confirmDelete}>
 	Delete this command?
 </ConfirmModal>
 

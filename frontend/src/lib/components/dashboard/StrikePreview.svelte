@@ -7,18 +7,18 @@
 	import AddGameModal from './Modals/AddGameModal.svelte';
 	import { currentPlayers, gameFrame, recentGames } from '$lib/utils/store.svelte';
 	import { waitingRow } from '$lib/utils/waitingRow';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// The host's stage-striking control panel (everything the old Set page did): follow the set, act for
 	// whoever's turn it is, report results, undo / restart / pause, end the match.
-	$: s = $strikeState;
-	$: active = !!s && s.phase !== 'lobby';
-	$: turn = strikeTurn(s);
+	let s = $derived($strikeState);
+	let active = $derived(!!s && s.phase !== 'lobby');
+	let turn = $derived(strikeTurn(s));
 	const waits = waitingRow();
-	$: waiting = strikeWaits(s, $strikeSeconds);
-	$: waits.set(waiting ? 3 : 0);
-	$: nameOf = (p: 1 | 2 | null | undefined) => (p === 1 ? s?.p1Name : p === 2 ? s?.p2Name : '') || '';
-	$: connected = s?.connectedPlayers ?? [];
-	$: firstGame = (s?.gameNum ?? 1) === 1 && !s?.lastWinner;
+	let waiting = $derived(strikeWaits(s, $strikeSeconds));
+	let nameOf = $derived((p: 1 | 2 | null | undefined) => (p === 1 ? s?.p1Name : p === 2 ? s?.p2Name : '') || '');
+	let connected = $derived(s?.connectedPlayers ?? []);
+	let firstGame = $derived((s?.gameNum ?? 1) === 1 && !s?.lastWinner);
 
 	/** With the games only when the winner has more of them: somebody may have given up early. */
 	const setResult = (set: StrikeState) => {
@@ -46,14 +46,14 @@
 		pick: 'pick the stage',
 		answerAgreement: 'answer the stage request',
 	};
-	$: turnText = turn.player ? `${nameOf(turn.player)} to ${ACTION_TEXT[turn.action] ?? turn.action}` : '';
+	let turnText = $derived(turn.player ? `${nameOf(turn.player)} to ${ACTION_TEXT[turn.action] ?? turn.action}` : '');
 
 	const TIMER_TEXT: Record<number, string> = { 0: 'Off', 30: '30 s', 60: '60 s', 120: '2 min' };
 
 	const RPS: Record<string, string> = { rock: '✊', paper: '✋', scissors: '✌️' };
-	$: rpsShown = (c: string | null | undefined) => (!c ? '…' : s?.rps?.p1 && s?.rps?.p2 ? RPS[c] : '✓');
+	let rpsShown = $derived((c: string | null | undefined) => (!c ? '…' : s?.rps?.p1 && s?.rps?.p2 ? RPS[c] : '✓'));
 
-	$: canClick = s?.phase === 'striking' || s?.phase === 'stageBan' || s?.phase === 'stagePick';
+	let canClick = $derived(s?.phase === 'striking' || s?.phase === 'stageBan' || s?.phase === 'stagePick');
 	const clickStage = (id: number, status: StageStatus) => {
 		if (!canClick || status !== 'available') return;
 		$electronEmitter.emit(s?.phase === 'stagePick' ? 'PickStage' : 'StrikeStage', id);
@@ -68,25 +68,27 @@
 
 	const other = (p: 1 | 2): 1 | 2 => (p === 1 ? 2 : 1);
 	// Characters are picked on the devices; show "picking…" only while that's happening.
-	$: picking = s?.phase === 'charSelect' || s?.phase === 'charLock' || s?.phase === 'charPick';
+	let picking = $derived(s?.phase === 'charSelect' || s?.phase === 'charLock' || s?.phase === 'charPick');
 
 	// Results: the set's games list is the one source (Edit Games). "Report result…" adds a game there,
 	// prefilled with this game's characters, stage and the live stocks.
-	let reportOpen = false;
-	let reportIndex = 0;
+	let reportOpen = $state(false);
+	let reportIndex = $state(0);
 	const liveStocks = (i: number) => $gameFrame?.players?.[$currentPlayers?.[i]?.playerIndex ?? -1]?.post?.stocksRemaining ?? 0;
-	let reportPreset: ComponentProps<AddGameModal>['preset'];
+	let reportPreset = $state<ComponentProps<typeof AddGameModal>['preset']>();
 	const openReport = () => {
 		if (s) reportPreset = { chars: [s.characters.p1, s.characters.p2], stageId: s.finalStageId, stocks: [liveStocks(0), liveStocks(1)] };
 		reportIndex = $recentGames.length;
 		reportOpen = true;
 	};
 
-	let endOpen = false;
+	let endOpen = $state(false);
 	const endMatch = (winner: 1 | 2 | null) => {
 		endOpen = false;
 		$electronEmitter.emit('StrikeEndMatch', winner);
 	};
+
+	watch(() => (waiting ? 3 : 0), waits.set);
 </script>
 
 {#if active && s}
@@ -101,23 +103,23 @@
 			{#if s.phase !== 'setComplete'}<span class="tag">Game {s.gameNum}</span>{/if}
 			{#if s.paused}
 				<span class="tag">Paused</span>
-				<button class="btn" class:btn-main={$waits} on:click={() => $electronEmitter.emit('StrikePause', false)}>Resume striking</button>
+				<button class="btn" class:btn-main={$waits} onclick={() => $electronEmitter.emit('StrikePause', false)}>Resume striking</button>
 			{/if}
 		</div>
 
 		{#if s.agreement}
 			<div class="ask" class:row-waits={$waits && waiting === 'agreement'}>
 				<span>{nameOf(s.agreement.requestedBy)} asks to play a stage they already won on (DSR).</span>
-				<button class="btn" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), false)}>Decline</button>
-				<button class="btn btn-main" on:click={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), true)}>Allow</button>
+				<button class="btn" onclick={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), false)}>Decline</button>
+				<button class="btn btn-main" onclick={() => s?.agreement && $electronEmitter.emit('StrikeAgreeResponse', other(s.agreement.requestedBy), true)}>Allow</button>
 			</div>
 		{/if}
 
 		{#if s.phase === 'rpsResult' && s.rps.winner}
 			<div class="ask" class:row-waits={$waits && waiting === 'order'}>
 				<span>{nameOf(s.rps.winner)} won. They strike</span>
-				<button class="btn" class:btn-main={$waits && waiting === 'order'} on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>First</button>
-				<button class="btn" class:btn-main={$waits && waiting === 'order'} on:click={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Second</button>
+				<button class="btn" class:btn-main={$waits && waiting === 'order'} onclick={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', s.rps.winner)}>First</button>
+				<button class="btn" class:btn-main={$waits && waiting === 'order'} onclick={() => s?.rps.winner && $electronEmitter.emit('RpsWinnerOrder', other(s.rps.winner))}>Second</button>
 			</div>
 		{/if}
 
@@ -131,7 +133,7 @@
 					class="stage stage--{status}"
 					class:stage--clickable={canClick && status === 'available'}
 					title={canClick && status === 'available' ? `${s.phase === 'stagePick' ? 'Pick' : 'Strike'} for ${nameOf(s.currentStriker)}` : stage.name}
-					on:click={() => clickStage(stage.stageId, status)}
+					onclick={() => clickStage(stage.stageId, status)}
 				>
 					<img src="/image/stages/{stage.stageId}.png" alt="" />
 					{#if label}<span class="why">{label}</span>{/if}
@@ -146,7 +148,7 @@
 				{@const p = n === 1 ? 1 : 2}
 				{@const key = n === 1 ? 'p1' : 'p2'}
 				<span class="player" class:player--right={n === 2}>
-					<span class="dot" class:dot-ok={connected.includes(p)} class:dot-danger={!connected.includes(p)} />
+					<span class="dot" class:dot-ok={connected.includes(p)} class:dot-danger={!connected.includes(p)}></span>
 					<span>{nameOf(p)}<span class="note">{connected.includes(p) ? ' is connected' : ' is not connected'}</span></span>
 					{#each [s.characters[key], s.partnerCharacters?.[key]] as c, i}
 						{#if c != null}<img class="char" src="/image/characters/css/{c}.png" alt="" />{:else if i === 0 && picking}<span class="note">picking…</span>{/if}
@@ -159,8 +161,8 @@
 		{#if s.phase === 'playing'}
 			<div class="ask">
 				<span class="note">Results come in by themselves</span>
-				<button class="btn" on:click={() => $electronEmitter.emit('MarkWarmup')}>Cancel game</button>
-				<button class="btn" on:click={openReport}>Report result…</button>
+				<button class="btn" onclick={() => $electronEmitter.emit('MarkWarmup')}>Cancel game</button>
+				<button class="btn" onclick={openReport}>Report result…</button>
 			</div>
 		{/if}
 
@@ -168,9 +170,9 @@
 			<div class="ask">
 				<b>{setResult(s)}</b>
 				{#if $startgg?.link && !$startgg.link.done && !$startgg.link.sending}
-					<button class="btn" on:click={() => $electronEmitter.emit('ResetSet')}>Close without sending</button>
+					<button class="btn" onclick={() => $electronEmitter.emit('ResetSet')}>Close without sending</button>
 				{:else}
-					<button class="btn btn-main" on:click={() => $electronEmitter.emit('ResetSet')}>Close set</button>
+					<button class="btn btn-main" onclick={() => $electronEmitter.emit('ResetSet')}>Close set</button>
 				{/if}
 			</div>
 		{/if}
@@ -178,10 +180,10 @@
 		{#if endOpen}
 			<div class="ask">
 				<span>End the match. Who won?</span>
-				<button class="btn" on:click={() => (endOpen = false)}>Cancel</button>
-				<button class="btn" on:click={() => endMatch(null)}>No result</button>
-				<button class="btn" on:click={() => endMatch(1)}>{s.p1Name}</button>
-				<button class="btn" on:click={() => endMatch(2)}>{s.p2Name}</button>
+				<button class="btn" onclick={() => (endOpen = false)}>Cancel</button>
+				<button class="btn" onclick={() => endMatch(null)}>No result</button>
+				<button class="btn" onclick={() => endMatch(1)}>{s.p1Name}</button>
+				<button class="btn" onclick={() => endMatch(2)}>{s.p2Name}</button>
 			</div>
 		{/if}
 
@@ -190,17 +192,17 @@
 				<span class="note">Timer</span>
 				<div class="choices">
 					{#each STRIKE_TIMERS as seconds}
-						<button class="choice" aria-pressed={s.timer === seconds} on:click={() => $electronEmitter.emit('StrikeTimer', seconds)}>{TIMER_TEXT[seconds]}</button>
+						<button class="choice" aria-pressed={s.timer === seconds} onclick={() => $electronEmitter.emit('StrikeTimer', seconds)}>{TIMER_TEXT[seconds]}</button>
 					{/each}
 				</div>
 			</div>
 		{/if}
 
 		<div class="controls">
-			<button class="btn" disabled={!s.canUndo} on:click={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
-			<button class="btn" on:click={() => $electronEmitter.emit('StrikeRestartStep')}>Restart step</button>
-			{#if !s.paused}<button class="btn" on:click={() => $electronEmitter.emit('StrikePause', true)}>Pause striking</button>{/if}
-			{#if s.phase !== 'setComplete'}<button class="btn end" on:click={() => (endOpen = true)}>End match</button>{/if}
+			<button class="btn" disabled={!s.canUndo} onclick={() => $electronEmitter.emit('StrikeUndoAction')}>Undo</button>
+			<button class="btn" onclick={() => $electronEmitter.emit('StrikeRestartStep')}>Restart step</button>
+			{#if !s.paused}<button class="btn" onclick={() => $electronEmitter.emit('StrikePause', true)}>Pause striking</button>{/if}
+			{#if s.phase !== 'setComplete'}<button class="btn end" onclick={() => (endOpen = true)}>End match</button>{/if}
 		</div>
 	</div>
 {/if}

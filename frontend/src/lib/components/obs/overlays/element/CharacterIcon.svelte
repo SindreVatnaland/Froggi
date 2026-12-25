@@ -5,24 +5,34 @@
 	import type { Character } from '$lib/models/enum';
 	import { isNil } from 'lodash';
 	import type { PlayerType } from '../../../../models/types/slippiTypes';
-	import { gameSettings, gameState, postGame } from '$lib/utils/store.svelte';
+	import { gameSettings } from '$lib/utils/store.svelte';
 	import { isLighterTeammate } from '$lib/utils/teams';
 
-	export let dataItem: GridContentItem;
-	export let player: PlayerType | undefined | null;
-	export let defaultPreview: boolean = false;
-	export let defaultPreviewId: Character;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		player: PlayerType | undefined | null;
+		defaultPreview?: boolean;
+		defaultPreviewId: Character;
+		style: GridContentItemStyle;
+	}
 
-	$: characterId = defaultPreview ? defaultPreviewId : player ? player.characterId : undefined;
-	$: characterColorId = defaultPreview
+	let {
+		dataItem,
+		player,
+		defaultPreview = false,
+		defaultPreviewId,
+		style
+	}: Props = $props();
+
+	let characterId = $derived(defaultPreview ? defaultPreviewId : player ? player.characterId : undefined);
+	let characterColorId = $derived(defaultPreview
 		? 0
 		: // Costume unknown (e.g. right after a restart, no game settings yet) → the default costume, never a broken image.
-		  (player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);
+		  (player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0));
 
 	// Doubles: two teammates on the same character — the higher port is drawn lighter (not when recoloured).
-	$: lighter =
-		!defaultPreview && !dataItem?.data.colorOverlay?.enabled && isLighterTeammate($gameSettings?.players ?? [], player ?? undefined);
+	let lighter =
+		$derived(!defaultPreview && !dataItem?.data.colorOverlay?.enabled && isLighterTeammate($gameSettings?.players ?? [], player ?? undefined));
 </script>
 
 {#if !isNil(characterId)}

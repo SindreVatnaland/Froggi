@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import { copyText } from '$lib/utils/copyText';
 	import { ChevronDown } from 'lucide-svelte';
 	import Page from '$lib/components/Page.svelte';
@@ -29,12 +30,11 @@
 		tailscaleStatus,
 		ngrokStatus,
 	} from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-
-	let authKey: string = $authorizationKey;
+	let authKey: string = $state($authorizationKey);
 	// The host's key can arrive after the page opened — follow it until the user types.
-	let authKeyEdited = false;
-	$: if (!authKeyEdited) authKey = $authorizationKey;
+	let authKeyEdited = $state(false);
 
 	const setKey = async () => {
 		const key = authKey.trim();
@@ -63,15 +63,14 @@
 		[AutoUpdaterStatus.UpdateAvailable]: { look: 'tag-warning', says: 'Update ready' },
 		[AutoUpdaterStatus.DownloadComplete]: { look: 'tag-warning', says: 'Ready to install' },
 	};
-	$: update = UPDATE[$autoUpdater.status];
+	let update = $derived(UPDATE[$autoUpdater.status]);
 
 	const UPDATE_STEP: Partial<Record<AutoUpdaterStatus, { does: string; topic: 'AutoUpdaterDownloadUpdate' | 'AutoUpdaterInstall' }>> = {
 		[AutoUpdaterStatus.UpdateAvailable]: { does: 'Update', topic: 'AutoUpdaterDownloadUpdate' },
 		[AutoUpdaterStatus.DownloadComplete]: { does: 'Install', topic: 'AutoUpdaterInstall' },
 	};
-	$: updateStep = $isElectron ? UPDATE_STEP[$autoUpdater.status] : undefined;
+	let updateStep = $derived($isElectron ? UPDATE_STEP[$autoUpdater.status] : undefined);
 	const updateWaits = waitingRow();
-	$: updateWaits.set(updateStep ? 1 : 0);
 
 	const saveLogs = () => $electronEmitter.emit('LogsSave');
 	const copyLogs = () => $electronEmitter.emit('LogsCopy');
@@ -95,8 +94,8 @@
 	];
 
 	const refreshRemoteAccess = () => $electronEmitter.emit('RemoteAccessRefresh');
-	let tsCopied = false;
-	let ngrokCopied = false;
+	let tsCopied = $state(false);
+	let ngrokCopied = $state(false);
 	const copyTsUrl = async () => {
 		if (!$remoteAccess.tailscale) return;
 		await copyText($remoteAccess.tailscale);
@@ -111,27 +110,24 @@
 		setTimeout(() => (ngrokCopied = false), 2000);
 	};
 
-	$: tsInstalled = $tailscaleStatus?.installed ?? false;
-	$: tsAuthenticated = $tailscaleStatus?.authenticated ?? false;
+	let tsInstalled = $derived($tailscaleStatus?.installed ?? false);
+	let tsAuthenticated = $derived($tailscaleStatus?.authenticated ?? false);
 	// Bound to its switch, which goes back by itself when it didn't work: every status sets this again.
-	let tsFunnelActive = false;
-	$: tsFunnelActive = $tailscaleStatus?.funnelActive ?? false;
+	let tsFunnelActive = $derived($tailscaleStatus?.funnelActive ?? false);
 
 	const toggleTailscaleFunnel = () => $electronEmitter.emit('TailscaleFunnel', tsFunnelActive);
 	const tailscaleLogin = () => $electronEmitter.emit('TailscaleLogin');
 	const openTailscaleDownload = () => $electronEmitter.emit('OpenUrl', 'https://tailscale.com/download');
 
-	$: ngrokInstalled = $ngrokStatus?.installed ?? false;
-	$: ngrokAuthenticated = $ngrokStatus?.authenticated ?? false;
-	$: ngrokRunning = $ngrokStatus?.running ?? false;
-	$: ngrokInstallMethod = $ngrokStatus?.installMethod ?? 'download';
+	let ngrokInstalled = $derived($ngrokStatus?.installed ?? false);
+	let ngrokAuthenticated = $derived($ngrokStatus?.authenticated ?? false);
+	let ngrokRunning = $derived($ngrokStatus?.running ?? false);
+	let ngrokInstallMethod = $derived($ngrokStatus?.installMethod ?? 'download');
 
 	// A link that is open needs the password. A setup only waits once it is begun, and one of the two is enough.
 	const passwordWaits = waitingRow();
-	$: passwordWaits.set($isElectron && !$authorizationKey && (tsFunnelActive || ngrokRunning) ? 2 : 0);
-	$: begun = tsAuthenticated || ngrokAuthenticated ? '' : tsInstalled ? 'tailscale' : ngrokInstalled ? 'ngrok' : '';
+	let begun = $derived(tsAuthenticated || ngrokAuthenticated ? '' : tsInstalled ? 'tailscale' : ngrokInstalled ? 'ngrok' : '');
 	const stepWaits = waitingRow();
-	$: stepWaits.set(begun ? 1 : 0);
 
 	const INSTALL_LABELS: Record<string, string> = {
 		brew: 'Install with Homebrew', winget: 'Install with winget',
@@ -146,8 +142,8 @@
 		snap: 'snap install ngrok',
 	};
 
-	let ngrokAuthtoken = '';
-	let ngrokEditToken = false;
+	let ngrokAuthtoken = $state('');
+	let ngrokEditToken = $state(false);
 	const applyAuthtoken = () => {
 		if (!ngrokAuthtoken.trim()) return;
 		$electronEmitter.emit('NgrokSetAuthtoken', ngrokAuthtoken.trim());
@@ -159,6 +155,13 @@
 		? $electronEmitter.emit('NgrokStop')
 		: $electronEmitter.emit('NgrokStart');
 	const openNgrokAuthUrl = () => $electronEmitter.emit('OpenUrl', 'https://dashboard.ngrok.com/get-started/your-authtoken');
+
+	watch(() => [authKeyEdited, $authorizationKey] as const, ([edited, key]) => {
+		if (!edited) authKey = key;
+	});
+	watch(() => (updateStep ? 1 : 0), updateWaits.set);
+	watch(() => ($isElectron && !$authorizationKey && (tsFunnelActive || ngrokRunning) ? 2 : 0), passwordWaits.set);
+	watch(() => (begun ? 1 : 0), stepWaits.set);
 </script>
 
 <Page>
@@ -168,8 +171,8 @@
 	</div>
 	<div class="frame">
 		{#if $isAuthorized}
-			{#if $isElectron && !$authorizationKey}<p class="row" class:row-waits={$passwordWaits}>{#if !$passwordWaits}<span class="dot dot-warning" />{/if} Set one to control Froggi from your phone</p>{/if}
-			<form class="row" class:row-waits={$passwordWaits} on:submit|preventDefault={setKey}>
+			{#if $isElectron && !$authorizationKey}<p class="row" class:row-waits={$passwordWaits}>{#if !$passwordWaits}<span class="dot dot-warning"></span>{/if} Set one to control Froggi from your phone</p>{/if}
+			<form class="row" class:row-waits={$passwordWaits} onsubmit={prevent(setKey)}>
 				<input
 					class="field grow"
 					type="text"
@@ -180,9 +183,9 @@
 					autocomplete="off"
 					spellcheck="false"
 					bind:value={authKey}
-					on:input={() => (authKeyEdited = true)}
+					oninput={() => (authKeyEdited = true)}
 				/>
-				<button class="btn" type="button" on:click={generateKey}>Generate</button>
+				<button class="btn" type="button" onclick={generateKey}>Generate</button>
 				<button class="btn btn-main" disabled={!$isElectron && !authKey.trim()}>Save</button>
 			</form>
 		{:else}
@@ -196,17 +199,17 @@
 		<div class="row" class:row-waits={$updateWaits}>
 			<span class="grow"><b>Version</b><span class="note">{$froggiSettings?.version ?? ''}</span></span>
 			{#if update}<span class="tag {$updateWaits ? '' : update.look}">{update.says}</span>{/if}
-			{#if updateStep}<button class="btn" class:btn-main={$updateWaits} on:click={() => updateStep && $electronEmitter.emit(updateStep.topic)}>{updateStep.does}</button>{/if}
+			{#if updateStep}<button class="btn" class:btn-main={$updateWaits} onclick={() => updateStep && $electronEmitter.emit(updateStep.topic)}>{updateStep.does}</button>{/if}
 		</div>
 		<label class="row">
 			<span class="grow"><b>Get beta releases</b></span>
-			<input type="checkbox" class="switch" checked={$froggiSettings?.betaOptIn} on:change={toggleBeta} />
+			<input type="checkbox" class="switch" checked={$froggiSettings?.betaOptIn} onchange={toggleBeta} />
 		</label>
 		<div class="row">
 			<span class="grow"><b>When you close the window</b></span>
 			<div class="choices">
 				{#each closeActionOptions as opt}
-					<button class="choice" aria-pressed={($froggiSettings?.closeAction ?? null) === opt.value} on:click={() => setCloseAction(opt.value)}>{opt.label}</button>
+					<button class="choice" aria-pressed={($froggiSettings?.closeAction ?? null) === opt.value} onclick={() => setCloseAction(opt.value)}>{opt.label}</button>
 				{/each}
 			</div>
 		</div>
@@ -216,11 +219,11 @@
 	<div class="frame">
 		<label class="row">
 			<span class="grow"><b>Show your game on Discord</b><span class="note">Mode, stage, both players, score and rank</span></span>
-			<input type="checkbox" class="switch" checked={$froggiSettings?.discordStatusEnabled !== false} on:change={toggleDiscord} />
+			<input type="checkbox" class="switch" checked={$froggiSettings?.discordStatusEnabled !== false} onchange={toggleDiscord} />
 		</label>
 		<label class="row">
 			<span class="grow"><b>Send crash reports</b><span class="note">Errors and recent logs. Names, codes and passwords are taken out</span></span>
-			<input type="checkbox" class="switch" checked={$froggiSettings?.crashReportsEnabled === true} on:change={toggleCrashReports} />
+			<input type="checkbox" class="switch" checked={$froggiSettings?.crashReportsEnabled === true} onchange={toggleCrashReports} />
 		</label>
 	</div>
 
@@ -230,7 +233,7 @@
 			<label class="row">
 				<span class="grow"><b>Overlays in the game come back every time</b></span>
 				{#if $froggiSettings?.platform === 'win32'}
-					<input type="checkbox" class="switch" checked={$froggiSettings?.autoInjectEnabled === true} on:change={toggleAutoInject} />
+					<input type="checkbox" class="switch" checked={$froggiSettings?.autoInjectEnabled === true} onchange={toggleAutoInject} />
 				{:else}
 					<span class="tag">Windows only</span>
 				{/if}
@@ -239,7 +242,7 @@
 
 		<div class="head">
 			<h2 class="heading" id="remote-access">Remote access</h2>
-			<button class="btn-quiet" on:click={refreshRemoteAccess}>Check again</button>
+			<button class="btn-quiet" onclick={refreshRemoteAccess}>Check again</button>
 		</div>
 		<div class="frame">
 			<div class="row">
@@ -247,18 +250,18 @@
 				<span class="tag tag-ok">Recommended</span>
 			</div>
 			<SetupStep n={1} label={tsInstalled ? 'Tailscale is installed' : 'Install Tailscale'} done={tsInstalled}>
-				{#if !tsInstalled}<button class="btn" on:click={openTailscaleDownload}>Download</button>{/if}
+				{#if !tsInstalled}<button class="btn" onclick={openTailscaleDownload}>Download</button>{/if}
 			</SetupStep>
 			<SetupStep n={2} label={tsAuthenticated ? 'Signed in' : 'Sign in to Tailscale'} done={tsAuthenticated} locked={!tsInstalled} waits={$stepWaits && begun === 'tailscale'}>
-				{#if !tsAuthenticated}<button class="btn" class:btn-main={$stepWaits && begun === 'tailscale'} on:click={tailscaleLogin}>Sign in</button>{/if}
+				{#if !tsAuthenticated}<button class="btn" class:btn-main={$stepWaits && begun === 'tailscale'} onclick={tailscaleLogin}>Sign in</button>{/if}
 			</SetupStep>
 			<SetupStep n={3} label="Public link" note="Opens your Froggi. Share it only with people you trust." done={tsFunnelActive} locked={!tsAuthenticated}>
-				<input type="checkbox" class="switch" aria-label="Public link" bind:checked={tsFunnelActive} on:change={toggleTailscaleFunnel} />
+				<input type="checkbox" class="switch" aria-label="Public link" bind:checked={tsFunnelActive} onchange={toggleTailscaleFunnel} />
 			</SetupStep>
 			{#if $remoteAccess.tailscale}
 				<div class="row wrap">
 					<span class="grow"><b>Your address</b><SecretUrl class="note" value={$remoteAccess.tailscale} /></span>
-					<button class="btn" on:click={copyTsUrl}>{tsCopied ? 'Copied' : 'Copy'}</button>
+					<button class="btn" onclick={copyTsUrl}>{tsCopied ? 'Copied' : 'Copy'}</button>
 				</div>
 			{/if}
 		</div>
@@ -268,29 +271,29 @@
 				<span class="grow"><b>ngrok</b><span class="note">A new address each time</span></span>
 			</div>
 			<SetupStep n={1} label={ngrokInstalled ? 'ngrok is installed' : 'Install ngrok'} note={ngrokInstalled ? '' : INSTALL_CMDS[ngrokInstallMethod] ?? ''} done={ngrokInstalled}>
-				{#if !ngrokInstalled}<button class="btn" on:click={installNgrok}>{INSTALL_LABELS[ngrokInstallMethod] ?? 'Download'}</button>{/if}
+				{#if !ngrokInstalled}<button class="btn" onclick={installNgrok}>{INSTALL_LABELS[ngrokInstallMethod] ?? 'Download'}</button>{/if}
 			</SetupStep>
 			<SetupStep n={2} label={ngrokAuthenticated ? 'Authtoken added' : 'Add your authtoken'} done={ngrokAuthenticated} locked={!ngrokInstalled} waits={$stepWaits && begun === 'ngrok'}>
 				{#if ngrokAuthenticated && !ngrokEditToken}
-					<button class="btn" on:click={() => (ngrokEditToken = true)}>Change</button>
+					<button class="btn" onclick={() => (ngrokEditToken = true)}>Change</button>
 				{:else}
-					<form class="token" on:submit|preventDefault={applyAuthtoken}>
+					<form class="token" onsubmit={prevent(applyAuthtoken)}>
 						<input class="field" type="text" data-secret aria-label="Authtoken" placeholder="Paste your authtoken" bind:value={ngrokAuthtoken} />
-						<button class="btn" type="button" on:click={openNgrokAuthUrl}>Get it from ngrok</button>
+						<button class="btn" type="button" onclick={openNgrokAuthUrl}>Get it from ngrok</button>
 						{#if ngrokEditToken}
-							<button class="btn" type="button" on:click={() => { ngrokEditToken = false; ngrokAuthtoken = ''; }}>Cancel</button>
+							<button class="btn" type="button" onclick={() => { ngrokEditToken = false; ngrokAuthtoken = ''; }}>Cancel</button>
 						{/if}
 						<button class="btn btn-main">Save</button>
 					</form>
 				{/if}
 			</SetupStep>
 			<SetupStep n={3} label="Public link" note="Opens your Froggi. Share it only with people you trust." done={ngrokRunning} locked={!ngrokAuthenticated}>
-				<input type="checkbox" class="switch" aria-label="Public link" checked={ngrokRunning} on:change={toggleNgrok} />
+				<input type="checkbox" class="switch" aria-label="Public link" checked={ngrokRunning} onchange={toggleNgrok} />
 			</SetupStep>
 			{#if $remoteAccess.ngrok}
 				<div class="row wrap">
 					<span class="grow"><b>Your address</b><SecretUrl class="note" value={$remoteAccess.ngrok ?? ''} /></span>
-					<button class="btn" on:click={copyNgrokUrl}>{ngrokCopied ? 'Copied' : 'Copy'}</button>
+					<button class="btn" onclick={copyNgrokUrl}>{ngrokCopied ? 'Copied' : 'Copy'}</button>
 				</div>
 			{/if}
 		</div>
@@ -300,23 +303,23 @@
 		<div class="frame">
 			<div class="row">
 				<span class="grow"><b>Chat in Froggi</b><span class="note">Claude, ChatGPT, OpenCode or LM Studio</span></span>
-				<button class="btn" on:click={() => showChat(!$chatOpen)}>{$chatOpen ? 'Close' : 'Open'}</button>
+				<button class="btn" onclick={() => showChat(!$chatOpen)}>{$chatOpen ? 'Close' : 'Open'}</button>
 			</div>
 			{#each $chatDevices as { id, name, since: allowed } (id)}
 				{#if allowed}
 					<div class="row">
 						<span class="grow"><b>{name}</b><span class="note">May use the chat since {since(allowed)}</span></span>
-						<button class="btn" on:click={() => $electronEmitter.emit('ChatAccessTake', id)}>Take away</button>
+						<button class="btn" onclick={() => $electronEmitter.emit('ChatAccessTake', id)}>Take away</button>
 					</div>
 				{/if}
 			{/each}
 			<label class="row">
 				<span class="grow"><b>Read &amp; explain</b><span class="note">Froggi, OBS, logs and what Froggi's window shows</span></span>
-				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpReadEnabled === true} on:change={toggleMcpRead} />
+				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpReadEnabled === true} onchange={toggleMcpRead} />
 			</label>
 			<label class="row">
 				<span class="grow"><b>Allow edits</b><span class="note">Overlays, OBS sources and automation</span></span>
-				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpWriteEnabled === true} on:change={toggleMcpWrite} />
+				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpWriteEnabled === true} onchange={toggleMcpWrite} />
 			</label>
 			{#if $froggiSettings?.mcpReadEnabled === true || $froggiSettings?.mcpWriteEnabled === true}
 				<McpConnections />
@@ -330,12 +333,12 @@
 					{#if tsInstalled && tsAuthenticated}
 						<label class="row">
 							<span class="grow"><b>AI apps on your other devices</b><span class="note">Over Tailscale (HTTPS)</span></span>
-							<input type="checkbox" class="switch" checked={$froggiSettings?.mcpTailscaleEnabled === true} on:change={toggleMcpTailscale} />
+							<input type="checkbox" class="switch" checked={$froggiSettings?.mcpTailscaleEnabled === true} onchange={toggleMcpTailscale} />
 						</label>
 						{#if $froggiSettings?.mcpTailscaleEnabled === true}
 							<div class="row">
 								<span class="grow"><b>Address for that app</b></span>
-								<button class="btn" on:click={() => $electronEmitter.emit('McpConnect', 'tailscale')}>Copy link</button>
+								<button class="btn" onclick={() => $electronEmitter.emit('McpConnect', 'tailscale')}>Copy link</button>
 							</div>
 						{/if}
 					{:else}
@@ -356,8 +359,8 @@
 		<div class="frame">
 			<div class="row">
 				<span class="grow"><b>Logs</b></span>
-				<button class="btn" on:click={copyLogs}>Copy logs</button>
-				<button class="btn" on:click={saveLogs}>Save logs</button>
+				<button class="btn" onclick={copyLogs}>Copy logs</button>
+				<button class="btn" onclick={saveLogs}>Save logs</button>
 			</div>
 		</div>
 	{/if}

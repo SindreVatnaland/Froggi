@@ -1,14 +1,21 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Page from '$lib/components/Page.svelte';
 	import PhoneChat from '$lib/components/chat/PhoneChat.svelte';
 	import { chatPhone, electronEmitter, isAuthorized } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// The chat on a phone. Somebody at the computer allows this one phone first (electron/services/chat/phoneChats.ts).
-	let name = '', named = false;
-	$: access = $chatPhone?.access;
-	// What it was called when it asked, also after a reload.
-	$: if (!named && $chatPhone?.name) (named = true), (name ||= $chatPhone.name);
+	let name = $state(''), named = false;
+	let access = $derived($chatPhone?.access);
 	const ask = () => name.trim() && $electronEmitter.emit('ChatAccessAsk', name.trim());
+
+	// What it was called when it asked, also after a reload.
+	watch(() => $chatPhone?.name, (given) => {
+		if (named || !given) return;
+		named = true;
+		name ||= given;
+	});
 </script>
 
 {#if $isAuthorized && access === 'yes'}
@@ -16,7 +23,7 @@
 {:else}
 	<Page>
 		{#if access}
-			<form class="frame" on:submit|preventDefault={ask}>
+			<form class="frame" onsubmit={prevent(ask)}>
 				<div class="row">
 					{#if access === 'asked'}
 						<span class="grow"><b>Waiting for the computer</b><span class="note">Somebody there has to allow {$chatPhone?.name}.</span></span>

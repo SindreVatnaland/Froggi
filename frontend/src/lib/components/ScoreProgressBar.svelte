@@ -1,22 +1,37 @@
 <script lang="ts">
 	/** Who is how far, on the page and on stream (sized by the font size around it). `oppScore` is null alone. */
-	export let localScore: number;
-	export let localName: string = 'You';
-	export let oppScore: number | null = null;
-	export let oppName: string = 'Opponent';
-	export let target: number;
-	export let localWinner: boolean = false;
-	export let oppWinner: boolean = false;
-	/** What somebody's chat is up to, beside the name. */
-	export let localNote = '';
-	export let oppNote = '';
-	/** One row, and it is the friend's. */
-	export let mine = true;
+	interface Props {
+		localScore: number;
+		localName?: string;
+		oppScore?: number | null;
+		oppName?: string;
+		target: number;
+		localWinner?: boolean;
+		oppWinner?: boolean;
+		/** What somebody's chat is up to, beside the name. */
+		localNote?: string;
+		oppNote?: string;
+		/** One row, and it is the friend's. */
+		mine?: boolean;
+	}
 
-	$: rows = [
+	let {
+		localScore,
+		localName = 'You',
+		oppScore = null,
+		oppName = 'Opponent',
+		target,
+		localWinner = false,
+		oppWinner = false,
+		localNote = '',
+		oppNote = '',
+		mine = true
+	}: Props = $props();
+
+	let rows = $derived([
 		{ name: localName, score: localScore, won: localWinner, note: localNote, who: mine ? 'mine' : 'theirs' },
 		...(oppScore === null ? [] : [{ name: oppName, score: oppScore, won: oppWinner, note: oppNote, who: 'theirs' }]),
-	];
+	]);
 </script>
 
 <div class="scores">
@@ -27,7 +42,7 @@
 				<span class="said">{note}</span>
 				<span class="count">{score}<span class="of">/{target}</span></span>
 			</p>
-			<div class="track"><div class="bar {who}" style="width:{target > 0 ? Math.min(100, (score / target) * 100) : 0}%" /></div>
+			<div class="track"><div class="bar {who}" style="width:{target > 0 ? Math.min(100, (score / target) * 100) : 0}%"></div></div>
 		</div>
 	{/each}
 </div>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { colorOverlay } from '$lib/utils/colorOverlay';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { COL } from '$lib/models/const';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
@@ -10,16 +10,24 @@
 	import { textKey } from '$lib/utils/highlightReel';
 	import { isVideoFile } from '$lib/utils/overlayAssets';
 
-	export let dataItem: GridContentItem;
-	export let style: GridContentItemStyle;
-	export let defaultPreview = false;
+	interface Props {
+		dataItem: GridContentItem;
+		style: GridContentItemStyle;
+		defaultPreview?: boolean;
+		overlayId?: string | undefined;
+	}
 
-	export let overlayId: string | undefined = $page.params.overlay;
+	let {
+		dataItem,
+		style,
+		defaultPreview = false,
+		overlayId = $page.params.overlay
+	}: Props = $props();
 
-	$: name = textKey(dataItem?.data.text?.key);
+	let name = $derived(textKey(dataItem?.data.text?.key));
 	// In the editor its name stands in for a text no flow wrote yet.
-	$: flowText = $flowTexts[name] || dataItem?.data.string || (defaultPreview ? name : '');
-	$: url = $isElectron ? $urls?.localResource : $urls?.externalResource;
+	let flowText = $derived($flowTexts[name] || dataItem?.data.string || (defaultPreview ? name : ''));
+	let url = $derived($isElectron ? $urls?.localResource : $urls?.externalResource);
 </script>
 
 {#if dataItem?.elementId === CustomElement.CustomString}
@@ -37,7 +45,7 @@
 		style={`${style.cssValue}; ${
 			dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
 		}; `}
-	/>
+	></div>
 {:else if dataItem?.elementId === CustomElement.CustomImage}
 	<div
 		class={`w-full h-full ${style.classValue}`}
@@ -57,7 +65,7 @@
 				loop
 				playsinline
 				disablepictureinpicture
-			/>
+			></video>
 		{:else}
 			<img
 				use:colorOverlay={dataItem?.data.colorOverlay}

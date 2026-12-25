@@ -1,31 +1,24 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { Player, Rank } from '$lib/models/types/slippiData';
+	import type { Player, Rank } from '$lib/models/types/slippiData';
 	import { getPlayerRank } from '$lib/utils/playerRankHelper';
 	import PlayerRankIcon from '../../element/PlayerRankIcon.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		player: Player;
+	}
 
-	export let player: Player;
-
-	$: rankWin = getPlayerRank(
-		player.rank?.predictedRating?.win.ordinal ?? 0,
-		player.rank?.current?.dailyRegionalPlacement,
-		player.rank?.current?.dailyGlobalPlacement,
-	);
-
-	$: rankLoss = getPlayerRank(
-		player.rank?.predictedRating?.loss.ordinal ?? 0,
-		player.rank?.current?.dailyRegionalPlacement,
-		player.rank?.current?.dailyGlobalPlacement,
-	);
-
-	$: winDifference = getPredictedWinDifference(player.rank);
-	$: lossDifference = getPredictedLossDifference(player.rank);
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		player
+	}: Props = $props();
 
 	const getPredictedWinDifference = (rank: Rank | undefined) => {
 		if (!rank) return 0;
@@ -43,6 +36,18 @@
 		if (difference < 0.1) return Number(difference.toFixed(2));
 		return Number(difference.toFixed(1));
 	};
+	let rankWin = $derived(getPlayerRank(
+		player.rank?.predictedRating?.win.ordinal ?? 0,
+		player.rank?.current?.dailyRegionalPlacement,
+		player.rank?.current?.dailyGlobalPlacement,
+	));
+	let rankLoss = $derived(getPlayerRank(
+		player.rank?.predictedRating?.loss.ordinal ?? 0,
+		player.rank?.current?.dailyRegionalPlacement,
+		player.rank?.current?.dailyGlobalPlacement,
+	));
+	let winDifference = $derived(getPredictedWinDifference(player.rank));
+	let lossDifference = $derived(getPredictedLossDifference(player.rank));
 </script>
 
 {#if dataItem?.elementId === CustomElement.SlippiRankPlayer1PredictedWinRankIcon}

@@ -10,9 +10,9 @@
 	// Stream → Automation → Secrets: the names, where each may be sent and who uses it. Values are never shown.
 	onMount(() => $electronEmitter.emit('FlowsRequest'));
 
-	$: senders = webSenders($flows, $webhookProfiles);
+	let senders = $derived(webSenders($flows, $webhookProfiles));
 	const users = (list: typeof senders, name: string) => list.filter((s) => secretsIn(s.requests).includes(name));
-	let deleting = '';
+	let deleting = $state('');
 	const remove = (name: string) => {
 		$electronEmitter.emit('SecretDelete', name);
 		deleting = '';
@@ -20,9 +20,11 @@
 </script>
 
 <Page lead="Encrypted. You and your AI only see the names.">
-	<svelte:fragment slot="actions">
-		{#if $isElectron}<button class="btn btn-main" on:click={() => secretAsk.set({ sites: [] })}>Add a secret</button>{/if}
-	</svelte:fragment>
+	{#snippet actions()}
+	
+			{#if $isElectron}<button class="btn btn-main" onclick={() => secretAsk.set({ sites: [] })}>Add a secret</button>{/if}
+		
+	{/snippet}
 
 	<SecretLines requests={senders.flatMap((s) => s.requests)} />
 	{#if $secrets?.length}
@@ -39,11 +41,11 @@
 					</span>
 					{#if $isElectron}
 						{#if deleting === s.name}
-							<button class="btn" on:click={() => (deleting = '')}>Cancel</button>
-							<button class="btn btn-main" on:click={() => remove(s.name)}>Delete</button>
+							<button class="btn" onclick={() => (deleting = '')}>Cancel</button>
+							<button class="btn btn-main" onclick={() => remove(s.name)}>Delete</button>
 						{:else}
-							<button class="btn-quiet" on:click={() => secretAsk.set({ name: s.name, sites: [] })}>{s.added ? 'Replace' : 'Add'}</button>
-							<button class="btn-quiet" on:click={() => (deleting = s.name)}>Delete</button>
+							<button class="btn-quiet" onclick={() => secretAsk.set({ name: s.name, sites: [] })}>{s.added ? 'Replace' : 'Add'}</button>
+							<button class="btn-quiet" onclick={() => (deleting = s.name)}>Delete</button>
 						{/if}
 					{/if}
 				</div>

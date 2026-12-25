@@ -10,28 +10,32 @@
 
 	// "Player 1 / Player 2 / Current Player Character": the player's character + skin from an asset
 	// pack (data.assetPack; default = built-in stock icons). Pack lookup: skin → skin 0 → built-in.
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+	}
 
-	$: players = playersForSlot($currentPlayers, dataItem.data.playerSlot);
-	$: player =
-		dataItem.elementId === CustomElement.InGamePlayer1Character
+	let { dataItem, defaultPreview, style }: Props = $props();
+
+	let players = $derived(playersForSlot($currentPlayers, dataItem.data.playerSlot));
+	let player =
+		$derived(dataItem.elementId === CustomElement.InGamePlayer1Character
 			? players.at(0)
 			: dataItem.elementId === CustomElement.InGamePlayer2Character
 				? players.at(1)
-				: $currentPlayer;
+				: $currentPlayer);
 	// Two teammates on the same character: the higher port is drawn lighter (not when recoloured).
-	$: lighter = !defaultPreview && !dataItem.data.colorOverlay?.enabled && isLighterTeammate($gameSettings?.players ?? [], player);
+	let lighter = $derived(!defaultPreview && !dataItem.data.colorOverlay?.enabled && isLighterTeammate($gameSettings?.players ?? [], player));
 
 	// Live frame first (follows Sheik/Zelda transforms), else the character from game start.
-	$: postFrame = $gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
-	$: liveCharacterId = isNil(postFrame?.internalCharacterId) ? undefined : CHARACTERS_INTERNAL_EXTERNAL[postFrame.internalCharacterId];
-	$: characterId = defaultPreview ? Number(CHARACTERS['fox']) : liveCharacterId ?? player?.characterId;
-	$: skinId = defaultPreview ? 0 : player?.characterColor ?? 0;
+	let postFrame = $derived($gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+	let liveCharacterId = $derived(isNil(postFrame?.internalCharacterId) ? undefined : CHARACTERS_INTERNAL_EXTERNAL[postFrame.internalCharacterId]);
+	let characterId = $derived(defaultPreview ? Number(CHARACTERS['fox']) : liveCharacterId ?? player?.characterId);
+	let skinId = $derived(defaultPreview ? 0 : player?.characterColor ?? 0);
 
-	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: picture = isNil(characterId) ? undefined : resolvePack($assetPacks, dataItem.data.assetPack, characterId, skinId, resourceBase);
+	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
+	let picture = $derived(isNil(characterId) ? undefined : resolvePack($assetPacks, dataItem.data.assetPack, characterId, skinId, resourceBase));
 </script>
 
 {#if picture}

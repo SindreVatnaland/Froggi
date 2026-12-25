@@ -1,6 +1,6 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import {
-		SelectedVisibilityCondition,
+		type SelectedVisibilityCondition,
 		VisibilityOption,
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';

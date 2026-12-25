@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { CurrentPlayer, Player, Match, MatchStats } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer, Player, MatchStats } from '$lib/models/types/slippiData';
 	import CurrentPlayerActionCount from './RecentMatch/RecentMatchCurrentPlayerActionCount.svelte';
 	import CurrentPlayerAttackCount from './RecentMatch/RecentMatchCurrentPlayerAttackCount.svelte';
 	import CurrentPlayerOverallStats from './RecentMatch/RecentMatchCurrentPlayerOverallStats.svelte';
@@ -11,15 +11,26 @@
 	import Player2AttackCount from './RecentMatch/RecentMatchPlayer2AttackCount.svelte';
 	import Player2OverallStats from './RecentMatch/RecentMatchPlayer2OverallStats.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let matchStats: MatchStats;
-	export let currentPlayer: CurrentPlayer;
-	// Element's player list (slot-aware): Player 1/2 stats follow the chosen doubles slot.
-	export let currentPlayers: Player[] = [];
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		matchStats: MatchStats;
+		currentPlayer: CurrentPlayer;
+		// Element's player list (slot-aware): Player 1/2 stats follow the chosen doubles slot.
+		currentPlayers?: Player[];
+	}
 
-	$: currentPlayerIndex = currentPlayer?.playerIndex;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		matchStats,
+		currentPlayer,
+		currentPlayers = []
+	}: Props = $props();
+
+	let currentPlayerIndex = $derived(currentPlayer?.playerIndex);
 </script>
 
 <CurrentPlayerAttackCount

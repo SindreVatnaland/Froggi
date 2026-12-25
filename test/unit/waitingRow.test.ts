@@ -5,7 +5,7 @@ import type { StrikeState } from '../../frontend/src/lib/models/types/stageStrik
 // Svelte is only installed in frontend/.
 const mockGone: (() => void)[] = [];
 jest.mock('svelte', () => ({ onDestroy: (fn: () => void) => mockGone.push(fn) }), { virtual: true });
-jest.mock('svelte/store', () => require('../../../frontend/node_modules/svelte/store'), { virtual: true });
+jest.mock('svelte/store', () => require('./helpers/svelteRuntime').svelteRuntime.store, { virtual: true });
 
 describe('rows that wait for the person', () => {
 	it('never more than two, the most urgent first, and what asked first when they are alike', () => {

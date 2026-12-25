@@ -1,10 +1,15 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { electronEmitter, strikeState } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Names of the running set — players can type their own on their phone; the host overwrites here.
-	export let open: boolean;
-	let names: [string, string] = ['', ''];
+	interface Props {
+		open: boolean;
+	}
+
+	let { open = $bindable() }: Props = $props();
+	let names: [string, string] = $state(['', '']);
 	/** They sit the other way round: the phones and what they picked change sides with the names. */
 	let turned = false;
 	/** As it was when the dialog opened. */
@@ -14,7 +19,6 @@
 		before = { names: [...names], swapped: !!$strikeState?.sidesSwapped }; // a copy: typing changes `names` in place
 		turned = false;
 	};
-	$: if (open) fill();
 	const swap = () => {
 		names = [names[1], names[0]];
 		turned = !turned;
@@ -31,17 +35,21 @@
 		if (second !== two) $electronEmitter.emit('StrikeSetName', moved ? 1 : 2, second);
 		open = false;
 	};
+
+	watch(() => open, (now) => {
+		if (now) fill();
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog">
 		<p class="dialog-title">Names in this set</p>
 		<label class="prop"><span>Player 1</span><input class="field" bind:value={names[0]} /></label>
 		<label class="prop"><span>Player 2</span><input class="field" bind:value={names[1]} /></label>
 		<div class="dialog-actions">
-			<button class="btn swap" on:click={swap}>Swap</button>
-			<button class="btn" on:click={() => (open = false)}>Cancel</button>
-			<button class="btn btn-main" on:click={save}>Save</button>
+			<button class="btn swap" onclick={swap}>Swap</button>
+			<button class="btn" onclick={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" onclick={save}>Save</button>
 		</div>
 	</div>
 </Modal>

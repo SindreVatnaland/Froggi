@@ -10,16 +10,25 @@
 	import CharacterIcon from '../../element/CharacterIcon.svelte';
 	import CharacterRender from '../../element/CharacterRender.svelte';
 	import { Character } from '$lib/models/enum';
-	import { GameStats } from '$lib/models/types/slippiData';
+	import type { GameStats } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let recentGames: GameStats[];
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		recentGames: GameStats[];
+	}
 
-	$: game = recentGames.at(shownGame(recentGames, 1));
-	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
-	$: score = scoreForSlot(game?.score, dataItem?.data?.playerSlot);
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		recentGames
+	}: Props = $props();
+
+	let game = $derived(recentGames.at(shownGame(recentGames, 1)));
+	let [player1, player2] = $derived(game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : []);
+	let score = $derived(scoreForSlot(game?.score, dataItem?.data?.playerSlot));
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGame1Stage}

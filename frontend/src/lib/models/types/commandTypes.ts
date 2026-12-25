@@ -1,7 +1,7 @@
 // @ts-ignore
-import { OBSRequestTypes } from "obs-websocket-js/dist/types" // Wont compile without this
+import type { OBSRequestTypes } from "obs-websocket-js/dist/types" // Wont compile without this
 import { LiveStatsScene } from "../enum"
-import { ControllerButtons } from "./controller"
+import type { ControllerButtons } from "./controller"
 
 
 

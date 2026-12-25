@@ -13,7 +13,7 @@
 		obsConnection,
 	} from '$lib/utils/store.svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import Mobile from '$lib/components/modal/electron/Mobile.svelte';
 	import ConnectionStateButton from './ConnectionStateButton.svelte';
 	import ElectronVersionButton from './ElectronVersionButton.svelte';
@@ -25,7 +25,7 @@
 
 	// Non-overlay pages: Electron always on, browser timer-based.
 	// Overlay pages: timer-based for both (auto-hide, reveal on activity).
-	let isVisible = false;
+	let isVisible = $state(false);
 	let visibilityTimer: ReturnType<typeof setTimeout>;
 
 	function startHideTimer() {
@@ -46,27 +46,27 @@
 		$electronEmitter.emit('OpenUrl', url);
 	};
 
-	$: path = $page.url.pathname;
+	let path = $derived($page.url.pathname);
 	const at = (path: string, page: string) => path === page || path.startsWith(`${page}/`);
 
-	let isMobileOpen: boolean;
-	let width: number;
-	let height: number;
+	let isMobileOpen: boolean = $state()!;
+	let width: number = $state()!;
+	let height: number = $state()!;
 
-	$: isVertical = width < height;
+	let isVertical = $derived(width < height);
 
 	// On overlay pages: timer-based for both. On other pages: Electron always on.
-	$: showNav = $isOverlayPage ? isVisible : $isElectron || isVisible;
+	let showNav = $derived($isOverlayPage ? isVisible : $isElectron || isVisible);
 </script>
 
 <svelte:window
 	bind:innerWidth={width}
 	bind:innerHeight={height}
-	on:click={onActivity}
-	on:touchstart={onActivity}
-	on:touchmove={onActivity}
-	on:touchend={onActivity}
-	on:mousemove={onActivity}
+	onclick={onActivity}
+	ontouchstart={onActivity}
+	ontouchmove={onActivity}
+	ontouchend={onActivity}
+	onmousemove={onActivity}
 />
 
 {#if showNav}
@@ -96,7 +96,7 @@
 								<House size={22} strokeWidth={1.5} />
 							</NavButton>
 							<!-- A phone waits for an answer there (PhoneAsks.svelte). -->
-							{#if path !== '/' && $chatDevices.some((phone) => phone.since === null)}<span class="absolute top-0 right-0 dot dot-warning" />{/if}
+							{#if path !== '/' && $chatDevices.some((phone) => phone.since === null)}<span class="absolute top-0 right-0 dot dot-warning"></span>{/if}
 						</div>
 					</div>
 					<div class="flex flex-col items-center gap-2">
@@ -114,7 +114,7 @@
 								<ChatIcon active={$chatOpen} />
 							</NavButton>
 							<!-- Still writing while the chat is closed. -->
-							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-secondary-color" />{/if}
+							{#if $chatStatus?.busy && !$chatOpen}<span class="absolute top-0 right-0 w-2 h-2 rounded-full animate-pulse background-secondary-color"></span>{/if}
 						</div>
 					</div>
 					<div class="flex flex-col items-center gap-2">
@@ -170,8 +170,8 @@
 		{:else}
 			<!-- Browser: animate in/out -->
 			<div
-				in:fly={{ x: -100, duration: 150 }}
-				out:fly={{ x: -100, duration: 400 }}
+				in:fly|global={{ x: -100, duration: 150 }}
+				out:fly|global={{ x: -100, duration: 400 }}
 				class="fixed top-0 left-0 h-screen w-16 m-0 flex flex-col border-r edge justify-between py-4 items-center space-y-4 z-50 background-primary-color"
 			>
 				<div class="w-full flex flex-col gap-2 justify-start h-[20%]">
@@ -192,7 +192,7 @@
 			<div
 				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l edge justify-between py-4 items-center space-y-4 z-50"
 			>
-				<div class="h-[20%]" />
+				<div class="h-[20%]"></div>
 
 				<div class="flex-1 flex flex-col gap-2 justify-center">
 					<div class="flex flex-col items-center gap-2">
@@ -259,8 +259,8 @@
 			</div>
 		{:else}
 			<div
-				in:fly={{ x: 100, duration: 150 }}
-				out:fly={{ x: 100, duration: 400 }}
+				in:fly|global={{ x: 100, duration: 150 }}
+				out:fly|global={{ x: 100, duration: 400 }}
 				class="fixed top-0 right-0 h-screen w-16 m-0 flex flex-col background-primary-color border-l edge justify-between py-4 items-center space-y-4 z-50"
 			>
 				<div class="flex-1 flex flex-col gap-2 justify-center">
@@ -284,9 +284,9 @@
 		     reached from the home page's nav grid, so the bar no longer overlaps content. -->
 		{#if $page.url.pathname !== '/'}
 			<button
-				in:fly={{ y: 60, duration: 150 }}
+				in:fly|global={{ y: 60, duration: 150 }}
 				class="fixed bottom-4 right-4 z-50 w-12 h-12 rounded-full border border-secondary-color flex items-center justify-center background-primary-color text-secondary-color"
-				on:click={() => goto('/')}
+				onclick={() => goto('/')}
 				aria-label="Home"
 			>
 				<House size={20} strokeWidth={1.75} />

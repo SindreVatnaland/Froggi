@@ -2,7 +2,7 @@
 	import { CHARACTERS } from '$lib/models/constants/characterData';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { Player } from '$lib/models/types/slippiData';
+	import type { Player } from '$lib/models/types/slippiData';
 	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 	import PlayerPercent from '../../element/PlayerPercent.svelte';
 	import PlayerPercentCustom from '../../element/PlayerPercentCustom.svelte';
@@ -17,15 +17,24 @@
 	import { techniqueEvents } from '$lib/utils/store.svelte';
 	import { TECHNIQUE_LABELS } from '$lib/models/constants/techniqueLabels';
 
-	$: _p2post = gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
-	$: _p2stateId = _p2post?.actionStateId ?? null;
-	$: _p2technique = $techniqueEvents[player?.playerIndex ?? 1]?.techniqueId ?? null;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		player: Player | undefined;
+		gameFrame: FrameEntryType | null | undefined;
+	}
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let player: Player | undefined;
-	export let gameFrame: FrameEntryType | null | undefined;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		player,
+		gameFrame
+	}: Props = $props();
+	let _p2post = $derived(gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+	let _p2stateId = $derived(_p2post?.actionStateId ?? null);
+	let _p2technique = $derived($techniqueEvents[player?.playerIndex ?? 1]?.techniqueId ?? null);
 </script>
 
 {#if dataItem?.elementId === CustomElement.InGamePlayer2Percent}

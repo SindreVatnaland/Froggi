@@ -2,9 +2,13 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import CurrentGameSession from './Session/CurrentGameSession.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+	}
+
+	let { dataItem, defaultPreview, style }: Props = $props();
 </script>
 
 <CurrentGameSession {dataItem} {defaultPreview} {style} />

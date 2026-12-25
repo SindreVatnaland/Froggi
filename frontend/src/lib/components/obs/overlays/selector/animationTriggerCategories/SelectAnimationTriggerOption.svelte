@@ -6,15 +6,27 @@
 	import { VisibilityToggle, type AnimationTrigger } from '$lib/models/types/animationOption';
 	import SelectVisibilityOption from '../visibilityCategories/SelectVisibilityOption.svelte';
 
-	export let value: AnimationTrigger;
-	export let description = '';
-	export let selected: boolean = false;
+	interface Props {
+		value: AnimationTrigger;
+		description?: string;
+		selected?: boolean;
+		children?: import('svelte').Snippet;
+		onselect: (value: AnimationTrigger) => void;
+	}
+
+	let {
+		value,
+		description = '',
+		selected = false,
+		children,
+		onselect
+	}: Props = $props();
 
 	// Legacy "value changed" triggers (an element trigger does the same) only show where already used;
 	// a trigger used by another animation of the element can't be picked here.
 	const taken = getContext<Readable<Set<string>> | undefined>('animationTriggerTaken') ?? readable(new Set<string>());
-	$: legacy = LEGACY_TRIGGERS.has(value);
-	$: usedElsewhere = $taken.has(value) && !selected;
+	let legacy = $derived(LEGACY_TRIGGERS.has(value));
+	let usedElsewhere = $derived($taken.has(value) && !selected);
 </script>
 
 {#if !legacy || selected}
@@ -28,8 +40,8 @@
 			: legacy
 			? 'Watch an element instead, and turn this one off'
 			: description}
-		on:select
+		{onselect}
 	>
-		<slot>{optionLabel(value)}</slot>{legacy ? ' (old)' : ''}
+		{#if children}{@render children()}{:else}{optionLabel(value)}{/if}{legacy ? ' (old)' : ''}
 	</SelectVisibilityOption>
 {/if}

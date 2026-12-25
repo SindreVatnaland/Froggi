@@ -4,15 +4,24 @@
 	import { isElectron, urls } from '$lib/utils/store.svelte';
 
 	// A page to show in OBS, in a window of its own or on another screen. Rows of a .frame.
-	export let path: string;
-	export let title: string;
-	/** In OBS, and of the window. */
-	export let width: number;
-	export let height: number;
+	interface Props {
+		path: string;
+		title: string;
+		/** In OBS, and of the window. */
+		width: number;
+		height: number;
+	}
+
+	let {
+		path,
+		title,
+		width,
+		height
+	}: Props = $props();
 
 	/** On this computer: OBS and the window work without a network, and the window stays in the app. */
-	$: url = `${$isElectron ? $urls?.local ?? '' : ''}${path}`;
-	let other = false;
+	let url = $derived(`${$isElectron ? $urls?.local ?? '' : ''}${path}`);
+	let other = $state(false);
 </script>
 
 <div class="row wrap">
@@ -20,8 +29,8 @@
 		<b>{title}</b>
 		{#if $isElectron}<span class="note">{url}</span>{/if}
 	</div>
-	<button class="btn" on:click={() => window.open(`${url}?popup=1`, '_blank', `width=${width},height=${height}`)}>Open window</button>
-	<button class="btn" aria-expanded={other} on:click={() => (other = !other)}>Another device</button>
+	<button class="btn" onclick={() => window.open(`${url}?popup=1`, '_blank', `width=${width},height=${height}`)}>Open window</button>
+	<button class="btn" aria-expanded={other} onclick={() => (other = !other)}>Another device</button>
 	<ObsIntegration {url} {title} {width} {height} />
 </div>
 {#if other}<OtherDevice {path} />{/if}

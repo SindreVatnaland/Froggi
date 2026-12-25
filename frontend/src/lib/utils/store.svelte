@@ -1,6 +1,6 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { writable, derived } from 'svelte/store';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import {
 		AutoUpdaterStatus,
 		ConnectionState,
@@ -8,24 +8,16 @@
 		LiveStatsScene,
 	} from '$lib/models/enum';
 	import Device from 'svelte-device-info';
-	import { Overlay, OverlayEditor, Url } from '$lib/models/types/overlay';
+	import type { Overlay, OverlayEditor, Url } from '$lib/models/types/overlay';
 	import type { AssetPack } from '$lib/models/types/assetPack';
-	import type {
-		CurrentPlayer,
-		GameStartTypeExtended,
-		GameStats,
-		Match,
-		MatchStats,
-		Player,
-		SessionStats,
-	} from '$lib/models/types/slippiData';
+	import type { CurrentPlayer, GameStartTypeExtended, GameStats, MatchStats, Player, SessionStats } from '$lib/models/types/slippiData';
 	import type { FrameEntryType } from '../models/types/slippiTypes';
 	import type { PlayerController } from '$lib/models/types/controller';
 	import { TypedEmitter } from './customEventEmitter';
 	import type { Obs, ObsConnection } from '$lib/models/types/obsTypes';
-	import { Controller, SceneSwitchCommands } from '$lib/models/types/commandTypes';
-	import { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
-	import { Froggi } from '$lib/models/types/froggiConfigTypes';
+	import type { Controller, SceneSwitchCommands } from '$lib/models/types/commandTypes';
+	import type { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
+	import type { Froggi } from '$lib/models/types/froggiConfigTypes';
 	import type { StrikeState } from '$lib/models/types/stageStriking';
 	import type { WebhookProfile } from '$lib/models/types/webhook';
 	import type { TechniqueDetectedPayload, ActionStateHistoryEntry } from '$lib/models/types/actionState';

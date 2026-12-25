@@ -1,13 +1,24 @@
 <script lang="ts">
-	export let click = () => {};
-	export let style: string = '';
-	export let disabled: boolean = false;
-	/** The page you are on. */
-	export let active: boolean = false;
+	interface Props {
+		click?: any;
+		style?: string;
+		disabled?: boolean;
+		/** The page you are on. */
+		active?: boolean;
+		children?: import('svelte').Snippet;
+	}
+
+	let {
+		click = () => {},
+		style = '',
+		disabled = false,
+		active = false,
+		children
+	}: Props = $props();
 </script>
 
-<button {disabled} class="nav" class:active aria-current={active ? 'page' : undefined} {style} on:click={click}>
-	<slot />
+<button {disabled} class="nav" class:active aria-current={active ? 'page' : undefined} {style} onclick={click}>
+	{@render children?.()}
 </button>
 
 <style>

@@ -1,26 +1,25 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from './SelectVisibilityOption.svelte';
 	import {
 		VisibilityOption,
 		type SelectedVisibilityCondition,
 	} from '$lib/models/types/animationOption';
 
-	export let selectedVisibilityOption: SelectedVisibilityCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<VisibilityOption>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedVisibilityOption: SelectedVisibilityCondition;
+		onselect: (value: VisibilityOption) => void;
 	}
+
+	let { selectedVisibilityOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectOption
 	value={VisibilityOption.SessionPositiveWinRate}
-	bind:selected={selectedVisibilityOption[VisibilityOption.SessionPositiveWinRate]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.SessionPositiveWinRate]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.SessionPositiveNetRating}
-	bind:selected={selectedVisibilityOption[VisibilityOption.SessionPositiveNetRating]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.SessionPositiveNetRating]}
+	{onselect}
 />

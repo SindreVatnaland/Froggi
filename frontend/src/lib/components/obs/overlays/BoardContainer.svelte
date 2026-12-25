@@ -6,20 +6,31 @@
 	import type { AnimationConfig } from 'svelte/animate';
 	import { createAnimation } from './element/animations/Animations.svelte';
 	import { fly } from 'svelte/transition';
-	import { page } from '$app/stores';
-	import { Stage } from '$lib/models/constants/stageData';
+	import { page } from '$lib/utils/pageStore';
 
-	export let boardHeight: number | undefined = undefined;
-	export let boardWidth: number | undefined = undefined;
-	export let preview: boolean = false;
-	export let scene: Scene;
+	let url = $derived($isElectron ? $urls?.localResource : $urls?.externalResource);
 
-	$: url = $isElectron ? $urls?.localResource : $urls?.externalResource;
-	// Passed in for thumbnails/previews (the page param is only set on /obs/overlay/<id> routes).
-	export let overlayId: string | undefined = $page.params.overlay;
+	interface Props {
+		boardHeight?: number | undefined;
+		boardWidth?: number | undefined;
+		preview?: boolean;
+		scene: Scene;
+		// Passed in for thumbnails/previews (the page param is only set on /obs/overlay/<id> routes).
+		overlayId?: string | undefined;
+		children?: import('svelte').Snippet;
+	}
 
-	let innerHeight: number;
-	let innerWidth: number;
+	let {
+		boardHeight = undefined,
+		boardWidth = undefined,
+		preview = false,
+		scene,
+		overlayId = $page.params.overlay,
+		children
+	}: Props = $props();
+
+	let innerHeight: number = $state()!;
+	let innerWidth: number = $state()!;
 
 	const animateIn = (node: Element, args: { scene: Scene | undefined }): AnimationConfig => {
 		const { scene } = args;
@@ -43,7 +54,7 @@
 		);
 	};
 
-	$: style = `
+	let style = $derived(`
 				${scene?.background.type === SceneBackground.Color ? `background: ${scene.background.color};` : ''};
 				${
 					scene?.background.type === SceneBackground.Image
@@ -78,16 +89,16 @@
 						: ''
 				}
 				${scene?.background.opacity !== undefined ? `opacity: ${scene.background.opacity / 100};` : ''}
-				background-repeat: no-repeat;`;
+				background-repeat: no-repeat;`);
 </script>
 
 <svelte:window bind:innerHeight bind:innerWidth />
 
 <!-- No exit animation in previews and the editor: see GridContent.svelte. -->
 {#if preview}
-	<div class="w-full h-full bg-center absolute z-0" {style}><slot /></div>
+	<div class="w-full h-full bg-center absolute z-0" {style}>{@render children?.()}</div>
 {:else}
 	{#key scene.background}
-		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}><slot /></div>
+		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}>{@render children?.()}</div>
 	{/key}
 {/if}

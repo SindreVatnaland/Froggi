@@ -3,21 +3,33 @@
 	import AssetPreloader from './AssetPreloader.svelte';
 	import { fade } from 'svelte/transition';
 	import Board from '$lib/components/obs/overlays/Board.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import type { LiveStatsScene } from '$lib/models/enum';
 	import type { Overlay } from '$lib/models/types/overlay';
 
-	export let layerIds: number[] | undefined = undefined;
-	export let preview: boolean = false;
-	export let overlayId: string | undefined = undefined;
-	export let designWidth: number | undefined = undefined;
-	export let designHeight: number | undefined = undefined;
-	export let sceneOverride: LiveStatsScene | undefined = undefined;
-	/** Shown instead of a saved one (a version to choose from). */
-	export let overlay: Overlay | undefined = undefined;
+	interface Props {
+		layerIds?: number[] | undefined;
+		preview?: boolean;
+		overlayId?: string | undefined;
+		designWidth?: number | undefined;
+		designHeight?: number | undefined;
+		sceneOverride?: LiveStatsScene | undefined;
+		/** Shown instead of a saved one (a version to choose from). */
+		overlay?: Overlay | undefined;
+	}
 
-	$: _overlayId = overlayId ?? $page.params.overlay;
-	$: curOverlay = overlay ?? $overlays[_overlayId];
+	let {
+		layerIds = $bindable(undefined),
+		preview = false,
+		overlayId = undefined,
+		designWidth = undefined,
+		designHeight = undefined,
+		sceneOverride = undefined,
+		overlay = undefined
+	}: Props = $props();
+
+	let _overlayId = $derived(overlayId ?? $page.params.overlay);
+	let curOverlay = $derived(overlay ?? $overlays[_overlayId]);
 
 	// The live overlay page (OBS / injection) recovers from a crash by reloading; previews never
 	// reload — any error would otherwise reload the whole app page.
@@ -27,7 +39,7 @@
 	};
 </script>
 
-<svelte:window on:error={handleError} />
+<svelte:window onerror={handleError} />
 
 <!-- The live overlay (OBS / injection) preloads its images and videos; previews don't. -->
 {#if curOverlay && !preview}
@@ -40,9 +52,9 @@
 	<div
 		class="fixed top-0 left-0 h-full w-full"
 		style="margin: 0; padding: 0"
-		in:fade|local={{ delay: 50, duration: 150 }}
-		out:fade|local={{ duration: 300 }}
+		in:fade={{ delay: 50, duration: 150 }}
+		out:fade={{ duration: 300 }}
 	>
-		<Board bind:curOverlay bind:layerIds {preview} {designWidth} {designHeight} {sceneOverride} />
+		<Board {curOverlay} {layerIds} {preview} {designWidth} {designHeight} {sceneOverride} />
 	</div>
 {/if}

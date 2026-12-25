@@ -1,13 +1,22 @@
 <script lang="ts">
-	export let points: number[] = [];
-	export let colorUp: string = '#4ade80';
-	export let colorDown: string = '#f87171';
-	export let preview: boolean = false;
+	interface Props {
+		points?: number[];
+		colorUp?: string;
+		colorDown?: string;
+		preview?: boolean;
+	}
+
+	let {
+		points = [],
+		colorUp = '#4ade80',
+		colorDown = '#f87171',
+		preview = false
+	}: Props = $props();
 
 	const PREVIEW_POINTS = [1350, 1420, 1390, 1480, 1510, 1490, 1560, 1617];
 
-	$: pts = preview ? PREVIEW_POINTS : points;
-	$: color = pts.length >= 2 && pts[pts.length - 1] >= pts[pts.length - 2] ? colorUp : colorDown;
+	let pts = $derived(preview ? PREVIEW_POINTS : points);
+	let color = $derived(pts.length >= 2 && pts[pts.length - 1] >= pts[pts.length - 2] ? colorUp : colorDown);
 
 	function buildPath(data: number[]): string {
 		if (data.length < 2) return '';
@@ -27,7 +36,7 @@
 		}).join(' ');
 	}
 
-	$: path = buildPath(pts);
+	let path = $derived(buildPath(pts));
 
 	// Area fill path (close below the line)
 	function buildArea(data: number[]): string {
@@ -47,7 +56,7 @@
 		return `${linePart} L${x(data.length - 1).toFixed(1)},${(H - pad).toFixed(1)} L${x(0).toFixed(1)},${(H - pad).toFixed(1)} Z`;
 	}
 
-	$: areaPath = buildArea(pts);
+	let areaPath = $derived(buildArea(pts));
 </script>
 
 {#if path}

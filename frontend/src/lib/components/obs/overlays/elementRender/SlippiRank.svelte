@@ -4,16 +4,26 @@
 	import Player2SlippiRank from './Slippi/Player2SlippiRank.svelte';
 	import CurrentPlayerSlippiRank from './Slippi/CurrentPlayerSlippiRank.svelte';
 	import RankChange from './Slippi/RankChange.svelte';
-	import { CurrentPlayer, Player } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer, Player } from '$lib/models/types/slippiData';
 	import CurrentPlayerPredictedSlippiRank from './Slippi/CurrentPlayerPredictedSlippiRank.svelte';
 	import Player1PredictedSlippiRank from './Slippi/Player1PredictedSlippiRank.svelte';
 	import Player2PredictedSlippiRank from './Slippi/Player2PredictedSlippiRank.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let currentPlayer: CurrentPlayer;
-	export let currentPlayers: Player[];
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		currentPlayer: CurrentPlayer;
+		currentPlayers: Player[];
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		currentPlayer,
+		currentPlayers
+	}: Props = $props();
 </script>
 
 <CurrentPlayerSlippiRank {dataItem} {defaultPreview} {style} player={currentPlayer} />

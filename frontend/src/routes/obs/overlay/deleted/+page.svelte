@@ -10,11 +10,11 @@
 	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
 
 	// Restored overlays stay mounted but hidden — see the overlays list page for why.
-	$: all = Object.values($overlays ?? {}).sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? ''));
-	$: deletedCount = all.filter((o) => o.deletedAt).length;
+	let all = $derived(Object.values($overlays ?? {}).sort((a, b) => (b.deletedAt ?? '').localeCompare(a.deletedAt ?? '')));
+	let deletedCount = $derived(all.filter((o) => o.deletedAt).length);
 
-	let selected: Overlay | undefined = undefined;
-	let confirmPermanentOpen = false;
+	let selected: Overlay | undefined = $state(undefined);
+	let confirmPermanentOpen = $state(false);
 
 	const formatDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString() : '');
 
@@ -27,7 +27,7 @@
 	};
 
 	// The id is taken when the confirm opens: clicking Confirm also counts as a click outside the preview
-	// modal, which clears `selected` before on:confirm runs.
+	// modal, which clears `selected` before onconfirm runs.
 	let pendingDeleteId: string | undefined = undefined;
 	const askDeletePermanently = () => {
 		pendingDeleteId = selected?.id;
@@ -45,13 +45,13 @@
 	<div class="gallery">
 		{#each all as overlay (overlay.id)}
 			<div style:display={overlay.deletedAt ? null : 'none'}>
-				<OverlayCard {overlay} note="Deleted {formatDate(overlay.deletedAt)}" on:click={() => (selected = overlay)} />
+				<OverlayCard {overlay} note="Deleted {formatDate(overlay.deletedAt)}" onclick={() => (selected = overlay)} />
 			</div>
 		{/each}
 	</div>
 </Page>
 
-<Modal open={!!selected} on:close={() => (selected = undefined)}>
+<Modal open={!!selected} onclose={() => (selected = undefined)}>
 	{#if selected}
 		<div class="dialog" style="overflow-y: auto;">
 			<p class="dialog-title">{selected.title}</p>
@@ -64,10 +64,10 @@
 			</div>
 			{#if $isElectron}
 				<div class="dialog-actions">
-					<button class="btn" on:click={askDeletePermanently}>
+					<button class="btn" onclick={askDeletePermanently}>
 						Delete permanently
 					</button>
-					<button class="btn btn-main" on:click={restore}>
+					<button class="btn btn-main" onclick={restore}>
 						Restore
 					</button>
 				</div>
@@ -79,7 +79,7 @@
 <!-- Same scene picker as the Overlays page, so a deleted overlay can be checked in every scene. -->
 <SceneBar />
 
-<ConfirmModal bind:open={confirmPermanentOpen} on:confirm={deletePermanently}>
+<ConfirmModal bind:open={confirmPermanentOpen} onconfirm={deletePermanently}>
 	Permanently delete this overlay? This cannot be undone.
 </ConfirmModal>
 

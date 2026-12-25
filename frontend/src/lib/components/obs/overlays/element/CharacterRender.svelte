@@ -7,23 +7,34 @@
 	import { gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
-	export let dataItem: GridContentItem;
-	export let player: PlayerType | undefined;
-	export let defaultPreview: boolean = false;
-	export let defaultPreviewId: Character;
-	export let style: GridContentItemStyle;
-	export let direction: 'left' | 'right';
+	interface Props {
+		dataItem: GridContentItem;
+		player: PlayerType | undefined;
+		defaultPreview?: boolean;
+		defaultPreviewId: Character;
+		style: GridContentItemStyle;
+		direction: 'left' | 'right';
+	}
 
-	$: characterId = defaultPreview
+	let {
+		dataItem,
+		player,
+		defaultPreview = false,
+		defaultPreviewId,
+		style,
+		direction
+	}: Props = $props();
+
+	let characterId = $derived(defaultPreview
 		? defaultPreviewId
 		: player?.characterId
 		? player.characterId
-		: 0;
-	$: characterColorId = defaultPreview
+		: 0);
+	let characterColorId = $derived(defaultPreview
 		? 0
-		: player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0;
+		: player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);
 
-	let div: HTMLElement;
+	let div: HTMLElement = $state()!;
 </script>
 
 {#if !isNil(characterId)}

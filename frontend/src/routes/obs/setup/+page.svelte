@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Page from '$lib/components/Page.svelte';
 	/** OBS connection: live status, one-click setup (enables OBS's WebSocket server; OBS may need a
 	 * restart) and the manual WebSocket address, e.g. for OBS on another computer. */
@@ -7,23 +8,17 @@
 	import { ConnectionState } from '$lib/models/enum';
 	import { onMount } from 'svelte';
 	import { waitingRow } from '$lib/utils/waitingRow';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	const DEFAULT_AUTH = { ipAddress: '127.0.0.1', port: '4455', password: '' };
-	let auth = { ...DEFAULT_AUTH };
-	let configApplied = false;
-	let enabling = false;
+	let auth = $state({ ...DEFAULT_AUTH });
+	let configApplied = $state(false);
+	let enabling = $state(false);
 
-	$: connected = $obsConnection?.state === ConnectionState.Connected;
-	$: connecting = $obsConnection?.state === ConnectionState.Searching;
-	$: running = $obsProcessStatus?.running ?? false;
-	$: websocketEnabled = $obsProcessStatus?.websocketEnabled;
-	$: if (websocketEnabled) enabling = false;
-
-	// Prefill with the local OBS's own WebSocket settings once Froggi has read them.
-	$: if ($obsProcessStatus?.port && !configApplied) {
-		auth = { ipAddress: 'localhost', port: $obsProcessStatus.port, password: $obsProcessStatus.password ?? '' };
-		configApplied = true;
-	}
+	let connected = $derived($obsConnection?.state === ConnectionState.Connected);
+	let connecting = $derived($obsConnection?.state === ConnectionState.Searching);
+	let running = $derived($obsProcessStatus?.running ?? false);
+	let websocketEnabled = $derived($obsProcessStatus?.websocketEnabled);
 
 	onMount(() => {
 		if ($isElectron) $electronEmitter.emit('ObsProcessRefresh');
@@ -31,7 +26,7 @@
 
 	const isValidIp = (v: string) => /^(localhost|(?:25[0-5]|2[0-4]\d|[01]?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|[01]?\d?\d)){3})$/.test(v);
 	const isValidPort = (v: string) => /^(0|[1-9]\d{0,4})$/.test(v) && Number(v) <= 65535;
-	$: valid = isValidIp(auth.ipAddress) && isValidPort(auth.port);
+	let valid = $derived(isValidIp(auth.ipAddress) && isValidPort(auth.port));
 
 	const enable = () => {
 		enabling = true;
@@ -47,33 +42,43 @@
 	};
 
 	const waits = waitingRow();
-	$: waits.set($isElectron && running && !connected && !connecting && !enabling ? 2 : 0);
-	$: headline = connected ? 'Connected to OBS' : connecting ? 'Connecting…' : running ? 'OBS is open, but not connected yet' : $isElectron ? 'OBS is not running' : 'Not connected';
-	$: detail = connected || connecting ? ''
+	let headline = $derived(connected ? 'Connected to OBS' : connecting ? 'Connecting…' : running ? 'OBS is open, but not connected yet' : $isElectron ? 'OBS is not running' : 'Not connected');
+	let detail = $derived(connected || connecting ? ''
 		: running ? (websocketEnabled === false ? "OBS's WebSocket server is off" : 'OBS may need a restart')
-		: $isElectron ? 'Open OBS, and Froggi connects by itself' : '';
+		: $isElectron ? 'Open OBS, and Froggi connects by itself' : '');
+
+	watch(() => websocketEnabled, (on) => {
+		if (on) enabling = false;
+	});
+	// Prefill with the local OBS's own WebSocket settings once Froggi has read them.
+	watch(() => [$obsProcessStatus, configApplied] as const, ([status, applied]) => {
+		if (!status?.port || applied) return;
+		auth = { ipAddress: 'localhost', port: status.port, password: status.password ?? '' };
+		configApplied = true;
+	});
+	watch(() => ($isElectron && running && !connected && !connecting && !enabling ? 2 : 0), waits.set);
 </script>
 
 <Page>
 	<div class="frame">
 		<div class="row" class:row-waits={$waits}>
-			{#if !$waits}<span class="dot" class:dot-ok={connected} class:dot-warning={!connected && (running || connecting)} class:dot-danger={!connected && !running && !connecting} />{/if}
+			{#if !$waits}<span class="dot" class:dot-ok={connected} class:dot-warning={!connected && (running || connecting)} class:dot-danger={!connected && !running && !connecting}></span>{/if}
 			<span class="grow"><b>{headline}</b>{#if detail}<span class="note">{detail}</span>{/if}</span>
 			{#if $isElectron && !connected}
-				<button class="btn btn-main" on:click={enable} disabled={!running || enabling}>{enabling ? 'Setting up…' : 'Set up OBS'}</button>
+				<button class="btn btn-main" onclick={enable} disabled={!running || enabling}>{enabling ? 'Setting up…' : 'Set up OBS'}</button>
 			{/if}
 		</div>
 	</div>
 
 	<h2 class="heading">OBS on another computer</h2>
 	<p class="note mb-3">In that OBS: Tools, WebSocket Server Settings</p>
-	<form class="address" on:submit|preventDefault={connect}>
+	<form class="address" onsubmit={prevent(connect)}>
 		<label>
-			<span>IP address {#if !isValidIp(auth.ipAddress)}<span class="dot dot-danger" />{/if}</span>
+			<span>IP address {#if !isValidIp(auth.ipAddress)}<span class="dot dot-danger"></span>{/if}</span>
 			<input class="field" type="text" placeholder="localhost" bind:value={auth.ipAddress} />
 		</label>
 		<label class="port">
-			<span>Port {#if !isValidPort(auth.port)}<span class="dot dot-danger" />{/if}</span>
+			<span>Port {#if !isValidPort(auth.port)}<span class="dot dot-danger"></span>{/if}</span>
 			<input class="field" type="text" placeholder="4455" bind:value={auth.port} />
 		</label>
 		<label>
@@ -81,7 +86,7 @@
 			<input class="field" type="password" placeholder="Optional" bind:value={auth.password} />
 		</label>
 		<div class="buttons">
-			<button class="btn" type="button" on:click={reset}>Reset</button>
+			<button class="btn" type="button" onclick={reset}>Reset</button>
 			<button class="btn btn-main" disabled={!valid || connected || connecting}>{connecting ? 'Connecting…' : connected ? 'Connected' : 'Connect'}</button>
 		</div>
 	</form>

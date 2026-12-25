@@ -6,20 +6,30 @@
 	import { gameFrame, gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
-	export let dataItem: GridContentItem;
-	export let player: Player | undefined;
-	export let preview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let defaultPreviewId: number;
+	interface Props {
+		dataItem: GridContentItem;
+		player: Player | undefined;
+		preview?: boolean;
+		style: GridContentItemStyle;
+		defaultPreviewId: number;
+	}
 
-	$: postFrame = $gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
+	let {
+		dataItem,
+		player,
+		preview = false,
+		style,
+		defaultPreviewId
+	}: Props = $props();
 
-	$: characterId = preview
+	let postFrame = $derived($gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+
+	let characterId = $derived(preview
 		? defaultPreviewId
-		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0;
-	$: characterColorId = preview
+		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0);
+	let characterColorId = $derived(preview
 		? 0
-		: player?.characterColor ?? 0;
+		: player?.characterColor ?? 0);
 </script>
 
 {#key $gameSettings}

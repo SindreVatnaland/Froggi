@@ -29,7 +29,7 @@
 	import { COL, ELEMENT_TRANSITION_LIMIT } from '$lib/models/const';
 	import { oldZoom } from '$lib/utils/pageZoom';
 	import FileUpload from '$lib/components/input/FileUpload.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import { textKey } from '$lib/utils/highlightReel';
 	import WarningList from '../WarningList.svelte';
@@ -37,25 +37,16 @@
 	import { getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
 	import { clamp, cloneDeep, omit, pick } from 'lodash';
 	import { AlignCenter, AlignLeft, AlignRight, Plus } from 'lucide-svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** Every setting of an element but its place, in groups. Which groups there are depends on the kind of element. */
-	export let selectedItemId: string;
-	export let selectedElementId: number;
-	export let payload: ElementPayload;
+	interface Props {
+		selectedItemId: string;
+		selectedElementId: number;
+		payload: ElementPayload;
+	}
 
-	// ---- What kind of element it is
-	$: customStringSettings = isCustomStringSettings(selectedElementId);
-	$: customImageSettings = isCustomImageSettings(selectedElementId);
-	$: stringSettings = isStringSettings(selectedElementId);
-	$: imageSettings = isImageSettings(selectedElementId);
-	$: boxSettings = isBoxSettings(selectedElementId);
-	$: isPackCharacter = PACK_CHARACTER_ELEMENTS.has(selectedElementId) || STRIKE_CHARACTER_ELEMENTS.has(selectedElementId);
-	$: rpsIconSettings = selectedElementId === CustomElement.StrikeRpsPlayer1Icon || selectedElementId === CustomElement.StrikeRpsPlayer2Icon;
-	$: controllerSettings = selectedElementId >= 3100 && selectedElementId < 3170;
-	$: isTriggerBar = selectedElementId >= 3150 && selectedElementId < 3160;
-	$: isStick = selectedElementId >= 3160 && selectedElementId < 3170;
-	$: customPercentSettings = selectedElementId >= 1007 && selectedElementId <= 1012;
-	$: percentSettings = customPercentSettings || (selectedElementId >= 1001 && selectedElementId <= 1006) || (selectedElementId >= 1013 && selectedElementId <= 1015);
+	let { selectedItemId, selectedElementId = $bindable(), payload = $bindable() }: Props = $props();
 
 	const isStringSettings = (elementId: number) =>
 		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || elementId === CustomElement.FlowText || IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
@@ -78,12 +69,6 @@
 		if (isImageSettings(elementId) || isCustomImageSettings(elementId)) return StyleSetting.ImageSettings;
 	};
 
-	// ---- Fields older elements don't have yet
-	$: if (isPackCharacter && payload && !payload.assetPack) payload.assetPack = DEFAULT_ASSET_PACK_ID;
-	$: if ((imageSettings || customImageSettings) && payload && !payload.colorOverlay) payload.colorOverlay = { enabled: false, color: '#ffffff', strength: 100 };
-	$: if (controllerSettings && payload && (!payload.controller || payload.controller.fillPressed === undefined))
-		payload.controller = { ...CONTROLLER_STYLE_DEFAULTS, ...(payload.controller ?? {}) };
-
 	// ---- Another kind of element: text settings mean nothing on a box, so those start fresh
 	let prevSelectedElementId = selectedElementId;
 	/** Only a character of a pack has a close-up. */
@@ -95,12 +80,7 @@
 		payload = getNewElementPayload(selectedElementId);
 		prevSelectedElementId = selectedElementId;
 	}
-	$: selectedElementId, updateStyle();
 
-	// Player (utils/playerVariants): the players this element exists for and the second players in doubles.
-	// Picking one switches the element id (and the doubles slot), the styling stays.
-	$: playerChoices = playerOptions(selectedElementId);
-	$: playerChoice = selectedPlayerOption(selectedElementId, payload?.playerSlot);
 	const pickPlayer = (value: string) => {
 		const choice = playerChoices.find((o) => o.value === value);
 		if (!choice) return;
@@ -112,7 +92,6 @@
 	// ---- Content
 	// Media element (2100): payload.video {source, key, file, fit, volume}; older ones: payload.highlight {key, sound}.
 	type MediaSettings = { source?: 'key' | 'file'; key?: string; file?: string; fit?: 'cover' | 'contain'; volume?: number };
-	$: media = (payload?.video ?? (payload?.highlight ? { key: payload.highlight.key, volume: payload.highlight.sound ? 100 : 0 } : {})) as MediaSettings;
 	const setMedia = (patch: MediaSettings) => (payload.video = { key: 'game', volume: 0, ...media, ...patch });
 	const RPS_HANDS: { value: 'rock' | 'paper' | 'scissors'; label: string }[] = [
 		{ value: 'rock', label: 'Rock' },
@@ -120,9 +99,6 @@
 		{ value: 'scissors', label: 'Scissors' },
 	];
 	const PICTURES = ['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp'];
-	// A line of a list: which one, and how many there are.
-	$: list = listOf({ elementId: selectedElementId, data: payload });
-	$: lines = list ? rowsOf($overlays[$page.params.overlay]?.[$statsScene]?.layers ?? [], list) : null;
 	const setRows = (what: 'rows' | 'columns', field: HTMLInputElement) => {
 		if (!lines) return;
 		const number = clamp(Math.round(field.valueAsNumber || lines[what]), 1, Number(field.max));
@@ -136,17 +112,8 @@
 	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera];
 	/** They draw the stage's lines in the color of the element's line. */
 	const STAGE_VIEWS = [CustomElement.InGamePlayerRadar, ...GAME_VIEWS];
-	/** What it draws them in as long as nobody chose a color. */
-	$: stageColor = stageLine(payload?.css?.stroke, selectedElementId === CustomElement.HighlightReplay ? '#450d21' : '#ffffff');
-	$: hasContent =
-		playerChoices.length > 0 ||
-		!!list ||
-		isPackCharacter ||
-		rpsIconSettings ||
-		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, ...GAME_VIEWS, ...STAGE_VIEWS].includes(selectedElementId);
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);
 
-	$: fontName = { [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '';
 	const ALIGN = [
 		{ value: 'justify-start', label: 'Left', icon: AlignLeft },
 		{ value: 'justify-center', label: 'Center', icon: AlignCenter },
@@ -161,56 +128,32 @@
 
 	// ---- Animations: 1 = payload.animationTrigger, 2… = payload.extraAnimationTriggers.
 	// Each has its own in/out and triggers; a trigger belongs to one animation only.
-	let animIndex = 0;
-	$: animations = triggerAnimations(payload);
-	$: if (animIndex >= animations.length) animIndex = 0;
-	$: currentAnimation = animations[animIndex];
-	$: takenByOthers = new Set(
-		animations.filter((_, i) => i !== animIndex).flatMap((t) => [...activeTriggers(t.selectedOptions), ...(t.elementTriggers ?? []).map(elementTriggerKey)]),
-	);
+	let animIndex = $state(0);
 	const addAnimation = () => {
 		const next: TriggerAnimation = { in: getDefaultAnimations(), out: getDefaultAnimations(), selectedOptions: {} as SelectedAnimationTriggerCondition, elementTriggers: [] };
 		payload.extraAnimationTriggers = [...(payload.extraAnimationTriggers ?? []), next];
-		animIndex = animations.length;
+		animIndex = animations.length - 1;
 	};
 	const removeAnimation = () => {
 		if (animIndex === 0) return;
 		payload.extraAnimationTriggers = (payload.extraAnimationTriggers ?? []).filter((_, i) => i !== animIndex - 1);
 		animIndex = 0;
 	};
-	const handleTriggerUpdate = (event: CustomEvent<{ selectedOptions: SelectedAnimationTriggerCondition; elementTriggers: ElementTrigger[] }>) => {
+	const handleTriggerUpdate = (triggers: { selectedOptions: SelectedAnimationTriggerCondition; elementTriggers: ElementTrigger[] }) => {
 		const t = triggerAnimations(payload)[animIndex];
 		if (!t) return;
-		Object.assign(t, event.detail);
-		payload = payload;
+		Object.assign(t, triggers);
 	};
 	const namesOf = (list: TriggerAnimation[]) =>
 		[...new Set(list.flatMap((t) => [t.in, t.out]).filter((a) => a && a.type !== Animation.None).map((a) => ANIMATION_NAMES[a.type] ?? a.type))].join(', ');
 	/** Plays on the canvas. */
 	const test = (only: 'shown' | 'trigger') => previewTestAnimation.set({ n: Date.now(), overlayId: $page.params.overlay, itemId: selectedItemId, only });
 
-	// Elements a trigger can watch: this one, then every other element of the scene.
-	$: overlay = $overlays[$page.params.overlay];
-	$: scene = overlay?.[$statsScene];
-	$: filledKeys = flowVideoKeys($flows);
 	/** What the flows have to offer, as suggestions for the field. */
 	const keysOf = (kind: 'media' | 'replay' | 'text', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
-	$: itemWarnings = sceneWarnings(scene, filledKeys)[selectedItemId] ?? [];
-	$: triggerElements = [
-		{ value: SELF, label: 'This element' },
-		...(scene?.layers ?? []).flatMap((layer, i) =>
-			(layer.items ?? []).filter((item) => item.id !== selectedItemId).map((item) => ({ value: item.id, label: `${elementName(item)} (${layer.title || `Layer ${i + 1}`})` })),
-		),
-	];
-
-	$: box = scene?.layers.flatMap((layer) => layer.items ?? []).find((item) => item.id === selectedItemId)?.[COL];
-	$: zoom = payload.zoom ?? (box ? oldZoom(box, overlay.aspectRatio) : 100);
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
 	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors'];
-	$: styleKey = `${$statsScene}-${getSettingsType(selectedElementId)}`;
-	let savedStyle: ElementPayload | null = null;
-	$: savedStyle = JSON.parse(localStorage.getItem(styleKey) ?? 'null');
 	const saveStyle = () => {
 		// Your own font belongs to this element, so it stays here.
 		const family = payload.font.family === selectedItemId ? undefined : payload.font.family;
@@ -229,6 +172,70 @@
 		};
 		withoutCloseUp();
 	};
+	// ---- What kind of element it is
+	let customStringSettings = $derived(isCustomStringSettings(selectedElementId));
+	let customImageSettings = $derived(isCustomImageSettings(selectedElementId));
+	let stringSettings = $derived(isStringSettings(selectedElementId));
+	let imageSettings = $derived(isImageSettings(selectedElementId));
+	let boxSettings = $derived(isBoxSettings(selectedElementId));
+	let isPackCharacter = $derived(PACK_CHARACTER_ELEMENTS.has(selectedElementId) || STRIKE_CHARACTER_ELEMENTS.has(selectedElementId));
+	let rpsIconSettings = $derived(selectedElementId === CustomElement.StrikeRpsPlayer1Icon || selectedElementId === CustomElement.StrikeRpsPlayer2Icon);
+	let controllerSettings = $derived(selectedElementId >= 3100 && selectedElementId < 3170);
+	let isTriggerBar = $derived(selectedElementId >= 3150 && selectedElementId < 3160);
+	let isStick = $derived(selectedElementId >= 3160 && selectedElementId < 3170);
+	let customPercentSettings = $derived(selectedElementId >= 1007 && selectedElementId <= 1012);
+	let percentSettings = $derived(customPercentSettings || (selectedElementId >= 1001 && selectedElementId <= 1006) || (selectedElementId >= 1013 && selectedElementId <= 1015));
+	// Player (utils/playerVariants): the players this element exists for and the second players in doubles.
+	// Picking one switches the element id (and the doubles slot), the styling stays.
+	let playerChoices = $derived(playerOptions(selectedElementId));
+	let playerChoice = $derived(selectedPlayerOption(selectedElementId, payload?.playerSlot));
+	let media = $derived((payload?.video ?? (payload?.highlight ? { key: payload.highlight.key, volume: payload.highlight.sound ? 100 : 0 } : {})) as MediaSettings);
+	// A line of a list: which one, and how many there are.
+	let list = $derived(listOf({ elementId: selectedElementId, data: payload }));
+	let lines = $derived(list ? rowsOf($overlays[$page.params.overlay]?.[$statsScene]?.layers ?? [], list) : null);
+	/** What it draws them in as long as nobody chose a color. */
+	let stageColor = $derived(stageLine(payload?.css?.stroke, selectedElementId === CustomElement.HighlightReplay ? '#450d21' : '#ffffff'));
+	let hasContent =
+		$derived(playerChoices.length > 0 ||
+		!!list ||
+		isPackCharacter ||
+		rpsIconSettings ||
+		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, ...GAME_VIEWS, ...STAGE_VIEWS].includes(selectedElementId));
+	let fontName = $derived({ [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '');
+	let animations = $derived(triggerAnimations(payload));
+	let currentAnimation = $derived(animations[animIndex]);
+	let takenByOthers = $derived(new Set(
+		animations.filter((_, i) => i !== animIndex).flatMap((t) => [...activeTriggers(t.selectedOptions), ...(t.elementTriggers ?? []).map(elementTriggerKey)]),
+	));
+	// Elements a trigger can watch: this one, then every other element of the scene.
+	let overlay = $derived($overlays[$page.params.overlay]);
+	let scene = $derived(overlay?.[$statsScene]);
+	let filledKeys = $derived(flowVideoKeys($flows));
+	let itemWarnings = $derived(sceneWarnings(scene, filledKeys)[selectedItemId] ?? []);
+	let triggerElements = $derived([
+		{ value: SELF, label: 'This element' },
+		...(scene?.layers ?? []).flatMap((layer, i) =>
+			(layer.items ?? []).filter((item) => item.id !== selectedItemId).map((item) => ({ value: item.id, label: `${elementName(item)} (${layer.title || `Layer ${i + 1}`})` })),
+		),
+	]);
+	let box = $derived(scene?.layers.flatMap((layer) => layer.items ?? []).find((item) => item.id === selectedItemId)?.[COL]);
+	let zoom = $derived(payload.zoom ?? (box ? oldZoom(box, overlay.aspectRatio) : 100));
+	let styleKey = $derived(`${$statsScene}-${getSettingsType(selectedElementId)}`);
+	let savedStyle: ElementPayload | null = $derived(JSON.parse(localStorage.getItem(styleKey) ?? 'null'));
+
+	// ---- Fields older elements don't have yet
+	// What this kind of element needs and an older one doesn't have.
+	watch(() => [selectedElementId, payload] as const, () => {
+		updateStyle();
+		if (!payload) return;
+		if (isPackCharacter && !payload.assetPack) payload.assetPack = DEFAULT_ASSET_PACK_ID;
+		if ((imageSettings || customImageSettings) && !payload.colorOverlay) payload.colorOverlay = { enabled: false, color: '#ffffff', strength: 100 };
+		if (controllerSettings && (!payload.controller || payload.controller.fillPressed === undefined))
+			payload.controller = { ...CONTROLLER_STYLE_DEFAULTS, ...(payload.controller ?? {}) };
+	});
+	watch(() => animations.length, (length) => {
+		if (animIndex >= length) animIndex = 0;
+	});
 </script>
 
 {#if itemWarnings.length}<div class="warnings"><WarningList warnings={itemWarnings} /></div>{/if}
@@ -238,17 +245,17 @@
 		{#if selectedElementId === CustomElement.CustomString}
 			<label class="prop"><span>Text</span><input class="field" type="text" bind:value={payload.string} /></label>
 		{:else if selectedElementId === CustomElement.FlowText}
-			<label class="prop"><span>Named</span><input class="field" list="text-keys" value={textKey(payload.text?.key)} on:change={(e) => (payload.text = { key: textKey(e.currentTarget.value) })} /></label>
-			<datalist id="text-keys">{#each keysOf('text', filledKeys) as key}<option value={key} />{/each}</datalist>
+			<label class="prop"><span>Named</span><input class="field" list="text-keys" value={textKey(payload.text?.key)} onchange={(e) => (payload.text = { key: textKey(e.currentTarget.value) })} /></label>
+			<datalist id="text-keys">{#each keysOf('text', filledKeys) as key}<option value={key}></option>{/each}</datalist>
 			<label class="prop"><span>Until then</span><input class="field" type="text" placeholder="Nothing" bind:value={payload.string} /></label>
 		{:else if selectedElementId === CustomElement.CustomBoxIframe}
 			<!-- An alert box's address is a key to it: painted over in pictures. -->
 			<label class="prop"><span>Web page</span><input class="field" type="text" placeholder="https://" data-secret bind:value={payload.url} /></label>
-			<NumberInput label="Zoom, %" min={10} max={500} step={10} value={zoom} on:change={(e) => (payload.zoom = e.detail)} />
+			<NumberInput label="Zoom, %" min={10} max={500} step={10} value={zoom} onchange={(zoom) => (payload.zoom = zoom)} />
 		{:else if selectedElementId === CustomElement.PostGameHighlightVideo}
 			<div class="choices">
-				<button class="choice" aria-pressed={media.source !== 'file'} on:click={() => setMedia({ source: 'key' })}>From a flow</button>
-				<button class="choice" aria-pressed={media.source === 'file'} on:click={() => setMedia({ source: 'file' })}>A file</button>
+				<button class="choice" aria-pressed={media.source !== 'file'} onclick={() => setMedia({ source: 'key' })}>From a flow</button>
+				<button class="choice" aria-pressed={media.source === 'file'} onclick={() => setMedia({ source: 'file' })}>A file</button>
 			</div>
 			{#if media.source === 'file'}
 				<FileUpload
@@ -256,60 +263,60 @@
 					directory="image"
 					label="File"
 					acceptedExtensions={['mp4', 'webm', 'jpg', 'jpeg', 'png', 'gif', 'webp']}
-					on:change={(event) => setMedia({ file: event.detail })}
+					onchange={(file) => setMedia({ file })}
 				/>
 				{#if !media.file}<p class="note">A picture, or a video up to 50 MB</p>{/if}
 			{:else}
-				<label class="prop"><span>Named</span><input class="field" list="media-keys" value={media.key ?? 'game'} on:change={(e) => setMedia({ key: e.currentTarget.value.trim() || 'game' })} /></label>
-				<datalist id="media-keys">{#each keysOf('media', filledKeys) as key}<option value={key} />{/each}</datalist>
+				<label class="prop"><span>Named</span><input class="field" list="media-keys" value={media.key ?? 'game'} onchange={(e) => setMedia({ key: e.currentTarget.value.trim() || 'game' })} /></label>
+				<datalist id="media-keys">{#each keysOf('media', filledKeys) as key}<option value={key}></option>{/each}</datalist>
 			{/if}
 			<label class="prop">
 				<span>Fit</span>
-				<select class="field" value={media.fit ?? 'cover'} on:change={(e) => setMedia({ fit: e.currentTarget.value === 'contain' ? 'contain' : 'cover' })}>
+				<select class="field" value={media.fit ?? 'cover'} onchange={(e) => setMedia({ fit: e.currentTarget.value === 'contain' ? 'contain' : 'cover' })}>
 					<option value="cover">Fill, crop the rest</option>
 					<option value="contain">Whole picture</option>
 				</select>
 			</label>
 			<label class="prop">
 				<span>Volume</span>
-				<span class="slider"><input type="range" min="0" max="100" step="5" value={media.volume ?? 0} on:input={(e) => setMedia({ volume: Number(e.currentTarget.value) })} /><span class="note">{media.volume ?? 0}</span></span>
+				<span class="slider"><input type="range" min="0" max="100" step="5" value={media.volume ?? 0} oninput={(e) => setMedia({ volume: Number(e.currentTarget.value) })} /><span class="note">{media.volume ?? 0}</span></span>
 			</label>
 		{:else if selectedElementId === CustomElement.HighlightReplay}
 			<label class="prop">
 				<span>List</span>
-				<input class="field" list="flow-lists" value={payload.replay?.list ?? 'slippiReplayHighlights'} on:change={(e) => (payload.replay = { list: e.currentTarget.value.trim() || 'slippiReplayHighlights' })} />
+				<input class="field" list="flow-lists" value={payload.replay?.list ?? 'slippiReplayHighlights'} onchange={(e) => (payload.replay = { list: e.currentTarget.value.trim() || 'slippiReplayHighlights' })} />
 			</label>
-			<datalist id="flow-lists">{#each keysOf('replay', filledKeys) as key}<option value={key} />{/each}</datalist>
+			<datalist id="flow-lists">{#each keysOf('replay', filledKeys) as key}<option value={key}></option>{/each}</datalist>
 		{:else if selectedElementId === CustomElement.CustomImage}
-			<FileUpload fileName={selectedItemId} directory="image" label="Picture" acceptedExtensions={[...PICTURES, 'mp4', 'webm']} on:change={(event) => (payload.image.name = event.detail)} />
+			<FileUpload fileName={selectedItemId} directory="image" label="Picture" acceptedExtensions={[...PICTURES, 'mp4', 'webm']} onchange={(name) => (payload.image.name = name)} />
 		{/if}
 		{#if GAME_VIEWS.includes(selectedElementId)}
-			<Select label="Items and effects" selected={payload.effectColors ?? 'player'} on:change={(e) => (payload.effectColors = e.detail)}>
+			<Select label="Items and effects" selected={payload.effectColors ?? 'player'} onchange={(colors) => (payload.effectColors = colors)}>
 				<option value="player">Player's color</option>
 				<option value="own">Own colors</option>
 			</Select>
 		{/if}
 		{#if STAGE_VIEWS.includes(selectedElementId)}
-			<ColorInput label="Stage" value={stageColor} on:change={(e) => (payload.css.stroke = e.detail)} />
+			<ColorInput label="Stage" value={stageColor} onchange={(color) => (payload.css.stroke = color)} />
 			{#if selectedElementId === CustomElement.InGamePlayerRadar || selectedElementId === CustomElement.InGamePlayerRadarAnimated}
 				<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
 			{/if}
 		{/if}
 		{#if playerChoices.length}
-			<Select label="Player" selected={playerChoice} on:change={(e) => pickPlayer(e.detail)}>
+			<Select label="Player" selected={playerChoice} onchange={pickPlayer}>
 				{#each playerChoices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
 			</Select>
 		{/if}
 		{#if list}
-			<NumberInput label="Row" min={1} max={MAX_ROWS} value={payload.row ?? 1} on:change={(e) => (payload.row = Math.round(e.detail))} />
+			<NumberInput label="Row" min={1} max={MAX_ROWS} value={payload.row ?? 1} onchange={(row) => (payload.row = Math.round(row))} />
 			<p class="note">{list}</p>
 			{#if lines}
 				<div class="prop">
 					<span>The list</span>
 					<div class="insets">
 						<!-- Not while typing: the 1 of 16 would leave one line. -->
-						<label class="inset" title="How many lines it has"><span>Rows</span><input type="number" min="1" max={MAX_ROWS} value={lines.rows} on:change={(e) => setRows('rows', e.currentTarget)} /></label>
-						<label class="inset" title="How many columns they stand in"><span>Columns</span><input type="number" min="1" max="4" value={lines.columns} on:change={(e) => setRows('columns', e.currentTarget)} /></label>
+						<label class="inset" title="How many lines it has"><span>Rows</span><input type="number" min="1" max={MAX_ROWS} value={lines.rows} onchange={(e) => setRows('rows', e.currentTarget)} /></label>
+						<label class="inset" title="How many columns they stand in"><span>Columns</span><input type="number" min="1" max="4" value={lines.columns} onchange={(e) => setRows('columns', e.currentTarget)} /></label>
 					</div>
 				</div>
 			{/if}
@@ -326,16 +333,16 @@
 			<a class="note underline" href="/obs/overlay/assets">Your asset packs</a>
 		{/if}
 		{#if rpsIconSettings}
-			<Select label="Look" selected={payload.rpsIconStyle ?? 'outline'} on:change={(e) => (payload.rpsIconStyle = e.detail)}>
+			<Select label="Look" selected={payload.rpsIconStyle ?? 'outline'} onchange={(look) => (payload.rpsIconStyle = look)}>
 				<option value="outline">Outline</option>
 				<option value="color">Colored</option>
 			</Select>
 			{#if (payload.rpsIconStyle ?? 'outline') === 'outline'}<ColorInput bind:valueConcat={payload.css.color} opacity />{/if}
 			{#each RPS_HANDS as { value, label } (value)}
 				<div class="hand">
-					<FileUpload fileName={`${selectedItemId}-${value}`} directory="image" {label} acceptedExtensions={PICTURES} on:change={(event) => (payload.rpsIcons = { ...payload.rpsIcons, [value]: event.detail })} />
+					<FileUpload fileName={`${selectedItemId}-${value}`} directory="image" {label} acceptedExtensions={PICTURES} onchange={(name) => (payload.rpsIcons = { ...payload.rpsIcons, [value]: name })} />
 					{#if payload.rpsIcons?.[value]}
-						<button class="btn-quiet" on:click={() => (payload.rpsIcons = { ...payload.rpsIcons, [value]: undefined })}>Use Froggi's</button>
+						<button class="btn-quiet" onclick={() => (payload.rpsIcons = { ...payload.rpsIcons, [value]: undefined })}>Use Froggi's</button>
 					{/if}
 				</div>
 			{/each}
@@ -356,7 +363,8 @@
 				<span>Align</span>
 				<div class="choices">
 					{#each ALIGN as { value, label, icon } (value)}
-						<button class="choice" title={label} aria-label={label} aria-pressed={(payload.class.alignment ?? 'justify-center') === value} on:click={() => (payload.class.alignment = value)}><svelte:component this={icon} size={16} /></button>
+						{@const SvelteComponent = icon}
+						<button class="choice" title={label} aria-label={label} aria-pressed={(payload.class.alignment ?? 'justify-center') === value} onclick={() => (payload.class.alignment = value)}><SvelteComponent size={16} /></button>
 					{/each}
 				</div>
 			</div>
@@ -381,7 +389,8 @@
 				<span>Align</span>
 				<div class="choices">
 					{#each ALIGN as { value, label, icon } (value)}
-						<button class="choice" title={label} aria-label={label} aria-pressed={(payload.class.alignment ?? 'justify-center') === value} on:click={() => (payload.class.alignment = value)}><svelte:component this={icon} size={16} /></button>
+						{@const SvelteComponent_1 = icon}
+						<button class="choice" title={label} aria-label={label} aria-pressed={(payload.class.alignment ?? 'justify-center') === value} onclick={() => (payload.class.alignment = value)}><SvelteComponent_1 size={16} /></button>
 					{/each}
 				</div>
 			</div>
@@ -468,11 +477,11 @@
 </Part>
 
 <Part name="Shown when" value={payload.visibility.selectedOptions.length ? `${payload.visibility.selectedOptions.length} condition${payload.visibility.selectedOptions.length > 1 ? 's' : ''}` : 'Always'}>
-	<VisibilitySelect conditions={payload.visibility.selectedOptions} on:update={(event) => (payload.visibility.selectedOptions = event.detail)} />
+	<VisibilitySelect conditions={payload.visibility.selectedOptions} onupdate={(conditions) => (payload.visibility.selectedOptions = conditions)} />
 	{#if payload.visibility.selectedOptions.length}
 		<AnimationInput bind:animation={payload.visibility.in} label="Comes in" max={ELEMENT_TRANSITION_LIMIT} />
 		<AnimationInput bind:animation={payload.visibility.out} label="Goes out" max={ELEMENT_TRANSITION_LIMIT} />
-		<button class="btn" on:click={() => test('shown')}>Test animation</button>
+		<button class="btn" onclick={() => test('shown')}>Test animation</button>
 	{/if}
 </Part>
 
@@ -482,10 +491,10 @@
 	{:else}
 		<div class="choices">
 			{#each animations as _, i}
-				<button class="choice" aria-pressed={animIndex === i} on:click={() => (animIndex = i)}>{animations.length > 1 ? i + 1 : 'Animation'}</button>
+				<button class="choice" aria-pressed={animIndex === i} onclick={() => (animIndex = i)}>{animations.length > 1 ? i + 1 : 'Animation'}</button>
 			{/each}
-			<button class="choice" title="Another animation that plays at other moments" aria-label="Add an animation" on:click={addAnimation}><Plus size={14} /></button>
-			{#if animIndex > 0}<button class="choice" on:click={removeAnimation}>Remove {animIndex + 1}</button>{/if}
+			<button class="choice" title="Another animation that plays at other moments" aria-label="Add an animation" onclick={addAnimation}><Plus size={14} /></button>
+			{#if animIndex > 0}<button class="choice" onclick={removeAnimation}>Remove {animIndex + 1}</button>{/if}
 		</div>
 		{#key animIndex}
 			{#if currentAnimation}
@@ -494,7 +503,7 @@
 					elementTriggers={currentAnimation.elementTriggers ?? []}
 					taken={takenByOthers}
 					elements={triggerElements}
-					on:update={handleTriggerUpdate}
+					onupdate={handleTriggerUpdate}
 				/>
 			{/if}
 			{#if animIndex === 0}
@@ -510,7 +519,7 @@
 			{/if}
 		{/key}
 	{/if}
-	<button class="btn" on:click={() => test('trigger')}>Test animation</button>
+	<button class="btn" onclick={() => test('trigger')}>Test animation</button>
 </Part>
 
 <Part name="Own CSS" value={payload.advancedStyling ? 'On' : 'Off'}>
@@ -524,8 +533,8 @@
 </Part>
 
 <div class="saved">
-	<button class="btn" on:click={saveStyle}>Save style</button>
-	<button class="btn" disabled={!savedStyle} title={savedStyle ? undefined : 'Save a style first'} on:click={useStyle}>Use saved style</button>
+	<button class="btn" onclick={saveStyle}>Save style</button>
+	<button class="btn" disabled={!savedStyle} title={savedStyle ? undefined : 'Save a style first'} onclick={useStyle}>Use saved style</button>
 </div>
 
 <style>

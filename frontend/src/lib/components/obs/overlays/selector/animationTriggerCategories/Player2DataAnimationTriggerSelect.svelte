@@ -1,33 +1,32 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import {
 		AnimationTrigger,
 		type SelectedAnimationTriggerCondition,
 	} from '$lib/models/types/animationOption';
 	import SelectAnimationTriggerOption from './SelectAnimationTriggerOption.svelte';
 
-	export let selectedOption: SelectedAnimationTriggerCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<AnimationTrigger>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+		onselect: (value: AnimationTrigger) => void;
 	}
+
+	let { selectedOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankPlayer2ConnectCodeChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankPlayer2ConnectCodeChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankPlayer2ConnectCodeChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankPlayer2RatingChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankPlayer2RatingChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankPlayer2RatingChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankPlayer2RankChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankPlayer2RankChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankPlayer2RankChange]}
+	{onselect}
 />

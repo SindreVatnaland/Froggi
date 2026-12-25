@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 import { at, closeAll, FALCO, FOX, froggi, game, mango, MARTH, SHEIK, stranger, zain } from './helpers/setHarness';
+import { svelteRuntime } from './helpers/svelteRuntime';
 import { FlowService } from '../../electron/services/flowService';
 import { ElectronCommandStore } from '../../electron/services/store/storeCommands';
 import { WebhookService } from '../../electron/services/webhookService';
@@ -51,53 +52,38 @@ const flows = (f: Froggi) => {
 	return { ...seen, state: () => service.gameStateObject(), scene: () => f.live.getStatsScene() };
 };
 
-// ── The overlay elements themselves: Froggi's own .svelte files, compiled as in the app, in a page of 20 lines ──
+// ── The overlay elements themselves: Froggi's own .svelte files, drawn as text by Svelte itself ──
 const root = process.cwd(), lib = path.join(root, 'frontend/src/lib');
-class FakeNode {
-	childNodes: FakeNode[] = []; parentNode: FakeNode | null = null; style = { setProperty() {} };
-	constructor(public data = '') {}
-	insertBefore(node: FakeNode, before: FakeNode | null) {
-		node.parentNode?.removeChild(node);
-		this.childNodes.splice(before ? this.childNodes.indexOf(before) : this.childNodes.length, 0, node);
-		node.parentNode = this;
-		return node;
-	}
-	appendChild(node: FakeNode) { return this.insertBefore(node, null); }
-	removeChild(node: FakeNode) { this.childNodes.splice(this.childNodes.indexOf(node), 1); node.parentNode = null; }
-	setAttribute(name: string, value: string) { if (name === 'src') this.data = value; } // a picture is its address
-	getAttribute() {} removeAttribute() {} addEventListener() {} removeEventListener() {}
-	get text(): string { return this.data + this.childNodes.map((node) => node.text).join(''); }
-}
 const svelte = (file: string, source = fs.readFileSync(path.join(lib, file), 'utf8'), stores: Record<string, unknown> = {}) => {
-	const compiler = require(path.join(root, 'frontend/node_modules/svelte/compiler.js'));
-	const plain = source.replace(/(<script[^>]*?)( lang="ts")([^>]*>)([\s\S]*?)<\/script>/g, (_, open, _lang, close, code) =>
-		`${open}${close}${ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true } }).outputText}</script>`);
+	const { js } = require(path.join(root, 'frontend/node_modules/svelte/compiler/index.js')).compile(source, { generate: 'server' });
 	const module = { exports: {} as any };
 	const load = (id: string): unknown => {
-		if (id === 'svelte/internal') return require(path.join(root, 'frontend/node_modules/svelte/internal/index.js'));
-		if (id.endsWith('TextElement.svelte')) return svelte('', '<slot />');
+		if (id.startsWith('svelte')) return svelteRuntime[id === 'svelte/internal/server' ? 'internal' : id.split('/').pop()!];
+		if (id.endsWith('TextElement.svelte')) return svelte('', '<script>let { children } = $props();</script>{@render children?.()}');
 		if (id.endsWith('store.svelte')) return Object.fromEntries(Object.entries(stores).map(([name, value]) => [name, { subscribe: (run: (value: unknown) => void) => (run(value), () => undefined) }]));
 		if (id.endsWith('colorOverlay')) return { colorOverlay: () => ({}) };
-		if (id.endsWith('.svelte')) return svelte('', '<script>export let player = undefined;</script>{player ? player.characterId : "nobody"}'); // an icon
+		if (id.endsWith('.svelte')) return svelte('', '<script>let { player } = $props();</script>{player ? player.characterId : "nobody"}'); // an icon
 		return require(id.replace('$lib', path.join(root, 'build_electron/frontend/src/lib')));
 	};
-	new Function('require', 'module', 'exports', compiler.compile(plain, { format: 'cjs', generate: 'dom' }).js.code)(load, module, module.exports);
+	const code = ts.transpileModule(js.code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+	new Function('require', 'module', 'exports', code)(load, module, module.exports);
 	return module.exports;
 };
-/** An element on the page: what it shows, also after its values changed. */
+/** An element on the page: what it shows (a picture is its address), also after its values changed. */
 const element = (file: string, elementId: number, props: object, stores = {}, data = {}) => {
-	Object.assign(globalThis, { document: { createTextNode: (text: string) => new FakeNode(String(text)), createElement: () => new FakeNode() } });
-	const target = new FakeNode();
-	const component = new (svelte(`components/obs/overlays/elementRender/${file}`, undefined, stores).default)({ target, props: { dataItem: { elementId, data: { image: {}, css: {}, ...data } }, defaultPreview: false, style: {}, ...props } });
-	return { text: () => target.text.trim(), set: async (next: object) => { component.$set(next); await new Promise((resolve) => setTimeout(resolve)); } };
+	const { default: Element } = svelte(`components/obs/overlays/elementRender/${file}`, undefined, stores);
+	const now = { dataItem: { elementId, data: { image: {}, css: {}, ...data } }, defaultPreview: false, style: {}, ...props };
+	const text = () => svelteRuntime.server.render(Element, { props: now }).body.replace(/<!--.*?-->/g, '').replace(/<img[^>]*? src="([^"]*)"[^>]*>/g, '$1').replace(/<[^>]+>/g, '').trim();
+	return { text, set: (next: object) => void Object.assign(now, next) };
 };
 
-/** Some `$: name = …` lines and functions of a page, run as they stand in its file. */
+/** Some `let name = $derived(…)` and functions of a page, run as they stand in its file. */
 const lines = (file: string, names: string[], values: object): any => {
 	const source = fs.readFileSync(path.join(root, 'frontend/src', file), 'utf8');
-	const code = names.map((name) => source.match(new RegExp(`^\\t(?:\\$: ${name} = .*(?:;|\\{\\n[\\s\\S]*?^\\t};)$|function ${name}\\([\\s\\S]*?^\\t}$)`, 'm'))![0].replace(/^\t\$: /, 'var '));
+	const code = names.map((name) => source.match(new RegExp(`^\\t(?:let ${name} = \\$derived.*(?:\\);|[({[]\\n[\\s\\S]*?^\\t[)}\\]][^\\n]*\\);)$|function ${name}\\([\\s\\S]*?^\\t}$)`, 'm'))![0].replace('\tlet ', 'var '));
 	const js = ts.transpileModule(code.join('\n'), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
-	return new Function(...Object.keys(values), `${js}; return { ${names.join(', ')} };`)(...Object.values(values));
+	const $derived = Object.assign((value: unknown) => value, { by: (make: () => unknown) => make() });
+	return new Function('$derived', ...Object.keys(values), `${js}; return { ${names.join(', ')} };`)($derived, ...Object.values(values));
 };
 
 beforeAll(() => void jest.spyOn(console, 'log').mockImplementation(() => undefined));

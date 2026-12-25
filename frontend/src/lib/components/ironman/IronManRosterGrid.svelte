@@ -5,36 +5,50 @@
 	import { IRONMAN_CHAR_NAMES, IRONMAN_CHAR_FALLBACK } from '$lib/models/types/ironman';
 
 	// A player's characters. In colour: still to play. Faded: won with (✓) or out (✕). A yellow frame: the one to play.
-	export let roster: IronManRoster;
-	export let settings: IronManSettings;
-	export let isLocal: boolean = true;
-	/** The friend's characters stay hidden until they have been played. */
-	export let obscured: boolean = false;
-	export let variant: IronManSettings['variant'] = 'standard';
-	/** The character in the game that runs. */
-	export let activeGameCharId: number | null = null;
-	/** Width of an icon ("6cqmin"). By the number of characters when it is null. */
-	export let iconSizeOverride: string | null = null;
-	export let cols: number | null = null;
-	/** Mark the character that is next. Off when they can be played in any order. */
-	export let showActiveMarker: boolean = true;
+	interface Props {
+		roster: IronManRoster;
+		settings: IronManSettings;
+		isLocal?: boolean;
+		/** The friend's characters stay hidden until they have been played. */
+		obscured?: boolean;
+		variant?: IronManSettings['variant'];
+		/** The character in the game that runs. */
+		activeGameCharId?: number | null;
+		/** Width of an icon ("6cqmin"). By the number of characters when it is null. */
+		iconSizeOverride?: string | null;
+		cols?: number | null;
+		/** Mark the character that is next. Off when they can be played in any order. */
+		showActiveMarker?: boolean;
+	}
+
+	let {
+		roster,
+		settings,
+		isLocal = true,
+		obscured = false,
+		variant = 'standard',
+		activeGameCharId = null,
+		iconSizeOverride = null,
+		cols = null,
+		showActiveMarker = true
+	}: Props = $props();
 
 	type Slot = IronManRoster['slots'][number];
 	const icon = (id: number) => `/image/characters/css/${IRONMAN_CHAR_FALLBACK[id] ?? id}.png`;
 
-	$: count = roster.slots.length;
-	$: size = iconSizeOverride ?? (count <= 8 ? '52px' : count <= 13 ? '46px' : count <= 18 ? '40px' : '36px');
-	$: gridCols = cols ?? (count <= 8 ? count : Math.ceil(count / (count <= 16 ? 2 : 3)));
+	let count = $derived(roster.slots.length);
+	let size = $derived(iconSizeOverride ?? (count <= 8 ? '52px' : count <= 13 ? '46px' : count <= 18 ? '40px' : '36px'));
+	let gridCols = $derived(cols ?? (count <= 8 ? count : Math.ceil(count / (count <= 16 ? 2 : 3))));
 
-	$: isHidden = (slot: Slot, i: number) => obscured && !isLocal && slot.characterId !== activeGameCharId
-		&& (variant === 'standard' ? !slot.depleted : !slot.completed && i > roster.currentIndex);
-	$: isNow = (slot: Slot, i: number) =>
-		slot.characterId === activeGameCharId || (showActiveMarker && i === roster.currentIndex && !slot.depleted && !slot.completed);
-	$: mark = (slot: Slot) =>
+	let isHidden = $derived((slot: Slot, i: number) => obscured && !isLocal && slot.characterId !== activeGameCharId
+		&& (variant === 'standard' ? !slot.depleted : !slot.completed && i > roster.currentIndex));
+	let isNow = $derived((slot: Slot, i: number) =>
+		slot.characterId === activeGameCharId || (showActiveMarker && i === roster.currentIndex && !slot.depleted && !slot.completed));
+	let mark = $derived((slot: Slot) =>
 		variant !== 'standard' ? (slot.completed ? '✓' : '')
 			: slot.depleted ? '✕'
 			: slot.stocksRemaining > 0 && slot.stocksRemaining < settings.stocksPerChar ? String(slot.stocksRemaining)
-			: '';
+			: '');
 </script>
 
 <div class="roster" style="grid-template-columns: repeat({gridCols}, max-content); --size: {size}">
@@ -46,13 +60,13 @@
 			class:slot--now={!hidden && isNow(slot, i)}
 			class:slot--gone={sign === '✓' || sign === '✕'}
 			title={hidden ? 'Hidden' : IRONMAN_CHAR_NAMES[slot.characterId] ?? ''}
-			in:scale={{ duration: 280, delay: i * 30, start: 0.5, easing: backOut }}
+			in:scale|global={{ duration: 280, delay: i * 30, start: 0.5, easing: backOut }}
 		>
 			{#if hidden}
 				<span class="hidden-char">?</span>
 			{:else}
 				<img src={icon(slot.characterId)} alt={IRONMAN_CHAR_NAMES[slot.characterId] ?? ''} />
-				{#if sign}<span class="mark" in:scale={{ duration: 260, start: 2, easing: backOut }}>{sign}</span>{/if}
+				{#if sign}<span class="mark" in:scale|global={{ duration: 260, start: 2, easing: backOut }}>{sign}</span>{/if}
 			{/if}
 		</div>
 	{/each}

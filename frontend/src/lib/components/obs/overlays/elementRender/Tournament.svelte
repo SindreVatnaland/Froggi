@@ -5,9 +5,13 @@
 	import TextElement from '../element/TextElement.svelte';
 
 	/** start.gg on stream, one fact an element. Without data there is nothing to see. */
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+	}
+
+	let { dataItem, defaultPreview, style }: Props = $props();
 </script>
 
 <TextElement {style} {dataItem}>{tournamentText(dataItem.elementId, defaultPreview ? SAMPLE_TOURNAMENT : $tournament, dataItem.data.row)}</TextElement>

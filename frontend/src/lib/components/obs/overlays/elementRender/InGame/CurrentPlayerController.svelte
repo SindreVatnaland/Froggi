@@ -7,20 +7,29 @@
 	import { memoryReadController } from '$lib/utils/store.svelte';
 	import { getControllerIndex } from '$lib/utils/controllerCommandHelper';
 
-	export let dataItem: GridContentItem;
-	export let style: GridContentItemStyle;
-	export let gameFrame: FrameEntryType | null | undefined;
-	export let playerIndex: number;
+	interface Props {
+		dataItem: GridContentItem;
+		style: GridContentItemStyle;
+		gameFrame: FrameEntryType | null | undefined;
+		playerIndex: number;
+	}
 
-	$: slippiPre = gameFrame?.players?.[playerIndex ?? 0]?.pre ?? null;
-	$: memPort = $memoryReadController?.[getControllerIndex($memoryReadController)];
-	$: buttonPresses = slippiPre ? getButtonPressesGame(slippiPre.buttons ?? 0) : memPort?.buttons;
-	$: analogL = slippiPre?.physicalLTrigger ?? memPort?.analogL ?? 0;
-	$: analogR = slippiPre?.physicalRTrigger ?? memPort?.analogR ?? 0;
-	$: joystickX = slippiPre?.joystickX ?? memPort?.analogJoystickX ?? 0;
-	$: joystickY = slippiPre?.joystickY ?? memPort?.analogJoystickY ?? 0;
-	$: cStickX = slippiPre?.cStickX ?? memPort?.analogCStickX ?? 0;
-	$: cStickY = slippiPre?.cStickY ?? memPort?.analogCStickY ?? 0;
+	let {
+		dataItem,
+		style,
+		gameFrame,
+		playerIndex
+	}: Props = $props();
+
+	let slippiPre = $derived(gameFrame?.players?.[playerIndex ?? 0]?.pre ?? null);
+	let memPort = $derived($memoryReadController?.[getControllerIndex($memoryReadController)]);
+	let buttonPresses = $derived(slippiPre ? getButtonPressesGame(slippiPre.buttons ?? 0) : memPort?.buttons);
+	let analogL = $derived(slippiPre?.physicalLTrigger ?? memPort?.analogL ?? 0);
+	let analogR = $derived(slippiPre?.physicalRTrigger ?? memPort?.analogR ?? 0);
+	let joystickX = $derived(slippiPre?.joystickX ?? memPort?.analogJoystickX ?? 0);
+	let joystickY = $derived(slippiPre?.joystickY ?? memPort?.analogJoystickY ?? 0);
+	let cStickX = $derived(slippiPre?.cStickX ?? memPort?.analogCStickX ?? 0);
+	let cStickY = $derived(slippiPre?.cStickY ?? memPort?.analogCStickY ?? 0);
 </script>
 
 {#if dataItem?.elementId === CustomElement.InGameCurrentPlayerControllerButtonA}

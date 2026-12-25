@@ -1,118 +1,113 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from '../../visibilityCategories/SelectVisibilityOption.svelte';
 
-	const dispatch = createEventDispatcher();
-
-	function select(customElement: CustomEvent<CustomElement>) {
-		dispatch('select', customElement.detail);
-	}
+	let { onselect }: { onselect: (value: CustomElement) => void } = $props();
 </script>
 
 <div class="flex flex-col gap-2">
 	<SelectOption
 		description="Player2 Number Of Dash Attack Executed"
 		value={CustomElement.PostGamePlayer2AttackCountDash}
-		on:select={select}
+		{onselect}
 	>
 		Dash Attack Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Jab-1 Executed"
 		value={CustomElement.PostGamePlayer2AttackCountJab}
-		on:select={select}
+		{onselect}
 	>
 		Jab-1 Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Jab-2 Executed"
 		value={CustomElement.PostGamePlayer2AttackCountJab2}
-		on:select={select}
+		{onselect}
 	>
 		Jab-2 Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Jab-3 Executed"
 		value={CustomElement.PostGamePlayer2AttackCountJab3}
-		on:select={select}
+		{onselect}
 	>
 		Jab-3 Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Multi Jabs Executed"
 		value={CustomElement.PostGamePlayer2AttackCountJabMulti}
-		on:select={select}
+		{onselect}
 	>
 		Jab-Multi Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Back Air Executed"
 		value={CustomElement.PostGamePlayer2AttackCountBair}
-		on:select={select}
+		{onselect}
 	>
 		Back Air Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Down Air Executed"
 		value={CustomElement.PostGamePlayer2AttackCountDair}
-		on:select={select}
+		{onselect}
 	>
 		Down Air Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Forward Air Executed"
 		value={CustomElement.PostGamePlayer2AttackCountFair}
-		on:select={select}
+		{onselect}
 	>
 		Forward Air Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Up Air Executed"
 		value={CustomElement.PostGamePlayer2AttackCountUair}
-		on:select={select}
+		{onselect}
 	>
 		Up Air Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Neutral Air Executed"
 		value={CustomElement.PostGamePlayer2AttackCountNair}
-		on:select={select}
+		{onselect}
 	>
 		Neutral Air Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Down Tilt Executed"
 		value={CustomElement.PostGamePlayer2AttackCountDsmash}
-		on:select={select}
+		{onselect}
 	>
 		Down Smash Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Forward Smash Executed"
 		value={CustomElement.PostGamePlayer2AttackCountFsmash}
-		on:select={select}
+		{onselect}
 	>
 		Forward Smash Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Up Smash Executed"
 		value={CustomElement.PostGamePlayer2AttackCountUsmash}
-		on:select={select}
+		{onselect}
 	>
 		Up Smash Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Down Tilt Executed"
 		value={CustomElement.PostGamePlayer2AttackCountDtilt}
-		on:select={select}
+		{onselect}
 	>
 		Down Tilt Count
 	</SelectOption>
 	<SelectOption
 		description="Player2 Number Of Forward Tilt Executed"
 		value={CustomElement.PostGamePlayer2AttackCountFtilt}
-		on:select={select}
+		{onselect}
 	>
 		Forward Tilt Count
 	</SelectOption>
@@ -120,7 +115,7 @@
 	<SelectOption
 		description="Player2 Number Of Up Tilt Executed"
 		value={CustomElement.PostGamePlayer2AttackCountUtilt}
-		on:select={select}
+		{onselect}
 	>
 		Up Tilt Count
 	</SelectOption>

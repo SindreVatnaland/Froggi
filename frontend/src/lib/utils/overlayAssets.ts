@@ -18,7 +18,7 @@ export function shownScene(overlay: Overlay | undefined, scene: LiveStatsScene):
 	return null;
 }
 
-/** Where an element stands, in whole grid units: svelte-grid ends the page with an error for one above the picture or between two rows. */
+/** Where an element stands, in whole units of the grid (utils/grid.ts), never above the picture. */
 export const wholeBox = ({ x, y, w, h }: Pick<GridContentItemConfig, 'x' | 'y' | 'w' | 'h'>) => ({
 	x: Math.round(x),
 	y: Math.max(0, Math.round(y)),

@@ -17,4 +17,4 @@
 	};
 </script>
 
-<button class="btn" on:click={saveReplayBuffer}>Save replay</button>
+<button class="btn" onclick={saveReplayBuffer}>Save replay</button>

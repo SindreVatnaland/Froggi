@@ -1,25 +1,26 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { forgetPage } from '$lib/utils/lastPage';
 	import { keepPlayer, ownPlayer, sideOf } from '$lib/utils/ownPlayer';
 	import { electronEmitter, isConnected, strikeSeat, strikeState, urls } from '$lib/utils/store.svelte';
 	import { isPlayed } from '$lib/utils/strikeStageStatus';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// The players' code: this setup's own, the same for everybody who plays here, or one set's (over Tailscale or ngrok). Each player
 	// taps their name once and gets their link. From then on their phone knows them and sits down by itself, also when they play
 	// the next match here.
-	$: key = $page.url.searchParams.get('k') ?? '';
-	$: s = $strikeState;
-	$: running = isPlayed(s);
-	$: oneSet = $page.url.protocol === 'https:';
-	$: names = s ? [s.p1Name, s.p2Name] : [];
+	let key = $derived($page.url.searchParams.get('k') ?? '');
+	let s = $derived($strikeState);
+	let running = $derived(isPlayed(s));
+	let oneSet = $derived($page.url.protocol === 'https:');
+	let names = $derived(s ? [s.p1Name, s.p2Name] : []);
 
-	let own = ownPlayer();
-	$: mine = sideOf(own?.names ?? [], names);
+	let own = $state(ownPlayer());
+	let mine = $derived(sideOf(own?.names ?? [], names));
 
 	/** Asked for: the place this phone has already, or the one of a name. 'seated' = on the way there. */
-	let asked: '' | 'again' | 'name' | 'seated' = '';
+	let asked = $state<'' | 'again' | 'name' | 'seated'>('');
 	const askAgain = () => {
 		asked = 'again';
 		strikeSeat.set(undefined);
@@ -31,7 +32,7 @@
 		$electronEmitter.emit('StationSeat', player, key);
 	};
 	/** The set this code was looked at for: an old one says so before anybody searches for their name. */
-	let checked = '';
+	let checked = $state('');
 	const check = () => {
 		if (checked === names.join()) return;
 		checked = names.join();
@@ -57,12 +58,15 @@
 		asked = 'seated';
 		keepPlayer({ names: own?.names ?? [], token });
 		// "Back" leads to the names, once: a page that has them below it already is replaced.
-		goto(`/set/p/${link}?t=${token}&k=${key}`, { replaceState: !!history.state?.below, state: { below: true } });
+		goto(`/set/p/${link}?t=${token}&k=${key}`, { replace: !!history.state?.below, state: { below: true } });
 	};
-	$: s, $isConnected, $strikeSeat, follow();
-	$: old = $strikeSeat === null && (asked === 'name' || (!asked && !!checked));
-	$: over = oneSet && !!s && !running;
-	$: if (old || over) forgetPage();
+	let old = $derived($strikeSeat === null && (asked === 'name' || (!asked && !!checked)));
+	let over = $derived(oneSet && !!s && !running);
+
+	watch(() => [s, $isConnected, $strikeSeat] as const, () => void follow());
+	watch(() => old || over, (gone) => {
+		if (gone) forgetPage();
+	});
 </script>
 
 <div class="station">
@@ -75,7 +79,7 @@
 		<p class="title">Who are you?</p>
 		{#each names as name, i}
 			{@const taken = (s.connectedPlayers ?? []).includes(i === 0 ? 1 : 2)}
-			<button on:click={() => sit(i === 0 ? 1 : 2)}>{name}{#if taken}<span class="note">has a phone here</span>{/if}</button>
+			<button onclick={() => sit(i === 0 ? 1 : 2)}>{name}{#if taken}<span class="note">has a phone here</span>{/if}</button>
 		{/each}
 		{#if s.round}<p>{s.round}, best of {s.bestOf}</p>{/if}
 	{:else if over}

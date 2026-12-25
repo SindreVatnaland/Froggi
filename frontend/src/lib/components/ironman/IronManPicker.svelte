@@ -1,21 +1,29 @@
 <script lang="ts">
 	import { IRONMAN_CHARS, IRONMAN_CHAR_NAMES, IRONMAN_CHAR_FALLBACK } from '$lib/models/types/ironman';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	/** The chosen characters, in play order. */
-	export let chars: number[];
-	export let size: number;
-	/** They are played in this order: shown below, and moved by dragging. */
-	export let ordered: boolean = false;
-	export let title: string = 'Your characters';
+	interface Props {
+		/** The chosen characters, in play order. */
+		chars: number[];
+		size: number;
+		/** They are played in this order: shown below, and moved by dragging. */
+		ordered?: boolean;
+		title?: string;
+	}
+
+	let {
+		chars = $bindable(),
+		size,
+		ordered = false,
+		title = 'Your characters'
+	}: Props = $props();
 
 	// As on Melee's own character select screen.
 	const rows = [[0, 9], [9, 19], [19, 26]].map(([from, to]) => IRONMAN_CHARS.slice(from, to));
 	const icon = (id: number) => `/image/characters/css/${IRONMAN_CHAR_FALLBACK[id] ?? id}.png`;
 
-	$: all = size === IRONMAN_CHARS.length;
-	$: if (all && chars.length !== size) chars = [...IRONMAN_CHARS];
-	$: if (chars.length > size) chars = chars.length === IRONMAN_CHARS.length ? [] : chars.slice(0, size);
-	$: full = chars.length >= size;
+	let all = $derived(size === IRONMAN_CHARS.length);
+	let full = $derived(chars.length >= size);
 
 	function toggle(id: number) {
 		if (all) return;
@@ -23,7 +31,7 @@
 		else if (!full) chars = [...chars, id];
 	}
 
-	let dragged: number | null = null;
+	let dragged: number | null = $state(null);
 	function drop(at: number) {
 		if (dragged === null) return;
 		const next = chars.filter((_, i) => i !== dragged);
@@ -31,6 +39,11 @@
 		chars = next;
 		dragged = null;
 	}
+
+	watch(() => [chars, size], () => {
+		if (all) chars.length !== size && (chars = [...IRONMAN_CHARS]);
+		else if (chars.length > size) chars = chars.length === IRONMAN_CHARS.length ? [] : chars.slice(0, size);
+	});
 </script>
 
 <div class="picker">
@@ -44,7 +57,7 @@
 						class:char--full={full && !chars.includes(id)}
 						aria-pressed={chars.includes(id)}
 						title={IRONMAN_CHAR_NAMES[id]}
-						on:click={() => toggle(id)}
+						onclick={() => toggle(id)}
 					>
 						<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} />
 					</button>
@@ -56,15 +69,15 @@
 		<p><b>Play order</b> <span class="note">drag to change</span></p>
 		<div class="order">
 			{#each chars as id, i (id)}
-				<!-- svelte-ignore a11y-no-static-element-interactions -->
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
 					class="char char--order"
 					class:char--first={i === 0}
 					draggable="true"
-					on:dragstart={() => (dragged = i)}
-					on:dragover|preventDefault
-					on:drop={() => drop(i)}
-					on:dragend={() => (dragged = null)}
+					ondragstart={() => (dragged = i)}
+					ondragover={(e) => e.preventDefault()}
+					ondrop={() => drop(i)}
+					ondragend={() => (dragged = null)}
 					title={IRONMAN_CHAR_NAMES[id]}
 				>
 					<img src={icon(id)} alt={IRONMAN_CHAR_NAMES[id]} />

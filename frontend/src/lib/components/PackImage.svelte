@@ -2,18 +2,31 @@
 	import { closeUpView, type Crop, type High } from '$lib/models/types/assetPack';
 	import type { ColorOverlay } from '$lib/models/types/overlay';
 	import { colorOverlay } from '$lib/utils/colorOverlay';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** A character's picture. `fit` "crop" = its close-up, as large as there is room for: a wider box shows more beside it, a higher one more of the body. */
-	export let src: string;
-	export let crop: Crop | undefined = undefined;
-	export let high: High | undefined = undefined;
-	export let fit: string = 'contain';
-	export let tint: ColorOverlay | undefined = undefined;
-	export let style = '';
-	export let alt = 'character';
+	interface Props {
+		src: string;
+		crop?: Crop | undefined;
+		high?: High | undefined;
+		fit?: string;
+		tint?: ColorOverlay | undefined;
+		style?: string;
+		alt?: string;
+	}
+
+	let {
+		src,
+		crop = undefined,
+		high = undefined,
+		fit = 'contain',
+		tint = undefined,
+		style = '',
+		alt = 'character'
+	}: Props = $props();
 
 	// The frame counts from the lower left corner, so the picture's height has to be known. Until the next one is loaded the last one stays.
-	let shown: { src: string; crop: Crop; high?: High; width: number; height: number } | undefined, next: HTMLImageElement | undefined, box: DOMRectReadOnly | undefined;
+	let shown: { src: string; crop: Crop; high?: High; width: number; height: number } | undefined = $state(), next: HTMLImageElement | undefined, box: DOMRectReadOnly | undefined = $state();
 	const load = (src: string, crop: Crop, high?: High) => {
 		if (shown?.src === src) return (next = undefined), void (shown = { ...shown, crop, high });
 		const picture = (next = new Image());
@@ -21,10 +34,11 @@
 		picture.onerror = () => next === picture && (shown = undefined);
 		picture.src = src;
 	};
-	$: close = fit === 'crop' && !!crop;
-	$: if (close && crop && typeof Image !== 'undefined') load(src, crop, high);
+	let close = $derived(fit === 'crop' && !!crop);
 	const visible = (yes: boolean) => (e: Event) => ((e.currentTarget as HTMLElement).style.visibility = yes ? '' : 'hidden');
 	const id = `tint-${Math.random().toString(36).slice(2)}`;
+
+	watch(() => [src, crop, high, close], () => { if (close && crop) load(src, crop, high); });
 </script>
 
 {#if close}
@@ -44,5 +58,5 @@
 	{/if}
 	</div>
 {:else}
-	<img use:colorOverlay={tint} class="h-full w-full" style={`object-fit: ${fit === 'crop' ? 'contain' : fit}; ${style}`} {src} {alt} on:load={visible(true)} on:error={visible(false)} />
+	<img use:colorOverlay={tint} class="h-full w-full" style={`object-fit: ${fit === 'crop' ? 'contain' : fit}; ${style}`} {src} {alt} onload={visible(true)} onerror={visible(false)} />
 {/if}

@@ -3,7 +3,7 @@ import type { CustomElement } from '../../frontend/src/lib/models/constants/cust
 import type { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { ElementPayload, GridContentItem, Overlay, PreviewOption } from '../../frontend/src/lib/models/types/overlay';
 import { COL, MIN, ROW } from '../../frontend/src/lib/models/const';
-import gridHelp from './gridHelp.js';
+import { freePlace, newBox } from '../../frontend/src/lib/utils/grid';
 import { newId } from './functions';
 
 /** Grid placement patch (grid is COL x COL units). Any omitted field keeps the item's current value. */
@@ -31,7 +31,7 @@ export const buildGridItem = (
 	itemId: string = newId(),
 ): GridContentItem => {
 	const item: GridContentItem = {
-		[COL]: gridHelp.item({ w: 24, h: 24, x: 0, y: 0, min: { w: MIN, h: MIN }, max: { y: COL - MIN, h: COL + 1 } }),
+		[COL]: newBox({ w: 24, h: 24 }),
 		id: itemId,
 		elementId,
 		data: payload,
@@ -39,7 +39,7 @@ export const buildGridItem = (
 	if (position) {
 		item[COL] = { ...item[COL], ...clampGridPosition(item[COL], position) };
 	} else {
-		item[COL] = { ...item[COL], ...gridHelp.findSpace(item, existingItems, COL) };
+		item[COL] = { ...item[COL], ...freePlace(item[COL], existingItems) };
 	}
 	return item;
 };

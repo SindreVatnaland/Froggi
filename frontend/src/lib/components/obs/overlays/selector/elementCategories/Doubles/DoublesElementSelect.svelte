@@ -1,10 +1,6 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from '../../visibilityCategories/SelectVisibilityOption.svelte';
-
-	const dispatch = createEventDispatcher();
-	const select = (e: CustomEvent<CustomElement>) => dispatch('select', e.detail);
 
 	// In singles a team is that one player.
 	const METRICS = [
@@ -46,13 +42,15 @@
 			),
 		})),
 	];
+
+	let { onselect }: { onselect: (value: CustomElement) => void } = $props();
 </script>
 
 <div class="flex flex-col gap-2">
 	{#each groups as g (g.title)}
 		<p class="heading">{g.title}</p>
 		{#each g.items as item (item.value)}
-			<SelectOption description={item.tip} value={item.value} on:select={select}>{item.label}</SelectOption>
+			<SelectOption description={item.tip} value={item.value} {onselect}>{item.label}</SelectOption>
 		{/each}
 	{/each}
 </div>

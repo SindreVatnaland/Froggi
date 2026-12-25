@@ -1,20 +1,21 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	/** The friend whose next game I wait for: a web address, or DIRECT. Kept while other pages are open. */
 	let waitingFor = '';
 </script>
 
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import {
 		bingoSession, bingoLobby, electronEmitter, currentPlayer,
 		urls, remoteAccess, ngrokStatus, tailscaleStatus, bingoLeaderboard,
 		ironManSession, ironManLobby, ironManLeaderboard, ironManCurrentChar,
 		froggiSettings, isElectron, twitchUsername, bingoVoteStates, pendingJoinCode, directState,
 	} from '$lib/utils/store.svelte';
-	import { dev } from '$app/environment';
+	import { dev } from '$app/env';
 	import { groupBy, shuffle } from 'lodash';
 	import { decryptUrl, isEncryptedHash } from '$lib/utils/urlCrypto';
 	import { DIRECT, shortCode } from '$lib/utils/shortCode';
-	import { onDestroy, onMount, tick } from 'svelte';
+	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { ChevronRight } from 'lucide-svelte';
 	import { generateBoard } from '$lib/utils/bingoGenerator';
 	import { getWinState } from '$lib/utils/bingoWinCondition';
@@ -37,40 +38,30 @@
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { hostSetup } from '$lib/utils/hostSetup';
 	import { waitingRow } from '$lib/utils/waitingRow';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	type Game = 'bingo' | 'ironman';
 
-	let selectedGame: Game | null = null;
+	let selectedGame: Game | null = $state(null);
 
 	// ── Alone, hosting, joined, or two players at this computer ──────────────
-	let connMode: 'idle' | 'host' | 'guest' | 'local' = waitingFor ? 'guest' : 'idle';
-	// This page was loaded again while a code is open. Not when I just left: only the state decides when this runs.
-	$: restoreDirect($directState);
+	let connMode = $state<'idle' | 'host' | 'guest' | 'local'>(waitingFor ? 'guest' : 'idle');
 	function restoreDirect(state: DirectState | null) {
 		if (!state || connMode !== 'idle') return;
 		connMode = state.role;
 		if (state.role === 'guest') guestPersistUrl = waitingFor = DIRECT;
 	}
-	$: mode = (connMode === 'idle' ? 'solo' : connMode) as 'solo' | 'host' | 'guest' | 'local';
-	$: open = $bingoSession ?? $bingoLobby ?? $ironManSession ?? $ironManLobby;
 
 	// Opened again while hosting or playing: back to where it was, with the same rules.
 	let restored = false;
-	$: if (open && !restored) {
-		restored = true;
-		if (connMode === 'idle' && open.role !== 'solo') connMode = open.role;
-		selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
-		settings = ($bingoSession ?? $bingoLobby)?.settings ?? settings;
-		imSettings = ($ironManSession ?? $ironManLobby)?.settings ?? imSettings;
-	}
 
 	// ── Joining a friend ──────────────────────────────────────────────────────
-	let guestPersistUrl = waitingFor;
-	let joinHash = '';
-	let joinConnecting = false;
-	let joinError = '';
+	let guestPersistUrl = $state(waitingFor);
+	let joinHash = $state('');
+	let joinConnecting = $state(false);
+	let joinError = $state('');
 	/** On the way to the host: until the game opens here, or ten seconds have passed. */
-	let connecting = false;
+	let connecting = $state(false);
 	let connectTimer: ReturnType<typeof setTimeout> | undefined;
 	let hostPollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -104,18 +95,6 @@
 	function stopWaiting() {
 		if (hostPollTimer) clearInterval(hostPollTimer);
 		hostPollTimer = null;
-	}
-
-	$: if (open) {
-		connecting = false;
-		stopWaiting();
-	}
-	// A guest is where the host is.
-	$: if (open && connMode === 'guest') selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
-	$: if (connMode === 'guest' && !open && !connecting && !joinConnecting) {
-		selectedGame = null;
-		if (guestPersistUrl) waitForGame(guestPersistUrl);
-		else connMode = 'idle';
 	}
 
 	function joined(url: string) {
@@ -170,17 +149,10 @@
 		$electronEmitter.emit('DirectLeave');
 	}
 
-	// A froggi://join/<code> link or Discord "Join" landed here.
-	$: if ($pendingJoinCode) {
-		joinHash = $pendingJoinCode;
-		pendingJoinCode.set(null);
-		void joinGame();
-	}
-
 	// ── Hosting ───────────────────────────────────────────────────────────────
 
 	// The popup that sets up ngrok or Tailscale, for a friend who can't come by the short code.
-	let hostSetupOpen = false;
+	let hostSetupOpen = $state(false);
 
 	function enterHostMode() {
 		connMode = 'host';
@@ -225,8 +197,6 @@
 		else $electronEmitter.emit('IronManStartLobby', imSettings);
 	}
 
-	$: setup = hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess);
-
 	// ── Bingo ─────────────────────────────────────────────────────────────────
 	const difficulties: BingoDifficulty[] = ['easy', 'medium', 'hard'];
 	const boardSizes: (3 | 4 | 5)[] = [3, 4, 5];
@@ -249,7 +219,7 @@
 		{ id: 'shuffle_untouched', label: 'Shuffle' },
 	];
 
-	let settings: BingoSettings = {
+	let settings: BingoSettings = $state({
 		mode: 'solo',
 		boardSize: 5,
 		difficulty: 'medium',
@@ -259,17 +229,11 @@
 		timer: { enabled: false, durationMinutes: 60 },
 		twitchEnabled: false,
 		twitchChannel: '',
-	};
+	});
 
 	/** A new preview only when these change, not with the timer or Twitch. */
 	const previewOf = (boardSize: BingoSettings['boardSize'], difficulty: BingoDifficulty, winCondition: BingoWinCondition) =>
-		generateBoard({ ...settings, boardSize, difficulty, winCondition });
-	$: ({ boardSize, difficulty, winCondition } = settings);
-	$: previewBoard = previewOf(boardSize, difficulty, winCondition);
-
-	// The host's rules go to the friend, who sees the same.
-	$: if (inLobby && mode === 'host') $electronEmitter.emit('BingoUpdateLobbySettings', settings);
-	$: if (mode === 'guest' && $bingoLobby?.settings) settings = $bingoLobby.settings;
+		untrack(() => generateBoard({ ...settings, boardSize, difficulty, winCondition }));
 
 	/** A new board. The service knows the names and the connection. */
 	function startBingo(role: BingoRole) {
@@ -286,8 +250,8 @@
 		});
 	}
 
-	let confirmingEnd = false;
-	let showingRestartSettings = false;
+	let confirmingEnd = $state(false);
+	let showingRestartSettings = $state(false);
 
 	/** Alone: back to the games. With a friend: back to the lobby, still together. */
 	function endBingo() {
@@ -297,20 +261,6 @@
 		$electronEmitter.emit('BingoEndToLobby');
 	}
 
-	$: inLobby = !!$bingoLobby && !$bingoSession;
-	$: session = $bingoSession;
-	$: board = session?.board ?? previewBoard;
-	$: isActive = !!session;
-	$: size = board.size;
-	$: role = session?.role ?? 'solo';
-	$: opponentConnected = session?.opponentConnected ?? false;
-	$: completedCount = board.tiles.filter((b) => b.completed).length;
-	$: activeWinCondition = session?.settings?.winCondition ?? settings.winCondition;
-	$: win = getWinState(board, activeWinCondition, role === 'solo');
-	$: hasWon = win.hasWon;
-	$: localPlayerName = session?.localName ?? 'You';
-	$: opponentPlayerName = session?.opponentName ?? 'Opponent';
-
 	function winConditionLabel(wc: BingoWinCondition | string): string {
 		if (wc === 'lockout') return 'Lockout';
 		if (wc === 'full') return 'Full board';
@@ -319,19 +269,9 @@
 	}
 
 	// ── The clock of the game that runs ───────────────────────────────────────
-	let now = Date.now();
-	let clock: ReturnType<typeof setInterval> | undefined;
-	$: running = session ? !session.endedAt : !!imSession && !imSession.endedAt;
-	$: {
-		clearInterval(clock);
-		now = Date.now();
-		if (running) clock = setInterval(() => (now = Date.now()), 1000);
-	}
+	let now = $state(Date.now());
 	const secondsOf = (game: { startedAt: number; endedAt?: number } | null, now: number) =>
 		game ? Math.max(0, Math.floor(((game.endedAt ?? now) - game.startedAt) / 1000)) : 0;
-	$: secondsLeft = session?.settings?.timer?.enabled
-		? Math.max(0, session.settings.timer.durationMinutes * 60 - secondsOf(session, now))
-		: null;
 
 	function formatTime(s: number): string {
 		const h = Math.floor(s / 3600);
@@ -340,14 +280,7 @@
 	}
 
 	// Win ad (SlippiAd after 10s)
-	let showWinAd = false;
-	let winAdTimer: ReturnType<typeof setTimeout> | null = null;
-	$: if (selectedGame === 'bingo' && hasWon && isActive && !showWinAd && !winAdTimer) {
-		winAdTimer = setTimeout(() => { showWinAd = true; winAdTimer = null; }, 10000);
-	} else if (!hasWon || !isActive) {
-		if (winAdTimer) { clearTimeout(winAdTimer); winAdTimer = null; }
-		showWinAd = false;
-	}
+	let showWinAd = $state(false);
 
 	onMount(() => {
 		$electronEmitter.emit('GetBingoLeaderboard');
@@ -358,29 +291,16 @@
 	onDestroy(() => {
 		stopWaiting();
 		clearTimeout(connectTimer);
-		clearInterval(clock);
-		if (winAdTimer) clearTimeout(winAdTimer);
-		if (teaserTimer) clearTimeout(teaserTimer);
 	});
 
-	// ── Chat votes ────────────────────────────────────────────────────────────
-	$: vote = role === 'guest' ? $bingoVoteStates?.guest : $bingoVoteStates?.host;
-	$: theirVote = role === 'solo' ? null : role === 'guest' ? $bingoVoteStates?.host : $bingoVoteStates?.guest;
-	let voteNow = Date.now();
-	let voteClock: ReturnType<typeof setInterval> | undefined;
-	$: {
-		clearInterval(voteClock);
-		voteNow = Date.now();
-		if (vote?.active) voteClock = setInterval(() => (voteNow = Date.now()), 1000);
-	}
-	$: voteSecondsLeft = vote?.active ? Math.max(0, Math.ceil((vote.durationMs - (voteNow - vote.startedAt)) / 1000)) : 0;
+	let voteNow = $state(Date.now());
 
 	// Teaser: typewriter for opponent watching a vote
 	const teaserWords = ['cooking', 'scheming', 'plotting', 'brewing', 'thinking', 'buzzing', 'at it', 'deciding'];
 	let teaserWordIdx = 0;
-	let teaserDisplayed = '';
+	let teaserDisplayed = $state('');
 	let teaserTyping = true;
-	let teaserTimer: ReturnType<typeof setTimeout> | null = null;
+	let teaserTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function teaserStep() {
 		const target = teaserWords[teaserWordIdx];
@@ -403,25 +323,11 @@
 		}
 	}
 
-	$: if (theirVote?.active) {
-		if (!teaserTimer) { teaserDisplayed = ''; teaserTyping = true; teaserStep(); }
-	} else if (teaserTimer) {
-		clearTimeout(teaserTimer);
-		teaserTimer = null;
-		teaserDisplayed = '';
-	}
-
-	// Keep settings in sync with saved Twitch username (only pre-fill, don't re-verify here)
-	$: if ($twitchUsername && !settings.twitchChannel) {
-		settings = { ...settings, twitchChannel: $twitchUsername };
-		twitchChannelStatus = 'idle';
-	}
-
 	function saveTwitchChannel(channel: string) {
 		$electronEmitter.emit('SaveTwitchUsername', channel);
 	}
 
-	let twitchChannelStatus: 'idle' | 'checking' | 'valid' | 'invalid' = 'idle';
+	let twitchChannelStatus: 'idle' | 'checking' | 'valid' | 'invalid' = $state('idle');
 	let _twitchVerifyTimer: ReturnType<typeof setTimeout> | null = null;
 
 	function onTwitchChannelInput() {
@@ -462,17 +368,12 @@
 		randomSync: 'shared',
 		carryOver: false,
 	};
-	let imSettings = { ...defaultIronManSettings };
+	let imSettings = $state({ ...defaultIronManSettings });
 	const imVariants: { value: IronManSettings['variant']; label: string; rule: string }[] = [
 		{ value: 'standard', label: 'Standard', rule: 'Lose a game, and that character is out' },
 		{ value: 'full_roster', label: 'Full roster', rule: 'Win a game with every character' },
 		{ value: 'challenge', label: 'Challenge', rule: 'Win with every character in a row. One loss, and you start over' },
 	];
-	$: imAvailableVariants = connMode === 'idle' ? imVariants.filter(v => v.value !== 'standard') :
-		connMode === 'local' ? imVariants.filter(v => v.value !== 'challenge') :
-		imVariants;
-	$: if (connMode === 'idle' && imSettings.variant === 'standard') imSettings = { ...imSettings, variant: 'full_roster' };
-	$: if (connMode === 'local' && imSettings.variant === 'challenge') imSettings = { ...imSettings, variant: 'standard' };
 	const imOrderOptions: { value: IronManSettings['charOrder']; label: string }[] = [
 		{ value: 'free', label: 'Free' },
 		{ value: 'fixed', label: 'Fixed' },
@@ -488,37 +389,8 @@
 	];
 	const imRosterSizes = [5, 7, 11, 15, 25, 26] as const;
 
-	let imSelectedChars: number[] = [];
-	let imSelectedCharsP2: number[] = [];
-
-	// The host's rules go to the friend, who sees the same. A running game keeps its own.
-	$: if (imInLobby && mode === 'host') $electronEmitter.emit('IronManUpdateLobbySettings', imSettings);
-	$: if (mode === 'guest' && $ironManLobby?.settings) imSettings = $ironManLobby.settings;
-	$: if (imSession) imSettings = imSession.settings;
-
-	$: imSession = $ironManSession;
-	$: imIsActive = !!imSession;
-	$: imInLobby = !!$ironManLobby && !imSession;
-	$: imRole = imSession?.role ?? 'solo';
-	$: imOnline = imRole === 'host' || imRole === 'guest';
-	$: imWinner = imSession?.winner ?? null;
-	$: imLocalName = imSession?.localName ?? 'You';
-	$: imOpponentName = imSession?.opponentName ?? 'Opponent';
-	$: imRandomChars = imSettings.charSelection === 'random';
-	$: imIsSharedRandom = imRandomChars && imSettings.randomSync === 'shared';
-	$: imCanStart = imRandomChars || (imSelectedChars.length === imSettings.rosterSize
-		&& (connMode !== 'local' || imSelectedCharsP2.length === imSettings.rosterSize));
-
-	$: imDone = (roster: IronManRoster | null) =>
-		roster?.slots.filter((slot) => (imSettings.variant === 'standard' ? !slot.depleted : slot.completed)).length ?? 0;
-
-	$: imLobbyText = ((lobby) => {
-		const name = lobby?.opponentName ?? 'Your friend';
-		if (!lobby?.opponentConnected) return 'Waiting for your friend to join.';
-		if (mode === 'guest' && imIsSharedRandom) return `You both get the same characters when ${name} presses Start.`;
-		const status = !lobby.opponentReady ? 'is here' : mode === 'host' ? 'is ready' : 'has started';
-		return `${name} ${status}. ${imRandomChars ? 'Press' : 'Choose your characters and press'} ${mode === 'host' ? 'Start' : 'Ready'}.`;
-	})($ironManLobby);
+	let imSelectedChars: number[] = $state([]);
+	let imSelectedCharsP2: number[] = $state([]);
 
 	function imBuildRoster(chosen: number[]): IronManRoster {
 		const chars = imRandomChars ? shuffle(IRONMAN_CHARS).slice(0, imSettings.rosterSize) : chosen;
@@ -564,40 +436,8 @@
 		full: 'Somebody else is in this game already. Froggi keeps trying.',
 		offline: 'No connection. Check your internet.',
 	};
-	$: friend = ((session ?? imSession)?.opponentName ?? ($bingoLobby ?? $ironManLobby)?.opponentName) || 'Your friend';
-	/** `waits`: the friend is here, and only I can go on. */
-	$: status = ((): { dot: string; text: string; waits?: boolean } | null => {
-		if (connMode !== 'host' && connMode !== 'guest') return null;
-		const game = session ?? imSession;
-		if (game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
-		if (imSession && !imSession.opponentRoster) return { dot: 'dot-ok', text: `${friend} chooses their characters. Games count once they are ready.` };
-		if (game) return { dot: 'dot-ok', text: `${friend} is connected.` };
-		if (connecting || joinConnecting) return { dot: '', text: 'Connecting…' };
-		if (imInLobby) return { dot: $ironManLobby?.opponentConnected ? 'dot-ok' : '', text: imLobbyText, waits: !!$ironManLobby?.opponentConnected && !(mode === 'guest' && imIsSharedRandom) };
-		if (inLobby && $bingoLobby?.opponentConnected) return { dot: 'dot-ok', text: `${friend} is here. ${mode === 'host' ? 'Press Start when you are ready.' : 'The game starts when they press Start.'}`, waits: mode === 'host' };
-		const direct = $directState?.status ?? 'connected'; // joined by a long code
-		if (connMode === 'guest') return { dot: direct === 'connected' ? 'dot-ok' : direct === 'blocked' || direct === 'offline' ? 'dot-danger' : '', text: guestTexts[direct] };
-		if ($directState?.status === 'connected') return { dot: 'dot-ok', text: 'Your friend is here. Choose a game.', waits: true };
-		if ($directState?.status === 'blocked') return { dot: 'dot-danger', text: 'Your networks allow no direct connection. Send your friend the long code.' };
-		if ($directState?.status === 'offline') return { dot: 'dot-danger', text: 'Your code is not online. Check your internet, or use the long code.' };
-		return { dot: '', text: 'Waiting for your friend to join.' };
-	})();
 
 	const waits = waitingRow();
-	$: waits.set(status?.waits ? 3 : 0);
-	/** The button that starts the chosen game: beside the title, or in the row that says that the friend waits. */
-	$: begin = selectedGame === 'bingo' && connMode !== 'guest' ? { says: 'Start', can: connMode !== 'host' || !!$bingoLobby?.opponentConnected, go: () => startBingo(connMode === 'host' ? 'host' : 'solo') }
-		: selectedGame === 'ironman' && !(connMode === 'guest' && imIsSharedRandom) ? { says: connMode === 'guest' ? 'Ready' : 'Start', can: imCanStart && ((connMode !== 'host' && connMode !== 'guest') || !!$ironManLobby?.opponentConnected), go: () => imStart(mode) }
-		: null;
-
-	$: title = selectedGame === 'bingo' ? 'Bingo' : selectedGame === 'ironman' ? 'Iron Man'
-		: connMode === 'host' ? 'Host a game' : connMode === 'guest' ? "Your friend's game" : 'Minigames';
-	$: lead = selectedGame === 'bingo' && isActive ? `${completedCount} of ${board.tiles.length} tiles, ${winConditionLabel(activeWinCondition)}, ${board.difficulty}`
-		: selectedGame === 'ironman' && imSession ? `${imVariantLabel(imSettings.variant)}, ${imSession.localRoster.slots.length} characters, ${formatTime(secondsOf(imSession, now))}`
-		: '';
-	/** What the chosen way to play means, under the choices. */
-	$: rule = selectedGame === 'bingo' ? winConditions.find(({ value }) => value === settings.winCondition)?.rule
-		: imVariants.find(({ value }) => value === imSettings.variant)?.rule;
 
 	const imVariantLabel = (variant: IronManSettings['variant']) => imVariants.find(({ value }) => value === variant)?.label;
 
@@ -607,30 +447,14 @@
 		isCurrent: boolean;
 		entries: { timeSeconds: number; completedAt: number; version: string }[];
 	}
-	let showTimes = false;
-
-	$: bingoTimes = Object.entries($bingoLeaderboard.records).map(([key, entries]): Times => {
-		const [boardSize, winCondition, difficulty] = key.split('_');
-		return {
-			title: `${boardSize}×${boardSize}, ${winConditionLabel(winCondition)}, ${difficulty}`,
-			isCurrent: key === `${settings.boardSize}_${settings.winCondition}_${settings.difficulty}`,
-			entries,
-		};
-	});
-	$: ironManTimes = Object.entries(groupBy(imSettings.variant === 'challenge' ? $ironManLeaderboard.records : $ironManLeaderboard.fullRosterRecords, 'rosterSize'))
-		.map(([rosterSize, entries]): Times => ({
-			title: `${imVariantLabel(imSettings.variant)}, ${rosterSize} characters`,
-			isCurrent: Number(rosterSize) === imSettings.rosterSize,
-			entries,
-		}));
-	$: times = (selectedGame === 'ironman' ? ironManTimes : bingoTimes).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent));
+	let showTimes = $state(false);
 
 	function formatDate(ts: number): string {
 		return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: '2-digit' });
 	}
 
 	// ── Rules ─────────────────────────────────────────────────────────────────
-	let showRules = false;
+	let showRules = $state(false);
 	const rules: Record<Game, { title: string; text?: string; list?: [string, string][] }[]> = {
 		bingo: [
 			{ title: 'Goal', text: 'Play your own games on Slippi and complete the challenges on the board. A friend plays the same board, and the first to reach the goal wins.' },
@@ -659,52 +483,237 @@
 			{ title: 'Carry-over', text: 'In Standard, the winner keeps the stocks they lost: they SD down to the stocks they had left when the next game starts.' },
 		],
 	};
+	let open = $derived($bingoSession ?? $bingoLobby ?? $ironManSession ?? $ironManLobby);
+	let mode = $derived((connMode === 'idle' ? 'solo' : connMode) as 'solo' | 'host' | 'guest' | 'local');
+	let setup = $derived(hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess));
+	let { boardSize, difficulty, winCondition } = $derived(settings);
+	let previewBoard = $derived(previewOf(boardSize, difficulty, winCondition));
+	let inLobby = $derived(!!$bingoLobby && !$bingoSession);
+	let session = $derived($bingoSession);
+	let board = $derived(session?.board ?? previewBoard);
+	let isActive = $derived(!!session);
+	let size = $derived(board.size);
+	let role = $derived(session?.role ?? 'solo');
+	let opponentConnected = $derived(session?.opponentConnected ?? false);
+	let completedCount = $derived(board.tiles.filter((b) => b.completed).length);
+	let activeWinCondition = $derived(session?.settings?.winCondition ?? settings.winCondition);
+	let win = $derived(getWinState(board, activeWinCondition, role === 'solo'));
+	let hasWon = $derived(win.hasWon);
+	let localPlayerName = $derived(session?.localName ?? 'You');
+	let opponentPlayerName = $derived(session?.opponentName ?? 'Opponent');
+	let imSession = $derived($ironManSession);
+	let running = $derived(session ? !session.endedAt : !!imSession && !imSession.endedAt);
+	let secondsLeft = $derived(session?.settings?.timer?.enabled
+		? Math.max(0, session.settings.timer.durationMinutes * 60 - secondsOf(session, now))
+		: null);
+	// ── Chat votes ────────────────────────────────────────────────────────────
+	let vote = $derived(role === 'guest' ? $bingoVoteStates?.guest : $bingoVoteStates?.host);
+	let theirVote = $derived(role === 'solo' ? null : role === 'guest' ? $bingoVoteStates?.host : $bingoVoteStates?.guest);
+	let voteSecondsLeft = $derived(vote?.active ? Math.max(0, Math.ceil((vote.durationMs - (voteNow - vote.startedAt)) / 1000)) : 0);
+	let imAvailableVariants = $derived(connMode === 'idle' ? imVariants.filter(v => v.value !== 'standard') :
+		connMode === 'local' ? imVariants.filter(v => v.value !== 'challenge') :
+		imVariants);
+	let imInLobby = $derived(!!$ironManLobby && !imSession);
+	let imIsActive = $derived(!!imSession);
+	let imRole = $derived(imSession?.role ?? 'solo');
+	let imOnline = $derived(imRole === 'host' || imRole === 'guest');
+	let imWinner = $derived(imSession?.winner ?? null);
+	let imLocalName = $derived(imSession?.localName ?? 'You');
+	let imOpponentName = $derived(imSession?.opponentName ?? 'Opponent');
+	let imRandomChars = $derived(imSettings.charSelection === 'random');
+	let imIsSharedRandom = $derived(imRandomChars && imSettings.randomSync === 'shared');
+	let imCanStart = $derived(imRandomChars || (imSelectedChars.length === imSettings.rosterSize
+		&& (connMode !== 'local' || imSelectedCharsP2.length === imSettings.rosterSize)));
+	let imDone = $derived((roster: IronManRoster | null) =>
+		roster?.slots.filter((slot) => (imSettings.variant === 'standard' ? !slot.depleted : slot.completed)).length ?? 0);
+	let imLobbyText = $derived(((lobby) => {
+		const name = lobby?.opponentName ?? 'Your friend';
+		if (!lobby?.opponentConnected) return 'Waiting for your friend to join.';
+		if (mode === 'guest' && imIsSharedRandom) return `You both get the same characters when ${name} presses Start.`;
+		const status = !lobby.opponentReady ? 'is here' : mode === 'host' ? 'is ready' : 'has started';
+		return `${name} ${status}. ${imRandomChars ? 'Press' : 'Choose your characters and press'} ${mode === 'host' ? 'Start' : 'Ready'}.`;
+	})($ironManLobby));
+	let friend = $derived(((session ?? imSession)?.opponentName ?? ($bingoLobby ?? $ironManLobby)?.opponentName) || 'Your friend');
+	/** `waits`: the friend is here, and only I can go on. */
+	let status = $derived(((): { dot: string; text: string; waits?: boolean } | null => {
+		if (connMode !== 'host' && connMode !== 'guest') return null;
+		const game = session ?? imSession;
+		if (game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
+		if (imSession && !imSession.opponentRoster) return { dot: 'dot-ok', text: `${friend} chooses their characters. Games count once they are ready.` };
+		if (game) return { dot: 'dot-ok', text: `${friend} is connected.` };
+		if (connecting || joinConnecting) return { dot: '', text: 'Connecting…' };
+		if (imInLobby) return { dot: $ironManLobby?.opponentConnected ? 'dot-ok' : '', text: imLobbyText, waits: !!$ironManLobby?.opponentConnected && !(mode === 'guest' && imIsSharedRandom) };
+		if (inLobby && $bingoLobby?.opponentConnected) return { dot: 'dot-ok', text: `${friend} is here. ${mode === 'host' ? 'Press Start when you are ready.' : 'The game starts when they press Start.'}`, waits: mode === 'host' };
+		const direct = $directState?.status ?? 'connected'; // joined by a long code
+		if (connMode === 'guest') return { dot: direct === 'connected' ? 'dot-ok' : direct === 'blocked' || direct === 'offline' ? 'dot-danger' : '', text: guestTexts[direct] };
+		if ($directState?.status === 'connected') return { dot: 'dot-ok', text: 'Your friend is here. Choose a game.', waits: true };
+		if ($directState?.status === 'blocked') return { dot: 'dot-danger', text: 'Your networks allow no direct connection. Send your friend the long code.' };
+		if ($directState?.status === 'offline') return { dot: 'dot-danger', text: 'Your code is not online. Check your internet, or use the long code.' };
+		return { dot: '', text: 'Waiting for your friend to join.' };
+	})());
+	/** The button that starts the chosen game: beside the title, or in the row that says that the friend waits. */
+	let begin = $derived(selectedGame === 'bingo' && connMode !== 'guest' ? { says: 'Start', can: connMode !== 'host' || !!$bingoLobby?.opponentConnected, go: () => startBingo(connMode === 'host' ? 'host' : 'solo') }
+		: selectedGame === 'ironman' && !(connMode === 'guest' && imIsSharedRandom) ? { says: connMode === 'guest' ? 'Ready' : 'Start', can: imCanStart && ((connMode !== 'host' && connMode !== 'guest') || !!$ironManLobby?.opponentConnected), go: () => imStart(mode) }
+		: null);
+	let title = $derived(selectedGame === 'bingo' ? 'Bingo' : selectedGame === 'ironman' ? 'Iron Man'
+		: connMode === 'host' ? 'Host a game' : connMode === 'guest' ? "Your friend's game" : 'Minigames');
+	let lead = $derived(selectedGame === 'bingo' && isActive ? `${completedCount} of ${board.tiles.length} tiles, ${winConditionLabel(activeWinCondition)}, ${board.difficulty}`
+		: selectedGame === 'ironman' && imSession ? `${imVariantLabel(imSettings.variant)}, ${imSession.localRoster.slots.length} characters, ${formatTime(secondsOf(imSession, now))}`
+		: '');
+	/** What the chosen way to play means, under the choices. */
+	let rule = $derived(selectedGame === 'bingo' ? winConditions.find(({ value }) => value === settings.winCondition)?.rule
+		: imVariants.find(({ value }) => value === imSettings.variant)?.rule);
+	let bingoTimes = $derived(Object.entries($bingoLeaderboard.records).map(([key, entries]): Times => {
+		const [boardSize, winCondition, difficulty] = key.split('_');
+		return {
+			title: `${boardSize}×${boardSize}, ${winConditionLabel(winCondition)}, ${difficulty}`,
+			isCurrent: key === `${settings.boardSize}_${settings.winCondition}_${settings.difficulty}`,
+			entries,
+		};
+	}));
+	let ironManTimes = $derived(Object.entries(groupBy(imSettings.variant === 'challenge' ? $ironManLeaderboard.records : $ironManLeaderboard.fullRosterRecords, 'rosterSize'))
+		.map(([rosterSize, entries]): Times => ({
+			title: `${imVariantLabel(imSettings.variant)}, ${rosterSize} characters`,
+			isCurrent: Number(rosterSize) === imSettings.rosterSize,
+			entries,
+		})));
+	let times = $derived((selectedGame === 'ironman' ? ironManTimes : bingoTimes).sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent)));
+
+	// This page was loaded again while a code is open. Not when I just left: only the state decides when this runs.
+	watch(() => $directState, restoreDirect);
+	watch(() => open, (game) => {
+		if (!game) return;
+		if (!restored) {
+			restored = true;
+			if (connMode === 'idle' && game.role !== 'solo') connMode = game.role;
+			selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
+			settings = ($bingoSession ?? $bingoLobby)?.settings ?? settings;
+			imSettings = ($ironManSession ?? $ironManLobby)?.settings ?? imSettings;
+		}
+		connecting = false;
+		stopWaiting();
+	});
+	watch(() => [connMode, open, connecting, joinConnecting, guestPersistUrl] as const, () => {
+		if (connMode !== 'guest') return;
+		if (open) selectedGame = $bingoSession || $bingoLobby ? 'bingo' : 'ironman';
+		else if (!connecting && !joinConnecting) {
+			selectedGame = null;
+			if (guestPersistUrl) waitForGame(guestPersistUrl);
+			else connMode = 'idle';
+		}
+	});
+	// A guest is where the host is.
+	// A froggi://join/<code> link or Discord "Join" landed here.
+	watch(() => $pendingJoinCode, (code) => {
+		if (!code) return;
+		joinHash = code;
+		pendingJoinCode.set(null);
+		void joinGame();
+	});
+	watch(() => [mode, $bingoLobby] as const, ([how, lobby]) => {
+		if (how === 'guest' && lobby?.settings) settings = lobby.settings;
+	});
+	// Keep settings in sync with saved Twitch username (only pre-fill, don't re-verify here)
+	watch(() => [$twitchUsername, settings.twitchChannel] as const, ([name, channel]) => {
+		if (!name || channel) return;
+		settings.twitchChannel = name;
+		twitchChannelStatus = 'idle';
+	});
+	// The host's rules go to the friend, who sees the same.
+	watch(() => inLobby && mode === 'host' && $state.snapshot(settings), (now) => {
+		if (now) $electronEmitter.emit('BingoUpdateLobbySettings', now);
+	});
+	watch(() => running, (on) => {
+		now = Date.now();
+		if (!on) return;
+		const clock = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(clock);
+	});
+	watch(() => hasWon && isActive, (won) => {
+		showWinAd = false;
+		if (!won) return;
+		const timer = setTimeout(() => (showWinAd = true), 10000);
+		return () => clearTimeout(timer);
+	});
+	watch(() => vote, (now) => {
+		voteNow = Date.now();
+		if (!now?.active) return;
+		const clock = setInterval(() => (voteNow = Date.now()), 1000);
+		return () => clearInterval(clock);
+	});
+	watch(() => !!theirVote?.active, (active) => {
+		teaserDisplayed = '';
+		if (!active) return;
+		teaserTyping = true;
+		teaserStep();
+		return () => clearTimeout(teaserTimer);
+	});
+	// Standard needs two players, Challenge one.
+	watch(() => [connMode, imSettings.variant] as const, ([how, variant]) => {
+		if (how === 'idle' && variant === 'standard') imSettings.variant = 'full_roster';
+		if (how === 'local' && variant === 'challenge') imSettings.variant = 'standard';
+	});
+	watch(() => [mode, $ironManLobby] as const, ([how, lobby]) => {
+		if (how === 'guest' && lobby?.settings) imSettings = lobby.settings;
+	});
+	watch(() => imSession, (game) => {
+		if (game) imSettings = game.settings;
+	});
+	// The host's rules go to the friend, who sees the same. A running game keeps its own.
+	watch(() => imInLobby && mode === 'host' && $state.snapshot(imSettings), (now) => {
+		if (now) $electronEmitter.emit('IronManUpdateLobbySettings', now);
+	});
+	watch(() => (status?.waits ? 3 : 0), waits.set);
 </script>
 
 <HostSetupModal bind:open={hostSetupOpen} {setup} />
 
 <Page {title} {lead}>
-	<svelte:fragment slot="back">
-		{#if isActive || imIsActive}<BackButton />
-		{:else if connMode === 'guest'}<BackButton label="Leave" action={disconnectGuest} />
-		{:else if selectedGame}<BackButton label={connMode === 'host' ? 'Choose another game' : 'Minigames'} action={backToGames} />
-		{:else if connMode === 'host'}<BackButton label="Stop hosting" action={leaveHostMode} />
-		{:else}<BackButton />{/if}
-	</svelte:fragment>
+	{#snippet back()}
+	
+			{#if isActive || imIsActive}<BackButton />
+			{:else if connMode === 'guest'}<BackButton label="Leave" action={disconnectGuest} />
+			{:else if selectedGame}<BackButton label={connMode === 'host' ? 'Choose another game' : 'Minigames'} action={backToGames} />
+			{:else if connMode === 'host'}<BackButton label="Stop hosting" action={leaveHostMode} />
+			{:else}<BackButton />{/if}
+		
+	{/snippet}
 
-	<svelte:fragment slot="actions">
-		{#if selectedGame && confirmingEnd}
-			<span class="note">{connMode === 'guest' ? 'Leave' : 'End'} the game?</span>
-			<button class="btn" on:click={() => (confirmingEnd = false)}>Cancel</button>
-			<button class="btn btn-main" on:click={connMode === 'guest' ? disconnectGuest : selectedGame === 'bingo' ? endBingo : endIronMan}>
-				{connMode === 'guest' ? 'Leave' : 'End'}
-			</button>
-		{:else if selectedGame && showingRestartSettings}
-			<button class="btn" on:click={() => (showingRestartSettings = false)}>Cancel</button>
-			<button class="btn btn-main" on:click={() => startBingo(role)}>Restart</button>
-		{:else if selectedGame}
-			<button class="btn" on:click={() => (showRules = true)}>Rules</button>
-			{#if connMode === 'idle'}<button class="btn" on:click={() => (showTimes = true)}>Best times</button>{/if}
-			{#if isActive || imIsActive}
-				{#if isActive && connMode !== 'guest'}<button class="btn" on:click={() => (showingRestartSettings = true)}>New game</button>{/if}
-				<button class="btn" on:click={() => (confirmingEnd = true)}>{connMode === 'guest' ? 'Leave' : 'End'}</button>
-			{:else if begin && !status?.waits}
-				<button class="btn btn-main" disabled={!begin.can} on:click={begin.go}>{begin.says}</button>
+	{#snippet actions()}
+	
+			{#if selectedGame && confirmingEnd}
+				<span class="note">{connMode === 'guest' ? 'Leave' : 'End'} the game?</span>
+				<button class="btn" onclick={() => (confirmingEnd = false)}>Cancel</button>
+				<button class="btn btn-main" onclick={connMode === 'guest' ? disconnectGuest : selectedGame === 'bingo' ? endBingo : endIronMan}>
+					{connMode === 'guest' ? 'Leave' : 'End'}
+				</button>
+			{:else if selectedGame && showingRestartSettings}
+				<button class="btn" onclick={() => (showingRestartSettings = false)}>Cancel</button>
+				<button class="btn btn-main" onclick={() => startBingo(role)}>Restart</button>
+			{:else if selectedGame}
+				<button class="btn" onclick={() => (showRules = true)}>Rules</button>
+				{#if connMode === 'idle'}<button class="btn" onclick={() => (showTimes = true)}>Best times</button>{/if}
+				{#if isActive || imIsActive}
+					{#if isActive && connMode !== 'guest'}<button class="btn" onclick={() => (showingRestartSettings = true)}>New game</button>{/if}
+					<button class="btn" onclick={() => (confirmingEnd = true)}>{connMode === 'guest' ? 'Leave' : 'End'}</button>
+				{:else if begin && !status?.waits}
+					<button class="btn btn-main" disabled={!begin.can} onclick={begin.go}>{begin.says}</button>
+				{/if}
 			{/if}
-		{/if}
-	</svelte:fragment>
+		
+	{/snippet}
 
 	<div class="parts">
 		{#if status?.waits}
 			<div class="frame row wrap" class:row-waits={$waits} role="status">
 				<span class="grow">{status.text}</span>
-				{#if begin}<button class="btn btn-main" disabled={!begin.can} on:click={begin.go}>{begin.says}</button>{/if}
+				{#if begin}<button class="btn btn-main" disabled={!begin.can} onclick={begin.go}>{begin.says}</button>{/if}
 			</div>
 		{:else if status}
 			<p class="status" role="status">
-				<span class="dot {status.dot}" /> {status.text}
+				<span class="dot {status.dot}"></span> {status.text}
 				{#if dev && inLobby && mode === 'host' && !$bingoLobby?.opponentConnected}
-					<button class="btn-quiet" on:click={() => $electronEmitter.emit('BingoDevSimulateOpponent')}>Simulate a friend</button>
+					<button class="btn-quiet" onclick={() => $electronEmitter.emit('BingoDevSimulateOpponent')}>Simulate a friend</button>
 				{/if}
 			</p>
 		{/if}
@@ -716,11 +725,11 @@
 		<!-- Choosing a game -->
 		{#if !selectedGame && connMode !== 'guest'}
 			<div class="frame">
-				<button class="row" on:click={() => choose('bingo')}>
+				<button class="row" onclick={() => choose('bingo')}>
 					<span class="grow"><b>Bingo</b><span class="note">Complete challenges in your own games</span></span>
 					<ChevronRight size={16} />
 				</button>
-				<button class="row" on:click={() => choose('ironman')}>
+				<button class="row" onclick={() => choose('ironman')}>
 					<span class="grow"><b>Iron Man</b><span class="note">Win with a whole roster of characters</span></span>
 					<ChevronRight size={16} />
 				</button>
@@ -733,17 +742,17 @@
 				<section>
 					<h2 class="heading">With a friend</h2>
 					<div class="frame">
-						<button class="row" on:click={enterHostMode}>
+						<button class="row" onclick={enterHostMode}>
 							<b class="grow">Host a game</b>
 							<ChevronRight size={16} />
 						</button>
-						<form class="row" on:submit|preventDefault={joinGame}>
+						<form class="row" onsubmit={prevent(joinGame)}>
 							<label class="grow" for="join-code"><b>Join a game</b></label>
 							<input id="join-code" class="field join" data-secret placeholder="Your friend's code" autocomplete="off" spellcheck="false" bind:value={joinHash} />
 							<button class="btn" disabled={joinConnecting || !joinHash.trim()}>{joinConnecting ? 'Joining…' : 'Join'}</button>
 						</form>
-						{#if joinError}<p class="row"><span class="dot dot-danger" /> {joinError}</p>{/if}
-						<button class="row" on:click={enterLocalMode}>
+						{#if joinError}<p class="row"><span class="dot dot-danger"></span> {joinError}</p>{/if}
+						<button class="row" onclick={enterLocalMode}>
 							<b class="grow">Two at this computer</b> <span class="tag">Iron Man</span>
 							<ChevronRight size={16} />
 						</button>
@@ -760,7 +769,7 @@
 					<div class="choices">
 						{#each boardSizes as s}
 							<button class="choice" aria-pressed={settings.boardSize === s}
-								on:click={() => (settings = { ...settings, boardSize: s })}>{s}×{s}</button>
+								onclick={() => (settings = { ...settings, boardSize: s })}>{s}×{s}</button>
 						{/each}
 					</div>
 				</div>
@@ -769,7 +778,7 @@
 					<div class="choices">
 						{#each difficulties as d}
 							<button class="choice" aria-pressed={settings.difficulty === d}
-								on:click={() => (settings = { ...settings, difficulty: d })}>{d[0].toUpperCase() + d.slice(1)}</button>
+								onclick={() => (settings = { ...settings, difficulty: d })}>{d[0].toUpperCase() + d.slice(1)}</button>
 						{/each}
 					</div>
 				</div>
@@ -780,7 +789,7 @@
 							<button
 								class="choice"
 								aria-pressed={settings.winCondition === wc.value}
-								on:click={() => (settings = { ...settings, winCondition: wc.value })}
+								onclick={() => (settings = { ...settings, winCondition: wc.value })}
 							>{wc.label}</button>
 						{/each}
 					</div>
@@ -789,7 +798,7 @@
 					<div class="option">
 						<label for="bingo-timer">Timer</label>
 						<input id="bingo-timer" type="checkbox" class="switch" checked={settings.timer.enabled}
-							on:change={(e) => (settings = { ...settings, timer: { ...settings.timer, enabled: e.currentTarget.checked } })} />
+							onchange={(e) => (settings = { ...settings, timer: { ...settings.timer, enabled: e.currentTarget.checked } })} />
 						{#if settings.timer.enabled}
 							<input class="field minutes" type="number" min="1" max="480" aria-label="Minutes" bind:value={settings.timer.durationMinutes} />
 							<span class="note">minutes</span>
@@ -798,14 +807,14 @@
 					<div class="option">
 						<label for="bingo-twitch">Twitch chat votes</label>
 						<input id="bingo-twitch" type="checkbox" class="switch" checked={settings.twitchEnabled}
-							on:change={(e) => {
+							onchange={(e) => {
 								settings = { ...settings, twitchEnabled: e.currentTarget.checked };
 								twitchChannelStatus = 'idle';
 								if (settings.twitchEnabled && settings.twitchChannel) verifyTwitchChannel(settings.twitchChannel);
 							}} />
 						{#if settings.twitchEnabled}
-							<input class="field channel" placeholder="Channel" bind:value={settings.twitchChannel} on:input={onTwitchChannelInput} />
-							<span class="dot" class:dot-ok={twitchChannelStatus === 'valid'} class:dot-danger={twitchChannelStatus === 'invalid'} />
+							<input class="field channel" placeholder="Channel" bind:value={settings.twitchChannel} oninput={onTwitchChannelInput} />
+							<span class="dot" class:dot-ok={twitchChannelStatus === 'valid'} class:dot-danger={twitchChannelStatus === 'invalid'}></span>
 							{#if twitchChannelStatus === 'invalid'}<span class="note">No channel with this name</span>{/if}
 						{/if}
 					</div>
@@ -816,8 +825,8 @@
 
 		{#if selectedGame === 'bingo' && inLobby && settings.twitchEnabled && $bingoLobby?.opponentConnected}
 			<p class="status">
-				<span class="dot" class:dot-ok={!!$bingoLobby.localTwitchUsername} /> You: {$bingoLobby.localTwitchUsername || 'no Twitch name yet'}
-				<span class="dot" class:dot-ok={!!$bingoLobby.opponentTwitchUsername} /> {friend}: {$bingoLobby.opponentTwitchUsername || 'no Twitch name yet'}
+				<span class="dot" class:dot-ok={!!$bingoLobby.localTwitchUsername}></span> You: {$bingoLobby.localTwitchUsername || 'no Twitch name yet'}
+				<span class="dot" class:dot-ok={!!$bingoLobby.opponentTwitchUsername}></span> {friend}: {$bingoLobby.opponentTwitchUsername || 'no Twitch name yet'}
 				{#if !$bingoLobby.localTwitchUsername || !$bingoLobby.opponentTwitchUsername}
 					<span class="note">Chat votes start when you both have a Twitch name in Froggi.</span>
 				{/if}
@@ -832,7 +841,7 @@
 					<div class="choices">
 						{#each imAvailableVariants as { value, label }}
 							<button class="choice" aria-pressed={imSettings.variant === value}
-								on:click={() => (imSettings = { ...imSettings, variant: value })}>{label}</button>
+								onclick={() => (imSettings = { ...imSettings, variant: value })}>{label}</button>
 						{/each}
 					</div>
 				</div>
@@ -841,7 +850,7 @@
 					<div class="choices">
 						{#each imRosterSizes as size}
 							<button class="choice" aria-pressed={imSettings.rosterSize === size}
-								on:click={() => (imSettings = { ...imSettings, rosterSize: size })}>{size === 26 ? 'All' : size}</button>
+								onclick={() => (imSettings = { ...imSettings, rosterSize: size })}>{size === 26 ? 'All' : size}</button>
 						{/each}
 					</div>
 				</div>
@@ -850,7 +859,7 @@
 					<div class="choices">
 						{#each imCharSelections as { value, label }}
 							<button class="choice" aria-pressed={imSettings.charSelection === value}
-								on:click={() => (imSettings = { ...imSettings, charSelection: value })}>{label}</button>
+								onclick={() => (imSettings = { ...imSettings, charSelection: value })}>{label}</button>
 						{/each}
 					</div>
 				</div>
@@ -859,7 +868,7 @@
 					<div class="choices">
 						{#each imOrderOptions as { value, label }}
 							<button class="choice" aria-pressed={imSettings.charOrder === value}
-								on:click={() => (imSettings = { ...imSettings, charOrder: value })}>{label}</button>
+								onclick={() => (imSettings = { ...imSettings, charOrder: value })}>{label}</button>
 						{/each}
 					</div>
 				</div>
@@ -869,7 +878,7 @@
 						<div class="choices">
 							{#each imRandomSyncOptions as { value, label }}
 								<button class="choice" aria-pressed={imSettings.randomSync === value}
-									on:click={() => (imSettings = { ...imSettings, randomSync: value })}>{label}</button>
+									onclick={() => (imSettings = { ...imSettings, randomSync: value })}>{label}</button>
 							{/each}
 						</div>
 					</div>
@@ -878,14 +887,14 @@
 					<div class="option">
 						<label for="im-hide">Hide each other's characters</label>
 						<input id="im-hide" type="checkbox" class="switch" checked={imSettings.hideOpponent}
-							on:change={(e) => (imSettings = { ...imSettings, hideOpponent: e.currentTarget.checked })} />
+							onchange={(e) => (imSettings = { ...imSettings, hideOpponent: e.currentTarget.checked })} />
 					</div>
 				{/if}
 				{#if imSettings.variant === 'standard'}
 					<div class="option">
 						<label for="im-carry">Carry stocks over</label>
 						<input id="im-carry" type="checkbox" class="switch" checked={!!imSettings.carryOver}
-							on:change={(e) => (imSettings = { ...imSettings, carryOver: e.currentTarget.checked })} />
+							onchange={(e) => (imSettings = { ...imSettings, carryOver: e.currentTarget.checked })} />
 						{#if imSettings.carryOver}<span class="note">The winner SDs down to the stocks they had left</span>{/if}
 					</div>
 				{/if}
@@ -912,7 +921,7 @@
 				<div class="frame result" class:result--mine={win.localWinner}>
 					<b>{win.localWinner && win.oppWinner ? 'Bingo for you both!' : win.localWinner ? 'Bingo!' : `Bingo for ${opponentPlayerName}!`}</b>
 					<span>
-						{#if role !== 'solo'}{localPlayerName} {win.localScore}, {opponentPlayerName} {win.oppScore}, {/if}{formatTime(secondsOf(session, now))}
+						{#if role !== 'solo'}{localPlayerName} {win.localScore}, {opponentPlayerName} {win.oppScore},{' '}{/if}{formatTime(secondsOf(session, now))}
 					</span>
 				</div>
 				{#if showWinAd}<div class="frame ad"><SlippiAd /></div>{/if}
@@ -929,7 +938,7 @@
 						<div class="vote-option">
 							<span class="tag">{i + 1}</span>
 							<span>{option.label}</span>
-							<div class="vote-track"><div class="vote-bar" style="width:{total ? Math.round((option.votes / total) * 100) : 0}%" /></div>
+							<div class="vote-track"><div class="vote-bar" style="width:{total ? Math.round((option.votes / total) * 100) : 0}%"></div></div>
 							<span>{option.votes}</span>
 						</div>
 					{/each}
@@ -948,7 +957,7 @@
 					localControlledLines={win.localControlledLines ?? []}
 					oppControlledLines={win.oppControlledLines ?? []}
 					devMode={dev && isActive}
-					on:devsimulate={(e) => $electronEmitter.emit('BingoDevSimulate', e.detail.instanceId, e.detail.player)}
+					ondevsimulate={(instanceId, player) => $electronEmitter.emit('BingoDevSimulate', instanceId, player)}
 				/>
 			</div>
 			{#if isActive}
@@ -963,9 +972,9 @@
 				/>
 				{#if dev && settings.twitchEnabled}
 					<div class="flex flex-wrap gap-2">
-						<button class="btn" on:click={() => $electronEmitter.emit('BingoDevStartVote')}>Start vote</button>
+						<button class="btn" onclick={() => $electronEmitter.emit('BingoDevStartVote')}>Start vote</button>
 						{#each devVoteActions as action}
-							<button class="btn" on:click={() => $electronEmitter.emit('BingoDevResolveVote', action.id)}>{action.label}</button>
+							<button class="btn" onclick={() => $electronEmitter.emit('BingoDevResolveVote', action.id)}>{action.label}</button>
 						{/each}
 					</div>
 				{/if}
@@ -1045,7 +1054,7 @@
 						<div class="row">
 							<b class="grow">Inside the game</b>
 							{#if $froggiSettings?.platform === 'win32'}
-								<button class="btn inline-flex items-center gap-1" on:click={() => askChat(`Put ${selectedGame === 'bingo' ? 'the Bingo board' : 'my Iron Man characters'} inside my game`)}><ChatIcon size={16} /> Ask your AI</button>
+								<button class="btn inline-flex items-center gap-1" onclick={() => askChat(`Put ${selectedGame === 'bingo' ? 'the Bingo board' : 'my Iron Man characters'} inside my game`)}><ChatIcon size={16} /> Ask your AI</button>
 							{:else}
 								<span class="tag">Windows only</span>
 							{/if}
@@ -1057,7 +1066,7 @@
 	</div>
 </Page>
 
-<Modal open={!!selectedGame && (showTimes || showRules)} on:close={() => (showTimes = showRules = false)}>
+<Modal open={!!selectedGame && (showTimes || showRules)} onclose={() => (showTimes = showRules = false)}>
 	<div class="dialog info">
 		{#if showRules}
 			<p class="dialog-title">How to play {selectedGame === 'ironman' ? 'Iron Man' : 'Bingo'}</p>

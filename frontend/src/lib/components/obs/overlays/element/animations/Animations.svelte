@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { fly, type EasingFunction } from 'svelte/transition';
 	import * as transitionFunctions from 'svelte/transition';
 	import * as easingFunctions from 'svelte/easing';
@@ -103,7 +103,7 @@
 			delay: option.delay,
 			duration: option.duration,
 			easing: getEasing(option.easing),
-			css: (t) => {
+			css: (t: number) => {
 				const transformed = roundaboutTransform(
 					t,
 					startAngle,
@@ -123,17 +123,17 @@
 	};
 
 	const getEasing = (easing: string): EasingFunction => {
-		return easingFunctions[easing];
+		return (easingFunctions as unknown as Record<string, EasingFunction>)[easing];
 	};
 
 	const getTransition = (
 		transitionName: string | Animation | undefined,
-	): transitionFunctions.TransitionConfig | undefined => {
+	): ((node: Element, options: object) => AnimationConfig) | undefined => {
 		if (!transitionName) return;
-		return transitionFunctions[transitionName];
+		return (transitionFunctions as unknown as Record<string, (node: Element, options: object) => AnimationConfig>)[transitionName];
 	};
 
-	export const createAnimation = (
+	const animationOf = (
 		node: Element,
 		animation: AnimationSettings | undefined,
 		height: number,
@@ -182,5 +182,11 @@
 			default:
 				return emptyAnimation(node, animation?.options.delay ?? 0);
 		}
+	};
+
+	/** How an element comes and goes. The delays of a scene add up, also to less than nothing, and Svelte takes no such times. */
+	export const createAnimation = (...args: Parameters<typeof animationOf>): AnimationConfig => {
+		const config = animationOf(...args);
+		return { ...config, delay: Math.max(0, config.delay || 0), duration: Math.max(0, Number(config.duration) || 0) };
 	};
 </script>

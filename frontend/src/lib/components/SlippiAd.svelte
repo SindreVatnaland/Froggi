@@ -3,7 +3,7 @@
 	import { ConnectionState } from '$lib/models/enum';
 
 	// Under "Waiting for a live game": who the host is, once Slippi says so.
-	$: player = $dolphinState === ConnectionState.Connected ? $currentPlayer?.rank?.current : undefined;
+	let player = $derived($dolphinState === ConnectionState.Connected ? $currentPlayer?.rank?.current : undefined);
 </script>
 
 {#if player}

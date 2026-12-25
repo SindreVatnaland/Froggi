@@ -4,15 +4,16 @@
 	import { backOut } from 'svelte/easing';
 	import { IRONMAN_CHAR_NAMES, IRONMAN_CHAR_FALLBACK } from '$lib/models/types/ironman';
 	import { onMount } from 'svelte';
+	import type { BingoSession } from '$lib/models/types/bingo';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
 	import IronManRosterGrid from '$lib/components/ironman/IronManRosterGrid.svelte';
 	import ScoreProgressBar from '$lib/components/ScoreProgressBar.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
-	// @ts-ignore
-	import QrCode from 'svelte-qrcode';
+	import QrCode from '$lib/components/QrCode.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// One sheet of paper on a see-through page, so it reads over any game. In a window of its own the page is paper too.
-	let isPopup = false;
+	let isPopup = $state(false);
 	onMount(() => {
 		isPopup = new URLSearchParams(location.search).get('popup') === '1';
 		const html = document.documentElement;
@@ -25,68 +26,14 @@
 	});
 	const SITE = 'sindrevatnaland.github.io/Froggi';
 
-	// ── Active game detection ──────────────────────────────────────────────────
-	// displayBingoBoard persists after session clears so the overlay stays visible
-	$: activeGame = $ironManSession ? 'ironman' : ($bingoSession || displayBingoBoard) ? 'bingo' : null;
-
-	// ── Bingo state ───────────────────────────────────────────────────────────
-	$: bingoBoard = $bingoSession?.board;
-	let displayBingoBoard = bingoBoard;
-	$: if (bingoBoard) displayBingoBoard = bingoBoard;
-	$: bingoSize = displayBingoBoard?.size ?? 5;
-	$: bingoRole = $bingoSession?.role ?? 'solo';
-	$: localName = $currentPlayer?.displayName || 'You';
-	$: opponentName = $bingoSession?.opponentName ?? null;
-
-	$: winState = $bingoSession?.winState ?? null;
-	$: localWinTiles = new Set<number>(winState?.localWinTileIndices ?? []);
-	$: oppWinTiles = new Set<number>(winState?.oppWinTileIndices ?? []);
-	$: localControlledLines = winState?.localControlledLines ?? [];
-	$: oppControlledLines = winState?.oppControlledLines ?? [];
-	$: bingoHasWon = winState?.hasWon ?? false;
-	$: localScore = winState?.localScore ?? 0;
-	$: oppScore = winState?.oppScore ?? null;
-	$: scoreTarget = winState?.scoreTarget ?? 3;
-	$: localWinner = winState?.localWinner ?? false;
-	$: oppWinner = winState?.oppWinner ?? false;
-
-	// Local vote = the vote whose forRole matches local player's role (or 'all')
-	$: localVote = (() => {
-		if (!$bingoVoteStates) return null;
-		const byRole = $bingoVoteStates[bingoRole as 'host' | 'guest'] ?? null;
-		if (byRole) return byRole;
-		// solo mode: host slot with forRole 'all'
-		const host = $bingoVoteStates.host;
-		if (host?.forRole === 'all') return host;
-		return null;
-	})();
-	$: oppVote = (() => {
-		if (!$bingoVoteStates || bingoRole === 'solo') return null;
-		const oppRole = bingoRole === 'host' ? 'guest' : 'host';
-		return $bingoVoteStates[oppRole] ?? null;
-	})();
-	$: localVoteActive = localVote?.active ?? false;
-	$: oppVoteActive = oppVote?.active ?? false;
-	$: voteTimeLeft = (() => {
-		if (!localVote?.active) return null;
-		return Math.max(0, Math.floor((localVote.startedAt + localVote.durationMs - now) / 1000));
-	})();
-	$: voteTotalVotes = localVote?.options.reduce((s, o) => s + o.votes, 0) ?? 0;
+	let displayBingoBoard: BingoSession['board'] | undefined = $state.raw();
 
 	// Backend serializes result popups — just reflect the current state
 	interface VoteResult { description: string; channelName: string }
-	$: currentVoteResult = (() => {
-		if (!$bingoVoteStates) return null as VoteResult | null;
-		const h = $bingoVoteStates.host;
-		const g = $bingoVoteStates.guest;
-		const r = (h && !h.active && h.result) ? h.result : (g && !g.active && g.result) ? g.result : null;
-		if (!r) return null as VoteResult | null;
-		return { description: r.description, channelName: r.channelName ?? 'Chat' };
-	})();
 
 	const cookingWords = ['cooking', 'vibing', 'plotting', 'scheming', 'rolling', 'heating up', 'stirring', 'brewing', 'deciding', 'gaming', 'locked in', 'calculating', 'big braining', 'in the lab', 'going ham', 'menacing', 'cooked', 'going wild', 'touched', 'activated', 'theory crafting', 'in shambles', 'speedrunning', 'doomscrolling', 'enlightened'];
 	let cookingWordIdx = Math.floor(Math.random() * cookingWords.length);
-	let cookingText = '';
+	let cookingText = $state('');
 	function startCookingTyper() {
 		const word = cookingWords[cookingWordIdx];
 		let i = 0;
@@ -105,7 +52,7 @@
 
 	// Independent typer for opponent vote row — starts at a different random word
 	let oppCookingWordIdx = (cookingWordIdx + Math.floor(cookingWords.length / 2) + Math.floor(Math.random() * 4)) % cookingWords.length;
-	let oppCookingText = '';
+	let oppCookingText = $state('');
 	function startOppCookingTyper() {
 		const word = cookingWords[oppCookingWordIdx];
 		let i = 0;
@@ -123,15 +70,8 @@
 	startOppCookingTyper();
 
 	// ── Bingo timer ────────────────────────────────────────────────────────────
-	let now = Date.now();
+	let now = $state(Date.now());
 	setInterval(() => (now = Date.now()), 1000);
-
-	$: timerEnabled = $bingoSession?.settings?.timer?.enabled ?? false;
-	$: timerSecondsLeft = (() => {
-		if (!timerEnabled || !$bingoSession) return null;
-		const end = $bingoSession.startedAt + $bingoSession.settings.timer.durationMinutes * 60 * 1000;
-		return Math.max(0, Math.floor((end - now) / 1000));
-	})();
 
 	function formatTime(s: number): string {
 		const h = Math.floor(s / 3600);
@@ -143,35 +83,16 @@
 
 	// ── Bingo win animation ────────────────────────────────────────────────────
 	type AnimPhase = 'idle' | 'playing' | 'exit' | 'winner' | 'winner-ad';
-	let animPhase: AnimPhase = 'idle';
-	let isLocalWinner = false;
-	let exitingBoxIndices = new Set<number>();
-	let winElapsedSeconds = 0;
-	let prevBoardId: string | null = null;
+	let animPhase: AnimPhase = $state('idle');
+	let isLocalWinner = $state(false);
+	let exitingBoxIndices = $state(new Set<number>());
+	let winElapsedSeconds = $state(0);
 	let winTriggered = false;
 	let exitTimers: ReturnType<typeof setTimeout>[] = [];
 
 	function clearExitTimers() {
 		exitTimers.forEach(clearTimeout);
 		exitTimers = [];
-	}
-
-	$: {
-		const boardId = bingoBoard?.id ?? null;
-		if (boardId !== prevBoardId) {
-			prevBoardId = boardId;
-			clearExitTimers();
-			winTriggered = false;
-			exitingBoxIndices = new Set();
-			animPhase = boardId ? 'playing' : 'idle';
-		}
-	}
-
-	$: if (animPhase === 'playing' && bingoBoard && !winTriggered && bingoHasWon) {
-		winTriggered = true;
-		winElapsedSeconds = $bingoSession ? Math.floor((now - $bingoSession.startedAt) / 1000) : 0;
-		isLocalWinner = winState?.localWinner ?? false;
-		triggerWinExit(bingoBoard.tiles.length);
 	}
 
 	function triggerWinExit(count: number) {
@@ -196,21 +117,75 @@
 		return arr;
 	}
 
-
+	// ── Bingo state ───────────────────────────────────────────────────────────
+	let bingoBoard = $derived($bingoSession?.board);
+	// ── Active game detection ──────────────────────────────────────────────────
+	// displayBingoBoard persists after session clears so the overlay stays visible
+	let activeGame = $derived($ironManSession ? 'ironman' : ($bingoSession || displayBingoBoard) ? 'bingo' : null);
+	let bingoSize = $derived(displayBingoBoard?.size ?? 5);
+	let bingoRole = $derived($bingoSession?.role ?? 'solo');
+	let localName = $derived($currentPlayer?.displayName || 'You');
+	let opponentName = $derived($bingoSession?.opponentName ?? null);
+	let winState = $derived($bingoSession?.winState ?? null);
+	let localWinTiles = $derived(new Set<number>(winState?.localWinTileIndices ?? []));
+	let oppWinTiles = $derived(new Set<number>(winState?.oppWinTileIndices ?? []));
+	let localControlledLines = $derived(winState?.localControlledLines ?? []);
+	let oppControlledLines = $derived(winState?.oppControlledLines ?? []);
+	let bingoHasWon = $derived(winState?.hasWon ?? false);
+	let localScore = $derived(winState?.localScore ?? 0);
+	let oppScore = $derived(winState?.oppScore ?? null);
+	let scoreTarget = $derived(winState?.scoreTarget ?? 3);
+	let localWinner = $derived(winState?.localWinner ?? false);
+	let oppWinner = $derived(winState?.oppWinner ?? false);
+	// Local vote = the vote whose forRole matches local player's role (or 'all')
+	let localVote = $derived((() => {
+		if (!$bingoVoteStates) return null;
+		const byRole = $bingoVoteStates[bingoRole as 'host' | 'guest'] ?? null;
+		if (byRole) return byRole;
+		// solo mode: host slot with forRole 'all'
+		const host = $bingoVoteStates.host;
+		if (host?.forRole === 'all') return host;
+		return null;
+	})());
+	let oppVote = $derived((() => {
+		if (!$bingoVoteStates || bingoRole === 'solo') return null;
+		const oppRole = bingoRole === 'host' ? 'guest' : 'host';
+		return $bingoVoteStates[oppRole] ?? null;
+	})());
+	let localVoteActive = $derived(localVote?.active ?? false);
+	let oppVoteActive = $derived(oppVote?.active ?? false);
+	let voteTimeLeft = $derived((() => {
+		if (!localVote?.active) return null;
+		return Math.max(0, Math.floor((localVote.startedAt + localVote.durationMs - now) / 1000));
+	})());
+	let voteTotalVotes = $derived(localVote?.options.reduce((s, o) => s + o.votes, 0) ?? 0);
+	let currentVoteResult = $derived((() => {
+		if (!$bingoVoteStates) return null as VoteResult | null;
+		const h = $bingoVoteStates.host;
+		const g = $bingoVoteStates.guest;
+		const r = (h && !h.active && h.result) ? h.result : (g && !g.active && g.result) ? g.result : null;
+		if (!r) return null as VoteResult | null;
+		return { description: r.description, channelName: r.channelName ?? 'Chat' };
+	})());
+	let timerEnabled = $derived($bingoSession?.settings?.timer?.enabled ?? false);
+	let timerSecondsLeft = $derived((() => {
+		if (!timerEnabled || !$bingoSession) return null;
+		const end = $bingoSession.startedAt + $bingoSession.settings.timer.durationMinutes * 60 * 1000;
+		return Math.max(0, Math.floor((end - now) / 1000));
+	})());
 	// ── Iron Man state ─────────────────────────────────────────────────────────
-	$: imSession = $ironManSession;
-	$: imLocalRoster = imSession?.localRoster ?? null;
-	$: imOpponentRoster = imSession?.opponentRoster ?? null;
-	$: imRole = imSession?.role ?? 'solo';
-	$: imLocalName = imSession?.localName ?? 'You';
-	$: imOpponentName = imSession?.opponentName ?? 'Opponent';
-	$: imWinner = imSession?.winner ?? null;
-	$: imSettings = imSession?.settings;
-	$: imVariant = imSettings?.variant ?? 'standard';
-
-	$: imCharOrder = imSettings?.charOrder ?? 'fixed';
-	$: imActiveCharId = $ironManCurrentChar.localCharId;
-	$: imDisplaySlot = (() => {
+	let imSession = $derived($ironManSession);
+	let imLocalRoster = $derived(imSession?.localRoster ?? null);
+	let imOpponentRoster = $derived(imSession?.opponentRoster ?? null);
+	let imRole = $derived(imSession?.role ?? 'solo');
+	let imLocalName = $derived(imSession?.localName ?? 'You');
+	let imOpponentName = $derived(imSession?.opponentName ?? 'Opponent');
+	let imWinner = $derived(imSession?.winner ?? null);
+	let imSettings = $derived(imSession?.settings);
+	let imVariant = $derived(imSettings?.variant ?? 'standard');
+	let imCharOrder = $derived(imSettings?.charOrder ?? 'fixed');
+	let imActiveCharId = $derived($ironManCurrentChar.localCharId);
+	let imDisplaySlot = $derived((() => {
 		if (!imLocalRoster || imWinner) return null;
 		const active = imLocalRoster.slots.find(s => s.characterId === imActiveCharId);
 		if (active) return active;
@@ -220,44 +195,60 @@
 			return imLocalRoster.slots[imLocalRoster.currentIndex];
 		}
 		return imLocalRoster.slots.find(s => !s.depleted) ?? null;
-	})();
-	$: imSelectingChar = !!imLocalRoster && !imWinner && imCharOrder === 'free' && imActiveCharId == null;
-	$: imDisplaySlotLabel = imActiveCharId != null ? 'Playing' : 'Next';
-
-	$: imLocalProgress = imLocalRoster
+	})());
+	let imSelectingChar = $derived(!!imLocalRoster && !imWinner && imCharOrder === 'free' && imActiveCharId == null);
+	let imDisplaySlotLabel = $derived(imActiveCharId != null ? 'Playing' : 'Next');
+	let imLocalProgress = $derived(imLocalRoster
 		? (imVariant !== 'standard' ? imLocalRoster.slots.filter(s => s.completed).length : imLocalRoster.slots.filter(s => s.depleted).length)
-		: 0;
-	$: imLocalTotal = imLocalRoster?.slots.length ?? 0;
-	$: imOppProgress = imOpponentRoster
+		: 0);
+	let imLocalTotal = $derived(imLocalRoster?.slots.length ?? 0);
+	let imOppProgress = $derived(imOpponentRoster
 		? (imVariant !== 'standard' ? imOpponentRoster.slots.filter(s => s.completed).length : imOpponentRoster.slots.filter(s => s.depleted).length)
-		: 0;
-	$: imOppTotal = imOpponentRoster?.slots.length ?? 0;
+		: 0);
+	let imOppTotal = $derived(imOpponentRoster?.slots.length ?? 0);
+
+	watch(() => bingoBoard, (board) => {
+		if (board) displayBingoBoard = board;
+	});
+	watch(() => bingoBoard?.id, (boardId) => {
+		clearExitTimers();
+		winTriggered = false;
+		exitingBoxIndices = new Set();
+		animPhase = boardId ? 'playing' : 'idle';
+	});
+	watch(() => [animPhase, bingoBoard, bingoHasWon] as const, ([phase, board, hasWon]) => {
+		if (phase !== 'playing' || !board || winTriggered || !hasWon) return;
+		winTriggered = true;
+		winElapsedSeconds = $bingoSession ? Math.floor((now - $bingoSession.startedAt) / 1000) : 0;
+		isLocalWinner = winState?.localWinner ?? false;
+		triggerWinExit(board.tiles.length);
+	});
 </script>
 
 <div class="stage" class:stage--popup={isPopup}>
 	<div class="view">
 		{#if !activeGame}
-			<div class="sheet sheet--middle" in:fade={{ duration: 350, delay: 200 }} out:fade={{ duration: 200 }}>
+			<div class="sheet sheet--middle" in:fade|global={{ duration: 350, delay: 200 }} out:fade|global={{ duration: 200 }}>
 				<p class="brand"><img src="/icon.png" alt="" /> Froggi</p>
 				<p class="big">
 					{$bingoLobby?.opponentConnected || $ironManLobby?.opponentConnected ? 'Ready to start'
 						: $bingoLobby || $ironManLobby ? 'Waiting for a friend'
 						: 'No game is open'}
 				</p>
-				<QrCode value="https://{SITE}/" size="140" color="#000000" background="#ffffff" padding={8} />
+				<div class="code"><QrCode value="https://{SITE}/" /></div>
 				<p class="small">{SITE}</p>
 			</div>
 
 		{:else if activeGame === 'ironman' && imSession && imLocalRoster}
 			{#if imWinner}
-				<div class="sheet sheet--win" out:fade={{ duration: 200 }}>
-					<div class="stamp" class:stamp--mine={imWinner === 'local'} in:scale={{ duration: 450, start: 1.6, easing: backOut }}>
+				<div class="sheet sheet--win" out:fade|global={{ duration: 200 }}>
+					<div class="stamp" class:stamp--mine={imWinner === 'local'} in:scale|global={{ duration: 450, start: 1.6, easing: backOut }}>
 						<p class="won">Iron Man!</p>
 						<p class="big">{imWinner !== 'local' ? `${imOpponentName} wins` : imLocalName === 'You' ? 'You win' : `${imLocalName} wins`}</p>
 					</div>
 				</div>
 			{:else}
-				<div class="sheet" out:fade={{ duration: 200 }}>
+				<div class="sheet" out:fade|global={{ duration: 200 }}>
 					<IronManRosterGrid
 						roster={imLocalRoster}
 						settings={imSession.settings}
@@ -285,39 +276,39 @@
 						<ScoreProgressBar localName={imOpponentName} localScore={imOppProgress} target={imOppTotal} mine={false} />
 					{/if}
 					{#if imDisplaySlot}
-						<p class="next" in:fly={{ y: 8, duration: 200 }}>
+						<p class="next" in:fly|global={{ y: 8, duration: 200 }}>
 							<img src="/image/characters/css/{IRONMAN_CHAR_FALLBACK[imDisplaySlot.characterId] ?? imDisplaySlot.characterId}.png" alt="" />
 							{imDisplaySlotLabel}: {IRONMAN_CHAR_NAMES[imDisplaySlot.characterId]}
 						</p>
 					{:else if imSelectingChar}
-						<p class="next" in:fly={{ y: 8, duration: 200 }}>Choosing a character</p>
+						<p class="next" in:fly|global={{ y: 8, duration: 200 }}>Choosing a character</p>
 					{/if}
 				</div>
 			{/if}
 
 		{:else if animPhase === 'winner'}
-			<div class="sheet sheet--win" out:fade={{ duration: 220 }}>
-				<div class="stamp" class:stamp--mine={isLocalWinner} in:scale={{ duration: 400, start: 1.6, easing: backOut }}>
+			<div class="sheet sheet--win" out:fade|global={{ duration: 220 }}>
+				<div class="stamp" class:stamp--mine={isLocalWinner} in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
 					<p class="won">Bingo!</p>
 					<p class="big">{!isLocalWinner ? `${opponentName ?? 'Opponent'} wins` : localName === 'You' ? 'You win' : `${localName} wins`}</p>
 					<p>in {formatTime(winElapsedSeconds)}</p>
 				</div>
 			</div>
 		{:else if animPhase === 'winner-ad'}
-			<div class="sheet sheet--middle" in:scale={{ duration: 500, start: 0.82, easing: backOut }} out:fade={{ duration: 220 }}>
+			<div class="sheet sheet--middle" in:scale|global={{ duration: 500, start: 0.82, easing: backOut }} out:fade|global={{ duration: 220 }}>
 				<p class="brand"><img src="/icon.png" alt="" /> Froggi</p>
 				<SlippiAd />
-				<QrCode value="https://{SITE}/" size="140" color="#000000" background="#ffffff" padding={8} />
+				<div class="code"><QrCode value="https://{SITE}/" /></div>
 				<p class="small">{SITE}</p>
 			</div>
 
 		{:else}
-			<div class="sheet" out:fade={{ duration: 220 }}>
+			<div class="sheet" out:fade|global={{ duration: 220 }}>
 				{#if timerSecondsLeft !== null && animPhase !== 'exit'}
 					<p class="time" class:time--short={timerSecondsLeft <= 300}>{timerSecondsLeft === 0 ? "Time's up!" : formatTime(timerSecondsLeft)}</p>
 				{/if}
 				<div class="board">
-					{#if animPhase === 'exit'}<p class="won behind" in:fade={{ duration: 300 }}>Bingo!</p>{/if}
+					{#if animPhase === 'exit'}<p class="won behind" in:fade|global={{ duration: 300 }}>Bingo!</p>{/if}
 					<BingoBoardGrid
 						tiles={displayBingoBoard?.tiles ?? []}
 						size={bingoSize}
@@ -345,14 +336,14 @@
 					/>
 				{/if}
 				{#if localVoteActive && localVote && animPhase !== 'exit'}
-					<div class="vote" in:fly={{ y: 8, duration: 300 }} out:fade={{ duration: 180 }}>
+					<div class="vote" in:fly|global={{ y: 8, duration: 300 }} out:fade|global={{ duration: 180 }}>
 						<p class="vote-title"><b>{localVote.question ?? 'Chat votes'}</b>{#if voteTimeLeft !== null}<b>{voteTimeLeft}s</b>{/if}</p>
 						<div class="options">
 							{#each localVote.options as option, i}
 								{@const share = voteTotalVotes > 0 ? Math.round((option.votes / voteTotalVotes) * 100) : 0}
 								<div>
 									<p class="option"><span class="key">{i + 1}</span><span>{option.label}</span><span>{share}%</span></p>
-									<div class="track"><div class="bar" style="width:{share}%" /></div>
+									<div class="track"><div class="bar" style="width:{share}%"></div></div>
 								</div>
 							{/each}
 						</div>
@@ -360,12 +351,12 @@
 				{/if}
 			</div>
 			{#if currentVoteResult && animPhase !== 'exit'}
-				<div class="news" in:fly={{ y: -16, duration: 380, delay: 400, easing: backOut }} out:fade={{ duration: 200 }}>
+				<div class="news" in:fly|global={{ y: -16, duration: 380, delay: 400, easing: backOut }} out:fade|global={{ duration: 200 }}>
 					<p>{currentVoteResult.channelName}'s chat voted</p>
 					<p class="big">{currentVoteResult.description}</p>
 				</div>
 			{:else if $bingoRevertMessage}
-				<div class="news" in:scale={{ start: 0.9, duration: 300, easing: backOut }} out:fade={{ duration: 200 }}>
+				<div class="news" in:scale|global={{ start: 0.9, duration: 300, easing: backOut }} out:fade|global={{ duration: 200 }}>
 					<p class="big">{$bingoRevertMessage.split(' — ')[0]}</p>
 					<p>{$bingoRevertMessage.split(' — ')[1] ?? ''}</p>
 				</div>
@@ -468,4 +459,5 @@
 		font-size: 2.8cqmin;
 		text-align: center;
 	}
+	.code { width: 140px; height: 140px; }
 </style>

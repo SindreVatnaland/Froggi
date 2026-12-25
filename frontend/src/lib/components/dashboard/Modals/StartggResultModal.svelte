@@ -1,20 +1,26 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import type { StartggResult, StartggSet } from '$lib/models/types/startgg';
 	import { SET_DONE, endings, resultOf, resultWords } from '$lib/utils/startgg';
 	import { electronEmitter } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	/** The match whose result changes. null = closed. */
-	export let set: StartggSet | null;
-	/** What Froggi's own games say, when they are this match's. */
-	export let ours: StartggResult | null = null;
+	interface Props {
+		/** The match whose result changes. null = closed. */
+		set: StartggSet | null;
+		/** What Froggi's own games say, when they are this match's. */
+		ours?: StartggResult | null;
+	}
 
-	let winnerId: string | null = null;
-	let how: 'dq' | [number, number] | null = null;
-	let open = false; // the match, on start.gg
-	let picked = false;
+	let { set = $bindable(), ours = null }: Props = $props();
+
+	let winnerId: string | null = $state(null);
+	let how: 'dq' | [number, number] | null = $state(null);
+	let open = $state(false); // the match, on start.gg
+	let picked = $state(false);
 	/** As it was when the dialog opened: news from start.gg don't change what is picked. */
-	let shown: StartggSet | null = null;
+	let shown = $state<StartggSet | null>(null);
 	const fill = (now: StartggSet | null) => {
 		if (!now) return;
 		shown = now;
@@ -24,12 +30,11 @@
 		picked = !!ours?.winnerId;
 		open = false;
 	};
-	$: fill(set);
 
-	$: isOver = shown?.state === SET_DONE;
-	$: has = shown && isOver ? resultOf(shown) : null;
-	$: result = (open ? { winnerId: null } : { winnerId, dq: how === 'dq' || !isOver, score: how === 'dq' || !isOver ? null : how }) as StartggResult;
-	$: same = !!has && !open && has.winnerId === winnerId && !!has.dq === !!result.dq && String(has.score) === String(result.score);
+	let isOver = $derived(shown?.state === SET_DONE);
+	let has = $derived(shown && isOver ? resultOf(shown) : null);
+	let result = $derived((open ? { winnerId: null } : { winnerId, dq: how === 'dq' || !isOver, score: how === 'dq' || !isOver ? null : how }) as StartggResult);
+	let same = $derived(!!has && !open && has.winnerId === winnerId && !!has.dq === !!result.dq && String(has.score) === String(result.score));
 	const wins = (id: string) => {
 		winnerId = id;
 		picked = true;
@@ -43,11 +48,13 @@
 		$electronEmitter.emit('StartggCorrect', shown!.id, result);
 		close();
 	};
+
+	watch(() => set, fill);
 </script>
 
-<Modal open={!!set} on:close={close}>
+<Modal open={!!set} onclose={close}>
 	{#if shown}
-		<form class="dialog" on:submit|preventDefault={send}>
+		<form class="dialog" onsubmit={prevent(send)}>
 			<div>
 				<p class="dialog-title">{shown.entrants.map((e) => e.name).join(' vs ')}</p>
 				<p class="note">{[shown.round, has?.winnerId && `now ${resultWords(shown, has)}`].filter(Boolean).join(', ')}</p>
@@ -57,9 +64,9 @@
 					<span class="note">Who won?</span>
 					<div class="choices">
 						{#each shown.entrants as { id, name } (id)}
-							<button type="button" class="choice" aria-pressed={!open && winnerId === id} on:click={() => wins(id)}>{name}</button>
+							<button type="button" class="choice" aria-pressed={!open && winnerId === id} onclick={() => wins(id)}>{name}</button>
 						{/each}
-						<button type="button" class="choice" aria-pressed={open} on:click={() => { open = true; picked = true; }}>Nobody yet</button>
+						<button type="button" class="choice" aria-pressed={open} onclick={() => { open = true; picked = true; }}>Nobody yet</button>
 					</div>
 				</div>
 				{#if !open}
@@ -67,9 +74,9 @@
 						<span class="note">Games</span>
 						<div class="choices">
 							{#each endings(shown.bestOf) as score (score.join())}
-								<button type="button" class="choice" aria-pressed={String(how) === String(score)} on:click={() => (how = score)}>{score.join('-')}</button>
+								<button type="button" class="choice" aria-pressed={String(how) === String(score)} onclick={() => (how = score)}>{score.join('-')}</button>
 							{/each}
-							<button type="button" class="choice" aria-pressed={how === 'dq'} on:click={() => (how = 'dq')}>DQ</button>
+							<button type="button" class="choice" aria-pressed={how === 'dq'} onclick={() => (how = 'dq')}>DQ</button>
 						</div>
 					</div>
 				{/if}
@@ -78,14 +85,14 @@
 					<span class="note">Who is disqualified?</span>
 					<div class="choices">
 						{#each shown.entrants as { id, name } (id)}
-							<button type="button" class="choice" aria-pressed={picked && winnerId === other(id)} on:click={() => wins(other(id))}>{name}</button>
+							<button type="button" class="choice" aria-pressed={picked && winnerId === other(id)} onclick={() => wins(other(id))}>{name}</button>
 						{/each}
 					</div>
 				</div>
 			{/if}
 			{#if picked}<p>{same ? 'start.gg has this result already' : `start.gg will say: ${resultWords(shown, result)}`}</p>{/if}
 			<div class="dialog-actions">
-				<button type="button" class="btn" on:click={close}>Cancel</button>
+				<button type="button" class="btn" onclick={close}>Cancel</button>
 				<button class="btn btn-main" disabled={!picked || same}>Send to start.gg</button>
 			</div>
 		</form>

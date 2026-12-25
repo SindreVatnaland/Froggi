@@ -20,8 +20,8 @@
 		[AutoUpdaterStatus.DownloadComplete]: { says: 'Install', icon: RotateCw, dot: 'dot-warning', about: 'Click to restart with the new version' },
 		[AutoUpdaterStatus.Installing]: { says: 'Installing', dot: 'dot-warning animate-pulse', about: 'Installing the new version' },
 	};
-	$: look = LOOK[$autoUpdater.status] ?? LOOK[AutoUpdaterStatus.UpToDate];
-	$: [kind, number] = parts($autoUpdater.version);
+	let look = $derived(LOOK[$autoUpdater.status] ?? LOOK[AutoUpdaterStatus.UpToDate]);
+	let [kind, number] = $derived(parts($autoUpdater.version));
 
 	const act = () =>
 		$electronEmitter.emit(
@@ -31,10 +31,10 @@
 
 {#if $isElectron}
 	<div use:tooltip={{ content: `<p>Froggi ${$autoUpdater.version ?? ''}</p><p>${look.about}</p>`, html: true, placement: 'right', delay: [1000, 0], offset: 25 }}>
-		<button class="version" on:click={act}>
-			{#if look.dot}<span class="dot {look.dot}" />{/if}
+		<button class="version" onclick={act}>
+			{#if look.dot}<span class="dot {look.dot}"></span>{/if}
 			<span>{look.says ?? kind}</span>
-			{#if look.icon}<svelte:component this={look.icon} size={16} strokeWidth={2} />
+			{#if look.icon}<look.icon size={16} strokeWidth={2} />
 			{:else if $autoUpdater.status === AutoUpdaterStatus.Downloading}<b>{Math.round(Number($autoUpdater.progress ?? 0))}%</b>
 			{:else if !look.says}<b>{number}</b>{/if}
 		</button>

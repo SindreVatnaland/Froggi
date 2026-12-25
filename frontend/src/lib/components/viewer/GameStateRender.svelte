@@ -35,42 +35,20 @@
 	import { characterNameByExternalId, characterNameByInternalId } from '$lib/utils/viewer/ids';
 	import { detectKos, koKind, koPlacement, KO_DURATION_MS, STAR_FRAMES, starEnd, starFlight, type KoKind, type KoStart, type Rect } from '$lib/utils/viewer/koEffects';
 	import { onDestroy, onMount } from 'svelte';
-
-	export let settings: ViewerSettings | null | undefined;
-	export let frame: ViewerFrame | null | undefined;
-	export let showStage = true;
-	/** Full-fidelity history accessor (start-of-action facing, rotations). Optional. */
-	export let getStateOnFrame: RenderOptions['getStateOnFrame'] | undefined = undefined;
-	/** 'static' = fixed full-stage view (radar); 'live' = camera that follows + zooms on the players. */
-	export let camera: 'static' | 'live' = 'static';
-	/** Extra zoom multiplier applied on top of the live camera. */
-	export let zoom = 1;
-	/** 'contain' letterboxes to fit; 'cover' fills the container (crops overflow). The live camera always frames
-	 *  a 73:60 view (the game's own) and a wider or taller box shows more around it, outside the camera limits. */
-	export let fit: 'contain' | 'cover' = 'contain';
-	/** Items and effects in the colors they are drawn with (fire orange, bolts yellow) instead of their player's. */
-	export let ownColors = false;
-	/** On an overlay nobody knows what is behind it: a thin dark edge lets a light line show on a light box too. */
-	export let stageEdge = false;
-	$: aspect = camera === 'live' || fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// The box's size (px) — what is on screen beyond the 73:60 frame.
-	let svgEl: SVGSVGElement | undefined;
-	let boxW = 0;
-	let boxH = 0;
+	let svgEl: SVGSVGElement | undefined = $state();
+	let boxW = $state(0);
+	let boxH = $state(0);
 	onMount(() => {
 		// What it is in, not the <svg>: Chromium 103 (OBS 30) measures that one by what is drawn in it.
 		const ro = new ResizeObserver(() => ((boxW = svgEl?.clientWidth ?? 0), (boxH = svgEl?.clientHeight ?? 0)));
-		const watch = () => svgEl?.parentElement && ro.observe(svgEl.parentElement);
-		watch();
-		const t = setInterval(() => svgEl && (watch(), clearInterval(t)), 200);
+		const observe = () => svgEl?.parentElement && ro.observe(svgEl.parentElement);
+		observe();
+		const t = setInterval(() => svgEl && (observe(), clearInterval(t)), 200);
 		return () => (ro.disconnect(), clearInterval(t));
 	});
-
-	$: stageId = settings?.stageId ?? null;
-	$: stageData = stageId != null ? STAGE_DATA[stageId] : undefined;
-	// Live camera uses a fixed viewBox and pans/zooms via a transform; static frames the whole stage.
-	$: viewBox = camera === 'live' ? '-365 -300 730 600' : stageData?.viewbox ?? '-365 -300 730 600';
 
 	// ── Live camera (ported from SlippiLab Camera.tsx, MIT) ─────────────
 	// Causal bounding-box follow: smooth center + scale toward the players each
@@ -84,13 +62,223 @@
 	const CAMERA_DAMPING = 0.82;
 	/** The star twinkle (KO_DURATION_MS.star) in frames — the camera keeps a star KO in view until it is over. */
 	const STAR_TWINKLE_FRAMES = Math.ceil((KO_DURATION_MS.star / 1000) * 60);
-	let camCenter: [number, number] | null = null;
-	let camScale: number | null = null;
+	let camCenter: [number, number] | null = $state.raw(null);
+	let camScale: number | null = $state(null);
 	let camVelocity: [number, number] = [0, 0];
 	let camStageId: number | null = null;
 	let camFrame = 0;
 
-	$: if (camera === 'live' && frame) {
+	// Lazy-loaded animations per playerIndex; reassigned on load to trigger render.
+	let animationsByPlayer: Record<number, CharacterAnimations> = $state.raw({});
+	let handsByPlayer: Record<number, Hands | undefined> = $state.raw({});
+	let loadedExternalId: Record<number, number> = {};
+
+	function externalFromInternal(internalId: number): number {
+		const name = characterNameByInternalId[internalId];
+		const ext = (characterNameByExternalId as readonly string[]).indexOf(name);
+		return ext >= 0 ? ext : 0;
+	}
+
+	function ensureAnimations(playerIndex: number, internalCharacterId: number, settingsExternalId: number | undefined) {
+		const base = settingsExternalId ?? externalFromInternal(internalCharacterId);
+		const fetchId = resolveFetchExternalId(internalCharacterId, base);
+		if (loadedExternalId[playerIndex] === fetchId) return;
+		loadedExternalId = { ...loadedExternalId, [playerIndex]: fetchId };
+		fetchAnimations(fetchId)
+			.then((anims) => {
+				animationsByPlayer = { ...animationsByPlayer, [playerIndex]: anims };
+			})
+			.catch(() => setTimeout(() => {
+				// Asked for again with a frame after that: a connection that was gone for a moment must not hide them for the whole game.
+				if (loadedExternalId[playerIndex] === fetchId) loadedExternalId = { ...loadedExternalId, [playerIndex]: -1 };
+			}, 3000));
+		fetchHands(fetchId).then((hands) => (handsByPlayer = { ...handsByPlayer, [playerIndex]: hands }));
+	}
+
+	function settingsExternalId(playerIndex: number): number | undefined {
+		const p = settings?.players?.find((pl) => pl?.playerIndex === playerIndex);
+		return p?.characterId ?? undefined;
+	}
+
+	/** Without a history: what each body did up to now, so that a flight points where it was aimed. */
+	const seen: Record<number, Seen> = {};
+	const needles: Record<number, Needles> = {};
+
+	/** `key`: the player's index, or the second Ice Climber's (renderData.ts `bodies`). A star-KO'd player also
+	 *  carries where the flight has them (`starPlace`) and the spin (degrees). */
+	type DrawData = RenderData & { key: number; starPlace?: string; starSpin?: number };
+
+	interface Props {
+		settings: ViewerSettings | null | undefined;
+		frame: ViewerFrame | null | undefined;
+		showStage?: boolean;
+		/** Full-fidelity history accessor (start-of-action facing, rotations). Optional. */
+		getStateOnFrame?: RenderOptions['getStateOnFrame'] | undefined;
+		/** 'static' = fixed full-stage view (radar); 'live' = camera that follows + zooms on the players. */
+		camera?: 'static' | 'live';
+		/** Extra zoom multiplier applied on top of the live camera. */
+		zoom?: number;
+		/** 'contain' letterboxes to fit; 'cover' fills the container (crops overflow). The live camera always frames
+	 *  a 73:60 view (the game's own) and a wider or taller box shows more around it, outside the camera limits. */
+		fit?: 'contain' | 'cover';
+		/** Items and effects in the colors they are drawn with (fire orange, bolts yellow) instead of their player's. */
+		ownColors?: boolean;
+		/** On an overlay nobody knows what is behind it: a thin dark edge lets a light line show on a light box too. */
+		stageEdge?: boolean;
+		// ── KO effects (utils/viewer/koEffects.ts): Melee-style blast off the sides / bottom, star off the top ──
+		koEffects?: boolean;
+		/** The last frame there is (a highlight's window): a star KO still in flight twinkles there instead of never. */
+		lastFrame?: number | null;
+		/** True while a star twinkles — a highlight replay holds its last frame until it is done. */
+		twinkling?: boolean;
+	}
+
+	let {
+		settings,
+		frame,
+		showStage = true,
+		getStateOnFrame = undefined,
+		camera = 'static',
+		zoom = 1,
+		fit = 'contain',
+		ownColors = false,
+		stageEdge = false,
+		koEffects = true,
+		lastFrame = null,
+		twinkling = $bindable(false)
+	}: Props = $props();
+	/** size = scale of the effect (blasts: world size 1; stars: same size on screen at any zoom). */
+	type Effect = { id: number; kind: KoKind; x: number; y: number; angle: number; color: string; size: number };
+	let effects: Effect[] = $state.raw([]);
+	let effectId = 0;
+	let prevActions: Record<number, number | undefined> = {};
+	/** Each player's colour as last drawn (port or team colour) — for the KO effects of a player no longer drawn. */
+	const lastColors: Record<number, string> = {};
+	/** Each player's stocks on the previous frame — a star KO twinkles when the game takes the stock. */
+	let prevStocks: Record<number, number | null | undefined> = {};
+	const stockLost = (p: { playerIndex: number; stocks: number | null }) => {
+		const before = prevStocks[p.playerIndex];
+		return before != null && p.stocks != null && p.stocks < before;
+	};
+	/** Star KOs: player → where and when the flight started, and whether the star has twinkled (it then
+	 *  stays here, the player hidden, until they leave the dead state). */
+	type StarStart = { frame: number; x: number; y: number; end: { x: number; y: number }; twinkled?: boolean };
+	const starStarts: Record<number, StarStart> = {};
+	const starStartOf = (i: number) => starStarts[i] as StarStart | undefined;
+	/** Each player's position on the previous frame — a KO effect appears where the player last was. */
+	let prevPositions: Record<number, { x: number; y: number }> = {};
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	onDestroy(() => timers.forEach(clearTimeout));
+	const PALETTE = ['#b91c1c', '#1d4ed8', '#eab308', '#15803d'];
+
+	// ── Magnifying glass (like Melee's): a player completely off screen shows in a bubble glued to the screen's edge,
+	// with a pointer toward them. Not for KO'd players (incl. a star KO's flight). ──
+	const MAG_RADIUS = 34; // viewBox units — the same size on screen at any zoom
+	const BODY = { halfWidth: 10, height: 22 };
+	const uid = Math.random().toString(36).slice(2, 8);
+	type Magnifier = { rd: RenderData; key: number; bx: number; by: number; r: number; m: number; cx: number; cy: number; angle: number };
+
+	// The blast's beams: [tilt in degrees, size, opacity] — the main one + two smaller, fainter ones tilted to each side.
+	const BEAMS: [number, number, number][] = [[-17, 0.6, 0.6], [17, 0.6, 0.6], [0, 1, 1]];
+	// Sparks along the beam: [x, y, delay ms, size].
+	const SPARKS: [number, number, number, number][] = [[50, -44, 60, 7], [100, 30, 120, 6], [150, -18, 180, 8], [200, 12, 240, 5], [250, -6, 300, 6], [80, -58, 90, 5]];
+	let aspect = $derived(camera === 'live' || fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice');
+	let stageId = $derived(settings?.stageId ?? null);
+	let stageData = $derived(stageId != null ? STAGE_DATA[stageId] : undefined);
+	// Live camera uses a fixed viewBox and pans/zooms via a transform; static frames the whole stage.
+	let viewBox = $derived(camera === 'live' ? '-365 -300 730 600' : stageData?.viewbox ?? '-365 -300 730 600');
+	let cameraTransform =
+		$derived(camera === 'live' && camCenter && camScale != null
+			? `scale(${camScale}) translate(${-camCenter[0]} ${-camCenter[1]})`
+			: '');
+	let renderOptions = $derived({
+		isTeams: settings?.isTeams ?? false,
+		getStateOnFrame,
+	} as RenderOptions);
+	let renderDatas = $derived(((): DrawData[] => {
+		if (!frame) return [];
+		const out: DrawData[] = [];
+		for (const player of bodies(frame)) {
+			const { key, playerIndex } = player;
+			const anims = animationsByPlayer[playerIndex];
+			if (!anims) continue;
+			const teamId = settings?.players?.find((p) => p?.playerIndex === playerIndex)?.teamId ?? undefined;
+			const dying = koKind(player.post.actionStateId) === 'star';
+			const start = starStartOf(key);
+			const t = (frame.frame ?? 0) - (start?.frame ?? 0);
+			// Star KO: not drawn once the star has twinkled (until the respawn), nor when the flight's start wasn't seen.
+			if (dying && (!start || t >= STAR_FRAMES)) continue;
+			const raw = toViewerState(player.post, player.pre, frame.frame ?? 0);
+			needles[key] = countNeedles(needles[key], raw);
+			// The flight has no animation here: a still tumble pose (DamageFlyN, 88) that spins like a wheel instead.
+			const state = dying ? { ...raw, actionStateId: 88, actionStateFrameCounter: 0 } : raw;
+			const drawn = computeRenderData(state, anims, {
+				...renderOptions,
+				teamId: teamId ?? undefined,
+				thrownBy: thrownBy(frame, player.post),
+				hands: handsByPlayer[playerIndex],
+				...((key >= FOLLOWER || !getStateOnFrame) && { getStateOnFrame: undefined, since: (seen[key] = follow(seen[key], raw)) }),
+			});
+			const rd: DrawData | null = drawn && { ...drawn, key };
+			if (rd && dying && start) {
+				const x = player.post.positionX ?? 0;
+				const y = player.post.positionY ?? 0;
+				const at = starFlight(start, start.end, t, raw.facingDirection);
+				// Feet → origin, shrink, then to where the flight has got to; the spin turns around the drawn body's own
+				// middle (its bounding box — every character and pose has a different one), see the template.
+				rd.starPlace = `translate(${at.x} ${at.y}) scale(${at.scale}) translate(${-x} ${-y})`;
+				rd.starSpin = at.angle;
+			}
+			if (rd) out.push(rd);
+		}
+		return out;
+	})());
+	let items = $derived((frame?.items ?? []).flatMap((item) => {
+		const color = ownerColor(item.owner, settings), art = itemArt(item, { frame: frame?.frame ?? 0, owner: itemOwner(item, frame!, color, renderDatas.find((rd) => rd.key === item.owner), needles[item.owner ?? -1]?.count) });
+		return art ? { art, color: ownColors ? null : color } : [];
+	}));
+	// What the camera shows, in world space (y up).
+	let viewNumbers = $derived(viewBox.split(' ').map(Number));
+	let visible = $derived(((): Rect => {
+		if (camera === 'live' && camCenter && camScale) {
+			// meet: the 730 × 600 frame fits the box; the rest of the box shows more world around it.
+			const fitScale = boxW && boxH ? Math.min(boxW / 730, boxH / 600) : 1;
+			const hw = (boxW && boxH ? boxW / fitScale / 2 : 365) / camScale;
+			const hh = (boxW && boxH ? boxH / fitScale / 2 : 300) / camScale;
+			return { xMin: camCenter[0] - hw, xMax: camCenter[0] + hw, yMin: camCenter[1] - hh, yMax: camCenter[1] + hh };
+		}
+		const [vx, vy, vw, vh] = viewNumbers;
+		return { xMin: vx, xMax: vx + vw, yMin: -(vy + vh), yMax: -vy };
+	})());
+	// The stage's blast zones (world space) — blasts start there.
+	let blastZone = $derived(((z) => (z ? { xMin: z[0][0], yMin: z[0][1], xMax: z[1][0], yMax: z[1][1] } : null))(
+		(stageData as { blastZones?: number[][] } | undefined)?.blastZones,
+	));
+	let magnifiers = $derived(((): Magnifier[] => {
+		if (camera !== 'live' || !camScale) return [];
+		const r = MAG_RADIUS / camScale;
+		const inset = r * 1.25;
+		return renderDatas.flatMap((rd) => {
+			const s = rd.playerState;
+			// The game's own state (a star KO is drawn with a stand-in pose): gone the moment the player is KO'd, and
+			// none while they come back on the respawn platform (Rebirth 12 / RebirthWait 13, above the screen).
+			const own = frame?.players?.[s.playerIndex]?.post?.actionStateId;
+			if (!rd.path || rd.key >= FOLLOWER || isDead(own) || own === 12 || own === 13) return [];
+			const x = s.xPosition;
+			const y = s.yPosition;
+			const off = x + BODY.halfWidth < visible.xMin || x - BODY.halfWidth > visible.xMax || y + BODY.height < visible.yMin || y > visible.yMax;
+			if (!off) return [];
+			const cx = x;
+			const cy = y + BODY.height / 2;
+			const bx = Math.min(visible.xMax - inset, Math.max(visible.xMin + inset, cx));
+			const by = Math.min(visible.yMax - inset, Math.max(visible.yMin + inset, cy));
+			// The player at a size that fits the bubble; the pointer aims at where they really are.
+			return [{ rd, key: s.playerIndex, bx, by, r, m: (r * 1.3) / BODY.height, cx, cy, angle: (Math.atan2(cy - by, cx - bx) * 180) / Math.PI }];
+		});
+	})());
+
+	watch(() => [camera, frame, stageId, zoom] as const, () => {
+		if (camera !== 'live' || !frame) return;
 		// Reset smoothing when the game/stage changes.
 		if (camStageId !== (stageId ?? null)) {
 			camStageId = stageId ?? null;
@@ -163,170 +351,21 @@
 				}
 			}
 		}
-	}
-
-	$: cameraTransform =
-		camera === 'live' && camCenter && camScale != null
-			? `scale(${camScale}) translate(${-camCenter[0]} ${-camCenter[1]})`
-			: '';
-
-	// Lazy-loaded animations per playerIndex; reassigned on load to trigger render.
-	let animationsByPlayer: Record<number, CharacterAnimations> = {};
-	let handsByPlayer: Record<number, Hands | undefined> = {};
-	let loadedExternalId: Record<number, number> = {};
-
-	function externalFromInternal(internalId: number): number {
-		const name = characterNameByInternalId[internalId];
-		const ext = (characterNameByExternalId as readonly string[]).indexOf(name);
-		return ext >= 0 ? ext : 0;
-	}
-
-	function ensureAnimations(playerIndex: number, internalCharacterId: number, settingsExternalId: number | undefined) {
-		const base = settingsExternalId ?? externalFromInternal(internalCharacterId);
-		const fetchId = resolveFetchExternalId(internalCharacterId, base);
-		if (loadedExternalId[playerIndex] === fetchId) return;
-		loadedExternalId = { ...loadedExternalId, [playerIndex]: fetchId };
-		fetchAnimations(fetchId)
-			.then((anims) => {
-				animationsByPlayer = { ...animationsByPlayer, [playerIndex]: anims };
-			})
-			.catch(() => setTimeout(() => {
-				// Asked for again with a frame after that: a connection that was gone for a moment must not hide them for the whole game.
-				if (loadedExternalId[playerIndex] === fetchId) loadedExternalId = { ...loadedExternalId, [playerIndex]: -1 };
-			}, 3000));
-		fetchHands(fetchId).then((hands) => (handsByPlayer = { ...handsByPlayer, [playerIndex]: hands }));
-	}
-
-	function settingsExternalId(playerIndex: number): number | undefined {
-		const p = settings?.players?.find((pl) => pl?.playerIndex === playerIndex);
-		return p?.characterId ?? undefined;
-	}
-
+	});
 	// Prefetch both characters' animation data on GameStart so the one-time unzip
 	// happens up front, not as an in-game hitch.
-	$: if (settings?.players) {
-		prefetchAnimations(
-			settings.players
-				.filter(Boolean)
-				.map((p) => resolveFetchExternalId(p!.characterId ?? 0, p!.characterId ?? 0)),
-		);
-	}
-
+	watch(() => settings?.players, (players) => {
+		if (players) prefetchAnimations(players.filter(Boolean).map((p) => resolveFetchExternalId(p!.characterId ?? 0, p!.characterId ?? 0)));
+	});
 	// Kick off animation loads for present players whenever the frame changes.
-	$: if (frame) {
-		for (const [idxStr, player] of Object.entries(frame.players ?? {})) {
+	watch(() => frame, (now) => {
+		for (const [idxStr, player] of Object.entries(now?.players ?? {})) {
 			if (!player?.post) continue;
 			ensureAnimations(Number(idxStr), player.post.internalCharacterId ?? 0, settingsExternalId(Number(idxStr)));
 		}
-	}
-
-	$: renderOptions = {
-		isTeams: settings?.isTeams ?? false,
-		getStateOnFrame,
-	} as RenderOptions;
-
-	/** Without a history: what each body did up to now, so that a flight points where it was aimed. */
-	const seen: Record<number, Seen> = {};
-	const needles: Record<number, Needles> = {};
-
-	/** `key`: the player's index, or the second Ice Climber's (renderData.ts `bodies`). A star-KO'd player also
-	 *  carries where the flight has them (`starPlace`) and the spin (degrees). */
-	type DrawData = RenderData & { key: number; starPlace?: string; starSpin?: number };
-	$: renderDatas = ((): DrawData[] => {
-		if (!frame) return [];
-		const out: DrawData[] = [];
-		for (const player of bodies(frame)) {
-			const { key, playerIndex } = player;
-			const anims = animationsByPlayer[playerIndex];
-			if (!anims) continue;
-			const teamId = settings?.players?.find((p) => p?.playerIndex === playerIndex)?.teamId ?? undefined;
-			const dying = koKind(player.post.actionStateId) === 'star';
-			const start = starStartOf(key);
-			const t = (frame.frame ?? 0) - (start?.frame ?? 0);
-			// Star KO: not drawn once the star has twinkled (until the respawn), nor when the flight's start wasn't seen.
-			if (dying && (!start || t >= STAR_FRAMES)) continue;
-			const raw = toViewerState(player.post, player.pre, frame.frame ?? 0);
-			needles[key] = countNeedles(needles[key], raw);
-			// The flight has no animation here: a still tumble pose (DamageFlyN, 88) that spins like a wheel instead.
-			const state = dying ? { ...raw, actionStateId: 88, actionStateFrameCounter: 0 } : raw;
-			const drawn = computeRenderData(state, anims, {
-				...renderOptions,
-				teamId: teamId ?? undefined,
-				thrownBy: thrownBy(frame, player.post),
-				hands: handsByPlayer[playerIndex],
-				...((key >= FOLLOWER || !getStateOnFrame) && { getStateOnFrame: undefined, since: (seen[key] = follow(seen[key], raw)) }),
-			});
-			const rd: DrawData | null = drawn && { ...drawn, key };
-			if (rd && dying && start) {
-				const x = player.post.positionX ?? 0;
-				const y = player.post.positionY ?? 0;
-				const at = starFlight(start, start.end, t, raw.facingDirection);
-				// Feet → origin, shrink, then to where the flight has got to; the spin turns around the drawn body's own
-				// middle (its bounding box — every character and pose has a different one), see the template.
-				rd.starPlace = `translate(${at.x} ${at.y}) scale(${at.scale}) translate(${-x} ${-y})`;
-				rd.starSpin = at.angle;
-			}
-			if (rd) out.push(rd);
-		}
-		return out;
-	})();
-
-	$: items = (frame?.items ?? []).flatMap((item) => {
-		const color = ownerColor(item.owner, settings), art = itemArt(item, { frame: frame?.frame ?? 0, owner: itemOwner(item, frame!, color, renderDatas.find((rd) => rd.key === item.owner), needles[item.owner ?? -1]?.count) });
-		return art ? { art, color: ownColors ? null : color } : [];
 	});
-
-	// ── KO effects (utils/viewer/koEffects.ts): Melee-style blast off the sides / bottom, star off the top ──
-	export let koEffects = true;
-	/** The last frame there is (a highlight's window): a star KO still in flight twinkles there instead of never. */
-	export let lastFrame: number | null = null;
-	/** True while a star twinkles — a highlight replay holds its last frame until it is done. */
-	export let twinkling = false;
-	$: twinkling = effects.some((e) => e.kind === 'star');
-	/** size = scale of the effect (blasts: world size 1; stars: same size on screen at any zoom). */
-	type Effect = { id: number; kind: KoKind; x: number; y: number; angle: number; color: string; size: number };
-	let effects: Effect[] = [];
-	let effectId = 0;
-	let prevActions: Record<number, number | undefined> = {};
-	/** Each player's colour as last drawn (port or team colour) — for the KO effects of a player no longer drawn. */
-	const lastColors: Record<number, string> = {};
-	/** Each player's stocks on the previous frame — a star KO twinkles when the game takes the stock. */
-	let prevStocks: Record<number, number | null | undefined> = {};
-	const stockLost = (p: { playerIndex: number; stocks: number | null }) => {
-		const before = prevStocks[p.playerIndex];
-		return before != null && p.stocks != null && p.stocks < before;
-	};
-	/** Star KOs: player → where and when the flight started, and whether the star has twinkled (it then
-	 *  stays here, the player hidden, until they leave the dead state). */
-	type StarStart = { frame: number; x: number; y: number; end: { x: number; y: number }; twinkled?: boolean };
-	const starStarts: Record<number, StarStart> = {};
-	// Read through a function: the render must not re-run on (or depend on) the KO block's bookkeeping.
-	const starStartOf = (i: number) => starStarts[i] as StarStart | undefined;
-	/** Each player's position on the previous frame — a KO effect appears where the player last was. */
-	let prevPositions: Record<number, { x: number; y: number }> = {};
-	const timers = new Set<ReturnType<typeof setTimeout>>();
-	onDestroy(() => timers.forEach(clearTimeout));
-	const PALETTE = ['#b91c1c', '#1d4ed8', '#eab308', '#15803d'];
-
-	// The stage's blast zones (world space) — blasts start there.
-	$: blastZone = ((z) => (z ? { xMin: z[0][0], yMin: z[0][1], xMax: z[1][0], yMax: z[1][1] } : null))(
-		(stageData as { blastZones?: number[][] } | undefined)?.blastZones,
-	);
-	// What the camera shows, in world space (y up).
-	$: viewNumbers = viewBox.split(' ').map(Number);
-	$: visible = ((): Rect => {
-		if (camera === 'live' && camCenter && camScale) {
-			// meet: the 730 × 600 frame fits the box; the rest of the box shows more world around it.
-			const fitScale = boxW && boxH ? Math.min(boxW / 730, boxH / 600) : 1;
-			const hw = (boxW && boxH ? boxW / fitScale / 2 : 365) / camScale;
-			const hh = (boxW && boxH ? boxH / fitScale / 2 : 300) / camScale;
-			return { xMin: camCenter[0] - hw, xMax: camCenter[0] + hw, yMin: camCenter[1] - hh, yMax: camCenter[1] + hh };
-		}
-		const [vx, vy, vw, vh] = viewNumbers;
-		return { xMin: vx, xMax: vx + vw, yMin: -(vy + vh), yMax: -vy };
-	})();
-
-	$: if (frame && koEffects) {
+	watch(() => [frame, koEffects, lastFrame] as const, () => {
+		if (!frame || !koEffects) return;
 		const players = bodies(frame).map(({ key, post }) => ({ playerIndex: key, actionStateId: post.actionStateId ?? -1, x: post.positionX ?? 0, y: post.positionY ?? 0, stocks: post.stocksRemaining ?? null }));
 		const now = frame.frame ?? 0;
 		const due: KoStart[] = [];
@@ -376,40 +415,10 @@
 		prevActions = Object.fromEntries(players.map((p) => [p.playerIndex, p.actionStateId]));
 		prevStocks = Object.fromEntries(players.map((p) => [p.playerIndex, p.stocks]));
 		prevPositions = Object.fromEntries(players.map((p) => [p.playerIndex, { x: p.x, y: p.y }]));
-	}
-	// ── Magnifying glass (like Melee's): a player completely off screen shows in a bubble glued to the screen's edge,
-	// with a pointer toward them. Not for KO'd players (incl. a star KO's flight). ──
-	const MAG_RADIUS = 34; // viewBox units — the same size on screen at any zoom
-	const BODY = { halfWidth: 10, height: 22 };
-	const uid = Math.random().toString(36).slice(2, 8);
-	type Magnifier = { rd: RenderData; key: number; bx: number; by: number; r: number; m: number; cx: number; cy: number; angle: number };
-	$: magnifiers = ((): Magnifier[] => {
-		if (camera !== 'live' || !camScale) return [];
-		const r = MAG_RADIUS / camScale;
-		const inset = r * 1.25;
-		return renderDatas.flatMap((rd) => {
-			const s = rd.playerState;
-			// The game's own state (a star KO is drawn with a stand-in pose): gone the moment the player is KO'd, and
-			// none while they come back on the respawn platform (Rebirth 12 / RebirthWait 13, above the screen).
-			const own = frame?.players?.[s.playerIndex]?.post?.actionStateId;
-			if (!rd.path || rd.key >= FOLLOWER || isDead(own) || own === 12 || own === 13) return [];
-			const x = s.xPosition;
-			const y = s.yPosition;
-			const off = x + BODY.halfWidth < visible.xMin || x - BODY.halfWidth > visible.xMax || y + BODY.height < visible.yMin || y > visible.yMax;
-			if (!off) return [];
-			const cx = x;
-			const cy = y + BODY.height / 2;
-			const bx = Math.min(visible.xMax - inset, Math.max(visible.xMin + inset, cx));
-			const by = Math.min(visible.yMax - inset, Math.max(visible.yMin + inset, cy));
-			// The player at a size that fits the bubble; the pointer aims at where they really are.
-			return [{ rd, key: s.playerIndex, bx, by, r, m: (r * 1.3) / BODY.height, cx, cy, angle: (Math.atan2(cy - by, cx - bx) * 180) / Math.PI }];
-		});
-	})();
-
-	// The blast's beams: [tilt in degrees, size, opacity] — the main one + two smaller, fainter ones tilted to each side.
-	const BEAMS: [number, number, number][] = [[-17, 0.6, 0.6], [17, 0.6, 0.6], [0, 1, 1]];
-	// Sparks along the beam: [x, y, delay ms, size].
-	const SPARKS: [number, number, number, number][] = [[50, -44, 60, 7], [100, 30, 120, 6], [150, -18, 180, 8], [200, 12, 240, 5], [250, -6, 300, 6], [80, -58, 90, 5]];
+	});
+	watch(() => effects.some((e) => e.kind === 'star'), (now) => {
+		twinkling = now;
+	});
 </script>
 
 {#if stageId != null}

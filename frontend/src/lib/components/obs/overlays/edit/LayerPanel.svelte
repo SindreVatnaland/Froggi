@@ -1,34 +1,45 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import type { Layer, Overlay } from '$lib/models/types/overlay';
 	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
-	import { statsScene } from '$lib/utils/store.svelte';
+	import { overlays, statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import WarningList from '../WarningList.svelte';
-	import { deleteLayer, duplicateLayer, moveLayer, newLayer, select, updateScene } from './OverlayHandler.svelte';
+	import { changeLayers, deleteLayer, duplicateLayer, moveLayer, newLayer, select, updateScene } from './OverlayHandler.svelte';
 	import { Ellipsis, Eye, EyeOff } from 'lucide-svelte';
 	import { flip } from 'svelte/animate';
 	import { tick } from 'svelte';
 
 	/** The scene's layers, the one on top first, each with its elements. */
-	export let overlay: Overlay;
-	export let layerIndex: number;
-	export let itemId: string | undefined;
-	export let warnings: Record<string, OverlayWarning[]> = {};
-	/** An example from Froggi: only for looking. */
-	export let fixed = false;
+	interface Props {
+		overlay: Overlay;
+		layerIndex: number;
+		itemId: string | undefined;
+		warnings?: Record<string, OverlayWarning[]>;
+		/** An example from Froggi: only for looking. */
+		fixed?: boolean;
+	}
 
-	$: scene = overlay[$statsScene];
-	$: layers = scene?.layers ?? [];
+	let {
+		overlay,
+		layerIndex,
+		itemId,
+		warnings = {},
+		fixed = false
+	}: Props = $props();
 
-	let menu: number | undefined;
-	let renaming: number | undefined;
-	let deleting: Layer | undefined;
-	let deleteOpen = false;
+	let scene = $derived(overlay[$statsScene]);
+	let layers = $derived(scene?.layers ?? []);
+
+	let menu: number | undefined = $state();
+	let renaming: number | undefined = $state();
+	let deleting: Layer | undefined = $state();
+	let deleteOpen = $state(false);
 
 	const save = (layer: Layer, change: Partial<Layer>) => {
-		Object.assign(layer, change);
-		updateScene(overlay, $statsScene);
+		changeLayers(overlay.id, $statsScene, (at) => (at.id === layer.id ? { ...at, ...change } : at));
+		updateScene($overlays[overlay.id], $statsScene);
 	};
 	const rename = async (layer: Layer) => {
 		renaming = layer.id;
@@ -52,15 +63,16 @@
 	};
 </script>
 
-<svelte:window on:click={() => (menu = undefined)} on:keydown={(e) => e.key === 'Escape' && (menu = undefined)} />
+<svelte:window onclick={() => (menu = undefined)} onkeydown={(e) => e.key === 'Escape' && (menu = undefined)} />
 
-<header><span>Layers</span><button class="btn" disabled={fixed} on:click={add}>New layer</button></header>
+<header><span>Layers</span><button class="btn" disabled={fixed} onclick={add}>New layer</button></header>
 <div class="list">
 	{#each layers as layer, i (layer.id)}
 		{@const name = layer.title || `Layer ${i + 1}`}
 		{@const problems = (layer.items ?? []).flatMap((item) => warnings[item.id] ?? [])}
-		<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-		<section class="layer" class:on={i === layerIndex} animate:flip={{ duration: 120 }} on:contextmenu|preventDefault={() => !fixed && (menu = layer.id)}>
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<section class="layer" class:on={i === layerIndex} animate:flip={{ duration: 120 }} oncontextmenu={prevent(() => !fixed && (menu = layer.id))}>
 			<div class="head">
 				<button
 					class="icon"
@@ -69,7 +81,7 @@
 					title={layer.preview === false ? 'Hidden while you edit' : 'Hide while you edit'}
 					aria-label="Show {name} while you edit"
 					aria-pressed={layer.preview !== false}
-					on:click={() => save(layer, { preview: layer.preview === false })}
+					onclick={() => save(layer, { preview: layer.preview === false })}
 				>
 					{#if layer.preview === false}<EyeOff size={15} />{:else}<Eye size={15} />{/if}
 				</button>
@@ -79,29 +91,29 @@
 						class="field"
 						value={layer.title ?? ''}
 						placeholder="Layer {i + 1}"
-						on:keydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-						on:blur={(e) => {
+						onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+						onblur={(e) => {
 							renaming = undefined;
 							const title = e.currentTarget.value.trim() || undefined;
 							if (title !== (layer.title || undefined)) save(layer, { title });
 						}}
 					/>
 				{:else}
-					<button class="name" on:click={() => select(i)} on:dblclick={() => !fixed && rename(layer)}>{name}</button>
+					<button class="name" onclick={() => select(i)} ondblclick={() => !fixed && rename(layer)}>{name}</button>
 				{/if}
-				<button class="icon" disabled={fixed} title="More" aria-label="More for {name}" aria-expanded={menu === layer.id} on:click|stopPropagation={() => (menu = menu === layer.id ? undefined : layer.id)}>
+				<button class="icon" disabled={fixed} title="More" aria-label="More for {name}" aria-expanded={menu === layer.id} onclick={(e) => { e.stopPropagation(); menu = menu === layer.id ? undefined : layer.id; }}>
 					<Ellipsis size={15} />
 				</button>
 			</div>
 			{#if menu === layer.id}
 				<div class="menu">
-					<button on:click={() => rename(layer)}>Rename</button>
-					<button disabled={i === 0} on:click={() => move(i, -1)}>Move up</button>
-					<button disabled={i === layers.length - 1} on:click={() => move(i, 1)}>Move down</button>
-					<button on:click={() => duplicateLayer(overlay.id, $statsScene, i)}>Duplicate</button>
+					<button onclick={() => rename(layer)}>Rename</button>
+					<button disabled={i === 0} onclick={() => move(i, -1)}>Move up</button>
+					<button disabled={i === layers.length - 1} onclick={() => move(i, 1)}>Move down</button>
+					<button onclick={() => duplicateLayer(overlay.id, $statsScene, i)}>Duplicate</button>
 					<button
 						disabled={layers.length === 1}
-						on:click={() => {
+						onclick={() => {
 							deleting = layer;
 							deleteOpen = true;
 						}}>Delete</button
@@ -110,7 +122,7 @@
 			{/if}
 			{#if problems.length}<div class="problems"><WarningList warnings={problems} /></div>{/if}
 			{#each layer.items ?? [] as item (item.id)}
-				<button class="element" class:on={item.id === itemId} use:reveal={item.id === itemId} on:click={() => select(i, item.id)}>{elementName(item)}</button>
+				<button class="element" class:on={item.id === itemId} use:reveal={item.id === itemId} onclick={() => select(i, item.id)}>{elementName(item)}</button>
 			{/each}
 		</section>
 	{/each}
@@ -118,7 +130,7 @@
 
 <ConfirmModal
 	bind:open={deleteOpen}
-	on:confirm={() => {
+	onconfirm={() => {
 		if (!deleting) return;
 		deleteLayer(overlay.id, $statsScene, scene.id, deleting.id);
 		select(Math.max(0, layerIndex - 1));

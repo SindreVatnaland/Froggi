@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	import { writable } from 'svelte/store';
 
 	interface ValueField {
@@ -15,35 +15,57 @@
 </script>
 
 <script lang="ts">
-	import { createEventDispatcher, onMount, tick } from 'svelte';
+	import { prevent } from '$lib/utils/prevent';
+	import { onMount, tick } from 'svelte';
 	import { keyInside, templateKeys } from '$lib/utils/flowEngine';
 	import { keyHtml, keyWords, PLAIN_NAMES, type KeyNames } from './keyText';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// A text field that shows each {{key}} as a small label with its name. `value` stays text with {{keys}}.
 	// An editable box, no textarea: a label is one piece in it (a button, see keyHtml) that is selected and deleted whole.
 	// Typing and deleting are the browser's own, and everything this file puts in goes through execCommand: only then does the
 	// browser's undo know about it. So the box is drawn anew only when `value` was changed from outside.
-	export let value = '';
-	export let names: KeyNames = PLAIN_NAMES;
-	export let multiline = false;
-	export let rows = 6;
-	/** The body of a web request. */
-	export let code = false;
-	/** An example, may hold {{keys}}. */
-	export let placeholder = '';
-	export let label = '';
-	/** An address or a key: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts). */
-	export let secret = false;
-	/** What to say about a value nothing fills in. */
-	export let unknownNote = '';
-	/** A pressed value can get a text for while it is empty: {{percent ?? 0}}. */
-	export let ifEmpty = true;
+	interface Props {
+		value?: string;
+		names?: KeyNames;
+		multiline?: boolean;
+		rows?: number;
+		/** The body of a web request. */
+		code?: boolean;
+		/** An example, may hold {{keys}}. */
+		placeholder?: string;
+		label?: string;
+		/** An address or a key: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts). */
+		secret?: boolean;
+		/** What to say about a value nothing fills in. */
+		unknownNote?: string;
+		/** A pressed value can get a text for while it is empty: {{percent ?? 0}}. */
+		ifEmpty?: boolean;
+		onchange?: () => void;
+		oninput?: () => void;
+	}
 
-	const dispatch = createEventDispatcher<{ change: void; input: void }>();
-	let box: HTMLElement;
+	let {
+		value = $bindable(),
+		names = PLAIN_NAMES,
+		multiline = false,
+		rows = 6,
+		code = false,
+		placeholder = '',
+		label = '',
+		secret = false,
+		unknownNote = '',
+		ifEmpty = true,
+		onchange,
+		oninput
+	}: Props = $props();
+
+	let box: HTMLElement = $state()!;
 	/** The text the box shows, and the one it had when `change` was last sent. */
-	let shown = '';
-	let sent = '';
+	let shown = $state('');
+	let sent = $state('');
+	/** What the others heard last, or what came from them. */
+	let known = '';
 	/** Where the cursor was: a button or a window that inserts something takes it away. (`selectionchange` alone can come after that.) */
 	let cursor: Range | null = null;
 
@@ -53,7 +75,7 @@
 			.map((n) => (n.nodeType === 3 ? (n as Text).data.replace(/\u00a0/g, ' ') : n.nodeName === 'BR' ? '\n' : (n as HTMLElement).dataset?.key ? `{{${(n as HTMLElement).dataset.key}}}` : (n.nodeName === 'DIV' && n.previousSibling ? '\n' : '') + read(n)))
 			.join('');
 	/** A new box each time: undo can't bring back a text from before. */
-	let drawn = 0;
+	let drawn = $state(0);
 	const draw = async () => {
 		const typing = box.parentElement?.contains(document.activeElement);
 		const { scrollTop, style } = box;
@@ -77,12 +99,7 @@
 			label.classList.toggle('value-unknown', !now.known(templateKeys(keyOf(label))[0] ?? ''));
 		}
 	};
-	$: if (box && String(value ?? '') !== shown) {
-		shown = sent = String(value ?? '');
-		draw();
-	}
-	$: if (box) rename(names);
-	$: unknown = [...new Set(templateKeys(shown).filter((key) => !key.startsWith('secret.') && !names.known(key)))];
+	let unknown = $derived([...new Set(templateKeys(shown).filter((key) => !key.startsWith('secret.') && !names.known(key)))]);
 
 	const select = (range: Range) => {
 		const now = getSelection();
@@ -118,10 +135,24 @@
 		for (let i = words.length; i < line.length; i++) document.execCommand('insertLineBreak');
 		leaveLabel(true);
 	};
+	let later: ReturnType<typeof setTimeout> | undefined;
+	const tell = () => {
+		clearTimeout(later);
+		if (shown === known) return;
+		value = known = shown;
+		oninput?.();
+	};
+	/** They hear it a moment later: Chrome ends the undo step when something leaves the page while a letter comes in. */
+	const tellSoon = () => {
+		shown = read(box).replace(/\n$/, '');
+		clearTimeout(later);
+		later = setTimeout(tell);
+	};
 	const send = () => {
+		tell();
 		if (shown === sent) return;
 		sent = shown;
-		dispatch('change');
+		onchange?.();
 	};
 
 	/** A {{key}} (or {{Player name}}) typed by hand becomes a label with its last }. */
@@ -135,8 +166,7 @@
 	};
 	const onInput = (e: Event) => {
 		if ((e as InputEvent).inputType === 'insertText' && (e as InputEvent).data === '}') nameTyped();
-		value = shown = read(box).replace(/\n$/, '');
-		dispatch('input');
+		tellSoon();
 	};
 	/** Deleting by word stops at a label, and takes only the label when the cursor is beside it. Safari goes on to the word behind. */
 	const deleteWord = (e: InputEvent) => {
@@ -225,11 +255,11 @@
 	};
 
 	/** The value that was pressed, what it uses while it is empty, and the line for that. */
-	let pressed: HTMLInputElement | null = null;
-	let other = '';
-	let line: HTMLElement;
-	let input: HTMLInputElement;
-	let under = 0;
+	let pressed: HTMLInputElement | null = $state(null);
+	let other = $state('');
+	let line: HTMLElement = $state()!;
+	let input: HTMLInputElement = $state()!;
+	let under = $state(0);
 	/** It is all that is selected. */
 	const isMarked = (label: HTMLElement) => !!cursor && read(cursor.cloneContents()) === keyOf(label) && cursor.intersectsNode(label);
 	/** Under its value. Under the box when that is scrolled out of it. */
@@ -274,8 +304,7 @@
 		const text = other.replace(/[{}]/g, '').trim();
 		pressed.dataset.key = keyInside(templateKeys(keyOf(pressed))[0], text || undefined);
 		rename(names);
-		value = shown = read(box).replace(/\n$/, '');
-		dispatch('input');
+		tellSoon();
 		place();
 	};
 	/** Done with it: what comes next goes behind the value. */
@@ -325,17 +354,28 @@
 		const me = { field, multiline };
 		fields.push(me);
 		return () => {
+			clearTimeout(later);
 			fields.splice(fields.indexOf(me), 1);
 			activeKeyField.update((f) => (f === field ? null : f));
 		};
 	});
+
+	watch(() => [box, value] as const, () => {
+		const now = String(value ?? '');
+		if (!box || now === known) return;
+		known = shown = sent = now;
+		draw();
+	});
+	watch(() => [box, names] as const, ([el, now]) => {
+		if (el) rename(now);
+	});
 </script>
 
-<svelte:document on:selectionchange={remember} />
+<svelte:document onselectionchange={remember} />
 
 <div class="named">
 	{#if label}<span class="note" aria-hidden="true">{label}</span>{/if}
-	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined} on:focusout={onLeave}>
+	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined} onfocusout={onLeave}>
 		{#if !shown}<div class="ghost" aria-hidden="true">{@html keyHtml(placeholder, names)}</div>{/if}
 		{#key drawn}
 		<div
@@ -348,29 +388,30 @@
 			aria-multiline={multiline}
 			aria-label={label || keyWords(placeholder, names)}
 			spellcheck="false"
-			on:focus={() => activeKeyField.set(field)}
-			on:blur={() => (remember(), send())}
-			on:beforeinput={onBeforeInput}
-			on:input={onInput}
-			on:copy={onCopy}
-			on:cut={onCopy}
-			on:paste|preventDefault={(e) => put(e.clipboardData?.getData('text/plain') ?? '')}
-			on:dragstart|preventDefault
-			on:drop={onDrop}
-			on:mousedown={onPress}
-			on:click={onClick}
-			on:keydown={onKeyDown}
-			on:keyup={onKeyUp}
-			on:scroll={place}
+			onfocus={() => activeKeyField.set(field)}
+			onblur={() => (remember(), send())}
+			onbeforeinput={onBeforeInput}
+			oninput={onInput}
+			oncopy={onCopy}
+			oncut={onCopy}
+			onpaste={prevent((e: ClipboardEvent) => put(e.clipboardData?.getData('text/plain') ?? ''))}
+			ondragstart={(e) => e.preventDefault()}
+			ondrop={onDrop}
+			onmousedown={onPress}
+			onclick={onClick}
+			onkeydown={onKeyDown}
+			onkeyup={onKeyUp}
+			onscroll={place}
 			use:placed
-		/>
+		></div>
 		{/key}
 		{#if pressed}
 			<div bind:this={line} class="if-empty" style:top="{under}px">
 				<!-- A press on the words keeps the cursor where it is, and then goes to the field. -->
-				<label class="contents" on:mousedown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}>
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<label class="contents" onmousedown={(e) => e.target instanceof HTMLInputElement || e.preventDefault()}>
 					If empty, use
-					<input bind:this={input} class="field" type="text" autocomplete="off" bind:value={other} on:input={onOther} on:keydown|stopPropagation={(e) => /^(Enter|Escape)$/.test(e.key) && (e.preventDefault(), leaveOther(true))} />
+					<input bind:this={input} class="field" type="text" autocomplete="off" bind:value={other} oninput={onOther} onkeydown={(e) => { e.stopPropagation(); if (/^(Enter|Escape)$/.test(e.key)) { e.preventDefault(); leaveOther(true); } }} />
 				</label>
 			</div>
 		{/if}

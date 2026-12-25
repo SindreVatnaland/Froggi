@@ -1,19 +1,19 @@
 <script lang="ts">
 	import NavButton from './NavButton.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { goto } from '$app/navigation';
 	import { fly } from 'svelte/transition';
 	import { tooltip } from 'svooltip';
 	import { ChevronLeft } from 'lucide-svelte';
 
-	$: route = $page.route.id;
-	$: routeDepthArray = route?.split('/').slice(1) ?? [];
-	$: routeDepth = routeDepthArray.length;
-	$: prevRoute = `/${routeDepthArray.slice(0, -1).join('/')}`;
+	let route = $derived($page.route.id);
+	let routeDepthArray = $derived(route?.split('/').slice(1) ?? []);
+	let routeDepth = $derived(routeDepthArray.length);
+	let prevRoute = $derived(`/${routeDepthArray.slice(0, -1).join('/')}`);
 </script>
 
 <div
-	transition:fly={{ duration: 150, x: -50 }}
+	transition:fly|global={{ duration: 150, x: -50 }}
 	use:tooltip={{
 		content: `<p>Back</p>`,
 		html: true,

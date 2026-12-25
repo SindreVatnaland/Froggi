@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { getIsIframe } from '$lib/utils/fetchSubscriptions.svelte';
 	import { writable } from 'svelte/store';
 

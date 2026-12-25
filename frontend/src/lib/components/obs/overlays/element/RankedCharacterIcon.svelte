@@ -4,12 +4,23 @@
 	import type { Player } from '$lib/models/types/slippiData';
 	import { isNil } from 'lodash';
 
-	export let dataItem: GridContentItem;
-	export let player: Player | undefined;
-	export let preview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let characterNumber: number;
-	export let defaultPreviewId: number;
+	interface Props {
+		dataItem: GridContentItem;
+		player: Player | undefined;
+		preview?: boolean;
+		style: GridContentItemStyle;
+		characterNumber: number;
+		defaultPreviewId: number;
+	}
+
+	let {
+		dataItem,
+		player,
+		preview = false,
+		style,
+		characterNumber,
+		defaultPreviewId
+	}: Props = $props();
 
 	const getCharacterId = (): number | undefined => {
 		if (preview) return defaultPreviewId;

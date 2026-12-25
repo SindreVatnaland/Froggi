@@ -7,9 +7,13 @@
 	import { getControllerIndex } from '$lib/utils/controllerCommandHelper';
 	import { electronEmitter, memoryReadController } from '$lib/utils/store.svelte';
 
-	export let controllerCommand: ControllerCommand;
+	interface Props {
+		controllerCommand: ControllerCommand;
+	}
 
-	let isDeleteModalOpen = false;
+	let { controllerCommand }: Props = $props();
+
+	let isDeleteModalOpen = $state(false);
 
 	const deleteCommand = async () => {
 		$electronEmitter.emit('ControllerCommandDelete', controllerCommand.id);
@@ -26,8 +30,8 @@
 		return match ? match[1] : key;
 	};
 
-	$: selectedInputs = getSelectedInputs(controllerCommand.inputs);
-	$: activeButtons = ($memoryReadController?.[getControllerIndex($memoryReadController)]?.buttons ?? {}) as Record<keyof ControllerButtons, boolean>;
+	let selectedInputs = $derived(getSelectedInputs(controllerCommand.inputs));
+	let activeButtons = $derived(($memoryReadController?.[getControllerIndex($memoryReadController)]?.buttons ?? {}) as Record<keyof ControllerButtons, boolean>);
 </script>
 
 <div class="row">
@@ -38,10 +42,10 @@
 	</span>
 	<span class="grow">{commandText(controllerCommand.command)}</span>
 	{#if controllerCommand.format && controllerCommand.format !== 'any'}<span class="tag">{controllerCommand.format}</span>{/if}
-	<button class="btn-quiet" on:click={() => (isDeleteModalOpen = true)}>Delete</button>
+	<button class="btn-quiet" onclick={() => (isDeleteModalOpen = true)}>Delete</button>
 </div>
 
-<ConfirmModal bind:open={isDeleteModalOpen} on:confirm={deleteCommand}>
+<ConfirmModal bind:open={isDeleteModalOpen} onconfirm={deleteCommand}>
 	Delete this command?
 </ConfirmModal>
 

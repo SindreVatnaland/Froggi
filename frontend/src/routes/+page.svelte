@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Home from '$lib/components/home/Home.svelte';
-	import { navigating } from '$app/stores';
+	import { navigating } from '$app/state';
 </script>
 
-{#if !$navigating}
+{#if !navigating.to}
 <main class="background-primary-color" style="padding:0;">
 	<Home />
 </main>

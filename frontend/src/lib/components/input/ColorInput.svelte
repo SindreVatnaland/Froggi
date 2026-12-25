@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	const reader = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
 	/** Any CSS colour as #rrggbb and how solid it is (0 to 100). */
 	const read = (css: string | undefined) => {
@@ -14,22 +14,31 @@
 
 <script lang="ts">
 	import { clamp } from 'lodash';
-	import { createEventDispatcher } from 'svelte';
 
 	/** A colour: its swatch, its code, and with `opacity` how solid it is (written to `valueConcat` as #rrggbbaa). */
-	export let label = 'Color';
-	export let opacity = false;
-	export let value: string | undefined = '';
-	export let valueConcat: string | undefined = '';
+	interface Props {
+		label?: string;
+		opacity?: boolean;
+		value?: string | undefined;
+		valueConcat?: string | undefined;
+		onchange?: (color: string) => void;
+	}
 
-	$: ({ hex, solid } = read(opacity ? valueConcat : value));
+	let {
+		label = 'Color',
+		opacity = false,
+		value = $bindable(),
+		valueConcat = $bindable(),
+		onchange
+	}: Props = $props();
+
+	let { hex, solid } = $derived(read(opacity ? valueConcat : value));
 
 	// Writes only when someone changes it, like NumberInput. A see-through colour that is picked becomes solid.
-	const dispatch = createEventDispatcher<{ change: string }>();
 	const write = (color: string, percent = solid || 100) => {
 		if (!opacity) value = color;
 		else valueConcat = color + Math.round(clamp(percent, 0, 100) * 2.55).toString(16).padStart(2, '0');
-		dispatch('change', color);
+		onchange?.(color);
 	};
 	const typed = (input: HTMLInputElement) => {
 		const code = `#${input.value.trim().replace(/^#/, '').toLowerCase()}`;
@@ -41,11 +50,11 @@
 <div class="prop" role="group" aria-label={label}>
 	<span>{label}</span>
 	<div class="color">
-		<input type="color" value={hex} aria-label="Pick" on:input={(e) => write(e.currentTarget.value)} />
-		<input class="field" type="text" value={hex} maxlength="7" spellcheck="false" aria-label="Code" on:change={(e) => typed(e.currentTarget)} />
+		<input type="color" value={hex} aria-label="Pick" oninput={(e) => write(e.currentTarget.value)} />
+		<input class="field" type="text" value={hex} maxlength="7" spellcheck="false" aria-label="Code" onchange={(e) => typed(e.currentTarget)} />
 		{#if opacity}
 			<label class="inset" title="How solid it is">
-				<input type="number" min="0" max="100" value={solid} on:input={(e) => !Number.isNaN(e.currentTarget.valueAsNumber) && write(hex, e.currentTarget.valueAsNumber)} /><span>%</span>
+				<input type="number" min="0" max="100" value={solid} oninput={(e) => !Number.isNaN(e.currentTarget.valueAsNumber) && write(hex, e.currentTarget.valueAsNumber)} /><span>%</span>
 			</label>
 		{/if}
 	</div>

@@ -7,7 +7,7 @@
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { electronEmitter, isElectron, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
 	import { ownSites, siteOf, storedWebhook, webhookProblems, webhookRequest, type WebRequest } from '$lib/utils/secrets';
-	import { WebhookEvent, type WebhookAuthType, type WebhookProfile } from '$lib/models/types/webhook';
+	import { WebhookEvent, type WebhookProfile } from '$lib/models/types/webhook';
 	import { fly } from 'svelte/transition';
 
 	const EVENT_LABELS: Record<WebhookEvent, string> = {
@@ -209,13 +209,13 @@
 		events: [],
 	});
 
-	let showModal = false;
-	let editingProfile: WebhookProfile = emptyProfile();
+	let showModal = $state(false);
+	let editingProfile: WebhookProfile = $state(emptyProfile());
 	/** Its request as it was stored: what an AI put there, "Save" doesn't allow. */
-	let before: WebRequest[] = [];
-	let deleteConfirmId: string | null = null;
-	let expandedSchema: WebhookEvent | null = null;
-	let testingId: string | null = null;
+	let before: WebRequest[] = $state([]);
+	let deleteConfirmId: string | null = $state(null);
+	let expandedSchema: WebhookEvent | null = $state(null);
+	let testingId: string | null = $state(null);
 
 	const openCreate = () => {
 		editingProfile = emptyProfile();
@@ -270,25 +270,27 @@
 		testingId = null;
 	};
 
-	$: problems = webhookProblems(editingProfile);
-	$: site = siteOf(editingProfile.url, $secrets);
+	let problems = $derived(webhookProblems(editingProfile));
+	let site = $derived(siteOf(editingProfile.url, $secrets));
 	/** Only secrets are filled in here, no values of a game. */
 	const names = { ...PLAIN_NAMES, known: (key: string) => key.startsWith('secret.') };
 	/** A private address, or the private part that is selected in it. */
-	let urlField: KeyField;
+	let urlField: KeyField = $state()!;
 	const pickSecret = () => secretAsk.set({ sites: site ? [site] : [], value: urlField.field.selected(), pick: (name) => urlField.field.insert(`secret.${name}`), back: urlField.field.focus });
 </script>
 
 <Page>
-	<svelte:fragment slot="actions"><button class="btn btn-main" on:click={openCreate}>New profile</button></svelte:fragment>
+	{#snippet actions()}
+		<button class="btn btn-main" onclick={openCreate}>New profile</button>
+	{/snippet}
 
 	<div class="frame">
 		<label class="row">
 			<b class="grow">Send webhooks</b>
-			<input type="checkbox" class="switch" checked={$webhooksEnabled} on:change={toggleGlobal} />
+			<input type="checkbox" class="switch" checked={$webhooksEnabled} onchange={toggleGlobal} />
 		</label>
 		{#each $webhookProfiles as profile (profile.id)}
-			<div class="row" in:fly={{ duration: 200, y: -8 }}>
+			<div class="row" in:fly|global={{ duration: 200, y: -8 }}>
 				<div class="grow" class:off={!profile.enabled}>
 					<b>{profile.name}</b>
 					<span class="note address" data-secret>{@html keyHtml(profile.url)}</span>
@@ -300,14 +302,14 @@
 					<SecretLines requests={[webhookRequest(profile)]} on={profile.enabled && $webhooksEnabled} />
 				</div>
 				{#if deleteConfirmId === profile.id}
-					<button class="btn" on:click={() => (deleteConfirmId = null)}>Cancel</button>
-					<button class="btn btn-main" on:click={() => remove(profile.id)}>Delete</button>
+					<button class="btn" onclick={() => (deleteConfirmId = null)}>Cancel</button>
+					<button class="btn btn-main" onclick={() => remove(profile.id)}>Delete</button>
 				{:else}
-					<button class="btn-quiet" disabled={testingId === profile.id} on:click={() => testProfile(profile.id)}>{testingId === profile.id ? 'Sending…' : 'Test'}</button>
-					<button class="btn-quiet" on:click={() => openEdit(profile)}>Edit</button>
-					<button class="btn-quiet" on:click={() => (deleteConfirmId = profile.id)}>Delete</button>
+					<button class="btn-quiet" disabled={testingId === profile.id} onclick={() => testProfile(profile.id)}>{testingId === profile.id ? 'Sending…' : 'Test'}</button>
+					<button class="btn-quiet" onclick={() => openEdit(profile)}>Edit</button>
+					<button class="btn-quiet" onclick={() => (deleteConfirmId = profile.id)}>Delete</button>
 				{/if}
-				<input type="checkbox" class="switch" checked={profile.enabled} on:change={() => toggleEnabled(profile)} aria-label="Enabled" />
+				<input type="checkbox" class="switch" checked={profile.enabled} onchange={() => toggleEnabled(profile)} aria-label="Enabled" />
 			</div>
 		{:else}
 			<p class="row note">No profiles yet</p>
@@ -317,20 +319,21 @@
 	<h2 class="heading">What each event sends</h2>
 	<div class="frame">
 		{#each Object.values(WebhookEvent) as event}
-			<button class="row" aria-expanded={expandedSchema === event} on:click={() => toggleSchema(event)}>
+			{@const SvelteComponent = expandedSchema === event ? ChevronUp : ChevronDown}
+			<button class="row" aria-expanded={expandedSchema === event} onclick={() => toggleSchema(event)}>
 				<span class="grow"><b>{EVENT_LABELS[event]}</b></span>
-				<svelte:component this={expandedSchema === event ? ChevronUp : ChevronDown} size={16} />
+				<SvelteComponent size={16} />
 			</button>
 			{#if expandedSchema === event}
-				<pre class="schema" in:fly={{ duration: 150, y: -5 }}>{SCHEMAS[event]}</pre>
+				<pre class="schema" in:fly|global={{ duration: 150, y: -5 }}>{SCHEMAS[event]}</pre>
 			{/if}
 		{/each}
 	</div>
 </Page>
 
 {#if showModal}
-	<div class="modal-backdrop" on:click|self={closeModal} role="presentation">
-		<div class="dialog" style="overflow-y: auto;" in:fly={{ duration: 200, y: 20 }}>
+	<div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && closeModal()} role="presentation">
+		<div class="dialog" style="overflow-y: auto;" in:fly|global={{ duration: 200, y: 20 }}>
 			<p class="dialog-title">{editingProfile.id ? 'Edit profile' : 'New profile'}</p>
 
 			<label class="part">
@@ -341,25 +344,25 @@
 			<div class="part">
 				<span class="note">URL</span>
 				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} {names} unknownNote="Webhooks only fill in secrets. For values of the game, make a flow." placeholder="https://example.com/webhook" />
-				<button class="btn-quiet self-start" on:click={pickSecret}>Use a secret…</button>
+				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret…</button>
 			</div>
 
 			<div class="part">
 				<span class="note">Auth</span>
 				<div class="choices">
-					<button class="choice" aria-pressed={editingProfile.authType === 'none'} on:click={() => (editingProfile.authType = 'none')}>None</button>
-					<button class="choice" aria-pressed={editingProfile.authType === 'bearer'} on:click={() => (editingProfile.authType = 'bearer')}>Bearer token</button>
-					<button class="choice" aria-pressed={editingProfile.authType === 'oauth2'} on:click={() => (editingProfile.authType = 'oauth2')}>OAuth2</button>
+					<button class="choice" aria-pressed={editingProfile.authType === 'none'} onclick={() => (editingProfile.authType = 'none')}>None</button>
+					<button class="choice" aria-pressed={editingProfile.authType === 'bearer'} onclick={() => (editingProfile.authType = 'bearer')}>Bearer token</button>
+					<button class="choice" aria-pressed={editingProfile.authType === 'oauth2'} onclick={() => (editingProfile.authType = 'oauth2')}>OAuth2</button>
 				</div>
 			</div>
 
 			{#if editingProfile.authType === 'bearer'}
-				<div class="part" in:fly={{ duration: 150, x: 20 }}>
+				<div class="part" in:fly|global={{ duration: 150, x: 20 }}>
 					<span class="note">Bearer token</span>
 					<SecretInput placeholder="eyJ…" bind:value={editingProfile.bearerToken} sites={[site]} />
 				</div>
 			{:else if editingProfile.authType === 'oauth2'}
-				<label class="part" in:fly={{ duration: 150, x: 20 }}>
+				<label class="part" in:fly|global={{ duration: 150, x: 20 }}>
 					<span class="note">Login URL</span>
 					<input class="field" type="url" placeholder="https://auth.example.com/oauth/token" bind:value={editingProfile.loginUrl} />
 				</label>
@@ -378,7 +381,7 @@
 				<div class="events">
 					{#each Object.values(WebhookEvent) as event}
 						<label>
-							<input type="checkbox" class="switch" checked={editingProfile.events.includes(event)} on:change={() => toggleEvent(event)} />
+							<input type="checkbox" class="switch" checked={editingProfile.events.includes(event)} onchange={() => toggleEvent(event)} />
 							<span>{EVENT_LABELS[event]}</span>
 						</label>
 					{/each}
@@ -388,8 +391,8 @@
 			<SecretLines requests={[webhookRequest(editingProfile)]} {before} />
 			<div class="dialog-actions items-center">
 				{#if problems.length}<p class="note mr-auto">Needs {problems.join(', ')}</p>{/if}
-				<button class="btn" on:click={closeModal}>Cancel</button>
-				<button class="btn btn-main" disabled={problems.length > 0} on:click={save}>Save</button>
+				<button class="btn" onclick={closeModal}>Cancel</button>
+				<button class="btn btn-main" disabled={problems.length > 0} onclick={save}>Save</button>
 			</div>
 		</div>
 	</div>

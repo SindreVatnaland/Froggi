@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Page from '$lib/components/Page.svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { onMount, setContext, tick } from 'svelte';
 	import { writable } from 'svelte/store';
 	import { SvelteFlow, Background, Controls, type Node, type Edge } from '@xyflow/svelte';
@@ -20,28 +20,32 @@
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	onMount(() => {
 		$electronEmitter.emit('FlowsRequest');
 		$electronEmitter.emit('FlowFailuresRequest');
 	});
 
-	$: flowId = $page.params.id;
-	let flow: Flow | undefined;
-	let loadedId = '';
+	let flow: Flow | undefined = $state();
+	let loadedId = $state('');
 	// Svelte Flow works on its own node/edge stores; the Froggi node lives in data.node.
 	const nodes = writable<Node[]>([]);
 	const edges = writable<Edge[]>([]);
 	const nodeTypes = { flow: FlowNodeView };
-	let editorWidth = 0;
+	let editorWidth = $state(0);
 
-	$: if ($flows.length && flowId !== loadedId) load($flows.find((f) => f.id === flowId));
+	/** A card's own copy: the form writes into it, and the card on the canvas and the problems follow by themselves. */
+	const cardOf = (node: FlowNode) => {
+		const card = $state(node);
+		return { node: card };
+	};
 	/** updatedAt of the saved copy on the canvas, and the canvas right after loading (to tell unsaved edits). */
-	let loadedAt: string | undefined;
-	let baseline: string | null = null;
-	let changedElsewhere = false;
+	let loadedAt: string | undefined = $state();
+	let baseline: string | null = $state(null);
+	let changedElsewhere = $state(false);
 	/** Its web requests as they came: with what an AI or an import put there, which "Save" doesn't allow. */
-	let before: WebRequest[] = [];
+	let before: WebRequest[] = $state([]);
 	function load(f: Flow | undefined) {
 		if (!f) return;
 		loadedId = f.id;
@@ -50,7 +54,7 @@
 		changedElsewhere = false;
 		before = storedRequests(f);
 		flow = structuredClone(f);
-		nodes.set(f.nodes.map((n) => ({ id: n.id, type: 'flow', position: n.position, data: { node: structuredClone(n) } })));
+		nodes.set(f.nodes.map((n) => ({ id: n.id, type: 'flow', position: n.position, data: cardOf(structuredClone(n)) })));
 		edges.set(f.edges.map((e) => ({ ...e })));
 		if (selectedId && !f.nodes.some((n) => n.id === selectedId)) selectedId = null;
 	}
@@ -64,10 +68,6 @@
 					edges: f.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}) })),
 				})
 			: '';
-	// The saved flow changed (saved here, by the AI assistant, an import…): show it — unless there are
-	// unsaved edits on the canvas; then offer Reload instead of throwing them away.
-	$: stored = $flows.find((f) => f.id === flowId);
-	$: if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
 	function storedChanged(s: Flow) {
 		const edited = baseline !== null && draft !== undefined && snap(draft) !== baseline;
 		if (edited && snap(s) === baseline) {
@@ -84,23 +84,17 @@
 	// Yes / No / Error outputs: colour and label their lines (new connections too).
 	const styleFor = (h: string | null | undefined) =>
 		h === 'false' ? { label: 'No', style: 'stroke: var(--danger-color);' } : h === 'true' ? { label: 'Yes', style: 'stroke: var(--success-color);' } : h === 'error' ? { label: 'Error', style: 'stroke: var(--warning-color); stroke-dasharray: 5 4;' } : null;
-	$: if ($edges.some((e) => styleFor(e.sourceHandle) && e.label === undefined)) {
-		edges.update((list) => list.map((e) => (styleFor(e.sourceHandle) && e.label === undefined ? { ...e, ...styleFor(e.sourceHandle) } : e)));
-	}
 
-	let selectedId: string | null = null;
+	let selectedId: string | null = $state(null);
 	/** A card fills in its fields as it opens (a number as text, an empty name): that is nobody's edit. */
 	const opened = async () => {
 		const same = baseline !== null && snap(current()) === baseline;
 		await tick();
 		if (same) baseline = snap(current());
 	};
-	$: if (selectedId) void opened();
-	$: selected = $nodes.find((n) => n.id === selectedId)?.data.node as FlowNode | undefined;
-	$: triggerCount = $nodes.filter((n) => (n.data.node as FlowNode).kind === 'trigger').length;
 
 	/** Backspace deletes a card for somebody who works on the canvas, not after a button or a window of the panel. */
-	let inPanel = false;
+	let inPanel = $state(false);
 
 	const refreshSelected = () => nodes.update((list) => list.map((n) => (n.id === selectedId ? { ...n, data: { node: n.data.node } } : n)));
 
@@ -119,7 +113,7 @@
 				? { x: from.position.x + 320, y: from.position.y + 140 * $edges.filter((e) => e.source === from.id).length }
 				: { x: 260 + Math.max(0, ...$nodes.map((n) => n.position.x)), y: 120 };
 		const node = { id, kind, position, data } as FlowNode;
-		nodes.update((list) => [...list, { id, type: 'flow', position, data: { node } }]);
+		nodes.update((list) => [...list, { id, type: 'flow', position, data: cardOf(node) }]);
 		if (from) edges.update((list) => [...list, { id: `${from.id}-${id}`, source: from.id, target: id }]);
 		selectedId = id;
 	};
@@ -144,16 +138,10 @@
 			})),
 		};
 
-	// $nodes / $edges listed so problems follow every edit on the canvas (current() reads them).
-	$: draft = flow && $nodes && $edges ? current() : undefined;
-	$: if (baseline === null && draft) baseline = snap(draft);
-	$: problems = draft ? validateFlow(draft) : [];
-
 	// What each card calls its values: new when a card or a line changed, not while one is dragged.
 	const names = writable(flowNames({ nodes: [], edges: [] }));
 	setContext('flowNames', names);
 	let named = '';
-	$: if (draft) nameValues(draft);
 	function nameValues(f: Flow) {
 		const now = JSON.stringify([f.nodes, f.edges], (key, value) => (key === 'position' ? undefined : value));
 		if (now === named) return;
@@ -184,16 +172,15 @@
 		notifications.success('Flow saved', 1500);
 	};
 	// Another page would throw the edits away. The window can close as ever.
-	let leaveFor: string | undefined;
-	let asksToLeave = false;
+	let leaveFor: string | undefined = $state();
+	let asksToLeave = $state(false);
 	beforeNavigate(({ to, type, cancel }) => {
 		if (type === 'leave' || !to || (leaveFor && type === 'goto') || !draft || baseline === null || snap(draft) === baseline) return;
 		cancel();
 		leaveFor = to.url.pathname + to.url.search + to.url.hash;
 		asksToLeave = true;
 	});
-	$: if (!asksToLeave) leaveFor = undefined;
-	let testing = false;
+	let testing = $state(false);
 	const test = () => {
 		const f = current();
 		if (!f || validateFlow(f).length) return save();
@@ -202,57 +189,94 @@
 		flowTestResult.set(undefined);
 		setTimeout(() => $electronEmitter.emit('FlowTest', f.id), 200);
 	};
-	$: if ($flowTestResult?.flowId === flowId) testing = false;
 	const waits = waitingRow();
-	$: waits.set(changedElsewhere ? 2 : 0);
-	$: testResult = $flowTestResult?.flowId === flowId ? $flowTestResult : undefined;
-	$: asked = [...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []);
+	let flowId = $derived($page.params.id);
+	// The saved flow changed (saved here, by the AI assistant, an import…): show it — unless there are
+	// unsaved edits on the canvas; then offer Reload instead of throwing them away.
+	let stored = $derived($flows.find((f) => f.id === flowId));
+	let selected = $derived($nodes.find((n) => n.id === selectedId)?.data.node as FlowNode | undefined);
+	let triggerCount = $derived($nodes.filter((n) => (n.data.node as FlowNode).kind === 'trigger').length);
+	// $nodes / $edges listed so problems follow every edit on the canvas (current() reads them).
+	let draft = $derived(flow && $nodes && $edges ? current() : undefined);
+	let problems = $derived(draft ? validateFlow(draft) : []);
+	let testResult = $derived($flowTestResult?.flowId === flowId ? $flowTestResult : undefined);
+	let asked = $derived([...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []));
+
+	watch(() => [$flows, flowId, loadedId] as const, ([all, id, loaded]) => {
+		if (all.length && id !== loaded) load(all.find((f) => f.id === id));
+	});
+	watch(() => [stored, loadedAt] as const, () => {
+		if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
+	});
+	watch(() => $edges, (now) => {
+		if (now.some((e) => styleFor(e.sourceHandle) && e.label === undefined))
+			edges.update((list) => list.map((e) => (styleFor(e.sourceHandle) && e.label === undefined ? { ...e, ...styleFor(e.sourceHandle) } : e)));
+	});
+	watch(() => selectedId, (id) => {
+		if (id) void opened();
+	});
+	watch(() => [baseline, draft] as const, () => {
+		if (baseline === null && draft) baseline = snap(draft);
+	});
+	watch(() => draft, (now) => {
+		if (now) nameValues(now);
+	});
+	watch(() => asksToLeave, (asks) => {
+		if (!asks) leaveFor = undefined;
+	});
+	watch(() => $flowTestResult?.flowId === flowId, (done) => {
+		if (done) testing = false;
+	});
+	watch(() => (changedElsewhere ? 2 : 0), waits.set);
 </script>
 
 <!-- The frame of the overlay editor: what you build in the middle, its settings at the right. -->
 <Page title={flow?.name || 'Flow'} fill>
-	<svelte:fragment slot="actions">
-		{#if flow}
-			<FlowSwitch flow={draft ?? flow} set={(on) => flow && (flow.enabled = on)}>Enabled</FlowSwitch>
-			<button class="btn" disabled={testing} on:click={test}>{testing ? 'Testing…' : 'Test'}</button>
-			<button class="btn btn-main" on:click={save}>Save</button>
-		{/if}
-	</svelte:fragment>
+	{#snippet actions()}
+	
+			{#if flow}
+				<FlowSwitch flow={draft ?? flow} set={(on) => flow && (flow.enabled = on)}>Enabled</FlowSwitch>
+				<button class="btn" disabled={testing} onclick={test}>{testing ? 'Testing…' : 'Test'}</button>
+				<button class="btn btn-main" onclick={save}>Save</button>
+			{/if}
+		
+	{/snippet}
 
 	{#if changedElsewhere}
 		<div class="frame row flex-wrap" class:row-waits={$waits}>
-			{#if !$waits}<span class="dot dot-warning" />{/if}
+			{#if !$waits}<span class="dot dot-warning"></span>{/if}
 			<span class="grow" style="min-width: 14rem">Your AI or another window changed this flow meanwhile.</span>
-			<button class="btn" class:btn-main={$waits} on:click={() => load(stored)}>Load that one</button>
-			<button class="btn" class:btn-main={$waits} on:click={() => (changedElsewhere = false)}>Keep mine</button>
+			<button class="btn" class:btn-main={$waits} onclick={() => load(stored)}>Load that one</button>
+			<button class="btn" class:btn-main={$waits} onclick={() => (changedElsewhere = false)}>Keep mine</button>
 		</div>
 	{/if}
 	{#if !flow}
 		<p class="note">Loading flow…</p>
 	{:else}
 		<div class="editor frame" class:narrow={editorWidth > 0 && editorWidth < 800} bind:clientWidth={editorWidth}>
-			<div class="canvas" on:pointerdown|capture={() => (inPanel = false)} on:focusin={() => (inPanel = false)}>
+			<div class="canvas" onpointerdowncapture={() => (inPanel = false)} onfocusin={() => (inPanel = false)}>
 				<SvelteFlow
-					{nodes}
-					{edges}
+					bind:nodes={$nodes}
+					bind:edges={$edges}
 					{nodeTypes}
 					fitView
 					minZoom={0.2}
+					elevateEdgesOnSelect={false}
 					deleteKey={inPanel ? null : 'Backspace'}
-					on:nodeclick={(e) => (selectedId = e.detail.node.id)}
-					on:paneclick={() => (selectedId = null)}
+					onnodeclick={({ node }) => (selectedId = node.id)}
+					onpaneclick={() => (selectedId = null)}
 				>
 					<Background />
 					<Controls />
 					<FitOnLoad nodes={$nodes} />
 				</SvelteFlow>
 			</div>
-			<aside on:pointerdown={() => (inPanel = true)} on:focusin={() => (inPanel = true)}>
+			<aside onpointerdown={() => (inPanel = true)} onfocusin={() => (inPanel = true)}>
 				<div class="add">
-					<button class="btn" on:click={() => addNode('trigger')}>+ When</button>
-					<button class="btn" on:click={() => addNode('condition')}>+ And</button>
-					<button class="btn" on:click={() => addNode('action')}>+ Then</button>
-					<button class="btn" on:click={() => addNode('note')}>+ Note</button>
+					<button class="btn" onclick={() => addNode('trigger')}>+ When</button>
+					<button class="btn" onclick={() => addNode('condition')}>+ And</button>
+					<button class="btn" onclick={() => addNode('action')}>+ Then</button>
+					<button class="btn" onclick={() => addNode('note')}>+ Note</button>
 				</div>
 				{#if selected && selectedId && draft}
 					{#key selectedId}
@@ -264,8 +288,8 @@
 							origins={keyOrigins(draft, selectedId)}
 							listItemFields={selected.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []}
 							canRemove={selected.kind !== 'trigger' || triggerCount > 1}
-							on:change={refreshSelected}
-							on:delete={removeSelected}
+							onchange={refreshSelected}
+							ondelete={removeSelected}
 						/>
 					{/key}
 				{:else}
@@ -274,7 +298,7 @@
 				{/if}
 				{#if problems.length}
 					<div class="lines">
-						{#each problems as problem}<p class="line"><span class="dot dot-warning" /><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
+						{#each problems as problem}<p class="line"><span class="dot dot-warning"></span><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
 					</div>
 				{/if}
 				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} {before} {asked} /></div>{/if}
@@ -282,7 +306,7 @@
 					<div class="lines">
 						<p class="heading">Test result</p>
 						{#each testResult.results as r}
-							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}" /><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
+							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}"></span><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
 						{:else}
 							<p class="note">Nothing ran.</p>
 						{/each}
@@ -293,7 +317,7 @@
 	{/if}
 </Page>
 
-<ConfirmModal bind:open={asksToLeave} on:confirm={() => leaveFor && goto(leaveFor)}>Leave without saving "{flow?.name}"?</ConfirmModal>
+<ConfirmModal bind:open={asksToLeave} onconfirm={() => leaveFor && goto(leaveFor)}>Leave without saving "{flow?.name}"?</ConfirmModal>
 
 <style>
 	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; flex: 1; min-height: 0; overflow: hidden; }
@@ -308,6 +332,9 @@
 		--xy-handle-background-color: var(--secondary-color);
 		--xy-handle-border-color: var(--primary-color);
 		--xy-edge-label-background-color: var(--tint-color);
+		--xy-edge-label-color: var(--secondary-color);
+		--xy-controls-button-color: var(--secondary-color);
+		--xy-controls-button-color-hover: var(--secondary-color);
 		--xy-controls-button-background-color: var(--primary-color);
 		--xy-controls-button-background-color-hover: var(--tint-color);
 		--xy-controls-button-border-color: var(--line-color);

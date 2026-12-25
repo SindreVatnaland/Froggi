@@ -4,16 +4,21 @@
 	import type { Overlay } from '$lib/models/types/overlay';
 	import type { LiveStatsScene } from '$lib/models/enum';
 	import { isVideoFile, preloadPlan } from '$lib/utils/overlayAssets';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Loads the overlay's images/videos before they are needed: the scene on screen first (a thin bar
 	// shows its progress), then every other scene in the background, so scene switches never pop in.
-	export let overlay: Overlay;
-	export let scene: LiveStatsScene;
-	export let base: string;
+	interface Props {
+		overlay: Overlay;
+		scene: LiveStatsScene;
+		base: string;
+	}
+
+	let { overlay, scene, base }: Props = $props();
 
 	const loaded = new Set<string>();
-	let total = 0;
-	let done = 0;
+	let total = $state(0);
+	let done = $state(0);
 	let destroyed = false;
 
 	const load = (url: string): Promise<void> => {
@@ -53,13 +58,15 @@
 		}
 	}
 	// Wait for Froggi's address (urls) — before it arrives every custom URL would point at the wrong host.
-	$: if (overlay && base) run(overlay, scene, base);
+	watch(() => [overlay, scene, base] as const, ([o, s, b]) => {
+		if (o && b) run(o, s, b);
+	});
 	onDestroy(() => (destroyed = true));
 </script>
 
 {#if total > 0 && done < total}
-	<div class="preload-bar" out:fade={{ duration: 250 }}>
-		<div class="preload-fill" style:width="{(done / total) * 100}%" />
+	<div class="preload-bar" out:fade|global={{ duration: 250 }}>
+		<div class="preload-fill" style:width="{(done / total) * 100}%"></div>
 	</div>
 {/if}
 

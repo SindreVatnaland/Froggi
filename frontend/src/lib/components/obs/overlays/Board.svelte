@@ -1,29 +1,41 @@
 <script lang="ts">
 	import { electronEmitter, isElectron, statsScene } from '$lib/utils/store.svelte';
-	import Grid from 'svelte-grid';
 	import GridContent from './GridContent.svelte';
 	import type { Layer, Overlay, Scene } from '$lib/models/types/overlay';
 	import { COL, ROW, SCENE_TRANSITION_DELAY } from '$lib/models/const';
 	import type { LiveStatsScene } from '$lib/models/enum';
 	import { shownScene, wholeBox } from '$lib/utils/overlayAssets';
+	import { placeOf } from '$lib/utils/grid';
 	import BoardContainer from '$lib/components/obs/overlays/BoardContainer.svelte';
 	import { updateFont } from './CustomFontHandler.svelte';
 	import { debounce, isNil } from 'lodash';
 	import { onMount, tick } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let curOverlay: Overlay;
-	export let layerIds: number[] | undefined;
-	export let preview: boolean = false;
-	export let designWidth: number | undefined = undefined;
-	export let designHeight: number | undefined = undefined;
-	/** Force a scene instead of following the live game state (preview links). */
-	export let sceneOverride: LiveStatsScene | undefined = undefined;
+	interface Props {
+		curOverlay: Overlay;
+		layerIds: number[] | undefined;
+		preview?: boolean;
+		designWidth?: number | undefined;
+		designHeight?: number | undefined;
+		/** Force a scene instead of following the live game state (preview links). */
+		sceneOverride?: LiveStatsScene | undefined;
+	}
 
-	$: overlayId = curOverlay?.id;
+	let {
+		curOverlay,
+		layerIds,
+		preview = false,
+		designWidth = undefined,
+		designHeight = undefined,
+		sceneOverride = undefined
+	}: Props = $props();
 
-	let ready = false;
+	let overlayId = $derived(curOverlay?.id);
 
-	let curStatsScene: LiveStatsScene;
+	let ready = $state(false);
+
+	let curStatsScene: LiveStatsScene = $state()!;
 	function updateCurrentScene(
 		curOverlay: Overlay,
 		statsScene: LiveStatsScene,
@@ -45,11 +57,10 @@
 		curStatsScene = shown;
 		updateFixedLayerItems(curOverlay[curStatsScene].layers, layerIds);
 	}
-	$: updateCurrentScene(curOverlay, sceneOverride ?? $statsScene, layerIds);
 
-	let fixedLayers: Layer[] = [];
+	let fixedLayers: Layer[] = $state.raw([]);
 	/** How often everything went for "Nothing". The next scene gets a board of its own: one that is still leaving would take it along. */
-	let left = 0;
+	let left = $state(0);
 	function updateFixedLayerItems(layers: Layer[], includedLayerIds: number[] | undefined) {
 		fixedLayers = layers
 			?.filter(
@@ -62,13 +73,7 @@
 						...layer?.items.map((item) => {
 							return {
 								...item,
-								[COL]: {
-									...item[COL],
-									...wholeBox(item[COL]),
-									customResizer: true,
-									fixed: true,
-									resizable: false,
-								},
+								[COL]: { ...item[COL], ...wholeBox(item[COL]) },
 							};
 						}),
 					],
@@ -84,14 +89,14 @@
 
 	initializeFonts();
 
-	let innerHeight = 0;
-	let innerWidth = 0;
-	$: effectiveWidth = designWidth ?? innerWidth;
-	$: effectiveHeight = designHeight ?? innerHeight;
-	$: rowHeight = effectiveHeight / ROW;
-	$: curScene = curOverlay[curStatsScene];
+	let innerHeight = $state(0);
+	let innerWidth = $state(0);
+	let effectiveWidth = $derived(designWidth ?? innerWidth);
+	let effectiveHeight = $derived(designHeight ?? innerHeight);
+	let rowHeight = $derived(effectiveHeight / ROW);
+	let curScene = $derived(curOverlay[curStatsScene]);
 
-	const handleError = (e: ErrorEvent) => {
+	const handleError = (e: Event) => {
 		console.error(e);
 		$electronEmitter.emit('RemoveDuplicateItems');
 		setTimeout(refreshExternal, 2000);
@@ -103,7 +108,7 @@
 	};
 
 	/** True while the overlay is rebuilt at a new window size: the old copies leave without out-animations. */
-	let resizing = false;
+	let resizing = $state(false);
 	let resizeEnd: ReturnType<typeof setTimeout>;
 	const handleResize = async (e: UIEvent & { currentTarget: EventTarget & Window }) => {
 		const { innerHeight: h, innerWidth: w } = e.currentTarget.window;
@@ -119,9 +124,11 @@
 	onMount(() => {
 		handleResize({ currentTarget: window } as any);
 	});
+
+	watch(() => [curOverlay, sceneOverride ?? $statsScene, layerIds] as const, (now) => void updateCurrentScene(...now));
 </script>
 
-<svelte:window on:error={handleError} on:resize={debounce(handleResize, 100)} />
+<svelte:window onerror={handleError} onresize={debounce(handleResize, 100)} />
 
 {#key left}
 {#if curScene && rowHeight && fixedLayers.length && ready}
@@ -134,43 +141,40 @@
 			{overlayId}
 			{preview}
 			scene={curScene}
-			bind:boardHeight={innerHeight}
-			bind:boardWidth={innerWidth}
+			boardHeight={innerHeight}
+			boardWidth={innerWidth}
 		/>
 		{#each fixedLayers.slice().reverse() as layer, i}
 			<div class="w-full h-full z-2 absolute" id={`layer-${layer.id}`}>
-				<!-- svelte-grid reads rowHeight only when it is created — a new height (window resized) needs a new grid. -->
-				{#key rowHeight}
-				<Grid
-					items={layer.items}
-					bind:rowHeight
-					gap={[0, 0]}
-					let:dataItem
-					cols={[[COL, COL]]}
-					fastStart={true}
-				>
-					{#key effectiveHeight * effectiveWidth}
-						<!-- Absolute: on a size change the outgoing copy outros while the new one intros —
-						     in flow they stacked, showing a frozen duplicate below the live element. -->
-						<div class="absolute inset-0">
-							<GridContent
-								{preview}
-								{dataItem}
-								bind:curScene
-								{designWidth}
-								{designHeight}
-								{overlayId}
-								skipOut={resizing}
-								additionalDelay={SCENE_TRANSITION_DELAY +
-									curScene.animation.layerRenderDelay * i}
-							/>
-						</div>
-					{/key}
-				</Grid>
-				{/key}
+				{#each layer.items as dataItem (dataItem.id)}
+					<div class="place" style={placeOf(dataItem[COL])}>
+						{#key effectiveHeight * effectiveWidth}
+							<!-- Absolute: on a size change the outgoing copy outros while the new one intros —
+							     in flow they stacked, showing a frozen duplicate below the live element. -->
+							<div class="absolute inset-0">
+								<GridContent
+									{preview}
+									{dataItem}
+									{curScene}
+									{designWidth}
+									{designHeight}
+									{overlayId}
+									skipOut={resizing}
+									additionalDelay={SCENE_TRANSITION_DELAY +
+										curScene.animation.layerRenderDelay * i}
+								/>
+							</div>
+						{/key}
+					</div>
+				{/each}
 			</div>
 		{/each}
-		<div class="w-full h-full z-8 absolute" />
+		<div class="w-full h-full z-8 absolute"></div>
 	</div>
 {/if}
 {/key}
+
+<style>
+	/* Every element keeps its own z-indexes to itself. Moved in the editor, it glides to its new place on stream. */
+	.place { position: absolute; isolation: isolate; transition: left 0.2s, top 0.2s; }
+</style>

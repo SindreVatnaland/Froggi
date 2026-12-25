@@ -1,5 +1,5 @@
-import { Character } from "./character";
-import { ActionName } from "../ids";
+import type { Character } from "./character";
+import type { ActionName } from "../ids";
 
 export const peach: Character = {
   scale: 1.15,

@@ -1,4 +1,7 @@
-@tailwind base;
+/* The reset is in a layer, or it would beat the styles of the flow canvas, which are in a layer too. */
+@layer reset {
+	@tailwind base;
+}
 @tailwind components;
 @tailwind utilities;
 

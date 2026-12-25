@@ -1,9 +1,14 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Character grid + confirm bar for the striking phones. One pick (singles) or one per teammate
 	// (doubles: `members` = the team's tags, lower port first). Confirm sends them all at once.
-	export let members: string[] = [];
+	interface Props {
+		members?: string[];
+		onconfirm: (picks: number[]) => void;
+	}
+
+	let { members = [], onconfirm }: Props = $props();
 
 	const MELEE_CHARS = [
 		22,  8,  7,  5, 12, 17,  1,  0, 25, // Dr.Mario Mario Luigi Bowser Peach Yoshi DK Falcon Ganon
@@ -18,31 +23,32 @@
 		23:'Roy',24:'Pichu',25:'Ganondorf',
 	};
 
-	const dispatch = createEventDispatcher<{ confirm: number[] }>();
-	$: count = Math.max(1, members.length);
-	let picks: (number | null)[] = [];
-	$: if (picks.length !== count) picks = Array(count).fill(null);
-	let active = 0;
+	let count = $derived(Math.max(1, members.length));
+	let picks: (number | null)[] = $state([]);
+	let active = $state(0);
 
 	function tap(charId: number) {
 		picks[active] = charId;
-		picks = picks;
 		const next = picks.findIndex((p) => p === null);
 		if (next >= 0) active = next;
 	}
-	$: ready = picks.length > 0 && picks.every((p) => p !== null);
-	$: anyPicked = picks.some((p) => p !== null);
-	const confirm = () => ready && dispatch('confirm', picks as number[]);
+	let ready = $derived(picks.length > 0 && picks.every((p) => p !== null));
+	let anyPicked = $derived(picks.some((p) => p !== null));
+	const confirm = () => ready && onconfirm(picks as number[]);
 	const cancel = () => {
 		picks = Array(count).fill(null);
 		active = 0;
 	};
+
+	watch(() => count, (now) => {
+		if (picks.length !== now) picks = Array(now).fill(null);
+	});
 </script>
 
 {#if members.length > 1}
 	<div class="member-row">
 		{#each members as name, i}
-			<button class="member" class:member--active={active === i} aria-pressed={active === i} on:click={() => (active = i)}>
+			<button class="member" class:member--active={active === i} aria-pressed={active === i} onclick={() => (active = i)}>
 				{#if picks[i] !== null}<img src="/image/characters/css/{picks[i]}.png" alt="" class="member-img" />{:else}<span class="member-empty">?</span>{/if}
 				<span class="member-name">{name}</span>
 			</button>
@@ -52,7 +58,7 @@
 
 <div class="char-grid">
 	{#each MELEE_CHARS as charId}
-		<button class="char-btn" class:char-btn--pending={picks[active] === charId} on:click={() => tap(charId)} title={CHAR_NAMES[charId]}>
+		<button class="char-btn" class:char-btn--pending={picks[active] === charId} onclick={() => tap(charId)} title={CHAR_NAMES[charId]}>
 			<img src="/image/characters/css/{charId}.png" alt={CHAR_NAMES[charId]} class="char-btn-img" />
 		</button>
 	{/each}
@@ -64,8 +70,8 @@
 			{#if p !== null}<img src="/image/characters/css/{p}.png" alt="" class="char-confirm-img" />{/if}
 		{/each}
 		<div class="char-confirm-btns">
-			<button class="btn btn-main" disabled={!ready} on:click={confirm}>{ready ? 'Confirm' : `Pick for ${members[active]}`}</button>
-			<button class="btn" on:click={cancel}>Cancel</button>
+			<button class="btn btn-main" disabled={!ready} onclick={confirm}>{ready ? 'Confirm' : `Pick for ${members[active]}`}</button>
+			<button class="btn" onclick={cancel}>Cancel</button>
 		</div>
 	</div>
 {/if}

@@ -5,7 +5,11 @@
 	import { uniqBy } from 'lodash';
 
 	/** What is wrong with an element or a layer (utils/overlayWarnings.ts), with the fix beside it when it is a flow that is off. */
-	export let warnings: OverlayWarning[];
+	interface Props {
+		warnings: OverlayWarning[];
+	}
+
+	let { warnings }: Props = $props();
 </script>
 
 {#each uniqBy(warnings, 'text') as { text, flow }}

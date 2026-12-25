@@ -1,27 +1,27 @@
 <script lang="ts">
 	import { RefreshCw } from 'lucide-svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { LINE, pullable } from '$lib/utils/pull';
 	import { isEditPage, isElectron, isOverlayPage } from '$lib/utils/store.svelte';
 
 	// Pull down to refresh, only where the browser has none of its own: in the app on an iPhone's home screen, and on the players'
 	// pages, whose document doesn't scroll. Safari, Chrome and the installed app on Android do it by themselves everywhere else.
-	$: path = $page.url.pathname;
-	$: players = /^\/set\/(p|station)(\/|$)/.test(path);
+	let path = $derived($page.url.pathname);
+	let players = $derived(/^\/set\/(p|station)(\/|$)/.test(path));
 	/** One box that fills the window: the page never scrolls, what is in it does. */
-	$: still = players || /^\/(live|chat)(\/|$)/.test(path);
+	let still = $derived(players || /^\/(live|chat)(\/|$)/.test(path));
 	/** Cards that aren't saved yet would be gone, as in the overlay editor. */
-	$: flow = /^\/obs\/flows\/(?!problems)./.test(path);
-	$: on = !$isElectron && !flow && (players || (!!(navigator as { standalone?: boolean }).standalone && !$isEditPage && (still || !$isOverlayPage)));
+	let flow = $derived(/^\/obs\/flows\/(?!problems)./.test(path));
+	let on = $derived(!$isElectron && !flow && (players || (!!(navigator as { standalone?: boolean }).standalone && !$isEditPage && (still || !$isOverlayPage))));
 
 	/** Where the finger went down, as long as it can still become a pull. */
 	let from: { x: number; y: number } | null = null;
 	/** The finger moves the sign. */
-	let held = false;
-	let loading = false;
-	let down = 0;
+	let held = $state(false);
+	let loading = $state(false);
+	let down = $state(0);
 	/** Messages are never drawn on a player's page or the live game (Toast.svelte), so the words are here. */
-	let away: ReturnType<typeof setTimeout> | undefined;
+	let away: ReturnType<typeof setTimeout> | undefined = $state();
 
 	function start(e: TouchEvent) {
 		letGo(); // the last finger's end never came when what it held was gone from the page by then

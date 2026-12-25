@@ -1,32 +1,41 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { onDestroy } from 'svelte';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { StrikeState } from '$lib/models/types/stageStriking';
 	import { isElectron, urls } from '$lib/utils/store.svelte';
 	import RpsHand from '$lib/components/rps/RpsHand.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// A player's rock / paper / scissors pick as an icon. Never shown before both have picked (the
 	// opponent could see it) — until then a ✓ says the player is ready. On the reveal the icon shuffles
 	// for ~1.5 s (a new hand every 100 ms) and lands on the real pick. Already revealed on mount: no shuffle.
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let strikeState: StrikeState | undefined;
-	export let player: 1 | 2;
-	export let overlayId: string | undefined = $page.params.overlay;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		strikeState: StrikeState | undefined;
+		player: 1 | 2;
+		overlayId?: string | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		strikeState,
+		player,
+		overlayId = $page.params.overlay
+	}: Props = $props();
 
 	type Hand = 'rock' | 'paper' | 'scissors';
 	const HANDS: Hand[] = ['rock', 'paper', 'scissors'];
 	const SHUFFLE_MS = 1500;
 	const FLICK_MS = 100;
 
-	$: pick = (player === 1 ? strikeState?.rps?.p1 : strikeState?.rps?.p2) as Hand | null | undefined;
-	$: revealed = !!(strikeState?.rps?.p1 && strikeState?.rps?.p2) || (!!strikeState?.phase && strikeState.phase !== 'rps');
-
-	let shown: Hand | null = null;
+	let shown: Hand | null = $state(null);
 	/** What the element settles on — element triggers see this, not every flick of the shuffle. */
-	let landed: Hand | null = null;
+	let landed: Hand | null = $state(null);
 	let timer: ReturnType<typeof setInterval> | undefined;
 	let prevRevealed: boolean | undefined;
 
@@ -46,7 +55,6 @@
 		}, FLICK_MS);
 	}
 
-	$: update(revealed, pick ?? null);
 	function update(isRevealed: boolean, hand: Hand | null) {
 		if (prevRevealed === false && isRevealed && hand) shuffleTo(hand);
 		else if (!timer) shown = landed = isRevealed ? hand : null;
@@ -54,10 +62,14 @@
 	}
 	onDestroy(() => clearInterval(timer));
 
-	$: base = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: custom = dataItem?.data?.rpsIcons ?? {};
-	$: hand = defaultPreview ? (player === 1 ? 'rock' : 'paper') : shown;
-	$: customSrc = hand && custom[hand] ? `${base}/public/custom/${overlayId}/image/${encodeURI(custom[hand] ?? '')}` : null;
+	let pick = $derived((player === 1 ? strikeState?.rps?.p1 : strikeState?.rps?.p2) as Hand | null | undefined);
+	let revealed = $derived(!!(strikeState?.rps?.p1 && strikeState?.rps?.p2) || (!!strikeState?.phase && strikeState.phase !== 'rps'));
+	let base = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
+	let custom: Partial<Record<Hand, string>> = $derived(dataItem?.data?.rpsIcons ?? {});
+	let hand: Hand | null = $derived(defaultPreview ? (player === 1 ? 'rock' : 'paper') : shown);
+	let customSrc = $derived(hand && custom[hand] ? `${base}/public/custom/${overlayId}/image/${encodeURI(custom[hand] ?? '')}` : null);
+
+	watch(() => [revealed, pick ?? null] as const, (now) => update(...now));
 </script>
 
 <div class={`w-full h-full flex items-center justify-center ${style.classValue}`} style={style.cssValue} data-trigger-value={landed ?? (pick ? 'ready' : '')}>

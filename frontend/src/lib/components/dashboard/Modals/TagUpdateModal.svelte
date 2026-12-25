@@ -3,21 +3,29 @@
 	import type { Player } from '$lib/models/types/slippiData';
 	import { cloneDeep } from 'lodash';
 	import { currentPlayers, electronEmitter } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let open: boolean;
+	interface Props {
+		open: boolean;
+	}
 
-	let players: Player[] = cloneDeep($currentPlayers);
+	let { open = $bindable() }: Props = $props();
+
+	let players: Player[] = $state(cloneDeep($currentPlayers));
 	// Once, as it opens: a name that comes in meanwhile must not wipe what is being typed. A copy, so Cancel changes nothing.
 	const fill = () => (players = cloneDeep($currentPlayers));
-	$: if (open) fill();
 
 	const updateTag = () => {
 		open = false;
 		$electronEmitter.emit('PlayersUpdate', players);
 	};
+
+	watch(() => open, (now) => {
+		if (now) fill();
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog">
 		<p class="dialog-title">Names</p>
 		{#each [0, 1] as i}
@@ -27,8 +35,8 @@
 			</label>
 		{/each}
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Cancel</button>
-			<button class="btn btn-main" on:click={updateTag}>Save</button>
+			<button class="btn" onclick={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" onclick={updateTag}>Save</button>
 		</div>
 	</div>
 </Modal>

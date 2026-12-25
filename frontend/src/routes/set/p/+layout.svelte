@@ -1,5 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	interface Props {
+		children?: import('svelte').Snippet;
+	}
+
+	let { children }: Props = $props();
 
 	onMount(() => {
 		let lock: WakeLockSentinel | null = null;
@@ -24,4 +29,4 @@
 	});
 </script>
 
-<slot />
+{@render children?.()}

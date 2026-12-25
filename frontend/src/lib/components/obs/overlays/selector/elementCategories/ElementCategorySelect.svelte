@@ -38,16 +38,21 @@
 	import LiveGameElementSelect from './LiveGame/LiveGameElementSelect.svelte';
 	import DoublesElementSelect from './Doubles/DoublesElementSelect.svelte';
 	import Player1ActionStateSelect from './CustomHud/Player1ActionStateSelect.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let selectedElementId: CustomElement | undefined;
-	export let open: boolean;
+	interface Props {
+		selectedElementId: CustomElement | undefined;
+		open: boolean;
+	}
 
-	function select(customElement: CustomEvent<CustomElement>) {
-		selectedElementId = customElement.detail;
+	let { selectedElementId = $bindable(), open = $bindable() }: Props = $props();
+
+	function select(element: CustomElement) {
+		selectedElementId = element;
 		open = false;
 	}
 
-	let selectedCategory: string = '';
+	let selectedCategory: string = $state('');
 
 	const ALL = Object.values(LiveStatsScene);
 	const IN_GAME = [LiveStatsScene.InGame];
@@ -87,112 +92,116 @@
 		{ category: ElementCategory.Minigames, scenes: ALL },
 		{ category: ElementCategory.Custom, scenes: ALL },
 	];
-	$: buttons = CATEGORIES.map((c) => ({ ...c, visible: c.scenes.includes($statsScene) }));
+	let buttons = $derived(CATEGORIES.map((c) => ({ ...c, visible: c.scenes.includes($statsScene) })));
 	// Open on the first category this scene offers (not an empty panel).
-	$: if (!buttons.some((b) => b.visible && b.category === selectedCategory)) selectedCategory = buttons.find((b) => b.visible)?.category ?? selectedCategory;
+	watch(() => buttons, () => {
+		if (!buttons.some((b) => b.visible && b.category === selectedCategory)) selectedCategory = buttons.find((b) => b.visible)?.category ?? selectedCategory;
+	});
 </script>
 
-<Picker groups={buttons.filter((b) => b.visible).map((b) => b.category)} bind:group={selectedCategory} let:shown>
-	{#if shown === ElementCategory.Doubles}
-		<DoublesElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.LiveGame}
-		<LiveGameElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Minigames}
-		<div class="flex flex-col gap-2">
-			<BingoElementSelect on:select={select} />
-			<IronManElementSelect on:select={select} />
-		</div>
-	{/if}
-	{#if shown === ElementCategory.StageStriking}
-		<StrikingElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Startgg}
-		<StartggElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Custom}
-		<CustomElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.GameCustomHud}
-		<CustomHudSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerHud}
-		<Player1HudSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerControllerInput}
-		<Player1ControllerInput on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerActionState}
-		<Player1ActionStateSelect on:select={select} />
-		<SelectOption value={CustomElementId.InGameFrame} on:select={select}>Frame number</SelectOption>
-	{/if}
+<Picker groups={buttons.filter((b) => b.visible).map((b) => b.category)} bind:group={selectedCategory}>
+	{#snippet children({ shown })}
+		{#if shown === ElementCategory.Doubles}
+			<DoublesElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.LiveGame}
+			<LiveGameElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Minigames}
+			<div class="flex flex-col gap-2">
+				<BingoElementSelect onselect={select} />
+				<IronManElementSelect onselect={select} />
+			</div>
+		{/if}
+		{#if shown === ElementCategory.StageStriking}
+			<StrikingElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Startgg}
+			<StartggElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Custom}
+			<CustomElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.GameCustomHud}
+			<CustomHudSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerHud}
+			<Player1HudSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerControllerInput}
+			<Player1ControllerInput onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerActionState}
+			<Player1ActionStateSelect onselect={select} />
+			<SelectOption value={CustomElementId.InGameFrame} onselect={select}>Frame number</SelectOption>
+		{/if}
 
-	{#if shown === ElementCategory.CurrentMatchStats}
-		<RecentGameCurrentSetElementSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Session}
-		<Session on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.RankChangeData}
-		<div class="flex flex-col gap-2">
-			<RecentGameCurrentPlayerSlippiData on:select={select} />
-			<RankChangeData on:select={select} />
-		</div>
-	{/if}
-	{#if shown === ElementCategory.PlayerSlippiRank}
-		<RecentGamePlayer1SlippiData on:select={select} />
-		<SelectOption value={CustomElementId.SlippiRankCurrentPlayerTag} on:select={select}>Your tag</SelectOption>
-		<SelectOption value={CustomElementId.SlippiRankCurrentPlayerRatingGraph} on:select={select}>Your rating over time</SelectOption>
-	{/if}
-	{#if shown === ElementCategory.PlayerPredictedRank}
-		<Player1PredictedSlippiData on:select={select} />
-	{/if}
+		{#if shown === ElementCategory.CurrentMatchStats}
+			<RecentGameCurrentSetElementSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Session}
+			<Session onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.RankChangeData}
+			<div class="flex flex-col gap-2">
+				<RecentGameCurrentPlayerSlippiData onselect={select} />
+				<RankChangeData onselect={select} />
+			</div>
+		{/if}
+		{#if shown === ElementCategory.PlayerSlippiRank}
+			<RecentGamePlayer1SlippiData onselect={select} />
+			<SelectOption value={CustomElementId.SlippiRankCurrentPlayerTag} onselect={select}>Your tag</SelectOption>
+			<SelectOption value={CustomElementId.SlippiRankCurrentPlayerRatingGraph} onselect={select}>Your rating over time</SelectOption>
+		{/if}
+		{#if shown === ElementCategory.PlayerPredictedRank}
+			<Player1PredictedSlippiData onselect={select} />
+		{/if}
 
-	{#if shown === ElementCategory.PlayerAttackCount}
-		<RecentGamePlayer1AttackCount on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerActionCount}
-		<RecentGamePlayer1ActionCount on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerOverallStats}
-		<RecentGamePlayer1Overall on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Highlights}
-		<HighlightsSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.WinChance}
-		<WinChanceSelect on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.EdgeStats}
-		<EdgeStatsSelect on:select={select} />
-	{/if}
+		{#if shown === ElementCategory.PlayerAttackCount}
+			<RecentGamePlayer1AttackCount onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerActionCount}
+			<RecentGamePlayer1ActionCount onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerOverallStats}
+			<RecentGamePlayer1Overall onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Highlights}
+			<HighlightsSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.WinChance}
+			<WinChanceSelect onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.EdgeStats}
+			<EdgeStatsSelect onselect={select} />
+		{/if}
 
-	{#if shown === ElementCategory.PlayerMatchAttackCount}
-		<CurrentMatchPlayer1AttackCount on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerMatchActionCount}
-		<CurrentMatchPlayer1ActionCount on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.PlayerMatchOverallStats}
-		<CurrentMatchPlayer1Overall on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.RecentGameSummary}
-		<RecentGame on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Game1Summary}
-		<Game1Summary on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Game2Summary}
-		<Game2Summary on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Game3Summary}
-		<Game3Summary on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Game4Summary}
-		<Game4Summary on:select={select} />
-	{/if}
-	{#if shown === ElementCategory.Game5Summary}
-		<Game5Summary on:select={select} />
-	{/if}
+		{#if shown === ElementCategory.PlayerMatchAttackCount}
+			<CurrentMatchPlayer1AttackCount onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerMatchActionCount}
+			<CurrentMatchPlayer1ActionCount onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.PlayerMatchOverallStats}
+			<CurrentMatchPlayer1Overall onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.RecentGameSummary}
+			<RecentGame onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Game1Summary}
+			<Game1Summary onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Game2Summary}
+			<Game2Summary onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Game3Summary}
+			<Game3Summary onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Game4Summary}
+			<Game4Summary onselect={select} />
+		{/if}
+		{#if shown === ElementCategory.Game5Summary}
+			<Game5Summary onselect={select} />
+		{/if}
+	{/snippet}
 </Picker>

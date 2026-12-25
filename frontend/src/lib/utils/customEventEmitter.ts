@@ -1,18 +1,18 @@
 import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
-import {
+import type {
 	Obs,
 	ObsAuth,
 	ObsConnection,
 } from '../models/types/obsTypes';
 import {
 	CommandType,
-	Controller,
-	ControllerCommand,
-	SceneSwitchCommands,
-	Command,
-	RequestType,
-	PayloadType,
+	type Controller,
+	type ControllerCommand,
+	type SceneSwitchCommands,
+	type Command,
+	type RequestType,
+	type PayloadType,
 } from '../models/types/commandTypes';
 import type {
 	AutoUpdaterStatus,
@@ -37,8 +37,7 @@ import type { RpsChoice, StrikeState } from '../models/types/stageStriking';
 import type { Flow } from '../models/types/flow';
 import type { FrameEntryType } from '../models/types/slippiTypes';
 import localEmitter from 'eventemitter2';
-import { LogType } from 'vite';
-import { Froggi } from '../models/types/froggiConfigTypes';
+import type { Froggi } from '../models/types/froggiConfigTypes';
 import type { WebhookProfile, RankChangeDiff, WebhookEvent } from '../models/types/webhook';
 import type { SecretAsk, SecretInfo, SecretSite } from './secrets';
 import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../models/types/actionState';
@@ -46,6 +45,8 @@ import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, Bin
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
 import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
+
+type LogType = 'info' | 'warn' | 'error';
 
 export interface MessageEvents {
 	/** `checking`: this device's password waits its turn, the answer follows (deviceAccess.ts). */

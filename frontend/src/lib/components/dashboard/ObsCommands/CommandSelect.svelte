@@ -1,11 +1,11 @@
 <script lang="ts">
 	import {
-		Command,
+		type Command,
 		CommandType,
 		ObsCustomRequestOptions,
 		ObsRequestOptions,
 		OverlayRequestOptions,
-		PayloadType,
+		type PayloadType,
 	} from '$lib/models/types/commandTypes';
 	import Select from '$lib/components/input/Select.svelte';
 	import NumberInput from '$lib/components/input/NumberInput.svelte';
@@ -14,18 +14,22 @@
 	import { SCENE_NAMES } from '$lib/utils/flowProblems';
 	import { lowerCase, upperFirst } from 'lodash';
 
-	export let command: Command;
-	export let displayOverlayCommands: boolean = true;
+	interface Props {
+		command: Command;
+		displayOverlayCommands?: boolean;
+	}
+
+	let { command = $bindable(), displayOverlayCommands = true }: Props = $props();
 
 	/** SaveReplayBuffer → Save replay buffer */
 	const words = (name: PropertyKey) => upperFirst(lowerCase(String(name))).replace(/^Obs/, 'OBS');
 
-	const handleRequestTypeChange = (e: CustomEvent<PayloadType>) => {
-		command = { ...command, ...e.detail } as Command;
+	const handleRequestTypeChange = (chosen: PayloadType) => {
+		command = { ...command, ...chosen } as Command;
 	};
 
-	const handleCommandTypeChange = (e: CustomEvent<CommandType>) => {
-		switch (e.detail) {
+	const handleCommandTypeChange = (kind: CommandType) => {
+		switch (kind) {
 			case CommandType.Obs:
 				command = {
 					type: CommandType.Obs,
@@ -54,27 +58,27 @@
 		}
 	};
 
-	$: obsRequestOptions = Object.keys(ObsRequestOptions) as (keyof typeof ObsRequestOptions)[];
+	let obsRequestOptions = $derived(Object.keys(ObsRequestOptions) as (keyof typeof ObsRequestOptions)[]);
 
-	$: obsCustomRequestOptions = Object.keys(
+	let obsCustomRequestOptions = $derived(Object.keys(
 		ObsCustomRequestOptions,
-	) as (keyof typeof ObsCustomRequestOptions)[];
+	) as (keyof typeof ObsCustomRequestOptions)[]);
 
-	$: overlayRequestOptions = Object.keys(
+	let overlayRequestOptions = $derived(Object.keys(
 		OverlayRequestOptions,
-	) as (keyof typeof OverlayRequestOptions)[];
+	) as (keyof typeof OverlayRequestOptions)[]);
 
-	$: payloadOptions = Object.keys(command?.payload ?? {}) as (keyof PayloadType)[];
+	let payloadOptions = $derived(Object.keys(command?.payload ?? {}) as (keyof PayloadType)[]);
 </script>
 
-<Select bind:selected={command.type} on:change={handleCommandTypeChange} label="Kind of command">
+<Select bind:selected={command.type} onchange={handleCommandTypeChange} label="Kind of command">
 	{#each displayOverlayCommands ? Object.keys(CommandType) : Object.keys(CommandType).filter((command) => command !== CommandType.Overlay) as scene}
 		<option value={scene} selected={scene === CommandType.Obs}>
 			{words(scene)}
 		</option>
 	{/each}
 </Select>
-<Select on:change={handleRequestTypeChange} label="What it does">
+<Select onchange={handleRequestTypeChange} label="What it does">
 	{#if command.type === CommandType.Obs}
 		{#each obsRequestOptions as option}
 			<option

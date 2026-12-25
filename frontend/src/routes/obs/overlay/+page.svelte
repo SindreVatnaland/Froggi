@@ -8,9 +8,9 @@
 	import type { Overlay } from '$lib/models/types/overlay';
 	import { getOverlayById } from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
 
-	let newOverlayModalOpen = false;
-	let overlayPreviewOpen = false;
-	let selectedOverlay: Overlay | undefined = undefined;
+	let newOverlayModalOpen = $state(false);
+	let overlayPreviewOpen = $state(false);
+	let selectedOverlay: Overlay | undefined = $state(undefined);
 
 	const openPreview = async (overlayId: string) => {
 		selectedOverlay = await getOverlayById(overlayId);
@@ -23,21 +23,21 @@
 		setTimeout(location.reload, 2000);
 	};
 
-	let search = '';
+	let search = $state('');
 
 	// Deleted overlays stay mounted but hidden (style:display): removing a card in the same update that
 	// changes its data (deletedAt) never completes in Svelte 3 — the card stayed on screen.
-	$: allOverlays = Object.values($overlays ?? {}).sort((a, b) => a.title.localeCompare(b.title));
+	let allOverlays = $derived(Object.values($overlays ?? {}).sort((a, b) => a.title.localeCompare(b.title)));
 	const anyVisible = (items: Overlay[]) => items.some((o) => !o.deletedAt);
-	$: deletedCount = Object.values($overlays ?? {}).filter((o) => o.deletedAt).length;
+	let deletedCount = $derived(Object.values($overlays ?? {}).filter((o) => o.deletedAt).length);
 
-	$: customOverlays = allOverlays
+	let customOverlays = $derived(allOverlays
 		.filter((o) => !o.isDemo)
-		.filter((o) => !search || o.title.toLowerCase().includes(search.toLowerCase()));
+		.filter((o) => !search || o.title.toLowerCase().includes(search.toLowerCase())));
 
-	$: demoOverlays = allOverlays
+	let demoOverlays = $derived(allOverlays
 		.filter((o) => o.isDemo)
-		.filter((o) => !search || o.title.toLowerCase().includes(search.toLowerCase()));
+		.filter((o) => !search || o.title.toLowerCase().includes(search.toLowerCase())));
 
 	function groupByAspectRatio(items: Overlay[]): [string, Overlay[]][] {
 		const map = new Map<string, Overlay[]>();
@@ -55,25 +55,27 @@
 		});
 	}
 
-	$: customGroups = groupByAspectRatio(customOverlays);
-	$: demoGroups = groupByAspectRatio(demoOverlays);
-	$: sections = [
+	let customGroups = $derived(groupByAspectRatio(customOverlays));
+	let demoGroups = $derived(groupByAspectRatio(demoOverlays));
+	let sections = $derived([
 		{ name: 'Custom', overlays: customOverlays, groups: customGroups },
 		{ name: 'Demo', overlays: demoOverlays, groups: demoGroups },
-	].filter((section) => section.overlays.length);
+	].filter((section) => section.overlays.length));
 </script>
 
-<svelte:window on:error={handleError} />
+<svelte:window onerror={handleError} />
 
 <Page wide>
-	<svelte:fragment slot="actions">
-		<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={search} />
-		{#if !$isMobile}
-			<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
-			{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
-		{/if}
-		{#if $isElectron}<button class="btn btn-main" on:click={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
-	</svelte:fragment>
+	{#snippet actions()}
+	
+			<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={search} />
+			{#if !$isMobile}
+				<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
+				{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
+			{/if}
+			{#if $isElectron}<button class="btn btn-main" onclick={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
+		
+	{/snippet}
 
 	{#each sections as section (section.name)}
 		<section style:display={anyVisible(section.overlays) ? null : 'none'}>
@@ -84,7 +86,7 @@
 					<div class="gallery">
 						{#each overlays as overlay (overlay.id)}
 							<div style:display={overlay.deletedAt ? 'none' : null}>
-								<OverlayCard {overlay} on:click={() => openPreview(overlay.id)} />
+								<OverlayCard {overlay} onclick={() => openPreview(overlay.id)} />
 							</div>
 						{/each}
 					</div>

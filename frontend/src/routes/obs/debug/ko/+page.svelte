@@ -15,17 +15,17 @@
 		{ label: 'KO bottom', state: 0, x: -40, y: -108 },
 		{ label: 'KO top (star)', state: 4, x: 20, y: 190 },
 	];
-	let stageId = 31;
-	let camera: 'static' | 'live' = 'static';
-	let frameNo = 0;
+	let stageId = $state(31);
+	let camera: 'static' | 'live' = $state('static');
+	let frameNo = $state(0);
 	const standing = { actionStateId: 14, positionX: 0, positionY: 0.01 };
-	let post = { ...standing };
+	let post = $state({ ...standing });
 
-	$: settings = { stageId, isTeams: false, players: [{ playerIndex: 0, characterId: 2 }] } as ViewerSettings;
-	$: frame = {
+	let settings = $derived({ stageId, isTeams: false, players: [{ playerIndex: 0, characterId: 2 }] } as ViewerSettings);
+	let frame = $derived({
 		frame: frameNo,
 		players: { 0: { post: { playerIndex: 0, internalCharacterId: 1, facingDirection: 1, actionStateCounter: 1, ...post }, pre: {} } },
-	} as ViewerFrame;
+	} as ViewerFrame);
 
 	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 	async function ko(k: (typeof KOS)[number]) {
@@ -49,9 +49,9 @@
 		<p class="dash-label">KO effects preview</p>
 		<div class="flex flex-wrap gap-2">
 			{#each KOS as k (k.label)}
-				<button class="btn" on:click={() => ko(k)}>{k.label}</button>
+				<button class="btn" onclick={() => ko(k)}>{k.label}</button>
 			{/each}
-			<button class="btn" on:click={all}>▶ All</button>
+			<button class="btn" onclick={all}>▶ All</button>
 		</div>
 		<div class="flex flex-wrap gap-2 items-center text-sm">
 			<select class="background-primary-color border-secondary rounded h-9 px-2" bind:value={stageId}>

@@ -6,12 +6,21 @@
 	import PlayerRankIcon from '../../element/PlayerRankIcon.svelte';
 	import RankedCharacterIcon from '../../element/RankedCharacterIcon.svelte';
 	import TextElement from '../../element/TextElement.svelte';
-	import { Player } from '$lib/models/types/slippiData';
+	import type { Player } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let player: Player | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		player: Player | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		player
+	}: Props = $props();
 </script>
 
 {#if dataItem?.elementId === CustomElement.SlippiRankPlayer2ConnectCode}

@@ -1,35 +1,47 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import PackImage from '$lib/components/PackImage.svelte';
 	import { CROP_RATIO, framedSkin, resolvePack, type AssetPack, type Crop } from '$lib/models/types/assetPack';
 	import { MELEE_CHARACTER_SKINS, skinColor } from '$lib/models/constants/meleeCharacterSkins';
 
 	/** Moves and sizes the frame of one character's close-up, and shows it as overlays will. The picture itself is never changed. */
-	export let packs: AssetPack[];
-	export let pack: AssetPack;
-	export let characterId: number;
-	export let resourceBase: string;
-	const dispatch = createEventDispatcher<{ close: void; save: Crop | null }>();
+	interface Props {
+		packs: AssetPack[];
+		pack: AssetPack;
+		characterId: number;
+		resourceBase: string;
+		onclose: () => void;
+		onsave: (crop: Crop | null) => void;
+	}
+
+	let {
+		packs,
+		pack,
+		characterId,
+		resourceBase,
+		onclose,
+		onsave
+	}: Props = $props();
 	const FOX = 2, MARTH = 9;
 
 	// The picture the frame is made on, and the costumes it counts for.
+	// svelte-ignore state_referenced_locally
 	const framed = framedSkin(pack, characterId), counts = (skin: number) => !pack.apart?.[characterId] || !!pack.slots[characterId]?.[skin];
-	let skinId = framed, crop: Crop | undefined, size: { width: number; height: number } | undefined, board: SVGSVGElement;
-	$: character = MELEE_CHARACTER_SKINS.find((c) => c.id === characterId);
+	let skinId = $state(framed), crop: Crop | undefined = $state(), size: { width: number; height: number } | undefined = $state(), board: SVGSVGElement = $state()!;
+	let character = $derived(MELEE_CHARACTER_SKINS.find((c) => c.id === characterId));
 	// As it will be with this frame. It counts for all costumes; in a few pictures the body is somewhere else, and the frame with it.
-	$: picture = resolvePack(crop ? [...packs.filter((p) => p.id !== pack.id), { ...pack, crops: { ...pack.crops, [characterId]: crop } }] : packs, pack.id, characterId, skinId, resourceBase);
-	$: frame = picture.crop;
+	let picture = $derived(resolvePack(crop ? [...packs.filter((p) => p.id !== pack.id), { ...pack, crops: { ...pack.crops, [characterId]: crop } }] : packs, pack.id, characterId, skinId, resourceBase));
+	let frame = $derived(picture.crop);
 	// Froggi's own frame, without what the person changed.
-	$: own = resolvePack(packs.filter((p) => !p.builtIn).map((p) => ({ ...p, crops: undefined })), pack.id, characterId, framed).crop;
+	let own = $derived(resolvePack(packs.filter((p) => !p.builtIn).map((p) => ({ ...p, crops: undefined })), pack.id, characterId, framed).crop);
 	const measured = (e: Event) => {
 		const { naturalWidth: width, naturalHeight: height } = e.currentTarget as HTMLImageElement;
 		size = { width, height };
 		crop ??= [...(picture.crop ?? [width / 2, 0, height])];
 	};
 	// Room around the picture: a frame may reach beyond it.
-	$: room = size ? Math.max(size.width, size.height) * 0.15 : 0;
-	$: changed = !!crop && String(crop.map(Math.round)) !== String((own ?? [(size?.width ?? 0) / 2, 0, size?.height ?? 0]).map(Math.round));
+	let room = $derived(size ? Math.max(size.width, size.height) * 0.15 : 0);
+	let changed = $derived(!!crop && String(crop.map(Math.round)) !== String((own ?? [(size?.width ?? 0) / 2, 0, size?.height ?? 0]).map(Math.round)));
 
 	const move = (dx: number, dy: number) => crop && (crop = [crop[0] + dx, crop[1] - dy, crop[2]]);
 	const drag = (e: PointerEvent) => {
@@ -48,18 +60,18 @@
 	/** Larger or smaller around its middle, the head stays where it is. */
 	const resize = (height: number) => crop && (crop = [crop[0], crop[1] + crop[2] - height, height]);
 	// Beside somebody else, to see whether both are equally big.
-	$: mirrored = pack.fallback.endsWith('-right');
-	$: rival = resolvePack(packs, mirrored ? 'builtin-render-left' : 'builtin-render-right', characterId === FOX ? MARTH : FOX, 0);
+	let mirrored = $derived(pack.fallback.endsWith('-right'));
+	let rival = $derived(resolvePack(packs, mirrored ? 'builtin-render-left' : 'builtin-render-right', characterId === FOX ? MARTH : FOX, 0));
 </script>
 
-<Modal open on:close>
+<Modal open {onclose}>
 	<div class="dialog close-up">
 		<p class="dialog-title">{character?.name}</p>
-		<img class="hidden" src={picture.src} alt="" on:load={measured} />
+		<img class="hidden" src={picture.src} alt="" onload={measured} />
 		{#if crop && frame && size}
 			<div class="parts">
 				<div class="part">
-					<!-- svelte-ignore a11y-no-noninteractive-tabindex -->
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 					<svg
 						bind:this={board}
 						class="board"
@@ -67,9 +79,9 @@
 						role="application"
 						aria-label="Frame, move it with the mouse or the arrow keys"
 						tabindex="0"
-						on:pointerdown={(e) => board.setPointerCapture(e.pointerId)}
-						on:pointermove={drag}
-						on:keydown={key}
+						onpointerdown={(e) => board.setPointerCapture(e.pointerId)}
+						onpointermove={drag}
+						onkeydown={key}
 					>
 						<image href={picture.src} y={-size.height} width={size.width} height={size.height} />
 						<path
@@ -81,7 +93,7 @@
 					</svg>
 					<label class="size">
 						<span>Size</span>
-						<input type="range" min={size.height * 0.12} max={size.height * 1.5} step="1" value={crop[2]} on:input={(e) => resize(Number(e.currentTarget.value))} />
+						<input type="range" min={size.height * 0.12} max={size.height * 1.5} step="1" value={crop[2]} oninput={(e) => resize(Number(e.currentTarget.value))} />
 					</label>
 				</div>
 				<div class="part">
@@ -95,16 +107,16 @@
 					</div>
 					<div class="skins">
 						{#each character?.skins ?? [] as name, id}
-							{#if counts(id)}<button class="skin" title={name} aria-label={name} aria-pressed={id === skinId} style:background={skinColor(characterId, id) ?? 'var(--primary-color)'} on:click={() => (skinId = id)} />{/if}
+							{#if counts(id)}<button class="skin" title={name} aria-label={name} aria-pressed={id === skinId} style:background={skinColor(characterId, id) ?? 'var(--primary-color)'} onclick={() => (skinId = id)}></button>{/if}
 						{/each}
 					</div>
 				</div>
 			</div>
 		{/if}
 		<div class="dialog-actions">
-			{#if changed}<button class="btn-quiet reset" on:click={() => dispatch('save', null)}>{own ? "Use Froggi's" : 'Whole picture'}</button>{/if}
-			<button class="btn" on:click={() => dispatch('close')}>Cancel</button>
-			<button class="btn btn-main" disabled={!crop} on:click={() => crop && dispatch('save', crop)}>Save</button>
+			{#if changed}<button class="btn-quiet reset" onclick={() => onsave(null)}>{own ? "Use Froggi's" : 'Whole picture'}</button>{/if}
+			<button class="btn" onclick={onclose}>Cancel</button>
+			<button class="btn btn-main" disabled={!crop} onclick={() => crop && onsave(crop)}>Save</button>
 		</div>
 	</div>
 </Modal>

@@ -10,23 +10,34 @@
 	import { gameFrame, gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
-	export let dataItem: GridContentItem;
-	export let player: Player | undefined;
-	export let preview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let defaultPreviewId: number;
-	export let series: 'melee' | 'ultimate' = 'melee';
+	interface Props {
+		dataItem: GridContentItem;
+		player: Player | undefined;
+		preview?: boolean;
+		style: GridContentItemStyle;
+		defaultPreviewId: number;
+		series?: 'melee' | 'ultimate';
+	}
 
-	$: playerPostFrame = $gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
-	$: playerSettings = findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0);
-	$: externalCharacterId = preview
+	let {
+		dataItem,
+		player,
+		preview = false,
+		style,
+		defaultPreviewId,
+		series = 'melee'
+	}: Props = $props();
+
+	let playerPostFrame = $derived($gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+	let playerSettings = $derived(findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0));
+	let externalCharacterId = $derived(preview
 		? defaultPreviewId
 		: playerPostFrame
 		? CHARACTERS_INTERNAL_EXTERNAL[playerPostFrame.internalCharacterId ?? -1]
 		: playerSettings
 		? playerSettings.characterId
-		: -1;
-	$: characterSeries = CHARACTERS_SERIES[externalCharacterId ?? -1];
+		: -1);
+	let characterSeries = $derived(CHARACTERS_SERIES[externalCharacterId ?? -1]);
 </script>
 
 {#if !isNil(characterSeries)}

@@ -7,11 +7,21 @@
 	import TextElement from '../element/TextElement.svelte';
 
 	// Doubles + port elements. `players` = slot order [T1P1, T2P1, T1P2, T2P2] (or the element's chosen slot).
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let currentPlayers: Player[];
-	export let allPlayers: Player[];
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		currentPlayers: Player[];
+		allPlayers: Player[];
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		currentPlayers,
+		allPlayers
+	}: Props = $props();
 
 	const teamSlots = [[0, 2], [1, 3]];
 	type Frame = typeof $gameFrame;
@@ -19,11 +29,11 @@
 	const stocks = (team: 0 | 1, frame: Frame, all: Player[]) =>
 		teamSlots[team].reduce((n, s) => n + (frame?.players?.[all[s]?.playerIndex ?? -1]?.post?.stocksRemaining ?? 0), 0);
 	// Your team: the slot of the current player (connect code) — even slots are Team 1, odd slots Team 2.
-	$: mySlot = allPlayers.findIndex((p) => $currentPlayer?.connectCode && p?.connectCode === $currentPlayer.connectCode);
-	$: myTeam = (mySlot < 0 ? 0 : mySlot % 2) as 0 | 1;
-	$: opponent = (myTeam === 0 ? 1 : 0) as 0 | 1;
+	let mySlot = $derived(allPlayers.findIndex((p) => $currentPlayer?.connectCode && p?.connectCode === $currentPlayer.connectCode));
+	let myTeam = $derived((mySlot < 0 ? 0 : mySlot % 2) as 0 | 1);
+	let opponent = $derived((myTeam === 0 ? 1 : 0) as 0 | 1);
 
-	$: id = dataItem.elementId;
+	let id = $derived(dataItem.elementId);
 	const port = (p: Player | undefined) => (p ? `P${p.port ?? p.playerIndex + 1}` : '');
 	// Editor placeholder: show the chosen slot's port so a doubles layout reads P1–P4.
 	const SLOT_PORT: Record<string, string> = { t1p1: 'P1', t2p1: 'P2', t1p2: 'P3', t2p2: 'P4' };
@@ -42,7 +52,7 @@
 		}
 		return '';
 	}
-	$: text = textFor(id, $gameFrame, $teamNames, allPlayers, currentPlayers, myTeam, opponent);
+	let text = $derived(textFor(id, $gameFrame, $teamNames, allPlayers, currentPlayers, myTeam, opponent));
 </script>
 
 <TextElement {style} {dataItem}>{text}</TextElement>

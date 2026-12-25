@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import OverlayPreviewScaled from './preview/OverlayPreviewScaled.svelte';
 	import {
@@ -19,26 +20,30 @@
 	import EmbedModal from './edit/EmbedModal.svelte';
 	import { tick } from 'svelte';
 	import { MODAL_CLOSE_MS } from '$lib/models/const';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let open = false;
-	export let overlay: Overlay | undefined;
+	interface Props {
+		open?: boolean;
+		overlay: Overlay | undefined;
+	}
 
-	let deleteOverlayModalOpen = false;
-	let isEmbedModalOpen = false;
-	let editingName = false;
-	let draftName = '';
-	let nameInput: HTMLInputElement;
+	let { open = $bindable(false), overlay }: Props = $props();
 
-	$: isInjected = $injectedOverlays.includes(overlay?.id ?? '');
+	let deleteOverlayModalOpen = $state(false);
+	let isEmbedModalOpen = $state(false);
+	let editingName = $state(false);
+	let draftName = $state('');
+	let nameInput: HTMLInputElement = $state()!;
+
+	let isInjected = $derived($injectedOverlays.includes(overlay?.id ?? ''));
 	// "Toggled to inject" = in the persisted auto-inject set (survives Dolphin disconnect).
-	$: isInjectToggled = $autoInjectOverlays.includes(overlay?.id ?? '');
-	let autoInjectPromptOpen = false;
-	$: if (overlay && !editingName) draftName = overlay.title ?? '';
-	$: isVertical = (overlay?.aspectRatio?.height ?? 0) > (overlay?.aspectRatio?.width ?? 1);
-	$: arW = overlay?.aspectRatio?.width ?? 16;
-	$: arH = overlay?.aspectRatio?.height ?? 9;
+	let isInjectToggled = $derived($autoInjectOverlays.includes(overlay?.id ?? ''));
+	let autoInjectPromptOpen = $state(false);
+	let isVertical = $derived((overlay?.aspectRatio?.height ?? 0) > (overlay?.aspectRatio?.width ?? 1));
+	let arW = $derived(overlay?.aspectRatio?.width ?? 16);
+	let arH = $derived(overlay?.aspectRatio?.height ?? 9);
 
-	$: off = offText($overlays[overlay?.id ?? ''], $statsScene); // the live one: the AI may change it meanwhile
+	let off = $derived(offText($overlays[overlay?.id ?? ''], $statsScene)); // the live one: the AI may change it meanwhile
 
 	function downloadOverlay() {
 		if (!overlay) return;
@@ -102,19 +107,21 @@
 		if (e.key === 'Escape') { e.preventDefault(); draftName = overlay?.title ?? ''; editingName = false; } // the window stays
 	};
 
-	$: inGame = $froggiSettings?.platform === 'win32';
+	let inGame = $derived($froggiSettings?.platform === 'win32');
+
+	watch(() => [overlay, editingName], () => { if (overlay && !editingName) draftName = overlay.title ?? ''; });
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 46rem); overflow-y: auto;">
 		<!-- A click on the name renames it. -->
 		{#if editingName}
-			<input bind:this={nameInput} class="field title" aria-label="Name" bind:value={draftName} on:blur={commitName} on:keydown={onNameKeydown} />
+			<input bind:this={nameInput} class="field title" aria-label="Name" bind:value={draftName} onblur={commitName} onkeydown={onNameKeydown} />
 		{:else}
 			<button
 				class="dialog-title title"
 				class:editable={$isElectron && !overlay?.isDemo}
-				on:click={startEditName}
+				onclick={startEditName}
 				title={$isElectron && !overlay?.isDemo ? 'Click to rename' : undefined}
 			>
 				{overlay?.title}
@@ -133,7 +140,7 @@
 			<div class="frame">
 				<div class="row">
 					<b class="grow">Show in OBS or on another device</b>
-					<button class="btn" on:click={() => (isEmbedModalOpen = true)}>Get link</button>
+					<button class="btn" onclick={() => (isEmbedModalOpen = true)}>Get link</button>
 				</div>
 				<label class="row">
 					<span class="grow">
@@ -142,7 +149,7 @@
 					</span>
 					{#if inGame}
 						<!-- The switch follows what Froggi says: the first time a question comes before it. -->
-						<input type="checkbox" class="switch" checked={isInjectToggled} on:click|preventDefault={() => injectOverlay(overlay?.id)} />
+						<input type="checkbox" class="switch" checked={isInjectToggled} onclick={prevent(() => injectOverlay(overlay?.id))} />
 					{:else}
 						<span class="tag">Windows only</span>
 					{/if}
@@ -153,31 +160,31 @@
 
 		<div class="dialog-actions flex-wrap">
 			{#if $isElectron}
-				<button class="btn mr-auto" disabled={overlay?.isDemo} on:click={() => (deleteOverlayModalOpen = true)}>Delete</button>
-				<button class="btn" disabled={overlay?.isDemo} title="Save it as a .froggi file" on:click={downloadOverlay}>Export</button>
-				<button class="btn" on:click={createDuplicateOverlay}>Duplicate</button>
-				<button class="btn btn-main" disabled={overlay?.isDemo} on:click={() => goto(`/obs/overlay/${overlay?.id}`)}>Edit</button>
+				<button class="btn mr-auto" disabled={overlay?.isDemo} onclick={() => (deleteOverlayModalOpen = true)}>Delete</button>
+				<button class="btn" disabled={overlay?.isDemo} title="Save it as a .froggi file" onclick={downloadOverlay}>Export</button>
+				<button class="btn" onclick={createDuplicateOverlay}>Duplicate</button>
+				<button class="btn btn-main" disabled={overlay?.isDemo} onclick={() => goto(`/obs/overlay/${overlay?.id}`)}>Edit</button>
 			{:else}
-				<button class="btn" disabled={overlay?.isDemo} on:click={() => goto(`/obs/overlay/${overlay?.id}/layers/external`)}>Edit preview</button>
-				<button class="btn btn-main" on:click={() => goto(`/obs/overlay/${overlay?.id}`)}>View</button>
+				<button class="btn" disabled={overlay?.isDemo} onclick={() => goto(`/obs/overlay/${overlay?.id}/layers/external`)}>Edit preview</button>
+				<button class="btn btn-main" onclick={() => goto(`/obs/overlay/${overlay?.id}`)}>View</button>
 			{/if}
 		</div>
 	</div>
-	<Modal bind:open={autoInjectPromptOpen} on:close={() => (autoInjectPromptOpen = false)}>
+	<Modal open={autoInjectPromptOpen} onclose={() => (autoInjectPromptOpen = false)}>
 		<div class="dialog">
 			<p class="dialog-title">Show it every time Dolphin starts?</p>
 			<div class="dialog-actions">
-				<button class="btn" on:click={() => resolveAutoInjectPrompt(false)}>
+				<button class="btn" onclick={() => resolveAutoInjectPrompt(false)}>
 					Just this time
 				</button>
-				<button class="btn btn-main" on:click={() => resolveAutoInjectPrompt(true)}>
+				<button class="btn btn-main" onclick={() => resolveAutoInjectPrompt(true)}>
 					Every time
 				</button>
 			</div>
 		</div>
 	</Modal>
 
-	<ConfirmModal bind:open={deleteOverlayModalOpen} on:confirm={handleDelete}>
+	<ConfirmModal bind:open={deleteOverlayModalOpen} onconfirm={handleDelete}>
 		Delete this overlay? You can bring it back under Deleted overlays.
 	</ConfirmModal>
 	<EmbedModal title="Show in OBS or on another device" overlayId={overlay?.id} bind:open={isEmbedModalOpen} />

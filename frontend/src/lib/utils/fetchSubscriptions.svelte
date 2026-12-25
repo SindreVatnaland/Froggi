@@ -1,5 +1,4 @@
-<script lang="ts" context="module">
-	import { page } from '$app/stores';
+<script lang="ts" module>
 	import type { InGameState } from '$lib/models/enum';
 	import type { Overlay, Url } from '$lib/models/types/overlay';
 	import type {
@@ -27,7 +26,6 @@
 		isElectron,
 	} from '$lib/utils/store.svelte';
 	import type { FrameEntryType, GameStartType } from '../models/types/slippiTypes';
-	import type { Page } from '@sveltejs/kit';
 	import type { TypedEmitter } from './customEventEmitter';
 	import type { Obs } from '$lib/models/types/obsTypes';
 
@@ -90,15 +88,6 @@
 		return await new Promise<Overlay | undefined>((resolve) => {
 			const unsubscribe = overlays.subscribe((overlayObj) => {
 				resolve(overlayObj[overlayId]);
-			});
-			unsubscribe();
-		});
-	}
-
-	export async function getPage(): Promise<Page> {
-		return await new Promise<Page>((resolve) => {
-			const unsubscribe = page.subscribe((p) => {
-				resolve(p);
 			});
 			unsubscribe();
 		});

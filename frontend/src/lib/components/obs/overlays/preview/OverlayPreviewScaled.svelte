@@ -2,22 +2,26 @@
 	import { overlays } from '$lib/utils/store.svelte';
 	import SecondaryOverlay from '$lib/components/obs/overlays/SecondaryOverlay.svelte';
 
-	export let overlayId: string;
+	interface Props {
+		overlayId: string;
+	}
 
-	let containerWidth = 0;
+	let { overlayId }: Props = $props();
 
-	$: overlay = $overlays[overlayId];
-	$: arW = overlay?.aspectRatio?.width ?? 16;
-	$: arH = overlay?.aspectRatio?.height ?? 9;
+	let containerWidth = $state(0);
 
-	$: designWidth = arW >= arH ? 1920 : Math.round(1920 * arW / arH);
-	$: designHeight = arW >= arH ? Math.round(1920 * arH / arW) : 1920;
+	let overlay = $derived($overlays[overlayId]);
+	let arW = $derived(overlay?.aspectRatio?.width ?? 16);
+	let arH = $derived(overlay?.aspectRatio?.height ?? 9);
 
-	$: scale = containerWidth ? containerWidth / designWidth : 0;
+	let designWidth = $derived(arW >= arH ? 1920 : Math.round(1920 * arW / arH));
+	let designHeight = $derived(arW >= arH ? Math.round(1920 * arH / arW) : 1920);
+
+	let scale = $derived(containerWidth ? containerWidth / designWidth : 0);
 
 	// Lazy: each preview is a full live overlay subscribed to the game state, so only mount it once
 	// it scrolls near the viewport (and keep it). Hidden cards (display:none) never mount.
-	let visible = false;
+	let visible = $state(false);
 	const lazy = (node: HTMLElement) => {
 		const io = new IntersectionObserver(
 			(entries) => {

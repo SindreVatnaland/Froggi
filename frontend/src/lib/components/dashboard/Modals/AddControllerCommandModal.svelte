@@ -2,21 +2,26 @@
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import type { ControllerButtons } from '$lib/models/types/controller';
-	import { Command, CommandType, type CommandFormat, type ControllerCommand } from '$lib/models/types/commandTypes';
+	import { type Command, CommandType, type CommandFormat, type ControllerCommand } from '$lib/models/types/commandTypes';
 	import { getOverlappingCommands } from '$lib/utils/controllerCommandHelper';
 	import { electronEmitter, controller } from '$lib/utils/store.svelte';
 	import CommandSelect from '../ObsCommands/CommandSelect.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let open: boolean;
+	interface Props {
+		open: boolean;
+	}
+
+	let { open = $bindable() }: Props = $props();
 
 	const FORMATS: { value: CommandFormat; label: string }[] = [
 		{ value: 'any', label: 'Both' },
 		{ value: 'singles', label: 'Singles' },
 		{ value: 'doubles', label: 'Doubles' },
 	];
-	let format: CommandFormat = 'any';
+	let format: CommandFormat = $state('any');
 
-	let controllerCommand: ControllerCommand = makeEmpty();
+	let controllerCommand: ControllerCommand = $state(makeEmpty());
 
 	function makeEmpty(): ControllerCommand {
 		return {
@@ -32,13 +37,11 @@
 		};
 	}
 
-	$: if (open) controllerCommand = makeEmpty();
-
-	$: overlapping = getOverlappingCommands($controller.inputCommands, controllerCommand.inputs);
-	$: selectedKeys = (Object.entries(controllerCommand.inputs)
+	let overlapping = $derived(getOverlappingCommands($controller.inputCommands, controllerCommand.inputs));
+	let selectedKeys = $derived((Object.entries(controllerCommand.inputs)
 		.filter(([, v]) => v)
-		.map(([k]) => k)) as (keyof ControllerButtons)[];
-	$: hasSelection = selectedKeys.length > 0;
+		.map(([k]) => k)) as (keyof ControllerButtons)[]);
+	let hasSelection = $derived(selectedKeys.length > 0);
 
 	const filterKey = (key: string) => {
 		const match = key.match(/is(.*?)Pressed/);
@@ -54,9 +57,13 @@
 		notifications.success('Command added', 1500);
 		open = false;
 	};
+
+	watch(() => open, (now) => {
+		if (now) controllerCommand = makeEmpty();
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="overflow-y: auto;">
 		<p class="dialog-title">Add a controller command</p>
 		<div class="buttons" role="group" aria-label="Buttons to hold">
@@ -76,7 +83,7 @@
 				{/each}
 			</div>
 			{#if overlapping.length > 0}
-				<p class="combo"><span class="dot dot-warning" /> Overlaps with {overlapping.length} command{overlapping.length > 1 ? 's' : ''} you have</p>
+				<p class="combo"><span class="dot dot-warning"></span> Overlaps with {overlapping.length} command{overlapping.length > 1 ? 's' : ''} you have</p>
 			{/if}
 		{/if}
 
@@ -87,13 +94,13 @@
 			<p class="note mb-1">Runs in</p>
 			<div class="choices">
 				{#each FORMATS as f (f.value)}
-					<button class="choice" aria-pressed={format === f.value} on:click={() => (format = f.value)}>{f.label}</button>
+					<button class="choice" aria-pressed={format === f.value} onclick={() => (format = f.value)}>{f.label}</button>
 				{/each}
 			</div>
 		</div>
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Cancel</button>
-			<button class="btn btn-main" disabled={!hasSelection} on:click={addCommand}>Add command</button>
+			<button class="btn" onclick={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" disabled={!hasSelection} onclick={addCommand}>Add command</button>
 		</div>
 	</div>
 </Modal>

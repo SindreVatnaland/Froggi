@@ -4,12 +4,21 @@
 	import { FileText, LoaderCircle, X } from 'lucide-svelte';
 	import type { Attached, attachments } from '$lib/utils/chatFiles';
 
-	export let attached: ReturnType<typeof attachments>;
-	/** What to know about them. */
-	export let note = '';
-	export let locked = false;
-	/** Where the focus goes when one is taken away: the button that had it is gone. */
-	export let adder: HTMLElement;
+	interface Props {
+		attached: ReturnType<typeof attachments>;
+		/** What to know about them. */
+		note?: string;
+		locked?: boolean;
+		/** Where the focus goes when one is taken away: the button that had it is gone. */
+		adder: HTMLElement;
+	}
+
+	let {
+		attached,
+		note = '',
+		locked = false,
+		adder
+	}: Props = $props();
 
 	const takeAway = async (file: Attached) => {
 		attached.takeAway(file);
@@ -23,7 +32,7 @@
 		{#each $attached.files as file (file)}
 			<span class="file" class:photo={file.picture}>
 				{#if file.picture}<img src={file.picture} alt={file.name} />{:else}<FileText size={18} strokeWidth={1.75} /><span class="name">{file.name}</span>{/if}
-				<button class="btn btn-icon" type="button" title="Take away" aria-label="Take {file.name} away" disabled={locked} on:click={() => takeAway(file)}><X size={14} /></button>
+				<button class="btn btn-icon" type="button" title="Take away" aria-label="Take {file.name} away" disabled={locked} onclick={() => takeAway(file)}><X size={14} /></button>
 			</span>
 		{/each}
 		{#if $attached.reading}<LoaderCircle size={18} class="running" aria-label="Reading the file" />{/if}

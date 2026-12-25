@@ -7,15 +7,28 @@
 	import ElementBody from './ElementBody.svelte';
 	import { isNil } from 'lodash';
 
-	export let additionalDelay: number = 0;
-	export let curScene: Scene | undefined = undefined;
-	export let dataItem: GridContentItem | undefined = undefined;
-	export let preview: boolean = false;
-	export let designWidth: number | undefined = undefined;
-	export let designHeight: number | undefined = undefined;
-	export let overlayId: string | undefined = undefined;
-	/** The overlay is being rebuilt at a new size: the old copy goes at once (no scene out-animation). */
-	export let skipOut = false;
+	interface Props {
+		additionalDelay?: number;
+		curScene?: Scene | undefined;
+		dataItem?: GridContentItem | undefined;
+		preview?: boolean;
+		designWidth?: number | undefined;
+		designHeight?: number | undefined;
+		overlayId?: string | undefined;
+		/** The overlay is being rebuilt at a new size: the old copy goes at once (no scene out-animation). */
+		skipOut?: boolean;
+	}
+
+	let {
+		additionalDelay = 0,
+		curScene = undefined,
+		dataItem = undefined,
+		preview = false,
+		designWidth = undefined,
+		designHeight = undefined,
+		overlayId = undefined,
+		skipOut = false
+	}: Props = $props();
 
 	const animateIn = (
 		node: Element,
@@ -46,9 +59,9 @@
 		return createAnimation(node, curScene.animation.out, boardHeight, boardWidth, 0, dataItem);
 	};
 
-	let div: HTMLElement | undefined;
-	$: boardWidth = div?.clientWidth ?? 0;
-	$: boardHeight = div?.clientHeight ?? 0;
+	let div: HTMLElement | undefined = $state();
+	let boardWidth = $derived(div?.clientWidth ?? 0);
+	let boardHeight = $derived(div?.clientHeight ?? 0);
 </script>
 
 <svelte:window />
@@ -67,7 +80,7 @@
 						<ElementBody {dataItem} preview {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
 					</div>
 				{:else}
-					<div class="w-full h-full" in:animateIn={{ curScene, dataItem }} out:animateOut={{ curScene, dataItem }}>
+					<div class="w-full h-full" in:animateIn|global={{ curScene, dataItem }} out:animateOut|global={{ curScene, dataItem }}>
 						<ElementBody {dataItem} {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
 					</div>
 				{/if}

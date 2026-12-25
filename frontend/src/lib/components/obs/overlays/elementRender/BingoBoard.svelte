@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import type { BingoTile } from '$lib/models/types/bingo';
 
 	// What the editor and previews show while no game runs: one tile away from a line.
@@ -24,15 +24,20 @@
 	import type { GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { BingoSession } from '$lib/models/types/bingo';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The board of the game that runs. Without one it shows nothing, in the editor and previews a sample. */
-	export let preview: boolean;
-	export let style: GridContentItemStyle;
-	export let session: BingoSession | null;
+	interface Props {
+		preview: boolean;
+		style: GridContentItemStyle;
+		session: BingoSession | null;
+	}
+
+	let { preview, style, session }: Props = $props();
 
 	// A win: the tiles leave one by one, then the winner stands in their place until the next game.
-	let leaving = new Set<number>();
-	let over = false;
+	let leaving = $state(new Set<number>());
+	let over = $state(false);
 	let boardId: string | undefined;
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	const reset = (id: string | undefined) => {
@@ -42,26 +47,26 @@
 		leaving = new Set();
 		over = false;
 	};
-	$: if (session?.board.id !== boardId) reset(session?.board.id);
-	$: win = session?.winState;
-	$: if (win?.hasWon && !preview && !timers.length) sweep(session?.board.tiles.length ?? 0);
 	const sweep = (count: number) => {
-		timers = shuffle([...Array(count).keys()]).map((tile, step) => setTimeout(() => (leaving = leaving.add(tile)), (step / count) * 900));
+		timers = shuffle([...Array(count).keys()]).map((tile, step) => setTimeout(() => (leaving = new Set([...leaving, tile])), (step / count) * 900));
 		timers.push(setTimeout(() => (over = true), 1300));
 	};
 	onDestroy(() => timers.forEach(clearTimeout));
 
-	$: winner = !win?.localWinner ? `${session?.opponentName ?? 'Opponent'} wins` : session?.localName === 'You' ? 'You win' : `${session?.localName} wins`;
+	let width = $state(0);
+	let height = $state(0);
+	let win = $derived(session?.winState);
+	let winner = $derived(!win?.localWinner ? `${session?.opponentName ?? 'Opponent'} wins` : session?.localName === 'You' ? 'You win' : `${session?.localName} wins`);
 
-	let width = 0;
-	let height = 0;
+	watch(() => session?.board.id, (id) => { if (id !== boardId) reset(id); });
+	watch(() => session, () => { if (win?.hasWon && !preview && !timers.length) sweep(session?.board.tiles.length ?? 0); });
 </script>
 
 {#if session || preview}
 	<div class="wrap" style={style.cssValue}>
 		<div class="paper" bind:clientWidth={width} bind:clientHeight={height}>
 			{#if over}
-				<div class="stamp" class:mine={win?.localWinner} style="--stamp:{Math.min(width, height) * 0.86}px" in:scale={{ duration: 400, start: 1.6, easing: backOut }}>
+				<div class="stamp" class:mine={win?.localWinner} style="--stamp:{Math.min(width, height) * 0.86}px" in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
 					<b>Bingo!</b>
 					<span>{winner}</span>
 				</div>

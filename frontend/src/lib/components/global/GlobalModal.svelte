@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import PwaHowTo from '$lib/components/modal/mobile/PwaHowTo.svelte';
 
-	let isPwaOpen = false;
+	let isPwaOpen = $state(false);
 
 	onMount(() => {
 		if ($isOverlayPage || localStorage.getItem('skipPwaTutorial')) return; // a player who only visits doesn't need the app
@@ -18,8 +18,8 @@
 
 <div>
 	<Modal
-		bind:open={isPwaOpen}
-		on:close={() => (isPwaOpen = false)}
+		open={isPwaOpen}
+		onclose={() => (isPwaOpen = false)}
 		class="w-[90%] h-72 min-w-72 max-w-[612px] rounded-lg"
 	>
 		<PwaHowTo />

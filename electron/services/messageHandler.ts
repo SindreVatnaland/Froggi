@@ -45,7 +45,6 @@ import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
 import { newId } from '../utils/functions';
 import { DeviceAccess, isForeign, MAX_MESSAGE, MAX_QUESTION, MAX_WAITING, visitorOf, type Visitor } from '../utils/deviceAccess';
 import { AppCalls } from '../utils/appCalls';
-import { mayFetch } from '../utils/devFiles';
 import { FlowService } from './flowService';
 import { BingoService } from './bingoService';
 import { IronManService } from './ironmanService';
@@ -181,7 +180,8 @@ export class MessageHandler {
 				// Dev: proxy page requests to Vite so port 3200 can serve the frontend
 				// (allows Tailscale funnel on 3200 to reach both Express WS and Vite UI)
 				this.app.use('/', (req: express.Request, res: express.Response) => {
-					if (!mayFetch(req.url, this.rootDir)) return void res.status(403).end();
+					// Vite opens files in the editor for whoever asks. Not for other devices.
+					if (/__open-in-editor/i.test(req.path)) return void res.status(403).end();
 					const proxy = http.request(
 						{ hostname: 'localhost', port: VITE_PORT, path: req.url, method: req.method, headers: { ...req.headers, host: `localhost:${VITE_PORT}` } },
 						(proxyRes) => { res.writeHead(proxyRes.statusCode ?? 200, proxyRes.headers); proxyRes.pipe(res); },

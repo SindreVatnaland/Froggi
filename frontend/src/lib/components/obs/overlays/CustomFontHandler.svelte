@@ -1,6 +1,6 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { LiveStatsScene } from '$lib/models/enum';
-	import { GridContentItem, Layer, Overlay } from '$lib/models/types/overlay';
+	import type { GridContentItem, Layer, Overlay } from '$lib/models/types/overlay';
 	import { getIsElectron, getUrls } from '$lib/utils/fetchSubscriptions.svelte';
 	import { asyncForEach } from '$lib/utils/helper';
 

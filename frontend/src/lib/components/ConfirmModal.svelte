@@ -1,24 +1,28 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { createEventDispatcher } from 'svelte';
 
-	const dispatch = createEventDispatcher();
-	export let open = false;
+	interface Props {
+		open?: boolean;
+		children?: import('svelte').Snippet;
+		onconfirm: () => void;
+	}
+
+	let { open = $bindable(false), children, onconfirm }: Props = $props();
 
 	function confirm() {
-		dispatch('confirm');
+		onconfirm();
 		open = false;
 	}
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog">
-		<p><slot /></p>
+		<p>{@render children?.()}</p>
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>
+			<button class="btn" onclick={() => (open = false)}>
 				Cancel
 			</button>
-			<button class="btn btn-main" on:click={confirm}>
+			<button class="btn btn-main" onclick={confirm}>
 				Confirm
 			</button>
 		</div>

@@ -6,8 +6,8 @@
 
 	onMount(() => $electronEmitter.emit('HistoryStatusRequest'));
 
-	$: status = $historyStatus;
-	$: importing = status?.state === 'importing' || status?.state === 'paused';
+	let status = $derived($historyStatus);
+	let importing = $derived(status?.state === 'importing' || status?.state === 'paused');
 	const fmt = (n: number) => n.toLocaleString();
 	// ~0.5 s per replay (slippi-js reads the whole game for its stats).
 	const minutesLeft = (n: number) => (n > 120 ? `, about ${Math.ceil((n * 0.5) / 60)} min` : '');
@@ -38,15 +38,15 @@
 					Counting replays…
 				{/if}
 			</span>
-			{#if importing && status && status.total > 0}<progress max={status.total} value={status.done} />{/if}
+			{#if importing && status && status.total > 0}<progress max={status.total} value={status.done}></progress>{/if}
 		</span>
 		{#if importing}
-			<button class="btn" on:click={() => $electronEmitter.emit('HistoryImportCancel')}>Stop</button>
+			<button class="btn" onclick={() => $electronEmitter.emit('HistoryImportCancel')}>Stop</button>
 		{:else}
 			<button
 				class="btn"
 				disabled={!status?.replayRoot || status?.state === 'scanning' || status?.pending === 0}
-				on:click={() => $electronEmitter.emit('HistoryImportStart')}
+				onclick={() => $electronEmitter.emit('HistoryImportStart')}
 			>
 				{status?.done && status.pending ? 'Resume import' : 'Import replays'}
 			</button>
@@ -55,7 +55,7 @@
 	{#if status?.games}
 		<div class="row">
 			<span class="grow"><b>Your stats</b><span class="note">{status.me ? `Games as ${status.me}` : 'Sign in to Slippi, so Froggi knows which player you are'}</span></span>
-			<button class="btn inline-flex items-center gap-1" on:click={() => askChat('Which character do I struggle against?')}><ChatIcon size={16} /> Ask</button>
+			<button class="btn inline-flex items-center gap-1" onclick={() => askChat('Which character do I struggle against?')}><ChatIcon size={16} /> Ask</button>
 		</div>
 	{/if}
 	<label class="row">
@@ -64,7 +64,7 @@
 			type="checkbox"
 			class="switch"
 			checked={status?.importOnGameEnd !== false}
-			on:change={() => $electronEmitter.emit('HistoryImportOnGameEnd', status?.importOnGameEnd === false)}
+			onchange={() => $electronEmitter.emit('HistoryImportOnGameEnd', status?.importOnGameEnd === false)}
 		/>
 	</label>
 </div>

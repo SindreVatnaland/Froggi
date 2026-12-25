@@ -8,13 +8,13 @@
 	onMount(() => $electronEmitter.emit('FlowsRequest'));
 
 	const on = (n: number) => (n ? `${n} on` : 'Off');
-	$: items = [
+	let items = $derived([
 		{ label: 'Flows', path: '/obs/flows', icon: Workflow, state: on($flows.filter((f) => f.enabled).length) },
 		{ label: 'Scene commands', path: '/obs/settings/scene', icon: Clapperboard, state: $sceneSwitch?.enabled ? 'On' : 'Off' },
 		{ label: 'Controller commands', path: '/obs/settings/controller', icon: Gamepad2, state: $controller?.enabled ? 'On' : 'Off' },
 		{ label: 'Webhooks', path: '/obs/webhook', icon: Send, state: on($webhooksEnabled ? $webhookProfiles.filter((w) => w.enabled).length : 0) },
 		{ label: 'Secrets', path: '/obs/secrets', icon: KeyRound, state: `${$secrets?.filter((s) => s.added).length ?? 0} saved` },
-	];
+	]);
 </script>
 
 <Page><LinkRows {items} /></Page>

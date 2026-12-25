@@ -1,11 +1,13 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from './SelectVisibilityOption.svelte';
 	import { VisibilityOption, type SelectedVisibilityCondition } from '$lib/models/types/animationOption';
 
-	export let selectedVisibilityOption: SelectedVisibilityCondition;
-	const dispatch = createEventDispatcher();
-	const select = (event: CustomEvent<VisibilityOption>) => dispatch('select', event.detail);
+	interface Props {
+		selectedVisibilityOption: SelectedVisibilityCondition;
+		onselect: (value: VisibilityOption) => void;
+	}
+
+	let { selectedVisibilityOption = $bindable(), onselect }: Props = $props();
 
 	const options: [VisibilityOption, string?][] = [
 		[VisibilityOption.IronManActive, 'Also after someone has won, until you stop it'],
@@ -20,6 +22,6 @@
 
 <div class="flex flex-col gap-2">
 	{#each options as [value, description] (value)}
-		<SelectOption {description} {value} bind:selected={selectedVisibilityOption[value]} on:select={select} />
+		<SelectOption {description} {value} selected={selectedVisibilityOption[value]} {onselect} />
 	{/each}
 </div>

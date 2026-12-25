@@ -1,14 +1,15 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import { onMount } from 'svelte';
 	import { streamEmbedUrl } from '$lib/utils/streamEmbed';
 
 	// Watch your own stream from the dashboard. Saved per device (localStorage).
 	const KEY = 'froggi.dashboard.streamPreview';
 	const HIDDEN_KEY = 'froggi.dashboard.streamPreviewHidden';
-	let hidden = false;
-	let input = '';
-	let saved = '';
-	let editing = false;
+	let hidden = $state(false);
+	let input = $state('');
+	let saved = $state('');
+	let editing = $state(false);
 
 	onMount(() => {
 		saved = localStorage.getItem(KEY) ?? '';
@@ -28,20 +29,20 @@
 		editing = !saved;
 	};
 
-	$: embed = typeof location === 'undefined' ? undefined : streamEmbedUrl(saved, location.hostname);
-	$: draft = typeof location === 'undefined' ? undefined : streamEmbedUrl(input, location.hostname);
+	let embed = $derived(typeof location === 'undefined' ? undefined : streamEmbedUrl(saved, location.hostname));
+	let draft = $derived(typeof location === 'undefined' ? undefined : streamEmbedUrl(input, location.hostname));
 </script>
 
 <div class="head">
 	<h2 class="heading">Stream preview</h2>
-	{#if saved && !editing && !hidden}<button class="btn-quiet" on:click={() => (editing = true)}>Change</button>{/if}
-	<button class="btn-quiet" on:click={toggleHidden}>{hidden ? 'Show' : 'Hide'}</button>
+	{#if saved && !editing && !hidden}<button class="btn-quiet" onclick={() => (editing = true)}>Change</button>{/if}
+	<button class="btn-quiet" onclick={toggleHidden}>{hidden ? 'Show' : 'Hide'}</button>
 </div>
 
 <!-- hidden: nothing loads (the stream doesn't play in the background) -->
 {#if !hidden}
 	{#if editing}
-		<form class="link" on:submit|preventDefault={save}>
+		<form class="link" onsubmit={prevent(save)}>
 			<input class="field" aria-label="Your stream" placeholder="twitch.tv/you or a YouTube link" bind:value={input} />
 			<button class="btn">{input.trim() || !saved ? 'Show' : 'Clear'}</button>
 		</form>
@@ -49,7 +50,7 @@
 			<p class="note mt-1">{draft ? `This is ${draft.platform === 'url' ? 'a web page' : draft.platform}` : 'This is not a link Froggi can show'}</p>
 		{/if}
 	{:else if embed}
-		<iframe src={embed.url} title="Stream preview" allow="autoplay; fullscreen; encrypted-media" allowfullscreen />
+		<iframe src={embed.url} title="Stream preview" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>
 	{/if}
 {/if}
 

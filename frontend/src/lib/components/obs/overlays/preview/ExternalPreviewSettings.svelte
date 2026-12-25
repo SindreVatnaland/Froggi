@@ -2,7 +2,11 @@
 	import FileToBase64Input from '$lib/components/input/FileToBase64Input.svelte';
 	import { HUD_REFERENCES } from '$lib/content/hudReferences';
 
-	export let base64: string;
+	interface Props {
+		base64: string;
+	}
+
+	let { base64 = $bindable() }: Props = $props();
 
 	const reset = () => {
 		base64 = '';
@@ -29,14 +33,14 @@
 		</div>
 		<button
 			class="btn"
-			on:click={() => reset()}
+			onclick={() => reset()}
 		>
 			Reset
 		</button>
 	</div>
 	<select
 		class="w-full h-7 px-2 text-xs rounded background-primary-color border-secondary text-secondary-color"
-		on:change={pickReference}
+		onchange={pickReference}
 	>
 		<option value="">Game HUD background…</option>
 		{#each HUD_REFERENCES as ref}

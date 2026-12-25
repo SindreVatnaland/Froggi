@@ -6,35 +6,29 @@
 	import InGamePlayerRadar from '$lib/components/obs/overlays/element/inGame/InGamePlayerRadar.svelte';
 	import { Stage } from '$lib/models/constants/stageData';
 	import type { GridContentItemStyle } from '$lib/models/types/overlay';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	type Section = 'events' | 'viewer';
-	let section: Section = 'events';
+	let section: Section = $state('events');
 	const sections: { value: Section; label: string }[] = [
 		{ value: 'events', label: 'Events' },
 		{ value: 'viewer', label: 'Viewer' },
 	];
 
 	// ── Events (action state / techniques) ──────────────────────────────
-	$: p1History = $actionStateHistories[0] ?? [];
-	$: p2History = $actionStateHistories[1] ?? [];
-	$: p1Technique = $techniqueEvents[0];
-	$: p2Technique = $techniqueEvents[1];
+	let p1History = $derived($actionStateHistories[0] ?? []);
+	let p2History = $derived($actionStateHistories[1] ?? []);
+	let p1Technique = $derived($techniqueEvents[0]);
+	let p2Technique = $derived($techniqueEvents[1]);
 
-	let p1Techniques: { frame: number; label: string }[] = [];
-	let p2Techniques: { frame: number; label: string }[] = [];
-
-	$: if (p1Technique) {
-		p1Techniques = [{ frame: p1Technique.frame, label: TECHNIQUE_LABELS[p1Technique.techniqueId] ?? p1Technique.techniqueId }, ...p1Techniques].slice(0, 10);
-	}
-	$: if (p2Technique) {
-		p2Techniques = [{ frame: p2Technique.frame, label: TECHNIQUE_LABELS[p2Technique.techniqueId] ?? p2Technique.techniqueId }, ...p2Techniques].slice(0, 10);
-	}
+	let p1Techniques: { frame: number; label: string }[] = $state([]);
+	let p2Techniques: { frame: number; label: string }[] = $state([]);
 
 	// ── Viewer (SlippiLab-style game-state render) ──────────────────────
 	type ViewerSource = 'live' | 'demo';
 	type ViewerRender = 'dots' | 'animated' | 'camera';
-	let source: ViewerSource = 'demo';
-	let render: ViewerRender = 'camera';
+	let source: ViewerSource = $state('demo');
+	let render: ViewerRender = $state('camera');
 	const sources: { value: ViewerSource; label: string }[] = [
 		{ value: 'live', label: 'Live' },
 		{ value: 'demo', label: 'Demo' },
@@ -47,9 +41,16 @@
 	// InGamePlayerRadar (dots) is an overlay element; give it an empty style stub.
 	const radarStyle = { classValue: '', cssValue: '' } as GridContentItemStyle;
 
-	$: frame = $gameFrame;
-	$: settings = $gameSettings;
-	$: hasGame = settings?.stageId != null && !!frame?.players;
+	let frame = $derived($gameFrame);
+	let settings = $derived($gameSettings);
+	let hasGame = $derived(settings?.stageId != null && !!frame?.players);
+
+	watch(() => p1Technique, (now) => {
+		if (now) p1Techniques = [{ frame: now.frame, label: TECHNIQUE_LABELS[now.techniqueId] ?? now.techniqueId }, ...p1Techniques].slice(0, 10);
+	});
+	watch(() => p2Technique, (now) => {
+		if (now) p2Techniques = [{ frame: now.frame, label: TECHNIQUE_LABELS[now.techniqueId] ?? now.techniqueId }, ...p2Techniques].slice(0, 10);
+	});
 </script>
 
 <main class="flex justify-center">
@@ -58,7 +59,7 @@
 			<p class="heading">Debug</p>
 			<div class="choices">
 				{#each sections as s}
-					<button class="choice" aria-pressed={section === s.value} on:click={() => (section = s.value)}>{s.label}</button>
+					<button class="choice" aria-pressed={section === s.value} onclick={() => (section = s.value)}>{s.label}</button>
 				{/each}
 			</div>
 		</div>
@@ -142,12 +143,12 @@
 				<div class="flex gap-3 flex-wrap">
 					<div class="choices">
 						{#each sources as s}
-							<button class="choice" aria-pressed={source === s.value} on:click={() => (source = s.value)}>{s.label}</button>
+							<button class="choice" aria-pressed={source === s.value} onclick={() => (source = s.value)}>{s.label}</button>
 						{/each}
 					</div>
 					<div class="choices">
 						{#each renders as r}
-							<button class="choice" aria-pressed={render === r.value} on:click={() => (render = r.value)}>{r.label}</button>
+							<button class="choice" aria-pressed={render === r.value} onclick={() => (render = r.value)}>{r.label}</button>
 						{/each}
 					</div>
 				</div>

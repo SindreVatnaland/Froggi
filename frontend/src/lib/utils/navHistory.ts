@@ -16,7 +16,7 @@ navTrail.subscribe((trail) => {
 	try { sessionStorage.setItem(KEY, JSON.stringify(trail)); } catch { /* storage is blocked, or there is none */ }
 });
 
-export const pathOf = (url: URL | string) => (typeof url === 'string' ? url : url.pathname).replace(/\/$/, '') || '/';
+export const pathOf = (url: { pathname: string } | string) => (typeof url === 'string' ? url : url.pathname).replace(/\/$/, '') || '/';
 
 export function recordNavigation(path: string) {
 	navTrail.update((trail) => {

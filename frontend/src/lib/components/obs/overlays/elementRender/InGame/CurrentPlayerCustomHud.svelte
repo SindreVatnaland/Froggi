@@ -14,18 +14,28 @@
 	import { techniqueEvents } from '$lib/utils/store.svelte';
 	import { TECHNIQUE_LABELS } from '$lib/models/constants/techniqueLabels';
 
-	$: _cppost = gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
-	$: _cpstateId = _cppost?.actionStateId ?? null;
-	$: _cptechnique = $techniqueEvents[player?.playerIndex ?? 0]?.techniqueId ?? null;
 	import PlayerPercentCustom from '../../element/PlayerPercentCustom.svelte';
-	import { Player } from '$lib/models/types/slippiData';
+	import type { Player } from '$lib/models/types/slippiData';
 	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let player: Player;
-	export let gameFrame: FrameEntryType | null | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		player: Player;
+		gameFrame: FrameEntryType | null | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		player,
+		gameFrame
+	}: Props = $props();
+	let _cppost = $derived(gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+	let _cpstateId = $derived(_cppost?.actionStateId ?? null);
+	let _cptechnique = $derived($techniqueEvents[player?.playerIndex ?? 0]?.techniqueId ?? null);
 </script>
 
 {#if dataItem?.elementId === CustomElement.InGameCurrentPlayerPercent}

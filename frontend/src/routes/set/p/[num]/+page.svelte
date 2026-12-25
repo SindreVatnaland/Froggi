@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { onMount, onDestroy } from 'svelte';
 	import { Pencil } from 'lucide-svelte';
 	import { isConnected, isElectron, strikeSeat, strikeSeconds, strikeState, electronEmitter, urls } from '$lib/utils/store.svelte';
@@ -10,14 +10,15 @@
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
 	import { alsoCalled, forgetPlayer, sideOf } from '$lib/utils/ownPlayer';
 	import { bansLeft, setWinnerOf, stageStatus, timerText } from '$lib/utils/strikeStageStatus';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// The player's secret from their QR link (/set/p/N?t=…) — phones aren't authorised, so every
 	// striking action carries it. Without it (host browser) actions go through the host password.
 	const token = (): string | undefined => $page.url.searchParams.get('t') ?? undefined;
 
 	// Players type their own name (tag); the host can still overwrite it from the dashboard.
-	let editingName = false;
-	let nameDraft = '';
+	let editingName = $state(false);
+	let nameDraft = $state('');
 	const startEditName = () => {
 		nameDraft = myName;
 		editingName = true;
@@ -67,7 +68,6 @@
 		28: 'Dream Land N64', 31: 'Battlefield', 32: 'Final Destination',
 	};
 
-
 	function stageName(id: number): string {
 		return STAGE_DATA[id]?.name ?? STAGE_NAMES[id] ?? `Stage ${id}`;
 	}
@@ -77,16 +77,14 @@
 	}
 
 	// The link's side; after the host swaps sides (Fix set…) the same link plays the other side.
-	$: linkNum = parseInt($page.params.num) as 1 | 2;
-	$: playerNum = ($strikeState?.sidesSwapped ? (linkNum === 1 ? 2 : 1) : linkNum) as 1 | 2;
-	$: myKey = playerNum === 1 ? 'p1' : 'p2';
-	$: s = $strikeState;
-	$: phase = s?.phase ?? 'lobby';
-	// I'm here: as the page opens, and again whenever it got its connection back.
-	$: if ($isConnected || $isElectron) connect();
-	$: offline = $isConnected === false;
+	let linkNum = $derived(parseInt($page.params.num) as 1 | 2);
+	let playerNum = $derived(($strikeState?.sidesSwapped ? (linkNum === 1 ? 2 : 1) : linkNum) as 1 | 2);
+	let myKey = $derived(playerNum === 1 ? 'p1' : 'p2');
+	let s = $derived($strikeState);
+	let phase = $derived(s?.phase ?? 'lobby');
+	let offline = $derived($isConnected === false);
 	/** Nothing can be tapped. */
-	$: blocked = offline || (!!s?.paused && phase !== 'lobby');
+	let blocked = $derived(offline || (!!s?.paused && phase !== 'lobby'));
 
 	// Another set begins, or this one was closed: does this link still play? Else back to the setup's code, where the next
 	// players tap their names, if the phone came from there.
@@ -94,16 +92,10 @@
 	// answered with the whole state, so asking at each one never ends.
 	let step = '';
 	let listed = false;
-	$: if (s) {
-		const now = (s.connectedPlayers ?? []).includes(playerNum);
-		if ((phase !== step && (phase === 'lobby' || phase === 'charSelect')) || (listed && !now)) connect();
-		[step, listed] = [phase, now];
-	}
-	$: over = !!token() && $strikeSeat === null;
-	$: station = $page.url.searchParams.get('k');
+	let over = $derived(!!token() && $strikeSeat === null);
+	let station = $derived($page.url.searchParams.get('k'));
 	/** To the names of this setup. This page is replaced, and what is below it stays known (station page). */
-	const toNames = () => goto(`/set/station?k=${station}`, { replaceState: true, state: { below: history.state?.below } });
-	$: if (over && station) toNames();
+	const toNames = () => goto(`/set/station?k=${station}`, { replace: true, state: { below: history.state?.below } });
 	const notMe = () => {
 		forgetPlayer(); // or this phone sits down for them again
 		toNames();
@@ -113,20 +105,20 @@
 		if (type === 'popstate' && phase !== 'setComplete') forgetPlayer();
 	});
 
-	$: myName = playerNum === 1 ? (s?.p1Name ?? 'Player 1') : (s?.p2Name ?? 'Player 2');
-	$: oppName = playerNum === 1 ? (s?.p2Name ?? 'Player 2') : (s?.p1Name ?? 'Player 1');
-	$: isMyTurn = s?.currentStriker === playerNum;
-	$: rpsWinner = s?.rps?.winner;
-	$: myRps = playerNum === 1 ? s?.rps?.p1 : s?.rps?.p2;
-	$: lastWinner = s?.lastWinner;
-	$: isWinner = lastWinner === playerNum;
-	$: isLoser = lastWinner !== null && lastWinner !== playerNum;
-	$: myChar = playerNum === 1 ? s?.characters?.p1 : s?.characters?.p2;
-	$: oppChar = playerNum === 1 ? s?.characters?.p2 : s?.characters?.p1;
-	$: strikesLeft = bansLeft(s) ?? 0;
-	$: myPartnerChar = playerNum === 1 ? s?.partnerCharacters?.p1 : s?.partnerCharacters?.p2;
-	$: oppPartnerChar = playerNum === 1 ? s?.partnerCharacters?.p2 : s?.partnerCharacters?.p1;
-	$: myMembers = s?.ruleset === 'doubles' ? (playerNum === 1 ? s?.teamMembers?.p1 : s?.teamMembers?.p2) ?? ['Player 1', 'Player 2'] : [];
+	let myName = $derived(playerNum === 1 ? (s?.p1Name ?? 'Player 1') : (s?.p2Name ?? 'Player 2'));
+	let oppName = $derived(playerNum === 1 ? (s?.p2Name ?? 'Player 2') : (s?.p1Name ?? 'Player 1'));
+	let isMyTurn = $derived(s?.currentStriker === playerNum);
+	let rpsWinner = $derived(s?.rps?.winner);
+	let myRps = $derived(playerNum === 1 ? s?.rps?.p1 : s?.rps?.p2);
+	let lastWinner = $derived(s?.lastWinner);
+	let isWinner = $derived(lastWinner === playerNum);
+	let isLoser = $derived(lastWinner !== null && lastWinner !== playerNum);
+	let myChar = $derived(playerNum === 1 ? s?.characters?.p1 : s?.characters?.p2);
+	let oppChar = $derived(playerNum === 1 ? s?.characters?.p2 : s?.characters?.p1);
+	let strikesLeft = $derived(bansLeft(s) ?? 0);
+	let myPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p1 : s?.partnerCharacters?.p2);
+	let oppPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p2 : s?.partnerCharacters?.p1);
+	let myMembers = $derived(s?.ruleset === 'doubles' ? (playerNum === 1 ? s?.teamMembers?.p1 : s?.teamMembers?.p2) ?? ['Player 1', 'Player 2'] : []);
 
 	function rpsChoice(choice: 'rock' | 'paper' | 'scissors') {
 		if (myRps !== null && myRps !== undefined) return;
@@ -135,7 +127,7 @@
 
 	const undo = () => $electronEmitter.emit('StrikeUndoAction', playerNum, token());
 
-	$: firstStriker = s?.strikeOrder?.[0]?.[0];
+	let firstStriker = $derived(s?.strikeOrder?.[0]?.[0]);
 
 	function strikeOrder(first: 1 | 2) {
 		$electronEmitter.emit('RpsWinnerOrder', first, token());
@@ -143,21 +135,15 @@
 
 	// Stages the picker may not choose (they already won there) — still shown so players can agree.
 	// Pick phase: every legal stage (starters + counterpicks), in place, with its status.
-	$: pickStages = [...new Set([...(s?.starters ?? []), ...(s?.counterpicks ?? [])])];
-	$: myDsrStages = (s?.dsrStages?.[playerNum === 1 ? 'p1' : 'p2'] ?? []).filter(
+	let pickStages = $derived([...new Set([...(s?.starters ?? []), ...(s?.counterpicks ?? [])])]);
+	let myDsrStages = $derived((s?.dsrStages?.[playerNum === 1 ? 'p1' : 'p2'] ?? []).filter(
 		(id) => !(s?.stages ?? []).includes(id) && !(s?.bans ?? []).includes(id),
-	);
+	));
 
-	let confirmAgreeStage: number | null = null;
+	let confirmAgreeStage: number | null = $state(null);
 
 	// Get the opponent's attention when a request arrives (vibrate where supported).
 	let lastAgreementKey = '';
-	$: {
-		const a = s?.agreement;
-		const k = a ? `${a.requestedBy}-${a.stageId}` : '';
-		if (k && k !== lastAgreementKey && a?.requestedBy !== playerNum) navigator.vibrate?.([120, 60, 120]);
-		lastAgreementKey = k;
-	}
 
 	function requestAgreement(stageId: number) {
 		$electronEmitter.emit('StrikeAgreeRequest', playerNum, stageId, token());
@@ -181,6 +167,25 @@
 	}
 
 	const RPS_EMOJI: Record<string, string> = { rock: '✊', paper: '✋', scissors: '✌️' };
+
+	// I'm here: as the page opens, and again whenever it got its connection back.
+	watch(() => $isConnected || $isElectron, (on) => {
+		if (on) connect();
+	});
+	watch(() => [s, playerNum] as const, () => {
+		if (!s) return;
+		const now = (s.connectedPlayers ?? []).includes(playerNum);
+		if ((phase !== step && (phase === 'lobby' || phase === 'charSelect')) || (listed && !now)) connect();
+		[step, listed] = [phase, now];
+	});
+	watch(() => over && !!station, (gone) => {
+		if (gone) toNames();
+	});
+	watch(() => s?.agreement, (asked) => {
+		const now = asked ? `${asked.requestedBy}-${asked.stageId}` : '';
+		if (now && now !== lastAgreementKey && asked?.requestedBy !== playerNum) navigator.vibrate?.([120, 60, 120]);
+		lastAgreementKey = now;
+	});
 </script>
 
 <div class="player-root">
@@ -201,10 +206,10 @@
 	<div class="top-bar">
 		<div class="top-score" class:top-score--me={true}>
 			{#if editingName}
-				<!-- svelte-ignore a11y-autofocus -->
-				<input class="name-input" maxlength="30" bind:value={nameDraft} on:keydown={(e) => e.key === 'Enter' && saveName()} on:blur={saveName} autofocus />
+				<!-- svelte-ignore a11y_autofocus -->
+				<input class="name-input" maxlength="30" bind:value={nameDraft} onkeydown={(e) => e.key === 'Enter' && saveName()} onblur={saveName} autofocus />
 			{:else}
-				<button class="top-name top-name--edit" title="Change your name" disabled={offline || phase === 'setComplete'} on:click={startEditName}>{myName}{#if phase !== 'setComplete'} <Pencil size={13} class="inline" />{/if}</button>
+				<button class="top-name top-name--edit" title="Change your name" disabled={offline || phase === 'setComplete'} onclick={startEditName}>{myName}{#if phase !== 'setComplete'}{' '}<Pencil size={13} class="inline" />{/if}</button>
 			{/if}
 			<span class="top-pts pts-active">{(playerNum === 1 ? s?.score?.p1 : s?.score?.p2) ?? 0}</span>
 		</div>
@@ -259,9 +264,9 @@
 			<p class="phase-sub">You picked {RPS_EMOJI[myRps]}. Waiting for {oppName}…</p>
 			{:else}
 			<div class="rps-btns">
-				<button class="rps-btn" on:click={() => rpsChoice('rock')}>✊<span>Rock</span></button>
-				<button class="rps-btn" on:click={() => rpsChoice('paper')}>✋<span>Paper</span></button>
-				<button class="rps-btn" on:click={() => rpsChoice('scissors')}>✌️<span>Scissors</span></button>
+				<button class="rps-btn" onclick={() => rpsChoice('rock')}>✊<span>Rock</span></button>
+				<button class="rps-btn" onclick={() => rpsChoice('paper')}>✋<span>Paper</span></button>
+				<button class="rps-btn" onclick={() => rpsChoice('scissors')}>✌️<span>Scissors</span></button>
 			</div>
 			{/if}
 		</div>
@@ -275,8 +280,8 @@
 				<p class="phase-sub">Strike first or second?</p>
 			</div>
 			<div class="rps-btns">
-				<button class="rps-btn" on:click={() => strikeOrder(playerNum)}>1st<span>Strike first</span></button>
-				<button class="rps-btn" on:click={() => strikeOrder(playerNum === 1 ? 2 : 1)}>2nd<span>Strike second</span></button>
+				<button class="rps-btn" onclick={() => strikeOrder(playerNum)}>1st<span>Strike first</span></button>
+				<button class="rps-btn" onclick={() => strikeOrder(playerNum === 1 ? 2 : 1)}>2nd<span>Strike second</span></button>
 			</div>
 			{:else}
 			<p class="phase-title">{oppName} won RPS</p>
@@ -298,7 +303,7 @@
 			<div class="stage-grid-p">
 				{#each s?.starters ?? [] as stageId}
 				{#if !s?.strikes?.includes(stageId)}
-				<button class="stage-btn" on:click={() => strikeStage(stageId)}>
+				<button class="stage-btn" onclick={() => strikeStage(stageId)}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
 					<span>{stageName(stageId)}</span>
 				</button>
@@ -336,7 +341,7 @@
 			<div class="stage-grid-p">
 				{#each s?.stages ?? [] as stageId}
 				{#if !s?.strikes?.includes(stageId)}
-				<button class="stage-btn" on:click={() => strikeStage(stageId)}>
+				<button class="stage-btn" onclick={() => strikeStage(stageId)}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
 					<span>{stageName(stageId)}</span>
 				</button>
@@ -370,7 +375,7 @@
 				{#if s.agreement.requestedBy === playerNum}
 				<p class="phase-title">Waiting for {oppName}…</p>
 				<p class="phase-sub">You asked to play {stageName(s.agreement.stageId)}</p>
-				<button class="undo-like btn" on:click={() => answerAgreement(false)}>Cancel request</button>
+				<button class="undo-like btn" onclick={() => answerAgreement(false)}>Cancel request</button>
 				{:else}
 				<div class="turn" class:row-waits={!blocked}>
 					<p class="phase-title">{oppName} wants to play {stageName(s.agreement.stageId)}</p>
@@ -378,8 +383,8 @@
 				</div>
 				<img src="/image/stages/{s.agreement.stageId}.png" alt="" class="stage-display-img" />
 				<div class="rps-btns">
-					<button class="rps-btn" on:click={() => answerAgreement(true)}>✓<span>Agree</span></button>
-					<button class="rps-btn" on:click={() => answerAgreement(false)}>✕<span>Decline</span></button>
+					<button class="rps-btn" onclick={() => answerAgreement(true)}>✓<span>Agree</span></button>
+					<button class="rps-btn" onclick={() => answerAgreement(false)}>✕<span>Decline</span></button>
 				</div>
 				{/if}
 			{:else if isMyTurn}
@@ -391,7 +396,7 @@
 				{#each pickStages as stageId}
 				{@const status = stageStatus(s, stageId)}
 				{#if status === 'dsr'}
-				<button class="stage-btn stage-btn--dsr" disabled={!s?.allowAgreement} on:click={() => (confirmAgreeStage = stageId)}>
+				<button class="stage-btn stage-btn--dsr" disabled={!s?.allowAgreement} onclick={() => (confirmAgreeStage = stageId)}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
 					<span>{stageName(stageId)}</span>
 					<span class="dsr-tag">{s?.allowAgreement ? 'You won here, ask' : 'You already won here'}</span>
@@ -403,7 +408,7 @@
 					<span class="strike-x">✕</span>
 				</div>
 				{:else}
-				<button class="stage-btn" on:click={() => pickStage(stageId)}>
+				<button class="stage-btn" onclick={() => pickStage(stageId)}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
 					<span>{stageName(stageId)}</span>
 				</button>
@@ -413,8 +418,8 @@
 			{#if confirmAgreeStage !== null}
 			<div class="frame row">
 				<span class="grow">Ask {oppName} to play {stageName(confirmAgreeStage)}?</span>
-				<button class="btn" on:click={() => (confirmAgreeStage = null)}>Cancel</button>
-				<button class="btn btn-main" on:click={() => { requestAgreement(confirmAgreeStage ?? 0); confirmAgreeStage = null; }}>Ask</button>
+				<button class="btn" onclick={() => (confirmAgreeStage = null)}>Cancel</button>
+				<button class="btn btn-main" onclick={() => { requestAgreement(confirmAgreeStage ?? 0); confirmAgreeStage = null; }}>Ask</button>
 			</div>
 			{/if}
 			{:else}
@@ -445,7 +450,7 @@
 				<p class="phase-title">{myName}, pick your character{myMembers.length ? 's' : ''}</p>
 				<p class="phase-sub">Double blind: don't show your screen</p>
 			</div>
-			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
+			<CharPicker members={myMembers} onconfirm={confirmChars} />
 			{/if}
 		</div>
 
@@ -463,7 +468,7 @@
 				<p class="phase-title">Lock your character</p>
 				<p class="phase-sub">Visible to opponent</p>
 			</div>
-			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
+			<CharPicker members={myMembers} onconfirm={confirmChars} />
 			{/if}
 			{:else}
 			<p class="phase-title">Opponent is locking their character…</p>
@@ -489,7 +494,7 @@
 				</div>
 				{/if}
 			</div>
-			<CharPicker members={myMembers} on:confirm={(e) => confirmChars(e.detail)} />
+			<CharPicker members={myMembers} onconfirm={confirmChars} />
 			{/if}
 			{:else}
 			<p class="phase-title">Opponent is picking their character…</p>
@@ -553,7 +558,7 @@
 				<img class="h-char" class:h-win={iWon} class:h-lose={!iWon}
 					src="/image/characters/{myCharId}/0/stock.png" alt="" />
 				<img class="h-stage" src="/image/stages/{game.stageId}.png" alt=""
-					on:error={hideImgOnError} />
+					onerror={hideImgOnError} />
 				<img class="h-char" class:h-win={!iWon} class:h-lose={iWon}
 					src="/image/characters/{oppCharId}/0/stock.png" alt="" />
 				<span class="h-result" class:h-result--w={iWon} class:h-result--l={!iWon}>
@@ -568,8 +573,8 @@
 	</fieldset>
 	{#if phase !== 'lobby' && phase !== 'setComplete' && (station || s?.mayUndo === playerNum)}
 	<div class="foot">
-		{#if station}<button class="btn-quiet not-me" disabled={offline} on:click={notMe}>Not {myName}?</button>{/if}
-		{#if s?.mayUndo === playerNum}<button class="btn" disabled={offline} on:click={undo}>Undo</button>{/if}
+		{#if station}<button class="btn-quiet not-me" disabled={offline} onclick={notMe}>Not {myName}?</button>{/if}
+		{#if s?.mayUndo === playerNum}<button class="btn" disabled={offline} onclick={undo}>Undo</button>{/if}
 	</div>
 	{/if}
 	{/if}

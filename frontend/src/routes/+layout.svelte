@@ -23,17 +23,8 @@
 		localEmitter,
 		statsScene,
 		unlocks,
-		urls,
 	} from '$lib/utils/store.svelte';
 
-	// Hide the navbar (and its padding) for overlay pages and for direct/popup URLs
-	// opened with ?nonav (e.g. the live-view popup window).
-	$: nonav = $page.url.searchParams.has('nonav');
-	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
-	$: chromeless = nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url, $isElectron));
-	// A phone has its bar instead, also below the live game. Not for somebody who followed a shared link to the game: they came to watch.
-	$: watching = $page.url.pathname.startsWith('/live');
-	$: phoneBar = $isMobile && !nonav && (watching ? $isAuthorized || $isPwa || $navTrail[0] !== '/live' : !chromeless);
 	// The .nav-pad class reserves room for the bars at the sides (landscape) or the Home button below (portrait).
 	import GlobalModal from '$lib/components/global/GlobalModal.svelte';
 	import BuyMeACoffeeModal from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
@@ -44,14 +35,18 @@
 	import Toast from '$lib/components/notification/Toast.svelte';
 	import PullToRefresh from '$lib/components/PullToRefresh.svelte';
 	import { initClient } from '$lib/utils/init.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { goto } from '$app/navigation';
 	import { keepPage, lastPage } from '$lib/utils/lastPage';
+	import { watch } from '$lib/utils/watch.svelte';
+	interface Props {
+		children?: import('svelte').Snippet;
+	}
 
-	let ready: boolean = false;
+	let { children }: Props = $props();
+
+	let ready: boolean = $state(false);
 	const goOn = lastPage(); // before this start is written down as the last one
-
-	$: hasWakeLockSupport = 'wakeLock' in navigator;
 
 	onMount(async () => {
 		await initClient();
@@ -60,12 +55,7 @@
 		ready = true;
 
 		$localEmitter.setMaxListeners(100);
-		$electronEmitter.setMaxListeners(100);
-		return () => {
-			$localEmitter.removeAllListeners();
-			$electronEmitter.removeAllListeners();
-		};
-	});
+		$electronEmitter.setMaxListeners(100);	});
 
 	let wakeLock: WakeLockSentinel | null = null;
 
@@ -74,11 +64,6 @@
 		try {
 			wakeLock = await navigator.wakeLock.request('screen');
 		} catch {}
-	};
-
-	const updateBackgroundColor = () => {
-		const transparentPage = $isOverlayPage && !$isElectron;
-		document.body.style.backgroundColor = transparentPage ? 'transparent' : 'var(--primary-color)';
 	};
 
 	/** Pages without app chrome: OBS sources, the live viewer, phone striking pages. */
@@ -90,28 +75,20 @@
 		/^\/set\/(p|station)(\/|$)/.test(pathname) ||
 		pathname.startsWith('/client/');
 	/** The overlay's address is its editor in the app (and with ?edit on this computer), the overlay itself anywhere else. */
-	const isEditor = (url: URL, electron: boolean | undefined) =>
+	const isEditor = (url: typeof $page.url, electron: boolean | undefined) =>
 		/^\/obs\/overlay\/(?!assets|deleted|inject)[^/]+\/?$/.test(url.pathname) && (!!electron || url.searchParams.has('edit'));
-	const setOverlayPage = (url: URL, electron: boolean | undefined) => {
+	const setOverlayPage = (url: typeof $page.url, electron: boolean | undefined) => {
 		isOverlayPage.set(isOverlayPath(url.pathname) && !isEditor(url, electron));
 		isEditPage.set(isEditor(url, electron));
 		if (!$isEditPage) statsScene.set($liveScene); // the editor's own scene ends with it
 	};
-	$: setOverlayPage($page.url, $isElectron);
-	// Below the line above: the first run goes from top to bottom once, and an overlay in OBS would keep the page's colour behind it.
-	$: $isOverlayPage, $isElectron, updateBackgroundColor();
-	// Lets the local MCP server default overlay-write targeting to whatever the user is
-	// looking at. Desktop app only — window.electron only exists here, never in the
-	// external OBS browser-source/live-viewer pages.
-	$: if ($isElectron) window.electron.routeChange($page.url.pathname);
 
 	const initWakeLock = () => {
 		requestWakeLock();
 		document.addEventListener('visibilitychange', requestWakeLock);
 		document.addEventListener('visibilitychange', () => keepPage(location));
 	};
-	let pageArea: HTMLElement; // beside the chat the page scrolls in here instead of in the window
-	$: besideChat = !!$isElectron && $chatOpen;
+	let pageArea: HTMLElement = $state()!; // beside the chat the page scrolls in here instead of in the window
 
 	afterNavigate(({ from, to }) => {
 		keepPage(location);
@@ -119,11 +96,33 @@
 		// A link to a part of a page (#…) has already scrolled there. The first page has no "from" address.
 		if (!to?.url?.hash && from?.url?.pathname !== to?.url?.pathname) pageArea?.scrollTo(0, 0);
 	});
+	// Hide the navbar (and its padding) for overlay pages and for direct/popup URLs
+	// opened with ?nonav (e.g. the live-view popup window).
+	let nonav = $derived($page.url.searchParams.has('nonav'));
+	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
+	let chromeless = $derived(nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url, $isElectron)));
+	// A phone has its bar instead, also below the live game. Not for somebody who followed a shared link to the game: they came to watch.
+	let watching = $derived($page.url.pathname.startsWith('/live'));
+	let phoneBar = $derived($isMobile && !nonav && (watching ? $isAuthorized || $isPwa || $navTrail[0] !== '/live' : !chromeless));
+	const hasWakeLockSupport = 'wakeLock' in navigator;
+	let besideChat = $derived(!!$isElectron && $chatOpen);
+
+	watch(() => [$page.url, $isElectron] as const, ([url, electron]) => setOverlayPage(url, electron));
+	// Below the line above: the first run goes from top to bottom once, and an overlay in OBS would keep the page's colour behind it.
+	watch(() => $isOverlayPage && !$isElectron, (transparent) => {
+		document.body.style.backgroundColor = transparent ? 'transparent' : 'var(--primary-color)';
+	});
+	// Lets the local MCP server default overlay-write targeting to whatever the user is
+	// looking at. Desktop app only — window.electron only exists here, never in the
+	// external OBS browser-source/live-viewer pages.
+	watch(() => [$isElectron, $page.url.pathname] as const, ([app, path]) => {
+		if (app) window.electron.routeChange(path);
+	});
 </script>
 
 {#if $isElectron}
 	<div class="w-screen px-16">
-		<div class="dragbar" />
+		<div class="dragbar"></div>
 	</div>
 {/if}
 
@@ -140,7 +139,7 @@
 			<StartggAsk />
 			<Toast />
 			<div class="page" class:nav-pad={!chromeless && !phoneBar} bind:this={pageArea}>
-				{#key $unlocks}<slot />{/key}
+				{#key $unlocks}{@render children?.()}{/key}
 			</div>
 		</div>
 	</div>
@@ -148,7 +147,7 @@
 	<!-- Initial connect (WS handshake / init data) — show progress instead of a blank screen. -->
 	<div class="app-loading background-primary-color text-secondary-color">
 		<img src="/icon.png" alt="Froggi" class="app-loading-icon" />
-		<div class="app-loading-bar"><div class="app-loading-fill" /></div>
+		<div class="app-loading-bar"><div class="app-loading-fill"></div></div>
 		<span class="app-loading-text">Connecting…</span>
 	</div>
 {/if}

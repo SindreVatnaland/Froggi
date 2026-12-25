@@ -4,8 +4,12 @@
 	import CopyAssistantInstructions from '$lib/components/CopyAssistantInstructions.svelte';
 
 	// One tutorial page from data (content/tutorials). The AI reads the same blocks as text.
-	export let title: string;
-	export let blocks: TutorialBlock[];
+	interface Props {
+		title: string;
+		blocks: TutorialBlock[];
+	}
+
+	let { title, blocks }: Props = $props();
 </script>
 
 <h2 class="t-title">{title}</h2>
@@ -28,8 +32,8 @@
 		</figure>
 	{:else if block.type === 'video'}
 		<figure>
-			<!-- svelte-ignore a11y-media-has-caption -->
-			<video class="border-secondary" src={block.src} autoplay loop muted playsinline />
+			<!-- svelte-ignore a11y_media_has_caption -->
+			<video class="border-secondary" src={block.src} autoplay loop muted playsinline></video>
 			<figcaption>{@html formatInline(block.caption)}</figcaption>
 		</figure>
 	{:else if block.type === 'note'}

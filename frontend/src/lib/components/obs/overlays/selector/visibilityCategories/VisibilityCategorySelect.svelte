@@ -28,22 +28,16 @@
 	import StartggVisibilitySelect from './StartggVisibilitySelect.svelte';
 	import ControllerVisibilitySelect from './ControllerVisibilitySelect.svelte';
 
-	export let selectedVisibilityOption: SelectedVisibilityCondition;
+	interface Props {
+		selectedVisibilityOption: SelectedVisibilityCondition;
+	}
 
-	function select(event: CustomEvent<VisibilityOption>) {
-		switch (selectedVisibilityOption[event.detail]) {
-			case VisibilityToggle.Disabled:
-				selectedVisibilityOption[event.detail] = VisibilityToggle.True;
-				return;
-			case VisibilityToggle.True:
-				selectedVisibilityOption[event.detail] = VisibilityToggle.False;
-				return;
-			case VisibilityToggle.False:
-				selectedVisibilityOption[event.detail] = VisibilityToggle.Disabled;
-				return;
-			default:
-				selectedVisibilityOption[event.detail] = VisibilityToggle.Disabled;
-		}
+	let { selectedVisibilityOption = $bindable() }: Props = $props();
+
+	function select(option: VisibilityOption) {
+		const { Disabled, True, False } = VisibilityToggle;
+		const now = selectedVisibilityOption[option];
+		selectedVisibilityOption[option] = now === True ? False : now === False ? Disabled : True;
 	}
 
 	const buttons = [
@@ -145,71 +139,73 @@
 	];
 
 	const groups = buttons.filter((button) => button.visible).map((button) => button.category);
-	let selectedCategory: string = groups[0];
+	let selectedCategory: string = $state(groups[0]);
 </script>
 
-<Picker {groups} bind:group={selectedCategory} let:shown>
-	{#if shown === VisibilityCategory.Session}
-		<SessionStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.InGameState}
-		<InGameStateVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.InGameNumber}
-		<InGameNumberVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.Player1State}
-		<InGamePlayer1StateVisibilitySelect
-			on:select={select}
-			{selectedVisibilityOption}
-		/>
-	{/if}
-	{#if shown === VisibilityCategory.Player2State}
-		<InGamePlayer2StateVisibilitySelect
-			on:select={select}
-			{selectedVisibilityOption}
-		/>
-	{/if}
-	{#if shown === VisibilityCategory.Doubles}
-		<DoublesVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.MatchStats}
-		<MatchStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame}
-		<RecentGameVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame1Summary}
-		<Game1SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame2Summary}
-		<Game2SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame3Summary}
-		<Game3SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame4Summary}
-		<Game4SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RecentGame5Summary}
-		<Game5SummaryVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RankStats}
-		<RankStatsVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.RankPrediction}
-		<RankPredictionVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.StageStriking}
-		<StrikeVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.Startgg}
-		<StartggVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.Controller}
-		<ControllerVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
-	{#if shown === VisibilityCategory.IronMan}
-		<IronManVisibilitySelect on:select={select} {selectedVisibilityOption} />
-	{/if}
+<Picker {groups} bind:group={selectedCategory}>
+	{#snippet children({ shown })}
+		{#if shown === VisibilityCategory.Session}
+			<SessionStateVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.InGameState}
+			<InGameStateVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.InGameNumber}
+			<InGameNumberVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.Player1State}
+			<InGamePlayer1StateVisibilitySelect
+				onselect={select}
+				{selectedVisibilityOption}
+			/>
+		{/if}
+		{#if shown === VisibilityCategory.Player2State}
+			<InGamePlayer2StateVisibilitySelect
+				onselect={select}
+				{selectedVisibilityOption}
+			/>
+		{/if}
+		{#if shown === VisibilityCategory.Doubles}
+			<DoublesVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.MatchStats}
+			<MatchStatsVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame}
+			<RecentGameVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame1Summary}
+			<Game1SummaryVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame2Summary}
+			<Game2SummaryVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame3Summary}
+			<Game3SummaryVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame4Summary}
+			<Game4SummaryVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RecentGame5Summary}
+			<Game5SummaryVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RankStats}
+			<RankStatsVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.RankPrediction}
+			<RankPredictionVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.StageStriking}
+			<StrikeVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.Startgg}
+			<StartggVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.Controller}
+			<ControllerVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.IronMan}
+			<IronManVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+	{/snippet}
 </Picker>

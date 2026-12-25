@@ -1,42 +1,41 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import {
 		AnimationTrigger,
 		type SelectedAnimationTriggerCondition,
 	} from '$lib/models/types/animationOption';
 	import SelectAnimationTriggerOption from './SelectAnimationTriggerOption.svelte';
 
-	export let selectedOption: SelectedAnimationTriggerCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<AnimationTrigger>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+		onselect: (value: AnimationTrigger) => void;
 	}
+
+	let { selectedOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankStatsWinsChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankStatsWinsChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankStatsWinsChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankStatsLossesChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankStatsLossesChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankStatsLossesChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankStatsRankChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankStatsRankChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankStatsRankChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankStatsRatingChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankStatsRatingChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankStatsRatingChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankStatsRatingDifferenceChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankStatsRatingDifferenceChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankStatsRatingDifferenceChange]}
+	{onselect}
 />

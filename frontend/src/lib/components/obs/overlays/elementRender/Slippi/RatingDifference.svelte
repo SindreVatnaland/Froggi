@@ -1,17 +1,22 @@
 <script lang="ts">
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import TextElement from '../../element/TextElement.svelte';
-	import { CurrentPlayer, CurrentPlayerRank } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer, CurrentPlayerRank } from '$lib/models/types/slippiData';
 	import { CustomElement } from '$lib/models/constants/customElement';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let currentPlayer: CurrentPlayer;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview?: boolean;
+		style: GridContentItemStyle;
+		currentPlayer: CurrentPlayer;
+	}
 
-	$: currentDifference = getCurrentDifference(currentPlayer.rank);
-	$: predictedWinDifference = getPredictedWinDifference(currentPlayer.rank);
-	$: predictedLossDifference = getPredictedLossDifference(currentPlayer.rank);
+	let {
+		dataItem,
+		defaultPreview = false,
+		style,
+		currentPlayer
+	}: Props = $props();
 
 	const getCurrentDifference = (rank: CurrentPlayerRank | undefined): number => {
 		if (!rank) return 0;
@@ -36,6 +41,9 @@
 		if (difference < 0.1) return Number(difference.toFixed(2));
 		return Number(difference.toFixed(1));
 	};
+	let currentDifference = $derived(getCurrentDifference(currentPlayer.rank));
+	let predictedWinDifference = $derived(getPredictedWinDifference(currentPlayer.rank));
+	let predictedLossDifference = $derived(getPredictedLossDifference(currentPlayer.rank));
 </script>
 
 {#if dataItem?.elementId === CustomElement.SlippiRankChangeRatingDifference}

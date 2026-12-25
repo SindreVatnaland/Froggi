@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/**
 	 * Groups left, what is in the chosen group right. The editor's three pickers: elements, conditions, triggers.
 	 * A search goes through all groups. The slot draws one group: `let:shown`.
 	 */
-	export let groups: string[];
-	export let group: string;
+	interface Props {
+		groups: string[];
+		group: string;
+		children?: import('svelte').Snippet<[any]>;
+	}
 
-	let query = '';
-	let options: HTMLElement;
-	let found = true;
-	$: words = query.toLowerCase().split(/\s+/).filter(Boolean);
-	$: if (options) search(words, groups);
+	let { groups, group = $bindable(), children }: Props = $props();
+
+	let query = $state('');
+	let options: HTMLElement = $state()!;
+	let found = $state(true);
 
 	// Every option writes its own label, so the search reads them where they stand.
 	async function search(words: string[], _groups: string[]) {
@@ -37,13 +41,15 @@
 	}
 	const pickFirst = () => query && options.querySelector<HTMLElement>('section:not([hidden]) .option:not([hidden])')?.click();
 	const focus = (field: HTMLInputElement) => field.focus();
+	let words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+	watch(() => [options, words, groups] as const, ([list, ...now]) => { if (list) search(...now); });
 </script>
 
 <div class="picker">
-	<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={query} use:focus on:keydown={(e) => e.key === 'Enter' && pickFirst()} />
+	<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={query} use:focus onkeydown={(e) => e.key === 'Enter' && pickFirst()} />
 	<nav>
 		{#each groups as name (name)}
-			<button aria-pressed={!query && group === name} on:click={() => ((group = name), (query = ''))}>{name}</button>
+			<button aria-pressed={!query && group === name} onclick={() => ((group = name), (query = ''))}>{name}</button>
 		{/each}
 	</nav>
 	{#key query ? '' : group}
@@ -51,7 +57,7 @@
 			{#each query ? groups : [group] as name (name)}
 				<section data-group={name}>
 					{#if query}<p class="note">{name}</p>{/if}
-					<slot shown={name} />
+					{@render children?.({ shown: name, })}
 				</section>
 			{/each}
 			{#if query && !found}<p class="note">Nothing found</p>{/if}

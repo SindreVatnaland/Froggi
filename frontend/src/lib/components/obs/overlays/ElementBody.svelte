@@ -7,14 +7,27 @@
 	import VisibilityAnimationLayer from './element/animations/VisibilityAnimationLayer.svelte';
 
 	/** An element with its own conditions and animations; the scene's in and out are GridContent's. */
-	export let dataItem: GridContentItem;
-	export let boardHeight: number;
-	export let boardWidth: number;
-	export let preview = false;
-	export let designWidth: number | undefined = undefined;
-	export let designHeight: number | undefined = undefined;
-	export let overlayId: string | undefined = undefined;
-	export let sceneFont: string | undefined = undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		boardHeight: number;
+		boardWidth: number;
+		preview?: boolean;
+		designWidth?: number | undefined;
+		designHeight?: number | undefined;
+		overlayId?: string | undefined;
+		sceneFont?: string | undefined;
+	}
+
+	let {
+		dataItem,
+		boardHeight,
+		boardWidth,
+		preview = false,
+		designWidth = undefined,
+		designHeight = undefined,
+		overlayId = undefined,
+		sceneFont = undefined
+	}: Props = $props();
 
 	const animate = (way: 'in' | 'out') => (node: HTMLElement) =>
 		createAnimation(

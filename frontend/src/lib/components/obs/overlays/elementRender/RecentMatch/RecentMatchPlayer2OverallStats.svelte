@@ -2,16 +2,25 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
-	import { MatchStats } from '$lib/models/types/slippiData';
+	import type { MatchStats } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		playerIndex: number;
+		stats: MatchStats;
+	}
 
-	export let playerIndex: number;
-	export let stats: MatchStats;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		playerIndex,
+		stats
+	}: Props = $props();
 
-	$: overall = stats?.overall?.find((o) => o.playerIndex === playerIndex);
+	let overall = $derived(stats?.overall?.find((o) => o.playerIndex === playerIndex));
 </script>
 
 {#if dataItem?.elementId === CustomElement.PostGameMatchPlayer2OverallBeneficialTradeCount}

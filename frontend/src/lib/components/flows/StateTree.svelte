@@ -1,24 +1,28 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
+	import StateTree from './StateTree.svelte';
 	import { ChevronRight } from 'lucide-svelte';
 	import { showValue, type ValueGroup, type ValueRow } from '$lib/utils/flowLabels';
 
 	// Values to pick from: the name of each and what it is now. Groups fold out.
-	export let rows: ValueRow[] = [];
-	export let groups: ValueGroup[] = [];
+	interface Props {
+		rows?: ValueRow[];
+		groups?: ValueGroup[];
+		onpick: (key: string) => void;
+	}
 
-	const dispatch = createEventDispatcher<{ pick: string }>();
-	let open: Record<string, boolean> = {};
+	let { rows = [], groups = [], onpick }: Props = $props();
+
+	let open: Record<string, boolean> = $state({});
 </script>
 
 <div class="values">
 	{#each rows as row (row.key)}
-		<button class="pick" title={row.about} on:click={() => dispatch('pick', row.key)}><b>{row.name}</b><span class="now">{showValue(row.value)}</span></button>
+		<button class="pick" title={row.about} onclick={() => onpick(row.key)}><b>{row.name}</b><span class="now">{showValue(row.value)}</span></button>
 	{/each}
 	{#each groups as group (group.name)}
 		<details bind:open={open[group.name]}>
 			<summary class="fold"><ChevronRight size={12} /><b>{group.name}</b><span class="now">{group.hint}</span></summary>
-			{#if open[group.name]}<div class="inside"><svelte:self rows={group.rows} groups={group.groups} on:pick /></div>{/if}
+			{#if open[group.name]}<div class="inside"><StateTree rows={group.rows} groups={group.groups} {onpick} /></div>{/if}
 		</details>
 	{/each}
 </div>

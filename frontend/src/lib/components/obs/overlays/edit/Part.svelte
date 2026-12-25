@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { writable } from 'svelte/store';
 	// Which groups are open stays the same from one element to the next.
 	const openParts = writable<Record<string, boolean>>({});
@@ -6,16 +6,28 @@
 
 <script lang="ts">
 	import { ChevronDown } from 'lucide-svelte';
+	import { opens } from '$lib/utils/opens';
+
 	/** One group of settings in a panel. */
-	export let name: string;
-	/** In short, for when it is closed. */
-	export let value = '';
-	export let open = false;
+	interface Props {
+		name: string;
+		/** In short, for when it is closed. */
+		value?: string;
+		open?: boolean;
+		children?: import('svelte').Snippet;
+	}
+
+	let {
+		name,
+		value = '',
+		open = false,
+		children
+	}: Props = $props();
 </script>
 
-<details class="part" open={$openParts[name] ?? open} on:toggle={(e) => ($openParts[name] = e.currentTarget.open)}>
+<details class="part" use:opens={$openParts[name] ?? open} ontoggle={(e) => ($openParts[name] = e.currentTarget.open)}>
 	<summary><span class="grow">{name}</span><span class="note">{value}</span><ChevronDown size={14} /></summary>
-	<div class="part-body"><slot /></div>
+	<div class="part-body">{@render children?.()}</div>
 </details>
 
 <style>

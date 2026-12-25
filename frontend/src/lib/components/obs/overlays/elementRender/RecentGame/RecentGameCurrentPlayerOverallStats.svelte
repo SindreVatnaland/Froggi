@@ -1,20 +1,28 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { currentPlayer, postGame } from '$lib/utils/store.svelte';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
 	import { isNil } from 'lodash';
 	import type { StatsType } from '../../../../../models/types/slippiTypes';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		playerIndex: number;
+		stats: StatsType | null | undefined;
+	}
 
-	export let playerIndex: number;
-	export let stats: StatsType | null | undefined;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		playerIndex,
+		stats
+	}: Props = $props();
 
-	$: playerOverall = stats?.overall?.find((o) => o.playerIndex === playerIndex);
-	$: playerStocks = stats?.stocks.find((stock) => stock.playerIndex === playerIndex);
+	let playerOverall = $derived(stats?.overall?.find((o) => o.playerIndex === playerIndex));
+	let playerStocks = $derived(stats?.stocks.find((stock) => stock.playerIndex === playerIndex));
 </script>
 
 {#if dataItem?.elementId === CustomElement.PostGameCurrentPlayerOverallBeneficialTradeCount}

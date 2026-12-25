@@ -2,19 +2,32 @@
 	import { Check } from 'lucide-svelte';
 
 	/** One step of a setup, in order: done, to do now, or `locked` until the step before it is done. */
-	export let n: number;
-	export let label: string;
-	export let note = '';
-	export let done = false;
-	export let locked = false;
-	/** Yellow: begun, and this is the step it stands at. */
-	export let waits = false;
+	interface Props {
+		n: number;
+		label: string;
+		note?: string;
+		done?: boolean;
+		locked?: boolean;
+		/** Yellow: begun, and this is the step it stands at. */
+		waits?: boolean;
+		children?: import('svelte').Snippet;
+	}
+
+	let {
+		n,
+		label,
+		note = '',
+		done = false,
+		locked = false,
+		waits = false,
+		children
+	}: Props = $props();
 </script>
 
 <div class="row" class:locked class:row-waits={waits}>
 	<span class="number" class:done>{#if done}<Check size={12} strokeWidth={3} />{:else}{n}{/if}</span>
 	<span class="grow"><b>{label}</b>{#if note}<span class="note">{note}</span>{/if}</span>
-	{#if !locked}<slot />{/if}
+	{#if !locked}{@render children?.()}{/if}
 </div>
 
 <style>

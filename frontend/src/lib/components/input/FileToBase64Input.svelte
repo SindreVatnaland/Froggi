@@ -1,5 +1,5 @@
 <script lang="ts">
-	let fileinput: any;
+	let fileinput: any = $state();
 	const onFileSelected = async (e: any) => {
 		let reader = new FileReader();
 		reader.readAsDataURL(e.target.files[0]);
@@ -7,11 +7,21 @@
 			base64 = `${e.target!.result}`;
 		};
 	};
-	export let label: string | undefined = undefined;
-	export let base64: string | undefined;
-	export let acceptedExtensions: string | undefined = undefined;
-	export let compact: boolean = false;
-	export let buttonLabel: string = 'Upload';
+	interface Props {
+		label?: string | undefined;
+		base64: string | undefined;
+		acceptedExtensions?: string | undefined;
+		compact?: boolean;
+		buttonLabel?: string;
+	}
+
+	let {
+		label = undefined,
+		base64 = $bindable(),
+		acceptedExtensions = undefined,
+		compact = false,
+		buttonLabel = 'Upload'
+	}: Props = $props();
 </script>
 
 <div class="flex flex-col relative">
@@ -21,7 +31,7 @@
 	<div class="flex flex-col items-center">
 		<button
 			class={`btn border-secondary-color whitespace-nowrap w-full border rounded-sm ${compact ? 'text-xs h-7 px-3' : 'text-md h-10 px-4 xl:text-xl'}`}
-			on:click={() => {
+			onclick={() => {
 				fileinput.click();
 			}}
 		>
@@ -31,7 +41,7 @@
 			style="display:none"
 			type="file"
 			accept={acceptedExtensions}
-			on:change={(e) => onFileSelected(e)}
+			onchange={(e) => onFileSelected(e)}
 			bind:this={fileinput}
 		/>
 	</div>

@@ -5,14 +5,24 @@
 	import StageRender from './StageRender.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 
-	export let dataItem: GridContentItem | undefined = undefined;
-	export let defaultPreview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let stageId: Stage | undefined | null;
-	export let fallbackStageId: Stage | undefined | null = null;
+	interface Props {
+		dataItem?: GridContentItem | undefined;
+		defaultPreview?: boolean;
+		style: GridContentItemStyle;
+		stageId: Stage | undefined | null;
+		fallbackStageId?: Stage | undefined | null;
+	}
 
-	$: stage = defaultPreview ? fallbackStageId : stageId ? stageId : null;
-	$: stageData = STAGE_DATA[stage ?? 0];
+	let {
+		dataItem = undefined,
+		defaultPreview = false,
+		style,
+		stageId,
+		fallbackStageId = null
+	}: Props = $props();
+
+	let stage = $derived(defaultPreview ? fallbackStageId : stageId ? stageId : null);
+	let stageData = $derived(STAGE_DATA[stage ?? 0]);
 </script>
 
 {#if stage}

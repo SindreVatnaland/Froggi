@@ -1,11 +1,15 @@
 <script lang="ts">
-	export let label: string;
-	export let value: string | undefined;
+	interface Props {
+		label: string;
+		value: string | undefined;
+	}
+
+	let { label, value = $bindable() }: Props = $props();
 </script>
 
 <label class="block">
 	<span class="note">{label}</span>
-	<textarea class="field w-full" rows="3" spellcheck="false" bind:value />
+	<textarea class="field w-full" rows="3" spellcheck="false" bind:value></textarea>
 </label>
 
 <style>

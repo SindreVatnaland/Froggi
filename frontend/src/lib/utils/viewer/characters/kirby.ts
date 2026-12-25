@@ -1,5 +1,5 @@
-import { Character } from "./character";
-import { ActionName } from "../ids";
+import type { Character } from "./character";
+import type { ActionName } from "../ids";
 
 /** 399 to 537: the neutral B he copies, character by character in the game's order. */
 const START_LOOP_END = "SpecialNStart SpecialNLoop SpecialNEnd SpecialAirNStart SpecialAirNLoop SpecialAirNEnd";

@@ -5,30 +5,30 @@
 	 * a chroma-key green). Shows a waiting state when no recent frame is arriving.
 	 */
 	import { onMount, onDestroy } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { opponentGameState } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
-
-	// Without one: dark like the game, Froggi's paper while waiting.
-	$: ownBg = $page.url.searchParams.get('bg');
-	$: bg = ownBg || (live ? '#0b0e13' : 'var(--primary-color)');
-
-	$: state = $opponentGameState;
-	$: settings = state?.settings ?? null;
-	$: frame = state?.frame ?? null;
-	$: score = state?.score ?? [0, 0];
-	$: p1Index = settings?.players?.[0]?.playerIndex ?? 0;
-	$: p2Index = settings?.players?.[1]?.playerIndex ?? 1;
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Treat the stream as stale (game ended/closed) if no new frame for ~2s.
 	let lastUpdate = 0;
-	let now = Date.now();
-	$: if (state?.frame) lastUpdate = Date.now();
+	let now = $state(Date.now());
 	let tick: ReturnType<typeof setInterval>;
 	onMount(() => { tick = setInterval(() => (now = Date.now()), 500); });
 	onDestroy(() => clearInterval(tick));
-	$: live = !!frame?.players && settings?.stageId != null && now - lastUpdate < 2000;
+	watch(() => $opponentGameState, (game) => {
+		if (game?.frame) lastUpdate = Date.now();
+	});
+	// Without one: dark like the game, Froggi's paper while waiting.
+	let ownBg = $derived($page.url.searchParams.get('bg'));
+	let frame = $derived($opponentGameState?.frame ?? null);
+	let settings = $derived($opponentGameState?.settings ?? null);
+	let live = $derived(!!frame?.players && settings?.stageId != null && now - lastUpdate < 2000);
+	let bg = $derived(ownBg || (live ? '#0b0e13' : 'var(--primary-color)'));
+	let score = $derived($opponentGameState?.score ?? [0, 0]);
+	let p1Index = $derived(settings?.players?.[0]?.playerIndex ?? 0);
+	let p2Index = $derived(settings?.players?.[1]?.playerIndex ?? 1);
 </script>
 
 <main class="opp-root" style={`background:${bg}`}>

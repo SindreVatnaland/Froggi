@@ -7,10 +7,19 @@
 	// Overlay element version of the Iron Man block on /obs/game-preview: per player a name pill +
 	// progress count, the roster grid and a progress bar (P2 only in versus). Sized with container
 	// query units so it scales with the element box — usable in OBS or injected into Dolphin.
-	export let preview: boolean;
-	export let style: GridContentItemStyle;
-	export let session: IronManSession | null;
-	export let currentChar: { localCharId: number | null; oppCharId: number | null };
+	interface Props {
+		preview: boolean;
+		style: GridContentItemStyle;
+		session: IronManSession | null;
+		currentChar: { localCharId: number | null; oppCharId: number | null };
+	}
+
+	let {
+		preview,
+		style,
+		session,
+		currentChar
+	}: Props = $props();
 
 	const PREVIEW_SETTINGS: IronManSettings = {
 		variant: 'standard',
@@ -27,14 +36,14 @@
 	});
 
 	/** The editor and previews show a sample while no game runs. */
-	$: sample = preview && !session;
-	$: settings = sample ? PREVIEW_SETTINGS : session?.settings;
-	$: variant = settings?.variant ?? 'standard';
-	$: localRoster = sample ? previewRoster(3) : session?.localRoster ?? null;
-	$: oppRoster = sample ? previewRoster(5) : session?.role !== 'solo' ? session?.opponentRoster ?? null : null;
-	$: localName = sample ? 'Player 1' : session?.localName ?? 'You';
-	$: oppName = sample ? 'Player 2' : session?.opponentName ?? 'Opponent';
-	$: showMarker = settings?.charOrder !== 'free';
+	let sample = $derived(preview && !session);
+	let settings = $derived(sample ? PREVIEW_SETTINGS : session?.settings);
+	let variant = $derived(settings?.variant ?? 'standard');
+	let localRoster = $derived(sample ? previewRoster(3) : session?.localRoster ?? null);
+	let oppRoster = $derived(sample ? previewRoster(5) : session?.role !== 'solo' ? session?.opponentRoster ?? null : null);
+	let localName = $derived(sample ? 'Player 1' : session?.localName ?? 'You');
+	let oppName = $derived(sample ? 'Player 2' : session?.opponentName ?? 'Opponent');
+	let showMarker = $derived(settings?.charOrder !== 'free');
 
 	// standard tracks depleted characters, full_roster / challenge track completed ones.
 	const progress = (roster: IronManRoster | null) =>

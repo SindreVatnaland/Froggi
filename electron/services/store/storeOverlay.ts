@@ -13,7 +13,7 @@ import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/mode
 import { clamp, cloneDeep, isNil, kebabCase, merge } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
 import { COL } from '../../../frontend/src/lib/models/const';
-import gridHelp from "../../utils/gridHelp.js"
+import { freePlace } from '../../../frontend/src/lib/utils/grid';
 import { buildGridItem, clampGridPosition, mergePayload, type GridPosition } from '../../utils/overlayItems';
 import { ElectronFroggiStore } from './storeFroggi';
 import { SqliteOverlay } from './../sqlite/sqliteOverlay';
@@ -534,7 +534,7 @@ export class ElectronOverlayStore {
 		if (isNil(prevItem)) return
 		let newItem = this.copyItem(overlayId, prevItem)
 
-		const findPosition = gridHelp.findSpace(newItem, layer.items, COL);
+		const findPosition = freePlace(newItem[COL], layer.items);
 
 		newItem = {
 			...newItem,

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { afterUpdate, onMount } from 'svelte';
+	import { prevent } from '$lib/utils/prevent';
+	import { onMount } from 'svelte';
 	import { ChevronRight } from 'lucide-svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import StartggResultModal from './Modals/StartggResultModal.svelte';
@@ -9,9 +10,14 @@
 	import { isPlayed, setWinnerOf } from '$lib/utils/strikeStageStatus';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { electronEmitter, isAuthorized, isElectron, startgg, strikeState } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	/** Opens the dialog for the token (Froggi's window only). */
-	export let connect: () => void;
+	interface Props {
+		/** Opens the dialog for the token (Froggi's window only). */
+		connect: () => void;
+	}
+
+	let { connect }: Props = $props();
 
 	// start.gg is only asked while somebody has this on screen.
 	const look = () => {
@@ -27,17 +33,9 @@
 		};
 	});
 	// Just connected: its tournaments and sets come at once. (Not at every news from start.gg: that would never end.)
-	let connected = false;
-	$: if (!!$startgg?.user !== connected) {
-		connected = !connected;
-		look();
-	}
-
-	$: link = $startgg?.link;
-	$: running = !!link && !link.done;
-	$: s = $strikeState;
-	$: inSet = isPlayed(s);
-	$: place = $startgg?.places.find((p) => p.value === $startgg?.follow)?.label;
+	watch(() => !!$startgg?.user, (connected) => {
+		if (connected) look();
+	});
 
 	const versus = (set: StartggSet) => set.entrants.map((e) => e.name).join(' vs ');
 	const about = (set: StartggSet) => [set.event, set.round, set.bestOf ? `best of ${set.bestOf}` : ''].filter(Boolean).join(', ');
@@ -46,16 +44,6 @@
 	const STATE: Record<number, string> = { [SET_STARTED]: 'Started', [SET_CALLED]: 'Called' };
 	const games = (n: number) => (n === 1 ? '1 game sent' : `${n} games sent`);
 
-	// Who won: the games tell, or the host did. Without either the first game nobody named a winner for has to be cleared up.
-	$: over = s?.phase === 'setComplete';
-	$: counted = (s?.games ?? []).filter((g) => !g.warmup);
-	$: first = counted.findIndex((g) => !g.byName);
-	$: unclear = running && !!s && !winnersKnown(s) && !(over && s.setWinner);
-	$: winner = running && s && over ? entrantOf(link!.set, setWinnerOf(s), !!s.sidesSwapped) : null;
-	$: score = !s ? [0, 0] : setWinnerOf(s) === 1 ? [s.score.p1, s.score.p2] : [s.score.p2, s.score.p1];
-	$: gaveUp = !!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2);
-	/** The host took the result back here, or named the other one: the bracket still has the old winner. */
-	$: differs = !!link?.done && !!s && over && (winnersKnown(s) || !!s.setWinner) && entrantOf(link.set, setWinnerOf(s), !!s.sidesSwapped).id !== link.set.winnerId;
 	/** The set has the names by port: 1 = the lower one. */
 	const wonFirst = (player: 1 | 2) => {
 		$electronEmitter.emit('StrikePeople', !!s?.sidesSwapped !== (player !== counted[first].winner));
@@ -63,11 +51,11 @@
 		answered = true;
 		setTimeout(() => (answered = false), 800);
 	};
-	let answered = false;
+	let answered = $state(false);
 
 	// "Correct…" and "DQ…"
-	let changing: StartggSet | null = null;
-	let ours: StartggResult | null = null;
+	let changing: StartggSet | null = $state(null);
+	let ours: StartggResult | null = $state(null);
 	const change = (set: StartggSet) => {
 		// Froggi's own match: what its games say by now, also when the host changed one after the result was sent.
 		const mine = s && over && set.id === link?.set.id && winnersKnown(s) && !gaveUp;
@@ -77,35 +65,21 @@
 
 	// The one thing here that stands still until the host does something, the most urgent first.
 	const waits = waitingRow();
-	$: next = (askLength && $startgg?.sets?.find((set) => set.id === askLength)?.id) || (!inSet && !typing && $startgg?.tournament && $startgg.sets?.[0]?.id) || '';
-	$: notStarted = !!$startgg?.problem?.startsWith(NOT_STARTED);
-	$: todo = $startgg?.problem && !$startgg.user && $isElectron ? 'connect'
-		: notStarted ? 'bracket'
-		: $startgg?.correcting?.stuck ? 'stuck'
-		: unclear ? 'who'
-		: running && winner ? (link?.sending ? '' : 'send')
-		: !$startgg?.user ? ''
-		: differs ? 'differs'
-		: !running && next ? 'next' : '';
-	$: waits.set(!todo ? 0 : todo === 'next' ? 1 : 2);
-	$: yellow = $waits ? todo : '';
 
-	let other = false;
-	let address = '';
+	let other = $state(false);
+	let address = $state('');
 	/** Chosen just now: shown until start.gg has answered. */
 	let asked = '';
-	const news = (state: typeof $startgg) => {
-		if (asked && (state?.tournament === asked || state?.problem)) asked = '';
+	const news = (now: typeof $startgg) => {
+		if (asked && (now?.tournament === asked || now?.problem)) asked = '';
 	};
-	$: news($startgg);
 	// A select only follows `value` when that changes. Its entries can come later, and a tournament can be refused.
-	let list: HTMLSelectElement | undefined;
-	let from: HTMLSelectElement | undefined;
-	afterUpdate(() => {
+	let list: HTMLSelectElement | undefined = $state();
+	let from: HTMLSelectElement | undefined = $state();
+	$effect(() => {
 		if (list) list.value = other ? '?' : asked || ($startgg?.tournament ?? '');
 		if (from) from.value = $startgg?.follow ?? '';
 	});
-	$: typing = other || (!!$startgg?.user && !$startgg.tournaments.length && !$startgg.tournament);
 	const choose = (slug: string) => {
 		other = slug === '?';
 		if (other) return;
@@ -120,15 +94,44 @@
 	};
 
 	/** This one was clicked, and start.gg doesn't say how long it is. */
-	let askLength = '';
+	let askLength = $state('');
 	let waiting: [string, 3 | 5 | undefined] | null = null;
-	let sure = false;
+	let sure = $state(false);
 	const start = (set: StartggSet, bestOf?: 3 | 5) => {
 		waiting = [set.id, bestOf];
 		if (inSet) sure = true;
 		else go();
 	};
 	const go = () => waiting && $electronEmitter.emit('StartggStart', ...waiting);
+	let link = $derived($startgg?.link);
+	let running = $derived(!!link && !link.done);
+	let s = $derived($strikeState);
+	let inSet = $derived(isPlayed(s));
+	let place = $derived($startgg?.places.find((p) => p.value === $startgg?.follow)?.label);
+	// Who won: the games tell, or the host did. Without either the first game nobody named a winner for has to be cleared up.
+	let over = $derived(s?.phase === 'setComplete');
+	let counted = $derived((s?.games ?? []).filter((g) => !g.warmup));
+	let first = $derived(counted.findIndex((g) => !g.byName));
+	let unclear = $derived(running && !!s && !winnersKnown(s) && !(over && s.setWinner));
+	let winner = $derived(running && s && over ? entrantOf(link!.set, setWinnerOf(s), !!s.sidesSwapped) : null);
+	let score = $derived(!s ? [0, 0] : setWinnerOf(s) === 1 ? [s.score.p1, s.score.p2] : [s.score.p2, s.score.p1]);
+	let gaveUp = $derived(!!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2));
+	/** The host took the result back here, or named the other one: the bracket still has the old winner. */
+	let differs = $derived(!!link?.done && !!s && over && (winnersKnown(s) || !!s.setWinner) && entrantOf(link.set, setWinnerOf(s), !!s.sidesSwapped).id !== link.set.winnerId);
+	let typing = $derived(other || (!!$startgg?.user && !$startgg.tournaments.length && !$startgg.tournament));
+	let next = $derived((askLength && $startgg?.sets?.find((set) => set.id === askLength)?.id) || (!inSet && !typing && $startgg?.tournament && $startgg.sets?.[0]?.id) || '');
+	let notStarted = $derived(!!$startgg?.problem?.startsWith(NOT_STARTED));
+	let todo = $derived($startgg?.problem && !$startgg.user && $isElectron ? 'connect'
+		: notStarted ? 'bracket'
+		: $startgg?.correcting?.stuck ? 'stuck'
+		: unclear ? 'who'
+		: running && winner ? (link?.sending ? '' : 'send')
+		: !$startgg?.user ? ''
+		: differs ? 'differs'
+		: !running && next ? 'next' : '');
+	watch(() => (!todo ? 0 : todo === 'next' ? 1 : 2), waits.set);
+	let yellow = $derived($waits ? todo : '');
+	watch(() => $startgg, news);
 </script>
 
 {#if $startgg?.user || $startgg?.problem || link}
@@ -136,26 +139,26 @@
 	<div class="frame">
 		{#if $startgg?.problem}
 			<div class="row wrap" class:row-waits={yellow === 'connect' || yellow === 'bracket'}>
-				{#if yellow !== 'connect' && yellow !== 'bracket'}<span class="dot dot-danger" />{/if}
+				{#if yellow !== 'connect' && yellow !== 'bracket'}<span class="dot dot-danger"></span>{/if}
 				<span class="grow">{$startgg.problem}</span>
 				{#if notStarted}<a class="btn btn-main" href="https://www.start.gg/admin/tournament/{$startgg.tournament}/brackets{$startgg.bracket ? `/${$startgg.bracket}` : ''}" target="_blank" rel="noreferrer">Open start.gg</a>{/if}
-				{#if !$startgg.user && $isElectron}<button class="btn btn-main" on:click={connect}>Connect</button>{/if}
+				{#if !$startgg.user && $isElectron}<button class="btn btn-main" onclick={connect}>Connect</button>{/if}
 			</div>
 		{/if}
 
 		{#if $startgg?.correcting}
 			{@const { words, open, stuck } = $startgg.correcting}
 			<div class="row wrap" class:row-waits={yellow === 'stuck'}>
-				{#if yellow !== 'stuck'}<span class="dot dot-{stuck ? 'danger' : 'warning'}" />{/if}
+				{#if yellow !== 'stuck'}<span class="dot dot-{stuck ? 'danger' : 'warning'}"></span>{/if}
 				<span class="grow">
 					<b>{words}</b>
 					<span class="note">{stuck ? 'Not on start.gg yet. The match is open there.' : open ? 'Sending… The match is open on start.gg until then.' : 'Sending…'}</span>
 				</span>
 				{#if stuck}
-					<button class="btn" on:click={() => $electronEmitter.emit('StartggCorrectAgain', false)}>Leave it open</button>
-					<button class="btn btn-main" on:click={() => $electronEmitter.emit('StartggCorrectAgain', true)}>Try again</button>
+					<button class="btn" onclick={() => $electronEmitter.emit('StartggCorrectAgain', false)}>Leave it open</button>
+					<button class="btn btn-main" onclick={() => $electronEmitter.emit('StartggCorrectAgain', true)}>Try again</button>
 				{:else if notStarted && !open}
-					<button class="btn" on:click={() => $electronEmitter.emit('StartggCorrectAgain', false)}>Don't send</button>
+					<button class="btn" onclick={() => $electronEmitter.emit('StartggCorrectAgain', false)}>Don't send</button>
 				{/if}
 			</div>
 		{/if}
@@ -170,8 +173,8 @@
 					<span class="both">
 						<span>{askWho(counted[first], first + 1)}</span>
 						<span class="both">
-							<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(1)}>{s.p1Name}</button>
-							<button class="btn" class:btn-main={yellow === 'who'} on:click={() => wonFirst(2)}>{s.p2Name}</button>
+							<button class="btn" class:btn-main={yellow === 'who'} onclick={() => wonFirst(1)}>{s.p1Name}</button>
+							<button class="btn" class:btn-main={yellow === 'who'} onclick={() => wonFirst(2)}>{s.p2Name}</button>
 						</span>
 					</span>
 				{:else if winner}
@@ -179,26 +182,26 @@
 					{#if link.sending}
 						<span class="note">Sending…</span>
 					{:else}
-						{#if gaveUp}<button class="btn" disabled={answered} on:click={() => $electronEmitter.emit('StartggSend', true)}>Send as DQ</button>{/if}
-						<button class="btn btn-main" disabled={answered} on:click={() => $electronEmitter.emit('StartggSend')}>Send result</button>
+						{#if gaveUp}<button class="btn" disabled={answered} onclick={() => $electronEmitter.emit('StartggSend', true)}>Send as DQ</button>{/if}
+						<button class="btn btn-main" disabled={answered} onclick={() => $electronEmitter.emit('StartggSend')}>Send result</button>
 					{/if}
 				{:else}
 					<span class="both">
 						<span class="note">{games(link.sent)}</span>
-						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} on:click={() => change(link.set)}>DQ…</button>{/if}
+						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} onclick={() => change(link.set)}>DQ…</button>{/if}
 					</span>
 				{/if}
 			</div>
 		{:else if $startgg?.user}
 			{#if link?.set.winnerId && link.set.id !== $startgg.correcting?.id}
 				<div class="row" class:row-waits={yellow === 'differs'}>
-					<span class="dot {differs ? 'dot-warning' : 'dot-ok'}" />
+					<span class="dot {differs ? 'dot-warning' : 'dot-ok'}"></span>
 					<span class="grow"><b>{versus(link.set)}</b><span class="note">start.gg has {differs ? 'another winner' : 'the result'}: {resultWords(link.set, resultOf(link.set))}</span></span>
-					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} on:click={() => link && change(link.set)}>Correct…</button>
+					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} onclick={() => link && change(link.set)}>Correct…</button>
 				</div>
 			{/if}
 			<div class="row wrap">
-				<select class="field grow" aria-label="Tournament" bind:this={list} on:change={(e) => choose(e.currentTarget.value)}>
+				<select class="field grow" aria-label="Tournament" bind:this={list} onchange={(e) => choose(e.currentTarget.value)}>
 					{#if !$startgg.tournament}
 						<option value="" disabled>Choose a tournament</option>
 					{:else if !$startgg.tournaments.some((t) => t.slug === $startgg?.tournament)}
@@ -208,14 +211,14 @@
 					<option value="?">Another one…</option>
 				</select>
 				{#if $startgg.places.length}
-					<select class="field" aria-label="Station or stream" bind:this={from} on:change={(e) => $electronEmitter.emit('StartggFollow', e.currentTarget.value)}>
+					<select class="field" aria-label="Station or stream" bind:this={from} onchange={(e) => $electronEmitter.emit('StartggFollow', e.currentTarget.value)}>
 						<option value="">All sets</option>
 						{#each $startgg.places as { value, label } (value)}<option {value}>{label}</option>{/each}
 					</select>
 				{/if}
 			</div>
 			{#if typing}
-				<form class="row" on:submit|preventDefault={open}>
+				<form class="row" onsubmit={prevent(open)}>
 					<input class="field grow" aria-label="The tournament's address" placeholder="start.gg/tournament/genesis" bind:value={address} />
 					<button class="btn" disabled={!address.trim()}>Open</button>
 				</form>
@@ -237,12 +240,12 @@
 							{/if}
 							{#if askLength === set.id}
 								<span class="note">start.gg doesn't say</span>
-								<button class="btn" class:btn-main={isNext} on:click={() => start(set, 3)}>Best of 3</button>
-								<button class="btn" class:btn-main={isNext} on:click={() => start(set, 5)}>Best of 5</button>
+								<button class="btn" class:btn-main={isNext} onclick={() => start(set, 3)}>Best of 3</button>
+								<button class="btn" class:btn-main={isNext} onclick={() => start(set, 5)}>Best of 5</button>
 							{:else}
 								<span class="both">
-									<button class="btn-quiet" on:click={() => change(set)}>DQ…</button>
-									<button class="btn" class:btn-main={isNext} on:click={() => (set.bestOf === 3 || set.bestOf === 5 ? start(set) : (askLength = set.id))}>Start</button>
+									<button class="btn-quiet" onclick={() => change(set)}>DQ…</button>
+									<button class="btn" class:btn-main={isNext} onclick={() => (set.bestOf === 3 || set.bestOf === 5 ? start(set) : (askLength = set.id))}>Start</button>
 								</span>
 							{/if}
 						</div>
@@ -255,7 +258,7 @@
 		{/if}
 
 		{#if $startgg?.user && $startgg.tournament}
-			<details class="finished" on:toggle={(e) => e.currentTarget.open && $electronEmitter.emit('StartggFinished')}>
+			<details class="finished" ontoggle={(e) => e.currentTarget.open && $electronEmitter.emit('StartggFinished')}>
 				<summary class="fold"><ChevronRight size={14} />Finished matches</summary>
 				<div class="sets">
 					{#each $startgg.finished ?? [] as set (set.id)}
@@ -264,7 +267,7 @@
 								<b>{resultWords(set, resultOf(set))}</b>
 								<span class="note">{[set.event, set.round, where(set)].filter(Boolean).join(', ')}</span>
 							</span>
-							<button class="btn-quiet" on:click={() => change(set)}>Correct…</button>
+							<button class="btn-quiet" onclick={() => change(set)}>Correct…</button>
 						</div>
 					{:else}
 						<p class="row note">{$startgg.finished ? 'None yet' : $startgg.problem ? 'start.gg did not answer' : 'Asking start.gg…'}</p>
@@ -277,7 +280,7 @@
 
 <StartggResultModal bind:set={changing} {ours} />
 
-<ConfirmModal bind:open={sure} on:confirm={go}>End the set that is running, and start this one?</ConfirmModal>
+<ConfirmModal bind:open={sure} onconfirm={go}>End the set that is running, and start this one?</ConfirmModal>
 
 <style>
 	.sets { max-height: 20rem; overflow-y: auto; border-top: 1px solid var(--line-color); }

@@ -6,11 +6,20 @@
 	import { showValue } from '$lib/utils/flowLabels';
 
 	// "What it hands on": what fires the card (When cards), then every value the cards after it can use.
-	export let open: boolean;
-	/** The card's text as HTML (keyHtml). */
-	export let title: string;
-	export let firesWhen: string | undefined = undefined;
-	export let rows: SchemaRow[] = [];
+	interface Props {
+		open: boolean;
+		/** The card's text as HTML (keyHtml). */
+		title: string;
+		firesWhen?: string | undefined;
+		rows?: SchemaRow[];
+	}
+
+	let {
+		open = $bindable(),
+		title,
+		firesWhen = undefined,
+		rows = []
+	}: Props = $props();
 
 	const copy = async (row: SchemaRow) => {
 		await copyText(`{{${row.key}}}`);
@@ -18,7 +27,7 @@
 	};
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90vw, 34rem)">
 		<p class="dialog-title">{@html title}</p>
 		{#if firesWhen}<p><span class="note">Fires when</span> {firesWhen}</p>{/if}
@@ -26,17 +35,19 @@
 			<p class="heading">The next cards can use</p>
 			<!-- A list item by its position in [ ] is for formulas: the AI knows those. -->
 			<table>
-				{#each rows.filter((row) => !row.key.includes('[')) as row (row.key)}
-					<tr>
-						<td><button class="value" title="Copy" on:click={() => copy(row)}>{row.label}</button></td>
-						<td class="about">{inShort(row.meaning)}</td>
-						<td class="example">{row.example === null || row.example === undefined ? '' : showValue(row.example)}</td>
-					</tr>
-				{/each}
+				<tbody>
+					{#each rows.filter((row) => !row.key.includes('[')) as row (row.key)}
+						<tr>
+							<td><button class="value" title="Copy" onclick={() => copy(row)}>{row.label}</button></td>
+							<td class="about">{inShort(row.meaning)}</td>
+							<td class="example">{row.example === null || row.example === undefined ? '' : showValue(row.example)}</td>
+						</tr>
+					{/each}
+				</tbody>
 			</table>
 		</div>
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Close</button>
+			<button class="btn" onclick={() => (open = false)}>Close</button>
 		</div>
 	</div>
 </Modal>

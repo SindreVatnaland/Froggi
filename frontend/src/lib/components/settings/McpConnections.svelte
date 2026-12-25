@@ -7,6 +7,7 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { MCP_APP_LABELS, type McpApp, type McpConnection } from '$lib/models/types/mcp';
 	import { electronEmitter, localEmitter, mcpConnections } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	const apps: { value: McpApp; hint: string; action: string }[] = [
 		{ value: 'claude-desktop', hint: '', action: 'Add to Claude Desktop' },
@@ -16,12 +17,11 @@
 		{ value: 'other', hint: 'For any app that supports MCP', action: 'Copy config' },
 		{ value: 'link', hint: 'The address with its token', action: 'Copy link' },
 	];
-	let app: McpApp = 'claude-desktop';
-	$: selected = apps.find((a) => a.value === app) ?? apps[0];
+	let app: McpApp = $state('claude-desktop');
+	let selected = $derived(apps.find((a) => a.value === app) ?? apps[0]);
 
-	let copied = false;
-	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-	$: app, (copied = false); // the label belongs to the app it was copied for
+	let copied = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined; // the label belongs to the app it was copied for
 	const onCopied = (target: McpApp) => {
 		if (target === 'tailscale') return;
 		copied = true;
@@ -30,7 +30,7 @@
 	};
 
 	// "5 min ago" keeps up while the page is open.
-	let now = Date.now();
+	let now = $state(Date.now());
 	let clock: ReturnType<typeof setInterval> | undefined;
 
 	onMount(() => {
@@ -51,10 +51,10 @@
 		if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h ago`;
 		return new Date(iso).toLocaleDateString();
 	};
-	$: rows = [...$mcpConnections].sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt));
+	let rows = $derived([...$mcpConnections].sort((a, b) => (b.lastUsedAt ?? b.createdAt).localeCompare(a.lastUsedAt ?? a.createdAt)));
 
-	let revoking: McpConnection | undefined;
-	let confirmOpen = false;
+	let revoking: McpConnection | undefined = $state();
+	let confirmOpen = $state(false);
 	const askRevoke = (connection: McpConnection) => {
 		revoking = connection;
 		confirmOpen = true;
@@ -62,6 +62,10 @@
 	const revoke = () => {
 		if (revoking) $electronEmitter.emit('McpConnectionRevoke', revoking.id);
 	};
+
+	watch(() => app, () => {
+		copied = false;
+	});
 </script>
 
 <div class="row wrap">
@@ -71,20 +75,20 @@
 			<option value={a.value}>{MCP_APP_LABELS[a.value]}</option>
 		{/each}
 	</select>
-	<button class="btn" on:click={() => $electronEmitter.emit('McpConnect', app)}>{copied ? 'Copied' : selected.action}</button>
+	<button class="btn" onclick={() => $electronEmitter.emit('McpConnect', app)}>{copied ? 'Copied' : selected.action}</button>
 </div>
 {#if !rows.length}<p class="row note">No app is connected. Add one from before beta.99 again.</p>{/if}
 {#each rows as connection (connection.id)}
 	<div class="row app">
 		<span class="grow">
-			<b>{MCP_APP_LABELS[connection.app]}{#if connection.client} <span class="note">{connection.client}</span>{/if}</b>
+			<b>{MCP_APP_LABELS[connection.app]}{#if connection.client}{' '}<span class="note">{connection.client}</span>{/if}</b>
 			<span class="note">Added {ago(connection.createdAt, now)}, {connection.lastUsedAt ? `last used ${ago(connection.lastUsedAt, now)}` : 'not used yet'}</span>
 		</span>
-		<button class="btn-quiet" on:click={() => askRevoke(connection)}>Revoke</button>
+		<button class="btn-quiet" onclick={() => askRevoke(connection)}>Revoke</button>
 	</div>
 {/each}
 
-<ConfirmModal bind:open={confirmOpen} on:confirm={revoke}>
+<ConfirmModal bind:open={confirmOpen} onconfirm={revoke}>
 	Revoke {revoking ? MCP_APP_LABELS[revoking.app] : 'this app'}? It can't reach Froggi until you add it again.
 </ConfirmModal>
 

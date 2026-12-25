@@ -3,11 +3,15 @@
 	import { strikeTimeline, type TimelineStep } from '$lib/utils/strikeStageStatus';
 
 	// Who struck / banned / picked which stage, in order — a progress bar for the stage choice.
-	export let state: StrikeState | undefined;
-	/** Colour of finished steps (ink unless a page says otherwise). */
-	export let accent = 'var(--secondary-color)';
+	interface Props {
+		state: StrikeState | undefined;
+		/** Colour of finished steps (ink unless a page says otherwise). */
+		accent?: string;
+	}
 
-	$: steps = strikeTimeline(state);
+	let { state, accent = 'var(--secondary-color)' }: Props = $props();
+
+	let steps = $derived(strikeTimeline(state));
 	const nameOf = (s: StrikeState | undefined, step: TimelineStep) =>
 		step.player === 1 ? s?.p1Name : step.player === 2 ? s?.p2Name : 'Last stage';
 	const LABEL: Record<TimelineStep['kind'], string> = { strike: 'strike', ban: 'ban', pick: 'pick', final: 'played' };
@@ -17,7 +21,7 @@
 	<div class="timeline" style:--tl-accent={accent}>
 		{#each steps as step}
 			<div class="step" class:step--done={step.stageId !== null} class:step--current={step.current} class:step--final={step.kind === 'final' || step.kind === 'pick'}>
-				<div class="bar" />
+				<div class="bar"></div>
 				<div class="thumb">
 					{#if step.stageId !== null}
 						<img src="/image/stages/{step.stageId}.png" alt="" />

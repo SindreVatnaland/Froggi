@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
+	import { prevent } from '$lib/utils/prevent';
 	import { accessChecking, unlocks } from '$lib/utils/store.svelte';
 	import { unlock } from './access';
 
 	// The host password, typed on another device. After that it may control Froggi.
-	const dispatch = createEventDispatcher<{ ok: void }>();
-	let key = '';
-	let state: 'idle' | 'checking' | 'wrong' | 'noAnswer' = 'idle';
+	let { onok }: { onok?: () => void } = $props();
+	let key = $state('');
+	let reply = $state<'idle' | 'checking' | 'wrong' | 'noAnswer'>('idle');
 
 	/** Also when this device asks by itself, with the password it knows. */
-	$: checking = state === 'checking' || ($accessChecking && !key);
+	let checking = $derived(reply === 'checking' || ($accessChecking && !key));
 
 	async function submit() {
-		if (!key.trim() || state === 'checking') return;
-		state = 'checking';
+		if (!key.trim() || reply === 'checking') return;
+		reply = 'checking';
 		const result = await unlock(key);
-		state = result === 'ok' ? 'idle' : result;
+		reply = result === 'ok' ? 'idle' : result;
 		if (result !== 'ok') return;
-		dispatch('ok');
+		onok?.();
 		unlocks.update((n) => n + 1);
 	}
 </script>
 
-<form on:submit|preventDefault={submit}>
+<form onsubmit={prevent(submit)}>
 	<div class="line">
 		<input
 			class="field"
@@ -32,14 +32,14 @@
 			aria-label="Host password"
 			placeholder="Host password"
 			bind:value={key}
-			on:input={() => state !== 'checking' && (state = 'idle')}
+			oninput={() => reply !== 'checking' && (reply = 'idle')}
 		/>
 		<button class="btn btn-main" disabled={!key.trim() || checking}>{checking ? 'Checking…' : 'Unlock'}</button>
 	</div>
-	{#if state === 'wrong'}
-		<p class="answer" role="alert"><span class="dot dot-danger" /> Wrong password</p>
-	{:else if state === 'noAnswer'}
-		<p class="answer" role="alert"><span class="dot dot-danger" /> No answer. Is Froggi running?</p>
+	{#if reply === 'wrong'}
+		<p class="answer" role="alert"><span class="dot dot-danger"></span> Wrong password</p>
+	{:else if reply === 'noAnswer'}
+		<p class="answer" role="alert"><span class="dot dot-danger"></span> No answer. Is Froggi running?</p>
 	{:else}
 		<p class="note">It is in Froggi's settings on the computer</p>
 	{/if}

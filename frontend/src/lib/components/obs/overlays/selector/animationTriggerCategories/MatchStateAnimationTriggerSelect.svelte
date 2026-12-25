@@ -1,59 +1,58 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import {
 		AnimationTrigger,
 		type SelectedAnimationTriggerCondition,
 	} from '$lib/models/types/animationOption';
 	import SelectAnimationTriggerOption from './SelectAnimationTriggerOption.svelte';
 
-	export let selectedOption: SelectedAnimationTriggerCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<AnimationTrigger>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+		onselect: (value: AnimationTrigger) => void;
 	}
+
+	let { selectedOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchBestOfChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchBestOfChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchBestOfChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchGameModeChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchGameModeChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchGameModeChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchPlayer1TagChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchPlayer1TagChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchPlayer1TagChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchPlayer2TagChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchPlayer2TagChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchPlayer2TagChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankPlayer1ConnectCodeChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankPlayer1ConnectCodeChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankPlayer1ConnectCodeChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.SlippiRankPlayer2ConnectCodeChange}
-	bind:selected={selectedOption[AnimationTrigger.SlippiRankPlayer2ConnectCodeChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.SlippiRankPlayer2ConnectCodeChange]}
+	{onselect}
 />
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchPlayer1ScoreChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchPlayer1ScoreChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchPlayer1ScoreChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.MatchPlayer2ScoreChange}
-	bind:selected={selectedOption[AnimationTrigger.MatchPlayer2ScoreChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.MatchPlayer2ScoreChange]}
+	{onselect}
 />

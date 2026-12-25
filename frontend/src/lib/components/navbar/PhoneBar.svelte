@@ -1,6 +1,5 @@
 <script lang="ts">
-	import type { ComponentType } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { House, Lock, Radio, Trophy } from 'lucide-svelte';
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { pathOf } from '$lib/utils/navHistory';
@@ -8,22 +7,23 @@
 	import { chatPhone, isAuthorized, isConnected } from '$lib/utils/store.svelte';
 
 	// At the bottom of a phone: the pages with a word in utils/pages.ts. The others are on Home. Its height is --bar (routes/+layout.svelte).
-	const ICONS: Record<string, ComponentType> = { '/': House, '/obs/dashboard': Trophy, '/live': Radio, '/chat': ChatIcon };
-	$: at = pathOf($page.url);
-	$: places = PHONE_PAGES.filter((p) => p.phone).map(({ path, phone }) => ({
+	const ICONS: Record<string, typeof House | typeof ChatIcon> = { '/': House, '/obs/dashboard': Trophy, '/live': Radio, '/chat': ChatIcon };
+	let at = $derived(pathOf($page.url));
+	let places = $derived(PHONE_PAGES.filter((p) => p.phone).map(({ path, phone }) => ({
 		path, phone,
 		/** Not for this phone yet. It opens anyway: the page says what is missing. */
 		locked: (needsPassword(path) && !$isAuthorized) || (path === '/chat' && $chatPhone?.access !== 'yes'),
-	}));
+	})));
 </script>
 
 <nav class="background-primary-color" class:game={at === '/live'} aria-label="Froggi">
 	{#if $isConnected === false && at !== '/chat'}<p class="gone" role="status">No connection to Froggi, trying again</p>{/if}
 	{#each places as { path, phone, locked } (path)}
+		{@const SvelteComponent = ICONS[path]}
 		<a href={path} aria-current={at === path ? 'page' : undefined}>
 			<span class="icon" class:locked>
-				<svelte:component this={ICONS[path]} size={22} {...path === '/chat' ? { active: at === path } : { strokeWidth: 1.5 }} />
-				{#if path === '/chat' && $chatPhone?.busy && !locked && at !== path}<i class="background-secondary-color" />{/if}
+				<SvelteComponent size={22} {...path === '/chat' ? { active: at === path } : { strokeWidth: 1.5 }} />
+				{#if path === '/chat' && $chatPhone?.busy && !locked && at !== path}<i class="background-secondary-color"></i>{/if}
 			</span>
 			<span class="word" class:locked>{#if locked}<Lock size={11} aria-label="Locked" />{/if}{phone}</span>
 		</a>

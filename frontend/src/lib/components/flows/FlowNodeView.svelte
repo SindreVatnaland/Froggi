@@ -8,17 +8,21 @@
 	import { overlays } from '$lib/utils/store.svelte';
 
 	// Svelte Flow custom node: data = the Froggi flow node (kind + config).
-	export let data: { node: FlowNode };
-	export let selected = false;
+	interface Props {
+		data: { node: FlowNode };
+		selected?: boolean;
+	}
+
+	let { data, selected = false }: Props = $props();
 	/** What each card calls its values (the flow's page). */
 	const names = getContext<Readable<ReturnType<typeof flowNames>>>('flowNames');
 
 	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
-	$: isTimer = data.node.kind === 'action' && data.node.data.type === 'timer';
+	let isTimer = $derived(data.node.kind === 'action' && data.node.data.type === 'timer');
 	// Outputs: And cards → Yes (right) / No (bottom); actions → Continue (right) and, when they can fail,
 	// Error (bottom right; the cards after it get "What went wrong").
-	$: isCondition = data.node.kind === 'condition';
-	$: canFail = data.node.kind === 'action' && FLOW_ERROR_ACTIONS.includes(data.node.data.type);
+	let isCondition = $derived(data.node.kind === 'condition');
+	let canFail = $derived(data.node.kind === 'action' && FLOW_ERROR_ACTIONS.includes(data.node.data.type));
 </script>
 
 <!-- Timer cards look different: the cards after them run later. -->

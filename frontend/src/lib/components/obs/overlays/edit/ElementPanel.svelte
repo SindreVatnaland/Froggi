@@ -9,21 +9,33 @@
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
 	import StylingSelect from '../selector/StylingSelect.svelte';
 	import { fixTransition } from './fixTransition';
-	import { getNewElementPayload } from './OverlayHandler.svelte';
+	import { changeItem, getNewElementPayload } from './OverlayHandler.svelte';
 	import { panelDraft, saveNow } from './panelDraft';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The selected element's settings. Made anew for every element ({#key} in Edit.svelte). */
-	export let overlayId: string;
-	export let item: GridContentItem;
-	export let place: (box: { x?: number; y?: number; w?: number; h?: number }) => void;
-	export let duplicate: () => void;
-	export let remove: () => void;
+	interface Props {
+		overlayId: string;
+		item: GridContentItem;
+		place: (box: { x?: number; y?: number; w?: number; h?: number }) => void;
+		duplicate: () => void;
+		remove: () => void;
+	}
+
+	let {
+		overlayId,
+		item,
+		place,
+		duplicate,
+		remove
+	}: Props = $props();
 
 	const scene = $statsScene;
+	// svelte-ignore state_referenced_locally
 	const id = item.id;
-	let elementId: CustomElement;
-	let payload: ElementPayload;
-	let choosing = false;
+	let elementId: CustomElement = $state()!;
+	let payload: ElementPayload = $state()!;
+	let choosing = $state(false);
 
 	const load = () => {
 		elementId = item.elementId;
@@ -32,19 +44,12 @@
 	load();
 
 	const put = () => {
-		const layer = $overlays[overlayId]?.[scene]?.layers.find((l) => l.items.some((i) => i.id === id));
-		if (!layer) return;
-		const at = layer.items.findIndex((i) => i.id === id);
-		const next = fixTransition({ ...layer.items[at], elementId, data: cloneDeep(payload) });
-		layer.items[at] = next;
-		$overlays = $overlays;
-		return [next.elementId, next.data];
+		let next: GridContentItem | undefined;
+		changeItem(overlayId, scene, id, (at) => (next = fixTransition({ ...at, elementId, data: $state.snapshot(payload) as ElementPayload })));
+		return next && [next.elementId, next.data];
 	};
 	const send = () => $electronEmitter.emit('SceneUpdate', overlayId, scene, $overlays[overlayId][scene]);
 	const draft = panelDraft(put, send, load);
-	$: if (elementId === CustomElement.CustomBoxIframe && item.elementId !== elementId) payload.zoom ??= 100;
-	$: draft.incoming([item.elementId, item.data]);
-	$: draft.changed([elementId, payload]);
 	onDestroy(saveNow);
 
 	const BOX: { key: 'x' | 'y' | 'w' | 'h'; label: string; title: string; max: number }[] = [
@@ -56,22 +61,26 @@
 	const typed = (key: string, value: number) => {
 		if (!Number.isNaN(value)) place({ [key]: value }); // an empty field waits for the next digit
 	};
+
+	watch(() => elementId, () => { if (elementId === CustomElement.CustomBoxIframe && item.elementId !== elementId) payload.zoom ??= 100; });
+	watch(() => [item.elementId, item.data], draft.incoming);
+	watch(() => $state.snapshot([elementId, payload]), draft.changed);
 </script>
 
-<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="panel" on:input|capture={draft.touch} on:change|capture={draft.touch} on:click|capture={draft.touch}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="panel" oninputcapture={draft.touch} onchangecapture={draft.touch} onclickcapture={draft.touch}>
 <div class="settings">
-	<header><span title={elementName(item)}>{elementName(item)}</span><button class="btn" on:click={() => (choosing = true)}>Change</button></header>
+	<header><span title={elementName(item)}>{elementName(item)}</span><button class="btn" onclick={() => (choosing = true)}>Change</button></header>
 	<div class="box">
 		{#each BOX as { key, label, title, max } (key)}
-			<label class="inset" {title}><span>{label}</span><input type="number" min={0} {max} value={item[COL][key]} on:input={(e) => typed(key, e.currentTarget.valueAsNumber)} /></label>
+			<label class="inset" {title}><span>{label}</span><input type="number" min={0} {max} value={item[COL][key]} oninput={(e) => typed(key, e.currentTarget.valueAsNumber)} /></label>
 		{/each}
 	</div>
 	<StylingSelect bind:selectedElementId={elementId} bind:payload selectedItemId={id} />
 </div>
 <footer>
-	<button class="btn" on:click={duplicate}>Duplicate</button>
-	<button class="btn" on:click={remove}>Delete</button>
+	<button class="btn" onclick={duplicate}>Duplicate</button>
+	<button class="btn" onclick={remove}>Delete</button>
 </footer>
 <ElementSelectModal title="Change element" bind:selectedElementId={elementId} bind:open={choosing} />
 </div>

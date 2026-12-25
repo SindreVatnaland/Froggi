@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from './SelectVisibilityOption.svelte';
 	import { VisibilityOption as Option, type SelectedVisibilityCondition } from '$lib/models/types/animationOption';
 	import { STRIKE_STAGES } from '$lib/utils/strikeStageStatus';
 
-	export let selectedVisibilityOption: SelectedVisibilityCondition;
-	const dispatch = createEventDispatcher();
-	const select = (event: CustomEvent<Option>) => dispatch('select', event.detail);
+	interface Props {
+		selectedVisibilityOption: SelectedVisibilityCondition;
+		onselect: (value: Option) => void;
+	}
+
+	let { selectedVisibilityOption = $bindable(), onselect }: Props = $props();
 
 	const HINTS: Partial<Record<Option, string>> = {
 		[Option.StrikePhaseRpsResult]: 'To strike first or second',
@@ -41,7 +43,7 @@
 	{#each groups as { title, options } (title)}
 		<p class="heading">{title}</p>
 		{#each options as value (value)}
-			<SelectOption {value} description={HINTS[value]} bind:selected={selectedVisibilityOption[value]} on:select={select} />
+			<SelectOption {value} description={HINTS[value]} selected={selectedVisibilityOption[value]} {onselect} />
 		{/each}
 	{/each}
 </div>

@@ -15,41 +15,52 @@
 	// Iron Man elements 9011–9018 (utils/ironmanElements.ts). Player 1 = you, Player 2 = the opponent
 	// (nothing in solo). The roster shows only the characters and which are out — names, counts and the
 	// progress bar are their own elements.
-	export let dataItem: GridContentItem;
-	export let preview: boolean;
-	export let style: GridContentItemStyle;
-	export let session: IronManSession | null;
-	export let currentChar: { localCharId: number | null; oppCharId: number | null };
-	/** Biggest icon, in px of this overlay (96 px at 1080p). */
-	export let maxIcon: number;
+	interface Props {
+		dataItem: GridContentItem;
+		preview: boolean;
+		style: GridContentItemStyle;
+		session: IronManSession | null;
+		currentChar: { localCharId: number | null; oppCharId: number | null };
+		/** Biggest icon, in px of this overlay (96 px at 1080p). */
+		maxIcon: number;
+	}
 
-	$: id = dataItem.elementId;
-	$: player = [
+	let {
+		dataItem,
+		preview,
+		style,
+		session,
+		currentChar,
+		maxIcon
+	}: Props = $props();
+
+	let id = $derived(dataItem.elementId);
+	let player = $derived([
 		CustomElement.IronManPlayer1Roster,
 		CustomElement.IronManPlayer1ProgressBar,
 		CustomElement.IronManPlayer1CharacterTotal,
 		CustomElement.IronManPlayer1CharactersRemaining,
 	].includes(id)
 		? 1
-		: 2;
+		: 2);
 	/** The editor and previews show a sample while no game runs. */
-	$: sample = preview && !session;
-	$: settings = sample ? PREVIEW_IRONMAN_SETTINGS : session?.settings;
-	$: variant = settings?.variant ?? 'standard';
-	$: roster = sample
+	let sample = $derived(preview && !session);
+	let settings = $derived(sample ? PREVIEW_IRONMAN_SETTINGS : session?.settings);
+	let variant = $derived(settings?.variant ?? 'standard');
+	let roster = $derived(sample
 		? previewIronManRoster(player === 1 ? 3 : 5)
 		: player === 1
 			? session?.localRoster ?? null
 			: session?.role !== 'solo'
 				? session?.opponentRoster ?? null
-				: null;
-	$: total = roster?.slots.length ?? 0;
-	$: pct = total ? Math.min(100, (rosterProgress(roster, variant) / total) * 100) : 0;
+				: null);
+	let total = $derived(roster?.slots.length ?? 0);
+	let pct = $derived(total ? Math.min(100, (rosterProgress(roster, variant) / total) * 100) : 0);
 
 	const GAP = 4;
-	let width = 0;
-	let height = 0;
-	$: fit = fitRosterGrid(total, width, height, GAP, maxIcon);
+	let width = $state(0);
+	let height = $state(0);
+	let fit = $derived(fitRosterGrid(total, width, height, GAP, maxIcon));
 </script>
 
 {#if settings && roster}
@@ -74,7 +85,7 @@
 		<!-- Element styling (background, border…) wraps the bar; the track itself stays visible. -->
 		<div class="w-full h-full" style={style.cssValue}>
 			<div class="im-pb">
-				<div class="im-pb-fill" class:im-pb-fill--opp={player === 2} style="width:{pct}%" />
+				<div class="im-pb-fill" class:im-pb-fill--opp={player === 2} style="width:{pct}%"></div>
 			</div>
 		</div>
 	{:else if id === CustomElement.IronManPlayer1CharacterTotal || id === CustomElement.IronManPlayer2CharacterTotal}

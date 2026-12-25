@@ -1,15 +1,25 @@
 <script lang="ts">
 	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { type Stage } from '@slippi/slippi-js';
+	import type { Stage } from '@slippi/slippi-js';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let stageId: Stage | undefined | null;
-	export let fallbackStageId: Stage | undefined | null = null;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview?: boolean;
+		style: GridContentItemStyle;
+		stageId: Stage | undefined | null;
+		fallbackStageId?: Stage | undefined | null;
+	}
 
-	let stage = defaultPreview ? fallbackStageId : stageId;
+	let {
+		dataItem,
+		defaultPreview = false,
+		style,
+		stageId,
+		fallbackStageId = null
+	}: Props = $props();
+
+	let stage = $derived(defaultPreview ? fallbackStageId : stageId);
 </script>
 
 {#if stage}

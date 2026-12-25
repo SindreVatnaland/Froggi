@@ -8,18 +8,30 @@
 	import Player1Controller from './InGame/Player1Controller.svelte';
 	import Player2Controller from './InGame/Player2Controller.svelte';
 	import type { FrameEntryType } from '../../../../models/types/slippiTypes';
-	import { CurrentPlayer, GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer, GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let gameFrame: FrameEntryType | null | undefined;
-	export let currentPlayer: CurrentPlayer;
-	export let currentPlayers: Player[];
-	export let gameSettings: GameStartTypeExtended;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		gameFrame: FrameEntryType | null | undefined;
+		currentPlayer: CurrentPlayer;
+		currentPlayers: Player[];
+		gameSettings: GameStartTypeExtended;
+	}
 
-	$: player1 = currentPlayers.at(0);
-	$: player2 = currentPlayers.at(1);
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		gameFrame,
+		currentPlayer,
+		currentPlayers,
+		gameSettings
+	}: Props = $props();
+
+	let player1 = $derived(currentPlayers.at(0));
+	let player2 = $derived(currentPlayers.at(1));
 </script>
 
 <GameCustomHud {dataItem} {defaultPreview} {style} {gameFrame} {gameSettings} />

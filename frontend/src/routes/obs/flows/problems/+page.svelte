@@ -11,9 +11,9 @@
 		$electronEmitter.emit('FlowFailuresRequest');
 	});
 
-	$: problems = flowProblems($flows, $flowFailures, $secrets);
-	$: errors = problems.filter((p) => p.kind !== 'scene');
-	$: scenes = problems.filter((p) => p.kind === 'scene');
+	let problems = $derived(flowProblems($flows, $flowFailures, $secrets));
+	let errors = $derived(problems.filter((p) => p.kind !== 'scene'));
+	let scenes = $derived(problems.filter((p) => p.kind === 'scene'));
 	const time = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString() : '');
 </script>
 
@@ -25,12 +25,12 @@
 	{#if errors.length}
 		<div class="head">
 			<h2 class="heading">Errors</h2>
-			{#if $flowFailures.length}<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowFailuresClear')}>Clear</button>{/if}
+			{#if $flowFailures.length}<button class="btn-quiet" onclick={() => $electronEmitter.emit('FlowFailuresClear')}>Clear</button>{/if}
 		</div>
 		<div class="frame">
 			{#each errors as p, i (i)}
 				<div class="row">
-					<span class="dot dot-danger" />
+					<span class="dot dot-danger"></span>
 					<span class="grow">{@html keyHtml(p.message, wholeFlow($flows.find((f) => f.id === p.flowId)))}{#if p.at}<span class="note block">{time(p.at)}</span>{/if}</span>
 					{#if p.flowId && $flows.some((f) => f.id === p.flowId)}<a class="btn" href="/obs/flows/{p.flowId}">Open</a>{/if}
 				</div>
@@ -41,11 +41,11 @@
 	{#if scenes.length}
 		<div class="head">
 			<h2 class="heading">No flow switches to</h2>
-			<button class="btn-quiet" on:click={() => $electronEmitter.emit('FlowRestoreSceneDefault')}>Restore Froggi's own scene flow</button>
+			<button class="btn-quiet" onclick={() => $electronEmitter.emit('FlowRestoreSceneDefault')}>Restore Froggi's own scene flow</button>
 		</div>
 		<div class="frame">
 			{#each scenes as p (p.scene)}
-				<div class="row"><span class="dot dot-warning" /> <span class="grow">{p.scene ? SCENE_NAMES[p.scene] : p.message}</span></div>
+				<div class="row"><span class="dot dot-warning"></span> <span class="grow">{p.scene ? SCENE_NAMES[p.scene] : p.message}</span></div>
 			{/each}
 		</div>
 	{/if}

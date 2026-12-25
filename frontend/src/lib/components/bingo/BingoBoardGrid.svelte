@@ -3,47 +3,61 @@
 	import { scale } from 'svelte/transition';
 	import { flip } from 'svelte/animate';
 	import { quintOut, backOut } from 'svelte/easing';
-	import { createEventDispatcher, onDestroy } from 'svelte';
 	import { tooltip } from 'svooltip';
 	import { breakable, fitText } from '$lib/utils/fitText';
 
 	// A bingo card: ink on paper, and a round stamp on every tile that is done. Yellow is yours, the muted one is the
 	// friend's. It has no background of its own: whatever it lies on gives it paper (--primary-color).
-	export let tiles: BingoTile[];
-	export let size: number;
-	export let role: string = 'solo';
-	export let localWinTiles: Set<number> = new Set();
-	export let oppWinTiles: Set<number> = new Set();
-	/** Row Control: the rows and columns somebody holds. */
-	export let localControlledLines: BingoControlledLine[] = [];
-	export let oppControlledLines: BingoControlledLine[] = [];
-	/** Dev version: the left half of a tile completes it for me, the right half for the friend. */
-	export let devMode: boolean = false;
-	/** Tiles on their way out after a win. */
-	export let exitingBoxIndices: Set<number> = new Set();
-	export let isLocalWinner: boolean = false;
-	/** The tiles come in one by one. */
-	export let animateEntry: boolean = false;
+	interface Props {
+		tiles: BingoTile[];
+		size: number;
+		role?: string;
+		localWinTiles?: Set<number>;
+		oppWinTiles?: Set<number>;
+		/** Row Control: the rows and columns somebody holds. */
+		localControlledLines?: BingoControlledLine[];
+		oppControlledLines?: BingoControlledLine[];
+		/** Dev version: the left half of a tile completes it for me, the right half for the friend. */
+		devMode?: boolean;
+		/** Tiles on their way out after a win. */
+		exitingBoxIndices?: Set<number>;
+		isLocalWinner?: boolean;
+		/** The tiles come in one by one. */
+		animateEntry?: boolean;
+		ondevsimulate?: (instanceId: string, player: 'local' | 'opponent') => void;
+	}
 
-	const dispatch = createEventDispatcher<{
-		devsimulate: { instanceId: string; player: 'local' | 'opponent' };
-	}>();
+	let {
+		tiles,
+		size,
+		role = 'solo',
+		localWinTiles = new Set(),
+		oppWinTiles = new Set(),
+		localControlledLines = [],
+		oppControlledLines = [],
+		devMode = false,
+		exitingBoxIndices = new Set(),
+		isLocalWinner = false,
+		animateEntry = false,
+		ondevsimulate
+	}: Props = $props();
+
 
 	const CHAR_FALLBACK: Record<number, number> = { 19: 18 };
 	const charIcon = (id: number) => `/image/characters/css/${CHAR_FALLBACK[id] ?? id}.png`;
 
-	$: lines = [
+	let lines = $derived([
 		...localControlledLines.map((line) => ({ ...line, who: 'local' })),
 		...oppControlledLines.map((line) => ({ ...line, who: 'opponent' })),
-	];
+	]);
 
 	// Text, pictures and stamps go by the size of a tile: the board fits a phone, a stream or a black bar beside the game.
-	let width = 0;
-	let height = 0;
-	$: tileSize = Math.min(width, height) / size;
+	let width = $state(0);
+	let height = $state(0);
+	let tileSize = $derived(Math.min(width, height) / size);
 	/** `room`: the part of the tile's height the text may take. Tiles that aren't square use their longer side too. */
-	$: fontSize = (text: string, room: number) =>
-		fitText(text, (width / size) * 0.8, (height / size) * room, (Math.sqrt(width * height) / size) * 0.16);
+	let fontSize = $derived((text: string, room: number) =>
+		fitText(text, (width / size) * 0.8, (height / size) * room, (Math.sqrt(width * height) / size) * 0.16));
 
 	function charLabelPrefix(label: string): string {
 		const idx = label.lastIndexOf(' as ');
@@ -59,18 +73,18 @@
 	function handleClick(e: MouseEvent, instanceId: string) {
 		if (!devMode) return;
 		const el = e.currentTarget as HTMLElement;
-		dispatch('devsimulate', { instanceId, player: e.offsetX < el.offsetWidth / 2 ? 'local' : 'opponent' });
+		ondevsimulate?.(instanceId, e.offsetX < el.offsetWidth / 2 ? 'local' : 'opponent');
 	}
 
-	let now = Date.now();
-	let clock: ReturnType<typeof setInterval> | undefined;
-	$: hasFrozen = tiles.some((tile) => tile.frozen && tile.frozenUntil);
-	$: {
-		clearInterval(clock);
+	let now = $state(Date.now());
+	let hasFrozen = $derived(tiles.some((tile) => tile.frozen && tile.frozenUntil));
+
+	$effect(() => {
+		if (!hasFrozen) return;
 		now = Date.now();
-		if (hasFrozen) clock = setInterval(() => (now = Date.now()), 1000);
-	}
-	onDestroy(() => clearInterval(clock));
+		const clock = setInterval(() => (now = Date.now()), 1000);
+		return () => clearInterval(clock);
+	});
 </script>
 
 <div class="board" style="--cols:{size};--tile:{tileSize}px" bind:clientWidth={width} bind:clientHeight={height}>
@@ -80,15 +94,15 @@
 				<div
 					class="line line--{line.who}"
 					style={line.type === 'row' ? `grid-row:${line.index + 1};grid-column:1/-1` : `grid-row:1/-1;grid-column:${line.index + 1}`}
-					in:scale={{ duration: 300, start: 0.9 }}
-				/>
+					in:scale|global={{ duration: 300, start: 0.9 }}
+				></div>
 			{/each}
 		</div>
 	{/if}
 	<div class="grid tiles">
 		{#each tiles as tile, i (tile.instanceId)}
 			{@const leaves = exitingBoxIndices.has(i)}
-			<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
+			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 			<div
 				class="tile"
 				class:tile--won={localWinTiles.has(i)}
@@ -99,17 +113,17 @@
 				class:tile--frozen-for-me={tile.frozen && frozenForMe(tile)}
 				class:tile--dev={devMode}
 				use:tooltip={{ content: tile.description, placement: 'top', delay: [400, 0] }}
-				on:click={(e) => handleClick(e, tile.instanceId)}
+				onclick={(e) => handleClick(e, tile.instanceId)}
 				animate:flip={{ duration: 250, easing: quintOut }}
-				in:scale={animateEntry
+				in:scale|global={animateEntry
 					? { delay: i * 35, duration: 220, start: 0.3, easing: backOut }
 					: { duration: 0 }}
 			>
 				{#if tile.completedBy}
-					<div class="stamp stamp--{tile.completedBy}" in:scale={{ duration: 260, start: 1.5, easing: backOut }} />
+					<div class="stamp stamp--{tile.completedBy}" in:scale|global={{ duration: 260, start: 1.5, easing: backOut }}></div>
 				{/if}
 				{#key tile.challengeId}
-					<div class="inner" in:scale={{ duration: animateEntry ? 220 : 0, start: 0.7 }}>
+					<div class="inner" in:scale|global={{ duration: animateEntry ? 220 : 0, start: 0.7 }}>
 						{#if tile.challengeId === 'win_with_character' && tile.params.characterId != null}
 							{@const prefix = tile.target <= 1 ? 'Win as' : charLabelPrefix(tile.label)}
 							<span class="label" style="font-size:{fontSize(prefix, 0.3)}px">{prefix}</span>
@@ -121,21 +135,21 @@
 					</div>
 				{/key}
 				{#if counts(tile)}
-					<div class="progress" style="width:{pct(tile)}%" />
+					<div class="progress" style="width:{pct(tile)}%"></div>
 					{#if tile.challengeId !== 'win_with_character' || tile.target > 1}
 						<span class="count">{tile.progress}/{tile.target}</span>
 					{/if}
 				{/if}
 				{#if tile.frozen}
 					{@const seconds = tile.frozenUntil ? Math.max(0, Math.ceil((tile.frozenUntil - now) / 1000)) : 0}
-					<div class="ice" in:scale={{ duration: 260, start: 1.2 }}>
+					<div class="ice" in:scale|global={{ duration: 260, start: 1.2 }}>
 						<span>❄</span>
 						{#if seconds > 0}<span class="seconds">{seconds}s</span>{/if}
 					</div>
 				{/if}
 				{#if devMode}
-					<div class="half half--left" />
-					<div class="half half--right" />
+					<div class="half half--left"></div>
+					<div class="half half--right"></div>
 				{/if}
 			</div>
 		{/each}

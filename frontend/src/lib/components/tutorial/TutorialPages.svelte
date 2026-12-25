@@ -1,12 +1,16 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import Page from '$lib/components/Page.svelte';
 
-	export let heading = 'Tutorial';
-	export let scenes: { title: string; component: any; props?: Record<string, unknown> }[] = [];
+	interface Props {
+		heading?: string;
+		scenes?: { title: string; component: any; props?: Record<string, unknown> }[];
+	}
 
-	let pageIndex = Number($page.url.searchParams.get('page') || 0);
-	let top: HTMLElement;
+	let { heading = 'Tutorial', scenes = [] }: Props = $props();
+
+	let pageIndex = $state(Number($page.url.searchParams.get('page') || 0));
+	let top: HTMLElement = $state()!;
 
 	function show(index: number) {
 		if (index < 0 || index >= scenes.length) return;
@@ -20,24 +24,27 @@
 	}
 </script>
 
-<svelte:window on:keydown={handleKeyPress} />
+<svelte:window onkeydown={handleKeyPress} />
 
 <div bind:this={top}>
 	<Page title={heading}>
-		<span slot="actions" class="note">{pageIndex + 1} of {scenes.length}</span>
+		{#snippet actions()}
+				<span class="note">{pageIndex + 1} of {scenes.length}</span>
+			{/snippet}
 		<div class="tutorial-content">
 			{#key pageIndex}
 				{#if scenes[pageIndex]}
-					<svelte:component this={scenes[pageIndex].component} {...scenes[pageIndex].props ?? {}} />
+					{@const SvelteComponent = scenes[pageIndex].component}
+					<SvelteComponent {...scenes[pageIndex].props ?? {}} />
 				{/if}
 			{/key}
 		</div>
 		<div class="steps">
-			<button disabled={pageIndex === 0} class="btn" on:click={() => show(pageIndex - 1)}>Previous</button>
+			<button disabled={pageIndex === 0} class="btn" onclick={() => show(pageIndex - 1)}>Previous</button>
 			{#each scenes as scene, i}
-				<button class="step" class:step--done={i <= pageIndex} title="{i + 1}. {scene.title}" aria-label="Step {i + 1}: {scene.title}" on:click={() => show(i)} />
+				<button class="step" class:step--done={i <= pageIndex} title="{i + 1}. {scene.title}" aria-label="Step {i + 1}: {scene.title}" onclick={() => show(i)}></button>
 			{/each}
-			<button disabled={pageIndex === scenes.length - 1} class="btn btn-main" on:click={() => show(pageIndex + 1)}>Next</button>
+			<button disabled={pageIndex === scenes.length - 1} class="btn btn-main" onclick={() => show(pageIndex + 1)}>Next</button>
 		</div>
 	</Page>
 </div>

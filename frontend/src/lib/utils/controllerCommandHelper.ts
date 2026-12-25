@@ -1,5 +1,5 @@
-import { ControllerCommand } from '../models/types/commandTypes';
-import { ControllerButtons, PlayerController } from '../models/types/controller';
+import type { ControllerCommand } from '../models/types/commandTypes';
+import type { ControllerButtons, PlayerController } from '../models/types/controller';
 import { isMatch } from 'lodash';
 
 const removeFalseValues = (buttonInputs: ControllerButtons) => {

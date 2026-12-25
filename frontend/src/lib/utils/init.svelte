@@ -1,11 +1,9 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { initElectronEvents, initWebSocket } from '$lib/utils/initEventListener.svelte';
 	import { isBrowser, isElectron } from '$lib/utils/store.svelte';
 	import { getElectronEmitter } from '$lib/utils/fetchSubscriptions.svelte';
-	import { extendStringFormat } from './extendString';
 
 	export const initClient = async () => {
-		extendStringFormat();
 		await initLogging();
 		await initErrorReporting();
 		await initDevices();

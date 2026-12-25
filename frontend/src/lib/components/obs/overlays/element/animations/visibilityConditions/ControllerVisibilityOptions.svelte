@@ -1,5 +1,5 @@
-<script lang="ts" context="module">
-	import { SelectedVisibilityCondition, VisibilityToggle } from '$lib/models/types/animationOption';
+<script lang="ts" module>
+	import { type SelectedVisibilityCondition, VisibilityToggle } from '$lib/models/types/animationOption';
 	import type { CurrentPlayer, Player } from '$lib/models/types/slippiData';
 	import type { PlayerController } from '$lib/models/types/controller';
 	import type { FrameEntryType } from '../../../../../../models/types/slippiTypes';

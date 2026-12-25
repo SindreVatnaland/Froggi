@@ -1,4 +1,4 @@
-import { build, files, version } from '$service-worker';
+import { version } from '$app/env';
 
 // Create a unique cache name for this deployment
 const CACHE = `cache-v${version}`;

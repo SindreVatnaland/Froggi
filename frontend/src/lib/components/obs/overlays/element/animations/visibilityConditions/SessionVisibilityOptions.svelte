@@ -1,20 +1,20 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import {
-		SelectedVisibilityCondition,
+		type SelectedVisibilityCondition,
 		VisibilityOption,
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
-	import type { Session } from '$lib/models/types/slippiData';
+	import type { SessionStats } from '$lib/models/types/slippiData';
 
 	export const sessionVisibilityOption = (
 		option: SelectedVisibilityCondition,
-		session: Session | undefined,
+		session: SessionStats | undefined,
 	) => {
-		const wins = (session?.currentRankStats.wins ?? 0) - (session?.startRankStats.wins ?? 0);
+		const wins = (session?.currentRankStats?.wins ?? 0) - (session?.startRankStats?.wins ?? 0);
 		const losses =
-			(session?.currentRankStats.losses ?? 0) - (session?.startRankStats.losses ?? 0);
+			(session?.currentRankStats?.losses ?? 0) - (session?.startRankStats?.losses ?? 0);
 		const rating =
-			(session?.currentRankStats.rating ?? 0) - (session?.startRankStats.rating ?? 0);
+			(session?.currentRankStats?.rating ?? 0) - (session?.startRankStats?.rating ?? 0);
 
 		if (option[VisibilityOption.SessionPositiveWinRate] === VisibilityToggle.True)
 			if (wins >= losses) return true;

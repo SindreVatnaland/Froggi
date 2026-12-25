@@ -6,12 +6,23 @@
 
 	// Edge cancels (successful / slow) and edgeguards (successful / attempts / %) for Player 1/2 —
 	// this game or summed over the set. Players follow the element's slot (Styling → Player).
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let currentPlayers: Player[];
-	export let postGame: GameStats | undefined;
-	export let matchStats: MatchStats | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		currentPlayers: Player[];
+		postGame: GameStats | undefined;
+		matchStats: MatchStats | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		currentPlayers,
+		postGame,
+		matchStats
+	}: Props = $props();
 
 	// Placeholders: Player 1 ahead, set values ≈ a 3-game set.
 	const PREVIEW: Record<'game' | 'match', Record<EdgeStatMetric, [string, string]>> = {
@@ -36,7 +47,7 @@
 			case 'EdgeguardPercent': return edgeGuard?.totalAttempts ? `${Math.round(edgeGuard.successfulAttemptsPercent)}%` : '–';
 		}
 	}
-	$: text = textFor(dataItem.elementId, currentPlayers, postGame, matchStats);
+	let text = $derived(textFor(dataItem.elementId, currentPlayers, postGame, matchStats));
 </script>
 
 <TextElement {style} {dataItem}>{text}</TextElement>

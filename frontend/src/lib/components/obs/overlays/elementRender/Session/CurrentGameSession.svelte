@@ -4,19 +4,23 @@
 	import { sessionStats } from '$lib/utils/store.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+	}
 
-	$: wins =
-		Number($sessionStats?.currentRankStats?.wins) - Number($sessionStats?.startRankStats?.wins);
-	$: losses =
-		Number($sessionStats?.currentRankStats?.losses) -
-		Number($sessionStats?.startRankStats?.losses);
-	$: numberOfGames = (wins ?? 0) + (losses ?? 0);
-	$: rating =
-		Number($sessionStats?.currentRankStats?.rating) -
-		Number($sessionStats?.startRankStats?.rating);
+	let { dataItem, defaultPreview, style }: Props = $props();
+
+	let wins =
+		$derived(Number($sessionStats?.currentRankStats?.wins) - Number($sessionStats?.startRankStats?.wins));
+	let losses =
+		$derived(Number($sessionStats?.currentRankStats?.losses) -
+		Number($sessionStats?.startRankStats?.losses));
+	let numberOfGames = $derived((wins ?? 0) + (losses ?? 0));
+	let rating =
+		$derived(Number($sessionStats?.currentRankStats?.rating) -
+		Number($sessionStats?.startRankStats?.rating));
 </script>
 
 {#if dataItem?.elementId === CustomElement.SessionWins}

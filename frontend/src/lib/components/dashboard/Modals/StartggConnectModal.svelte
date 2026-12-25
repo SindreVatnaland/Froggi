@@ -1,15 +1,20 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { electronEmitter, startgg } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let open: boolean;
-	let token = '';
-	let asking = false;
+	interface Props {
+		open: boolean;
+	}
+
+	let { open = $bindable() }: Props = $props();
+	let token = $state('');
+	let asking = $state(false);
 	const clear = () => {
 		token = '';
 		asking = false;
 	};
-	$: if (open) clear();
 
 	const connect = () => {
 		asking = true;
@@ -21,11 +26,15 @@
 		asking = false;
 		if (user) open = false;
 	};
-	$: answered($startgg?.user, $startgg?.problem);
+
+	watch(() => open, (now) => {
+		if (now) clear();
+	});
+	watch(() => [$startgg?.user, $startgg?.problem] as const, ([user, problem]) => answered(user, problem));
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
-	<form class="dialog" on:submit|preventDefault={connect}>
+<Modal {open} onclose={() => (open = false)}>
+	<form class="dialog" onsubmit={prevent(connect)}>
 		<p class="dialog-title">Connect start.gg</p>
 		<ol>
 			<li>On start.gg, click your picture at the bottom left, then <a class="underline" href="https://start.gg/admin/profile/developer" target="_blank" rel="noreferrer">Developer Settings</a>.</li>
@@ -35,11 +44,11 @@
 			</li>
 		</ol>
 		{#if $startgg?.problem && !asking && !$startgg.user}
-			<p class="status"><span class="dot dot-danger" /> {$startgg.problem}</p>
+			<p class="status"><span class="dot dot-danger"></span> {$startgg.problem}</p>
 		{/if}
 		<p class="note">It works like your password and stays on this computer.</p>
 		<div class="dialog-actions">
-			<button class="btn" type="button" on:click={() => (open = false)}>Cancel</button>
+			<button class="btn" type="button" onclick={() => (open = false)}>Cancel</button>
 			<button class="btn btn-main" disabled={!token.trim() || asking}>{asking ? 'Connecting…' : 'Connect'}</button>
 		</div>
 	</form>

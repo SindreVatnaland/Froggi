@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { type Stage } from '@slippi/slippi-js';
+	import type { Stage } from '@slippi/slippi-js';
 
-	export { _class as class };
-	export let objectFit: 'contain' | 'cover' = 'contain';
-	export let stageId: Stage | undefined | null;
-	let _class: string;
+	interface Props {
+		objectFit?: 'contain' | 'cover';
+		stageId: Stage | undefined | null;
+		class: string;
+	}
+
+	let { objectFit = 'contain', stageId, class: _class }: Props = $props();
 </script>
 
 <div class={`w-full h-full flex ${_class} overflow-hidden`}>

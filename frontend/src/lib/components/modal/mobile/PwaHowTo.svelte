@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 
-	let deviceType: 'iOS' | 'Android' | 'other' = 'other';
+	let deviceType: 'iOS' | 'Android' | 'other' = $state('other');
 
 	onMount(() => {
 		// Check if window and navigator are available

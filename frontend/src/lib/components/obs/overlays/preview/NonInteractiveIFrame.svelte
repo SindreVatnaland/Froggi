@@ -2,26 +2,36 @@
 	import { urls } from '$lib/utils/store.svelte';
 	import { pageScale } from '$lib/utils/pageZoom';
 
-	let _class: string = '';
-	let _style: string = '';
-	export { _class as class };
-	export { _style as style };
-	export let src: string;
-	export let title: string;
-	export let isElement: boolean = false;
-	/** Web page element: its place on the grid and its zoom in percent. */
-	export let box = { w: 1, h: 1 };
-	export let zoom: number | undefined = undefined;
+	interface Props {
+		class?: string;
+		style?: string;
+		src: string;
+		title: string;
+		isElement?: boolean;
+		/** Web page element: its place on the grid and its zoom in percent. */
+		box?: any;
+		zoom?: number | undefined;
+	}
 
-	$: isSameOrigin = !!$urls && (
+	let {
+		class: _class = '',
+		style: _style = '',
+		src,
+		title,
+		isElement = false,
+		box = { w: 1, h: 1 },
+		zoom = undefined
+	}: Props = $props();
+
+	let isSameOrigin = $derived(!!$urls && (
 		src.includes($urls.local.split('://')[1]) ||
 		src.includes($urls.external.split('://')[1])
-	) && isElement;
+	) && isElement);
 
-	let itemWidth = 0;
-	let itemHeight = 0;
+	let itemWidth = $state(0);
+	let itemHeight = $state(0);
 
-	$: scale = pageScale(itemWidth, itemHeight, box, zoom);
+	let scale = $derived(pageScale(itemWidth, itemHeight, box, zoom));
 </script>
 
 {#if isSameOrigin}
@@ -44,8 +54,8 @@
 				allowtransparency={true}
 				allow="autoplay; encrypted-media"
 				sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
-			/>
+			></iframe>
 		{/if}
-		<div class="w-full h-full absolute z-2" />
+		<div class="w-full h-full absolute z-2"></div>
 	</div>
 {/if}

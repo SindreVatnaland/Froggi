@@ -1,8 +1,12 @@
 <script lang="ts">
 	/** The chat bubble with the star that says it is an AI. */
-	export let size: number = 22;
-	/** The chat is open. */
-	export let active: boolean = false;
+	interface Props {
+		size?: number;
+		/** The chat is open. */
+		active?: boolean;
+	}
+
+	let { size = 22, active = false }: Props = $props();
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

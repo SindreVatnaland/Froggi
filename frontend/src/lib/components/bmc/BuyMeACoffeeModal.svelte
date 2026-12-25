@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	import { writable } from 'svelte/store';
 	/** Open the Buy Me a Coffee modal from anywhere (navbar button, Home card). */
 	export const bmcOpen = writable(false);
@@ -23,18 +23,18 @@
 </script>
 
 {#if $bmcOpen}
-	<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-	<div class="bmc-backdrop" on:click|self={close} on:keydown={(e) => e.key === 'Escape' && close()} transition:fade={{ duration: 150 }}>
-		<div class="dialog bmc-modal" in:fly={{ y: 16, duration: 200 }}>
+	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+	<div class="bmc-backdrop" onclick={(e) => e.target === e.currentTarget && close()} onkeydown={(e) => e.key === 'Escape' && close()} transition:fade|global={{ duration: 150 }}>
+		<div class="dialog bmc-modal" in:fly|global={{ y: 16, duration: 200 }}>
 			<div class="bmc-head">
 				<span class="bmc-title"><img src="/image/icons/bmc-cup-yellow.svg" alt="" /><span class="font-cookie">Buy me a coffee</span></span>
-				<button class="btn-quiet" on:click={close} aria-label="Close"><X size={16} /></button>
+				<button class="btn-quiet" onclick={close} aria-label="Close"><X size={16} /></button>
 			</div>
 			<p>Froggi is free. If it helps your stream or tournament, a coffee keeps it going. Thank you!</p>
 			<div class="bmc-embed">
-				<iframe title="Buy me a coffee" src={BMC_EMBED} loading="lazy" />
+				<iframe title="Buy me a coffee" src={BMC_EMBED} loading="lazy"></iframe>
 			</div>
-			<button class="bmc bmc-cta" on:click={openBmc}>
+			<button class="bmc bmc-cta" onclick={openBmc}>
 				<img src="/image/icons/bmc-cup.svg" alt="" />
 				<span class="font-cookie">Buy me a coffee</span>
 				<ExternalLink size={16} strokeWidth={2.2} />

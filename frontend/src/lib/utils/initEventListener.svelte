@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import type { Overlay } from '$lib/models/types/overlay';
 
 	import {
@@ -101,12 +101,11 @@
 		getIsElectron,
 		getIsIframe,
 		getLocalEmitter,
-		getPage,
 	} from '$lib/utils/fetchSubscriptions.svelte';
 	import { WEBSOCKET_PORT } from '$lib/models/const';
 	import {
 		notifications,
-		NotificationType,
+		type NotificationType,
 	} from '$lib/components/notification/Notifications.svelte';
 	import type { MessageEvents } from './customEventEmitter';
 	import { isAllowedUnauthenticated } from './authTopics';
@@ -116,7 +115,7 @@
 	import { device } from '$lib/components/auth/access';
 	import { get } from 'svelte/store';
 	import { throttle, isNil } from 'lodash';
-	import { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
+	import type { AutoUpdater } from '$lib/models/types/autoUpdaterTypes';
 
 	let voteActionNoticeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -319,8 +318,7 @@
 					if (isNil(overlayId) || isNil(liveStatsScene) || isNil(scene)) return;
 					overlays.update((prev: Record<string, Overlay>) => {
 						if (!prev[overlayId]) return prev;
-						prev[overlayId][liveStatsScene] = scene;
-						return prev;
+						return { ...prev, [overlayId]: { ...prev[overlayId], [liveStatsScene]: scene } };
 					});
 				})();
 				break;
@@ -455,10 +453,14 @@
 			case 'ChatPart':
 				(() => {
 					const [message, index, part] = payload as Parameters<MessageEvents['ChatPart']>;
-					chatMessages.update((messages) => {
-						if (messages[message]) messages[message].parts[index] = part;
-						return messages;
-					});
+					chatMessages.update((messages) =>
+						messages.map((said, i) => {
+							if (i !== message) return said;
+							const parts = [...said.parts];
+							parts[index] = part;
+							return { ...said, parts };
+						}),
+					);
 				})();
 				break;
 			case 'NgrokStatus':
@@ -815,7 +817,6 @@
 	};
 
 	export const initWebSocket = async () => {
-		const _page = await getPage();
 		console.log('Initializing websocket');
 
 		const _localEmitter = await getLocalEmitter();
@@ -823,7 +824,7 @@
 		const isHttps = window.location.protocol === 'https:';
 		const wsUrl = isHttps
 			? `wss://${window.location.host}`
-			: `ws://${_page.url.hostname}:${WEBSOCKET_PORT}`;
+			: `ws://${window.location.hostname}:${WEBSOCKET_PORT}`;
 		const socket = new WebSocket(wsUrl);
 		wsOpenedAt = Date.now();
 		listenForRevive();

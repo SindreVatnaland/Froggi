@@ -9,15 +9,19 @@
 	import { scoreByPort } from '$lib/utils/sides';
 	import { assetPacks, currentPlayers, gameFrame, gameSettings, gameState, isElectron, urls } from '$lib/utils/store.svelte';
 	import { onMount } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	/** Of the two sides, and their games so far. */
-	export let names: [string, string];
-	export let score: [number, number];
+	interface Props {
+		/** Of the two sides, and their games so far. */
+		names: [string, string];
+		score: [number, number];
+	}
 
-	$: playing = $gameState === InGameState.Running || $gameState === InGameState.Paused;
+	let { names, score }: Props = $props();
+
+	let playing = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
 	// Every second frame: 30 pictures a second are enough here, and a phone shows this page too. None while nobody looks.
-	let frame: FrameEntryType | null = null;
-	$: if (!playing) frame = null;
+	let frame: FrameEntryType | null = $state.raw(null);
 	onMount(() =>
 		gameFrame.subscribe((now) => {
 			if (playing && !document.hidden && now?.players && (!frame || now.frame < frame.frame || now.frame > frame.frame + 1)) frame = now;
@@ -25,10 +29,14 @@
 	);
 
 	// In doubles the players come as Team 1, Team 2, Team 1, Team 2.
-	$: teams = !!$gameSettings?.isTeams;
-	$: sides = [0, 1].map((side) => $currentPlayers.filter((_, i) => (teams ? i % 2 === side : i === side)));
-	$: byPort = Object.fromEntries(sides.flatMap((side, i) => side.map((p) => [p.playerIndex, teams ? p.displayName : names[i]])));
-	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
+	let teams = $derived(!!$gameSettings?.isTeams);
+	let sides = $derived([0, 1].map((side) => $currentPlayers.filter((_, i) => (teams ? i % 2 === side : i === side))));
+	let byPort = $derived(Object.fromEntries(sides.flatMap((side, i) => side.map((p) => [p.playerIndex, teams ? p.displayName : names[i]]))));
+	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
+
+	watch(() => playing, (now) => {
+		if (!now) frame = null;
+	});
 </script>
 
 <div class="frame live">

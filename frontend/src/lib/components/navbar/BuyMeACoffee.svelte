@@ -4,7 +4,7 @@
 	// Small yellow Buy Me a Coffee button for the sidebar: opens the shared modal.
 </script>
 
-<button class="bmc bmc-nav" on:click={() => bmcOpen.set(true)} aria-label="Buy me a coffee">
+<button class="bmc bmc-nav" onclick={() => bmcOpen.set(true)} aria-label="Buy me a coffee">
 	<img src="/image/icons/bmc-cup.svg" alt="" />
 </button>
 

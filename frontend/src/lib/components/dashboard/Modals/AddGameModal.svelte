@@ -9,13 +9,23 @@
 	import Select from '$lib/components/input/Select.svelte';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
 	import { gameByHand, portsOnStream, settingsByHand } from '$lib/utils/gameByHand';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let open: boolean;
-	export let selectedGameIndex: number;
-	/** Player/Team 1 and 2 as the dashboard shows them. */
-	export let names: string[];
-	/** Prefill (Report result… on the striking card): the current characters, stage and live stocks. */
-	export let preset: { chars: [number | null, number | null]; stageId: number | null; stocks: [number, number] } | undefined = undefined;
+	interface Props {
+		open: boolean;
+		selectedGameIndex: number;
+		/** Player/Team 1 and 2 as the dashboard shows them. */
+		names: string[];
+		/** Prefill (Report result… on the striking card): the current characters, stage and live stocks. */
+		preset?: { chars: [number | null, number | null]; stageId: number | null; stocks: [number, number] } | undefined;
+	}
+
+	let {
+		open = $bindable(),
+		selectedGameIndex,
+		names,
+		preset = undefined
+	}: Props = $props();
 
 	const CHARACTERS = Object.entries(Character).filter(([_, name]) => typeof name === 'string').map(([id, name]) => ({ id: Number(id), name }));
 	const STAGES = Object.entries(STAGE_DATA).map(([id, { name }]) => ({ id: Number(id), name }));
@@ -23,9 +33,9 @@
 	// Everything by side: 0 = Player/Team 1, whatever port they sit on (1 and 3, for example).
 	let ports = [0, 1];
 	let settings: GameStartTypeExtended;
-	let characters: number[] = [0, 0];
-	let stocks = [0, 0];
-	let stageId: number = Stage.BATTLEFIELD;
+	let characters: number[] = $state([0, 0]);
+	let stocks = $state([0, 0]);
+	let stageId: number = $state(Stage.BATTLEFIELD);
 
 	const fill = () => { // once, as it opens
 		ports = portsOnStream($currentPlayers);
@@ -35,10 +45,9 @@
 		stocks = [...(preset?.stocks ?? [0, 0])];
 		stageId = preset?.stageId ?? settings.stageId ?? Stage.BATTLEFIELD;
 	};
-	$: if (open) fill();
 
 	// More stocks left = won. Somebody else won: they keep at least one, the other has none.
-	$: winner = stocks[0] === stocks[1] ? null : stocks[0] > stocks[1] ? 0 : 1;
+	let winner = $derived(stocks[0] === stocks[1] ? null : stocks[0] > stocks[1] ? 0 : 1);
 	const setWinner = (side: number) => {
 		if (winner !== side) stocks = [0, 1].map((s) => (s === side ? Math.max(1, stocks[s]) : 0));
 	};
@@ -47,9 +56,13 @@
 		$electronEmitter.emit('RecentGamesMock', gameByHand({ settings, ports, stageId, characters, stocks, winner }), selectedGameIndex);
 		open = false;
 	};
+
+	watch(() => open, (now) => {
+		if (now) fill();
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 30rem); overflow-y: auto;">
 		<p class="dialog-title">Add game</p>
 
@@ -63,9 +76,9 @@
 						</Select>
 					</div>
 					<div class="stocks">
-						<button class="choice" title="No stocks left" aria-label="No stocks left" on:click={() => (stocks[side] = 0)}>0</button>
+						<button class="choice" title="No stocks left" aria-label="No stocks left" onclick={() => (stocks[side] = 0)}>0</button>
 						{#each [1, 2, 3, 4] as stock}
-							<button class="stock" class:left={stocks[side] >= stock} title="{stock} left" aria-label="{stock} left" on:click={() => (stocks[side] = stock)}>
+							<button class="stock" class:left={stocks[side] >= stock} title="{stock} left" aria-label="{stock} left" onclick={() => (stocks[side] = stock)}>
 								<CharacterIcon characterId={characters[side]} />
 							</button>
 						{/each}
@@ -85,15 +98,15 @@
 				<b class="player">Winner</b>
 				<div class="choices grow">
 					{#each names as name, side}
-						<button class="choice" aria-pressed={winner === side} on:click={() => setWinner(side)}>{name}</button>
+						<button class="choice" aria-pressed={winner === side} onclick={() => setWinner(side)}>{name}</button>
 					{/each}
 				</div>
 			</div>
 		</div>
 
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Cancel</button>
-			<button class="btn btn-main" disabled={winner === null} on:click={addGame}>Add game</button>
+			<button class="btn" onclick={() => (open = false)}>Cancel</button>
+			<button class="btn btn-main" disabled={winner === null} onclick={addGame}>Add game</button>
 		</div>
 	</div>
 </Modal>

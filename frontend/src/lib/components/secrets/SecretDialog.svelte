@@ -1,21 +1,19 @@
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { electronEmitter, flows, isElectron, nextSecretAsks, secretAsk, secrets, webhookProfiles } from '$lib/utils/store.svelte';
 	import { isPartOf, nameFor, secretProblem, secretsIn, siteOf, sitesWith } from '$lib/utils/secrets';
 	import { webSenders } from '$lib/utils/flowEngine';
 	import { activeKeyField } from '$lib/components/flows/KeyField.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Adds a secret, gives one a new value, or picks one for the card that asked ($secretAsk). The value goes to Froggi's
 	// main process and never comes back. On other devices it only picks: values are typed on the computer Froggi runs on.
-	let typed: string | null = null; // the name; null = Froggi suggests one
-	let value = '';
+	let typed: string | null = $state(null); // the name; null = Froggi suggests one
+	let value = $state('');
 	/** Counts up: each time with new fields, so the cursor is in the right one. */
-	let opened = 0;
+	let opened = $state(0);
 
-	$: known = $secrets ?? [];
-	$: senders = webSenders($flows, $webhookProfiles);
-	$: taken = [...known.map((s) => s.name), ...secretsIn(senders.flatMap((s) => s.requests))];
-	$: if ($secretAsk) start($secretAsk);
 	/** Back to where somebody was typing when an AI asked. */
 	let back: (() => void) | undefined;
 	function start(ask: NonNullable<typeof $secretAsk>) {
@@ -32,12 +30,6 @@
 		input.focus();
 		input.select();
 	};
-
-	$: suggested = $secretAsk?.sites[0] ?? siteOf(value);
-	$: name = $secretAsk?.name ?? typed ?? (suggested ? nameFor(suggested, taken) : '');
-	$: existing = known.find((s) => s.name === name.trim());
-	$: partIn = siteOf(value) ? senders.find((s) => s.requests.some((r) => isPartOf(r.url, name.trim()))) : undefined;
-	$: problem = secretProblem(name.trim(), value) ?? (partIn ? `"${name}" is only a part of the address in "${partIn.name}". Paste the new address there.` : null);
 
 	const close = () => {
 		const [next = null, ...rest] = $nextSecretAsks;
@@ -56,13 +48,23 @@
 		$electronEmitter.emit('SecretSave', name.trim(), value, $secretAsk?.sites ?? []);
 		pick(name.trim());
 	};
+	let known = $derived($secrets ?? []);
+	let senders = $derived(webSenders($flows, $webhookProfiles));
+	let taken = $derived([...known.map((s) => s.name), ...secretsIn(senders.flatMap((s) => s.requests))]);
+	let suggested = $derived($secretAsk?.sites[0] ?? siteOf(value));
+	let name = $derived($secretAsk?.name ?? typed ?? (suggested ? nameFor(suggested, taken) : ''));
+	let existing = $derived(known.find((s) => s.name === name.trim()));
+	let partIn = $derived(siteOf(value) ? senders.find((s) => s.requests.some((r) => isPartOf(r.url, name.trim()))) : undefined);
+	let problem = $derived(secretProblem(name.trim(), value) ?? (partIn ? `"${name}" is only a part of the address in "${partIn.name}". Paste the new address there.` : null));
+
+	watch(() => $secretAsk, (ask) => { if (ask) start(ask); });
 </script>
 
 <!-- Above everything else: it also opens from the webhook window. -->
 <div class="top">
-	<Modal open={!!$secretAsk} on:close={close}>
+	<Modal open={!!$secretAsk} onclose={close}>
 		{#key opened}
-		<form class="dialog" on:submit|preventDefault={save}>
+		<form class="dialog" onsubmit={prevent(save)}>
 			<p class="dialog-title">{existing?.added && $secretAsk?.name ? `New value for "${name}"` : $secretAsk?.name ? `Add the secret "${name}"` : $secretAsk?.pick && known.length ? 'Secrets' : 'Add a secret'}</p>
 			{#if $secretAsk?.why}<p>Your AI asks for this: “{$secretAsk.why}” It only sees the name.</p>{/if}
 
@@ -70,7 +72,7 @@
 				<div class="labelled">
 					<p class="note">Use one you have</p>
 					<div class="choices">
-						{#each known as s (s.name)}<button type="button" class="choice" on:click={() => pick(s.name)}>{s.name}</button>{/each}
+						{#each known as s (s.name)}<button type="button" class="choice" onclick={() => pick(s.name)}>{s.name}</button>{/each}
 					</div>
 				</div>
 			{/if}
@@ -80,7 +82,7 @@
 				{#if !$secretAsk?.name}
 					<label class="labelled">
 						<span class="note">Name</span>
-						<input class="field" type="text" autocomplete="off" placeholder="homey" value={name} on:input={(e) => (typed = e.currentTarget.value)} use:ready={!name} />
+						<input class="field" type="text" autocomplete="off" placeholder="homey" value={name} oninput={(e) => (typed = e.currentTarget.value)} use:ready={!name} />
 					</label>
 				{/if}
 				<label class="labelled">
@@ -96,7 +98,7 @@
 			{/if}
 
 			<div class="dialog-actions">
-				<button type="button" class="btn" on:click={close}>Cancel</button>
+				<button type="button" class="btn" onclick={close}>Cancel</button>
 				{#if $isElectron}<button type="submit" class="btn btn-main" disabled={!!problem}>Save</button>{/if}
 			</div>
 		</form>

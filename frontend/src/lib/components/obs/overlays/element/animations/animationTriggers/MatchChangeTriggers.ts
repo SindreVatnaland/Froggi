@@ -2,7 +2,7 @@ import {
 	AnimationTrigger,
 	type SelectedAnimationTriggerCondition,
 } from '$lib/models/types/animationOption';
-import { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
+import type { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
 import { isNil } from 'lodash';
 
 export const matchStateTrigger = (option: SelectedAnimationTriggerCondition, currentPlayers: Player[], prevPlayers: Player[] | undefined, score: number[], prevScore: number[] | undefined, gameSettings: GameStartTypeExtended, prevSettings: GameStartTypeExtended | undefined) => {

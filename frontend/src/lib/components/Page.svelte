@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import BackButton from '$lib/components/navigation/BackButton.svelte';
 	import { pathOf } from '$lib/utils/navHistory';
 	import { needsPassword, pageTitle } from '$lib/utils/pages';
@@ -7,27 +7,43 @@
 	import Unlock from '$lib/components/auth/Unlock.svelte';
 
 	// The frame of every page: the way back, the title with the page's buttons, one line about it, then the content.
-	/** The page's name in utils/pages.ts, unless it changes (a flow's name, the game that is open). */
-	export let title = pageTitle(pathOf($page.url)) ?? '';
-	export let lead = '';
-	/** Galleries and dashboards. */
-	export let wide = false;
-	/** Exactly as tall as the window (the overlay editor); the content scrolls inside itself. */
-	export let fill = false;
+
+	interface Props {
+		/** The page's name in utils/pages.ts, unless it changes (a flow's name, the game that is open). */
+		title?: any;
+		lead?: string;
+		/** Galleries and dashboards. */
+		wide?: boolean;
+		/** Exactly as tall as the window (the overlay editor); the content scrolls inside itself. */
+		fill?: boolean;
+		back?: import('svelte').Snippet;
+		actions?: import('svelte').Snippet;
+		children?: import('svelte').Snippet;
+	}
+
+	let {
+		title = pageTitle(pathOf($page.url)) ?? '',
+		lead = '',
+		wide = false,
+		fill = false,
+		back,
+		actions,
+		children
+	}: Props = $props();
 
 	/** Another device without the host password: the page asks for it, and opens by itself once it is right. */
-	$: locked = needsPassword(pathOf($page.url)) && !$isAuthorized;
+	let locked = $derived(needsPassword(pathOf($page.url)) && !$isAuthorized);
 </script>
 
 <main class:wide class:fill>
-	<slot name="back"><BackButton /></slot>
+	{#if back}{@render back()}{:else}<BackButton />{/if}
 	<header>
 		<h1>{title}</h1>
-		{#if $$slots.actions && !locked}<div class="actions"><slot name="actions" /></div>{/if}
+		{#if actions && !locked}<div class="actions">{@render actions?.()}</div>{/if}
 	</header>
 	{#if !locked}
 		{#if lead}<p class="lead">{lead}</p>{/if}
-		<div class="content"><slot /></div>
+		<div class="content">{@render children?.()}</div>
 	{:else if $accessAnswers || $accessChecking}
 		<!-- Not before Froggi has answered, or says that it takes a moment: a device that has the password would see this flash by. -->
 		<div class="content unlock"><Unlock /></div>

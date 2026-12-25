@@ -1,52 +1,45 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { electronEmitter, highlightReels, isElectron, serverClockOffset, urls, videoVolumes } from '$lib/utils/store.svelte';
 	import type { HighlightClip, HighlightReel } from '$lib/utils/highlightReel';
 	import { isVideoFile } from '$lib/utils/overlayAssets';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Media: a file uploaded to the element (plays / shows on loop), or what a flow puts on `key` ("Set media":
 	// a video or image file — /media/<id> — or a web link, with an optional window).
 	// Every device plays the same position: (server now − startedAt) mod length. Three <video>s: one plays
 	// while the next clips are loaded and seeked ahead, then they swap — a clip only shows once ready; one that
 	// fails is skipped. Nothing on the key = nothing shown (also in the editor).
-	export let dataItem: GridContentItem;
-	export let style: GridContentItemStyle;
-	/** Overlay list / thumbnail renders: never start or play a reel. */
-	export let preview = false;
-	export let overlayId: string | undefined = $page.params.overlay;
+	interface Props {
+		dataItem: GridContentItem;
+		style: GridContentItemStyle;
+		/** Overlay list / thumbnail renders: never start or play a reel. */
+		preview?: boolean;
+		overlayId?: string | undefined;
+	}
+
+	let {
+		dataItem,
+		style,
+		preview = false,
+		overlayId = $page.params.overlay
+	}: Props = $props();
 
 	const DRIFT = 0.4; // s — reseek the playing clip when it is further off the shared clock
 	const LOAD_TIMEOUT_MS = 10000;
 
 	// payload.video {key, volume 0–100, source 'key' | 'file', file, fit}; older elements: payload.highlight {key, sound}.
 	type Settings = { key?: string; volume?: number; source?: 'key' | 'file'; file?: string; fit?: 'cover' | 'contain' };
-	$: settings = ((data): Settings => data?.video ?? (data?.highlight ? { key: data.highlight.key, volume: data.highlight.sound ? 100 : 0 } : {}))(
-		dataItem?.data as { video?: Settings; highlight?: { key?: string; sound?: boolean } },
-	);
-	$: fit = settings.fit ?? 'cover';
-	$: key = settings.key?.trim() || 'game';
-	$: fileMode = settings.source === 'file';
-	/** A flow's "Set media volume" wins over the element's own volume (key mode). */
-	$: volume = (fileMode ? undefined : $videoVolumes[key]) ?? settings.volume ?? 0;
-	$: for (const v of [...videos, fileVideo]) if (v) {
-		v.volume = Math.min(1, Math.max(0, volume / 100));
-		v.muted = volume <= 0;
-	}
-	$: base = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: fileUrl = fileMode && settings.file ? `${base}/public/custom/${overlayId}/image/${encodeURI(settings.file)}` : null;
-	$: reel = fileMode ? null : ($highlightReels[key] ?? null);
-	$: isImage = reel?.kind === 'image';
-	$: srcOf = (clip: HighlightClip) => (/^https?:\/\//i.test(clip.url) ? clip.url : `${base}${clip.url}`);
 
 	/** Video players: the clip on screen + the next 2 loaded and seeked, ready to swap in. */
 	const SLOTS = 3;
-	let videos: HTMLVideoElement[] = [];
-	let fileVideo: HTMLVideoElement | undefined;
+	let videos: HTMLVideoElement[] = $state([]);
+	let fileVideo: HTMLVideoElement | undefined = $state();
 	/** Per slot: which clip it holds, ready = seeked to the clip start. */
 	let slots = Array.from({ length: SLOTS }, () => ({ clip: -1, ready: false, failed: false }));
-	let shown = -1;
+	let shown = $state(-1);
 	let reelId: string | null = null;
 	/** Bumped on every reset — loads from an older reel stop. */
 	let generation = 0;
@@ -82,7 +75,6 @@
 		bounds = [];
 	}
 
-	$: onReel(reel);
 	function onReel(r: HighlightReel | null) {
 		if (r?.id === reelId) return;
 		reelId = r?.id ?? null;
@@ -190,14 +182,35 @@
 		clearInterval(interval);
 		reset();
 	});
+	let settings = $derived(((data): Settings => data?.video ?? (data?.highlight ? { key: data.highlight.key, volume: data.highlight.sound ? 100 : 0 } : {}))(
+		dataItem?.data as { video?: Settings; highlight?: { key?: string; sound?: boolean } },
+	));
+	let fit = $derived(settings.fit ?? 'cover');
+	let key = $derived(settings.key?.trim() || 'game');
+	let fileMode = $derived(settings.source === 'file');
+	/** A flow's "Set media volume" wins over the element's own volume (key mode). */
+	let volume = $derived((fileMode ? undefined : $videoVolumes[key]) ?? settings.volume ?? 0);
+	let base = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
+	let fileUrl = $derived(fileMode && settings.file ? `${base}/public/custom/${overlayId}/image/${encodeURI(settings.file)}` : null);
+	let reel = $derived(fileMode ? null : ($highlightReels[key] ?? null));
+	let isImage = $derived(reel?.kind === 'image');
+	let srcOf = $derived((clip: HighlightClip) => (/^https?:\/\//i.test(clip.url) ? clip.url : `${base}${clip.url}`));
+
+	$effect(() => {
+		for (const v of [...videos, fileVideo]) if (v) {
+			v.volume = Math.min(1, Math.max(0, volume / 100));
+			v.muted = volume <= 0;
+		}
+	});
+	watch(() => reel, onReel);
 </script>
 
 <!-- data-trigger-value: element triggers fire when the key gets new media, not on every clip swap. -->
 <div class={`w-full h-full relative ${style.classValue}`} style={style.cssValue} data-trigger-value={fileMode ? settings.file ?? '' : reel?.id ?? ''}>
 	{#if fileMode}
 		{#if fileUrl && isVideoFile(settings.file)}
-			<!-- svelte-ignore a11y-media-has-caption -->
-			<video bind:this={fileVideo} class="clip clip--shown" style:object-fit={fit} src={fileUrl} autoplay={!preview} loop playsinline disablepictureinpicture />
+			<!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
+			<video bind:this={fileVideo} class="clip clip--shown" style:object-fit={fit} src={fileUrl} autoplay={!preview} loop playsinline disablepictureinpicture></video>
 		{:else if fileUrl}
 			<img class="clip clip--shown" style:object-fit={fit} src={fileUrl} alt="" />
 		{/if}
@@ -205,7 +218,7 @@
 		<img class="clip clip--shown" style:object-fit={fit} src={srcOf(reel.clips[0])} alt="" />
 	{:else if !preview && reel?.clips.length}
 		{#each Array.from({ length: SLOTS }, (_, i) => i) as i (i)}
-			<!-- svelte-ignore a11y-media-has-caption -->
+			<!-- svelte-ignore a11y_media_has_caption -->
 			<video
 				bind:this={videos[i]}
 				class="clip"
@@ -214,7 +227,7 @@
 				preload="auto"
 				playsinline
 				disablepictureinpicture
-			/>
+			></video>
 		{/each}
 	{/if}
 </div>

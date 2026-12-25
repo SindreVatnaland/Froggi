@@ -25,7 +25,7 @@ const ALLOWED: Record<string, string[]> = {
 		'lib/components/bingo/BingoBoardGrid.svelte', // ice on a frozen tile
 		'lib/components/modal/Modal.svelte', 'routes/obs/webhook/+page.svelte', // the shade behind a dialog
 		'lib/components/dashboard/StreamPreview.svelte', 'lib/components/dashboard/LiveGame.svelte', 'routes/live/+page.svelte', 'routes/obs/opponent/+page.svelte', // dark behind a video or a game
-		'lib/components/QrReveal.svelte', 'routes/obs/game-preview/+page.svelte', // black on white, or a phone can't read it
+		'lib/components/QrCode.svelte', // black on white, or a phone can't read it
 		'lib/components/dashboard/StrikePreview.svelte', // words over a stage picture
 	],
 	'a shadow or gradient': [

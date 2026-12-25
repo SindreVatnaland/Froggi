@@ -10,15 +10,24 @@
 	import { Character } from '$lib/models/enum';
 	import { Stage } from '$lib/models/constants/stageData';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
-	import { GameStats } from '$lib/models/types/slippiData';
+	import type { GameStats } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let game: GameStats | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		game: GameStats | undefined;
+	}
 
-	$: [player1, player2] = game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : [];
-	$: score = scoreForSlot($gameScore, dataItem?.data?.playerSlot);
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		game
+	}: Props = $props();
+
+	let [player1, player2] = $derived(game ? playersForSlot(shownPlayers(game), dataItem?.data?.playerSlot) : []);
+	let score = $derived(scoreForSlot($gameScore, dataItem?.data?.playerSlot));
 </script>
 
 {#if dataItem?.elementId === CustomElement.CurrentSetGameRecentStage}

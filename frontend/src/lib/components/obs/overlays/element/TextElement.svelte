@@ -2,13 +2,18 @@
 	import TextFitMulti from '$lib/components/TextFitMulti.svelte';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 
-	export let dataItem: GridContentItem;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		style: GridContentItemStyle;
+		children?: import('svelte').Snippet;
+	}
+
+	let { dataItem, style, children }: Props = $props();
 
 	// Re-fit only when the element's settings change, not when the same item arrives as a new object
 	// (every scene/overlay update rebuilds them): a remount while a visibility out-animation plays left
 	// the old copy fading beside the new one — a doubled text.
-	$: settingsKey = JSON.stringify(dataItem);
+	let settingsKey = $derived(JSON.stringify(dataItem));
 </script>
 
 {#key settingsKey}
@@ -19,6 +24,6 @@
 		};`}
 		maxFont={1000}
 	>
-		<slot />
+		{@render children?.()}
 	</TextFitMulti>
 {/key}

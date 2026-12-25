@@ -11,10 +11,19 @@
 	import { assetPacks, isElectron, strikeSeconds, urls } from '$lib/utils/store.svelte';
 	import { bansLeft, timerText } from '$lib/utils/strikeStageStatus';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let strikeState: StrikeState | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		strikeState: StrikeState | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		strikeState
+	}: Props = $props();
 
 	const hideOnError = (e: Event) =>
 		((e.currentTarget as HTMLImageElement).style.display = 'none');
@@ -26,47 +35,47 @@
 	};
 	// Never reveal a pick on stream before both players have chosen (the opponent could see it).
 	// All of these are `$:`: the set changes while the overlay is open, and a plain function wouldn't be asked again.
-	$: rpsText = (choice: string | null | undefined) =>
-		!choice ? '' : (strikeState?.rps?.p1 && strikeState?.rps?.p2) || strikeState?.phase !== 'rps' ? RPS_LABELS[choice] : '✓ Ready';
+	let rpsText = $derived((choice: string | null | undefined) =>
+		!choice ? '' : (strikeState?.rps?.p1 && strikeState?.rps?.p2) || strikeState?.phase !== 'rps' ? RPS_LABELS[choice] : '✓ Ready');
 
-	$: id = dataItem.elementId;
+	let id = $derived(dataItem.elementId);
 	// Character picks come from the element's asset pack (Styling → Character images; default stock icons).
-	$: resourceBase = ($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '';
-	$: picture = (charId: number) => resolvePack($assetPacks, dataItem.data.assetPack, charId, 0, resourceBase);
+	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
+	let picture = $derived((charId: number) => resolvePack($assetPacks, dataItem.data.assetPack, charId, 0, resourceBase));
 
-	$: p1Rps = strikeState?.rps?.p1;
-	$: p2Rps = strikeState?.rps?.p2;
-	$: rpsWinner = strikeState?.rps?.winner;
-	$: currentStriker = strikeState?.currentStriker;
+	let p1Rps = $derived(strikeState?.rps?.p1);
+	let p2Rps = $derived(strikeState?.rps?.p2);
+	let rpsWinner = $derived(strikeState?.rps?.winner);
+	let currentStriker = $derived(strikeState?.currentStriker);
 	// Set names (the players' tags when Froggi knows them).
-	$: nameOf = (player: 1 | 2 | null | undefined) =>
-		!player ? '' : player === 1 ? strikeState?.p1Name || 'Player 1' : strikeState?.p2Name || 'Player 2';
-	$: stages = strikeState?.stages ?? [];
-	$: finalStageId = strikeState?.finalStageId ?? undefined;
-	$: finalStageName = finalStageId != null ? (STAGE_DATA[finalStageId]?.name ?? '') : '';
-	$: p1Char = strikeState?.characters?.p1;
-	$: p2Char = strikeState?.characters?.p2;
-	$: p1PartnerChar = strikeState?.partnerCharacters?.p1;
-	$: p2PartnerChar = strikeState?.partnerCharacters?.p2;
-	$: dsrP1 = strikeState?.dsrStages?.p1 ?? [];
-	$: dsrP2 = strikeState?.dsrStages?.p2 ?? [];
+	let nameOf = $derived((player: 1 | 2 | null | undefined) =>
+		!player ? '' : player === 1 ? strikeState?.p1Name || 'Player 1' : strikeState?.p2Name || 'Player 2');
+	let stages = $derived(strikeState?.stages ?? []);
+	let finalStageId = $derived(strikeState?.finalStageId ?? undefined);
+	let finalStageName = $derived(finalStageId != null ? (STAGE_DATA[finalStageId]?.name ?? '') : '');
+	let p1Char = $derived(strikeState?.characters?.p1);
+	let p2Char = $derived(strikeState?.characters?.p2);
+	let p1PartnerChar = $derived(strikeState?.partnerCharacters?.p1);
+	let p2PartnerChar = $derived(strikeState?.partnerCharacters?.p2);
+	let dsrP1 = $derived(strikeState?.dsrStages?.p1 ?? []);
+	let dsrP2 = $derived(strikeState?.dsrStages?.p2 ?? []);
 
-	$: strikeOrderText = (() => {
+	let strikeOrderText = $derived((() => {
 		const order = strikeState?.strikeOrder ?? [];
 		if (!order.length) return '';
 		return order.map(([p, n]) => `P${p} bans ${n}`).join(' → ');
-	})();
+	})());
 
 	// Slot-indexed helpers (StrikeStageSlot1–9)
 	function getSlotIndex(elementId: CustomElement): number {
 		return (elementId - CustomElement.StrikeStageSlot1) / 10;
 	}
 
-	$: slotStageId = (slotIdx: number): number | undefined => stages[slotIdx];
-	$: isStruck = (stageId: number | undefined) => stageId != null && (strikeState?.strikes?.includes(stageId) ?? false);
-	$: isFinalStage = (stageId: number | undefined) => stageId != null && finalStageId === stageId;
-	$: isDsrBannedByP1 = (stageId: number | undefined) => stageId != null && dsrP1.includes(stageId);
-	$: isDsrBannedByP2 = (stageId: number | undefined) => stageId != null && dsrP2.includes(stageId);
+	let slotStageId = $derived((slotIdx: number): number | undefined => stages[slotIdx]);
+	let isStruck = $derived((stageId: number | undefined) => stageId != null && (strikeState?.strikes?.includes(stageId) ?? false));
+	let isFinalStage = $derived((stageId: number | undefined) => stageId != null && finalStageId === stageId);
+	let isDsrBannedByP1 = $derived((stageId: number | undefined) => stageId != null && dsrP1.includes(stageId));
+	let isDsrBannedByP2 = $derived((stageId: number | undefined) => stageId != null && dsrP2.includes(stageId));
 
 	// Fixed-stage helpers (StrikeStageFoD/BF/FD/DL/YS/PS)
 	const FIXED_STAGE_ID: Partial<Record<CustomElement, number>> = {
@@ -157,7 +166,7 @@
 				style={`object-fit: ${dataItem?.data.image?.objectFit ?? 'contain'}`}
 				src="/image/stages/{sid}.png"
 				alt={STAGE_DATA[sid]?.name ?? ''}
-				on:error={hideOnError}
+				onerror={hideOnError}
 			/>
 		</div>
 	{/if}
@@ -210,7 +219,7 @@
 		style={style.cssValue}
 	>
 		{#if stageId != null}
-			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} on:error={hideOnError} />
+			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} />
 		{/if}
 		{#if stageName}
 			<span class="strike-slot-name">{stageName}</span>
@@ -242,7 +251,7 @@
 		style={style.cssValue}
 	>
 		{#if stageId != null}
-			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} on:error={hideOnError} />
+			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} />
 		{/if}
 		{#if stageName}
 			<span class="strike-slot-name">{stageName}</span>

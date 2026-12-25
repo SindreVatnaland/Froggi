@@ -1,14 +1,17 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 
-	export let value = '';
-	export let label: string | undefined = undefined;
-	export let placeholder: string | undefined = undefined;
+	interface Props {
+		value?: string;
+		label?: string | undefined;
+		placeholder?: string | undefined;
+		onchange?: (value: string) => void;
+	}
 
-	const dispatch = createEventDispatcher<{ change: string }>();
+	let { value = $bindable(''), label = undefined, placeholder = undefined, onchange }: Props = $props();
+
 </script>
 
 <label class={label ? 'prop' : 'block w-full'}>
 	{#if label}<span>{label}</span>{/if}
-	<input class="field w-full" type="text" {placeholder} bind:value on:change={() => dispatch('change', value)} />
+	<input class="field w-full" type="text" {placeholder} bind:value onchange={() => onchange?.(value)} />
 </label>

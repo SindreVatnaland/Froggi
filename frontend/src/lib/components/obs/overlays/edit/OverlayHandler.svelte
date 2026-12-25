@@ -1,21 +1,23 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	import { LiveStatsScene } from '$lib/models/enum';
 	import type { CustomElement } from '$lib/models/constants/customElement';
 	import type {
 		ElementPayload,
 		GridContentItem,
+		Layer,
 		Overlay,
+		Scene,
 	} from '$lib/models/types/overlay';
 
-	import { COL, MIN, ROW } from '$lib/models/const';
+	import { COL, ROW } from '$lib/models/const';
 
 	//@ts-ignore
-	import gridHelp from 'svelte-grid/build/helper/index.mjs';
+	import { freePlace, newBox } from '$lib/utils/grid';
 	import { getElectronEmitter, getOverlays } from '$lib/utils/fetchSubscriptions.svelte';
 	import isNil from 'lodash/isNil';
 	import { newId } from '$lib/utils/helper';
 	import { get } from 'svelte/store';
-	import { currentOverlayEditor, electronEmitter } from '$lib/utils/store.svelte';
+	import { currentOverlayEditor, electronEmitter, overlays } from '$lib/utils/store.svelte';
 	import { saveNow } from './panelDraft';
 	import { newElementSize } from '$lib/utils/overlayElementDefaults';
 	// In a .ts file of their own: Electron needs them too (the AI's overlay tools).
@@ -25,8 +27,7 @@
 	export function generateNewItem(elementId: CustomElement, data: ElementPayload, items: GridContentItem[], shape: Overlay['aspectRatio']) {
 		const id = newId();
 		const place = (size: { w: number; h: number }) => {
-			const item = { [COL]: gridHelp.item({ ...size, x: 0, y: 0, min: { w: MIN, h: MIN }, max: { y: COL - MIN, h: COL + 1 } }), id, elementId, data };
-			return { ...item, [COL]: { ...item[COL], ...gridHelp.findSpace(item, items, COL) } };
+			return { [COL]: { ...newBox(size), ...freePlace(size, items) }, id, elementId, data };
 		};
 		const item = place(newElementSize(elementId, shape));
 		return item[COL].y + item[COL].h > ROW ? place({ w: 24, h: 24 }) : item;
@@ -38,6 +39,19 @@
 		currentOverlayEditor.set({ layerIndex, itemId });
 		get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId });
 	}
+
+	/** Something changed in a scene: new all the way down to it, so everybody who shows it hears of it. Saved by whoever calls this. */
+	export const changeScene = (overlayId: string, live: LiveStatsScene, change: (scene: Scene) => Partial<Scene>) =>
+		overlays.update((all) => {
+			const scene = all[overlayId]?.[live];
+			return scene ? { ...all, [overlayId]: { ...all[overlayId], [live]: { ...scene, ...change(scene) } } } : all;
+		});
+	export const changeLayers = (overlayId: string, live: LiveStatsScene, change: (layer: Layer, index: number) => Layer) =>
+		changeScene(overlayId, live, ({ layers }) => ({ layers: layers.map(change) }));
+	export const changeItem = (overlayId: string, live: LiveStatsScene, id: string, change: (item: GridContentItem) => GridContentItem) =>
+		changeLayers(overlayId, live, (layer) =>
+			layer.items.some((i) => i.id === id) ? { ...layer, items: layer.items.map((i) => (i.id === id ? change(i) : i)) } : layer,
+		);
 
 	export async function getOverlayById(
 		overlayId: string | undefined,

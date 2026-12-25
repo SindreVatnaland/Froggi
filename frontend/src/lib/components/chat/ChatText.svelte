@@ -4,8 +4,12 @@
 	import { parseChatText } from '$lib/utils/chatText';
 	import { electronEmitter, isElectron } from '$lib/utils/store.svelte';
 
-	export let text: string;
-	$: blocks = parseChatText(text, !$isElectron);
+	interface Props {
+		text: string;
+	}
+
+	let { text }: Props = $props();
+	let blocks = $derived(parseChatText(text, !$isElectron));
 
 	// OpenUrl opens the computer's browser: a phone uses its own.
 	const open = (url: string) => (url.startsWith('/') ? goto(url) : $isElectron ? $electronEmitter.emit('OpenUrl', url) : window.open(url, '_blank', 'noopener'));
@@ -18,7 +22,7 @@
 		<p class:title={block.kind === 'heading'} class:item={block.kind === 'item'} style={block.kind === 'item' ? `--depth: ${block.depth}` : ''}>
 			{#if block.kind === 'item'}<span class="mark">{block.mark}</span>{/if}
 			<!-- On one line: spaces between these would show up in the text. -->
-			<span class="words">{#each block.content as piece}{#if piece.url}<button class="link" class:bold={piece.bold} title={piece.url} on:click={() => open(piece.url ?? '')}>{piece.text}</button>{:else if piece.code}<code>{piece.text}</code>{:else}<span class:bold={piece.bold} class:italic={piece.italic}>{piece.text}</span>{/if}{/each}</span>
+			<span class="words">{#each block.content as piece}{#if piece.url}<button class="link" class:bold={piece.bold} title={piece.url} onclick={() => open(piece.url ?? '')}>{piece.text}</button>{:else if piece.code}<code>{piece.text}</code>{:else}<span class:bold={piece.bold} class:italic={piece.italic}>{piece.text}</span>{/if}{/each}</span>
 		</p>
 	{/if}
 {/each}

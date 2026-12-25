@@ -7,25 +7,40 @@
 	 */
 	import type { ViewerFrame, ViewerSettings } from '$lib/utils/viewer/renderData';
 
-	export let settings: ViewerSettings | null | undefined;
-	export let frame: ViewerFrame | null | undefined;
-	export let p1Name = 'Player 1';
-	export let p2Name = 'Player 2';
-	export let p1Index = 0;
-	export let p2Index = 1;
-	/** By port; without one the names above, else P3 and P4. */
-	export let names: Record<number, string> = {};
-	/** As the players stand below: `scoreByPort` (utils/sides). */
-	export let score: number[] = [0, 0];
-	/** Off for a lighter HUD (highlight replays): no set score, no names — players, percent, stocks, timer. */
-	export let showScore = true;
-	export let showNames = true;
+	interface Props {
+		settings: ViewerSettings | null | undefined;
+		frame: ViewerFrame | null | undefined;
+		p1Name?: string;
+		p2Name?: string;
+		p1Index?: number;
+		p2Index?: number;
+		/** By port; without one the names above, else P3 and P4. */
+		names?: Record<number, string>;
+		/** As the players stand below: `scoreByPort` (utils/sides). */
+		score?: number[];
+		/** Off for a lighter HUD (highlight replays): no set score, no names — players, percent, stocks, timer. */
+		showScore?: boolean;
+		showNames?: boolean;
+	}
+
+	let {
+		settings,
+		frame,
+		p1Name = 'Player 1',
+		p2Name = 'Player 2',
+		p1Index = 0,
+		p2Index = 1,
+		names = {},
+		score = [0, 0],
+		showScore = true,
+		showNames = true
+	}: Props = $props();
 
 	// Melee's layout, centred (like the centred-HUD gecko code): players along the bottom in PORT order,
 	// grouped around the middle; stock icons over a big percent; port colours (team colours in doubles).
 	const PORT_COLOR = ['#ef4444', '#3b82f6', '#facc15', '#22c55e'];
 	const TEAM_COLOR = ['#ef4444', '#3b82f6', '#22c55e'];
-	$: players = (settings?.players ?? [])
+	let players = $derived((settings?.players ?? [])
 		.filter((p): p is { playerIndex: number; characterId?: number | null; teamId?: number | null } => p?.playerIndex != null)
 		.map((p) => ({
 			...p,
@@ -34,7 +49,7 @@
 			color: settings?.isTeams && p.teamId != null ? TEAM_COLOR[p.teamId] ?? '#fff' : PORT_COLOR[p.playerIndex] ?? '#fff',
 			post: frame?.players?.[p.playerIndex]?.post,
 		}))
-		.sort((a, b) => a.playerIndex - b.playerIndex);
+		.sort((a, b) => a.playerIndex - b.playerIndex));
 
 	const pct = (post: { percent?: number | null } | null | undefined) =>
 		post?.percent != null ? Math.floor(post.percent) : 0;
@@ -46,10 +61,10 @@
 		if (!f || f <= 0) return startingTimer;
 		return Math.max(0, startingTimer - f / 60);
 	}
-	$: clock = timeSeconds(settings?.startingTimerSeconds, frame?.frame);
-	$: clockText = `${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`;
+	let clock = $derived(timeSeconds(settings?.startingTimerSeconds, frame?.frame));
+	let clockText = $derived(`${Math.floor(clock / 60)}:${String(Math.floor(clock % 60)).padStart(2, '0')}`);
 	/** The last 5 seconds of a timed game: 5 … 1, big in the middle. */
-	$: countdown = settings?.startingTimerSeconds && clock > 0 && clock <= 5 ? Math.ceil(clock) : null;
+	let countdown = $derived(settings?.startingTimerSeconds && clock > 0 && clock <= 5 ? Math.ceil(clock) : null);
 </script>
 
 <div class="live-hud-container">
@@ -68,7 +83,7 @@
 						{#if p.characterId != null}
 							<img class="stock-icon" class:stock-icon--lost={i >= stocks(p.post)} src={viewerAsset(`/image/characters/${p.characterId}/0/stock.png`)} alt="" />
 						{:else}
-							<span class="stock-dot" class:stock-dot--on={i < stocks(p.post)} />
+							<span class="stock-dot" class:stock-dot--on={i < stocks(p.post)}></span>
 						{/if}
 					{/each}
 				</span>

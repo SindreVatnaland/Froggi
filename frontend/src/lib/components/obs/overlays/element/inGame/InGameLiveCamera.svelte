@@ -13,17 +13,27 @@
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview = false;
-	export let style: GridContentItemStyle;
-	export let settings: GameStartTypeExtended | null | undefined;
-	export let frame: FrameEntryType | null | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview?: boolean;
+		style: GridContentItemStyle;
+		settings: GameStartTypeExtended | null | undefined;
+		frame: FrameEntryType | null | undefined;
+	}
 
-	$: live = $gameState === InGameState.Running || $gameState === InGameState.Paused;
-	$: hasGame = live && settings?.stageId != null && !!frame?.players;
-	$: ownColors = dataItem?.data?.effectColors === 'own';
+	let {
+		dataItem,
+		defaultPreview = false,
+		style,
+		settings,
+		frame
+	}: Props = $props();
+
+	let live = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
+	let hasGame = $derived(live && settings?.stageId != null && !!frame?.players);
+	let ownColors = $derived(dataItem?.data?.effectColors === 'own');
 	// The stage has the element's line color: the app's own is too dark on most streams.
-	$: line = `--stage-color: ${stageLine(dataItem?.data?.css?.stroke)}`;
+	let line = $derived(`--stage-color: ${stageLine(dataItem?.data?.css?.stroke)}`);
 </script>
 
 <div

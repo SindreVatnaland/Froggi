@@ -3,10 +3,14 @@
 	import { CHAT_AIS, type ChatStatus } from '$lib/models/types/chat';
 	import { electronEmitter } from '$lib/utils/store.svelte';
 
-	export let status: ChatStatus;
+	interface Props {
+		status: ChatStatus;
+	}
 
-	$: ai = CHAT_AIS[status.ai];
-	$: details = status.hasKey ? ai.costPage : ai.usagePage;
+	let { status }: Props = $props();
+
+	let ai = $derived(CHAT_AIS[status.ai]);
+	let details = $derived(status.hasKey ? ai.costPage : ai.usagePage);
 	/** "17:52" today, else "Thu 24 Dec, 09:00". */
 	const at = (ms: number) => {
 		const date = new Date(ms);
@@ -18,8 +22,8 @@
 {#if status.usage}
 	{#each status.usage.limits as { name, used, resetsAt } (name)}
 		<div class="limit">
-			<span>{name}</span><span class="used">{#if used >= 90}<span class="dot dot-danger" />{/if} {used}% used</span>
-			<div class="bar" role="meter" aria-label={name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={used}><i style="width: {Math.min(100, used)}%" /></div>
+			<span>{name}</span><span class="used">{#if used >= 90}<span class="dot dot-danger"></span>{/if} {used}% used</span>
+			<div class="bar" role="meter" aria-label={name} aria-valuemin="0" aria-valuemax="100" aria-valuenow={used}><i style="width: {Math.min(100, used)}%"></i></div>
 			<span class="note">Starts again {at(resetsAt)}</span>
 		</div>
 	{/each}
@@ -33,7 +37,7 @@
 {:else}
 	<p>Shows up here after the next answer.</p>
 {/if}
-{#if details}<button class="btn-quiet" on:click={() => $electronEmitter.emit('OpenUrl', details ?? '')}>Open {new URL(details).host}</button>{/if}
+{#if details}<button class="btn-quiet" onclick={() => $electronEmitter.emit('OpenUrl', details ?? '')}>Open {new URL(details).host}</button>{/if}
 
 <style>
 	.limit { display: grid; grid-template-columns: 1fr auto; gap: 0.2rem 0.75rem; width: 100%; }

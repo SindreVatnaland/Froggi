@@ -8,7 +8,7 @@
 	import { electronEmitter, isElectron, ngrokStatus, remoteAccess, tailscaleStatus } from '$lib/utils/store.svelte';
 
 	const live = (base: string | undefined) => (base ? `${base.replace(/\/$/, '')}/live` : '');
-	$: links = [
+	let links = $derived([
 		{
 			name: 'Permanent link',
 			url: live($remoteAccess?.tailscale),
@@ -23,9 +23,9 @@
 				? 'With ngrok (free) you get an address that is gone when you stop it'
 				: !$ngrokStatus?.authenticated ? 'Add your ngrok authtoken to get an address' : 'ngrok is ready, start it to get an address',
 		},
-	];
+	]);
 
-	let copied = '';
+	let copied = $state('');
 	const copy = async (url: string) => {
 		await copyText(url);
 		copied = url;
@@ -40,8 +40,8 @@
 		<div class="row wrap">
 			<span class="grow"><b>{link.name}</b>{#if link.url}<SecretUrl class="note" value={link.url} />{:else}<span class="note">{link.missing}</span>{/if}</span>
 			{#if link.url}
-				<button class="btn" on:click={() => open(link.url)}>Open</button>
-				<button class="btn" on:click={() => copy(link.url)}>{copied === link.url ? 'Copied' : 'Copy'}</button>
+				<button class="btn" onclick={() => open(link.url)}>Open</button>
+				<button class="btn" onclick={() => copy(link.url)}>{copied === link.url ? 'Copied' : 'Copy'}</button>
 			{:else if $isElectron}
 				<a class="btn" href="/settings#remote-access">Set up</a>
 			{:else}

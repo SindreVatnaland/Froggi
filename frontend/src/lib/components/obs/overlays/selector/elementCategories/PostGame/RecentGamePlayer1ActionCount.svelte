@@ -1,49 +1,44 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from '../../visibilityCategories/SelectVisibilityOption.svelte';
 
-	const dispatch = createEventDispatcher();
-
-	function select(customElement: CustomEvent<CustomElement>) {
-		dispatch('select', customElement.detail);
-	}
+	let { onselect }: { onselect: (value: CustomElement) => void } = $props();
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountAirDodge} on:select={select}>Air dodges</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountDashDance} on:select={select}>Dash dances</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLedgeGrab} on:select={select}>Ledge grabs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountRoll} on:select={select}>Rolls</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountSpotDodge} on:select={select}>Spot dodges</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWaveDash} on:select={select}>Wavedashes</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWaveLand} on:select={select}>Wavelands</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabTotal} on:select={select}>Grabs, all tries</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabSuccess} on:select={select}>Grabs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabSuccessPercent} on:select={select}>Grabs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabFail} on:select={select}>Missed grabs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabFailPercent} on:select={select}>Missed grabs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechTotal} on:select={select}>Ground tech chances</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechIn} on:select={select}>Ground techs in</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechAway} on:select={select}>Ground techs out</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechNeutral} on:select={select}>Ground techs in place</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechSuccess} on:select={select}>Ground techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechSuccessPercent} on:select={select}>Ground techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFail} on:select={select}>Missed ground techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFailPercent} on:select={select}>Missed ground techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechTotal} on:select={select}>Wall tech chances</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccess} on:select={select}>Wall techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccessPercent} on:select={select}>Wall techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFail} on:select={select}>Missed wall techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFailPercent} on:select={select}>Missed wall techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelTotal} on:select={select}>L-cancel chances</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccess} on:select={select}>L-cancels</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccessPercent} on:select={select}>L-cancels, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelFail} on:select={select}>Missed L-cancels</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelFailPercent} on:select={select}>Missed L-cancels, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowTotal} on:select={select}>Throws</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowUp} on:select={select}>Up throws</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowForward} on:select={select}>Forward throws</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowBack} on:select={select}>Back throws</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowDown} on:select={select}>Down throws</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountAirDodge} {onselect}>Air dodges</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountDashDance} {onselect}>Dash dances</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLedgeGrab} {onselect}>Ledge grabs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountRoll} {onselect}>Rolls</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountSpotDodge} {onselect}>Spot dodges</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWaveDash} {onselect}>Wavedashes</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWaveLand} {onselect}>Wavelands</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabTotal} {onselect}>Grabs, all tries</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabSuccess} {onselect}>Grabs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabSuccessPercent} {onselect}>Grabs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabFail} {onselect}>Missed grabs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGrabFailPercent} {onselect}>Missed grabs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechTotal} {onselect}>Ground tech chances</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechIn} {onselect}>Ground techs in</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechAway} {onselect}>Ground techs out</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechNeutral} {onselect}>Ground techs in place</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechSuccess} {onselect}>Ground techs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechSuccessPercent} {onselect}>Ground techs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFail} {onselect}>Missed ground techs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFailPercent} {onselect}>Missed ground techs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechTotal} {onselect}>Wall tech chances</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccess} {onselect}>Wall techs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccessPercent} {onselect}>Wall techs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFail} {onselect}>Missed wall techs</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFailPercent} {onselect}>Missed wall techs, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelTotal} {onselect}>L-cancel chances</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccess} {onselect}>L-cancels</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccessPercent} {onselect}>L-cancels, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelFail} {onselect}>Missed L-cancels</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelFailPercent} {onselect}>Missed L-cancels, %</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowTotal} {onselect}>Throws</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowUp} {onselect}>Up throws</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowForward} {onselect}>Forward throws</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowBack} {onselect}>Back throws</SelectOption>
+	<SelectOption value={CustomElement.PostGamePlayer1ActionCountThrowDown} {onselect}>Down throws</SelectOption>
 </div>

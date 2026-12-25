@@ -11,16 +11,16 @@
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
 
-	$: frame = $gameFrame;
-	$: settings = $gameSettings;
+	let frame = $derived($gameFrame);
+	let settings = $derived($gameSettings);
 	// Only show gameplay while a game is actually live — once it ends/closes,
 	// fall back to the waiting screen instead of freezing on the last frame.
-	$: gameActive = $gameState === InGameState.Running || $gameState === InGameState.Paused;
-	$: hasGame = gameActive && settings?.stageId != null && !!frame?.players;
+	let gameActive = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
+	let hasGame = $derived(gameActive && settings?.stageId != null && !!frame?.players);
 
-	$: p1Index = $currentPlayers?.[0]?.playerIndex ?? 0;
-	$: p2Index = $currentPlayers?.[1]?.playerIndex ?? 1;
-	$: names = Object.fromEntries(($currentPlayers ?? []).map((p) => [p.playerIndex, p.displayName]));
+	let p1Index = $derived($currentPlayers?.[0]?.playerIndex ?? 0);
+	let p2Index = $derived($currentPlayers?.[1]?.playerIndex ?? 1);
+	let names = $derived(Object.fromEntries(($currentPlayers ?? []).map((p) => [p.playerIndex, p.displayName])));
 </script>
 
 <main class="live-root" class:playing={hasGame}>

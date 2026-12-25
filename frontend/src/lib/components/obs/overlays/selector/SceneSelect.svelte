@@ -33,7 +33,7 @@
 			disabled={!$isAuthorized}
 			use:center={$statsScene === scene}
 			use:tooltip={{ content: WHEN[scene], placement: 'top', delay: [1000, 0], offset: 25 }}
-			on:click={() => $electronEmitter.emit('LiveStatsSceneChange', scene)}>{SCENE_NAMES[scene]}</button
+			onclick={() => $electronEmitter.emit('LiveStatsSceneChange', scene)}>{SCENE_NAMES[scene]}</button
 		>
 	{/each}
 </div>

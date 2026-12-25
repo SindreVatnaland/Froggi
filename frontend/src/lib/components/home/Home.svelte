@@ -11,31 +11,30 @@
 	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { bmcOpen } from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
-	import { fly, fade } from 'svelte/transition';
 	import LiveShareCard from '$lib/components/LiveShareCard.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 
 	// Player / rank
-	$: player = $currentPlayer?.rank?.current;
-	$: connected = $dolphinState === ConnectionState.Connected;
-	$: rankIcon = player?.rank?.toUpperCase() ?? 'UNRANKED';
+	let player = $derived($currentPlayer?.rank?.current);
+	let connected = $derived($dolphinState === ConnectionState.Connected);
+	let rankIcon = $derived(player?.rank?.toUpperCase() ?? 'UNRANKED');
 
 	// Session delta
-	$: sessionStart = $sessionStats?.startRankStats;
-	$: sessionCurrent = $sessionStats?.currentRankStats;
-	$: ratingDelta = sessionCurrent && sessionStart
-		? +(sessionCurrent.rating - sessionStart.rating).toFixed(1) : null;
-	$: sessionWins   = sessionCurrent && sessionStart ? sessionCurrent.wins   - sessionStart.wins   : null;
-	$: sessionLosses = sessionCurrent && sessionStart ? sessionCurrent.losses - sessionStart.losses : null;
+	let sessionStart = $derived($sessionStats?.startRankStats);
+	let sessionCurrent = $derived($sessionStats?.currentRankStats);
+	let ratingDelta = $derived(sessionCurrent && sessionStart
+		? +(sessionCurrent.rating - sessionStart.rating).toFixed(1) : null);
+	let sessionWins   = $derived(sessionCurrent && sessionStart ? sessionCurrent.wins   - sessionStart.wins   : null);
+	let sessionLosses = $derived(sessionCurrent && sessionStart ? sessionCurrent.losses - sessionStart.losses : null);
 
 	// Rank history sparkline
-	$: sparkPoints = (() => {
+	let sparkPoints = $derived((() => {
 		const seasons = player?.seasons ?? [];
 		const pts = seasons.map(s => s.ratingOrdinal).filter(r => r > 0);
 		const hasCurrentGames = (player?.wins ?? 0) + (player?.losses ?? 0) > 0;
 		if (hasCurrentGames && player?.rating) pts.push(player.rating);
 		return pts;
-	})();
+	})());
 	function buildSparkPath(pts: number[]): string {
 		if (pts.length < 2) return '';
 		const W = 80, H = 28, pad = 2;
@@ -45,22 +44,22 @@
 		const y = (v: number) => H - pad - ((v - min) / range) * (H - pad * 2);
 		return pts.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
 	}
-	$: sparkPath = buildSparkPath(sparkPoints);
-	$: sparkTrend = sparkPoints.length >= 2
+	let sparkPath = $derived(buildSparkPath(sparkPoints));
+	let sparkTrend = $derived(sparkPoints.length >= 2
 		? sparkPoints[sparkPoints.length - 1] - sparkPoints[sparkPoints.length - 2]
-		: 0;
+		: 0);
 
 	// Recent games (desktop only)
-	$: games = $recentGames.slice(-10);
+	let games = $derived($recentGames.slice(-10));
 	/** A game as this player sees it. By connect code: the port can change from game to game. */
-	$: seen = (game: GameStats) => {
+	let seen = $derived((game: GameStats) => {
 		const sides = sidesOf(game).map(([player]) => player);
 		const code = $currentPlayer?.connectCode;
 		const at = sides.findIndex((p) => (code && p?.connectCode ? p.connectCode === code : p?.playerIndex === $currentPlayer?.playerIndex));
 		const mine = at < 0 ? 0 : at;
 		const winner = getWinnerSide(game, $recentGames);
 		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost' };
-	};
+	});
 	const MODE_LABEL: Record<string, string> = { ranked: 'Ranked', unranked: 'Unranked', direct: 'Direct', local: 'Local' };
 	const stageName = (id: number | null | undefined) => id == null ? '' : (stageNameByExternalId[id] ?? `Stage ${id}`);
 	const charName = (id: number | null | undefined) => id == null ? '?' : (characterNameByExternalId[id] ?? `Char ${id}`);
@@ -84,11 +83,11 @@
 	].filter(({ path }) => !path || ($isMobile ? PHONE_PAGES.some((p) => p.path === path) : path !== '/obs/overlay'));
 
 	// Live game modal
-	let showLive = false;
+	let showLive = $state(false);
 	function openLiveView() {
 		window.open('/live?nonav=1', 'froggi-live', 'width=1000,height=620,menubar=no,toolbar=no');
 	}
-	$: obsState = obsStatus($obsConnection, $obsProcessStatus?.running);
+	let obsState = $derived(obsStatus($obsConnection, $obsProcessStatus?.running));
 </script>
 
 <div class="home" class:window={$isElectron}>
@@ -110,7 +109,7 @@
 				{/if}
 			</dl>
 		{:else}
-			<span class="dot" class:dot-ok={connected} />
+			<span class="dot" class:dot-ok={connected}></span>
 			<span class="note">{connected ? 'Loading player data…' : $isElectron ? 'Waiting for Dolphin…' : 'Waiting for the host to start a game…'}</span>
 		{/if}
 	</header>
@@ -126,7 +125,7 @@
 						{@const theirs = opponent?.characterId ?? null}
 						{@const mode = game.settings?.matchInfo?.mode ?? null}
 						<div class="row">
-							<span class="result"><span class="dot" class:dot-ok={result === 'Won'} class:dot-danger={result === 'Lost'} /> {result}</span>
+							<span class="result"><span class="dot" class:dot-ok={result === 'Won'} class:dot-danger={result === 'Lost'}></span> {result}</span>
 							{#if mine != null}<img src="/image/characters/css/{mine}.png" alt={charName(mine)} title={charName(mine)} />{/if}
 							{#if theirs != null}<span class="note">vs</span><img src="/image/characters/css/{theirs}.png" alt={charName(theirs)} title={charName(theirs)} />{/if}
 							<span class="grow"><b>{opponent?.displayName || opponent?.connectCode || 'Unknown'}</b><span class="note">{stageName(game.settings?.stageId)}</span></span>
@@ -144,18 +143,19 @@
 		<nav class:below={$isElectron}>
 			{#each nav as item}
 				{@const locked = needsPassword(item.path) && !$isAuthorized}
-				<svelte:element this={item.path ? 'a' : 'button'} class="tile" class:locked href={item.path || undefined} on:click={() => !item.path && (showLive = true)}>
-					<svelte:component this={item.icon} size={20} strokeWidth={1.5} />
+				<!-- svelte-ignore a11y_no_static_element_interactions -->
+				<svelte:element this={item.path ? 'a' : 'button'} class="tile" class:locked href={item.path || undefined} onclick={() => !item.path && (showLive = true)}>
+					<item.icon size={20} strokeWidth={1.5} />
 					<span class="grow"><b>{item.label}</b><span class="note">{item.desc}</span></span>
 					{#if locked}<Lock size={16} aria-label="Needs the host password" />{/if}
 				</svelte:element>
 			{/each}
-			<button class="tile bmc coffee" on:click={() => bmcOpen.set(true)}>
+			<button class="tile bmc coffee" onclick={() => bmcOpen.set(true)}>
 				<img src="/image/icons/bmc-cup.svg" alt="" />
 				<span><span class="font-cookie">Buy me a coffee</span><span>Support Froggi</span></span>
 			</button>
 			<a class="tile obs" class:locked={!$isAuthorized} href={$isMobile ? '/obs/dashboard' : $obsConnection?.state === ConnectionState.Connected ? '/obs' : '/obs/setup'}>
-				<span class="dot" class:dot-ok={$obsConnection?.state === ConnectionState.Connected} />
+				<span class="dot" class:dot-ok={$obsConnection?.state === ConnectionState.Connected}></span>
 				<span class="grow"><b>OBS</b><span class="note">{obsState === 'notSetUp' ? 'Not set up yet' : OBS_STATUS_TEXT[obsState]}</span></span>
 				{#if $isAuthorized}<ChevronRight size={16} />{:else}<Lock size={16} aria-label="Needs the host password" />{/if}
 			</a>
@@ -163,15 +163,15 @@
 	</div>
 </div>
 
-<Modal bind:open={showLive} on:close={() => (showLive = false)}>
+<Modal open={showLive} onclose={() => (showLive = false)}>
 	<div class="dialog live">
 		<p class="dialog-title">Share your live game</p>
 		<div class="preview"><ReplayDemo camera="live" hud /></div>
 		<p class="note">What your friends see, up to five at a time</p>
 		{#if $isAuthorized}<LiveShareCard />{/if}
 		<div class="dialog-actions">
-			{#if !$isMobile}<button class="btn" on:click={openLiveView}>Open it in a window</button>{/if}
-			<button class="btn btn-main" on:click={() => (showLive = false)}>Done</button>
+			{#if !$isMobile}<button class="btn" onclick={openLiveView}>Open it in a window</button>{/if}
+			<button class="btn btn-main" onclick={() => (showLive = false)}>Done</button>
 		</div>
 	</div>
 </Modal>

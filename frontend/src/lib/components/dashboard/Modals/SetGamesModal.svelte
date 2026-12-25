@@ -5,17 +5,19 @@
 	import type { ReplaySummary } from '$lib/models/types/slippiData';
 	import type { KeyedPlayer } from '$lib/utils/playerIdentity';
 	import { continueSetAcrossSessions, electronEmitter, gameSettings, recentReplays } from '$lib/utils/store.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Advanced set fixes: who is who (doubles: colour + port per player, for the running game or the
 	// last finished one) and loading the latest replays as the set's games (after a restart / new session).
-	export let open: boolean;
-	/** Player/Team 1 and 2 as the dashboard shows them. */
-	export let names: string[];
+	interface Props {
+		open: boolean;
+		/** Player/Team 1 and 2 as the dashboard shows them. */
+		names: string[];
+	}
+
+	let { open = $bindable(), names }: Props = $props();
 
 	type Row = KeyedPlayer & { port: number; teamId: number | null; characterId?: number | null };
-	$: players = (($gameSettings?.players ?? []).filter(Boolean) as Row[]).sort((a, b) => a.playerIndex - b.playerIndex);
-	$: rows = players.filter((p) => p.froggiKey).sort((a, b) => (a.froggiKey ?? '').localeCompare(b.froggiKey ?? ''));
-	$: colours = [...new Set(players.map((p) => p.teamId ?? 0))].sort();
 	const colourName = (id: number) => TEAM_COLORS[id] ?? 'team';
 	const portsOf = (teamId: number) => players.filter((p) => (p.teamId ?? 0) === teamId);
 
@@ -30,35 +32,30 @@
 	const pickColour = (row: Row, teamId: number) => moveTo(row, portsOf(teamId)[0]);
 	const pickPort = (row: Row, playerIndex: number) => moveTo(row, players.find((p) => p.playerIndex === playerIndex));
 
-	// Sides: Player/Team 1 ↔ 2, or the two players inside a team.
-	$: isTeams = !!$gameSettings?.isTeams;
 	const swap = (kind: 'sides' | 'team1' | 'team2') => $electronEmitter.emit('SwapSides', kind);
 
-	let renewed = false;
-	$: if (open) renewed = false;
+	let renewed = $state(false);
 	const newCode = () => {
 		$electronEmitter.emit('StrikeNewCode');
 		renewed = true;
 	};
 
 	// Load previous games
-	let showReplays = false;
-	let selected = new Set<string>();
-	$: continueNext = $continueSetAcrossSessions;
+	let showReplays = $state(false);
+	let selected = $state(new Set<string>());
 	const listReplays = () => {
 		showReplays = true;
 		selected = new Set();
 		$electronEmitter.emit('RecentReplaysRequest');
 	};
 	const toggle = (path: string) => {
-		selected.has(path) ? selected.delete(path) : selected.add(path);
-		selected = selected;
+		const next = new Set(selected);
+		next.has(path) ? next.delete(path) : next.add(path);
+		selected = next;
 	};
 	// Sides of the loaded set: the earliest picked game decides who is Player/Team 1 (default: lower
 	// port / the team with the lowest port) — the host can swap before loading so the score lands on the right side.
-	let swapLoaded = false;
-	$: earliest = $recentReplays.filter((r) => selected.has(r.path)).sort((a, b) => a.path.localeCompare(b.path))[0] as ReplaySummary | undefined;
-	$: earliestSides = earliest ? sidesOf(earliest) : null;
+	let swapLoaded = $state(false);
 	function sidesOf(r: ReplaySummary): [ReplaySummary['players'], ReplaySummary['players']] {
 		if (r.isTeams) {
 			const teams = orderTeams(r.players);
@@ -67,7 +64,6 @@
 		const byPort = [...r.players].sort((a, b) => a.port - b.port);
 		return [[byPort[0]].filter(Boolean), [byPort[1]].filter(Boolean)];
 	}
-	$: shownSides = earliestSides ? (swapLoaded ? [earliestSides[1], earliestSides[0]] : earliestSides) : null;
 	const stocksText = (n: number | null) => (n == null ? '' : n > 0 ? '●'.repeat(n) : '✕');
 
 	const load = () => {
@@ -78,9 +74,22 @@
 	};
 	const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 	const TEAM_HEX: Record<number, string> = { 0: '#ef4444', 1: '#3b82f6', 2: '#22c55e' };
+	let players = $derived((($gameSettings?.players ?? []).filter(Boolean) as Row[]).sort((a, b) => a.playerIndex - b.playerIndex));
+	let rows = $derived(players.filter((p) => p.froggiKey).sort((a, b) => (a.froggiKey ?? '').localeCompare(b.froggiKey ?? '')));
+	let colours = $derived([...new Set(players.map((p) => p.teamId ?? 0))].sort());
+	// Sides: Player/Team 1 ↔ 2, or the two players inside a team.
+	let isTeams = $derived(!!$gameSettings?.isTeams);
+	let continueNext = $derived($continueSetAcrossSessions);
+	let earliest = $derived($recentReplays.filter((r) => selected.has(r.path)).sort((a, b) => a.path.localeCompare(b.path))[0] as ReplaySummary | undefined);
+	let earliestSides = $derived(earliest ? sidesOf(earliest) : null);
+	let shownSides = $derived(earliestSides ? (swapLoaded ? [earliestSides[1], earliestSides[0]] : earliestSides) : null);
+
+	watch(() => open, (now) => {
+		if (now) renewed = false;
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 36rem); overflow-y: auto;">
 		<p class="dialog-title">Fix the set</p>
 
@@ -90,12 +99,12 @@
 				<div class="frame">
 					{#each rows as row (row.froggiKey)}
 						<div class="row">
-							<span class="swatch" style:background={TEAM_HEX[row.teamId ?? 0]} />
+							<span class="swatch" style:background={TEAM_HEX[row.teamId ?? 0]}></span>
 							<b class="grow">{row.froggiKey}</b>
-							<select class="field capitalize" aria-label="Color" value={row.teamId ?? 0} on:change={(e) => pickColour(row, Number(e.currentTarget.value))}>
+							<select class="field capitalize" aria-label="Color" value={row.teamId ?? 0} onchange={(e) => pickColour(row, Number(e.currentTarget.value))}>
 								{#each colours as c}<option value={c}>{colourName(c)}</option>{/each}
 							</select>
-							<select class="field" aria-label="Port" value={row.playerIndex} on:change={(e) => pickPort(row, Number(e.currentTarget.value))}>
+							<select class="field" aria-label="Port" value={row.playerIndex} onchange={(e) => pickPort(row, Number(e.currentTarget.value))}>
 								{#each portsOf(row.teamId ?? 0) as p}<option value={p.playerIndex}>Port {p.port}</option>{/each}
 							</select>
 						</div>
@@ -111,10 +120,10 @@
 					<div class="row">
 						<span class="note">{isTeams ? 'Team' : 'Player'} {i + 1}</span>
 						<b class="grow">{name}</b>
-						{#if isTeams}<button class="btn" on:click={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>{/if}
+						{#if isTeams}<button class="btn" onclick={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>{/if}
 					</div>
 				{/each}
-				<div class="row"><button class="btn" on:click={() => swap('sides')}>Swap sides</button></div>
+				<div class="row"><button class="btn" onclick={() => swap('sides')}>Swap sides</button></div>
 			</div>
 		</section>
 
@@ -123,7 +132,7 @@
 			<div class="frame">
 				<div class="row">
 					<span class="grow note">{renewed ? 'The old code and links no longer work' : 'After a new code the old one and its links stop working'}</span>
-					<button class="btn" disabled={renewed} on:click={newCode}>{renewed ? 'Done' : 'New QR code'}</button>
+					<button class="btn" disabled={renewed} onclick={newCode}>{renewed ? 'Done' : 'New QR code'}</button>
 				</div>
 			</div>
 		</section>
@@ -131,7 +140,7 @@
 		<section>
 			<p class="heading">Load games into the set</p>
 			{#if !showReplays}
-				<button class="btn" on:click={listReplays}>Show the latest 10 replays</button>
+				<button class="btn" onclick={listReplays}>Show the latest 10 replays</button>
 			{:else}
 				<div class="frame">
 					{#each $recentReplays as r (r.path)}
@@ -148,7 +157,7 @@
 									{/each}
 								</span>
 							</span>
-							<input type="checkbox" class="switch" checked={selected.has(r.path)} on:change={() => toggle(r.path)} />
+							<input type="checkbox" class="switch" checked={selected.has(r.path)} onchange={() => toggle(r.path)} />
 						</label>
 					{:else}
 						<p class="row note">No replays found. Check the replay folder in the Slippi Launcher.</p>
@@ -176,7 +185,7 @@
 							</div>
 						{/each}
 						<div class="row">
-							<button class="btn" on:click={() => (swapLoaded = !swapLoaded)}>Swap sides</button>
+							<button class="btn" onclick={() => (swapLoaded = !swapLoaded)}>Swap sides</button>
 						</div>
 					</div>
 				</section>
@@ -190,9 +199,9 @@
 		{/if}
 
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => (open = false)}>Close</button>
+			<button class="btn" onclick={() => (open = false)}>Close</button>
 			{#if showReplays}
-				<button class="btn btn-main" disabled={!selected.size} on:click={load}>
+				<button class="btn btn-main" disabled={!selected.size} onclick={load}>
 					Load {selected.size || ''} game{selected.size === 1 ? '' : 's'}
 				</button>
 			{/if}

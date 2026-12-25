@@ -1,47 +1,46 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import {
 		AnimationTrigger,
 		type SelectedAnimationTriggerCondition,
 	} from '$lib/models/types/animationOption';
 	import SelectAnimationTriggerOption from './SelectAnimationTriggerOption.svelte';
 
-	export let selectedOption: SelectedAnimationTriggerCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<AnimationTrigger>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedOption: SelectedAnimationTriggerCondition;
+		onselect: (value: AnimationTrigger) => void;
 	}
+
+	let { selectedOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.InGamePlayer1Percent}
-	bind:selected={selectedOption[AnimationTrigger.InGamePlayer1Percent]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.InGamePlayer1Percent]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.InGamePlayer1StockLost}
-	bind:selected={selectedOption[AnimationTrigger.InGamePlayer1StockLost]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.InGamePlayer1StockLost]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	description="Zelda and Sheik, for example"
 	value={AnimationTrigger.InGamePlayer1CharacterChange}
-	bind:selected={selectedOption[AnimationTrigger.InGamePlayer1CharacterChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.InGamePlayer1CharacterChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	value={AnimationTrigger.InGamePlayer1StateChange}
-	bind:selected={selectedOption[AnimationTrigger.InGamePlayer1StateChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.InGamePlayer1StateChange]}
+	{onselect}
 />
 
 <SelectAnimationTriggerOption
 	description="A wavedash or a tech, for example"
 	value={AnimationTrigger.InGamePlayer1TechniqueChange}
-	bind:selected={selectedOption[AnimationTrigger.InGamePlayer1TechniqueChange]}
-	on:select={select}
+	selected={selectedOption[AnimationTrigger.InGamePlayer1TechniqueChange]}
+	{onselect}
 />

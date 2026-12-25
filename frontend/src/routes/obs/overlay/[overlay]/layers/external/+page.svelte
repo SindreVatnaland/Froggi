@@ -1,27 +1,20 @@
 <script lang="ts">
-	import { page } from '$app/stores';
-	import { getOverlayById } from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
+	import { page } from '$lib/utils/pageStore';
 	import ExternalPreviewSettings from '$lib/components/obs/overlays/preview/ExternalPreviewSettings.svelte';
 	import NonInteractiveIFrame from '$lib/components/obs/overlays/preview/NonInteractiveIFrame.svelte';
 	import SceneSelect from '$lib/components/obs/overlays/selector/SceneSelect.svelte';
-	import type { Overlay } from '$lib/models/types/overlay';
-	import { isElectron, isMobile, urls } from '$lib/utils/store.svelte';
+	import { isElectron, isMobile, overlays, urls } from '$lib/utils/store.svelte';
 
 	const overlayId: string | undefined = $page.params.overlay;
-	let curOverlay: Overlay | undefined = undefined;
+	let curOverlay = $derived($overlays[overlayId]);
 
-	const getOverlay = async () => {
-		curOverlay = await getOverlayById(overlayId);
-	};
-	$: $page.params.overlay, getOverlay();
+	let innerWidth = $state(0);
+	let innerHeight = $state(0);
 
-	let innerWidth = 0;
-	let innerHeight = 0;
+	let base64: string = $state()!;
 
-	let base64: string;
-
-	$: url = $isElectron ? $urls?.local : $urls?.external;
-	$: src = `${url}/obs/overlay/${overlayId}/layers`;
+	let url = $derived($isElectron ? $urls?.local : $urls?.external);
+	let src = $derived(`${url}/obs/overlay/${overlayId}/layers`);
 </script>
 
 <svelte:window bind:innerWidth bind:innerHeight />

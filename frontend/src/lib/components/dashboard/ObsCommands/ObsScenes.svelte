@@ -7,9 +7,9 @@
 	// Dashboard scene switcher. Favourites are shown first as big buttons; picked in a modal and stored
 	// per device (localStorage), so each control device can keep its own shortlist.
 	const FAVOURITES_KEY = 'froggi.dashboard.favouriteScenes';
-	let favourites: string[] = [];
-	let showAll = false;
-	let pickOpen = false;
+	let favourites: string[] = $state([]);
+	let showAll = $state(false);
+	let pickOpen = $state(false);
 
 	onMount(() => {
 		try {
@@ -28,45 +28,45 @@
 		$electronEmitter.emit('ExecuteCommand', CommandType.Obs, 'SetCurrentProgramScene', { sceneName });
 
 	// OBS lists scenes bottom-up; show them top-down like the OBS scene dock.
-	$: scenes = [...($obsConnection?.scenes?.scenes ?? [])].reverse().map((s) => s.sceneName);
-	$: current = $obsConnection?.scenes?.currentProgramSceneName;
-	$: favouriteScenes = favourites.filter((f) => scenes.includes(f));
-	$: listed = showAll || !favouriteScenes.length ? scenes : [];
+	let scenes = $derived([...($obsConnection?.scenes?.scenes ?? [])].reverse().map((s) => s.sceneName));
+	let current = $derived($obsConnection?.scenes?.currentProgramSceneName);
+	let favouriteScenes = $derived(favourites.filter((f) => scenes.includes(f)));
+	let listed = $derived(showAll || !favouriteScenes.length ? scenes : []);
 </script>
 
 {#if scenes.length}
 	{#if favouriteScenes.length}
 		<div class="favourites">
 			{#each favouriteScenes as name (name)}
-				<button class="choice" aria-pressed={current === name} on:click={() => switchScene(name)}>{name}</button>
+				<button class="choice" aria-pressed={current === name} onclick={() => switchScene(name)}>{name}</button>
 			{/each}
 		</div>
 	{/if}
 	{#if listed.length}
 		<div class="choices">
 			{#each listed as name (name)}
-				<button class="choice" aria-pressed={current === name} on:click={() => switchScene(name)}>{name}</button>
+				<button class="choice" aria-pressed={current === name} onclick={() => switchScene(name)}>{name}</button>
 			{/each}
 		</div>
 	{/if}
 	<div class="more">
-		{#if favouriteScenes.length}<button class="btn-quiet" on:click={() => (showAll = !showAll)}>{showAll ? 'Hide other scenes' : 'All scenes'}</button>{/if}
-		<button class="btn-quiet" on:click={() => (pickOpen = true)}>{favouriteScenes.length ? 'Edit favorites' : 'Pick favorite scenes'}</button>
+		{#if favouriteScenes.length}<button class="btn-quiet" onclick={() => (showAll = !showAll)}>{showAll ? 'Hide other scenes' : 'All scenes'}</button>{/if}
+		<button class="btn-quiet" onclick={() => (pickOpen = true)}>{favouriteScenes.length ? 'Edit favorites' : 'Pick favorite scenes'}</button>
 	</div>
 
-	<Modal bind:open={pickOpen} on:close={() => (pickOpen = false)}>
+	<Modal open={pickOpen} onclose={() => (pickOpen = false)}>
 		<div class="dialog">
 			<p class="dialog-title">Favorite scenes</p>
 			<div class="frame list">
 				{#each scenes as name (name)}
 					<label class="row">
 						<span class="grow">{name}</span>
-						<input type="checkbox" class="switch" checked={favourites.includes(name)} on:change={() => toggleFavourite(name)} />
+						<input type="checkbox" class="switch" checked={favourites.includes(name)} onchange={() => toggleFavourite(name)} />
 					</label>
 				{/each}
 			</div>
 			<div class="dialog-actions">
-				<button class="btn btn-main" on:click={() => (pickOpen = false)}>Done</button>
+				<button class="btn btn-main" onclick={() => (pickOpen = false)}>Done</button>
 			</div>
 		</div>
 	</Modal>

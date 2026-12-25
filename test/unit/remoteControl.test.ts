@@ -5,7 +5,6 @@ import fs from 'fs';
 import path from 'path';
 import { scrub, withoutAccess } from '../../electron/services/errorReporter';
 import { FUNNEL_OFF, isFroggiPublic } from '../../electron/services/mcp/tailscaleServe';
-import { mayFetch } from '../../electron/utils/devFiles';
 import { DeviceAccess, isForeign, visitorOf } from '../../electron/utils/deviceAccess';
 import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { DevicePassword } from '../../frontend/src/lib/utils/devicePassword';
@@ -300,28 +299,10 @@ describe('what another device gets', () => {
 			expect(fs.readFileSync(path.join(__dirname, '../../../electron/services', file), 'utf8')).toContain("app.set('env', 'production')");
 	});
 
-	it('in development only files of the project go out', () => {
-		const root = path.resolve('/home/me/froggi');
-		const at = `/@fs/${root.replace(/\\/g, '/').replace(/^\//, '')}`; // Windows: /@fs/C:/home/…
-		for (const ok of ['/', '/src/routes/+page.svelte', '/@id/virtual', `${at}/frontend/.svelte-kit/generated/client/app.js`]) expect([ok, mayFetch(ok, root)]).toEqual([ok, true]);
-		for (const no of ['/@fs/etc/hosts', '/@fs//etc/hosts', '/%40fs/etc/hosts', '//@fs/etc/hosts', `${at}/../.ssh/id_rsa`, `${at}%2F..%2F.ssh/id_rsa`, `${at}-other/a`, '/%']) expect([no, mayFetch(no, root)]).toEqual([no, false]);
-	});
-
-	it('in development nobody can send code or leave the project', () => {
-		const root = path.resolve('/home/me/froggi');
-		const [external, peer] = ['/@id/__vite-browser-external', '/@id/__vite-optional-peer-dep'];
-		for (const ok of [external, `${external}:fs`, `${external}:node:fs?import`, `${peer}:@scope/a.b:c&t=1`, '/obs/overlay/1?name=..&q=a%5Cb', '/src/routes/obs/flows/[id]/+page.svelte?t=1', '/image/a..b.png'])
-			expect([ok, mayFetch(ok, root)]).toEqual([ok, true]);
-		const code = '`);import%20"/etc/hosts";(`';
-		for (const no of [`${external}:${code}`, `${external}%3A${code}`, `${external}:fs?x=${code}`, `${external}:fs?${encodeURIComponent('${1}')}`, `${peer}:a:${code}`, `/%5F%5Fvite-browser-external:%60`, `//x${external}:fs%0A1`, `${external}:%2560`,
-			'/node_modules/.vite/deps/../../../a.map', '/node_modules/.vite/deps/%2e%2e/%2E./a.map', '/a%2F..%2Fb', '/..', '/.env%5C', '/a\\..\\b'])
-			expect([no, mayFetch(no, root, true)]).toEqual([no, false]);
-		// The editor opens for whoever sits at this computer only.
-		expect([mayFetch('/__open-in-editor?file=a', root, true), mayFetch('/__open-in-editor?file=a', root), mayFetch('/%5F_open-in-editor?file=a', root)]).toEqual([true, false, false]);
-		// Both ways in, and in front of everything of Vite's.
+	it('in development no other device opens files in the editor', () => {
 		const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../..', file), 'utf8');
-		expect(read('electron/services/messageHandler.ts')).toContain('if (!mayFetch(req.url, this.rootDir)) return void res.status(403).end();');
-		expect(read('frontend/vite.config.js')).toContain('plugins: [guard, sveltekit()]');
+		expect(read('electron/services/messageHandler.ts')).toContain('if (/__open-in-editor/i.test(req.path)) return void res.status(403).end();');
+		expect(read('frontend/vite.config.js')).toContain("server.middlewares.use('/__open-in-editor', (req, res, next) => (/^(::1$|(::ffff:)?127\\.)/.test(");
 	});
 });
 

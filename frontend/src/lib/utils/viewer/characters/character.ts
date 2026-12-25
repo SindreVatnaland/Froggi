@@ -1,4 +1,4 @@
-import { ActionName } from "../ids";
+import type { ActionName } from "../ids";
 
 export interface Character {
   scale: number;

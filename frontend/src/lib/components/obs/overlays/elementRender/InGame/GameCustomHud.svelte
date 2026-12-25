@@ -8,13 +8,23 @@
 	import InGamePlayerRadar from '../../element/inGame/InGamePlayerRadar.svelte';
 	import InGamePlayerRadarAnimated from '../../element/inGame/InGamePlayerRadarAnimated.svelte';
 	import InGameLiveCamera from '../../element/inGame/InGameLiveCamera.svelte';
-	import { GameStartTypeExtended } from '$lib/models/types/slippiData';
+	import type { GameStartTypeExtended } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let gameFrame: FrameEntryType | null | undefined;
-	export let gameSettings: GameStartTypeExtended;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		gameFrame: FrameEntryType | null | undefined;
+		gameSettings: GameStartTypeExtended;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		gameFrame,
+		gameSettings
+	}: Props = $props();
 
 	const getTimeSeconds = (
 		startingTimer: number | null | undefined,

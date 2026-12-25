@@ -1,34 +1,40 @@
 <script lang="ts">
 	import OtherDevice from '$lib/components/OtherDevice.svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { isElectron, urls } from '$lib/utils/store.svelte';
 	import ObsIntegration from '$lib/components/obs/ObsIntegration.svelte';
-	// @ts-ignore
-	import Clipboard from 'svelte-clipboard';
+	import { copyText } from '$lib/utils/copyText';
 	import { getOverlayById } from './OverlayHandler.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let title = 'Add to OBS';
-	export let overlayId: string = $page.params.overlay;
-	$: path = `/obs/overlay/${overlayId}`;
-	$: localUrl = `${$urls?.local}${path}`;
+	let overlayTitle = $state('');
+	let overlayAspectRatio: { width: number; height: number } = $state({ width: 1920, height: 1080 });
 
-	let overlayTitle = '';
-	let overlayAspectRatio: { width: number; height: number } = { width: 1920, height: 1080 };
-	$: ratio = overlayAspectRatio.width / overlayAspectRatio.height;
+	interface Props {
+		title?: string;
+		overlayId?: string;
+		open: boolean;
+	}
+
+	let { title = 'Add to OBS', overlayId = $page.params.overlay, open = $bindable() }: Props = $props();
+	let path = $derived(`/obs/overlay/${overlayId}`);
+	let localUrl = $derived(`${$urls?.local}${path}`);
+	let ratio = $derived(overlayAspectRatio.width / overlayAspectRatio.height);
 	/** The size to type into OBS: the short side is 1080. */
-	$: size = ratio >= 1 ? [Math.round(1080 * ratio), 1080] : [1080, Math.round(1080 / ratio)];
-	$: getOverlayById(overlayId).then(o => {
-		if (!o) return;
-		overlayTitle = o.title;
-		overlayAspectRatio = o.aspectRatio;
-	});
+	let size = $derived(ratio >= 1 ? [Math.round(1080 * ratio), 1080] : [1080, Math.round(1080 / ratio)]);
 
-	export let open: boolean;
+	watch(() => overlayId, (id) => {
+		getOverlayById(id).then((o) => {
+			if (!o) return;
+			overlayTitle = o.title;
+			overlayAspectRatio = o.aspectRatio;
+		});
+	});
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 36rem); overflow-y: auto;">
 		<p class="dialog-title">{title}</p>
 		<div class="frame">
@@ -40,11 +46,9 @@
 			{/if}
 			<div class="row">
 				<span class="grow"><b>By hand</b><span class="note">A Browser source, {size[0]} wide and {size[1]} high, with this address</span><span class="note block break-all">{localUrl}</span></span>
-				<Clipboard text={localUrl} let:copy on:copy={() => notifications.success('Copied', 2000)}>
-					<button on:click={copy} class="btn">Copy</button>
-				</Clipboard>
+				<button onclick={() => copyText(localUrl).then(() => notifications.success('Copied', 2000))} class="btn">Copy</button>
 			</div>
-			<OtherDevice {path} on:click={() => (open = false)} />
+			<OtherDevice {path} onclick={() => (open = false)} />
 		</div>
 	</div>
 </Modal>

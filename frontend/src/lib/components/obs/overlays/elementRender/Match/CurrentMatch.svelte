@@ -1,22 +1,33 @@
 <script lang="ts">
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { BestOf } from '$lib/models/enum';
-	import { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
+	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
+	import type { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
 	import TextElement from '../../element/TextElement.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let currentPlayers: Player[];
-	export let gameScore: number[];
-	export let gameSettings: GameStartTypeExtended;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		currentPlayers: Player[];
+		gameScore: number[];
+		gameSettings: GameStartTypeExtended;
+	}
 
-	$: bestOf = gameSettings?.matchInfo?.bestOf ?? BestOf.BestOf3;
-	$: player1Tag = currentPlayers.at(0)?.displayName ?? '';
-	$: player2Tag = currentPlayers.at(1)?.displayName ?? '';
-	$: player1Score = gameScore.at(0) ?? 0;
-	$: player2Score = gameScore.at(1) ?? 0;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		currentPlayers,
+		gameScore,
+		gameSettings
+	}: Props = $props();
+
+	let bestOf = $derived(gameSettings?.matchInfo?.bestOf ?? BestOf.BestOf3);
+	let player1Tag = $derived(currentPlayers.at(0)?.displayName ?? '');
+	let player2Tag = $derived(currentPlayers.at(1)?.displayName ?? '');
+	let player1Score = $derived(gameScore.at(0) ?? 0);
+	let player2Score = $derived(gameScore.at(1) ?? 0);
 </script>
 
 {#if dataItem?.elementId === CustomElement.MatchBestOf}

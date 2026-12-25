@@ -4,7 +4,7 @@
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { electronEmitter, controller } from '$lib/utils/store.svelte';
 
-	let isAddModalOpen = false;
+	let isAddModalOpen = $state(false);
 
 	const toggleController = () => {
 		$electronEmitter.emit('ControllerCommandStateToggle');
@@ -15,13 +15,13 @@
 <div class="frame">
 	<label class="row">
 		<b class="grow">Listen to my controller</b>
-		<input type="checkbox" class="switch" checked={$controller.enabled} on:change={toggleController} />
+		<input type="checkbox" class="switch" checked={$controller.enabled} onchange={toggleController} />
 	</label>
 </div>
 
 <div class="head">
 	<h2 class="heading">Your commands</h2>
-	<button class="btn" on:click={() => (isAddModalOpen = true)}>Add a command</button>
+	<button class="btn" onclick={() => (isAddModalOpen = true)}>Add a command</button>
 </div>
 {#if $controller?.inputCommands?.length}
 	<div class="frame" class:off={!$controller.enabled}>

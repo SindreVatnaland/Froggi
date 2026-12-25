@@ -28,7 +28,7 @@
 	} from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 	import { getContext } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$lib/utils/pageStore';
 	import { isDisallowedInjectedElement } from '$lib/utils/disallowedElements';
 	import { shownScene } from '$lib/utils/overlayAssets';
 	import { isTournamentElement } from '$lib/utils/tournament';
@@ -65,46 +65,28 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { strikeState } from '$lib/utils/store.svelte';
 
-	export let dataItem: GridContentItem;
-	export let preview: boolean = false;
-	export let boardHeight: number | undefined = undefined;
-	export let boardWidth: number | undefined = undefined;
-	export let designWidth: number | undefined = undefined;
-	export let designHeight: number | undefined = undefined;
-	export let overlayId: string | undefined = undefined;
-	/** Font of the scene this element is drawn in (a pinned preview scene can differ from the live one). */
-	export let sceneFont: string | undefined = undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		preview?: boolean;
+		designWidth?: number | undefined;
+		designHeight?: number | undefined;
+		overlayId?: string | undefined;
+		/** Font of the scene this element is drawn in (a pinned preview scene can differ from the live one). */
+		sceneFont?: string | undefined;
+	}
 
-	$: scaleW = designWidth ?? innerWidth;
-	$: scaleH = designHeight ?? innerHeight;
+	let {
+		dataItem,
+		preview = false,
+		designWidth = undefined,
+		designHeight = undefined,
+		overlayId = undefined,
+		sceneFont = undefined
+	}: Props = $props();
 
-	$: _overlayId = overlayId ?? $page.params.overlay;
-
-	$: isInjected = Boolean(getContext('isInjected'));
-	$: isUsingDisallowedInjectedElement = isDisallowedInjectedElement(dataItem.elementId);
-	$: shouldPreview = !isInjected || (isInjected && !isUsingDisallowedInjectedElement);
-
-	let div: HTMLElement;
-	$: boardWidth = div?.clientWidth ?? 0;
-	$: boardHeight = div?.clientHeight ?? 0;
-	let innerWidth = 0;
-	let innerHeight = 0;
-
-	// Previews use placeholder data — except a screenshot of a frozen replay moment (previewFrozen).
-	$: defaultPreview = preview && !$previewFrozen;
-
-	$: style = {} as GridContentItemStyle;
-
-	$: scaleW, scaleH,
-		(style.classValue = Object.entries(dataItem?.data.class ?? {})
-			.map(([_, value]) => `${value}`)
-			.join(' '));
-
-	$: scaleW, scaleH,
-		(style.cssValue = Object.entries(dataItem?.data.css ?? {})
-			.map(relativeBoarderSize)
-			.map(([key, value]) => `${toKebabCase(key)}: ${value}`)
-			.join('; '));
+	let div: HTMLElement = $state()!;
+	let innerWidth = $state(0);
+	let innerHeight = $state(0);
 
 	const relativeBoarderSize = ([key, value]: [string, string]) => {
 		if (!['borderLeft', 'borderRight', 'borderTop', 'borderBottom'].includes(key))
@@ -128,28 +110,33 @@
 		return font?.family;
 	};
 
-	$: shadowSizeX = getRelativePixelSize(dataItem?.data.shadow?.x, scaleH, scaleW);
-	$: shadowSizeY = getRelativePixelSize(dataItem?.data.shadow?.y, scaleH, scaleW);
-	$: shadowBlur = Math.max(0, getRelativePixelSize((dataItem?.data.shadow?.spread ?? 0) - 1, scaleH, scaleW));
-	$: style.shadow = `filter: drop-shadow(${shadowSizeX}px ${shadowSizeY}px ${shadowBlur}px ${dataItem?.data.shadow?.color ?? '#000000'});`;
-
-	$: strokeSize = getRelativePixelSize(dataItem.data.textStroke.size, scaleH, scaleW);
-	$: style.textStroke = `-webkit-text-stroke-width: ${strokeSize}px;
-						-webkit-text-stroke-color: ${dataItem.data.textStroke.color};`;
-
-	$: style.transform = `transform: translate(${dataItem.data.transform.translate.x ?? 0}%, ${
-		dataItem.data.transform.translate.y ?? 0
-	}%) scale(${dataItem.data.transform.scale}) rotate(${dataItem.data.transform.rotate ?? 0}deg);`;
-
-	$: fontFamily = getFont(_overlayId, dataItem.data?.font, sceneFont);
-
 	function toKebabCase(str: string) {
 		return str.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase();
 	}
+	let scaleW = $derived(designWidth ?? innerWidth);
+	let scaleH = $derived(designHeight ?? innerHeight);
+	let _overlayId = $derived(overlayId ?? $page.params.overlay);
+	let isInjected = $derived(Boolean(getContext('isInjected')));
+	let isUsingDisallowedInjectedElement = $derived(isDisallowedInjectedElement(dataItem.elementId));
+	let shouldPreview = $derived(!isInjected || (isInjected && !isUsingDisallowedInjectedElement));
+	// Previews use placeholder data — except a screenshot of a frozen replay moment (previewFrozen).
+	let defaultPreview = $derived(preview && !$previewFrozen);
+	let shadowSizeX = $derived(getRelativePixelSize(dataItem?.data.shadow?.x, scaleH, scaleW));
+	let shadowSizeY = $derived(getRelativePixelSize(dataItem?.data.shadow?.y, scaleH, scaleW));
+	let shadowBlur = $derived(Math.max(0, getRelativePixelSize((dataItem?.data.shadow?.spread ?? 0) - 1, scaleH, scaleW)));
+	let strokeSize = $derived(getRelativePixelSize(dataItem.data.textStroke.size, scaleH, scaleW));
+	let style: GridContentItemStyle = $derived({
+		classValue: Object.values(dataItem?.data.class ?? {}).join(' '),
+		cssValue: Object.entries(dataItem?.data.css ?? {}).map(relativeBoarderSize).map(([key, value]) => `${toKebabCase(key)}: ${value}`).join('; '),
+		shadow: `filter: drop-shadow(${shadowSizeX}px ${shadowSizeY}px ${shadowBlur}px ${dataItem?.data.shadow?.color ?? '#000000'});`,
+		textStroke: `-webkit-text-stroke-width: ${strokeSize}px; -webkit-text-stroke-color: ${dataItem.data.textStroke.color};`,
+		transform: `transform: translate(${dataItem.data.transform.translate.x ?? 0}%, ${dataItem.data.transform.translate.y ?? 0}%) scale(${dataItem.data.transform.scale}) rotate(${dataItem.data.transform.rotate ?? 0}deg);`,
+	});
+	let fontFamily = $derived(getFont(_overlayId, dataItem.data?.font, sceneFont));
 	// Element's own player choice (Styling → Player): Team 1/2 · Player 1/2 in doubles.
-	$: elementPlayers = playersForSlot($currentPlayers, dataItem?.data?.playerSlot);
+	let elementPlayers = $derived(playersForSlot($currentPlayers, dataItem?.data?.playerSlot));
 	// A doubles slot that isn't in this game (Team 1 · Player 2 in singles): show nothing.
-	$: slotMissing = !defaultPreview && !!dataItem?.data?.playerSlot && elementPlayers.length === 0;
+	let slotMissing = $derived(!defaultPreview && !!dataItem?.data?.playerSlot && elementPlayers.length === 0);
 </script>
 
 <svelte:window bind:innerWidth bind:innerHeight />

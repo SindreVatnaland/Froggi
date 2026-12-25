@@ -11,18 +11,30 @@
 	import TextElement from '../element/TextElement.svelte';
 
 	// "64%": chance Player 1 / 2 (doubles: their team) wins this game or the set — see utils/winProbability.ts.
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	/** All players in slot order: singles [P1, P2]; doubles [T1P1, T2P1, T1P2, T2P2]. */
-	export let allPlayers: Player[];
-	export let frame: FrameEntryType | null | undefined;
-	export let score: number[];
-	export let bestOf: number;
-	export let gameSettings: GameStartType | null | undefined;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		/** All players in slot order: singles [P1, P2]; doubles [T1P1, T2P1, T1P2, T2P2]. */
+		allPlayers: Player[];
+		frame: FrameEntryType | null | undefined;
+		score: number[];
+		bestOf: number;
+		gameSettings: GameStartType | null | undefined;
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		allPlayers,
+		frame,
+		score,
+		bestOf,
+		gameSettings
+	}: Props = $props();
 
 	const stood: Record<number, number> = {};
-	$: rememberStocks(stood, frame);
 
 	const PREVIEW = { game: ['64%', '36%'], set: ['72%', '28%'] };
 
@@ -41,7 +53,10 @@
 		if (!def.set && !chances.live) return '–'; // no game running
 		return `${Math.round((def.set ? chances.set : chances.game)[def.side] * 100)}%`;
 	}
-	$: text = textFor(dataItem.elementId, allPlayers, frame, score, bestOf, gameSettings, $liveFightStats?.stockSeconds?.match, $liveFightStats?.match);
+	let text = $derived.by(() => {
+		rememberStocks(stood, frame);
+		return textFor(dataItem.elementId, allPlayers, frame, score, bestOf, gameSettings, $liveFightStats?.stockSeconds?.match, $liveFightStats?.match);
+	});
 </script>
 
 <TextElement {style} {dataItem}>{text}</TextElement>

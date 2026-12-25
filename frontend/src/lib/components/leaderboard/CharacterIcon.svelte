@@ -1,8 +1,12 @@
 <script lang="ts">
-	export let characterId: number;
-	export let imgClass: string = '';
-	export let divClass: string = '';
-	// TODO: Use actual character data
+	interface Props {
+		characterId: number;
+		imgClass?: string;
+		divClass?: string; // TODO: Use actual character data
+	}
+
+	let { characterId, imgClass = '', divClass = '' }: Props = $props();
+
 	// TODO: Add usage percentage
 </script>
 

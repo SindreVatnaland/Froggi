@@ -1,5 +1,5 @@
 import { CustomElement } from "$lib/models/constants/customElement";
-import { GridContentItem } from "$lib/models/types/overlay";
+import type { GridContentItem } from "$lib/models/types/overlay";
 
 const disallowedInjectedElements: CustomElement[] = [];
 

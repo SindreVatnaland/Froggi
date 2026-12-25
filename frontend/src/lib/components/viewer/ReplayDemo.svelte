@@ -19,17 +19,30 @@
 		type ViewerPlayerState,
 	} from '$lib/utils/viewer/renderData';
 
-	export let src = '/demo/sample-game.json';
-	export let autoplay = true;
-	export let loop = true;
-	export let controls = false;
-	export let camera: 'static' | 'live' = 'static';
-	/** Overlay the SlippiLab-style HUD (names, %, stocks, timer) over the gameplay. */
-	export let hud = false;
-	/** Items and effects in the drawings' own colors instead of their player's. */
-	export let ownColors = false;
-	/** See GameStateRender. */
-	export let stageEdge = false;
+	interface Props {
+		src?: string;
+		autoplay?: boolean;
+		loop?: boolean;
+		controls?: boolean;
+		camera?: 'static' | 'live';
+		/** Overlay the SlippiLab-style HUD (names, %, stocks, timer) over the gameplay. */
+		hud?: boolean;
+		/** Items and effects in the drawings' own colors instead of their player's. */
+		ownColors?: boolean;
+		/** See GameStateRender. */
+		stageEdge?: boolean;
+	}
+
+	let {
+		src = '/demo/sample-game.json',
+		autoplay = true,
+		loop = true,
+		controls = false,
+		camera = 'static',
+		hud = false,
+		ownColors = false,
+		stageEdge = false
+	}: Props = $props();
 
 	interface DemoData {
 		source: string;
@@ -38,9 +51,9 @@
 		frames: ViewerFrame[];
 	}
 
-	let data: DemoData | null = null;
-	let index = 0;
-	let playing = false;
+	let data = $state.raw<DemoData | null>(null);
+	let index = $state(0);
+	let playing = $state(false);
 	let frameByNumber = new Map<number, ViewerFrame>();
 
 	let raf: number | null = null;
@@ -108,7 +121,7 @@
 	});
 	onDestroy(stop);
 
-	$: current = data?.frames[index];
+	let current = $derived(data?.frames[index]);
 </script>
 
 <div class="replay-demo">
@@ -130,7 +143,7 @@
 
 	{#if controls && data}
 		<div class="replay-controls">
-			<button class="btn text-sm h-8 px-4 border-secondary rounded" on:click={toggle}>
+			<button class="btn text-sm h-8 px-4 border-secondary rounded" onclick={toggle}>
 				{playing ? 'Pause' : 'Play'}
 			</button>
 			<input
@@ -138,7 +151,7 @@
 				min="0"
 				max={data.frames.length - 1}
 				bind:value={index}
-				on:input={stop}
+				oninput={stop}
 				class="replay-scrub"
 			/>
 			<span class="replay-frame">{current?.frame ?? 0}</span>

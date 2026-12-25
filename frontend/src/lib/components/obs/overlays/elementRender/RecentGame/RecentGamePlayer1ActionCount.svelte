@@ -6,14 +6,23 @@
 	import { isNil } from 'lodash';
 	import type { StatsType } from '../../../../../models/types/slippiTypes';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		playerIndex: number;
+		stats: StatsType | null | undefined;
+	}
 
-	export let playerIndex: number;
-	export let stats: StatsType | null | undefined;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		playerIndex,
+		stats
+	}: Props = $props();
 
-	$: actionCounts = stats?.actionCounts?.find((a) => a.playerIndex === playerIndex);
+	let actionCounts = $derived(stats?.actionCounts?.find((a) => a.playerIndex === playerIndex));
 </script>
 
 {#if dataItem?.elementId === CustomElement.PostGamePlayer1ActionCountAirDodge}

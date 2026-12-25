@@ -15,21 +15,25 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
-	export let dataItem: GridContentItem;
-	export let style: GridContentItemStyle;
-	/** Overlay list / thumbnail renders: nothing. */
-	export let preview = false;
+	interface Props {
+		dataItem: GridContentItem;
+		style: GridContentItemStyle;
+		/** Overlay list / thumbnail renders: nothing. */
+		preview?: boolean;
+	}
+
+	let { dataItem, style, preview = false }: Props = $props();
 
 	const AHEAD = 2;
 
-	$: name = (dataItem?.data?.replay?.list ?? '').trim() || 'slippiReplayHighlights';
-	$: if (!preview && name) $electronEmitter.emit('ReplayListRequest', name);
-	$: list = $replayLists[name];
-	$: items = list?.items ?? [];
+	let name = $derived((dataItem?.data?.replay?.list ?? '').trim() || 'slippiReplayHighlights');
+	let list = $derived($replayLists[name]);
+	let items = $derived(list?.items ?? []);
 	/** An animation replays this element when what it shows changes (e.g. the default fade): then a copy
 	 *  keeps its own highlight to the end and the next copy shows the next one — a clean cross-fade. */
-	$: remounts = triggerAnimations(dataItem?.data).some((t) => hasTriggerAnimation(t) && (t.elementTriggers ?? []).some((e) => e.source === SELF));
+	let remounts = $derived(triggerAnimations(dataItem?.data).some((t) => hasTriggerAnimation(t) && (t.elementTriggers ?? []).some((e) => e.source === SELF)));
 
 	/** Frames per highlight — from the item alone, so every screen has the same timeline before anything is
 	 *  loaded (Froggi trims each window to where its game ends). A shorter load holds its last frame. */
@@ -59,18 +63,18 @@
 		$electronEmitter.emit('HighlightFramesRequest', item.replay, item.startFrame, item.endFrame);
 	}
 
-	let shownKey = '';
-	let frame: ViewerFrame | null = null;
-	let frames: ViewerFrame[] = [];
-	let settings: ViewerSettings | null = null;
+	let shownKey = $state('');
+	let frame: ViewerFrame | null = $state.raw(null);
+	let frames: ViewerFrame[] = $state.raw([]);
+	let settings: ViewerSettings | null = $state.raw(null);
 	/** The highlight this copy shows (set when it first shows one). */
 	let ownKey: string | null = null;
 	let heldSince: number | null = null;
 	/** What the clock is on — published, so element triggers fire once per highlight. */
-	let clockKey = '';
+	let clockKey = $state('');
 	let raf: number | null = null;
 	/** A star KO twinkling on the window's last frame: the next highlight waits until it is done. */
-	let twinkling = false;
+	let twinkling = $state(false);
 
 	function update() {
 		const pos = position();
@@ -108,8 +112,6 @@
 		paintTime = performance.timeOrigin + ts;
 		update();
 	}
-	// Also right away: a copy mounted by an animation shows the right highlight from its first render.
-	$: if (!preview) list, $highlightFrames, update();
 
 	/** Frames by frame number, per loaded window (kept while the window is). */
 	const byWindow = new WeakMap<ViewerFrame[], Map<number, ViewerFrame>>();
@@ -124,7 +126,7 @@
 	};
 
 	// The element's line color. The shipped ones never chose one and stand on a light plate: Froggi's own dark red, as ever.
-	$: stageColor = stageLine(dataItem?.data?.css?.stroke, '');
+	let stageColor = $derived(stageLine(dataItem?.data?.css?.stroke, ''));
 
 	let listRetry: ReturnType<typeof setInterval>;
 	onMount(() => {
@@ -137,6 +139,10 @@
 		if (raf !== null) cancelAnimationFrame(raf);
 		clearInterval(listRetry);
 	});
+
+	watch(() => name, () => { if (!preview) $electronEmitter.emit('ReplayListRequest', name); });
+	// Also right away: a copy mounted by an animation shows the right highlight from its first render.
+	watch(() => [list, $highlightFrames], () => { if (!preview) update(); });
 </script>
 
 <!-- data-trigger-value: the highlight the clock is on — element triggers (e.g. a fade) fire once per highlight. -->

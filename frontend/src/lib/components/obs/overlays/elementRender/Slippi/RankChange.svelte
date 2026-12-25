@@ -1,12 +1,21 @@
 <script lang="ts">
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import RatingDifference from './RatingDifference.svelte';
-	import { CurrentPlayer } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer } from '$lib/models/types/slippiData';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let currentPlayer: CurrentPlayer;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview?: boolean;
+		style: GridContentItemStyle;
+		currentPlayer: CurrentPlayer;
+	}
+
+	let {
+		dataItem,
+		defaultPreview = false,
+		style,
+		currentPlayer
+	}: Props = $props();
 </script>
 
 <RatingDifference {dataItem} {style} {defaultPreview} {currentPlayer} />

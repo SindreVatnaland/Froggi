@@ -1,29 +1,17 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
-
-	export let min = 0;
-	export let max = 1;
-	export let step = 0.01;
-	export let value: number = 0;
-	export let valueConcat: string = '';
-	export let stringFormat: string = '{0}';
-	export let label: string | undefined = undefined;
-
-	const dispatch = createEventDispatcher();
-
-	function handleChange(value: number) {
-		dispatch('change', value);
+	interface Props {
+		label: string;
+		/** 0 to 1 */
+		value: number;
+		onchange: (value: number) => void;
 	}
 
-	const updateConcatValue = (value: number) => {
-		valueConcat = String.format(stringFormat, value);
-	};
-	$: updateConcatValue(value);
+	let { label, value = $bindable(), onchange }: Props = $props();
 </script>
 
 <label>
-	{#if label}{label}{/if}
-	<input type="range" {step} {min} {max} bind:value on:change={() => handleChange(value)} />
+	{label}
+	<input type="range" step="0.01" min="0" max="1" bind:value onchange={() => onchange(value)} />
 </label>
 
 <style>

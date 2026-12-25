@@ -1,58 +1,57 @@
 <script lang="ts">
-	import { createEventDispatcher } from 'svelte';
 	import SelectOption from './SelectVisibilityOption.svelte';
 	import {
 		VisibilityOption,
 		type SelectedVisibilityCondition,
 	} from '$lib/models/types/animationOption';
 
-	export let selectedVisibilityOption: SelectedVisibilityCondition;
-	const dispatch = createEventDispatcher();
-
-	function select(event: CustomEvent<VisibilityOption>) {
-		dispatch('select', event.detail);
+	interface Props {
+		selectedVisibilityOption: SelectedVisibilityCondition;
+		onselect: (value: VisibilityOption) => void;
 	}
+
+	let { selectedVisibilityOption = $bindable(), onselect }: Props = $props();
 </script>
 
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer1Score1}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score1]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score1]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer1Score2}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score2]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score2]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer1Score3}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score3]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer1Score3]}
+	{onselect}
 />
 
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer2Score1}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score1]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score1]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer2Score2}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score2]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score2]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.MatchStatsPlayer2Score3}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score3]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchStatsPlayer2Score3]}
+	{onselect}
 />
 
 <SelectOption
 	value={VisibilityOption.MatchPlayer1WonSet}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchPlayer1WonSet]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchPlayer1WonSet]}
+	{onselect}
 />
 <SelectOption
 	value={VisibilityOption.MatchPlayer2WonSet}
-	bind:selected={selectedVisibilityOption[VisibilityOption.MatchPlayer2WonSet]}
-	on:select={select}
+	selected={selectedVisibilityOption[VisibilityOption.MatchPlayer2WonSet]}
+	{onselect}
 />

@@ -1,37 +1,33 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	/** The windows that are open, the one on top last. */
 	let stack: object[] = [];
 </script>
 
 <script lang="ts">
 	import { isIframe, isMobile } from '$lib/utils/store.svelte';
-	import { createEventDispatcher, onDestroy } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import { fly, fade } from 'svelte/transition';
 	import { X } from 'lucide-svelte';
-	export let open: boolean;
-	export { _class as class };
-	let _class = '';
-	const dispatch = createEventDispatcher();
+	import { watch } from '$lib/utils/watch.svelte';
 
-	function handleCloseClick() {
-		dispatch('close');
+	interface Props {
+		open: boolean;
+		class?: string;
+		children?: import('svelte').Snippet;
+		onclose?: () => void;
 	}
 
-	function clickOutside(node: any) {
+	let { open, class: _class = '', children, onclose }: Props = $props();
+
+	function clickOutside(node: HTMLElement) {
 		let mousedownTarget: EventTarget | null = null;
 
 		const handleMousedown = (event: MouseEvent) => {
 			mousedownTarget = event.target;
 		};
-		const handleClick = (event: any) => {
-			if (
-				node &&
-				!node.contains(event.target) &&
-				!node.contains(mousedownTarget) &&
-				!event.defaultPrevented
-			) {
-				node.dispatchEvent(new CustomEvent('click_outside', node));
-			}
+		const outside = (at: EventTarget | null) => !node.contains(at as Node | null);
+		const handleClick = (event: MouseEvent) => {
+			if (outside(event.target) && outside(mousedownTarget) && !event.defaultPrevented) onclose?.();
 		};
 		document.addEventListener('mousedown', handleMousedown, true);
 		document.addEventListener('click', handleClick, true);
@@ -43,57 +39,52 @@
 		};
 	}
 
-	function modalAction(node: any) {
-		let fns = [];
-		if (document.body.style.overflow !== 'hidden') {
-			const original = document.body.style.overflow;
-			document.body.style.overflow = 'hidden';
-			fns = [...fns, () => (document.body.style.overflow = original)];
-		}
-		return {
-			destroy: () => fns.map((fn) => fn()),
-		};
+	/** What is behind an open window doesn't scroll. */
+	function holdPage(_node: HTMLElement) {
+		const before = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+		return { destroy: () => (document.body.style.overflow = before) };
 	}
 
 	const me = {};
 	const leave = () => (stack = stack.filter((other) => other !== me));
-	$: open ? stack.includes(me) || (stack = [...stack, me]) : leave();
 	onDestroy(leave);
 
 	// Escape closes the window on top, not the one it was opened from. "Prevented" = somebody has dealt with this press.
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.key !== 'Escape' || e.defaultPrevented || stack[stack.length - 1] !== me) return;
 		e.preventDefault();
-		handleCloseClick();
+		onclose?.();
 	}
+
+	watch(() => open, () => { open ? stack.includes(me) || (stack = [...stack, me]) : leave(); });
 </script>
 
-<svelte:window on:keydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} />
 
 {#if !$isIframe}
 	{#if open}
 		<div
-			use:modalAction
-			transition:fade={{ duration: 200 }}
+			use:holdPage
+			transition:fade|global={{ duration: 200 }}
 			class="fixed inset-0 w-full h-screen z-50 p-2"
 			style={`${$isMobile ? 'padding-bottom: 8rem;' : ''}`}
 		>
 			<section>
 				<aside
-					in:fly={{ duration: 200, y: 100 }}
-					out:fade={{ duration: 200 }}
+					in:fly|global={{ duration: 200, y: 100 }}
+					out:fade|global={{ duration: 200 }}
 					use:clickOutside
-					on:click_outside={handleCloseClick}
 					class={`flex justify-center items-center ${_class}`}
 				>
 					<div
 						class="relative overflow-hidden flex justify-center items-center rounded-md"
 					>
-						<slot />
+						{@render children?.()}
 						<button
 							class="btn-quiet absolute top-2 right-2 w-6 h-6 grid place-items-center"
 							aria-label="Close"
-							on:click={handleCloseClick}
+							onclick={onclose}
 						>
 							<X size={16} />
 						</button>

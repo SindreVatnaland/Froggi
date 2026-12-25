@@ -9,7 +9,7 @@
 	import PreviewModal from './PreviewModal.svelte';
 	import ScenePanel from './ScenePanel.svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
-	import { generateNewItem, getNewElementPayload, select, updateScene } from './OverlayHandler.svelte';
+	import { changeItem, changeLayers, generateNewItem, getNewElementPayload, select, updateScene } from './OverlayHandler.svelte';
 	import { CONTROLLER_PREVIEW, controllerPreviewStore } from '../element/controllerPreview';
 	import { fixTransition } from './fixTransition';
 	import { panelDraft, saveNow } from './panelDraft';
@@ -25,31 +25,25 @@
 	import { clamp, isEqual, pick } from 'lodash';
 	import { MonitorSmartphone, PanelLeft, PanelRight, Redo2, Undo2 } from 'lucide-svelte';
 	import { onDestroy, onMount, setContext } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	// Layers left, the canvas in the middle, settings right. Every change is saved as it is made.
-	export let overlayId: string;
+	interface Props {
+		overlayId: string;
+	}
+
+	let { overlayId }: Props = $props();
 
 	// "Show pressed" in the settings of a controller element.
 	setContext(CONTROLLER_PREVIEW, controllerPreviewStore());
 
-	$: overlay = $overlays[overlayId];
-	$: scene = overlay[$statsScene];
-	$: layerIndex = clamp($currentOverlayEditor?.layerIndex ?? 0, 0, Math.max(0, (scene?.layers.length ?? 1) - 1));
-	$: itemId = $currentOverlayEditor?.itemId;
-	$: item = scene?.layers[layerIndex]?.items.find((i) => i.id === itemId);
-	$: warnings = sceneWarnings(scene, flowVideoKeys($flows));
-	$: $statsScene, select(0);
 	onMount(() => $electronEmitter.emit('FlowsRequest')); // the warnings check the flows' video keys
 
-	// Froggi's examples can be looked at, not changed. A copy opens by itself as soon as it is there.
-	$: fixed = !!overlay.isDemo;
-	let known: string[] | undefined;
+	let known: string[] | undefined = $state.raw();
 	const copy = () => {
 		known = Object.keys($overlays);
 		$electronEmitter.emit('OverlayDuplicate', overlayId);
 	};
-	$: fresh = known && Object.keys($overlays).find((id) => !known?.includes(id));
-	$: if (fresh) goto(`/obs/overlay/${fresh}`);
 
 	/** Where one element stands, saved like the panels' settings: an older version that comes in doesn't undo a newer step. */
 	const boxOf = (at: GridContentItem) => pick(at[COL], ['x', 'y', 'w', 'h']);
@@ -57,11 +51,9 @@
 		let box: ReturnType<typeof boxOf> | undefined;
 		const find = () => $overlays[overlayId]?.[live]?.layers.flatMap((l) => l.items).find((i) => i.id === id);
 		const put = () => {
+			changeItem(overlayId, live, id, (at) => ({ ...at, [COL]: { ...at[COL], ...box } }));
 			const at = find();
-			if (!at) return;
-			at[COL] = { ...at[COL], ...box };
-			$overlays = $overlays;
-			return boxOf(at);
+			return at && boxOf(at);
 		};
 		const send = () => $electronEmitter.emit('SceneUpdate', overlayId, live, $overlays[overlayId][live]);
 		const draft = panelDraft(put, send, () => (box = undefined), true); // refused when it would overlap another element
@@ -77,8 +69,6 @@
 			},
 		};
 	}
-	$: standing = itemId ? boxDraft($statsScene, itemId) : undefined;
-	$: if (overlay) standing?.incoming();
 
 	/** Move or resize the selected element. It stops at the edges. */
 	function place(change: { x?: number; y?: number; w?: number; h?: number }) {
@@ -101,16 +91,13 @@
 	const remove = () => {
 		if (!item || fixed) return;
 		saveNow();
-		const layer = scene.layers[layerIndex];
-		layer.items = layer.items.filter((i) => i.id !== itemId);
-		$overlays = $overlays;
+		changeLayers(overlayId, $statsScene, (layer, i) => (i === layerIndex ? { ...layer, items: layer.items.filter((at) => at.id !== itemId) } : layer));
 		saveScene();
 		select(layerIndex);
 	};
 
-	let adding = false;
-	let picked: CustomElement | undefined;
-	$: if (picked) add(picked);
+	let adding = $state(false);
+	let picked: CustomElement | undefined = $state();
 	function add(elementId: CustomElement) {
 		picked = undefined;
 		const layer = scene.layers[layerIndex];
@@ -120,8 +107,7 @@
 			notifications.warning('This layer is full. Choose another layer or add a new one.', 5000);
 			return;
 		}
-		layer.items = [...layer.items, next];
-		$overlays = $overlays;
+		changeLayers(overlayId, $statsScene, (at, i) => (i === layerIndex ? { ...at, items: [...at.items, next] } : at));
 		saveScene();
 		select(layerIndex, next.id);
 	}
@@ -136,8 +122,8 @@
 		$electronEmitter.emit('OverlayDownload', overlayId);
 	};
 
-	let sharing = false;
-	let elsewhere = false;
+	let sharing = $state(false);
+	let elsewhere = $state(false);
 	const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 	/** Text fields keep their keys. A switch, a slider, a colour or a list has nothing to type: only its arrow keys. */
 	const keeps = (e: KeyboardEvent) => {
@@ -164,7 +150,7 @@
 	}
 
 	// Try it on a real game: the newest replay runs behind the canvas and drives the elements.
-	let replay = false;
+	let replay = $state(false);
 	function toggleReplay() {
 		replay = !replay;
 		$electronEmitter.emit(replay ? 'SimulateGameStart' : 'SimulateGameEnd');
@@ -176,11 +162,10 @@
 	});
 
 	// What stands behind the canvas while editing; never part of the overlay.
-	let backdrop = 'dark';
+	let backdrop = $state('dark');
 	let lastBackdrop = 'dark';
-	let own = { name: '', url: '' };
-	let file: HTMLInputElement;
-	$: picture = backdrop === 'own' ? own.url : HUD_REFERENCES.find((r) => r.id === backdrop) ? `/image/hud-references/${HUD_REFERENCES.find((r) => r.id === backdrop)?.image}` : '';
+	let own = $state({ name: '', url: '' });
+	let file: HTMLInputElement = $state()!;
 	const pickBackdrop = () => {
 		if (backdrop !== 'file') return void (lastBackdrop = backdrop);
 		backdrop = lastBackdrop;
@@ -196,46 +181,64 @@
 	};
 
 	// The largest canvas of the overlay's shape that fits.
-	let areaWidth = 0;
-	let areaHeight = 0;
-	$: shape = overlay.aspectRatio ?? { width: 16, height: 9 };
-	$: width = Math.floor(Math.min(areaWidth - 32, ((areaHeight - 32) * shape.width) / shape.height));
-	$: height = Math.floor((width * shape.height) / shape.width);
+	let areaWidth = $state(0);
+	let areaHeight = $state(0);
 
 	// Folded panels stay folded.
-	let panels = { left: true, right: true, ...JSON.parse(localStorage.getItem('editorPanels') ?? '{}') };
+	let panels = $state({ left: true, right: true, ...JSON.parse(localStorage.getItem('editorPanels') ?? '{}') });
 	const fold = (side: 'left' | 'right') => {
 		panels = { ...panels, [side]: !panels[side] };
 		localStorage.setItem('editorPanels', JSON.stringify(panels));
 	};
-	let editorWidth = 0;
-	$: narrow = editorWidth > 0 && editorWidth < 1000; // the chat is beside it, or a small window
+	let editorWidth = $state(0);
+	let overlay = $derived($overlays[overlayId]);
+	let scene = $derived(overlay[$statsScene]);
+	let layerIndex = $derived(clamp($currentOverlayEditor?.layerIndex ?? 0, 0, Math.max(0, (scene?.layers.length ?? 1) - 1)));
+	let itemId = $derived($currentOverlayEditor?.itemId);
+	let item = $derived(scene?.layers[layerIndex]?.items.find((i) => i.id === itemId));
+	let warnings = $derived(sceneWarnings(scene, flowVideoKeys($flows)));
+	// Froggi's examples can be looked at, not changed. A copy opens by itself as soon as it is there.
+	let fixed = $derived(!!overlay.isDemo);
+	let fresh = $derived(known && Object.keys($overlays).find((id) => !known?.includes(id)));
+	let standing = $derived(itemId ? boxDraft($statsScene, itemId) : undefined);
+	let picture = $derived(backdrop === 'own' ? own.url : HUD_REFERENCES.find((r) => r.id === backdrop) ? `/image/hud-references/${HUD_REFERENCES.find((r) => r.id === backdrop)?.image}` : '');
+	let shape = $derived(overlay.aspectRatio ?? { width: 16, height: 9 });
+	let width = $derived(Math.floor(Math.min(areaWidth - 32, ((areaHeight - 32) * shape.width) / shape.height)));
+	let height = $derived(Math.floor((width * shape.height) / shape.width));
+	let narrow = $derived(editorWidth > 0 && editorWidth < 1000); // the chat is beside it, or a small window
+
+	watch(() => $statsScene, () => select(0));
+	watch(() => fresh, (id) => { if (id) goto(`/obs/overlay/${id}`); });
+	watch(() => [overlay, standing], () => { if (overlay) standing?.incoming(); });
+	watch(() => picked, (kind) => { if (kind) add(kind); });
 </script>
 
-<svelte:window on:keydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} />
 
 <Page title={overlay.title} fill>
-	<svelte:fragment slot="actions">
-		<button class="btn btn-icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={fixed} on:click={() => history('OverlayUndo')}><Undo2 size={16} /></button>
-		<button class="btn btn-icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={fixed} on:click={() => history('OverlayRedo')}><Redo2 size={16} /></button>
-		<button class="btn" disabled={fixed} on:click={download}>Export</button>
-		<button class="btn btn-main" on:click={() => (sharing = true)}>Add to OBS</button>
-	</svelte:fragment>
+	{#snippet actions()}
+	
+			<button class="btn btn-icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={fixed} onclick={() => history('OverlayUndo')}><Undo2 size={16} /></button>
+			<button class="btn btn-icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={fixed} onclick={() => history('OverlayRedo')}><Redo2 size={16} /></button>
+			<button class="btn" disabled={fixed} onclick={download}>Export</button>
+			<button class="btn btn-main" onclick={() => (sharing = true)}>Add to OBS</button>
+		
+	{/snippet}
 
 	{#if fixed}
-		<div class="frame row"><span class="grow">An example from Froggi. Duplicate it to change it.</span><button class="btn btn-main" disabled={!!known} on:click={copy}>Duplicate</button></div>
+		<div class="frame row"><span class="grow">An example from Froggi. Duplicate it to change it.</span><button class="btn btn-main" disabled={!!known} onclick={copy}>Duplicate</button></div>
 	{/if}
 	<div class="editor frame" class:narrow class:no-left={!panels.left} class:no-right={!panels.right} bind:clientWidth={editorWidth}>
 		{#if panels.left}
 			<aside class="left">
 				<LayerPanel {overlay} {layerIndex} {itemId} {warnings} {fixed} />
-				<div class="add"><button class="btn btn-main" disabled={fixed || !scene.layers.length} on:click={() => (adding = true)}>Add element</button></div>
+				<div class="add"><button class="btn btn-main" disabled={fixed || !scene.layers.length} onclick={() => (adding = true)}>Add element</button></div>
 			</aside>
 		{/if}
 
 		<div class="middle">
 			<div class="tabs">
-				<button class="fold" title={panels.left ? 'Hide the layers' : 'Show the layers'} aria-label="Layers" aria-pressed={panels.left} on:click={() => fold('left')}><PanelLeft size={16} /></button>
+				<button class="fold" title={panels.left ? 'Hide the layers' : 'Show the layers'} aria-label="Layers" aria-pressed={panels.left} onclick={() => fold('left')}><PanelLeft size={16} /></button>
 				<div class="scenes" role="tablist">
 					{#each Object.values(LiveStatsScene) as live (live)}
 						<button
@@ -243,12 +246,12 @@
 							aria-selected={$statsScene === live}
 							class:off={!overlay[live]?.active}
 							title={offText(overlay, live)}
-							on:click={() => pickScene(live)}
-							>{SCENE_NAMES[live]}{#if overlay[live]?.layers?.some((l) => l.items?.length)}<i />{/if}</button
+							onclick={() => pickScene(live)}
+							>{SCENE_NAMES[live]}{#if overlay[live]?.layers?.some((l) => l.items?.length)}<i></i>{/if}</button
 						>
 					{/each}
 				</div>
-				<button class="fold" title={panels.right ? 'Hide the settings' : 'Show the settings'} aria-label="Settings" aria-pressed={panels.right} on:click={() => fold('right')}><PanelRight size={16} /></button>
+				<button class="fold" title={panels.right ? 'Hide the settings' : 'Show the settings'} aria-label="Settings" aria-pressed={panels.right} onclick={() => fold('right')}><PanelRight size={16} /></button>
 			</div>
 			<div class="stage" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight}>
 				{#if width > 0 && height > 0}
@@ -256,10 +259,10 @@
 				{/if}
 			</div>
 			<div class="foot">
-				<button class="btn" aria-pressed={replay} title="Your newest replay runs behind the canvas and fills the elements" on:click={toggleReplay}>{replay ? 'Stop replay' : 'Run replay'}</button>
+				<button class="btn" aria-pressed={replay} title="Your newest replay runs behind the canvas and fills the elements" onclick={toggleReplay}>{replay ? 'Stop replay' : 'Run replay'}</button>
 				<label title="Only while you edit">
 					<span class="note">Background</span>
-					<select class="field" bind:value={backdrop} on:change={pickBackdrop}>
+					<select class="field" bind:value={backdrop} onchange={pickBackdrop}>
 						<option value="dark">Dark</option>
 						<option value="light">Light</option>
 						{#if own.url}<option value="own">{own.name}</option>{/if}
@@ -269,8 +272,8 @@
 						</optgroup>
 					</select>
 				</label>
-				<input type="file" accept=".jpg,.jpeg,.png,.gif,.svg,.webp" hidden bind:this={file} on:change={useFile} />
-				<button class="btn btn-icon" title="Open on another screen" aria-label="Open on another screen" on:click={() => (elsewhere = true)}><MonitorSmartphone size={16} /></button>
+				<input type="file" accept=".jpg,.jpeg,.png,.gif,.svg,.webp" hidden bind:this={file} onchange={useFile} />
+				<button class="btn btn-icon" title="Open on another screen" aria-label="Open on another screen" onclick={() => (elsewhere = true)}><MonitorSmartphone size={16} /></button>
 				<span class="note grid-size">Grid {shape.width * 2} × {shape.height * 2}</span>
 			</div>
 		</div>

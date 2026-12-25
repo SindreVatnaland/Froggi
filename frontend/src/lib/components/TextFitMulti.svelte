@@ -2,19 +2,28 @@
 	import { onMount } from 'svelte';
 	import { textfit } from 'svelte-textfit';
 
-	export let maxFont = 100;
-	export { _class as class };
-	export let style = '';
-	let _class: string;
+	interface Props {
+		maxFont?: number;
+		style?: string;
+		class: string;
+		children?: import('svelte').Snippet;
+	}
 
-	let parent: Node;
-	let innerWidth: number;
-	let innerHeight: number;
-	let outerWidth: number;
-	let outerHeight: number;
+	let {
+		maxFont = 100,
+		style = '',
+		class: _class,
+		children
+	}: Props = $props();
+
+	let parent: Node = $state()!;
+	let innerWidth: number = $state()!;
+	let innerHeight: number = $state()!;
+	let outerWidth: number = $state()!;
+	let outerHeight: number = $state()!;
 
 	// Froggi's own fonts are loaded when the first text needs them: a text measured before that has the wrong size.
-	let fits = 0;
+	let fits = $state(0);
 	const again = () => fits++;
 	onMount(() => {
 		document.fonts?.addEventListener('loadingdone', again);
@@ -53,7 +62,7 @@
 						}}
 						use:firstWords
 					>
-						<slot />
+						{@render children?.()}
 					</h1>
 				</div>
 			{/key}

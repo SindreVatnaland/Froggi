@@ -9,11 +9,21 @@
 
 	// Live damage / KOs / avg KO % / avg death %. Players: slot order [T1P1, T2P1, T1P2, T2P2] (or the
 	// element's chosen slot). Teams: slots 0+2 and 1+3 — in singles a "team" is just that player.
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
-	export let currentPlayers: Player[];
-	export let allPlayers: Player[];
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		currentPlayers: Player[];
+		allPlayers: Player[];
+	}
+
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		currentPlayers,
+		allPlayers
+	}: Props = $props();
 
 	// Placeholders tell one consistent story: Player 1 / team 1 wins this game 4 KOs to 2 and leads a
 	// 3-game set (10 KOs to 9) — each side's KOs are the other side's deaths.
@@ -46,7 +56,7 @@
 			case 'AvgDeathPercent': return s.deaths ? `${Math.round(avgDeathPercent(s))}%` : '-';
 		}
 	}
-	$: text = textFor(dataItem.elementId, $liveFightStats, currentPlayers, allPlayers);
+	let text = $derived(textFor(dataItem.elementId, $liveFightStats, currentPlayers, allPlayers));
 </script>
 
 <TextElement {style} {dataItem}>{text}</TextElement>

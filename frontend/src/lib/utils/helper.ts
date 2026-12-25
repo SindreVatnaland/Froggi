@@ -1,4 +1,4 @@
-import { ControllerButtons } from "../models/types/controller";
+import type { ControllerButtons } from "../models/types/controller";
 
 export async function asyncForEach(array: any[], callback: Function) {
 	for (let index = 0; index < array.length; index++) {

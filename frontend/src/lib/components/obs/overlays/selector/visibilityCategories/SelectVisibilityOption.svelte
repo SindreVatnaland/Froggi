@@ -1,20 +1,31 @@
 <script lang="ts">
 	import { VisibilityToggle } from '$lib/models/types/animationOption';
 	import { optionLabel } from '$lib/utils/optionLabel';
-	import { createEventDispatcher } from 'svelte';
 
 	/** One thing to pick: an element, a condition (yes, no, off) or a trigger. Conditions and triggers have their own names. */
-	export let value: any;
-	export let description = '';
-	export let selected: VisibilityToggle = VisibilityToggle.Disabled;
-	export let disabled = false;
-	export let yes = 'Yes';
+	interface Props {
+		value: any;
+		description?: string;
+		selected?: VisibilityToggle;
+		disabled?: boolean;
+		yes?: string;
+		children?: import('svelte').Snippet;
+		onselect: (value: any) => void;
+	}
 
-	const dispatch = createEventDispatcher();
+	let {
+		value,
+		description = '',
+		selected = VisibilityToggle.Disabled,
+		disabled = false,
+		yes = 'Yes',
+		children,
+		onselect
+	}: Props = $props();
 </script>
 
-<button class="option" data-value={value} aria-pressed={!!selected} {disabled} on:click={() => dispatch('select', value)}>
-	<span class="grow"><b><slot>{optionLabel(value)}</slot></b>{#if description}<span class="note">{description}</span>{/if}</span>
+<button class="option" data-value={value} aria-pressed={!!selected} {disabled} onclick={() => onselect(value)}>
+	<span class="grow"><b>{#if children}{@render children()}{:else}{optionLabel(value)}{/if}</b>{#if description}<span class="note">{description}</span>{/if}</span>
 	{#if selected}<span class="tag" class:yes={selected === VisibilityToggle.True}>{selected === VisibilityToggle.True ? yes : 'No'}</span>{/if}
 </button>
 

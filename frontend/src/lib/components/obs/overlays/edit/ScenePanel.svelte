@@ -1,4 +1,4 @@
-<script lang="ts" context="module">
+<script lang="ts" module>
 	const images = Object.keys(import.meta.glob('../../../../../../static/image/backgrounds/**.png')).map((path) => path.split('/').pop() ?? '');
 </script>
 
@@ -18,19 +18,25 @@
 	import { cloneDeep, pick } from 'lodash';
 	import { onDestroy } from 'svelte';
 	import Part from './Part.svelte';
+	import { changeScene } from './OverlayHandler.svelte';
 	import { panelDraft, saveNow } from './panelDraft';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The scene's own settings, shown while no element is selected. Made anew for every scene. */
-	export let overlayId: string;
+	interface Props {
+		overlayId: string;
+	}
+
+	let { overlayId }: Props = $props();
 
 	const live = $statsScene;
 	const own = (scene: Scene) => pick(scene, ['active', 'fallback', 'font', 'background', 'animation']);
-	$: overlay = $overlays[overlayId];
-	let scene = cloneDeep(own($overlays[overlayId][live]));
+	let overlay = $derived($overlays[overlayId]);
+	// svelte-ignore state_referenced_locally
+	let scene = $state(cloneDeep(own($overlays[overlayId][live])));
 
 	const put = () => {
-		Object.assign($overlays[overlayId][live], cloneDeep(scene));
-		$overlays = $overlays;
+		changeScene(overlayId, live, () => $state.snapshot(scene));
 		return scene;
 	};
 	const send = () => $electronEmitter.emit('SceneUpdate', overlayId, live, $overlays[overlayId][live]);
@@ -38,15 +44,13 @@
 		scene = cloneDeep(own($overlays[overlayId][live]));
 	};
 	const draft = panelDraft(put, send, load);
-	$: draft.incoming(own(overlay[live]));
-	$: draft.changed(scene);
 	onDestroy(saveNow);
 
-	$: others = Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active);
-	$: shown = shownScene({ ...overlay, [live]: { ...overlay[live], ...scene } }, live);
+	let others = $derived(Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active));
+	let shown = $derived(shownScene({ ...overlay, [live]: { ...overlay[live], ...scene } }, live));
 	/** Its own name = nothing. */
 	const showInstead = (e: Event) => (scene.fallback = (e.currentTarget as HTMLSelectElement).value as LiveStatsScene);
-	$: background = scene.background;
+	let background = $derived(scene.background);
 	const BACKGROUNDS = [
 		{ value: SceneBackground.None, label: 'None' },
 		{ value: SceneBackground.Color, label: 'Color' },
@@ -60,17 +64,20 @@
 		const name = title.trim();
 		if (name && name !== overlay.title) $electronEmitter.emit('OverlayUpdate', { ...overlay, title: name });
 	};
+
+	watch(() => own(overlay[live]), draft.incoming);
+	watch(() => $state.snapshot(scene), draft.changed);
 </script>
 
-<!-- svelte-ignore a11y-click-events-have-key-events a11y-no-static-element-interactions -->
-<div class="settings" on:input|capture={draft.touch} on:change|capture={draft.touch} on:click|capture={draft.touch}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="settings" oninputcapture={draft.touch} onchangecapture={draft.touch} onclickcapture={draft.touch}>
 		<header>{SCENE_NAMES[live]}</header>
 		<div class="top">
 			<label class="show"><span>Show this scene</span><input type="checkbox" class="switch" bind:checked={scene.active} /></label>
 			{#if !scene.active}
 				<label class="prop">
 					<span>Show instead</span>
-					<select class="field" on:change={showInstead}>
+					<select class="field" onchange={showInstead}>
 						<option value={live} selected={!shown}>Nothing</option>
 						{#each others as other}<option value={other} selected={other === shown}>{SCENE_NAMES[other]}</option>{/each}
 					</select>
@@ -95,7 +102,7 @@
 					directory="image"
 					label="Picture"
 					acceptedExtensions={['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp']}
-					on:change={(event) => (scene.background.customImage.name = event.detail)}
+					onchange={(name) => (scene.background.customImage.name = name)}
 				/>
 				<Select bind:selected={scene.background.customImage.objectFit} label="Fit">
 					<option value="cover">Fill, crop the rest</option>
@@ -116,7 +123,7 @@
 			<NumberInput bind:value={scene.animation.layerRenderDelay} max={SCENE_TRANSITION_DELAY} label="Between layers and rows, ms" />
 		</Part>
 	<Part name="Overlay" value={overlay.title}>
-		<label class="prop"><span>Name</span><input class="field" value={overlay.title} maxlength="80" on:change={(e) => rename(e.currentTarget.value)} /></label>
+		<label class="prop"><span>Name</span><input class="field" value={overlay.title} maxlength="80" onchange={(e) => rename(e.currentTarget.value)} /></label>
 	</Part>
 </div>
 

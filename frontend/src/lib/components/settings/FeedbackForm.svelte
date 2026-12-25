@@ -1,4 +1,4 @@
-<script context="module" lang="ts">
+<script module lang="ts">
 	import { writable } from 'svelte/store';
 	import { attachments } from '$lib/utils/chatFiles';
 
@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+	import { prevent } from '$lib/utils/prevent';
 	import Attachments from '$lib/components/chat/Attachments.svelte';
 	import { MOST_ATTACHED, wayOut } from '$lib/utils/reportFiles';
 	import { electronEmitter, isConnected, localEmitter } from '$lib/utils/store.svelte';
@@ -17,8 +18,8 @@
 		{ value: 'feature', label: 'Feature request' },
 		{ value: 'bug', label: 'Bug report' },
 	] as const;
-	let picker: HTMLInputElement;
-	let adder: HTMLButtonElement;
+	let picker: HTMLInputElement = $state()!;
+	let adder: HTMLButtonElement = $state()!;
 
 	const send = () => {
 		const { type, message, includeLogs, sending } = $draft;
@@ -55,10 +56,10 @@
 	};
 </script>
 
-<form class="feedback" on:submit|preventDefault={send}>
+<form class="feedback" onsubmit={prevent(send)}>
 	<div class="choices">
 		{#each TYPES as { value, label }}
-			<button type="button" class="choice" aria-pressed={$draft.type === value} on:click={() => change({ type: value })}>{label}</button>
+			<button type="button" class="choice" aria-pressed={$draft.type === value} onclick={() => change({ type: value })}>{label}</button>
 		{/each}
 	</div>
 	<textarea
@@ -69,7 +70,7 @@
 		placeholder={$draft.type === 'bug' ? 'What went wrong, and how do we see it ourselves?' : 'What would you like Froggi to do?'}
 		readonly={$draft.sending}
 		bind:value={$draft.message}
-		on:paste={attached.paste}
+		onpaste={attached.paste}
 	></textarea>
 	<Attachments {attached} {adder} locked={$draft.sending} note="Names and codes in them are sent too." />
 	{#if $draft.type === 'bug'}
@@ -80,8 +81,8 @@
 	{/if}
 	<div class="actions">
 		<button class="btn btn-main" disabled={!$draft.message.trim() || $attached.reading > 0 || $draft.sending}>{$draft.sending ? 'Sending…' : 'Send'}</button>
-		<input type="file" hidden multiple bind:this={picker} on:change={attached.pick} />
-		<button class="btn" type="button" bind:this={adder} disabled={$attached.files.length + $attached.reading >= MOST_ATTACHED || $draft.sending} on:click={() => picker.click()}>Add files</button>
+		<input type="file" hidden multiple bind:this={picker} onchange={attached.pick} />
+		<button class="btn" type="button" bind:this={adder} disabled={$attached.files.length + $attached.reading >= MOST_ATTACHED || $draft.sending} onclick={() => picker.click()}>Add files</button>
 	</div>
 </form>
 

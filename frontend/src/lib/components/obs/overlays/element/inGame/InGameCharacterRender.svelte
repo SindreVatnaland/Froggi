@@ -4,26 +4,37 @@
 	import { CHARACTERS_INTERNAL_EXTERNAL } from '$lib/models/constants/characterData';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
-	import { gameFrame, gameSettings, statsScene } from '$lib/utils/store.svelte';
+	import { gameFrame, gameSettings } from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
 
-	export let dataItem: GridContentItem;
-	export let player: Player | undefined;
-	export let preview: boolean = false;
-	export let style: GridContentItemStyle;
-	export let defaultPreviewId: number;
-	export let direction: 'left' | 'right';
+	interface Props {
+		dataItem: GridContentItem;
+		player: Player | undefined;
+		preview?: boolean;
+		style: GridContentItemStyle;
+		defaultPreviewId: number;
+		direction: 'left' | 'right';
+	}
 
-	$: postFrame = $gameFrame?.players?.[player?.playerIndex ?? 0]?.post;
+	let {
+		dataItem,
+		player,
+		preview = false,
+		style,
+		defaultPreviewId,
+		direction
+	}: Props = $props();
 
-	$: characterId = preview
+	let postFrame = $derived($gameFrame?.players?.[player?.playerIndex ?? 0]?.post);
+
+	let characterId = $derived(preview
 		? defaultPreviewId
-		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0;
-	$: characterColorId = preview
+		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0);
+	let characterColorId = $derived(preview
 		? 0
-		: findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0;
+		: findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);
 
-	let div: HTMLElement;
+	let div: HTMLElement = $state()!;
 </script>
 
 {#if !isNil(characterId)}

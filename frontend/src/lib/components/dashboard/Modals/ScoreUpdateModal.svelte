@@ -10,18 +10,20 @@
 	import { flip } from 'svelte/animate';
 	import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-svelte';
 
-	export let open: boolean;
-	/** Player/Team 1 and 2 as the dashboard shows them. */
-	export let names: string[];
-	/** Those of the set while it runs: a game added here is for the set, also when another match is on stream. */
-	export let addNames = names;
-	let addGameModalOpen = false;
-	let deleteGameModalOpen = false;
-	let selectedGameIndex = 0;
+	interface Props {
+		open: boolean;
+		/** Player/Team 1 and 2 as the dashboard shows them. */
+		names: string[];
+		/** Those of the set while it runs: a game added here is for the set, also when another match is on stream. */
+		addNames?: any;
+	}
 
-	let games: GameStats[] = $recentGames;
-	const updateGames = (g: GameStats[]) => { games = g; };
-	$: updateGames($recentGames);
+	let { open = $bindable(), names, addNames = names }: Props = $props();
+	let addGameModalOpen = $state(false);
+	let deleteGameModalOpen = $state(false);
+	let selectedGameIndex = $state(0);
+
+	let games: GameStats[] = $derived($recentGames);
 
 	const addGame = (i: number) => { selectedGameIndex = i; addGameModalOpen = true; };
 	const deleteGame = (i: number) => { selectedGameIndex = i; deleteGameModalOpen = true; };
@@ -30,9 +32,9 @@
 	const moveDown = (i: number) => $electronEmitter.emit('RecentGamesReorder', i, i + 1);
 
 	// Change winner: an override with a note (forfeit, DQ, misclick…) — the score and striking follow it.
-	let overrideIndex: number | null = null;
-	let overrideWinner: '0' | '1' | 'none' = '0';
-	let overrideNote = '';
+	let overrideIndex: number | null = $state(null);
+	let overrideWinner: '0' | '1' | 'none' = $state('0');
+	let overrideNote = $state('');
 	const openOverride = (i: number) => {
 		const current = games[i]?.resultOverride;
 		overrideIndex = i;
@@ -48,7 +50,7 @@
 	const clearOverride = (i: number) => $electronEmitter.emit('RecentGamesSetResult', i, null);
 
 	// + From replay: one of the 10 newest replays in the Slippi folder joins the set's games.
-	let showReplays = false;
+	let showReplays = $state(false);
 	const listReplays = () => {
 		showReplays = !showReplays;
 		if (showReplays) $electronEmitter.emit('RecentReplaysRequest');
@@ -60,7 +62,7 @@
 	const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 </script>
 
-<Modal bind:open on:close={() => (open = false)}>
+<Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 34rem); overflow-y: auto;">
 		<p class="dialog-title">Games</p>
 
@@ -93,29 +95,29 @@
 							{/each}
 						</span>
 						<span class="actions">
-							<button class="btn-quiet" disabled={i === 0} on:click={() => moveUp(i)} title="Move up" aria-label="Move up"><ArrowUp size={16} /></button>
-							<button class="btn-quiet" disabled={i === games.length - 1} on:click={() => moveDown(i)} title="Move down" aria-label="Move down"><ArrowDown size={16} /></button>
-							<button class="btn-quiet" on:click={() => openOverride(i)} title="Change the winner" aria-label="Change the winner"><Pencil size={16} /></button>
-							<button class="btn-quiet" on:click={() => deleteGame(i)} title="Delete" aria-label="Delete"><Trash2 size={16} /></button>
+							<button class="btn-quiet" disabled={i === 0} onclick={() => moveUp(i)} title="Move up" aria-label="Move up"><ArrowUp size={16} /></button>
+							<button class="btn-quiet" disabled={i === games.length - 1} onclick={() => moveDown(i)} title="Move down" aria-label="Move down"><ArrowDown size={16} /></button>
+							<button class="btn-quiet" onclick={() => openOverride(i)} title="Change the winner" aria-label="Change the winner"><Pencil size={16} /></button>
+							<button class="btn-quiet" onclick={() => deleteGame(i)} title="Delete" aria-label="Delete"><Trash2 size={16} /></button>
 						</span>
 					</div>
 					{#if game.isMock}<p class="note">Added by hand</p>{/if}
 					{#if game.resultOverride}
 						<p class="note">
 							{game.resultOverride.winnerSlot === null ? "Doesn't count" : `${names[game.resultOverride.winnerSlot]} won`}: {game.resultOverride.note}
-							<button class="underline" on:click={() => clearOverride(i)}>Use the game's result</button>
+							<button class="underline" onclick={() => clearOverride(i)}>Use the game's result</button>
 						</p>
 					{/if}
 					{#if overrideIndex === i}
 						<div class="choices">
-							<button class="choice" aria-pressed={overrideWinner === '0'} on:click={() => (overrideWinner = '0')}>{names[0]} won</button>
-							<button class="choice" aria-pressed={overrideWinner === '1'} on:click={() => (overrideWinner = '1')}>{names[1]} won</button>
-							<button class="choice" aria-pressed={overrideWinner === 'none'} on:click={() => (overrideWinner = 'none')}>Doesn't count</button>
+							<button class="choice" aria-pressed={overrideWinner === '0'} onclick={() => (overrideWinner = '0')}>{names[0]} won</button>
+							<button class="choice" aria-pressed={overrideWinner === '1'} onclick={() => (overrideWinner = '1')}>{names[1]} won</button>
+							<button class="choice" aria-pressed={overrideWinner === 'none'} onclick={() => (overrideWinner = 'none')}>Doesn't count</button>
 						</div>
 						<input class="field" aria-label="Why" placeholder="Why? For example: quit by mistake" bind:value={overrideNote} />
 						<div class="dialog-actions">
-							<button class="btn" on:click={() => (overrideIndex = null)}>Cancel</button>
-							<button class="btn btn-main" disabled={!overrideNote.trim()} on:click={saveOverride}>Save</button>
+							<button class="btn" onclick={() => (overrideIndex = null)}>Cancel</button>
+							<button class="btn btn-main" disabled={!overrideNote.trim()} onclick={saveOverride}>Save</button>
 						</div>
 					{/if}
 				</div>
@@ -125,13 +127,13 @@
 		</div>
 
 		<div class="dialog-actions">
-			<button class="btn" on:click={() => addGame(games.length)}>Add game</button>
-			<button class="btn" aria-expanded={showReplays} on:click={listReplays}>From replay</button>
+			<button class="btn" onclick={() => addGame(games.length)}>Add game</button>
+			<button class="btn" aria-expanded={showReplays} onclick={listReplays}>From replay</button>
 		</div>
 		{#if showReplays}
 			<div class="frame">
 				{#each $recentReplays as r (r.path)}
-					<button class="row" on:click={() => addReplay(r.path)}>
+					<button class="row" onclick={() => addReplay(r.path)}>
 						<span class="note">{time(r.startAt)}</span>
 						<span class="grow">
 							<b>{stageNameByExternalId[r.stageId ?? -1] ?? 'Stage'}</b>
@@ -145,7 +147,7 @@
 		{/if}
 	</div>
 
-	<ConfirmModal bind:open={deleteGameModalOpen} on:confirm={handleDelete}>Delete this game?</ConfirmModal>
+	<ConfirmModal bind:open={deleteGameModalOpen} onconfirm={handleDelete}>Delete this game?</ConfirmModal>
 	<AddGameModal bind:open={addGameModalOpen} {selectedGameIndex} names={addNames} />
 </Modal>
 

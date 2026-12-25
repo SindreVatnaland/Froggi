@@ -14,12 +14,12 @@
 	}
 </script>
 
-<Modal open={$authPromptOpen} on:close={close}>
+<Modal open={$authPromptOpen} onclose={close}>
 	<div class="dialog">
 		<p class="dialog-title">Enter the host password</p>
-		<Unlock on:ok={done} />
+		<Unlock onok={done} />
 		<div class="dialog-actions">
-			<button type="button" class="btn" on:click={close}>Cancel</button>
+			<button type="button" class="btn" onclick={close}>Cancel</button>
 		</div>
 	</div>
 </Modal>

@@ -134,7 +134,16 @@ All Electron services use tsyringe `@singleton()` + `@inject()`. Services are re
 
 - Every page is a `components/Page.svelte`; its lists, forms and status are a `.frame` with `.row`s. The shared classes (`.btn`, `.switch`, `.choices`, `.field`, `.tag`, `.dot`, `.dialog`…) are in `frontend/src/app.css`: use them, don't write the same style again in a component.
 - The older classes `.dash-card`, `.dash-label`, `.section-label`, `.toggle-row`, `.toggle-check`, `.confirm-box` and `.confirm-ok` are gone (only the debug pages still have their own). Don't bring them back.
-- QR codes: `svelte-qrcode` (through `QrReveal.svelte`) draws a JPEG, so it takes hex colours, no CSS variables. Import it with `// @ts-ignore`.
+- QR codes: `QrCode.svelte` (mostly through `QrReveal.svelte`), black on white in every look, or a phone can't read it.
+
+### Svelte 5
+
+- Runes everywhere (`$props`, `$state`, `$derived`, `$effect`): no `export let`, `$:`, `on:`, `createEventDispatcher` or `<slot>`. svelte-check shows 0 errors and 0 warnings; keep it there.
+- A component tells its parent through functions (`onclose`, `onconfirm`, `onchange`…). A prop is `$bindable()` only when a parent binds it, and without a fallback when its value can be empty: a fallback plus `undefined` throws.
+- `$state` and `$derived` compare with `===`. Something changed in place and set again (`$store = $store`) doesn't reach whoever got it through a `$derived` or a prop: hand over a new object (in the overlay editor `changeScene` / `changeLayers` / `changeItem`). Big data that is only replaced is `$state.raw`.
+- To do something when a value changes: `watch(() => value, (now) => …)` (`utils/watch.svelte.ts`). It also runs at the start, before the page is drawn, and doesn't follow what the second function reads. Put it below the variables it reads.
+- `open`, `muted` and other attributes that are properties are set again with every update of their component, also when the value is the same: a section the person opened would close. Use `<details use:opens={yes}>` (`utils/opens.ts`).
+- Froggi's state stays in `writable` stores (`store.svelte`), read with `$name`. SvelteKit 3 has no `$app/stores`: `page` comes from `utils/pageStore.ts`.
 
 ### slippi-js 9 — the null boundary
 

@@ -2,18 +2,26 @@
 	import { CHARACTERS } from '$lib/models/constants/characterData';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { CurrentPlayer } from '$lib/models/types/slippiData';
+	import type { CurrentPlayer } from '$lib/models/types/slippiData';
 	import { currentPlayer } from '$lib/utils/store.svelte';
 	import PlayerRankIcon from '../../element/PlayerRankIcon.svelte';
 	import RankedCharacterIcon from '../../element/RankedCharacterIcon.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 	import RankGraph from '../../element/RankGraph.svelte';
 
-	export let dataItem: GridContentItem;
-	export let defaultPreview: boolean;
-	export let style: GridContentItemStyle;
+	interface Props {
+		dataItem: GridContentItem;
+		defaultPreview: boolean;
+		style: GridContentItemStyle;
+		player: CurrentPlayer;
+	}
 
-	export let player: CurrentPlayer;
+	let {
+		dataItem,
+		defaultPreview,
+		style,
+		player
+	}: Props = $props();
 </script>
 
 {#if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerTag}

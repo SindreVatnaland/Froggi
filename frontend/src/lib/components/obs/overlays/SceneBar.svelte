@@ -6,7 +6,7 @@
 	// window; in the app its content stays clear of the side navbars.
 </script>
 
-<div class="room" />
+<div class="room"></div>
 <div class="scene-bar border-t border-secondary-color background-primary-color" class:scene-bar--app={$isElectron}>
 	<p class="bar-label">Scene</p>
 	<SceneSelect />
