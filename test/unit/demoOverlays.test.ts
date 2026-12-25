@@ -21,6 +21,8 @@ const shown = (overlay: Overlay, scene: LiveStatsScene, seen: string[] = []): Gr
 };
 const box = (item: GridContentItem) => item[COL];
 const named = (item: GridContentItem) => CustomElement[item.elementId];
+/** One of its conditions asks for exactly this. */
+const has = (item: GridContentItem, want: Record<string, number>) => item.data.visibility.selectedOptions.some((group) => Object.entries(want).every(([k, v]) => (group as Record<string, unknown>)[k] === v));
 
 describe('the overlays Froggi ships', () => {
 	it('keep their ids: people have them in OBS', () => {
@@ -64,14 +66,15 @@ describe('the overlays Froggi ships', () => {
 				expect([id, i.data.assetPack]).toEqual([id, `builtin-render-${box(i).x < 256 ? 'left' : 'right'}`]);
 	});
 
-	it('game stats: four stocks for each game, the lost ones faint', () => {
+	it('game stats: each game shows its stage and one icon of who won it, two in doubles', () => {
 		for (const scene of [LiveStatsScene.PostGame, LiveStatsScene.PostSet])
 			for (let game = 1; game <= 5; game++)
 				for (const p of [1, 2])
-					for (const [has, opacity] of [[1, 1], [2, 0.25]]) {
-						const icons = shown(byId('game-stats'), scene).filter((i) => i.data.css.opacity === opacity && named(i) === `CurrentSetGame${game}Player${p}CharacterIcon`);
-						for (let k = 1; k <= 4; k++)
-							expect(icons.some((i) => i.data.visibility.selectedOptions.some((group) => group[`Post Game ${game} Summary Player ${p} Stock ${k}` as keyof typeof group] === has))).toBe(true);
+					for (const [doubles, slots] of [[2, [`t${p}p1`]], [1, [`t${p}p1`, `t${p}p2`]]] as const) {
+						// With all five games played: the other rows are for fewer games.
+						const icons = shown(byId('game-stats'), scene).filter((i) => named(i) === `CurrentSetGame${game}Player${p}CharacterIcon`
+							&& has(i, { 'Post Game 5 Summary Completed': 1 }) && has(i, { [`Post Game ${game} Summary Player ${p} Win`]: 1 }) && has(i, { 'Doubles Game': doubles }));
+						expect(icons.map((i) => i.data.playerSlot)).toEqual(slots);
 					}
 	});
 

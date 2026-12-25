@@ -36,19 +36,18 @@ def page(key, heading, winner, fights, stats):
     games = []
     for count in range(5, 0, -1):
         played = [{f'Post Game {count} Summary Completed': 1}, *([{f'Post Game {count + 1} Summary Completed': 2}] if count < 5 else [])]
-        icons, lost, partners, cream, tiles = [], [], [], [], []
+        tiles, sides, icons, pairs = [], [], [], []
         for n in range(1, count + 1):
             x = 257 - count * 51 + (n - 1) * 102
-            tiles.append(el(f'CurrentSetGame{n}Stage', x, FLOOR + 2, 100, 23, fit='cover', vis=played))
-            for p in (1, 2):
-                here = [*played, {f'Post Game {n} Summary Player {p} Win': 1}]
-                icon = lambda k, slot, vis, **more: el(f'CurrentSetGame{n}Player{p}CharacterIcon', x + (2 + k * 12 if p == 1 else 86 - k * 12), FLOOR + 26, 12, 12, slot=slot, fit='contain', vis=[*here, *vis], **more)
-                (tiles if p == 1 else cream).append(box(x, FLOOR + 25, 100, 14, SIDE[p], vis=here))
-                icons += [icon(k, f't{p}p1', [{f'Post Game {n} Summary Player {p} Stock {k + 1}': 1, **(DOUBLES if k == 0 else {})}, *([SINGLES] if k else [])]) for k in range(4)]
-                lost += [icon(k, f't{p}p1', [{f'Post Game {n} Summary Player {p} Stock {k + 1}': 2}, SINGLES], opacity=0.25) for k in range(4)]
-                partners.append(icon(1, f't{p}p2', [DOUBLES]))
+            tiles.append(el(f'CurrentSetGame{n}Stage', x, FLOOR + 2, 100, 36, fit='cover', vis=played))
+            for p in (1, 2):  # the winner's character on the winner's side
+                here, side = [*played, {f'Post Game {n} Summary Player {p} Win': 1}], x if p == 1 else x + 72
+                icon = lambda slot, vis, *box: el(f'CurrentSetGame{n}Player{p}CharacterIcon', *box, slot=slot, fit='contain', vis=[*here, vis])
+                sides.append(box(side, FLOOR + 2, 28, 36, SIDE[p], vis=here))
+                icons.append(icon(f't{p}p1', SINGLES, side + 3, FLOOR + 9, 22, 22))
+                pairs += [icon(f't{p}p{k + 1}', DOUBLES, side + 6, FLOOR + 3 + k * 17, 16, 16) for k in (0, 1)]
         name = f'{count} games' if count > 1 else '1 game'
-        games += [layer(f'{name}, stocks left', *icons), layer(f'{name}, stocks lost', *lost), layer(f'{name}, partners', *partners), layer(f'{name}, won by the right', *cream), layer(name, *tiles)]
+        games += [layer(f'{name}, the winner', *icons), layer(f'{name}, the winners in doubles', *pairs), layer(f'{name}, the winner\'s side', *sides), layer(name, *tiles)]
     drawn.append(el('HighlightReplay', 170, 150, 172, 96, data={'replay': {'list': 'slippiReplay' + key.capitalize()}}))
     clips.append(el('PostGameHighlightVideo', 170, 150, 172, 96, data={'video': {'key': key, 'volume': 0}}))
     return scene(layer('Winner', *won), *games, layer('Score', *scores), layer('Names', *names), layer('Best moments, OBS clip', *clips), layer('Best moments, drawn', *drawn), layer('Emblem of the winner', *emblem), layer('Best moments, plate', *panel),
@@ -56,6 +55,6 @@ def page(key, heading, winner, fights, stats):
                  into=anim('fly', 420, 'cubicOut', y=320), out=anim('fade', 200, 'sineIn'), stagger=30, fallback='postGame')
 
 random.seed(23)
-save('GameStats.json', 'game-stats', 'Game and set stats', 'Between games and after a set: both players, the numbers, the best moments, and the games so far with four stocks each, the lost ones faint.',
+save('GameStats.json', 'game-stats', 'Game and set stats', 'Between games and after a set: both players, the numbers, the best moments, and the games so far: the stage and who won it.',
      postGame=page('game', 'This game', 'Winner', 'LiveTeam', 'PostGamePlayer'), postSet=page('set', 'The whole set', 'Set winner', 'LiveMatchTeam', 'PostGameMatchPlayer'),
      **{name: off(name) for name in SCENES if name not in ('postGame', 'postSet')})
