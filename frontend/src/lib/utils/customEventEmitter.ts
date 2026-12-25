@@ -285,8 +285,9 @@ export interface MessageEvents {
 	StrikeNewCode: () => void;
 	/** A phone with a code: who holds it. Answered with StrikeSeat, to that phone only. 0 = does this code still work? (no answer = yes) */
 	StationSeat: (player: 0 | 1 | 2, key: string) => void;
-	/** To one phone: its link, or null when that one doesn't play (any more). Also the answer to StrikePlayerConnect. */
-	StrikeSeat: (seat: import('../models/types/stageStriking').StrikeSeat) => void;
+	/** To one phone: its link, or null when that one doesn't play (any more). Also the answer to StrikePlayerConnect. `asked` = the code or secret
+	 *  it asked with: a late answer must not be taken for the next question's. */
+	StrikeSeat: (seat: import('../models/types/stageStriking').StrikeSeat, asked: string) => void;
 	StrikePlayerTokensRequest: () => void;
 	/** Electron-local: a detected game change (same names/payloads as the webhooks) — drives flows. */
 	GameEvent: (event: WebhookEvent, payload: unknown) => void;

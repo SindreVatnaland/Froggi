@@ -550,4 +550,13 @@ describe('what a page without the host password can cost', () => {
 		// A whole replay is read for the frames of a highlight.
 		expect(await Promise.all([loop({ HighlightFramesRequest: ['x', 0, 9] }, 10), loop({ HighlightFramesRequest: ['x', 0, 9] }, 11)])).toEqual([[], [1013]]);
 	});
+
+	it("the answer about a player's place says what was asked: a late one isn't taken for the next question's", async () => {
+		const { handler, page } = await start(), [secret, code] = ['a'.repeat(16), 'b'.repeat(16)];
+		Object.assign(handler, { storeStrike: { seatOf: () => null, takeSeat: () => null, isCode: () => false, getStrikeState: () => null } });
+		const phone = page(undefined);
+		await phone.send({ StrikePlayerConnect: [1, secret] });
+		await phone.send({ StationSeat: [0, code] });
+		expect(phone.got.filter(([topic]) => topic === 'StrikeSeat').map(([, value]) => value)).toEqual([[null, secret], [null, code]]);
+	});
 });

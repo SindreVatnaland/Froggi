@@ -355,7 +355,7 @@ export class MessageHandler {
 			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
 			// A phone asks whether its link still plays (the host's own pages have none).
-			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]));
+			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]), args[1] as string);
 		}
 		this.sendAuthorizedMessage(socketId);
 		this.answer(socketId, Object.keys(message));
@@ -384,7 +384,7 @@ export class MessageHandler {
 	/** Player 0 only asks whether its code still works, and hears nothing when it does. */
 	private seat(socketId: string, player: unknown, key: unknown) {
 		const away = this.access.isAway(socketId), seat = this.storeStrike.takeSeat(player, key, away);
-		if (player !== 0 || !this.storeStrike.isCode(key, away)) this.sendInitMessage(socketId, 'StrikeSeat', seat);
+		if (player !== 0 || !this.storeStrike.isCode(key, away)) this.sendInitMessage(socketId, 'StrikeSeat', seat, key as string);
 	}
 
 	/** To a phone's own chat (chat/phoneChats.ts), only for a device with the host password. No topic = how it stands. `files` = what it attached (ChatSend). */

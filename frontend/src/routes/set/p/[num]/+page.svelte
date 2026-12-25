@@ -92,7 +92,7 @@
 	// answered with the whole state, so asking at each one never ends.
 	let step = '';
 	let listed = false;
-	let over = $derived(!!token() && $strikeSeat === null);
+	let over = $derived(!!token() && $strikeSeat?.asked === token() && !$strikeSeat?.seat);
 	let station = $derived($page.url.searchParams.get('k'));
 	/** To the names of this setup. This page is replaced, and what is below it stays known (station page). */
 	const toNames = () => goto(`/set/station?k=${station}`, { replace: true, state: { below: history.state?.below } });
@@ -192,8 +192,13 @@
 
 	{#if over}
 	<div class="waiting-screen">
-		<p class="app-name">This link is old</p>
-		<p class="waiting-hint">Ask for the new one.</p>
+		{#if station}
+			<!-- On the way to the names of the next set. -->
+			<p class="waiting-hint">Connecting to Froggi…</p>
+		{:else}
+			<p class="app-name">This link is old</p>
+			<p class="waiting-hint">Ask for the new one.</p>
+		{/if}
 	</div>
 	{:else}
 	{#if offline}

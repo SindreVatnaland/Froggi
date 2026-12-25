@@ -21,6 +21,8 @@
 
 	/** Asked for: the place this phone has already, or the one of a name. 'seated' = on the way there. */
 	let asked = $state<'' | 'again' | 'name' | 'seated'>('');
+	/** Froggi's answer to that. A late one to an earlier question isn't it: the phone said that the code is old. */
+	let seat = $derived($strikeSeat?.asked === (asked === 'again' ? own?.token : key) ? $strikeSeat?.seat : undefined);
 	const askAgain = () => {
 		asked = 'again';
 		strikeSeat.set(undefined);
@@ -46,13 +48,13 @@
 	/** Whatever is new: sit down when Froggi gave a place, else ask for the one of this phone's player, unless somebody has a phone there. */
 	const follow = () => {
 		if (!running || !$isConnected || !s) return (asked = checked = '');
-		if (asked === 'again' && $strikeSeat === null) {
+		if (asked === 'again' && seat === null) {
 			own = { names: own?.names ?? [] }; // that set is over
 			asked = '';
 		}
 		if (!asked) return own?.token ? askAgain() : mine && !s.connectedPlayers?.includes(mine) ? askFor(mine) : check();
-		if (asked === 'seated' || !$strikeSeat) return;
-		const { link, token } = $strikeSeat;
+		if (asked === 'seated' || !seat) return;
+		const { link, token } = seat;
 		// The two changed sides while the question was on its way: that is the other one's place.
 		if (asked === 'name' && mine && mine !== (s.sidesSwapped ? 3 - link : link)) return askFor(mine);
 		asked = 'seated';
@@ -60,7 +62,7 @@
 		// "Back" leads to the names, once: a page that has them below it already is replaced.
 		goto(`/set/p/${link}?t=${token}&k=${key}`, { replace: !!history.state?.below, state: { below: true } });
 	};
-	let old = $derived($strikeSeat === null && (asked === 'name' || (!asked && !!checked)));
+	let old = $derived(seat === null && (asked === 'name' || (!asked && !!checked)));
 	let over = $derived(oneSet && !!s && !running);
 
 	watch(() => [s, $isConnected, $strikeSeat] as const, () => void follow());

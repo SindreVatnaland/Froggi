@@ -522,7 +522,7 @@
 				strikeTokens.set(payload[0] as Parameters<MessageEvents['StrikePlayerTokens']>[0]);
 				break;
 			case 'StrikeSeat':
-				strikeSeat.set(payload[0] as Parameters<MessageEvents['StrikeSeat']>[0]);
+				strikeSeat.set({ seat: payload[0], asked: payload[1] } as { seat: Parameters<MessageEvents['StrikeSeat']>[0]; asked: string });
 				break;
 			case 'StartggState':
 				startgg.set(payload[0] as Parameters<MessageEvents['StartggState']>[0]);

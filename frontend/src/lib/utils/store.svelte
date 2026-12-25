@@ -156,7 +156,7 @@
 	/** Host only: per-player tokens for the phone links (/set/p/N?t=…) and the setup's own code (/set/station?k=…). */
 	export const strikeTokens = writable<{ 1: string; 2: string; station: string; set: string } | undefined>(undefined);
 	/** This phone's place in the set. undefined = not answered yet, null = none (any more). */
-	export const strikeSeat = writable<import('$lib/models/types/stageStriking').StrikeSeat | undefined>(undefined);
+	export const strikeSeat = writable<{ seat: import('$lib/models/types/stageStriking').StrikeSeat; asked: string } | undefined>(undefined);
 	/** Host only: start.gg on the dashboard. */
 	export const startgg = writable<import('$lib/models/types/startgg').StartggState | undefined>(undefined);
 	/** start.gg for overlays. */
