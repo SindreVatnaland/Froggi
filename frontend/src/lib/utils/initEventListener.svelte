@@ -862,8 +862,8 @@
 		const emitElectronMessage = (event: any, ...data: any) => {
 			// A command the host will drop (no / wrong host password): ask for the password — but only when the
 			// user just clicked / typed (userActivation), so OBS browser sources and automatic requests never prompt.
-			// Not over a page that asks for it itself: what that page requests as it opens comes right after the tap.
-			if (!get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive && !needsPassword(pathOf(window.location.pathname))) authPromptOpen.set(true);
+			// Not over a page that asks for it itself: what that page requests as it opens comes right after the tap. What a page tells the log, and after an error, isn't a command either.
+			if (!['Log', 'FrontendError', 'RemoveDuplicateItems'].includes(event) && !get(isAuthorized) && !isAllowedUnauthenticated(event, data) && navigator.userActivation?.isActive && !needsPassword(pathOf(window.location.pathname))) authPromptOpen.set(true);
 			const message = JSON.stringify({ [event as string]: data, AuthorizationKey: get(authorizationKey), AuthorizationDevice: device.id });
 			if (socket.readyState === WebSocket.CONNECTING) waiting.push(message);
 			else {

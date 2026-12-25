@@ -7,5 +7,5 @@
 		"paths": { "$lib/*": ["./src/lib/*"] }
 	},
 	"include": ["src", "site-viewer"],
-	"exclude": ["src/service-worker"]
+	"exclude": ["src/service-worker.js"]
 }

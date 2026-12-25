@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
 	import type { GridContentItem, Scene } from '$lib/models/types/overlay';
 	import { fly, type TransitionConfig } from 'svelte/transition';
 	import { COL } from '$lib/models/const';
@@ -62,6 +63,11 @@
 	let div: HTMLElement | undefined = $state();
 	let boardWidth = $derived(div?.clientWidth ?? 0);
 	let boardHeight = $derived(div?.clientHeight ?? 0);
+
+	// An element that can't be drawn leaves the others alone and is tried again. (Without this the whole overlay would be gone.)
+	let retry: ReturnType<typeof setTimeout>;
+	const tryAgain = (_: unknown, reset: () => void) => (retry = setTimeout(reset, 2000));
+	onDestroy(() => clearTimeout(retry));
 </script>
 
 <svelte:window />
@@ -75,6 +81,7 @@
 			>
 				<!-- Previews and the editor have no exit animation at all: Svelte 3 keeps the whole page until every one has
 					ended, and an update in that moment (a new width) ends it without telling: the page stayed for good. -->
+				<svelte:boundary onerror={tryAgain}>
 				{#if preview}
 					<div class="w-full h-full">
 						<ElementBody {dataItem} preview {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
@@ -84,6 +91,8 @@
 						<ElementBody {dataItem} {boardHeight} {boardWidth} {designWidth} {designHeight} {overlayId} sceneFont={curScene?.font?.family} />
 					</div>
 				{/if}
+				{#snippet failed()}{/snippet}
+				</svelte:boundary>
 			</div>
 		{/if}
 	</div>

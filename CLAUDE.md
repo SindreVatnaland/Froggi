@@ -143,6 +143,7 @@ All Electron services use tsyringe `@singleton()` + `@inject()`. Services are re
 - `$state` and `$derived` compare with `===`. Something changed in place and set again (`$store = $store`) doesn't reach whoever got it through a `$derived` or a prop: hand over a new object (in the overlay editor `changeScene` / `changeLayers` / `changeItem`). Big data that is only replaced is `$state.raw`.
 - To do something when a value changes: `watch(() => value, (now) => …)` (`utils/watch.svelte.ts`). It also runs at the start, before the page is drawn, and doesn't follow what the second function reads. Put it below the variables it reads.
 - `open`, `muted` and other attributes that are properties are set again with every update of their component, also when the value is the same: a section the person opened would close. Use `<details use:opens={yes}>` (`utils/opens.ts`).
+- An error while something is drawn takes away everything up to the next `<svelte:boundary>`. Each element of an overlay has its own (`GridContent.svelte`): only that element goes, and it is tried again every 2 s. A page shows `routes/+error.svelte`; an overlay in OBS and a player's phone show nothing and load again by themselves. `hooks.client.ts` sends such errors the way of all others, into Froggi's log.
 - Froggi's state stays in `writable` stores (`store.svelte`), read with `$name`. SvelteKit 3 has no `$app/stores`: `page` comes from `utils/pageStore.ts`.
 
 ### slippi-js 9 — the null boundary

@@ -286,6 +286,10 @@ export const appTopics: ContentTopic[] = [
 				text: 'Logs live in main.log in the Froggi app-data folder (Windows: %APPDATA%\\froggi\\main.log; macOS: ~/Library/Application Support/Froggi/main.log). With Settings → AI assistant → "Read & explain" on, Claude can call diagnose_errors: it reads the last few app sessions (so a crash that closed Froggi is still visible), groups repeated errors, and labels known causes as local (you can fix it, e.g. Slippi replay folder missing, OBS WebSocket off, port already in use), benign, or dev (a bug).',
 			},
 			{
+				type: 'paragraph',
+				text: '"This page stopped" means that the page ran into an error. "Load it again" brings it back, and the log has the reason. On an overlay only the element with the error goes away, and Froggi tries it again by itself.',
+			},
+			{
 				type: 'list',
 				text: 'Reporting a bug:',
 				items: [
