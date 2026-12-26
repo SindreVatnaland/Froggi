@@ -484,7 +484,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 					out: animSettingsSchema.optional(),
 					duration: z.number().optional(),
 					layerRenderDelay: z.number().optional(),
-				}).optional().describe('Scene-switch transition. "fly automatic" is the recommended automatic in/out.'),
+				}).optional().describe('Scene-switch transition. "fly automatic" is the recommended automatic in/out. A scene waits 1000 ms so the one before can leave; in.options.delay is added to that: -1000 = it comes at once.'),
 			},
 		},
 		async ({ overlayId, statsScene, active, fallback, font, background, animation }) => {

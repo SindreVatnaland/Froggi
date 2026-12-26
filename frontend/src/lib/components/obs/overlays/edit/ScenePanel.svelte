@@ -115,12 +115,12 @@
 			{#if background.type !== SceneBackground.None}
 				<NumberInput bind:value={scene.background.opacity} label="Opacity, %" />
 				{#if background.type !== SceneBackground.Color}<BlurInput value={background.blur} onchange={(blur) => (scene.background.blur = blur)} />{/if}
-				<AnimationInput bind:animation={scene.background.animation.in} label="Comes in" />
+				<AnimationInput bind:animation={scene.background.animation.in} before={SCENE_TRANSITION_DELAY} label="Comes in" />
 				<AnimationInput bind:animation={scene.background.animation.out} label="Goes out" />
 			{/if}
 		</Part>
 		<Part name="Animations" value="When the scene changes">
-			<AnimationInput bind:animation={scene.animation.in} isSceneElementAnimation={true} label="Comes in" />
+			<AnimationInput bind:animation={scene.animation.in} isSceneElementAnimation={true} before={SCENE_TRANSITION_DELAY} label="Comes in" />
 			<AnimationInput bind:animation={scene.animation.out} isSceneElementAnimation={true} label="Goes out" />
 			<NumberInput bind:value={scene.animation.layerRenderDelay} max={SCENE_TRANSITION_DELAY} label="Between layers and rows, ms" />
 		</Part>

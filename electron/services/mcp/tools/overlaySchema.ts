@@ -374,6 +374,9 @@ timer starts at frame 0):
 Recipe — custom "READY" / "GO!" callouts: two centered CustomString elements, one visible on
 \`Game Ready=True\`, the other on \`Game Go=True\`, each with a scale or fade visibility in/out animation.
 Hide in-game HUD elements during the intro with \`Game Ready=False, Game Go=False\` (as the timer does).
+Recipe — a versus screen over the game at the start (as Ultimate's loading screen): layers on top of \`inGame\`, each player a
+half of the picture: a CustomBox, on it their character as a close-up, then the names. All on \`Game Ready=True\`, visibility in/out
+= fly from and to their own side. It lasts 1.4 s, so let the scene come at once (scene animation.in.options.delay −1000).
 
 **Set score** — CurrentSetGameRecentPlayer1Score / 2Score (4200 / 4201) = games each player has won in
 the current set, also those added by hand (updates after every game), in a match of Bingo or Iron Man the rounds. For a "1 - 0" scoreboard: score, a CustomString "-", score.

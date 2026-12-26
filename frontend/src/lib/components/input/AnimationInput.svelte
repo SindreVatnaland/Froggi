@@ -26,6 +26,8 @@
 		label: string;
 		/** The longest it may take, waiting included, in ms. */
 		max?: number;
+		/** What it waits in any case, ms (a scene, until the one before has left). The field shows the whole wait. */
+		before?: number;
 		isSceneElementAnimation?: boolean;
 		/** "In" of a trigger animation can count its number instead of replaying the element. */
 		allowCount?: boolean;
@@ -35,6 +37,7 @@
 		animation = $bindable(),
 		label,
 		max = SCENE_TRANSITION_DELAY,
+		before = 0,
 		isSceneElementAnimation = false,
 		allowCount = false
 	}: Props = $props();
@@ -67,7 +70,7 @@
 			<span class="note">ms</span>
 			<div class="insets">
 				<NumberInput inset label="Time" step={max / 100} {max} bind:value={animation.options.duration} onchange={fitWait} />
-				<NumberInput inset label="Wait" step={max / 100} max={max - (Number(animation.options.duration) || 0)} bind:value={animation.options.delay} />
+				<NumberInput inset label="Wait" step={max / 100} max={before + max - (Number(animation.options.duration) || 0)} value={Math.max(0, before + (Number(animation.options.delay) || 0))} onchange={(wait) => (animation.options.delay = wait - before)} />
 			</div>
 		</div>
 		{#if moves}
