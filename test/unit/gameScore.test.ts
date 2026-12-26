@@ -114,7 +114,7 @@ describe('disconnect endings', () => {
 	});
 });
 
-describe('swapped sides (Fix set…)', () => {
+describe('swapped sides (Edit set)', () => {
 	it('singles: every game has its own, one without any follows the game before it', () => {
 		const g1 = { ...game([[0, 'A#1'], [1, 'B#2']], { winner: 0 }), sides: { swapped: true } } as GameStats;
 		const g2 = game([[0, 'A#1'], [1, 'B#2']], { winner: 0 });

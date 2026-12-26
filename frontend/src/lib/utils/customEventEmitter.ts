@@ -257,7 +257,7 @@ export interface MessageEvents {
 	ChatFromPhone: (device: string, phone: string, topic?: string, value?: unknown, files?: unknown) => void;
 	/** Inside Electron: there is another host password from now on. */
 	PasswordChanged: () => void;
-	/** Host (Fix set…): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */
+	/** Host (Edit set): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */
 	SwapSides: (kind: 'sides' | 'team1' | 'team2') => void;
 	/** Electron-internal: sides were swapped (the striking set swaps its own side data). */
 	SidesSwapped: (kind: 'sides' | 'team1' | 'team2') => void;

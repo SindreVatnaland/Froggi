@@ -39,7 +39,7 @@ describe('team names and Start Set tags', () => {
 		emitter.emit('StrikeState', set('Mango', 'Zain'));
 		emitter.emit('StrikeState', set('Mango', 'Zain', 'rps')); // nothing new to tell
 		expect([names(), sent]).toEqual([['Mango', 'Zain'], 1]);
-		// Fix set… → Swap sides: the set and the live players both change places.
+		// Edit set → Swap sides: the set and the live players both change places.
 		emitter.emit('StrikeState', set('Zain', 'Mango'));
 		store.swapPlayers('sides', false);
 		expect(names()).toEqual(['Zain', 'Mango']);

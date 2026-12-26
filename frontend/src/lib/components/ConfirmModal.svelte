@@ -5,9 +5,11 @@
 		open?: boolean;
 		children?: import('svelte').Snippet;
 		onconfirm: () => void;
+		/** The word on the button that does it. */
+		yes?: string;
 	}
 
-	let { open = $bindable(false), children, onconfirm }: Props = $props();
+	let { open = $bindable(false), children, onconfirm, yes = 'Confirm' }: Props = $props();
 
 	function confirm() {
 		onconfirm();
@@ -23,7 +25,7 @@
 				Cancel
 			</button>
 			<button class="btn btn-main" onclick={confirm}>
-				Confirm
+				{yes}
 			</button>
 		</div>
 	</div>

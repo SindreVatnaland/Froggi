@@ -64,7 +64,7 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 - `.value` = a value inside a text (flows, webhooks): its name as a small label, with a lock for a secret (a background picture, `--lock-icon` per colour scheme: a button shows no `::before`), underlined in red when nothing makes it. Only `keyHtml` makes them (`flows.md`).
 - `.tag` = a short state or kind. With a colour only when it means good (`.tag-ok`: set, up to date, playing now), waits for you (`.tag-warning`: called; in a yellow row the tag is plain) or wrong (`.tag-danger`); "Windows only", "singles" and the like stay plain. Not a tag and a dot for the same thing. `.dot` `.dot-ok` `.dot-warning` `.dot-danger` = status, always with words beside it.
 - Icons: lucide-svelte, 16 px in buttons, 18 to 20 px in rows, stroke 1.5 to 2.
-- For a finger (`max-width: 640px` or `pointer: coarse`) what is tapped in a hurry is 2.75rem (44 px): the favourite scenes, a game's move, change and delete (`ScoreUpdateModal`). The icon stays 16 px, only its button grows.
+- For a finger (`max-width: 640px` or `pointer: coarse`) what is tapped in a hurry is 2.75rem (44 px): the favourite scenes, a game's "Edit" and "Delete" (`EditSetModal`: on a computer they stand in the row, for a finger on a line of their own).
 - Corners .25rem on controls, .375rem on frames. Focus is visible (ink outline), disabled is 45 %.
 - Tailwind's reset is in `@layer reset` (top of `app.css`): the flow canvas has its styles in a layer too, and an unlayered reset would beat them.
 

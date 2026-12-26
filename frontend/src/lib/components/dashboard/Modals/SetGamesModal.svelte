@@ -32,7 +32,7 @@
 	const pickColour = (row: Row, teamId: number) => moveTo(row, portsOf(teamId)[0]);
 	const pickPort = (row: Row, playerIndex: number) => moveTo(row, players.find((p) => p.playerIndex === playerIndex));
 
-	const swap = (kind: 'sides' | 'team1' | 'team2') => $electronEmitter.emit('SwapSides', kind);
+	const swap = (kind: 'team1' | 'team2') => $electronEmitter.emit('SwapSides', kind);
 
 	let renewed = $state(false);
 	const newCode = () => {
@@ -77,7 +77,6 @@
 	let players = $derived((($gameSettings?.players ?? []).filter(Boolean) as Row[]).sort((a, b) => a.playerIndex - b.playerIndex));
 	let rows = $derived(players.filter((p) => p.froggiKey).sort((a, b) => (a.froggiKey ?? '').localeCompare(b.froggiKey ?? '')));
 	let colours = $derived([...new Set(players.map((p) => p.teamId ?? 0))].sort());
-	// Sides: Player/Team 1 ↔ 2, or the two players inside a team.
 	let isTeams = $derived(!!$gameSettings?.isTeams);
 	let continueNext = $derived($continueSetAcrossSessions);
 	let earliest = $derived($recentReplays.filter((r) => selected.has(r.path)).sort((a, b) => a.path.localeCompare(b.path))[0] as ReplaySummary | undefined);
@@ -91,7 +90,7 @@
 
 <Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 36rem); overflow-y: auto;">
-		<p class="dialog-title">Fix the set</p>
+		<p class="dialog-title">More for this set</p>
 
 		{#if $gameSettings?.isTeams && rows.length}
 			<section>
@@ -113,19 +112,20 @@
 			</section>
 		{/if}
 
-		<section>
-			<p class="heading">Sides</p>
-			<div class="frame">
-				{#each names as name, i}
-					<div class="row">
-						<span class="note">{isTeams ? 'Team' : 'Player'} {i + 1}</span>
-						<b class="grow">{name}</b>
-						{#if isTeams}<button class="btn" onclick={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>{/if}
-					</div>
-				{/each}
-				<div class="row"><button class="btn" onclick={() => swap('sides')}>Swap sides</button></div>
-			</div>
-		</section>
+		{#if isTeams}
+			<section>
+				<p class="heading">Teams</p>
+				<div class="frame">
+					{#each names as name, i}
+						<div class="row">
+							<span class="note">Team {i + 1}</span>
+							<b class="grow">{name}</b>
+							<button class="btn" onclick={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>
+						</div>
+					{/each}
+				</div>
+			</section>
+		{/if}
 
 		<section>
 			<p class="heading">Phones</p>

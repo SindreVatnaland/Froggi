@@ -107,7 +107,7 @@ export function registerSetWriteTools(server: McpServer, by = 'Your AI') {
 	server.registerTool(
 		'correct_set',
 		{
-			description: `Corrects the set in Froggi: what the Tournament dashboard does under "Edit games" and "End match", and with a click on a player's name. One change per call; the answer is the set as it is then. Everything on stream follows, and it can be changed back.
+			description: `Corrects the set in Froggi: what the Tournament dashboard does under "Edit set" and "End match". One change per call; the answer is the set as it is then. Everything on stream follows, and it can be changed back.
 - game_winner: game + who. "Game 2 was won by Nova".
 - game_does_not_count: game.
 - game_as_played: game. Takes back what was said about it, the replay counts again.

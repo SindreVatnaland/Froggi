@@ -22,7 +22,7 @@
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import HostSetupModal from '$lib/components/HostSetupModal.svelte';
 	import { teamDisplayName } from '$lib/utils/teams';
-	import ScoreUpdateModal from '$lib/components/dashboard/Modals/ScoreUpdateModal.svelte';
+	import EditSetModal from '$lib/components/dashboard/Modals/EditSetModal.svelte';
 	import TagUpdateModal from '$lib/components/dashboard/Modals/TagUpdateModal.svelte';
 	import SliderInput from '$lib/components/input/SliderInput.svelte';
 	import { RefreshCw } from 'lucide-svelte';
@@ -60,7 +60,7 @@
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { watch } from '$lib/utils/watch.svelte';
 
-	let isScoreModalOpen = $state(false);
+	let isEditSetOpen = $state(false);
 	let isTagModalOpen = $state(false);
 
 	// Singles / Doubles: Auto follows the game being played (Slippi teams flag); you can force either.
@@ -82,7 +82,7 @@
 	let isSetNamesOpen = $state(false);
 	const editNames = () => (setOnStream ? (isSetNamesOpen = true) : isDoubles ? (isTeamNamesOpen = true) : (isTagModalOpen = true));
 	// One games list for the set (Slippi, artificial, from replay) — the striking set follows it.
-	const openEditGames = () => (isScoreModalOpen = true);
+	const openEditSet = () => (isEditSetOpen = true);
 	const waits = waitingRow();
 
 	let controllerEnabled = $derived($controller.enabled ?? false);
@@ -264,7 +264,6 @@
 <Page>
 	{#snippet actions()}
 	
-			<button class="btn" onclick={openEditGames}>Edit games</button>
 			<button class="btn" class:btn-main={!setInProgress} onclick={openStartSetModal}>{setInProgress ? 'New set' : 'Start set'}</button>
 		
 	{/snippet}
@@ -279,8 +278,9 @@
 				</div>
 				{#if i === 0}
 					<div class="middle">
-						<button class="score" title="Edit games" onclick={openEditGames}>{score0}<span>–</span>{score1}</button>
+						<button class="score" title="Edit set" onclick={openEditSet}>{score0}<span>–</span>{score1}</button>
 						{#if setOnStream?.round}<span class="note">{setOnStream.round}</span>{/if}
+						<button class="btn" onclick={openEditSet}>Edit set</button>
 					</div>
 				{/if}
 			{/each}
@@ -334,13 +334,12 @@
 			{#if $isElectron && ngrokConfigured}
 				<label class="online"><span class="note">Online</span><input type="checkbox" class="switch" checked={isOnline} onchange={toggleNgrok} /></label>
 			{/if}
-			<button class="btn" onclick={() => (isSetGamesOpen = true)}>Fix set…</button>
 		</div>
-		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
+		<!-- Games of the set (one list, Edit set): winner from the set score, so overrides count. -->
 		{#each match ? [] : $recentGames as game, i}
 			{@const win = gameWinnerSlot($recentGames, i)}
 			{@const [first, second] = sidesOf(game).map(([player]) => player)}
-			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit games'} onclick={openEditGames}>
+			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
 				<span class="note">Game {i + 1}{game.isMock ? ', added by hand' : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
 				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride ? ' (changed)' : ''}</span>
@@ -476,7 +475,7 @@
 	{/if}
 </Page>
 
-<ScoreUpdateModal bind:open={isScoreModalOpen} names={[p1Name, p2Name]} addNames={setInProgress && $strikeState ? [$strikeState.p1Name, $strikeState.p2Name] : [p1Name, p2Name]} />
+<EditSetModal bind:open={isEditSetOpen} names={[p1Name, p2Name]} addNames={setInProgress && $strikeState ? [$strikeState.p1Name, $strikeState.p2Name] : [p1Name, p2Name]} onnames={editNames} onmore={() => (isSetGamesOpen = true)} />
 <TagUpdateModal bind:open={isTagModalOpen} />
 <TeamNamesModal bind:open={isTeamNamesOpen} placeholders={[team1Auto, team2Auto]} />
 <SetGamesModal bind:open={isSetGamesOpen} names={[p1Name, p2Name]} />

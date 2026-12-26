@@ -69,7 +69,7 @@
 	// Characters are picked on the devices; show "picking…" only while that's happening.
 	let picking = $derived(s?.phase === 'charSelect' || s?.phase === 'charLock' || s?.phase === 'charPick');
 
-	// Results: the set's games list is the one source (Edit Games). "Report result…" adds a game there,
+	// Results: the set's games list is the one source (Edit set). "Report result…" adds a game there,
 	// prefilled with this game's characters, stage and the live stocks.
 	let reportOpen = $state(false);
 	let reportIndex = $state(0);

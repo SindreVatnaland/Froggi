@@ -76,7 +76,7 @@
 		(e.currentTarget as HTMLImageElement).style.display = 'none';
 	}
 
-	// The link's side; after the host swaps sides (Fix set…) the same link plays the other side.
+	// The link's side; after the host swaps sides (Edit set) the same link plays the other side.
 	let linkNum = $derived(parseInt($page.params.num) as 1 | 2);
 	let playerNum = $derived(($strikeState?.sidesSwapped ? (linkNum === 1 ? 2 : 1) : linkNum) as 1 | 2);
 	let myKey = $derived(playerNum === 1 ? 'p1' : 'p2');

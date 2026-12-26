@@ -83,7 +83,7 @@ export interface StrikeState {
 	games: GameRecord[];
 	connectedPlayers: (1 | 2)[];
 
-	/** The host swapped sides (Fix set…): a phone link /set/p/N now plays side N's other one (tokens keep their link). */
+	/** The host swapped sides (Edit set): a phone link /set/p/N now plays side N's other one (tokens keep their link). */
 	sidesSwapped?: boolean;
 	/** It is proven that the names sit on the right sides (utils/strikeSides.ts): by the host, who saw a game, or by Slippi's names.
 	 *  'picks' = by what they picked on their phones. 'offline' = the host said it before any game: a wish, picks and Slippi's

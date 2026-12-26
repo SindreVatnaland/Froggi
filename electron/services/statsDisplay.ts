@@ -179,7 +179,7 @@ export class StatsDisplay {
 		clearInterval(this.pauseInterval);
 	}
 
-	/** Host swap from Fix set…: the striking set, the stored set (score), and the live players. */
+	/** Host swap from Edit set: the striking set, the stored set (score), and the live players. */
 	private swapSides(kind: 'sides' | 'team1' | 'team2') {
 		return this.storeGames.oneAtATime(async () => {
 			this.showRealPlayers();
@@ -1032,7 +1032,7 @@ export class StatsDisplay {
 		settings.players = settings.players.map((p) => (p ? ({ ...p, froggiKey: keys[p.playerIndex] ?? null } as typeof p) : p));
 	}
 
-	/** Host: add one of the latest replays to the set's games (Edit Games → From replay). */
+	/** Host: add one of the latest replays to the set's games (Edit set → Add from replay). */
 	async addSetGameFromReplay(file: string) {
 		if (!(await this.latestReplayFiles()).includes(file)) return;
 		const game = this.finishedGame(file)?.game;
@@ -1057,7 +1057,7 @@ export class StatsDisplay {
 		});
 	}
 
-	/** Host: add a game that Froggi missed (Edit games → Add game). */
+	/** Host: add a game that Froggi missed (Edit set → Add game). */
 	private async addGameByHand(game: GameStats, index: number) {
 		const other = await this.backToSet();
 		// The dialog starts from the game on stream: after another match its people and its place are not the set's.

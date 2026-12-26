@@ -301,7 +301,7 @@ export class ElectronGamesStore {
 		await this.updateGames(this.getRecentGameId(), games);
 	}
 
-	/** Host swap (Fix set…): every game of the list on stream and of the set, and the one that is played or comes next. */
+	/** Host swap (Edit set): every game of the list on stream and of the set, and the one that is played or comes next. */
 	async swapSides(kind: Swap) {
 		for (const list of new Set([this.getRecentGameId(), this.getSetList()])) {
 			this.setSides(swapped(this.getSides(list), kind), list);

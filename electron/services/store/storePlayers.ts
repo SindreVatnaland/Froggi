@@ -62,7 +62,7 @@ export class ElectronPlayersStore {
         this.messageHandler.sendMessage("TeamNames", this.getTeamNames());
     }
 
-    /** Host swap (Fix set…): the live players re-ordered now — singles [P1, P2], doubles [T1P1, T2P1, T1P2, T2P2]. */
+    /** Host swap (Edit set): the live players re-ordered now — singles [P1, P2], doubles [T1P1, T2P1, T1P2, T2P2]. */
     swapPlayers(kind: 'sides' | 'team1' | 'team2', isTeams: boolean) {
         const p = [...this.players];
         const swap = (a: number, b: number) => { if (p[a] && p[b]) [p[a], p[b]] = [p[b], p[a]]; };

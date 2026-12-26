@@ -336,7 +336,7 @@ export class ElectronSetService {
 
 	/**
 	 * The people sit the other way round than the set has them: names, phones and what they chose change sides, the results
-	 * stay with the ports, unless the host gave them by name. (Fix set… → Swap sides moves all: who is shown as Player 1.)
+	 * stay with the ports, unless the host gave them by name. (Edit set → Swap sides moves all: who is shown as Player 1.)
 	 */
 	private swapPeople() {
 		const s = this.state;

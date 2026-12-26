@@ -597,7 +597,7 @@ describe('Every win stays with its person', () => {
 		const first = seats(31);
 		await f.start(first);
 		await f.emit('LiveStatsSceneChange', 'inGame');
-		const fix = () => f.emit('SetPlayerKeys', { 0: 'Red-2', 1: 'Red-1', 2: 'Blue-1', 3: 'Blue-2' }); // Fix set, Players in this game
+		const fix = () => f.emit('SetPlayerKeys', { 0: 'Red-2', 1: 'Red-1', 2: 'Blue-1', 3: 'Blue-2' }); // Edit set, More…: Players in this game
 		if (when === 'while game 1 is played') await fix();
 		await f.end(first);
 		await f.emit('LiveStatsSceneChange', 'postGame');

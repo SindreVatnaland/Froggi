@@ -6,40 +6,47 @@
 	import { electronEmitter, recentGames, recentReplays } from '$lib/utils/store.svelte';
 	import AddGameModal from './AddGameModal.svelte';
 	import GameStage from './GameStage.svelte';
+	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { flip } from 'svelte/animate';
-	import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-svelte';
+	import { ArrowDown, ArrowUp } from 'lucide-svelte';
 
 	interface Props {
 		open: boolean;
 		/** Player/Team 1 and 2 as the dashboard shows them. */
 		names: string[];
 		/** Those of the set while it runs: a game added here is for the set, also when another match is on stream. */
-		addNames?: any;
+		addNames?: string[];
+		/** Dialogs of their own: the names, and what is seldom needed (who is who in doubles, a new QR code, earlier games). */
+		onnames: () => void;
+		onmore: () => void;
 	}
 
-	let { open = $bindable(), names, addNames = names }: Props = $props();
+	let { open = $bindable(), names, addNames = names, onnames, onmore }: Props = $props();
 	let addGameModalOpen = $state(false);
 	let deleteGameModalOpen = $state(false);
 	let selectedGameIndex = $state(0);
 
 	let games: GameStats[] = $derived($recentGames);
+	let score = $derived(games.at(-1)?.score ?? [0, 0]);
+	const winnerOf = (i: number) => { const side = gameWinnerSlot(games, i); return side === undefined ? null : names[side]; };
+	/** One dialog at a time: a press in the next one would close this one anyway. */
+	const goTo = (dialog: () => void) => { open = false; dialog(); };
+	const stageOf = (game: GameStats) => stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage';
 
 	const addGame = (i: number) => { selectedGameIndex = i; addGameModalOpen = true; };
 	const deleteGame = (i: number) => { selectedGameIndex = i; deleteGameModalOpen = true; };
 	const handleDelete = () => $electronEmitter.emit('RecentGamesDelete', selectedGameIndex);
-	const moveUp = (i: number) => $electronEmitter.emit('RecentGamesReorder', i, i - 1);
-	const moveDown = (i: number) => $electronEmitter.emit('RecentGamesReorder', i, i + 1);
+	const move = (i: number, to: number) => { $electronEmitter.emit('RecentGamesReorder', i, to); overrideIndex = to; };
 
 	// Change winner: an override with a note (forfeit, DQ, misclick…) — the score and striking follow it.
 	let overrideIndex: number | null = $state(null);
 	let overrideWinner: '0' | '1' | 'none' = $state('0');
 	let overrideNote = $state('');
 	const openOverride = (i: number) => {
-		const current = games[i]?.resultOverride;
-		overrideIndex = i;
-		overrideWinner = current ? (current.winnerSlot === null ? 'none' : (String(current.winnerSlot) as '0' | '1')) : '0';
-		overrideNote = current?.note ?? '';
+		overrideWinner = String(gameWinnerSlot(games, i) ?? 'none') as '0' | '1' | 'none'; // as it is now
+		overrideNote = games[i]?.resultOverride?.note ?? '';
+		overrideIndex = overrideIndex === i ? null : i;
 	};
 	const saveOverride = () => {
 		if (overrideIndex === null || !overrideNote.trim()) return;
@@ -64,47 +71,36 @@
 
 <Modal {open} onclose={() => (open = false)}>
 	<div class="dialog" style="width: min(90cqw, 34rem); overflow-y: auto;">
-		<p class="dialog-title">Games</p>
+		<p class="dialog-title">Edit set</p>
 
 		<div class="frame">
-			<div class="row names">
+			<div class="row sides">
 				<b>{names[0]}</b>
-				<span class="note">vs</span>
+				<span class="score">{score[0] ?? 0}<span>–</span>{score[1] ?? 0}</span>
 				<b>{names[1]}</b>
 			</div>
+			<div class="row wrap">
+				<button class="btn" onclick={() => goTo(onnames)}>Change names</button>
+				<button class="btn" onclick={() => $electronEmitter.emit('SwapSides', 'sides')}>Swap sides</button>
+			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
-				{@const [p1, p2] = sidesOf(game).map(([player]) => player)}
-				{@const p1stocks = game.lastFrame?.players?.[p1?.playerIndex]?.post.stocksRemaining ?? 0}
-				{@const p2stocks = game.lastFrame?.players?.[p2?.playerIndex]?.post.stocksRemaining ?? 0}
-				{@const stageName = stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}
+				{@const side = gameWinnerSlot(games, i)}
+				{@const player = side === undefined ? undefined : sidesOf(game)[side]?.[0]}
 				<div class="game" animate:flip={{ duration: 220 }}>
 					<div class="line">
-						<span class="note">{i + 1}</span>
-						<span class="stocks">
-							{#each [3, 2, 1, 0] as s}
-								<img class:dead={p1stocks <= s} src="/image/characters/{p1?.characterId ?? 0}/{p1?.characterColor ?? 0}/stock.png" alt="" />
-							{/each}
-						</span>
-						<span class="stage">
-							<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
-							<span class="note">{stageName}</span>
-						</span>
-						<span class="stocks right">
-							{#each [0, 1, 2, 3] as s}
-								<img class:dead={p2stocks <= s} src="/image/characters/{p2?.characterId ?? 0}/{p2?.characterColor ?? 0}/stock.png" alt="" />
-							{/each}
+						<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
+						<span class="grow">
+							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side === undefined ? "Doesn't count" : `${names[side]} won`}</b>
+							<span class="note">Game {i + 1}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}</span>
 						</span>
 						<span class="actions">
-							<button class="btn-quiet" disabled={i === 0} onclick={() => moveUp(i)} title="Move up" aria-label="Move up"><ArrowUp size={16} /></button>
-							<button class="btn-quiet" disabled={i === games.length - 1} onclick={() => moveDown(i)} title="Move down" aria-label="Move down"><ArrowDown size={16} /></button>
-							<button class="btn-quiet" onclick={() => openOverride(i)} title="Change the winner" aria-label="Change the winner"><Pencil size={16} /></button>
-							<button class="btn-quiet" onclick={() => deleteGame(i)} title="Delete" aria-label="Delete"><Trash2 size={16} /></button>
+							<button class="btn" aria-expanded={overrideIndex === i} onclick={() => openOverride(i)}>Edit</button>
+							<button class="btn" onclick={() => deleteGame(i)}>Delete</button>
 						</span>
 					</div>
-					{#if game.isMock}<p class="note">Added by hand</p>{/if}
 					{#if game.resultOverride}
 						<p class="note">
-							{game.resultOverride.winnerSlot === null ? "Doesn't count" : `${names[game.resultOverride.winnerSlot]} won`}: {game.resultOverride.note}
+							Changed: {game.resultOverride.note}
 							<button class="underline" onclick={() => clearOverride(i)}>Use the game's result</button>
 						</p>
 					{/if}
@@ -116,6 +112,10 @@
 						</div>
 						<input class="field" aria-label="Why" placeholder="Why? For example: quit by mistake" bind:value={overrideNote} />
 						<div class="dialog-actions">
+							<span class="move">
+								<button class="btn btn-icon" disabled={i === 0} onclick={() => move(i, i - 1)} title="Move up" aria-label="Move up"><ArrowUp size={16} /></button>
+								<button class="btn btn-icon" disabled={i === games.length - 1} onclick={() => move(i, i + 1)} title="Move down" aria-label="Move down"><ArrowDown size={16} /></button>
+							</span>
 							<button class="btn" onclick={() => (overrideIndex = null)}>Cancel</button>
 							<button class="btn btn-main" disabled={!overrideNote.trim()} onclick={saveOverride}>Save</button>
 						</div>
@@ -124,11 +124,10 @@
 			{:else}
 				<p class="row note">No games yet</p>
 			{/each}
-		</div>
-
-		<div class="dialog-actions">
-			<button class="btn" onclick={() => addGame(games.length)}>Add game</button>
-			<button class="btn" aria-expanded={showReplays} onclick={listReplays}>From replay</button>
+			<div class="row wrap">
+				<button class="btn" onclick={() => addGame(games.length)}>Add game</button>
+				<button class="btn" aria-expanded={showReplays} onclick={listReplays}>Add from replay</button>
+			</div>
 		</div>
 		{#if showReplays}
 			<div class="frame">
@@ -145,27 +144,36 @@
 				{/each}
 			</div>
 		{/if}
+
+		<div class="dialog-actions">
+			<button class="btn more" onclick={() => goTo(onmore)}>More…</button>
+			<button class="btn btn-main" onclick={() => (open = false)}>Done</button>
+		</div>
 	</div>
 
-	<ConfirmModal bind:open={deleteGameModalOpen} onconfirm={handleDelete}>Delete this game?</ConfirmModal>
+	<ConfirmModal bind:open={deleteGameModalOpen} yes="Delete" onconfirm={handleDelete}>Delete game {selectedGameIndex + 1}{winnerOf(selectedGameIndex) ? `, won by ${winnerOf(selectedGameIndex)}` : ''}?</ConfirmModal>
 	<AddGameModal bind:open={addGameModalOpen} {selectedGameIndex} names={addNames} />
 </Modal>
 
 <style>
-	.names { justify-content: space-between; }
+	.sides { display: grid; grid-template-columns: 1fr auto 1fr; }
+	.sides b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.sides b:last-child { text-align: right; }
+	.score { display: flex; gap: 0.375rem; font-size: 1.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+	.score span { color: var(--line-color); }
 	.game { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.625rem 0.875rem; border-top: 1px solid var(--line-color); }
-	.line { display: grid; grid-template-columns: 1rem 1fr 7rem 1fr auto; align-items: center; gap: 0.5rem; }
-	.stocks { display: flex; gap: 0.125rem; }
-	.stocks img { width: 1rem; height: 1rem; object-fit: contain; }
-	.right { justify-content: flex-end; }
-	.dead { opacity: 0.15; }
-	.stage { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; text-align: center; }
-	.stage :global(.stage-img) { width: 3.5rem; height: auto; border-radius: 0.25rem; }
-	.actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
-	/* For a finger the buttons get a line of their own and 44 px each: over the row's own margins, so the list stays short. */
+	.game + .row { border-top: 1px solid var(--line-color); }
+	.line { display: flex; align-items: center; gap: 0.75rem; }
+	.line .grow { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+	.line b { display: flex; align-items: center; gap: 0.375rem; }
+	.line b img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
+	.line :global(.stage-img) { flex: none; width: 3.5rem; height: auto; border-radius: 0.25rem; }
+	.actions, .move { display: flex; gap: 0.5rem; }
+	.move, .more { margin-right: auto; }
+	/* For a finger the two buttons get a line of their own and are 44 px high. */
 	@media (max-width: 640px), (pointer: coarse) {
-		.line { grid-template-columns: 1rem 1fr 5rem 1fr; }
-		.actions { grid-column: 1 / -1; gap: 0; margin: -0.5rem -0.875rem -0.625rem 0; }
-		.actions button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
+		.line { flex-wrap: wrap; }
+		.actions { flex-basis: 100%; }
+		.actions button { flex: 1; min-height: 2.75rem; }
 	}
 </style>
