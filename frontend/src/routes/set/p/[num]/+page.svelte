@@ -130,7 +130,6 @@
 
 	const undo = () => $electronEmitter.emit('StrikeUndoAction', playerNum, token());
 
-	let firstStriker = $derived(s?.strikeOrder?.[0]?.[0]);
 
 	function strikeOrder(first: 1 | 2) {
 		$electronEmitter.emit('RpsWinnerOrder', first, token());
@@ -190,6 +189,15 @@
 		lastAgreementKey = now;
 	});
 </script>
+
+{#snippet stage()}
+	{#if s?.finalStageId !== null}
+	<div class="stage-display">
+		<img src="/image/stages/{s?.finalStageId}.png" alt="" class="stage-display-img" />
+		<span>{stageName(s?.finalStageId ?? -1)}</span>
+	</div>
+	{/if}
+{/snippet}
 
 {#snippet versus()}
 	<div class="char-vs">
@@ -325,9 +333,6 @@
 		<!-- STRIKING (G1) -->
 		{:else if phase === 'striking'}
 		<div class="phase-section">
-			{#if s?.rps?.winner && !(s?.strikes?.length)}
-			<p class="rps-result-hint">{firstStriker === playerNum ? 'You strike first' : `${oppName} strikes first`}</p>
-			{/if}
 			{#if isMyTurn}
 			<div class="turn" class:row-waits={!blocked}>
 				<p class="phase-title">Your turn, strike {strikesLeft} {strikesLeft === 1 ? 'stage' : 'stages'}</p>
@@ -437,7 +442,7 @@
 				{:else if status === 'struck'}
 				<div class="stage-btn stage-btn--struck">
 					<img src="/image/stages/{stageId}.png" alt="" class="stage-btn-img" />
-					<span>{stageName(stageId)}, banned</span>
+					<span>{stageName(stageId)}</span>
 					<span class="strike-x">✕</span>
 				</div>
 				{:else}
@@ -462,7 +467,7 @@
 				{@const status = stageStatus(s, stageId)}
 				<div class="stage-btn" class:stage-btn--struck={status === 'struck' || status === 'dsr'}>
 					<img src="/image/stages/{stageId}.png" alt={stageName(stageId)} class="stage-btn-img" />
-					<span>{stageName(stageId)}{status === 'struck' ? ', banned' : status === 'dsr' ? ', DSR' : ''}</span>
+					<span>{stageName(stageId)}{status === 'dsr' ? ', DSR' : ''}</span>
 					{#if status === 'struck'}<span class="strike-x">✕</span>{/if}
 				</div>
 				{/each}
@@ -505,6 +510,7 @@
 			{/if}
 			{:else}
 			<p class="phase-title">{oppName} is locking their {characters}…</p>
+			{@render stage()}
 			{/if}
 		</div>
 
@@ -543,12 +549,7 @@
 		{:else if phase === 'playing'}
 		<div class="phase-section playing-view">
 			<p class="phase-title">Game {s?.gameNum}</p>
-			{#if s?.finalStageId !== null}
-			<div class="stage-display">
-				<img src="/image/stages/{s?.finalStageId}.png" alt="" class="stage-display-img" />
-				<span>{stageName(s?.finalStageId ?? -1)}</span>
-			</div>
-			{/if}
+			{@render stage()}
 			{@render versus()}
 			{#if !s?.elsewhere}<PhoneLiveGame p1Name={s?.p1Name ?? 'Player 1'} p2Name={s?.p2Name ?? 'Player 2'} />{/if}
 		</div>
@@ -707,11 +708,6 @@
 	}
 	.rps-btn span { font-size: 0.8125rem; }
 	.rps-btn:active { background: var(--line-color); }
-
-	.rps-result-hint {
-		font-size: 0.75rem; color: var(--muted-color);
-		margin: 0 0 0.75rem; text-align: center;
-	}
 
 	.stage-grid-p {
 		flex: 1 1 0px; min-height: 13rem; max-height: 34rem;
