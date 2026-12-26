@@ -1,5 +1,5 @@
 import { STAGE_DATA, Stage } from "../../lib/models/constants/stageData";
-import type { GameStartMode, GameStats, Player } from "../../lib/models/types/slippiData";
+import type { GameStartMode, GameStats, Player, PlayerFrameType } from "../../lib/models/types/slippiData";
 import type { GameEndType, GameStartType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { isNil } from "lodash";
 import { getTeamWinnerIndex, isTeamsTie } from "./teams";
@@ -211,6 +211,15 @@ export const getOffStageZone = (stage: Stage) => {
         [lines[0][0] + width / multiplier, lines[0][1] + height / multiplier],
         [lines[1][0] - width / multiplier, lines[1][1] - height / multiplier],
     ];
+};
+
+/** Far out at a side, above or below: where a radar helps. Nobody who is KO'd (0 to 10), out of the game (11) or back on the platform (12, 13). */
+export const isOffStage = (player: Partial<PlayerFrameType> | null | undefined, stageId: number | null | undefined): boolean => {
+    const zone = isNil(stageId) ? undefined : getOffStageZone(stageId);
+    if (!zone || !player?.pre || (player.post?.actionStateId ?? 14) < 14) return false;
+    const x = player.pre.positionX ?? 0;
+    const y = player.pre.positionY ?? 0;
+    return x < zone[0][0] || x > zone[1][0] || y < zone[0][1] || y > zone[1][1];
 };
 
 export const isPauseEnabled = (settings: GameStartType) => {

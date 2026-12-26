@@ -328,7 +328,7 @@ InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters,
 - **Melee**: NO radar (it shows a magnifying bubble instead). **Ultimate**: include the radar.
 - Default to the dots (3200); use the characters (3201) when the user wants live character graphics on it.
   css.stroke = the stage's lines on 3200, 3201, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so (2101 with \`stageBehind\` off: dark red). On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. A radar that lies on the game itself (Ultimate's corner radar) looks best with \`stageBehind\`: false. For a full live game view with a following camera use InGameLiveCamera (3202).
-- Show it ONLY while someone is off stage, in ONE corner. Ultimate puts it in the top corner on the
+- Show it ONLY while someone is off stage (never for a player who is KO'd or back on the platform), in ONE corner. Ultimate puts it in the top corner on the
   SAME side the first fighter left from (off right → top-right) and keeps it there until everyone is
   back. Use the game conditions "Radar Left" / "Radar Right" — that latch is built in and only one is
   ever on, so two radars never show at once: top-right radar = groups [{Radar Right:1},

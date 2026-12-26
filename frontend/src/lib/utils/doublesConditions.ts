@@ -1,6 +1,6 @@
 import { VisibilityOption, VisibilityToggle, type SelectedVisibilityCondition } from '../models/types/animationOption';
 import type { FrameEntryType, PreFrameUpdateType } from '../models/types/slippiTypes';
-import { getComboCount, getOffStageZone, hasStocksRemaining, isPlayerAlive } from './gamePredicates';
+import { getComboCount, hasStocksRemaining, isOffStage, isPlayerAlive } from './gamePredicates';
 
 /**
  * Doubles visibility conditions. Players are in slot order [T1P1, T2P1, T1P2, T2P2] (Player 1/2
@@ -8,14 +8,6 @@ import { getComboCount, getOffStageZone, hasStocksRemaining, isPlayerAlive } fro
  */
 type Slot = { playerIndex: number; teamId?: number | null } | undefined;
 
-const isOffStage = (pre: PreFrameUpdateType | undefined, stageId: number | null | undefined) => {
-	if (!pre || stageId == null) return false;
-	const zone = getOffStageZone(stageId as Parameters<typeof getOffStageZone>[0]);
-	if (!zone) return false;
-	const x = pre.positionX ?? 0;
-	const y = pre.positionY ?? 0;
-	return x < zone[0][0] || x > zone[1][0] || y < zone[0][1] || y > zone[1][1];
-};
 const side = (pre: PreFrameUpdateType | undefined) => (!pre?.positionX ? undefined : pre.positionX < 0 ? 'left' : 'right');
 
 export function doublesVisibilityOption(
@@ -30,8 +22,9 @@ export function doublesVisibilityOption(
 
 	if (check(VisibilityOption.DoublesGame, isTeams)) return true;
 
-	const post = (slot: number) => gameFrame?.players?.[players[slot]?.playerIndex ?? -1]?.post;
-	const pre = (slot: number) => gameFrame?.players?.[players[slot]?.playerIndex ?? -1]?.pre;
+	const now = (slot: number) => gameFrame?.players?.[players[slot]?.playerIndex ?? -1];
+	const post = (slot: number) => now(slot)?.post;
+	const pre = (slot: number) => now(slot)?.pre;
 
 	// Team 1 · P2 = slot 2, Team 2 · P2 = slot 3
 	const second: [1 | 2, number][] = [[1, 2], [2, 3]];
@@ -46,9 +39,9 @@ export function doublesVisibilityOption(
 			[k('Stock3'), !!hasStocksRemaining(p, 3)],
 			[k('Stock4'), !!hasStocksRemaining(p, 4)],
 			[k('Combo'), !!getComboCount(p)],
-			[k('OffStage'), isOffStage(pre(slot), stageId)],
-			[k('OffStageLeft'), isOffStage(pre(slot), stageId) && side(pre(slot)) === 'left'],
-			[k('OffStageRight'), isOffStage(pre(slot), stageId) && side(pre(slot)) === 'right'],
+			[k('OffStage'), isOffStage(now(slot), stageId)],
+			[k('OffStageLeft'), isOffStage(now(slot), stageId) && side(pre(slot)) === 'left'],
+			[k('OffStageRight'), isOffStage(now(slot), stageId) && side(pre(slot)) === 'right'],
 		];
 		for (const [opt, cond] of conds) if (check(opt, cond)) return true;
 	}

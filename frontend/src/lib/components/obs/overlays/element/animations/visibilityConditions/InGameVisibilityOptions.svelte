@@ -6,7 +6,7 @@
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
 	import type { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
-	import { getOffStageZone } from '$lib/utils/gamePredicates';
+	import { isOffStage } from '$lib/utils/gamePredicates';
 	import { nextRadarSide, type RadarSide } from '$lib/utils/radarSide';
 	import { gameSettings } from '$lib/utils/store.svelte';
 	import type { FrameEntryType, PreFrameUpdateType } from '../../../../../../models/types/slippiTypes';
@@ -74,7 +74,7 @@
 		if (option[VisibilityOption.InGamePlayer1OffStage] === VisibilityToggle.True)
 			if (
 				isOffStage(
-					gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre,
+					gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0],
 					gameSettings?.stageId,
 				)
 			)
@@ -82,7 +82,7 @@
 		if (option[VisibilityOption.InGamePlayer1OffStage] === VisibilityToggle.False)
 			if (
 				!isOffStage(
-					gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre,
+					gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0],
 					gameSettings?.stageId,
 				)
 			)
@@ -90,7 +90,7 @@
 		if (option[VisibilityOption.InGamePlayer2OffStage] === VisibilityToggle.True)
 			if (
 				isOffStage(
-					gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre,
+					gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1],
 					gameSettings?.stageId,
 				)
 			)
@@ -98,7 +98,7 @@
 		if (option[VisibilityOption.InGamePlayer2OffStage] === VisibilityToggle.False)
 			if (
 				!isOffStage(
-					gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre,
+					gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1],
 					gameSettings?.stageId,
 				)
 			)
@@ -123,21 +123,21 @@
 		// Off stage AND on that side — one condition per player/side so a single radar element can
 		// OR them in one group (e.g. "any player off stage on the right").
 		if (option[VisibilityOption.InGamePlayer1OffStageLeft] === VisibilityToggle.True)
-			if (isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'left') return true;
+			if (isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'left') return true;
 		if (option[VisibilityOption.InGamePlayer1OffStageLeft] === VisibilityToggle.False)
-			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'left')) return true;
+			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'left')) return true;
 		if (option[VisibilityOption.InGamePlayer1OffStageRight] === VisibilityToggle.True)
-			if (isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'right') return true;
+			if (isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'right') return true;
 		if (option[VisibilityOption.InGamePlayer1OffStageRight] === VisibilityToggle.False)
-			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'right')) return true;
+			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(0)?.playerIndex ?? 0]?.pre) === 'right')) return true;
 		if (option[VisibilityOption.InGamePlayer2OffStageLeft] === VisibilityToggle.True)
-			if (isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'left') return true;
+			if (isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'left') return true;
 		if (option[VisibilityOption.InGamePlayer2OffStageLeft] === VisibilityToggle.False)
-			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'left')) return true;
+			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'left')) return true;
 		if (option[VisibilityOption.InGamePlayer2OffStageRight] === VisibilityToggle.True)
-			if (isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'right') return true;
+			if (isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'right') return true;
 		if (option[VisibilityOption.InGamePlayer2OffStageRight] === VisibilityToggle.False)
-			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre, gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'right')) return true;
+			if (!(isOffStage(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1], gameSettings?.stageId) && sideOfCenter(gameFrame?.players?.[currentPlayers.at(1)?.playerIndex ?? 1]?.pre) === 'right')) return true;
 
 		if (option[VisibilityOption.InGameIsGame1] === VisibilityToggle.True)
 			if (isGameNumber(gameScore, 1)) return true;
@@ -184,8 +184,8 @@
 		stageId: number | undefined | null,
 	): RadarSide | null => {
 		const players = [0, 1].map((i) => {
-			const pre = gameFrame?.players?.[currentPlayers.at(i)?.playerIndex ?? i]?.pre;
-			return { offStage: isOffStage(pre, stageId), side: sideOfCenter(pre) };
+			const player = gameFrame?.players?.[currentPlayers.at(i)?.playerIndex ?? i];
+			return { offStage: isOffStage(player, stageId), side: sideOfCenter(player?.pre) };
 		});
 		radarLatch = nextRadarSide(radarLatch, players);
 		return radarLatch;
@@ -215,19 +215,5 @@
 
 	const isGameNumber = (gameScore: number[], assumedGameNumber: number) => {
 		return gameScore.reduce((a, b) => a + b, 1) === assumedGameNumber;
-	};
-
-	const isOffStage = (
-		playerFrame: PreFrameUpdateType | undefined,
-		stageId: number | undefined | null,
-	): boolean => {
-		if (isNil(playerFrame) || isNil(stageId)) return false;
-		const offStageZone = getOffStageZone(stageId);
-		if (isNil(offStageZone)) return false;
-		if ((playerFrame?.positionX ?? 0) < offStageZone[0][0]) return true;
-		if ((playerFrame?.positionX ?? 0) > offStageZone[1][0]) return true;
-		if ((playerFrame?.positionY ?? 0) < offStageZone[0][1]) return true;
-		if ((playerFrame?.positionY ?? 0) > offStageZone[1][1]) return true;
-		return false;
 	};
 </script>
