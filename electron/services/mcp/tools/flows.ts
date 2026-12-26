@@ -162,9 +162,10 @@ export function registerFlowWriteTools(server: McpServer, caller: McpCaller = 'a
 			inputSchema: { flowId: z.string(), userConfirmed: z.literal(true) },
 		},
 		async ({ flowId }) => {
-			if (!mcpContext.flowService!.getFlow(flowId)) return error(`No flow "${flowId}"`);
+			const flow = mcpContext.flowService!.getFlow(flowId);
+			if (!flow) return error(`No flow "${flowId}"`);
 			await mcpContext.flowService!.deleteFlow(flowId);
-			return text({ ok: true });
+			return text({ ok: true, flow: flow.name });
 		},
 	);
 }

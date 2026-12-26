@@ -5253,8 +5253,7 @@
                 },
                 "selectedOptions": [
                   {
-                    "Game Running": 1,
-                    "Game Paused": 1
+                    "Player 1 Stock 1": 1
                   }
                 ]
               },
@@ -5385,8 +5384,7 @@
                 },
                 "selectedOptions": [
                   {
-                    "Game Running": 1,
-                    "Game Paused": 1
+                    "Player 2 Stock 1": 1
                   }
                 ]
               },

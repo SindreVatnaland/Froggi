@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { writable, derived } from 'svelte/store';
+	import { writable, readable, derived } from 'svelte/store';
 	import { browser } from '$app/env';
 	import {
 		AutoUpdaterStatus,
@@ -26,6 +26,7 @@
 	import type { Minigame } from '$lib/models/types/minigame';
 	import type { DirectState } from '$lib/models/types/direct';
 	import type { ViewerFrame, ViewerSettings } from '$lib/utils/viewer/renderData';
+	import { handsShown } from '$lib/utils/strikeStageStatus';
 
 	export const localEmitter = writable<TypedEmitter>(new TypedEmitter());
 	export const electronEmitter = writable<TypedEmitter>(new TypedEmitter());
@@ -93,13 +94,12 @@
 	export const gameScore = writable<number[]>([0, 0]);
 	export const gameSettings = writable<GameStartTypeExtended>({} as GameStartTypeExtended);
 	export const gameState = writable<InGameState>(InGameState.Inactive);
-	/** The game is drawn: while it is played, and a moment longer. The KO that ends it only begins on its last frame (KO_FRAMES: under a second). */
-	export const gameShown = derived<typeof gameState, boolean>(gameState, ($state, set) => {
-		const playing = $state === InGameState.Running || $state === InGameState.Paused;
-		if (playing || $state === InGameState.Inactive) return set(playing);
-		const gone = setTimeout(() => set(false), 1500);
-		return () => clearTimeout(gone);
-	}, false);
+	/** The game is drawn, with its percents: while it is played and, where it was seen, as long as "Game End" lasts (5 s). The KO that ends it only begins on
+	 *  its last frame. A page that opens in that time shows no game: it would be the last one's. */
+	export const gameShown = readable(false, (set) => {
+		let shown = false;
+		return gameState.subscribe(($state) => set((shown = $state === InGameState.Running || $state === InGameState.Paused || (shown && $state !== InGameState.Inactive))));
+	});
 	export const memoryReadController = writable<PlayerController>({} as PlayerController);
 	export const obsConnection = writable<ObsConnection>({
 		state: ConnectionState.None,
@@ -159,6 +159,29 @@
 	export const ngrokStatus = writable<{ installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string } | undefined>(undefined);
 	export const obsProcessStatus = writable<{ running: boolean; websocketEnabled?: boolean; port?: string; password?: string } | null>(null);
 	export const strikeState = writable<StrikeState | undefined>(undefined);
+	/** The striking as the stream shows it. After a draw in rock, paper, scissors both pick again at once: here their two equal hands stay for a moment, and then
+	 *  the hands that decide, however quickly the players go on. After that it is where they are. */
+	export const strikeShown = readable<StrikeState | undefined>(undefined, (set) => {
+		const STAY_MS = 3000; // they shuffle for half of it (RpsIcon)
+		let line: StrikeState[] = [];
+		let now: StrikeState | undefined;
+		let staying: ReturnType<typeof setTimeout> | undefined;
+		const next = () => {
+			clearTimeout(staying);
+			const hands = line.shift();
+			staying = hands && setTimeout(next, STAY_MS);
+			set(hands ?? now);
+		};
+		const stop = strikeState.subscribe(($state) => {
+			const hands = handsShown(now, $state);
+			now = $state;
+			const drawn = now?.rps?.draws; // gone with a new set, and when the host starts this step again
+			line = drawn ? [...line, ...(hands ? [hands] : [])] : [];
+			if (!drawn || !staying) next();
+			else if (!line.length && now?.phase === 'rpsResult') set(now); // the same hands, but the host swapped the sides or paused
+		});
+		return () => (stop(), clearTimeout(staying));
+	});
 	/** Seconds left of this step of the striking. null = no timer runs. */
 	export const strikeSeconds = derived<typeof strikeState, number | null>(strikeState, ($state, set) => {
 		const end = $state?.deadline;

@@ -101,7 +101,7 @@ export class Api {
 
 		const player: any = await data?.getUser;
 
-		if (!data) return;
+		if (!player) return; // no answer, or nobody has this code
 
 		this.log.info("Fetched user:", player)
 

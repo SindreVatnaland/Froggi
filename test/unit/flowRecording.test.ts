@@ -102,6 +102,16 @@ describe('recording from a flow', () => {
 		expect(stand.asked).toEqual(['GetRecordStatus', 'GetRecordStatus']);
 	});
 
+	it('when OBS says no, the pages say so in words, with OBS\'s own reason', async () => {
+		const told: string[] = [], pages = { sendMessage: (_topic: string, text: string) => told.push(text) };
+		Object.assign(obs, { messageHandler: pages });
+		expect(await obs.executeCommand('SetCurrentProgramScene', { sceneName: 'Stage' })).toBe(false);
+		jest.spyOn(obs.obs, 'call').mockRejectedValueOnce(new Error('Not connected')); // what obs-websocket-js says then
+		expect(await obs.executeCommand('SaveReplayBuffer', undefined)).toBe(false);
+		Object.assign(obs, { messageHandler: none });
+		expect(told).toEqual(['OBS couldn\'t do "set current program scene". Not here', "OBS isn't connected"]);
+	});
+
 	it('says when OBS doesn\'t record, or isn\'t there', async () => {
 		stand.starts = false;
 		expect((await run({ type: 'obsStartRecording' })).said).toBe('OBS did not start recording. Look at Settings, Output in OBS');

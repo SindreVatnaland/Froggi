@@ -10,7 +10,7 @@
 		gameScore,
 		postGame,
 		sessionStats,
-		strikeState,
+		strikeShown,
 		bingoSession,
 		ironManSession,
 		minigame,
@@ -75,7 +75,7 @@
 				inGamePlayer2VisibilityOption(option, $gameFrame, sides.players) ||
 				doublesVisibilityOption(option, $gameFrame, sides.players, !!$gameSettings?.isTeams, $gameSettings?.stageId) ||
 				matchStatsVisibilityOption(option, $gameScore) ||
-				postGameVisibilityOption(option, sides.players, $currentPlayer, $postGame, $strikeState, sides.match) ||
+				postGameVisibilityOption(option, sides.players, $currentPlayer, $postGame, $strikeShown, sides.match) ||
 				postGame1SummaryVisibilityOption(
 					option,
 					sides.players,
@@ -109,7 +109,7 @@
 				rankVisibilityOption(option, $currentPlayer) ||
 				rankPredictionVisibilityOption(option, $currentPlayer, $gameSettings) ||
 				sessionVisibilityOption(option, $sessionStats) ||
-				strikeVisibilityOption(option, $strikeState) ||
+				strikeVisibilityOption(option, $strikeShown) ||
 				minigameVisibilityOption(option, $bingoSession, $ironManSession, $minigame, friendPlays) ||
 				startggVisibilityOption(option, $tournament, dataItem) ||
 				controllerVisibilityOption(option, $gameFrame, sides.players, $currentPlayer, controllerMemory)

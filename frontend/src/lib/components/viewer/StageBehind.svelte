@@ -32,4 +32,6 @@
 	.picture { width: 100%; height: 100%; background-position: center; background-size: cover; filter: blur(var(--blur)) brightness(var(--light)) saturate(1.25); transform: scale(1.06); }
 	/* The game lies on top of it. */
 	.behind + :global(svg) { position: absolute; inset: 0; }
+	/* The picture fills the box, so the thin lines around the game's zone would only be lines across it. */
+	.behind + :global(svg .viewer-stage rect) { display: none; }
 </style>

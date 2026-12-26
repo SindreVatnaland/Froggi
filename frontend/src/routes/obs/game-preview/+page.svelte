@@ -10,7 +10,7 @@
 	import ScoreProgressBar from '$lib/components/ScoreProgressBar.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
 	import QrCode from '$lib/components/QrCode.svelte';
-	import { bingoWinner } from '$lib/utils/minigame';
+	import { bingoWinner, LINE_STANDS } from '$lib/utils/minigame';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// One sheet of paper on a see-through page, so it reads over any game. In a window of its own the page is paper too.
@@ -102,11 +102,11 @@
 		order.forEach((idx, step) => {
 			exitTimers.push(setTimeout(() => {
 				exitingBoxIndices = new Set([...exitingBoxIndices, idx]);
-			}, Math.floor((step / count) * 900)));
+			}, LINE_STANDS + Math.floor((step / count) * 900)));
 		});
-		exitTimers.push(setTimeout(() => { animPhase = 'winner'; }, 1300));
-		exitTimers.push(setTimeout(() => { animPhase = 'winner-ad'; }, 11300));
-		exitTimers.push(setTimeout(() => { animPhase = 'playing'; }, 181300));
+		exitTimers.push(setTimeout(() => { animPhase = 'winner'; }, LINE_STANDS + 1300));
+		exitTimers.push(setTimeout(() => { animPhase = 'winner-ad'; }, LINE_STANDS + 11300));
+		exitTimers.push(setTimeout(() => { animPhase = 'playing'; }, LINE_STANDS + 181300));
 	}
 
 	function shuffleIndices(n: number): number[] {

@@ -24,7 +24,7 @@
 	import type { GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { BingoSession } from '$lib/models/types/bingo';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
-	import { bingoWinner } from '$lib/utils/minigame';
+	import { bingoWinner, LINE_STANDS } from '$lib/utils/minigame';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The board of the game that runs. Without one it shows nothing, in the editor and previews a sample. */
@@ -36,7 +36,7 @@
 
 	let { preview, style, session }: Props = $props();
 
-	// A win: the tiles leave one by one, then the winner stands in their place until the next game.
+	// A win: the full line stands a moment, so everybody sees why it is Bingo. Then the tiles leave one by one, and the winner stands in their place until the next game.
 	let leaving = $state(new Set<number>());
 	let over = $state(false);
 	let boardId: string | undefined;
@@ -49,8 +49,8 @@
 		over = false;
 	};
 	const sweep = (count: number) => {
-		timers = shuffle([...Array(count).keys()]).map((tile, step) => setTimeout(() => (leaving = new Set([...leaving, tile])), (step / count) * 900));
-		timers.push(setTimeout(() => (over = true), 1300));
+		timers = shuffle([...Array(count).keys()]).map((tile, step) => setTimeout(() => (leaving = new Set([...leaving, tile])), LINE_STANDS + (step / count) * 900));
+		timers.push(setTimeout(() => (over = true), LINE_STANDS + 1300));
 	};
 	onDestroy(() => timers.forEach(clearTimeout));
 

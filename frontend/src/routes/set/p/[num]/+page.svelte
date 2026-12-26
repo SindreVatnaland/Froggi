@@ -9,7 +9,7 @@
 	import CharPicker from '$lib/components/set/CharPicker.svelte';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
 	import { alsoCalled, forgetPlayer, sideOf } from '$lib/utils/ownPlayer';
-	import { bansLeft, setWinnerOf, stageStatus, timerText } from '$lib/utils/strikeStageStatus';
+	import { bansLeft, finalScore, setWinnerOf, stageStatus, timerText } from '$lib/utils/strikeStageStatus';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// The player's secret from their QR link (/set/p/N?t=…) — phones aren't authorised, so every
@@ -119,6 +119,7 @@
 	let myPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p1 : s?.partnerCharacters?.p2);
 	let oppPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p2 : s?.partnerCharacters?.p1);
 	let myMembers = $derived(s?.ruleset === 'doubles' ? (playerNum === 1 ? s?.teamMembers?.p1 : s?.teamMembers?.p2) ?? ['Player 1', 'Player 2'] : []);
+	let characters = $derived(myMembers.length ? 'characters' : 'character');
 
 	function rpsChoice(choice: 'rock' | 'paper' | 'scissors') {
 		if (myRps !== null && myRps !== undefined) return;
@@ -263,8 +264,10 @@
 
 		<!-- RPS -->
 		{:else if phase === 'rps'}
+		{@const draws = myRps ? 0 : (s?.rps?.draws?.length ?? 0)}
 		<div class="phase-section">
-			<div class="turn" class:row-waits={!blocked && !myRps}><p class="phase-title">Rock, paper, scissors</p></div>
+			<!-- Other words each time: whoever picked last sees the same buttons again. -->
+			<div class="turn" class:row-waits={!blocked && !myRps}><p class="phase-title">{draws > 1 ? `${draws} draws in a row, pick again` : draws ? "It's a draw, pick again" : 'Rock, paper, scissors'}</p></div>
 			{#if myRps}
 			<p class="phase-sub">You picked {RPS_EMOJI[myRps]}. Waiting for {oppName}…</p>
 			{:else}
@@ -360,7 +363,7 @@
 				{/each}
 			</div>
 			{:else}
-			<p class="phase-title">Opponent is banning a stage…</p>
+			<p class="phase-title">{oppName} is banning a stage…</p>
 			<div class="stage-grid-p stage-grid-p--passive">
 				{#each s?.stages ?? [] as stageId}
 				<div class="stage-btn" class:stage-btn--struck={s?.strikes?.includes(stageId)}>
@@ -421,14 +424,14 @@
 				{/each}
 			</div>
 			{#if confirmAgreeStage !== null}
-			<div class="frame row">
+			<div class="frame row ask">
 				<span class="grow">Ask {oppName} to play {stageName(confirmAgreeStage)}?</span>
 				<button class="btn" onclick={() => (confirmAgreeStage = null)}>Cancel</button>
 				<button class="btn btn-main" onclick={() => { requestAgreement(confirmAgreeStage ?? 0); confirmAgreeStage = null; }}>Ask</button>
 			</div>
 			{/if}
 			{:else}
-			<p class="phase-title">Opponent is picking a stage…</p>
+			<p class="phase-title">{oppName} is picking a stage…</p>
 			<div class="stage-grid-p stage-grid-p--passive">
 				{#each pickStages as stageId}
 				{@const status = stageStatus(s, stageId)}
@@ -452,7 +455,7 @@
 			</div>
 			{:else}
 			<div class="turn" class:row-waits={!blocked}>
-				<p class="phase-title">{myName}, pick your character{myMembers.length ? 's' : ''}</p>
+				<p class="phase-title">{myName}, pick your {characters}</p>
 				<p class="phase-sub">Double blind: don't show your screen</p>
 			</div>
 			<CharPicker members={myMembers} onconfirm={confirmChars} />
@@ -470,13 +473,13 @@
 			</div>
 			{:else}
 			<div class="turn" class:row-waits={!blocked}>
-				<p class="phase-title">Lock your character</p>
-				<p class="phase-sub">Visible to opponent</p>
+				<p class="phase-title">Lock your {characters}</p>
+				<p class="phase-sub">Visible to {oppName}</p>
 			</div>
 			<CharPicker members={myMembers} onconfirm={confirmChars} />
 			{/if}
 			{:else}
-			<p class="phase-title">Opponent is locking their character…</p>
+			<p class="phase-title">{oppName} is locking their {characters}…</p>
 			{/if}
 		</div>
 
@@ -491,10 +494,10 @@
 			</div>
 			{:else}
 			<div class="turn" class:row-waits={!blocked}>
-				<p class="phase-title">Pick your character</p>
+				<p class="phase-title">Pick your {characters}</p>
 				{#if oppChar !== null && oppChar !== undefined}
 				<div class="opp-locked">
-					<span class="phase-sub">Opponent locked:</span>
+					<span class="phase-sub">{oppName} locked:</span>
 					<img src="/image/characters/css/{oppChar}.png" alt="" class="char-sm" />{#if oppPartnerChar != null}<img src="/image/characters/css/{oppPartnerChar}.png" alt="" class="char-sm" />{/if}
 				</div>
 				{/if}
@@ -502,7 +505,7 @@
 			<CharPicker members={myMembers} onconfirm={confirmChars} />
 			{/if}
 			{:else}
-			<p class="phase-title">Opponent is picking their character…</p>
+			<p class="phase-title">{oppName} is picking their {characters}…</p>
 			{#if myChar !== null && myChar !== undefined}
 			<div class="char-picked">
 				<div class="char-picked-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-picked-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-picked-img" />{/if}</div>
@@ -524,14 +527,14 @@
 			<div class="char-vs">
 				{#if myChar !== null && myChar !== undefined}
 				<div class="char-vs-side">
-					<img src="/image/characters/css/{myChar}.png" alt="" class="char-vs-img" />
+					<div class="char-vs-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-vs-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-vs-img" />{/if}</div>
 					<span>{myName}</span>
 				</div>
 				{/if}
 				<span class="vs-label">vs</span>
 				{#if oppChar !== null && oppChar !== undefined}
 				<div class="char-vs-side">
-					<img src="/image/characters/css/{oppChar}.png" alt="" class="char-vs-img" />
+					<div class="char-vs-imgs"><img src="/image/characters/css/{oppChar}.png" alt="" class="char-vs-img" />{#if oppPartnerChar != null}<img src="/image/characters/css/{oppPartnerChar}.png" alt="" class="char-vs-img" />{/if}</div>
 					<span>{oppName}</span>
 				</div>
 				{/if}
@@ -541,11 +544,12 @@
 
 		<!-- SET COMPLETE -->
 		{:else if phase === 'setComplete'}
+		{@const score = s && finalScore(s)}
 		<div class="phase-section set-complete-view">
 			<p class="complete-label">
 				{s && setWinnerOf(s) === playerNum ? '🏆 You win the set!' : `${oppName} wins the set`}
 			</p>
-			<p class="complete-score">{s?.score?.p1 ?? 0} - {s?.score?.p2 ?? 0}</p>
+			{#if score}<p class="complete-score">{score.join(' - ')}</p>{/if}
 		</div>
 		{/if}
 
@@ -595,10 +599,12 @@
 		background: var(--primary-color);
 		color: var(--secondary-color);
 		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+		overflow-wrap: anywhere; /* a name can be 30 letters without a space */
 	}
 
+	/* A long name gets what the other one leaves. */
 	.top-bar {
-		display: flex; align-items: center; justify-content: center;
+		display: grid; grid-template-columns: minmax(0, auto) auto minmax(0, auto); align-items: center; justify-content: center;
 		gap: 0.75rem; padding: 0.6rem 1rem;
 		background: var(--tint-color);
 		border-bottom: 1px solid var(--line-color);
@@ -607,8 +613,8 @@
 	.top-score { display: flex; align-items: center; gap: 0.5rem; }
 	.timeline-wrap { margin-bottom: 0.9rem; }
 	.top-name { font-size: 0.8125rem; font-weight: 600; }
-	.top-name--edit { background: none; border: none; color: inherit; padding: 0; cursor: pointer; }
-	.name-input { width: 9rem; font-size: 0.8125rem; font-weight: 600; padding: 0.15rem 0.4rem; border-radius: 0.25rem; border: 1px solid var(--secondary-color); background: var(--tint-color); color: var(--secondary-color); }
+	.top-name--edit { background: none; border: none; color: inherit; padding: 0; cursor: pointer; text-align: right; }
+	.name-input { width: 9rem; min-width: 0; font-size: 0.8125rem; font-weight: 600; padding: 0.15rem 0.4rem; border-radius: 0.25rem; border: 1px solid var(--secondary-color); background: var(--tint-color); color: var(--secondary-color); }
 	.top-sep { font-size: 1rem; color: var(--line-color); }
 	.top-pts { font-size: 1rem; font-weight: 700; color: var(--muted-color); }
 	.pts-active { color: var(--secondary-color); }
@@ -616,8 +622,8 @@
 	fieldset { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 	fieldset:disabled .player-body { opacity: 0.45; }
 
-	/* One screen, no scrolling: the phase fills what's left and the grids stretch into it
-	   (scroll is only a fallback for very small screens). */
+	/* One screen, no scrolling: the phase fills what's left and the stages stretch into it. On a small phone they keep a size that
+	   shows them and the page scrolls: the phase never gets smaller than what is in it, or the games below would lie over it. */
 	.player-body {
 		flex: 1; min-height: 0; overflow-y: auto;
 		display: flex; flex-direction: column;
@@ -658,11 +664,11 @@
 		font-size: 0.75rem; color: var(--muted-color); max-width: 260px; line-height: 1.5;
 	}
 
-	.phase-section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+	.phase-section { flex: 1 0 auto; display: flex; flex-direction: column; gap: 0.6rem; }
 	/* My turn: yellow. */
 	.turn { display: flex; flex-direction: column; gap: 0.25rem; }
 	.turn.row-waits { padding: 0.5rem 0.75rem 0.5rem 0.875rem; border-radius: 0.25rem; }
-	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
+	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; }
 	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; }
 
 	.clock {
@@ -677,7 +683,7 @@
 		padding: 0.375rem 1rem calc(0.375rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-color);
 	}
 	.foot .btn { margin-left: auto; height: 2.25rem; padding: 0 1.25rem; }
-	.not-me { min-width: 0; height: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.not-me { flex: 0 1 auto; min-width: 0; height: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	.rps-btns { display: flex; gap: 0.75rem; flex-wrap: wrap; }
 	.rps-btn {
@@ -696,11 +702,11 @@
 	}
 
 	.stage-grid-p {
-		flex: 1; min-height: 0; max-height: 34rem;
+		flex: 1 1 0px; min-height: 13rem; max-height: 34rem;
 		display: grid; gap: 0.5rem;
 		grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
 	}
-	@media (orientation: landscape) { .stage-grid-p { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	@media (orientation: landscape) { .stage-grid-p { min-height: 8.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 	/* Dim the images, not the labels — opacity washes out to white in light mode. */
 	.stage-grid-p--passive { pointer-events: none; }
 	.stage-grid-p--passive .stage-btn-img { filter: saturate(0.6) brightness(0.7); }
@@ -733,7 +739,9 @@
 	.stage-display-img { width: 180px; height: 100px; object-fit: cover; border-radius: 0.375rem; }
 	.char-vs { display: flex; align-items: center; gap: 1rem; margin-top: 0.5rem; }
 	.char-vs-side { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
+	.char-vs-imgs { display: flex; gap: 0.25rem; }
 	.char-vs-img { width: 72px; height: 72px; object-fit: contain; }
+	.char-vs-imgs > :not(:only-child) { width: 56px; height: 56px; }
 	.vs-label { font-size: 0.75rem; color: var(--muted-color); }
 
 	.set-complete-view { align-items: center; padding-top: 2rem; gap: 0.5rem; }
@@ -776,5 +784,6 @@
 		font-weight: 700;
 	}
 	.undo-like { align-self: flex-start; }
+	.ask { position: sticky; bottom: -0.75rem; background: var(--primary-color); } /* in sight, as "Confirm" for a character */
 	.paused-bar { background: var(--secondary-color); color: var(--primary-color); text-align: center; font-size: 0.8125rem; font-weight: 700; padding: 0.4rem; }
 </style>

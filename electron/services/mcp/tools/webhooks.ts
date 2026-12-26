@@ -80,10 +80,10 @@ export function registerWebhookWriteTools(server: McpServer) {
 			inputSchema: { webhookId: z.string(), userConfirmed: z.literal(true) },
 		},
 		async ({ webhookId }) => {
-			const store = mcpContext.webhookStore!;
-			if (!store.getProfiles().some((p) => p.id === webhookId)) return error(`No webhook "${webhookId}", see get_webhook_reference`);
+			const store = mcpContext.webhookStore!, webhook = store.getProfiles().find((p) => p.id === webhookId);
+			if (!webhook) return error(`No webhook "${webhookId}", see get_webhook_reference`);
 			store.deleteProfile(webhookId);
-			return text({ ok: true });
+			return text({ ok: true, webhook: webhook.name });
 		},
 	);
 }

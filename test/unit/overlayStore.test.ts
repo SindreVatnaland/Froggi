@@ -121,6 +121,29 @@ describe('changes from the editor', () => {
 		expect(await call({ rows: 4, overlayId: 'nobody' })).toMatch(/No scene/);
 	});
 
+	it('the AI, and with it the chat, hears which element or layer it changed, moved or deleted', async () => {
+		const { id, overlays, stored, send } = await froggi(), scene = await stored();
+		scene.layers[0].items = [CustomElement.InGamePlayer1Percent, CustomElement.CustomString].map((elementId, i) => buildGridItem(elementId, { ...getNewElementPayload(), string: 'Hello' }, [], { x: i * 100, y: 0, w: 20, h: 20 }, `eitem000${i}`));
+		send(scene);
+		await stored();
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayWriteTools(server);
+		const call = async (tool: string, args: object) => {
+			const { content, isError } = await (server as any)._registeredTools[tool].handler({ overlayId: id, statsScene: LIVE, layerIndex: 0, ...args }, {});
+			return isError ? content[0].text : JSON.parse(content[0].text);
+		};
+		const [percent, words] = [{ itemId: 'eitem0000' }, { itemId: 'eitem0001' }];
+		expect(await call('move_overlay_element', { ...percent, position: { y: 50 } })).toMatchObject({ ok: true, element: 'Player 1 percent' });
+		expect(await call('update_overlay_element', { ...words, payload: { string: 'Grand finals' } })).toEqual({ ok: true, element: 'Grand finals' });
+		expect(await call('delete_overlay_element', percent)).toEqual({ ok: true, element: 'Player 1 percent' });
+		expect(await call('delete_overlay_element', percent)).toMatch(/No element/); // and not that it worked
+		await call('add_overlay_layer', { count: 1, titles: ['Timer'] });
+		expect(await call('duplicate_overlay_layer', {})).toMatchObject({ layer: 'Layer 1' });
+		expect(await call('move_overlay_layer', { layerIndex: 2, toIndex: 0 })).toMatchObject({ layer: 'Timer', movedTo: 0 });
+		expect((await stored()).layers.map((layer) => [layer.title ?? '', layer.items.length])).toEqual([['Timer', 0], ['', 1], ['', 1]]);
+	});
+
 	it('an overlap goes back, and says why', async () => {
 		const { stored, element, send, messages } = await froggi();
 		const scene = await stored();

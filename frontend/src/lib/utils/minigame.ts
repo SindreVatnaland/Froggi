@@ -10,6 +10,9 @@ import { setWinChance } from './winProbability';
 
 export const MATCH_LENGTHS: MinigameBestOf[] = [1, 3, 5];
 
+/** Milliseconds a full line stands on stream before the tiles leave: everybody sees why it is Bingo. */
+export const LINE_STANDS = 1600;
+
 /** Bingo and Iron Man count Slippi's unranked games only, for two at one computer (`local`) the offline ones (and what a developer simulates). */
 export const countsForMinigame = (settings: GameStartTypeExtended | null | undefined, local = false): boolean =>
 	!!settings?.isSimulated || (settings?.matchInfo?.mode === (local ? 'local' : 'unranked') && !settings.isReplay);

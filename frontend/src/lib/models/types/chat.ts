@@ -73,7 +73,7 @@ export type ChatPart =
 	| { kind: 'text'; text: string }
 	/** A short progress note between two tool calls. */
 	| { kind: 'note'; text: string }
-	/** `about` = what it was given (an overlay's id, a topic, a question). `started` / `ended` in ms. */
+	/** `about` = what it does it to: an overlay's id, or words (an element's name, a topic, a question). `started` / `ended` in ms. */
 	| { kind: 'tool'; id: string; name: string; state: 'running' | 'done' | 'failed'; about?: string; started: number; ended?: number }
 	/** A screenshot the AI took (data URL). */
 	| { kind: 'image'; src: string }

@@ -1,5 +1,5 @@
 import fs from 'fs';
-import ts from 'typescript';
+import { storeFrom } from './helpers/storeFrom';
 import { svelteRuntime } from './helpers/svelteRuntime';
 import { InGameState } from '../../frontend/src/lib/models/enum';
 import { KO_FRAMES, koArt, koKind, koPlacement, STAR_END_SCALE, STAR_FRAMES, STAR_SPIN, STAR_START_SCALE, starEnd, starFlight, type KoKind } from '../../frontend/src/lib/utils/viewer/koEffects';
@@ -45,19 +45,16 @@ describe('KO effects (live viewer)', () => {
 		expect(STAR_FRAMES + KO_FRAMES.star).toBeLessThan(176);
 	});
 
-	it('the KO that ends a game is seen: live pages keep its last picture until the longest one is done, also one that waited half a second for a frame', () => {
-		const { derived, writable } = svelteRuntime.store, gameState = writable(InGameState.Inactive), shown: boolean[] = [];
-		const lines = fs.readFileSync('frontend/src/lib/utils/store.svelte', 'utf8').match(/gameShown = (derived[\s\S]*?^\t}, false\));/m)![1]; // as they stand in the file
-		jest.useFakeTimers();
-		const stop = new Function('derived', 'gameState', 'InGameState', `return ${ts.transpile(lines, { target: ts.ScriptTarget.ES2020 })}`)(derived, gameState, InGameState).subscribe((now: boolean) => shown.push(now));
-		const after = (state: InGameState, ms = 0) => { gameState.set(state); jest.advanceTimersByTime(ms); return shown.at(-1); };
-		const longest = 500 + (Math.max(...Object.values(KO_FRAMES)) * 1000) / 60;
-		expect([after(InGameState.Inactive), after(InGameState.Running), after(InGameState.Paused, 60_000)]).toEqual([false, true, true]);
-		for (const end of [InGameState.End, InGameState.Time, InGameState.Tie]) expect([after(InGameState.Running), after(end, longest), after(end, 1000)]).toEqual([true, true, false]);
-		expect([after(InGameState.Running), after(InGameState.End, 100), after(InGameState.Running, 60_000)]).toEqual([true, true, true]); // the next game began at once
-		expect(after(InGameState.Inactive)).toBe(false);
+	it('the KO that ends a game is seen: its last picture and percents stay until the game has gone, and that is long enough for the longest KO', () => {
+		const { get, writable } = svelteRuntime.store, gameState = writable(InGameState.Inactive), shown: boolean[] = [];
+		const { Inactive, Running, Paused, End, Time, Tie } = InGameState, gameShown = storeFrom('gameShown', { gameState, InGameState });
+		const stop = gameShown.subscribe((now: boolean) => shown.push(now));
+		expect([Inactive, Running, Paused, End, Time, Tie, Running, Inactive].map((state) => (gameState.set(state), shown.at(-1)))).toEqual([false, true, true, true, true, true, true, false]);
 		stop();
-		jest.useRealTimers();
+		// A page that opens after the end (the next game's) doesn't show the last game again.
+		expect([Running, End, Tie, Inactive].map((state) => (gameState.set(state), get(gameShown)))).toEqual([true, false, false, false]);
+		const stays = Number(fs.readFileSync('electron/services/statsDisplay.ts', 'utf8').match(/setGameState\(InGameState\.Inactive\), (\d+)\)/)![1]);
+		expect(stays).toBeGreaterThan(500 + (Math.max(...Object.values(KO_FRAMES)) * 1000) / 60); // one can wait half a second for its frame
 	});
 
 	it('blasts appear where the player left (inside the blast zone), aimed by the death state', () => {

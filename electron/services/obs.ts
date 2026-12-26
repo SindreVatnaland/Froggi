@@ -2,7 +2,8 @@
 
 import type { ElectronLog } from 'electron-log';
 import { delay, inject, singleton } from 'tsyringe';
-import OBSWebSocket, { OBSRequestTypes } from 'obs-websocket-js';
+import { lowerCase } from 'lodash';
+import OBSWebSocket, { OBSRequestTypes, OBSWebSocketError } from 'obs-websocket-js';
 import { ElectronObsStore } from './store/storeObs';
 import { ObsAuth, ObsInputs, ObsItem, ObsScenes } from '../../frontend/src/lib/models/types/obsTypes';
 import { MessageHandler } from './messageHandler';
@@ -423,11 +424,9 @@ export class ObsWebSocket {
 			return true;
 		} catch (err) {
 			this.log.error(`Could not execute command: ${command}`, err);
-			this.messageHandler.sendMessage(
-				'Notification',
-				`Could not execute command: ${command}`,
-				NotificationType.Warning,
-			);
+			// SaveReplayBuffer → "save replay buffer", then OBS's own words when it has any: "No source was found by the name of `Stage`."
+			const said = err instanceof OBSWebSocketError ? `OBS couldn't do "${lowerCase(command)}". ${err.message}`.trim() : "OBS isn't connected";
+			this.messageHandler.sendMessage('Notification', said, NotificationType.Warning, 4000);
 			return false;
 		}
 	};

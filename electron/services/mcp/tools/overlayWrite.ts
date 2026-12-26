@@ -9,6 +9,7 @@ import { CustomElement } from '../../../../frontend/src/lib/models/constants/cus
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
 import { BACKEND_PORT, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
+import { elementName } from '../../../../frontend/src/lib/utils/elementKind';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
@@ -20,6 +21,8 @@ const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typ
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 // Why the store refused the last scene write (overlap on one layer, demo overlay), else the log hint.
 const refused = () => mcpContext.overlayStore?.sceneRejection ?? 'see logs';
+/** As the editor's Layers panel calls it. (An element's name comes from `elementName`; the chat shows both behind the step.) */
+const layerName = (scene: Scene, index: number) => scene.layers[index].title || `Layer ${index + 1}`;
 const example = ({ title }: { title: string }) => `"${title}" is an example that comes with Froggi: it can't be changed or deleted, only duplicated.`;
 
 const STATS_SCENES = Object.values(LiveStatsScene);
@@ -224,7 +227,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
 			const afterScene = await mcpContext.overlayStore!.moveLayerTo(overlayId, statsScene as LiveStatsScene, layerIndex, toIndex);
 			if (!afterScene) return error(`Failed to move layer — ${refused()}`);
-			return text({ ok: true, layerCount: afterScene.layers.length, movedTo: Math.min(toIndex, afterScene.layers.length - 1) });
+			return text({ ok: true, layer: layerName(sceneBefore, layerIndex), layerCount: afterScene.layers.length, movedTo: Math.min(toIndex, afterScene.layers.length - 1) });
 		},
 	);
 
@@ -247,6 +250,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			if (!afterScene) return error(`Failed to duplicate layer — ${refused()}`);
 			return text({
 				ok: true,
+				layer: layerName(sceneBefore, layerIndex),
 				copyLayerIndex: layerIndex,
 				originalNowAt: layerIndex + 1,
 				copyItemIds: afterScene.layers[layerIndex]?.items.map((i) => i.id),
@@ -448,7 +452,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			const afterScene = await mcpContext.overlayStore!.moveItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, position);
 			if (!afterScene) return error(`Failed to move element — ${refused()}`);
 
-			return text({ ok: true, movedItemId: itemId });
+			return text({ ok: true, element: elementName(item), movedItemId: itemId });
 		},
 	);
 
@@ -570,9 +574,10 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
 			if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
 			const afterScene = await mcpContext.overlayStore!.updateItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, patch);
-			if (!afterScene) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
+			const item = afterScene?.layers[layerIndex]?.items.find((i) => i.id === itemId);
+			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
 
-			return text({ ok: true });
+			return text({ ok: true, element: elementName(item) });
 		},
 	);
 
@@ -593,10 +598,12 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
+			const item = sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId);
+			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
 			const afterScene = await mcpContext.overlayStore!.deleteItemFromLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId);
-			if (!afterScene) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
+			if (!afterScene) return error(`Not deleted: ${refused()}`);
 
-			return text({ ok: true });
+			return text({ ok: true, element: elementName(item) });
 		},
 	);
 }

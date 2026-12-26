@@ -384,15 +384,16 @@
 						{:else if part.kind === 'steps'}
 							<!-- Open while it happens, one line when it is done. -->
 							<details class="steps" use:opens={writing && p === shown.length - 1}>
-								<summary class="fold" class:busy={part.tools.some((t) => t.state === 'running')}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
+								<summary class="fold" class:busy={writing && p === shown.length - 1}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
 								<ul class="frame">
 									{#each part.tools as tool (tool.id)}
 										{@const about = $overlays[tool.about ?? '']?.title ?? tool.about ?? ''}
+										{@const [, first, more] = /^(.*?)( and \d+ more)?$/s.exec(about) ?? []}
 										{@const Icon = ICONS[stepKind(tool)]}
 										<li>
 											<Icon size={14} strokeWidth={1.75} />
 											<span>{stepName(tool)}</span>
-											<code title={about}>{about}</code>
+											<code title={about}><span>{first}</span>{more}</code>
 											{#if tool.state === 'running'}<LoaderCircle size={14} class="running" />{:else if tool.state === 'failed'}<X size={14} class="failed" aria-label="Failed" />{:else}<Check size={14} class="done" aria-label="Done" />{/if}
 										</li>
 									{/each}
@@ -556,7 +557,7 @@
 	.history { max-height: 60%; overflow-y: auto; flex-shrink: 0; border-bottom: 1px solid var(--line-color); scrollbar-width: thin; }
 	.access { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--line-color); }
 
-	.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 0.9rem; scrollbar-width: thin; }
+	.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 0.9rem; scrollbar-width: thin; scrollbar-gutter: stable; }
 	.messages :global(*:not(.view-autobar)) { -webkit-user-select: text; user-select: text; }
 	.messages > .note { margin: 0.35rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 	.mine {
@@ -587,7 +588,8 @@
 	.steps ul { margin-top: 0.4rem; padding: 0.3rem 0; }
 	.steps li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; padding: 0.28rem 0.7rem; font-size: 0.8125rem; }
 	.steps li > :global(svg), .steps code { color: var(--muted-color); }
-	.steps code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 0.75rem ui-monospace, Menlo, Consolas, monospace; }
+	.steps code { display: flex; white-space: pre; font: 0.75rem ui-monospace, Menlo, Consolas, monospace; }
+	.steps code span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* only the name gets shorter, not "and 3 more" */
 	.steps li > :global(.failed) { color: var(--danger-color); }
 	.chat :global(.running) { animation: turn 1s linear infinite; }
 	.steps .busy { animation: pulse 1.4s ease-in-out infinite; }

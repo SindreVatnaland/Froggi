@@ -1,14 +1,13 @@
 <script lang="ts">
 	import { percentColor } from '$lib/utils/percentColor';
 
-	import { Animation, InGameState } from '$lib/models/enum';
+	import { Animation } from '$lib/models/enum';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
-	import { gameFrame, gameState, previewTestAnimation } from '$lib/utils/store.svelte';
+	import { gameFrame, gameShown, previewTestAnimation } from '$lib/utils/store.svelte';
 	import type { FrameEntryType } from '../../../../models/types/slippiTypes';
 	import { createAnimation } from './animations/Animations.svelte';
 	import type { TransitionConfig } from 'svelte/transition';
-	import { isNil } from 'lodash';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	interface Props {
@@ -27,15 +26,12 @@
 		numberOfDecimals
 	}: Props = $props();
 
-	let isInGame =
-		$derived(!isNil($gameState) && [InGameState.Paused, InGameState.Running].includes($gameState));
-
 	let frame = $derived($gameFrame?.players?.[player?.playerIndex ?? -1]?.post);
 
-	let framePercent = $derived(frame && isInGame ? Math.floor(frame.percent ?? 0).toFixed() : '0');
+	let framePercent = $derived(frame && $gameShown ? Math.floor(frame.percent ?? 0).toFixed() : '0');
 
 	let decimals =
-		$derived(numberOfDecimals && isInGame
+		$derived(numberOfDecimals && $gameShown
 			? frame?.percent?.toFixed(numberOfDecimals).split('.').at(1) ?? '0'
 			: '0');
 
@@ -97,7 +93,7 @@
 </script>
 
 <div class="w-full h-full relative" bind:clientWidth bind:clientHeight>
-	{#if isInGame || defaultPreview}
+	{#if $gameShown || defaultPreview}
 		{#key clientHeight * clientWidth}
 			<div class={`w-full h-full absolute`}>
 				<div

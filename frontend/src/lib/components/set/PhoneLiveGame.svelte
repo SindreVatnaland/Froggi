@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Minimal live game for the strike phone while a game is played: stocks, percent and timer for
 	// both set players (Player 1 = Froggi's Player 1, on whatever port). Shows nothing between games.
-	import { currentPlayers, gameFrame, gameSettings, gameState } from '$lib/utils/store.svelte';
+	import { currentPlayers, gameFrame, gameSettings, gameShown, gameState } from '$lib/utils/store.svelte';
 	import { InGameState } from '$lib/models/enum';
 	import { findSettingsPlayer } from '$lib/utils/gamePredicates';
 
@@ -11,8 +11,6 @@
 	}
 
 	let { p1Name, p2Name }: Props = $props();
-
-	let live = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
 
 	const side = (slot: number, frame: typeof $gameFrame, settings: typeof $gameSettings, players: typeof $currentPlayers) => {
 		const port = players?.[slot]?.playerIndex ?? slot;
@@ -32,7 +30,8 @@
 	let timer = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
 </script>
 
-{#if live}
+<!-- A moment longer than it is played: its result comes then, and the page changes once. -->
+{#if $gameShown}
 	<div class="live">
 		<span class="timer">{timer}{$gameState === InGameState.Paused ? ', paused' : ''}</span>
 		<div class="players">

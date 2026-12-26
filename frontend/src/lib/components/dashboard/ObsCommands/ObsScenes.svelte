@@ -75,9 +75,10 @@
 {/if}
 
 <style>
-	.favourites { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.375rem; margin-bottom: 0.5rem; }
-	.favourites .choice { height: 2.75rem; }
-	.choice { overflow: hidden; text-overflow: ellipsis; }
+	.favourites { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: 0.375rem; margin-bottom: 0.5rem; }
+	.favourites, .choices { width: 100%; }
+	.choice { height: auto; min-height: 1.75rem; padding-block: 0.25rem; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+	.favourites .choice { min-height: 2.75rem; }
 	.more { display: flex; gap: 0.875rem; margin-top: 0.5rem; }
 	.list { overflow-y: auto; }
 </style>

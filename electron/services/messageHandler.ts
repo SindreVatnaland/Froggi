@@ -497,9 +497,11 @@ export class MessageHandler {
 			'DolphinConnectionState',
 			this.storeDolphin.getDolphinConnectionState(),
 		);
+		// Read and sent at once, and the score is the one told last: a change of the games can go on meanwhile (this phone's own), and what was before it must not arrive after it.
 		const recentGames = await this.storeGames.getRecentGames();
 		this.sendInitMessage(socketId, 'Minigame', this.storeLiveStats.getMinigame());
-		this.sendInitMessage(socketId, 'GameScore', this.storeLiveStats.getMatch()?.score ?? recentGames.at(-1)?.score ?? this.storeGames.getGameScore());
+		this.sendInitMessage(socketId, 'GameScore', this.storeGames.getShownScore());
+		this.sendInitMessage(socketId, 'RecentGames', recentGames);
 		this.sendInitMessage(socketId, 'GameSettings', this.storeLiveStats.getShownSettings());
 		this.sendInitMessage(socketId, 'GameState', this.storeLiveStats.getGameState());
 		const frame = this.storeLiveStats.getLastFrame();
@@ -520,7 +522,6 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'PostGameStats', this.storeLiveStats.getGameStats());
 		this.sendInitMessage(socketId, 'CurrentMatch', this.storeLiveStats.getMatchStats() ?? ({} as MatchStats));
 		this.sendInitMessage(socketId, 'LiveFightStats', this.storeLiveStats.fightStats.snapshot());
-		this.sendInitMessage(socketId, 'RecentGames', recentGames);
 		this.sendInitMessage(socketId, 'Url', this.storeSettings.getLocalUrl());
 		this.sendInitMessage(socketId, 'SessionStats', await this.storeSession.getSessionStats());
 		this.sendInitMessage(socketId, 'FroggiSettings', this.storeFroggi.getFroggiConfig());

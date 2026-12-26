@@ -45,6 +45,13 @@ export const STRIKE_STAGES: { stageId: number; name: string; conditions: Record<
 /** Who won the set: the one the host named when it ended early, else the one with more games. */
 export const setWinnerOf = (state: StrikeState): 1 | 2 => state.setWinner ?? (state.score.p1 > state.score.p2 ? 1 : 2);
 
+/** A finished set as its result is said: the winner's games first. null when they don't have more: the other one gave up, or never came. */
+export const finalScore = (state: StrikeState): [number, number] | null => {
+	const { p1, p2 } = state.score;
+	const [won, lost] = setWinnerOf(state) === 1 ? [p1, p2] : [p2, p1];
+	return won > lost ? [won, lost] : null;
+};
+
 /** Has this side won the set? The Dashboard says it, also after a DQ or when somebody gave up. Without a set there, or with another match on stream: whoever won the last game. */
 export const hasWonSet = (side: 1 | 2, state: StrikeState | undefined, wonLastGame: boolean) =>
 	state?.elsewhere ? wonLastGame : state?.phase === 'setComplete' ? setWinnerOf(state) === side : !isPlayed(state) && wonLastGame;
@@ -79,6 +86,14 @@ export function mustAct(state: StrikeState): (1 | 2)[] {
 	if (chosen) return ([1, 2] as const).filter((player) => chosen[player === 1 ? 'p1' : 'p2'] === null);
 	const { player } = strikeTurn(state);
 	return player ? [player] : [];
+}
+
+/** Hands in rock, paper, scissors that came since `before` and have to be seen, whatever the players do next: a draw (they pick again at once, so both are put back here), and after one the hands that decide. */
+export function handsShown(before: StrikeState | undefined, now: StrikeState | undefined): StrikeState | null {
+	const draws = now?.rps?.draws ?? [], hand = draws.at(-1);
+	if (!now || !before || !hand) return null;
+	if (now.phase === 'rps' && draws.length > (before.rps?.draws?.length ?? 0)) return { ...now, rps: { ...now.rps, p1: hand, p2: hand } };
+	return now.phase === 'rpsResult' && !before.rps?.winner ? now : null;
 }
 
 /** What stands still until the host does something, the most urgent first: `order` = who strikes first, when the winner can't say it. */

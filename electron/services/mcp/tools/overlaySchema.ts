@@ -481,7 +481,7 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image
   folder). Hidden until BOTH picked
   (a ✓ shows a ready player); on the reveal it shuffles ~1.5 s, then lands on the pick (element triggers
-  see only the landing). Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
+  see only the landing). After a draw the two equal hands stay ~1.5 s, then comes the next round, hidden while they pick. Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
   StrikeRpsWinner (7020).
 - How many stages the player whose turn it is still strikes or bans: StrikeBansRemaining (7310). The turn's time left: StrikeTimerSeconds
   (7320, only while the host uses a timer). Both are empty otherwise: put them where nothing is missing without them.

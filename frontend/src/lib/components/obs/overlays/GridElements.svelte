@@ -70,7 +70,7 @@
 	import HighlightReplay from './elementRender/HighlightReplay.svelte';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { STAGE_VIEWS } from '$lib/utils/overlayElementDefaults';
-	import { strikeState } from '$lib/utils/store.svelte';
+	import { strikeShown } from '$lib/utils/store.svelte';
 
 	interface Props {
 		dataItem: GridContentItem;
@@ -238,7 +238,7 @@
 			{:else if TEAM_ELEMENTS.has(dataItem.elementId)}
 				<Teams {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={sides.players} />
 			{:else if STRIKING_ELEMENTS.has(dataItem.elementId)}
-				<Striking {dataItem} {defaultPreview} {style} strikeState={$strikeState} />
+				<Striking {dataItem} {defaultPreview} {style} strikeState={$strikeShown} />
 			{:else if isTournamentElement(dataItem.elementId)}
 				<Tournament {dataItem} {defaultPreview} {style} />
 			{:else if BINGO_ELEMENTS.has(dataItem.elementId)}

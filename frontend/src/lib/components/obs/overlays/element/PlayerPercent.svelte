@@ -2,10 +2,9 @@
 	import { percentColor } from '$lib/utils/percentColor';
 
 	import TextFitMulti from '$lib/components/TextFitMulti.svelte';
-	import { InGameState } from '$lib/models/enum';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Player } from '$lib/models/types/slippiData';
-	import { gameFrame, gameState } from '$lib/utils/store.svelte';
+	import { gameFrame, gameShown } from '$lib/utils/store.svelte';
 
 	interface Props {
 		dataItem: GridContentItem;
@@ -26,14 +25,12 @@
 		raw = false
 	}: Props = $props();
 
-	let isInGame = $derived($gameState && [InGameState.Paused, InGameState.Running].includes($gameState));
-
 	let frame = $derived($gameFrame?.players?.[player?.playerIndex ?? -1]?.post);
 
-	let framePercent = $derived(frame && isInGame ? Math.floor(frame.percent ?? 0).toFixed() : '0');
+	let framePercent = $derived(frame && $gameShown ? Math.floor(frame.percent ?? 0).toFixed() : '0');
 
 	let decimals =
-		$derived(numberOfDecimals && isInGame
+		$derived(numberOfDecimals && $gameShown
 			? frame?.percent?.toFixed(numberOfDecimals).split('.').at(1) ?? '0'
 			: '0');
 
@@ -42,7 +39,7 @@
 
 {#key framePercent}
 	<div class="w-full h-full relative">
-		{#if isInGame || defaultPreview}
+		{#if $gameShown || defaultPreview}
 			<div class={`w-full h-full absolute`}>
 				<TextFitMulti
 					class={`h-full justify-end`}

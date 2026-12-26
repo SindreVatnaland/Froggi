@@ -186,7 +186,7 @@ function flipped(s: StrikeState): StrikeState {
 		characters: pair(s.characters),
 		partnerCharacters: s.partnerCharacters ? pair(s.partnerCharacters) : s.partnerCharacters,
 		teamMembers: s.teamMembers ? pair(s.teamMembers) : s.teamMembers,
-		rps: { p1: s.rps.p2, p2: s.rps.p1, winner: flip(s.rps.winner) },
+		rps: { ...s.rps, ...pair(s.rps), winner: flip(s.rps.winner) },
 		dsrStages: pair(s.dsrStages),
 		lastWinner: flip(s.lastWinner),
 		currentStriker: flip(s.currentStriker),
@@ -524,7 +524,7 @@ export class ElectronSetService {
 		if (!s.rps.p1 || !s.rps.p2) { this.setState(s); return; }
 		const winner = rpsResolve(s.rps.p1, s.rps.p2);
 		if (!winner) {
-			s.rps = { p1: null, p2: null, winner: null };
+			s.rps = { p1: null, p2: null, winner: null, draws: [...(s.rps.draws ?? []), s.rps.p1] };
 			s.deadline = s.timeLeft = null;
 		} else {
 			s.rps = { ...s.rps, winner };

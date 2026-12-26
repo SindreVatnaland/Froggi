@@ -138,14 +138,23 @@ export class SequenceTracker {
 		this.computers = [];
 	}
 
+	/** A player as last seen at a frame: a live frame can get lost, and counting from 0 again would make a player look idle. */
+	private seen(frame: number, index: number) {
+		for (let f = frame; f > frame - 600; f--) {
+			const snap = this.snapshots.get(f)?.[index];
+			if (snap) return snap;
+		}
+		return undefined;
+	}
+
 	frame(frame: FrameEntryType | null | undefined) {
 		if (!this.computers.length || frame?.frame == null) return;
 		const snap: Record<number, PlayerSnapshot> = {};
 		for (const [index, data] of Object.entries(frame.players ?? {})) {
 			const post = data?.post;
 			if (!post) continue;
-			// Counted from the previous frame's snapshot (not a running total), so a frame sent twice can't count twice.
-			const prev = this.snapshots.get(frame.frame - 1)?.[Number(index)];
+			// Counted from the snapshot before it (not a running total), so a frame sent twice can't count twice.
+			const prev = this.seen(frame.frame - 1, Number(index));
 			const input = inputState(data?.pre);
 			const inputs = (prev?.inputs ?? 0) + (prev ? inputChanges(prev.input, input) : 0);
 			snap[Number(index)] = { stocks: post.stocksRemaining ?? 0, percent: post.percent ?? 0, x: post.positionX ?? 0, y: post.positionY ?? 0, lastHitBy: post.lastHitBy ?? null, inputs, input };
@@ -233,7 +242,7 @@ export class SequenceTracker {
 		// Victim activity: inputs over the sequence and the 3 s before it (from the first frame we have).
 		let from = startFrame - ACTIVITY_WINDOW_FRAMES;
 		while (from < startFrame && !this.snapshots.get(from)?.[combo.playerIndex]) from++;
-		const inputsAt = (f: number) => this.snapshots.get(f)?.[combo.playerIndex]?.inputs ?? 0;
+		const inputsAt = (f: number) => this.seen(f, combo.playerIndex)?.inputs ?? 0;
 		const windowSeconds = Math.max(endFrame - from, 1) / 60;
 		const victimInputsPerSecond = Math.round(((inputsAt(endFrame) - inputsAt(from)) / windowSeconds) * 10) / 10;
 		const victimIsCpu = this.settings?.players?.find((p) => p?.playerIndex === combo.playerIndex)?.type === 1;

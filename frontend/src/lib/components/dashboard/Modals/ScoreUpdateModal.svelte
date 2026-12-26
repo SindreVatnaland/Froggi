@@ -162,9 +162,10 @@
 	.stage { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; text-align: center; }
 	.stage :global(.stage-img) { width: 3.5rem; height: auto; border-radius: 0.25rem; }
 	.actions { display: flex; justify-content: flex-end; gap: 0.5rem; }
-	/* On a phone the buttons get a line of their own. */
-	@media (max-width: 640px) {
+	/* For a finger the buttons get a line of their own and 44 px each: over the row's own margins, so the list stays short. */
+	@media (max-width: 640px), (pointer: coarse) {
 		.line { grid-template-columns: 1rem 1fr 5rem 1fr; }
-		.actions { grid-column: 1 / -1; gap: 1.25rem; }
+		.actions { grid-column: 1 / -1; gap: 0; margin: -0.5rem -0.875rem -0.625rem 0; }
+		.actions button { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; }
 	}
 </style>

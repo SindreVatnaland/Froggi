@@ -49,7 +49,7 @@ timer = [*edged('InGameTimerMinutes', MID - 45, 27, 41, 27, align=RIGHT, **clock
 percent, stocks, names, symbols, left, icons, radars = ([] for _ in range(7))
 for n, side, plate, ink in ((1, -1, INK, CREAM), (2, 1, CREAM, INK)):
     cx = MID + side * 86
-    percent.append(el(f'InGamePlayer{n}PercentCustom', cx - 57, 229, 92, 36, font=NAMES, color=CREAM, shadow=DARK, vis=RUNNING,
+    percent.append(el(f'InGamePlayer{n}PercentCustom', cx - 57, 229, 92, 36, font=NAMES, color=CREAM, shadow=DARK, vis=on(f'Player {n} Stock 1'),
                       data={'percent': {'startColor': CREAM[:7], 'endColor': '#ff2a12'}, **OUTLINE},
                       react_to=named(f'Player{n} Stock Loss', after(1000, POP_IN), move(420, 92, 36, dx=side * 160, dy=-260))))
     symbols.append(el(f'InGamePlayer{n}CharacterSeriesSymbol', cx - 32, 215, 64, 56, fit='contain', shadow=(0, 0, 2, ink), data={'colorOverlay': {'enabled': True, 'color': plate, 'strength': 100}},

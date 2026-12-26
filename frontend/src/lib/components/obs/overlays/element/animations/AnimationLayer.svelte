@@ -37,7 +37,7 @@
 	} from '$lib/models/types/slippiData';
 	import { sessionStatsTrigger } from './animationTriggers/SessionStatsTriggers';
 	import { strikeStateTrigger } from './animationTriggers/StrikeTriggers';
-	import { strikeState } from '$lib/utils/store.svelte';
+	import { strikeShown } from '$lib/utils/store.svelte';
 	import type { StrikeState } from '$lib/models/types/stageStriking';
 	import {
 		player1RankDataTrigger,
@@ -123,7 +123,7 @@
 			return Math.random();
 		if (rankStateTrigger(option, currentPlayer.rank, prevPlayer?.rank)) return Math.random();
 		if (sessionStatsTrigger(option, sessionStats, prevSessionStats)) return Math.random();
-		if (strikeStateTrigger(option, $strikeState, prevStrikeState)) return Math.random();
+		if (strikeStateTrigger(option, $strikeShown, prevStrikeState)) return Math.random();
 
 		return key;
 	};
@@ -151,7 +151,7 @@
 		prevPlayer = { ...currentPlayer };
 		prevPlayers = { ...currentPlayers };
 		prevSessionStats = { ...(sessionStats ?? {}) } as SessionStats;
-		prevStrikeState = $strikeState ? { ...$strikeState } : undefined;
+		prevStrikeState = $strikeShown ? { ...$strikeShown } : undefined;
 		prevTechniques = { ...$techniqueEvents };
 	};
 
@@ -226,7 +226,7 @@
 	// Preview renders replay on request (see previewTestAnimation in store.svelte).
 	let lastTest = $previewTestAnimation?.n ?? 0;
 
-	watch(() => [$gameFrame, $currentPlayer, sides.players, $gameSettings, $sessionStats, $gameScore, $techniqueEvents, $strikeState] as const,
+	watch(() => [$gameFrame, $currentPlayer, sides.players, $gameSettings, $sessionStats, $gameScore, $techniqueEvents, $strikeShown] as const,
 		([frame, player, players, settings, session, score]) => updateTriggerValues(frame, player, players, settings, session, score));
 	watch(() => $elementValues, onValues);
 	watch(() => [contentEl, isCount] as const, ([el, on]) => watchOwn(el, on));

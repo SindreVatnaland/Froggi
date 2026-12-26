@@ -46,6 +46,24 @@
 		return { destroy: () => (document.body.style.overflow = before) };
 	}
 
+	/** It opens in the middle, a tall one at the top edge. Once it is used its top stays where it is, or the next button moves away under the finger. */
+	function stay(node: HTMLElement) {
+		const around = node.parentElement as HTMLElement;
+		const room = () => Math.max(0, around.clientHeight - node.offsetHeight); // on a phone it can be taller than its place
+		let top: number | null = null;
+		const hold = () => (top ??= room() / 2);
+		const sizes = new ResizeObserver(() => {
+			if (top === null) return;
+			top = Math.min(top, room());
+			node.style.alignSelf = 'start';
+			node.style.marginTop = `${top}px`;
+		});
+		sizes.observe(node);
+		sizes.observe(around);
+		node.addEventListener('pointerdown', hold);
+		return { destroy: () => sizes.disconnect() };
+	}
+
 	const me = {};
 	const leave = () => (stack = stack.filter((other) => other !== me));
 	onDestroy(leave);
@@ -75,6 +93,7 @@
 					in:fly|global={{ duration: 200, y: 100 }}
 					out:fade|global={{ duration: 200 }}
 					use:clickOutside
+					use:stay
 					class={`flex justify-center items-center ${_class}`}
 				>
 					<div

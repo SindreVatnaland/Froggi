@@ -28,7 +28,7 @@ def doubles(file, overlay_id, title, ratio, col, cam):
         # The camera's spot, with the team's two characters until there is a camera
         for i, s in enumerate(pair):
             x = i * middle
-            cams.append(el('InGamePlayer1Character', x, cam_y + 2, middle, cam - 2, slot=s, fit='cover', crop='50% 0', data={'assetPack': 'builtin-portrait'}, react_to=react(animation=move(380, middle, cam, dy=40))))
+            cams.append(closeup('InGamePlayer1Character', i + 1, x, cam_y, middle, cam, slot=s, react_to=react(animation=move(380, middle, cam, dy=40))))
             veils.append(box(x, cam_y, middle, cam, '#2a0714c8', vis=OUT[s], vis_in=after(SETTLED, anim('fade', 300)), data={'playerSlot': s}))
         tints += [box(0, cam_y, col, cam, NIGHT)] + in_color(0, cam_y, col, cam, 1)
         lines.append(box(middle, cam_y, 1, cam, INK, data={'playerSlot': pair[1]}))

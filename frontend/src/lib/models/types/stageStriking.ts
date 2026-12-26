@@ -58,6 +58,8 @@ export interface StrikeState {
 		p1: RpsChoice | null;
 		p2: RpsChoice | null;
 		winner: 1 | 2 | null;
+		/** The hand both had, once for each draw: they picked again. */
+		draws?: RpsChoice[];
 	};
 	/** Seconds the players have for each step and turn: the host's choice, kept for the next sets. 0 = no timer. */
 	timer: StrikeTimer;

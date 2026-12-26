@@ -83,8 +83,10 @@
 		border: 1px solid var(--line-color); border-radius: 0.375rem;
 	}
 	.member--active { border-color: var(--secondary-color); background: var(--tint-color); }
-	.member-img { width: 32px; height: 32px; object-fit: contain; }
-	.member-empty { width: 32px; text-align: center; color: var(--muted-color); font-weight: 700; }
+	/* As tall with a character as without one, or the grid below moves under the finger. */
+	.member-img, .member-empty { width: 32px; height: 32px; }
+	.member-img { object-fit: contain; }
+	.member-empty { line-height: 32px; text-align: center; color: var(--muted-color); font-weight: 700; }
 	.member-name { font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 	/* Square cells; the column count follows the orientation so all 26 fit on one screen:
@@ -96,9 +98,11 @@
 	.char-btn:active, .char-btn--pending { border-color: var(--secondary-color); background: var(--tint-color); }
 	.char-btn--pending { outline: 1px solid var(--secondary-color); }
 
+	/* In sight also where the grid is taller than the phone: at the very bottom, over the page's own margin. */
 	.char-confirm-bar {
+		position: sticky; bottom: -0.75rem;
 		display: flex; align-items: center; gap: 0.75rem; margin-top: 0.25rem; padding: 0.5rem 0.75rem;
-		border: 1px solid var(--secondary-color); border-radius: 0.375rem;
+		border: 1px solid var(--secondary-color); border-radius: 0.375rem; background: var(--primary-color);
 	}
 	.char-confirm-img { width: 48px; height: 48px; object-fit: contain; }
 	.char-confirm-btns { display: flex; gap: 0.5rem; margin-left: auto; }

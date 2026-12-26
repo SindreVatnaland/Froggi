@@ -7884,15 +7884,15 @@
                 "h": 513
               },
               "w": 81,
-              "h": 68,
+              "h": 70,
               "x": 0,
-              "y": 2,
+              "y": 0,
               "id": "ss64lg2tj"
             },
             "elementId": 6225,
             "id": "ss64lg2tj",
             "data": {
-              "advancedStyling": true,
+              "advancedStyling": false,
               "animationTrigger": {
                 "in": {
                   "options": {
@@ -7940,8 +7940,7 @@
                 "fill": "#ff000000",
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
-                "fillOpacity": 1,
-                "customImage": "object-position: 50% 0;"
+                "fillOpacity": 1
               },
               "description": "",
               "percent": {
@@ -7952,7 +7951,7 @@
                 "family": "A-OTF Folk Pro M"
               },
               "image": {
-                "objectFit": "cover"
+                "objectFit": "crop"
               },
               "visibility": {
                 "in": {
@@ -7998,7 +7997,7 @@
                   "y": 0
                 }
               },
-              "assetPack": "builtin-portrait",
+              "assetPack": "builtin-render-left",
               "playerSlot": "t1p1"
             }
           },
@@ -8018,15 +8017,15 @@
                 "h": 513
               },
               "w": 81,
-              "h": 68,
+              "h": 70,
               "x": 81,
-              "y": 2,
+              "y": 0,
               "id": "ss7edcmpb"
             },
             "elementId": 6225,
             "id": "ss7edcmpb",
             "data": {
-              "advancedStyling": true,
+              "advancedStyling": false,
               "animationTrigger": {
                 "in": {
                   "options": {
@@ -8074,8 +8073,7 @@
                 "fill": "#ff000000",
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
-                "fillOpacity": 1,
-                "customImage": "object-position: 50% 0;"
+                "fillOpacity": 1
               },
               "description": "",
               "percent": {
@@ -8086,7 +8084,7 @@
                 "family": "A-OTF Folk Pro M"
               },
               "image": {
-                "objectFit": "cover"
+                "objectFit": "crop"
               },
               "visibility": {
                 "in": {
@@ -8132,7 +8130,7 @@
                   "y": 0
                 }
               },
-              "assetPack": "builtin-portrait",
+              "assetPack": "builtin-render-right",
               "playerSlot": "t1p2"
             }
           },
@@ -8152,15 +8150,15 @@
                 "h": 513
               },
               "w": 81,
-              "h": 68,
+              "h": 70,
               "x": 0,
-              "y": 220,
+              "y": 218,
               "id": "ssnii5wce"
             },
             "elementId": 6225,
             "id": "ssnii5wce",
             "data": {
-              "advancedStyling": true,
+              "advancedStyling": false,
               "animationTrigger": {
                 "in": {
                   "options": {
@@ -8208,8 +8206,7 @@
                 "fill": "#ff000000",
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
-                "fillOpacity": 1,
-                "customImage": "object-position: 50% 0;"
+                "fillOpacity": 1
               },
               "description": "",
               "percent": {
@@ -8220,7 +8217,7 @@
                 "family": "A-OTF Folk Pro M"
               },
               "image": {
-                "objectFit": "cover"
+                "objectFit": "crop"
               },
               "visibility": {
                 "in": {
@@ -8266,7 +8263,7 @@
                   "y": 0
                 }
               },
-              "assetPack": "builtin-portrait",
+              "assetPack": "builtin-render-left",
               "playerSlot": "t2p1"
             }
           },
@@ -8286,15 +8283,15 @@
                 "h": 513
               },
               "w": 81,
-              "h": 68,
+              "h": 70,
               "x": 81,
-              "y": 220,
+              "y": 218,
               "id": "ss0y75u2u"
             },
             "elementId": 6225,
             "id": "ss0y75u2u",
             "data": {
-              "advancedStyling": true,
+              "advancedStyling": false,
               "animationTrigger": {
                 "in": {
                   "options": {
@@ -8342,8 +8339,7 @@
                 "fill": "#ff000000",
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
-                "fillOpacity": 1,
-                "customImage": "object-position: 50% 0;"
+                "fillOpacity": 1
               },
               "description": "",
               "percent": {
@@ -8354,7 +8350,7 @@
                 "family": "A-OTF Folk Pro M"
               },
               "image": {
-                "objectFit": "cover"
+                "objectFit": "crop"
               },
               "visibility": {
                 "in": {
@@ -8400,7 +8396,7 @@
                   "y": 0
                 }
               },
-              "assetPack": "builtin-portrait",
+              "assetPack": "builtin-render-right",
               "playerSlot": "t2p2"
             }
           }

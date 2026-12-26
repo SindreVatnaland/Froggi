@@ -40,7 +40,7 @@ for p in (1, 2):
         where.append(said(f'StrikePlayer{p}Score', at(192, 60), 4, 60, 56, font=NAMES, color=ink, react_to=react(when='increase', animation=STAMP), **{**more, 'vis': more.get('vis', []) or no(OVER)}))
     turns.append(box(at(0, 256), 0, 256, BAND, YELLOW, vis=acts, **slide(256, BAND, dx=out * 256)))
     line = (at(10, 176), 37, 176, 22)
-    for words, when in (('Picks a character', [*on(CHARS, COUNTER), {CHARS: 2, ready: 2}, {COUNTER: 2, mine: 1}]), ('Rock, paper or scissors?', on(RPS) + no(hand)),
+    for words, when in (('Character select', [*on(CHARS, COUNTER), {CHARS: 2, ready: 2}, {COUNTER: 2, mine: 1}]), ('Rock, paper or scissors?', on(RPS) + no(hand)),
                         ('Picks the stage', on(PICK) + on(mine) + no(ASKED)), ('Says yes or no', on(PICK) + on(other) + on(ASKED))):
         doing.append(text(words, *line, color=INK, bold=0.6, align=side, vis=when, **SOON))
     for phase, words, w in ((STRIKE, 'to strike', 60), (BAN, 'to ban', 46)):  # "1 to strike", on both sides in this order

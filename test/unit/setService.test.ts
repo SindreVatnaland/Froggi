@@ -4,10 +4,12 @@ import { ElectronSetService, DEFAULT_COUNTERPICKS, DEFAULT_STARTERS, setSlotResu
 import { ElectronStrikeStore } from '../../electron/services/store/storeStrike';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
-import { bansLeft, setWinnerOf, stageStatus, timerText } from '../../frontend/src/lib/utils/strikeStageStatus';
+import { bansLeft, finalScore, handsShown, mustAct, setWinnerOf, stageStatus, timerText } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { isAllowedUnauthenticated } from '../../frontend/src/lib/utils/authTopics';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
+import { storeFrom } from './helpers/storeFrom';
+import { svelteRuntime } from './helpers/svelteRuntime';
 
 const log = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
@@ -1001,6 +1003,99 @@ describe('Stage striking — the set follows its games list', () => {
 	});
 });
 
+describe('The result of a set', () => {
+	it.each([[1, [2, 0]], [2, [2, 0]]] as const)("has the winner's games first: player %i", (winner, said) => {
+		const { service, state } = setup();
+		toGame1(service);
+		service.reportWinner(winner);
+		service.strikeStage(3);
+		service.pickStage(31);
+		for (const player of [winner, winner === 1 ? 2 : 1] as const) service.selectCharacter(player, 2);
+		service.reportWinner(winner);
+		expect([state().phase, setWinnerOf(state()), finalScore(state())]).toEqual(['setComplete', winner, said]);
+	});
+
+	it('has no games when the winner does not have more of them: the other one gave up, ahead or before the first game', () => {
+		for (const won of [0, 1]) {
+			const { service, state } = setup();
+			toGame1(service);
+			if (won) service.reportWinner(1);
+			service.endMatch(2);
+			expect([state().phase, setWinnerOf(state()), state().score, finalScore(state())]).toEqual(['setComplete', 2, { p1: won, p2: 0 }, null]);
+		}
+	});
+});
+
+describe('A draw in rock, paper, scissors', () => {
+	/** What has to be seen on stream after each step: both hands, or null = as it is. */
+	const played = () => {
+		const { service, state, clientEmitter } = setup();
+		const again = () => { service.startSet('A', 'B', 3); service.selectCharacter(1, 2); service.selectCharacter(2, 20); };
+		again();
+		const step = (act: () => void) => { const before = state(); act(); const shown = handsShown(before, state()); return shown && [shown.phase, shown.rps.p1, shown.rps.p2, shown.rps.winner]; };
+		return { service, state, step, clientEmitter, again };
+	};
+
+	it('both pick again at once, and the stream still has their two equal hands', () => {
+		const { service, state, step } = played();
+		expect(step(() => service.rpsChoice(1, 'rock'))).toBeNull();
+		expect(step(() => service.rpsChoice(2, 'rock'))).toEqual(['rps', 'rock', 'rock', null]);
+		expect([state().rps, mustAct(state())]).toEqual([{ p1: null, p2: null, winner: null, draws: ['rock'] }, [1, 2]]);
+		// The same hand again is a draw of its own.
+		expect(step(() => service.rpsChoice(2, 'rock'))).toBeNull();
+		expect(step(() => service.rpsChoice(1, 'rock'))).toEqual(['rps', 'rock', 'rock', null]);
+		// The hands that decide it, too, once. Without a draw they are seen as long as the winner takes.
+		service.rpsChoice(1, 'paper');
+		expect(step(() => service.rpsChoice(2, 'rock'))).toEqual(['rpsResult', 'paper', 'rock', 1]);
+		expect([step(() => service.swapSides('sides')), step(() => service.rpsWinnerOrder(2))]).toEqual([null, null]);
+		const other = played();
+		other.service.rpsChoice(1, 'paper');
+		expect([other.step(() => other.service.rpsChoice(2, 'rock')), other.state().phase]).toEqual([null, 'rpsResult']);
+	});
+
+	it('is not shown again by what comes after it, nor to a page that opens then', () => {
+		const { service, state, step, clientEmitter } = played();
+		service.rpsChoice(1, 'rock');
+		service.rpsChoice(2, 'rock');
+		expect(handsShown(undefined, state())).toBeNull();
+		expect(step(() => service.setTimer(30))).toBeNull();
+		clientEmitter.emit('RpsChoice', 1, 'rock');
+		expect(step(() => clientEmitter.emit('StrikeUndoAction'))).toBeNull();
+		expect(state().rps.p1).toBeNull();
+		expect(step(() => service.swapSides('sides'))).toBeNull();
+		expect(state().rps.draws).toEqual(['rock']);
+		service.restartStep();
+		expect(state().rps.draws).toBeUndefined();
+	});
+
+	it('on stream each round has its three seconds, however quickly the players go on; the players never wait', () => {
+		const { service, state, again } = played(), { get, writable } = svelteRuntime.store, strikeState = writable(state());
+		const strikeShown = storeFrom('strikeShown', { strikeState, handsShown });
+		const words = ({ phase, rps }: StrikeState) => [rps.p1, phase === 'rps' || phase === 'rpsResult' ? 'and' : phase, rps.p2].join(' ');
+		let shown = '';
+		jest.useFakeTimers();
+		const stop = strikeShown.subscribe((now: StrikeState) => (shown = words(now)));
+		const after = (ms: number, act?: () => void) => { jest.advanceTimersByTime(ms); act?.(); if (act) strikeState.set(state()); return shown; };
+		const pick = (player: 1 | 2, hand: 'rock' | 'paper') => () => service.rpsChoice(player, hand);
+		expect([after(0, pick(1, 'rock')), after(0, pick(2, 'rock'))]).toEqual(['rock and ', 'rock and rock']);
+		// They pick again at once, and the winner chooses at once.
+		expect([after(1000, pick(1, 'paper')), after(500, pick(2, 'rock')), after(500, () => service.rpsWinnerOrder(1))]).toEqual(Array(3).fill('rock and rock'));
+		expect([after(999), after(1), after(2999), after(1)]).toEqual(['rock and rock', 'paper and rock', 'paper and rock', 'paper striking rock']);
+		// Slower: the hands that decide are there at once, change places with the sides, and stay when the winner chooses early.
+		again();
+		expect([after(0, pick(1, 'rock')), after(0, pick(2, 'rock')), after(3000), after(5000, pick(1, 'paper')), after(0, pick(2, 'rock'))]).toEqual(['rock and ', 'rock and rock', ' and ', 'paper and ', 'paper and rock']);
+		expect([after(1000, () => service.swapSides('sides')), after(1000, () => service.rpsWinnerOrder(1)), after(1000)]).toEqual(['rock and paper', 'rock and paper', 'rock striking paper']);
+		// A new set is there at once, and whoever looks later sees what is now.
+		again();
+		expect([after(0, pick(1, 'rock')), after(0, pick(2, 'rock'))]).toEqual(['rock and ', 'rock and rock']);
+		expect(words(get(storeFrom('strikeShown', { strikeState, handsShown })))).toBe(' and ');
+		expect(after(100, () => service.startSet('C', 'D', 3))).toBe(' charSelect ');
+		stop();
+		expect(jest.getTimerCount()).toBe(0);
+		jest.useRealTimers();
+	});
+});
+
 describe('Stage striking — swapped sides', () => {
 	it('names, score and choices swap; each phone keeps its link and now plays the other side', () => {
 		const { service, state } = setup();
@@ -1392,13 +1487,13 @@ describe('Undo on a phone', () => {
 		other.rps('rock'); // a tie tells what the other one took
 		expect(state().mayUndo).toBeNull();
 		other.undo();
-		expect(state().rps).toEqual({ p1: null, p2: null, winner: null });
+		expect(state().rps).toEqual({ p1: null, p2: null, winner: null, draws: ['rock'] });
 		one.rps('rock');
 		other.rps('scissors');
 		for (const player of [one, other]) player.undo();
 		expect([state().phase, state().mayUndo, state().canUndo]).toEqual(['rpsResult', null, true]);
 		clientEmitter.emit('StrikeUndoAction');
-		expect(state().rps).toEqual({ p1: 'rock', p2: null, winner: null });
+		expect(state().rps).toEqual({ p1: 'rock', p2: null, winner: null, draws: ['rock'] });
 	});
 
 	it('never touches what the other one chose', () => {

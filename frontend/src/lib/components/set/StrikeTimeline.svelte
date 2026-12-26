@@ -44,7 +44,7 @@
 	.bar { width: 100%; height: 4px; border-radius: 2px; background: var(--line-color); }
 	.step--done .bar { background: var(--tl-accent); }
 	.step--current .bar { background: var(--tl-accent); animation: pulse 1.2s ease-in-out infinite; }
-	/* Capped so the timeline never pushes the stages off a landscape phone. */
+	/* Capped so the timeline never pushes the stages off a low phone. */
 	.thumb { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 3.6rem; border-radius: 0.25rem; overflow: hidden; border: 1px solid var(--line-color); display: flex; align-items: center; justify-content: center; }
 	.thumb img { width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(0.55); }
 	.step--final.step--done .thumb { border: 2px solid var(--success-color); }
@@ -53,6 +53,6 @@
 	.q { color: var(--muted-color); font-weight: 700; font-size: 0.8125rem; }
 	.who { font-size: 0.75rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.what { font-size: 0.75rem; color: var(--muted-color); }
-	@media (orientation: landscape) and (max-height: 500px) { .thumb { max-height: 2.2rem; } }
+	@media (max-height: 600px) { .thumb { max-height: 2.2rem; } }
 	@keyframes pulse { 50% { opacity: 0.35; } }
 </style>

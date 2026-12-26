@@ -394,7 +394,7 @@ describe('OpenCode only gets Froggi’s tools', () => {
 
 describe('a step says what it is about', () => {
 	it('in words, with OBS as OBS', () => {
-		expect(['get_obs_layout', 'list_flows', 'obs_create_scene', 'correct_startgg_result'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene', 'Correct start.gg result']);
+		expect(['get_obs_layout', 'list_flows', 'obs_create_scene', 'correct_startgg_result', 'add_overlay_elements', 'move_overlay_layer', 'get_overlay'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene', 'Correct start.gg result', 'Add elements', 'Move layer', 'Get overlay']);
 	});
 	it('of an added server with that server in front, and whether it only looks', () => {
 		const steps = ['home__list_devices', 'home__turn_on', 'my_notes__search', 'search_flows', 'get_attached_file'].map((name) => ({ kind: 'tool' as const, id: '1', name, state: 'done' as const, started: 0 }));
@@ -408,6 +408,57 @@ describe('a step says what it is about', () => {
 		on({ type: 'tool', id: '2', name: 'save_flow', input: { flow: { name: 'Lights', nodes: [{ data: { bearerToken: 's3cret' } }] } } });
 		on({ type: 'tool', id: '3', name: 'list_flows', input: {} });
 		expect(parts.map((p) => p.kind === 'tool' && p.about)).toEqual(['My highlights', 'Lights', undefined]);
+	});
+	/** What stands behind a step while it runs, and what when it is done (or failed: no answer). */
+	const about = (name: string, input: Record<string, unknown>, answer?: object) => {
+		const parts: ChatPart[] = [], on = answerWriter(parts);
+		on({ type: 'tool', id: '1', name, input });
+		const words = () => (parts[0].kind === 'tool' ? parts[0].about : ''), running = words();
+		on({ type: 'tool-done', id: '1', failed: !answer, text: answer ? JSON.stringify(answer) : 'No element "x"', images: [] });
+		return running === words() ? running : [running, words()];
+	};
+	const hud = { overlayId: 'hud', statsScene: 'inGame', layerIndex: 0 };
+	const PERCENT = CustomElement.InGamePlayer1Percent, CHARACTER = CustomElement.InGamePlayer2Character;
+	it('which element it adds, as the editor calls it, of several the first and how many more', () => {
+		expect(about('add_overlay_element', { ...hud, elementId: PERCENT }, { ok: true })).toBe('Player 1 percent');
+		expect(about('add_overlay_element', { ...hud, elementId: PERCENT })).toBe('Player 1 percent'); // it failed
+		expect(about('add_overlay_element', { ...hud, elementId: CustomElement.CustomString, payload: { string: 'GRAND FINALS' } }, { ok: true })).toBe('GRAND FINALS');
+		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: CHARACTER }] }, { ok: true })).toBe('Player 2 character');
+		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: PERCENT }, { elementId: CHARACTER }, { elementId: CHARACTER }] }, { ok: true })).toBe('Player 1 percent and 2 more');
+		// A long text gets shorter, not how many there are.
+		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: CustomElement.CustomString, payload: { string: 'GRAND FINALS '.repeat(30) } }, { elementId: CHARACTER }] }, { ok: true })).toMatch(/^GRAND FINALS .{100,180} and 1 more$/);
+		// Whatever an AI writes into it
+		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }, { elements: [{ elementId: CustomElement.CustomString, payload: { string: 5 } }] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
+		expect(about('add_overlay_element', hud)).toBe('hud');
+	});
+	it('which one it changes, moves or deletes: the tool says that, because an AI only gives an id', () => {
+		for (const step of ['update_overlay_element', 'move_overlay_element', 'delete_overlay_element']) expect(about(step, { ...hud, itemId: 'x' }, { ok: true, element: 'Player 1 percent' })).toEqual(['hud', 'Player 1 percent']);
+		expect(about('delete_overlay_element', { ...hud, itemId: 'x' })).toBe('hud');
+		expect(about('delete_flow', { flowId: 'flow-1' }, { ok: true, flow: 'Lights' })).toEqual(['flow-1', 'Lights']);
+		expect(about('delete_webhook', { webhookId: 'x' }, { ok: true, webhook: 'Scores' })).toEqual([undefined, 'Scores']);
+		expect(about('correct_startgg_result', { matchId: '1', winner: 'Nova' }, { sent: true, asked: 'Nova beats Kite 2-1' })).toEqual([undefined, 'Nova beats Kite 2-1']);
+		expect(about('home__turn_on', { name: 'Lamp' }, { element: 'https://home.example/key' })).toBe('Lamp'); // an added server's answer isn't shown
+	});
+	it('the layer, the scene, the When card and what is corrected in a set', () => {
+		expect(about('add_overlay_layer', { ...hud, count: 2, titles: ['Timer', 'Names'] }, { ok: true })).toBe('Timer and 1 more');
+		expect([['', 'Names'], ['', '']].map((titles) => about('add_overlay_layer', { ...hud, count: 2, titles }, { ok: true }))).toEqual(['Names', 'hud']);
+		expect(about('add_overlay_layer', { ...hud, count: 2 }, { ok: true })).toBe('hud');
+		expect(about('rename_overlay_layer', { ...hud, title: 'Timer' }, { ok: true, title: 'Timer' })).toBe('Timer');
+		expect(about('move_overlay_layer', { ...hud, toIndex: 1 }, { ok: true, layer: 'Layer 1' })).toEqual(['hud', 'Layer 1']);
+		expect(about('configure_overlay_scene', { ...hud, active: false }, { ok: true })).toBe('In game');
+		expect(about('add_scene_command', { statsScene: 'postGame', command: {} }, { ok: true })).toBe('Post game');
+		expect(about('get_flow_schemas', { trigger: 'stockLost' }, {})).toBe('A player loses a stock');
+		const corrected = (input: object) => about('correct_set', input as Record<string, unknown>, { players: [] });
+		expect([{ change: 'game_winner', game: 2, who: 'Nova' }, { change: 'game_does_not_count', game: 1 }, { change: 'add_game', who: '1' }, { change: 'name', who: '1', name: 'Nova' }, { change: 'best_of', bestOf: 5 }, { change: 'swap_sides' }].map(corrected)).toEqual(['Game 2 winner', 'Game 1 does not count', 'Add game', 'Nova', 'Best of 5', 'Swap sides']);
+	});
+	it('never an address, a key or a picture', () => {
+		const secret = 'https://example.com/s3cret', picture = 'data:image/png;base64,s3cret';
+		const inputs: [string, Record<string, unknown>][] = [
+			['add_overlay_element', { ...hud, elementId: CustomElement.CustomImage, payload: { image: { src: secret }, css: { customBox: secret } } }],
+			['add_overlay_image', { overlayId: 'hud', url: secret }], ['add_overlay_font', { overlayId: 'hud', url: secret }], ['set_asset_pack_slot', { packId: 'mine', base64: picture }],
+			['ngrok_setup', { authtoken: 's3cret' }], ['obs_manual_connect', { ipAddress: secret, password: 's3cret' }], ['save_webhook', { name: 'Scores', url: secret, bearerToken: 's3cret' }], ['show_report_picture', { html: picture }],
+		];
+		expect(inputs.map(([name, input]) => about(name, input, { ok: true }))).toEqual(['Image', 'hud', 'hud', undefined, undefined, undefined, 'Scores', undefined]);
 	});
 });
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ComponentProps } from 'svelte';
 	import { electronEmitter, startgg, strikeSeconds, strikeState } from '$lib/utils/store.svelte';
-	import { STRIKE_STAGES, setWinnerOf, stageStatus, strikeTurn, strikeWaits, timerText } from '$lib/utils/strikeStageStatus';
+	import { STRIKE_STAGES, finalScore, setWinnerOf, stageStatus, strikeTurn, strikeWaits, timerText } from '$lib/utils/strikeStageStatus';
 	import { STRIKE_TIMERS, type StageStatus, type StrikeState } from '$lib/models/types/stageStriking';
 	import StrikeTimeline from '$lib/components/set/StrikeTimeline.svelte';
 	import AddGameModal from './Modals/AddGameModal.svelte';
@@ -20,10 +20,9 @@
 	let connected = $derived(s?.connectedPlayers ?? []);
 	let firstGame = $derived((s?.gameNum ?? 1) === 1 && !s?.lastWinner);
 
-	/** With the games only when the winner has more of them: somebody may have given up early. */
 	const setResult = (set: StrikeState) => {
-		const [won, lost] = setWinnerOf(set) === 1 ? [set.score.p1, set.score.p2] : [set.score.p2, set.score.p1];
-		return `${nameOf(setWinnerOf(set))} wins${won > lost ? ` ${won}–${lost}` : ''}`;
+		const score = finalScore(set);
+		return `${nameOf(setWinnerOf(set))} wins${score ? ` ${score.join('–')}` : ''}`;
 	};
 
 	const PHASE_TEXT: Record<string, string> = {

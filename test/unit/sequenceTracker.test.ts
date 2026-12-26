@@ -50,6 +50,13 @@ describe('live sequences', () => {
 		expect(found((n) => n >= 5900)).toEqual(all.filter((e) => Number(e.split(' ')[0]) >= 5900));
 	});
 
+	it('a frame that never came doesn\'t make the victim look idle', () => {
+		const punishes = (arrives?: (frame: number) => boolean) => play('direct-set-1/Replay 2 [W].slp', arrives).events.filter((e) => e.kind === 'punish');
+		const all = punishes(), lost = new Set(all.map((e) => e.startFrame - 60)), left = punishes((n) => !lost.has(n));
+		expect(left.length).toBe(all.length);
+		left.forEach((e, i) => expect([Math.abs(e.startFrame - all[i].startFrame) < 2, Math.abs(e.victimInputsPerSecond - all[i].victimInputsPerSecond) < 1]).toEqual([true, true])); // one of them is the first hit of another punish
+	});
+
 	it('doubles: goes on when somebody is out', () => {
 		for (const file of ['direct-doubles-set-1/Replay 1 [W].slp', 'online-teams-1/Replay 1 [W].slp', 'online-teams-1/Replay 2 [W].slp', 'online-teams-1/Replay 3 [W].slp']) {
 			const { game, events, frames, numbers } = play(file), players = game.getSettings()!.players.map((p) => p.playerIndex);
