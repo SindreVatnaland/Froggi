@@ -92,6 +92,14 @@ describe('site feature pages', () => {
 		for (const page of [index, read('docs/features/share-live-game.html')]) expect(page).toMatch(/class="address">[\w.-]+\.example\/live<\/span><\/p><div class="viewer"/);
 	});
 
+	it('how little sharing a game takes stands before the game, on the front page and its own', () => {
+		for (const page of [read('docs/index.html'), read('docs/features/share-live-game.html')]) {
+			const at = ['Open Froggi', 'Share your link', 'Play Slippi like usual', 'data-froggi-viewer'].map((words) => page.indexOf(words));
+			expect(at[0]).toBeGreaterThan(0);
+			expect(at).toEqual([...at].sort((x, y) => x - y));
+		}
+	});
+
 	it('every chat example names an AI of the chat, ends with its answer and stands on both pages', () => {
 		const examples = SITE_FEATURES.flatMap((f) => f.examples ?? []);
 		expect(examples.length).toBeGreaterThan(4);

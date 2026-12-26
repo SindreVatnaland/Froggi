@@ -98,6 +98,8 @@ export interface SiteFeature {
 	ideas?: [when: string, then: string][];
 	/** What there is to choose or to show here: a heading and rows of a name and one short line. */
 	more?: { title: string; rows: [name: string, note: string][] };
+	/** All there is to do, in order, right under the headline. The front page shows the names only. */
+	steps?: [name: string, note: string][];
 	/** Chats with what came out: the whole page, and the landing page's list with the feature's section. */
 	examples?: ChatExample[];
 }
@@ -205,6 +207,11 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'share-live-game',
 				title: 'Share your live game',
 				card: 'Send a friend a link and they watch your game live in their browser.',
+				steps: [
+					['Open Froggi', 'It follows your game by itself.'],
+					['Share your link', 'Press Copy and send it to a friend.'],
+					['Play Slippi like usual', 'They see every game while you play it.'],
+				],
 				embed: 'liveViewer',
 				address: 'nova.example/live',
 				plays: { start: 8390 }, // 10 s before the first KO

@@ -103,6 +103,13 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 .pager .note { display: block; }
 
 /* A film and its steps: the list says where it is, and takes it there (film.js). */
+.steps { display: grid; gap: 0.625rem; margin-top: 1rem; list-style: none; }
+.steps li { display: flex; gap: 0.75rem; align-items: center; }
+.steps b, .steps .note { display: block; }
+.steps .number { flex: none; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--ink); color: var(--paper); font-weight: 700; line-height: 1.75rem; text-align: center; }
+.steps.frame { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 0; }
+.steps.frame li { padding: 0.875rem 1rem; }
+.steps.frame li + li { border-left: 1px solid var(--line); }
 .film { display: grid; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
 .screen { position: sticky; top: 1.25rem; }
 .screen video { width: 100%; border: 1px solid var(--ink); border-radius: 0.375rem; background: #2a0714; cursor: pointer; }
@@ -192,6 +199,9 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
   .topbar .quiet + .quiet { display: none; } /* Discord: further down */
   .shots, .split, .examples, .more ul { grid-template-columns: minmax(0, 1fr); }
   .more .row + .row { border-top: 1px solid var(--line); border-left: 0; }
+  .steps.frame { grid-template-columns: minmax(0, 1fr); }
+  .steps.frame li { padding: 0.625rem 0.875rem; }
+  .steps.frame li + li { border-left: 0; border-top: 1px solid var(--line); }
   .split-side { width: min(100%, 18rem); margin-inline: auto; }
   .support .row { flex-wrap: wrap; }
 }
