@@ -676,8 +676,8 @@ export class FlowService {
 		if (!waitsForResult(step.action)) return;
 		const now = isAi ? this.getFlow(flow.id) : flow; // it may be changed, off or gone by now
 		if (!now) return;
-		// The game's values stay as the AI was told them: seconds after "Game ends" the last stocks and percent are gone.
-		const tokens = { ...(isAi ? event.tokens : fresh(event.tokens, this.stateTokens())), ...this.valueTokens(now, event.computed) };
+		// The game's values stay as the AI was told them: seconds after "Game ends" the last stocks and percent are gone. The time goes on.
+		const tokens = { ...(isAi ? { ...event.tokens, ...flattenState(timeOf(Date.now()), 'state.time') } : fresh(event.tokens, this.stateTokens())), ...this.valueTokens(now, event.computed) };
 		await this.runSteps(now, stepsAfter(now, step.nodeId, this.context(), tokens, outcome), { ...event, tokens });
 	}
 

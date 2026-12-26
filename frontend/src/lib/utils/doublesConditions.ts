@@ -1,14 +1,13 @@
 import { VisibilityOption, VisibilityToggle, type SelectedVisibilityCondition } from '../models/types/animationOption';
-import type { FrameEntryType, PreFrameUpdateType } from '../models/types/slippiTypes';
+import type { FrameEntryType } from '../models/types/slippiTypes';
 import { getComboCount, hasStocksRemaining, isOffStage, isPlayerAlive } from './gamePredicates';
+import { sideOfCenter } from './radarSide';
 
 /**
  * Doubles visibility conditions. Players are in slot order [T1P1, T2P1, T1P2, T2P2] (Player 1/2
  * conditions already cover T1P1 / T2P1). Team totals sum the team's stocks (missing = 0).
  */
 type Slot = { playerIndex: number; teamId?: number | null } | undefined;
-
-const side = (pre: PreFrameUpdateType | undefined) => (!pre?.positionX ? undefined : pre.positionX < 0 ? 'left' : 'right');
 
 export function doublesVisibilityOption(
 	option: SelectedVisibilityCondition,
@@ -40,8 +39,8 @@ export function doublesVisibilityOption(
 			[k('Stock4'), !!hasStocksRemaining(p, 4)],
 			[k('Combo'), !!getComboCount(p)],
 			[k('OffStage'), isOffStage(now(slot), stageId)],
-			[k('OffStageLeft'), isOffStage(now(slot), stageId) && side(pre(slot)) === 'left'],
-			[k('OffStageRight'), isOffStage(now(slot), stageId) && side(pre(slot)) === 'right'],
+			[k('OffStageLeft'), isOffStage(now(slot), stageId) && sideOfCenter(pre(slot)) === 'left'],
+			[k('OffStageRight'), isOffStage(now(slot), stageId) && sideOfCenter(pre(slot)) === 'right'],
 		];
 		for (const [opt, cond] of conds) if (check(opt, cond)) return true;
 	}

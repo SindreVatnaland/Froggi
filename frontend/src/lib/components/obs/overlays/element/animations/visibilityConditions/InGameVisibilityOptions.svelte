@@ -7,9 +7,9 @@
 	} from '$lib/models/types/animationOption';
 	import type { GameStartTypeExtended, Player } from '$lib/models/types/slippiData';
 	import { isOffStage } from '$lib/utils/gamePredicates';
-	import { nextRadarSide, type RadarSide } from '$lib/utils/radarSide';
+	import { radarSide, sideOfCenter } from '$lib/utils/radarSide';
 	import { gameSettings } from '$lib/utils/store.svelte';
-	import type { FrameEntryType, PreFrameUpdateType } from '../../../../../../models/types/slippiTypes';
+	import type { FrameEntryType } from '../../../../../../models/types/slippiTypes';
 	import { isNil } from 'lodash';
 
 	export const inGameVisibilityOption = (
@@ -171,30 +171,6 @@
 	const isGameGo = (gameFrame: FrameEntryType | null | undefined) => {
 		if (isNil(gameFrame)) return false;
 		return (gameFrame?.frame ?? 0) >= -36 && (gameFrame?.frame ?? 0) < 0;
-	};
-
-	// Left/right of the stage's horizontal center (Melee stages are centered on x = 0). Combine with
-	// "Player N Off Stage" for a radar that sits on the side the player went off.
-	// Ultimate radar corner, latched across frames (see nextRadarSide). Module-level so every radar
-	// element reads the same side — exactly one of "Radar Left" / "Radar Right" is true at a time.
-	let radarLatch: RadarSide | null = null;
-	const radarSide = (
-		gameFrame: FrameEntryType | undefined | null,
-		currentPlayers: Player[],
-		stageId: number | undefined | null,
-	): RadarSide | null => {
-		const players = [0, 1].map((i) => {
-			const player = gameFrame?.players?.[currentPlayers.at(i)?.playerIndex ?? i];
-			return { offStage: isOffStage(player, stageId), side: sideOfCenter(player?.pre) };
-		});
-		radarLatch = nextRadarSide(radarLatch, players);
-		return radarLatch;
-	};
-
-	const sideOfCenter = (playerFrame: PreFrameUpdateType | undefined): 'left' | 'right' | undefined => {
-		const x = playerFrame?.positionX;
-		if (isNil(x) || x === 0) return undefined;
-		return x < 0 ? 'left' : 'right';
 	};
 
 	const isGameCountdown = (seconds: number) => {

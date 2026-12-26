@@ -9,6 +9,8 @@ export interface Froggi {
   crashReportsEnabled: boolean | undefined;
   /** Your game as your Discord status. undefined = on */
   discordStatusEnabled: boolean | undefined;
+  /** "Watch live" on that status: opens the public address. undefined = off */
+  discordWatchLive: boolean | undefined;
   /** Lets a local MCP client (Claude Desktop/Code) read app state, logs, and explain setup */
   mcpReadEnabled: boolean | undefined;
   /** Lets a local MCP client mutate overlays, OBS, and automation rules */

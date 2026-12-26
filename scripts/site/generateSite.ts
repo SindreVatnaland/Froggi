@@ -159,8 +159,9 @@ function discordCards(root: string): string[] {
 	const activity = (large: string, small: string | null, lines: string[], extra: string, buttons: string[]) =>
 		`<div class="dc-row"><div class="dc-art"><img src="${large}" alt="" />${small ? `<img class="dc-badge" src="${small}" alt="" />` : ''}</div><div class="dc-text"><b>Melee</b>${lines.map((l) => `<span>${esc(l)}</span>`).join('')}${extra}</div></div>${buttons.map((b) => `<div class="dc-button">${esc(b)}</div>`).join('')}`;
 	return [
-		card(activity(picture('/image/stages/31.png', root), picture('/image/rank-icons/GOLD 2.svg', root), ['Ranked - In Game', 'FROG#123 (1 - 0) TOAD#456'], '<span class="dc-time">07:42 left</span>', ['FROG - Falco - 3 - 42%', 'TOAD - Marth - 2 - 87%'])),
-		card(activity(`${root}icon.png`, null, ['Bingo · Lobby', 'Waiting for opponent… (1 of 2)'], '', ['Join'])),
+		card(activity(`${root}matchup/20-9.jpg`, picture('/image/rank-icons/GOLD 2.svg', root), ['Ranked, game 2', 'NOVA#123 1 - 0 KITE#456'], '<span class="dc-time">07:42 left</span>', ['Watch live', 'Falco 3, 42% vs Marth 2, 87%'])),
+		card(activity(`${root}matchup/0-12.jpg`, null, ['Winners Semi-Final, game 3', 'Nova 1 - 1 Kite'], '<span class="dc-time">05:18 left</span>', ['Nova - CF - 2 - 61%', 'Kite - Peach - 3 - 24%'])),
+		card(activity(`${root}icon.png`, null, ['Bingo, lobby', 'Waiting for a friend (1 of 2)'], '', ['Join'])),
 	];
 }
 

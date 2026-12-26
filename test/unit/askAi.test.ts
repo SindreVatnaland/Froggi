@@ -219,11 +219,11 @@ describe('the flow waits for the AI', () => {
 		expect(lines.join('\n')).toContain('Go!');
 	});
 
-	it('the cards behind it have the game’s values from the moment it asked', async () => {
+	it('the cards behind it have the game’s values from the moment it asked, and the time of now', async () => {
 		const { service, run } = setup(async () => ({ line: 'Go!' }));
 		service.stateTokens = () => ({ 'state.players.2.stocks': null }) as never; // seconds after the game
-		const lines = await run(flowWith(card(), { type: 'log', message: '{{line}} {{state.players.2.stocks}} left' }), { 'state.players.2.stocks': 2 });
-		expect(lines.join('\n')).toContain('Go! 2 left');
+		const lines = await run(flowWith(card(), { type: 'log', message: '{{line}} {{state.players.2.stocks}} left, {{state.time.date}}' }), { 'state.players.2.stocks': 2, 'state.time.date': 'when it asked' });
+		expect(lines.join('\n')).toMatch(/Go! 2 left, \d{4}-\d\d-\d\d/);
 	});
 
 	it('off or gone while it waits for its turn: nobody is asked, and that is no problem to show', async () => {

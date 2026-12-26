@@ -65,6 +65,7 @@ export interface MessageEvents {
 	SetCloseAction: (action: 'minimize' | 'quit' | null) => void;
 	SetCrashReportsEnabled: (enabled: boolean) => void;
 	SetDiscordStatusEnabled: (enabled: boolean) => void;
+	SetDiscordWatchLive: (enabled: boolean) => void;
 	SetMcpReadEnabled: (enabled: boolean) => void;
 	SetMcpWriteEnabled: (enabled: boolean) => void;
 	SetMcpTailscaleEnabled: (enabled: boolean) => void;

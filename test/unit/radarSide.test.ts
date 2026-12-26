@@ -1,5 +1,5 @@
 import { isOffStage } from '../../frontend/src/lib/utils/gamePredicates';
-import { nextRadarSide } from '../../frontend/src/lib/utils/radarSide';
+import { nextRadarSide, radarSide } from '../../frontend/src/lib/utils/radarSide';
 
 const on = { offStage: false, side: 'left' as const };
 const offLeft = { offStage: true, side: 'left' as const };
@@ -23,10 +23,18 @@ describe('nextRadarSide (Ultimate radar)', () => {
 	});
 });
 
-describe('isOffStage', () => {
-	const BATTLEFIELD = 31;
-	const at = (positionX: number, positionY: number, actionStateId?: number) => ({ pre: { positionX, positionY }, post: { actionStateId } }) as any;
+const BATTLEFIELD = 31;
+const at = (positionX: number, positionY: number, actionStateId?: number) => ({ pre: { positionX, positionY }, post: { actionStateId } }) as any;
 
+describe('radarSide', () => {
+	it('in doubles everybody counts, and the corner stays until all four are back', () => {
+		const players = [2, 0, 3, 1].map((playerIndex) => ({ playerIndex }));
+		const now = (...x: number[]) => radarSide({ players: x.map((one) => at(one, 0, 29)) } as any, players, BATTLEFIELD);
+		expect([now(0, 0, 0, 0), now(0, 0, 0, 200), now(-200, 0, 0, 200), now(-200, 0, 0, 0), now(0, 0, 0, 0), now(0, -200, 0, 0)]).toEqual([null, 'right', 'right', 'right', null, 'left']);
+	});
+});
+
+describe('isOffStage', () => {
 	it('is far out at a side, above or below, not just past the ledge', () => {
 		expect([at(0, 0, 14), at(75, -5, 29), at(-160, 10, 38), at(160, 10, 38), at(0, -90, 29), at(0, 180, 38)].map((p) => isOffStage(p, BATTLEFIELD))).toEqual([false, false, true, true, true, true]);
 	});

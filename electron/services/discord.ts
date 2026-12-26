@@ -2,11 +2,8 @@ import type { ElectronLog } from 'electron-log';
 import { delay, inject, singleton } from 'tsyringe';
 import { Client, Presence } from 'discord-rpc';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
-import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
-import type { GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
-import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
-import type { BingoStatePayload, BingoSession, BingoLobbyPayload } from '../../frontend/src/lib/models/types/bingo';
-import type { IronManLobbyPayload, IronManStatePayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
+import type { BingoSession, BingoLobbyPayload } from '../../frontend/src/lib/models/types/bingo';
+import type { IronManLobbyPayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { ElectronGamesStore } from './store/storeGames';
@@ -14,15 +11,27 @@ import { ElectronCurrentPlayerStore } from './store/storeCurrentPlayer';
 import { ElectronFroggiStore } from './store/storeFroggi';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { MessageHandler } from './messageHandler';
-import { debounce, throttle, startCase } from 'lodash';
+import { ElectronStrikeStore } from './store/storeStrike';
+import { throttle } from 'lodash';
 import { BUILD_DISCORD_CLIENT_ID } from './reportWebhooks';
+import { FROGGI_URL, gameButtons, gameLine, gamePicture, rankLine, scoreLine, shortName, type GameOnDiscord } from '../utils/discordStatus';
 
-const FROGGI_URL = 'https://sindrevatnaland.github.io/Froggi/';
+/** Discord's own fields the library doesn't know. */
+type Status = Presence & {
+	/** The stage's own picture, for a Discord that takes no other. */
+	plainImage?: string;
+	/** What a click on the picture opens. */
+	imageUrl?: string;
+	/** The friends list shows the line with the score instead of "Froggi". */
+	scoreInList?: boolean;
+};
 
 @singleton()
 export class DiscordRpc {
 	rpc: Client = new Client({ transport: 'ipc' });
-	activity: Presence;
+	activity: Status;
+	/** Discord refused what is new (an old version): only what every version takes. */
+	private plain = false;
 	private activeBingoSession: BingoSession | null = null;
 	/** An open minigame lobby: friends join it with Discord's Join button. */
 	private activeLobby: { game: 'Bingo' | 'Iron Man'; lobby: BingoLobbyPayload | IronManLobbyPayload } | null = null;
@@ -40,6 +49,7 @@ export class DiscordRpc {
 		private storeCurrentPlayer: ElectronCurrentPlayerStore,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ElectronFroggiStore)) private storeFroggi: ElectronFroggiStore,
+		@inject(delay(() => ElectronStrikeStore)) private storeStrike: ElectronStrikeStore,
 	) {
 		this.initDiscordJs();
 	}
@@ -55,8 +65,8 @@ export class DiscordRpc {
 			.login({ clientId })
 			.catch((err) => this.log.error('err', err));
 		this.rpc.on('ready', async () => {
-			this.setNonGameActivity('Menu');
 			this.initDiscordEvents();
+			this.updateActivity();
 			try {
 				await (this.rpc as Client & { subscribe: (event: string, cb: (data: unknown) => void) => Promise<unknown> })
 					.subscribe('ACTIVITY_JOIN', (data: unknown) => {
@@ -72,134 +82,80 @@ export class DiscordRpc {
 		});
 	}
 
-	private gameStartId: string | undefined;
+	/** The live game's public address, when the person wants the button. */
+	private liveUrl(): string | undefined {
+		const url = this.storeFroggi.getDiscordWatchLive() ? this.messageHandler.getPublicUrl() : undefined;
+		return url && `${url.replace(/\/$/, '')}/live`;
+	}
+
+	/** The game that is played, or the last one until the next begins. */
+	private setGameActivity(between: boolean) {
+		const settings = this.storeLiveStats.getGameSettings(), frame = this.storeLiveStats.getGameFrame();
+		const game: GameOnDiscord = {
+			between, frame, stageId: settings?.stageId, mode: settings?.matchInfo?.mode,
+			score: this.storeGames.getGameScore(), // of the two who play, not a minigame's rounds
+			bestOf: this.storeLiveStats.getBestOf(),
+			players: (this.storePlayers.getCurrentPlayers() ?? []).filter((player) => player.characterId != null), // alone (Home-Run Contest) Froggi makes up the second
+			teamNames: this.storePlayers.getTeamNames(),
+			set: this.storeStrike.getStrikeState(),
+			live: between ? undefined : this.liveUrl(),
+		};
+		const { image, stage, text } = gamePicture(game);
+		this.activity = {
+			...this.activity,
+			...NO_PARTY, // a game on Slippi can't be joined
+			details: gameLine(game),
+			state: scoreLine(game),
+			scoreInList: true,
+			buttons: between ? [{ label: 'Get Froggi', url: FROGGI_URL }] : gameButtons(game),
+			largeImageKey: image,
+			plainImage: stage,
+			largeImageText: text,
+			imageUrl: game.live,
+			startTimestamp: undefined,
+			endTimestamp: between ? undefined : Date.now() + (8 * 60 - (frame?.frame ?? -120) / 60) * 1000, // two seconds until "GO"
+		};
+	}
+
+	/** The last game stays until the scene goes to the menu, or another set waits for its first one. Not a replay. */
+	private isBetween(): boolean {
+		const { gameStartId, isReplay, isSimulated } = this.storeLiveStats.getGameSettings() ?? {}, scene = this.storeLiveStats.getStatsScene();
+		if (!gameStartId || isReplay || isSimulated || [LiveStatsScene.Menu, LiveStatsScene.WaitingForDolphin].includes(scene)) return false;
+		return scene === LiveStatsScene.InGame || this.storeGames.getGameScore().some(Boolean); // (its score comes a moment after its end)
+	}
+
+	/** What goes on now, whatever it said before. A minigame goes before its games, a game before a lobby that waits. */
+	private setActivity() {
+		if (this.activeBingoSession) this.setBingoActivity(this.activeBingoSession);
+		else if (this.activeIronManSession) this.setIronManActivity(this.activeIronManSession);
+		else if (this.storeLiveStats.playing) this.setGameActivity(false);
+		else if (this.activeLobby) this.setLobbyActivity(this.activeLobby);
+		else if (this.isBetween()) this.setGameActivity(true);
+		else this.setMenuActivity();
+	}
+
+	private async setRank() {
+		const rank = (await this.storeCurrentPlayer.getCurrentPlayer())?.rank?.current;
+		this.activity = { ...this.activity, smallImageKey: rankImageKey(rank?.rank), smallImageText: rankLine(rank) };
+	}
 
 	private initDiscordEvents = () => {
-		// The switch in Settings: off takes the status away at once, on brings back what is going on now.
+		// The switches in Settings: off takes the status away at once, on brings back what is going on now.
 		this.localEmitter.on('FroggiSettings', (settings) => (settings?.discordStatusEnabled === false ? void this.rpc.clearActivity(process.pid) : this.updateActivity()));
-
-		this.localEmitter.on('LiveStatsSceneChange', async (scene: LiveStatsScene) => {
-			if ([LiveStatsScene.InGame].includes(scene)) return;
-			await this.setNonGameActivity('Menu');
-		});
-
-		this.localEmitter.on('GameSettings', async (settings: GameStartType | undefined) => {
-			// Sent again when the best of or who is who changes, also with no game going: only a new game is "In Game".
-			const { gameStartId } = (settings ?? {}) as GameStartTypeExtended;
-			if (!settings || !gameStartId || gameStartId === this.gameStartId) return;
-			this.gameStartId = gameStartId;
-			const mode = startCase(this.storeLiveStats.getGameSettings()?.matchInfo.mode ?? 'Local');
-			const score = this.storeGames.getGameScore() ?? [0, 0];
-			const currentPlayer = await this.storeCurrentPlayer.getCurrentPlayer();
-			const players = this.storePlayers.getCurrentPlayers();
-			const player1 = players?.at(0);
-			const player2 = players?.at(1);
-			const timer = futureTimerEpoch(8 * 60 * 1000 + 2000);
-
-			this.activity = {
-				...this.activity,
-				details: `${mode} - In Game`,
-				endTimestamp: timer,
-				buttons: [
-					buttonBuilder(player1?.connectCode, player1?.characterId, player1?.startStocks),
-					buttonBuilder(player2?.connectCode, player2?.characterId, player2?.startStocks),
-				],
-				largeImageKey: `stage_${settings.stageId}`,
-				largeImageText: StageConversion[settings.stageId ?? 2],
-				smallImageKey: rankImageKey(currentPlayer?.rank?.current?.rank),
-				smallImageText: currentPlayer?.rank?.current?.rank
-					? `${currentPlayer.rank.current.rank} · ${currentPlayer.rank.current.rating?.toFixed(0) ?? '?'}`
-					: undefined,
-				state: `${player1?.connectCode ?? 'Player1'} (${score?.at(0)} - ${score.at(1)}) ${player2?.connectCode ?? 'Player2'}`,
-				// Slippi game presence is not joinable — clear any minigame party/join.
-				joinSecret: undefined,
-				partyId: undefined,
-				partySize: undefined,
-				partyMax: undefined,
-			};
-			this.updateActivity();
-		});
-
-		this.localEmitter.on('GameFrame', debounce((frame: FrameEntryType | undefined | null) => {
-			if (!frame) return;
-			if (this.storeLiveStats.getStatsScene() !== LiveStatsScene.InGame) return;
-			const players = this.storePlayers.getCurrentPlayers();
-			const player1 = players?.at(0);
-			const player2 = players?.at(1);
-			const player1frame = frame.players?.[player1?.playerIndex ?? 0]?.post;
-			const player2frame = frame.players?.[player2?.playerIndex ?? 0]?.post;
-			const timer = futureTimerEpoch(
-				8 * 60 * 1000 - (8 * 60 * 1000 * (frame.frame > 0 ? frame.frame : 0)) / (60 * 60 * 8),
-			);
-			this.activity = {
-				...this.activity,
-				buttons: [
-					buttonBuilder(player1?.connectCode, player1?.characterId, player1frame?.stocksRemaining, player1frame?.percent),
-					buttonBuilder(player2?.connectCode, player2?.characterId, player2frame?.stocksRemaining, player2frame?.percent),
-				],
-				endTimestamp: timer,
-			};
-			this.updateActivity();
-		}, 1000, { trailing: true, maxWait: 1200 }));
-
-		this.localEmitter.on('PostGameStats', async () => {
-			const players = this.storePlayers.getCurrentPlayers();
-			const player1 = players?.at(0);
-			const player2 = players?.at(1);
-			const score = this.storeGames.getGameScore() ?? [0, 0];
-			const mode = this.storeLiveStats.getGameSettings()?.matchInfo.mode ?? 'Local';
-			const details = `${mode} - Menu`;
-			const state = `${player1?.connectCode ?? 'Player1'} (${score?.at(0)} - ${score.at(1)}) ${player2?.connectCode ?? 'Player2'}`;
-			await this.setNonGameActivity(details, state);
-		});
-
-		this.localEmitter.on('GameScore', () => {
-			const score = this.storeGames.getGameScore(); // of the two who play, not a minigame's rounds
-			const players = this.storePlayers.getCurrentPlayers();
-			const player1 = players?.at(0);
-			const player2 = players?.at(1);
-			this.activity = {
-				...this.activity,
-				state: `${player1?.connectCode ?? 'Player1'} - ${player2?.connectCode ?? 'Player2'} (${score.join(' - ')})`,
-			};
-			this.updateActivity();
-		});
+		for (const event of ['RemoteAccessStatus', 'TailscaleStatus', 'LiveStatsSceneChange', 'DolphinConnectionState', 'GameSettings', 'GameScore', 'PostGameStats', 'GameEndWithoutReplay',
+			'CurrentPlayers', 'TeamNames', 'StrikeState', 'DirectState', 'BingoLobbyState', 'IronManLobbyState', 'BingoState', 'IronManState'] as const) this.localEmitter.on(event, () => this.updateActivity());
+		// Stocks, percent and the time left. A minigame shows none of them.
+		this.localEmitter.on('GameFrame', () => this.storeLiveStats.playing && !this.activeBingoSession && !this.activeIronManSession && this.updateActivity());
 
 		this.localEmitter.on('DirectState', (direct) => (this.code = direct?.role === 'host' ? direct.code : undefined));
-
 		const onLobby = (game: 'Bingo' | 'Iron Man', lobby: BingoLobbyPayload | IronManLobbyPayload | null) => {
-			if (lobby) {
-				this.activeLobby = { game, lobby };
-				this.setLobbyActivity();
-			} else if (this.activeLobby?.game === game) {
-				this.activeLobby = null;
-				if (!this.activeBingoSession && !this.activeIronManSession) this.setNonGameActivity('Menu');
-			}
+			if (lobby) this.activeLobby = { game, lobby };
+			else if (this.activeLobby?.game === game) this.activeLobby = null;
 		};
-		this.localEmitter.on('BingoLobbyState', (lobby: BingoLobbyPayload | null) => onLobby('Bingo', lobby));
-		this.localEmitter.on('IronManLobbyState', (lobby: IronManLobbyPayload | null) => onLobby('Iron Man', lobby));
-
-		// ── Minigame presence ────────────────────────────────────────────────────
-
-		this.localEmitter.on('BingoState', debounce((data: BingoStatePayload) => {
-			if (data.session) {
-				this.activeBingoSession = data.session;
-				this.setBingoActivity(data.session);
-			} else {
-				this.activeBingoSession = null;
-				if (!this.activeIronManSession) this.setNonGameActivity('Menu');
-			}
-		}, 2000, { trailing: true, maxWait: 5000 }));
-
-		this.localEmitter.on('IronManState', debounce((data: IronManStatePayload) => {
-			if (data.session) {
-				this.activeIronManSession = data.session;
-				this.setIronManActivity(data.session);
-			} else {
-				this.activeIronManSession = null;
-				if (!this.activeBingoSession) this.setNonGameActivity('Menu');
-			}
-		}, 2000, { trailing: true, maxWait: 5000 }));
+		this.localEmitter.on('BingoLobbyState', (lobby) => onLobby('Bingo', lobby));
+		this.localEmitter.on('IronManLobbyState', (lobby) => onLobby('Iron Man', lobby));
+		this.localEmitter.on('BingoState', ({ session }) => (this.activeBingoSession = session));
+		this.localEmitter.on('IronManState', ({ session }) => (this.activeIronManSession = session));
 	};
 
 	/**
@@ -215,7 +171,7 @@ export class DiscordRpc {
 		opponentConnected: boolean,
 	): Pick<Presence, 'partyId' | 'partySize' | 'partyMax' | 'joinSecret'> {
 		if (role === 'solo' || role === 'local') {
-			return { partyId: undefined, partySize: undefined, partyMax: undefined, joinSecret: undefined };
+			return NO_PARTY;
 		}
 		const hasRoom = !opponentConnected; // party is 2 max for now
 		const joinSecret = role === 'host' && hasRoom ? this.code : undefined;
@@ -227,25 +183,30 @@ export class DiscordRpc {
 		};
 	}
 
-	private setLobbyActivity() {
-		const { game, lobby } = this.activeLobby!;
+	/** Nothing to join: who looks can watch, or get Froggi. */
+	private openButtons() {
+		const live = this.liveUrl();
+		return [...(live ? [{ label: 'Watch live', url: live }] : []), { label: 'Get Froggi', url: FROGGI_URL }];
+	}
+
+	private setLobbyActivity({ game, lobby }: NonNullable<typeof this.activeLobby>) {
 		const party = this.buildPartyJoin(`${game.replace(' ', '').toLowerCase()}-lobby`, lobby.role, lobby.opponentConnected);
 		const state = lobby.opponentConnected
 			? `${shortName(lobby.opponentName)} connected`
-			: 'Waiting for opponent…';
+			: 'Waiting for a friend';
 		this.activity = {
 			...this.activity,
-			details: `${game} · Lobby`,
+			...OTHER,
+			details: `${game}, lobby`,
 			state,
 			startTimestamp: undefined,
 			endTimestamp: undefined,
 			largeImageKey: 'froggi',
 			largeImageText: 'Lobby',
 			smallImageKey: undefined,
-			buttons: party.joinSecret ? undefined : [{ label: 'Get Froggi', url: FROGGI_URL }],
+			buttons: party.joinSecret ? undefined : this.openButtons(),
 			...party,
 		};
-		this.updateActivity();
 	}
 
 	private setBingoActivity(session: BingoSession) {
@@ -258,8 +219,8 @@ export class DiscordRpc {
 		const oppPct = Math.round((oppScore / scoreTarget) * 100);
 
 		const state = role === 'solo'
-			? `${localPct}% · ${settings.difficulty}`
-			: `${shortName(localName)} ${localPct}% · ${shortName(opponentName)} ${oppPct}%`;
+			? `${localPct}%, ${settings.difficulty}`
+			: `${shortName(localName)} ${localPct}%, ${shortName(opponentName)} ${oppPct}%`;
 
 		const hasCountdown = settings.timer?.enabled && settings.timer.durationMinutes > 0;
 		const endTs = hasCountdown ? startedAt + settings.timer.durationMinutes * 60 * 1000 : undefined;
@@ -267,17 +228,18 @@ export class DiscordRpc {
 		const party = this.buildPartyJoin(`bingo-${board.id}`, role, session.opponentConnected);
 		this.activity = {
 			...this.activity,
-			details: `Bingo · ${board.size}×${board.size} · ${wc}`,
+			...OTHER,
+			details: `Bingo ${board.size}x${board.size}, ${wc.toLowerCase()}`,
+			scoreInList: true,
 			state: state.slice(0, 128),
 			startTimestamp: hasCountdown ? undefined : startedAt,
 			endTimestamp: endTs,
 			largeImageKey: 'bingo',
 			largeImageText: 'Bingo',
 			smallImageKey: undefined,
-			buttons: party.joinSecret ? undefined : [{ label: 'Get Froggi', url: FROGGI_URL }],
+			buttons: party.joinSecret ? undefined : this.openButtons(),
 			...party,
 		};
-		this.updateActivity();
 	}
 
 	private setIronManActivity(session: IronManSession) {
@@ -294,123 +256,101 @@ export class DiscordRpc {
 		if (winner) {
 			state = winner === 'local' ? `${shortName(localName)} wins!` : `${shortName(opponentName)} wins!`;
 		} else if (role === 'solo') {
-			state = `${localProgress}/${total} · ${variantLabel}`;
+			state = `${localProgress}/${total}, ${variantLabel.toLowerCase()}`;
 		} else {
 			const oppProgress = opponentRoster
 				? (settings.variant === 'standard'
 					? opponentRoster.slots.filter(s => !s.depleted).length
 					: opponentRoster.slots.filter(s => s.completed).length)
 				: 0;
-			state = `${shortName(localName)} ${localProgress}/${total} · ${shortName(opponentName)} ${oppProgress}/${opponentRoster?.slots.length ?? total}`;
+			state = `${shortName(localName)} ${localProgress}/${total}, ${shortName(opponentName)} ${oppProgress}/${opponentRoster?.slots.length ?? total}`;
 		}
 
 		const party = this.buildPartyJoin(`ironman-${startedAt}`, role, session.opponentConnected);
 		this.activity = {
 			...this.activity,
-			details: `Iron Man · ${variantLabel} · ${total} chars`,
+			...OTHER,
+			details: `Iron Man, ${variantLabel.toLowerCase()}, ${total} characters`,
+			scoreInList: true,
 			state: state.slice(0, 128),
 			startTimestamp: startedAt,
 			endTimestamp: undefined,
 			largeImageKey: 'ironman',
 			largeImageText: 'Iron Man',
 			smallImageKey: undefined,
-			buttons: party.joinSecret ? undefined : [{ label: 'Get Froggi', url: FROGGI_URL }],
+			buttons: party.joinSecret ? undefined : this.openButtons(),
 			...party,
 		};
-		this.updateActivity();
 	}
 
-	setNonGameActivity = async (menuActivity: string, state: string | undefined = undefined) => {
-		this.log.info('Discord activity:', menuActivity);
-		const currentPlayer = await this.storeCurrentPlayer.getCurrentPlayer();
-
-		// If a minigame is active between Slippi games, show minigame presence instead
-		if (!state && this.activeBingoSession) {
-			this.setBingoActivity(this.activeBingoSession);
-			return;
-		}
-		if (!state && this.activeLobby) {
-			this.setLobbyActivity();
-			return;
-		}
-		if (!state && this.activeIronManSession) {
-			this.setIronManActivity(this.activeIronManSession);
-			return;
-		}
-
+	private setMenuActivity() {
 		this.activity = {
 			...this.activity,
+			...OTHER,
+			...NO_PARTY,
 			buttons: [{ label: 'Get Froggi', url: FROGGI_URL }],
-			details: menuActivity,
+			details: 'In the menu',
+			state: this.activity.smallImageText,
+			startTimestamp: undefined,
 			endTimestamp: undefined,
-			joinSecret: undefined,
-			partyId: undefined,
-			partySize: undefined,
-			partyMax: undefined,
 			largeImageKey: 'menu',
-			largeImageText: menuActivity,
-			smallImageKey: rankImageKey(currentPlayer?.rank?.current?.rank),
-			smallImageText: currentPlayer?.rank?.current?.rank
-				? `${currentPlayer.rank.current.rank} · ${currentPlayer.rank.current.rating?.toFixed(0) ?? '?'}`
-				: undefined,
-			state: state ?? `${currentPlayer?.rank?.current?.rank ?? 'No rank'} - ${currentPlayer?.rank?.current?.rating?.toFixed(1) ?? 'No rating'}`,
+			largeImageText: 'In the menu',
 		};
-		this.updateActivity();
-	};
+	}
 
-	updateActivity = throttle(() => {
-		if (!this.activity || !this.storeFroggi.getDiscordStatusEnabled()) return;
+	/** Something changed. What goes on two seconds later goes out: a game starts and ends with many events at once. */
+	updateActivity = throttle(async () => {
 		try {
-			const a = this.activity;
-			// Use request() directly — setActivity() strips the buttons array before sending
-			const payload: Record<string, unknown> = {
-				state: a.state,
-				details: a.details,
-				instance: false,
-			};
-			if (a.startTimestamp || a.endTimestamp) {
-				payload.timestamps = {
-					start: a.startTimestamp ? Number(a.startTimestamp) : undefined,
-					end: a.endTimestamp ? Number(a.endTimestamp) : undefined,
-				};
-			}
-			if (a.largeImageKey || a.largeImageText || a.smallImageKey) {
-				payload.assets = {
-					large_image: a.largeImageKey,
-					large_text: a.largeImageText,
-					small_image: a.smallImageKey,
-					small_text: a.smallImageText,
-				};
-			}
-			// Party enables Discord's "X of Y" display and is required for the Join button.
-			if (a.partyId) {
-				payload.party = { id: a.partyId, size: [a.partySize ?? 1, a.partyMax ?? 2] };
-			}
-			// Join button only renders when secrets.join AND party are both present.
-			if (a.joinSecret && a.partyId) payload.secrets = { join: a.joinSecret };
-			else if (a.buttons?.length) payload.buttons = a.buttons;
-			(this.rpc as Client & { request: (cmd: string, args: unknown) => unknown }).request('SET_ACTIVITY', { pid: process.pid, activity: payload });
+			await this.setRank();
+			if (!this.storeFroggi.getDiscordStatusEnabled()) return;
+			this.setActivity();
+			const send = (this.rpc as Client & { request: (cmd: string, args: unknown) => Promise<unknown> }).request.bind(this.rpc);
+			send('SET_ACTIVITY', { pid: process.pid, activity: this.payload() }).catch((err: Error) => {
+				if (this.plain) return this.log.warn('Discord refused the status:', err?.message);
+				this.log.warn('Discord refused the status, once more without what is new:', err?.message);
+				this.plain = true;
+				this.updateActivity();
+			});
 		} catch (err) {
 			this.log.error(err);
 		}
-	}, 2000, { leading: true, trailing: true });
+	}, 2000, { leading: false });
+
+	/** As Discord wants it. Not through setActivity(): that strips the buttons before sending. */
+	private payload(): Record<string, unknown> {
+		const a = this.activity;
+		return {
+			state: a.state,
+			details: a.details,
+			instance: false,
+			...(a.scoreInList && a.state && !this.plain && { status_display_type: 1 }),
+			...((a.startTimestamp || a.endTimestamp) && { timestamps: { start: a.startTimestamp ? Number(a.startTimestamp) : undefined, end: a.endTimestamp ? Number(a.endTimestamp) : undefined } }),
+			...((a.largeImageKey || a.largeImageText || a.smallImageKey) && {
+				assets: {
+					large_image: this.plain ? (a.plainImage ?? a.largeImageKey) : a.largeImageKey,
+					large_text: a.largeImageText,
+					small_image: a.smallImageKey,
+					small_text: a.smallImageText,
+					...(a.imageUrl && !this.plain && { large_url: a.imageUrl }),
+				},
+			}),
+			// Party enables Discord's "X of Y" display and is required for the Join button.
+			...(a.partyId && { party: { id: a.partyId, size: [a.partySize ?? 1, a.partyMax ?? 2] } }),
+			// The Join button only shows when secrets.join AND party are both there, and never together with other buttons.
+			...(a.joinSecret && a.partyId ? { secrets: { join: a.joinSecret } } : a.buttons?.length ? { buttons: a.buttons } : {}),
+		};
+	}
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+const NO_PARTY = { joinSecret: undefined, partyId: undefined, partySize: undefined, partyMax: undefined };
+/** Not a game: Discord's own picture and name in the friends list. */
+const OTHER = { plainImage: undefined, imageUrl: undefined, scoreInList: undefined };
 
-const futureTimerEpoch = (milliseconds: number) => {
-	return new Date(Date.now() + milliseconds).getTime();
-};
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 const rankImageKey = (rank: string | undefined): string | undefined => {
 	if (!rank) return undefined;
 	return rank.toLowerCase().replace(/ /g, '_');
-};
-
-// Keep names short so presence strings stay on one line (Discord best practice).
-const shortName = (name: string | null | undefined, max = 12): string => {
-	const n = (name ?? 'Player').trim();
-	return n.length > max ? `${n.slice(0, max - 1)}…` : n;
 };
 
 const winConditionLabel = (wc: import('../../frontend/src/lib/models/types/bingo').BingoWinCondition): string => {
@@ -418,38 +358,4 @@ const winConditionLabel = (wc: import('../../frontend/src/lib/models/types/bingo
 	if (wc === 'lockout') return 'Lockout';
 	if (wc === 'rowcontrol') return 'Row control';
 	return `${wc} line${wc > 1 ? 's' : ''}`;
-};
-
-
-const buttonBuilder = (
-	connectCode: string | undefined,
-	characterId: number | null | undefined,
-	stocks: number | null | undefined = 4,
-	percent: number | null | undefined = 0,
-) => {
-	let label = connectCode ? `${connectCode.split('#').at(0)}` : 'Player';
-	if (characterId != null) label += ` - ${CharacterConversion[characterId] ?? '?'}`;
-	if (stocks != null) label += ` - ${stocks}`;
-	if (percent != null) label += ` - ${percent.toFixed()}%`;
-	const url = `https://slippi.gg${connectCode ? `/user/${connectCode.replace('#', '-')}` : '/leaderboards'}`;
-	return { label: label.slice(0, 32), url };
-};
-
-const CharacterConversion: Record<number, string> = {
-	0: 'CF', 1: 'DK', 2: 'Fox', 3: 'G&W', 4: 'Kirby', 5: 'Bowser',
-	6: 'Link', 7: 'Luigi', 8: 'Mario', 9: 'Marth', 10: 'Mew2', 11: 'Ness',
-	12: 'Peach', 13: 'Pika', 14: 'ICs', 15: 'Puff', 16: 'Samus', 17: 'Yoshi',
-	18: 'Zelda', 19: 'Sheik', 20: 'Falco', 21: 'YLink', 22: 'Dr.M',
-	23: 'Roy', 24: 'Pichu', 25: 'Ganon',
-};
-
-const StageConversion: Record<number, string> = {
-	2: 'Fountain of Dreams', 3: 'Pokémon Stadium', 4: "Peach's Castle",
-	5: 'Kongo Jungle', 6: 'Brinstar', 7: 'Corneria', 8: "Yoshi's Story",
-	9: 'Onett', 10: 'Mute City', 11: 'Rainbow Cruise', 12: 'Jungle Japes',
-	13: 'Great Bay', 14: 'Temple', 15: 'Brinstar Depths', 16: "Yoshi's Island",
-	17: 'Green Greens', 18: 'Fourside', 19: 'Mushroom Kingdom', 20: 'Mushroom Kingdom II',
-	22: 'Venom', 23: 'Poké Floats', 24: 'Big Blue', 25: 'Icicle Mountain',
-	27: 'Flat Zone', 28: 'Dream Land', 29: "Yoshi's Island", 30: 'Kongo Jungle',
-	31: 'Battlefield', 32: 'Final Destination',
 };

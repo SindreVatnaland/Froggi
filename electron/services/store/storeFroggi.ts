@@ -42,6 +42,11 @@ export class ElectronFroggiStore {
         return this.getFroggiConfig().discordStatusEnabled !== false;
     }
 
+    /** "Watch live" on the Discord status. Off until the person wants it: everybody who sees the profile gets the public address. */
+    getDiscordWatchLive(): boolean {
+        return this.getFroggiConfig().discordWatchLive === true;
+    }
+
     getMcpReadEnabled(): boolean {
         return this.getFroggiConfig().mcpReadEnabled === true;
     }
@@ -142,6 +147,9 @@ export class ElectronFroggiStore {
         });
         this.clientEmitter.on('SetDiscordStatusEnabled', (enabled: boolean) => {
             this.store.set("settings.froggi.discordStatusEnabled", enabled);
+        });
+        this.clientEmitter.on('SetDiscordWatchLive', (enabled: boolean) => {
+            this.store.set("settings.froggi.discordWatchLive", enabled);
         });
         this.clientEmitter.on('SetMcpReadEnabled', (enabled: boolean) => {
             this.setMcpReadEnabled(enabled);

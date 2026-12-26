@@ -41,16 +41,18 @@ export const appTopics: ContentTopic[] = [
 		id: 'discord-rich-presence',
 		title: 'Discord Rich Presence',
 		category: 'app',
-		summary: 'Your Discord profile shows what you play: the mode, the stage, both players, the set score and your rank. Friends join your minigame with one click.',
+		summary: 'Your Discord profile shows what you play: both characters, the names, the score, the round and your rank. Friends watch live or join your minigame with one click.',
 		blocks: [
 			{
 				type: 'list',
 				text: 'What your profile shows:',
 				items: [
-					'In a game: the mode (e.g. "Ranked - In Game"), both connect codes with the set score, the stage picture with your rank badge, and the time left. Two buttons show each player\'s tag, character, stocks and percent and open their slippi.gg profile.',
-					'In the menus: your rank and rating, or the set score after a game.',
+					'In a game: the mode and which game it is ("Ranked, game 2"), both connect codes with the score, a picture of the two characters (the stage\'s name when you point at it) with your rank badge, and the time left. Two buttons show each player\'s tag, character, stocks and percent and open their slippi.gg profile. The friends list shows the line with the score.',
+					'In a set of the Tournament dashboard: its round ("Winners Semi-Final, game 2") and the players\' names. Doubles: both teams, the stage, and the stocks of each team.',
+					'"Watch live" (Settings → Privacy, off until you turn it on, needs a public link: remote-access-why): a button that opens your live game, and one with both players\' stocks and percent. Everyone who sees the profile gets the public address, which shows the rest of Froggi too, only to look.',
+					'Between games: the score. In the menus: your rank and rating.',
 					'Minigames (Bingo, Iron Man): the game and its progress. While you host with a free spot, Discord shows a Join button: a friend who clicks it joins your game in Froggi.',
-					'In the menus and in minigames without a free spot, a "Get Froggi" button links to the download page.',
+					'In the menus, between games and in minigames without a free spot, a "Get Froggi" button links to the download page.',
 				],
 			},
 			{

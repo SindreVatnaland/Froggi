@@ -91,7 +91,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'Every link to your Froggi has the same address: the one for your live game, an overlay and the players\' QR code open the rest too. Up to 5 people can have it open at a time. To close it, turn "Public link" off in Settings → Remote access. An ngrok link is gone for good then. Tailscale\'s address stays the same, so whoever has it can come back when you turn it on again.',
+				text: 'Every link to your Froggi has the same address: the one for your live game, an overlay, the players\' QR code and "Watch live" on Discord open the rest too. Up to 5 people can have it open at a time. To close it, turn "Public link" off in Settings → Remote access. An ngrok link is gone for good then. Tailscale\'s address stays the same, so whoever has it can come back when you turn it on again.',
 			},
 		],
 	},

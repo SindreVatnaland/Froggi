@@ -398,9 +398,9 @@ export const SITE_SECTIONS: SiteSection[] = [
 			{
 				id: 'discord-rich-presence',
 				title: 'Discord Rich Presence',
-				card: 'Your Discord shows the game, score and rank. Friends join your minigame lobby in one click.',
+				card: 'Your Discord shows the matchup, score and round. Friends watch live or join your minigame in one click.',
 				embed: 'discordCards',
-				embedCaption: 'What friends see on your Discord profile in a game and while you host a minigame lobby.',
+				embedCaption: 'What friends see on your Discord profile: a ranked game, a set in a tournament, and a minigame lobby.',
 				shots: [],
 				intro: [{ topic: 'discord-rich-presence' }],
 			},

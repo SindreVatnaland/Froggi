@@ -80,6 +80,8 @@
 	const since = (ms: number) => `${new Date(ms).toDateString() === new Date().toDateString() ? 'today' : new Date(ms).toLocaleDateString([], { dateStyle: 'medium' })}, ${new Date(ms).toLocaleTimeString([], { timeStyle: 'short' })}`;
 	const toggleBeta = () => $electronEmitter.emit('BetaOptIn', !$froggiSettings.betaOptIn);
 	const setCloseAction = (action: 'minimize' | 'quit' | null) => $electronEmitter.emit('SetCloseAction', action);
+	let hasPublicLink = $derived(!!($remoteAccess?.tailscale || $remoteAccess?.ngrok));
+	const toggleWatchLive = () => $electronEmitter.emit('SetDiscordWatchLive', $froggiSettings?.discordWatchLive !== true);
 	const toggleDiscord = () => $electronEmitter.emit('SetDiscordStatusEnabled', $froggiSettings?.discordStatusEnabled === false);
 	const toggleCrashReports = () => $electronEmitter.emit('SetCrashReportsEnabled', !($froggiSettings?.crashReportsEnabled === true));
 	const toggleMcpRead = () => $electronEmitter.emit('SetMcpReadEnabled', !($froggiSettings?.mcpReadEnabled === true));
@@ -221,6 +223,17 @@
 			<span class="grow"><b>Show your game on Discord</b><span class="note">Mode, stage, both players, score and rank</span></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.discordStatusEnabled !== false} onchange={toggleDiscord} />
 		</label>
+		{#if hasPublicLink || $froggiSettings?.discordWatchLive}
+			<label class="row">
+				<span class="grow"><b>"Watch live" on Discord</b><span class="note">{hasPublicLink ? 'Everyone who sees your profile can open your Froggi and look around' : 'Comes back with your public link'}</span></span>
+				<input type="checkbox" class="switch" checked={$froggiSettings?.discordWatchLive === true} disabled={$froggiSettings?.discordStatusEnabled === false} onchange={toggleWatchLive} />
+			</label>
+		{:else}
+			<div class="row">
+				<span class="grow"><b>"Watch live" on Discord</b><span class="note">Friends open your live game from your profile. Needs a public link</span></span>
+				<a class="btn" href="#remote-access">Set up</a>
+			</div>
+		{/if}
 		<label class="row">
 			<span class="grow"><b>Send crash reports</b><span class="note">Errors and recent logs. Names, codes and passwords are taken out</span></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.crashReportsEnabled === true} onchange={toggleCrashReports} />

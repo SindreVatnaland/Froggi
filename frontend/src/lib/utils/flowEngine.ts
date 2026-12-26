@@ -58,10 +58,10 @@ const slotOf = (player: 'p1' | 'p2' | 'current', ctx: FlowContext) =>
 const isNumber = (v: string) => v.trim() !== '' && !isNaN(Number(v));
 /** People read yes / no, a value is true / false: beside one of those, yes and no mean the same. */
 const yesNo = (v: string, other: string) => (/^\s*(true|false)\s*$/i.test(other) ? v.replace(/^\s*yes\s*$/i, 'true').replace(/^\s*no\s*$/i, 'false') : v);
-/** Times compare as text, so a typed "9:00" needs its zero: "09:00" comes before "13:05". */
-const clock = (v: string) => v.replace(/^\s*(\d:\d\d)\s*$/, '0$1');
+/** Dates and times compare as text, so what is typed without its zeros gets them: "2026-12-6 9:00" is "2026-12-06 09:00". */
+const zeros = (v: string) => (/^(\d{4}-\d\d?-\d\d?)?( ?\d\d?:\d\d)?$/.test(v.trim()) ? v.trim().replace(/\b\d\b/g, '0$&') : v);
 export function compareValues(first: string, op: FlowCompareOp, second: string): boolean {
-	const [left, right] = [yesNo(first, second), yesNo(second, first)].map(oneStage).map(clock);
+	const [left, right] = [yesNo(first, second), yesNo(second, first)].map(oneStage).map(zeros);
 	// Also as they are: "N64" is a part of Slippi's "Dream Land N64".
 	if (op === 'contains') return [[left, right], [first, second]].some(([a, b]) => a.toLowerCase().includes(b.toLowerCase()));
 	const numeric = isNumber(left) && isNumber(right);
