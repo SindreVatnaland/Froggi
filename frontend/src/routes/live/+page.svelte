@@ -4,8 +4,7 @@
 	 * HUD (names, percents, stocks, timer). Read-only — viewers can watch without
 	 * the host password. Meant to be opened via a shared ngrok/Tailscale URL.
 	 */
-	import { gameFrame, gameSettings, currentPlayers, gameScore, gameState } from '$lib/utils/store.svelte';
-	import { InGameState } from '$lib/models/enum';
+	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown } from '$lib/utils/store.svelte';
 	import { scoreByPort } from '$lib/utils/sides';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
@@ -13,10 +12,9 @@
 
 	let frame = $derived($gameFrame);
 	let settings = $derived($gameSettings);
-	// Only show gameplay while a game is actually live — once it ends/closes,
-	// fall back to the waiting screen instead of freezing on the last frame.
-	let gameActive = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
-	let hasGame = $derived(gameActive && settings?.stageId != null && !!frame?.players);
+	// Only show gameplay while a game is actually live: once it is over, fall back to the
+	// waiting screen instead of freezing on the last frame.
+	let hasGame = $derived($gameShown && settings?.stageId != null && !!frame?.players);
 
 	let p1Index = $derived($currentPlayers?.[0]?.playerIndex ?? 0);
 	let p2Index = $derived($currentPlayers?.[1]?.playerIndex ?? 1);

@@ -83,6 +83,13 @@
 	export const gameScore = writable<number[]>([0, 0]);
 	export const gameSettings = writable<GameStartTypeExtended>({} as GameStartTypeExtended);
 	export const gameState = writable<InGameState>(InGameState.Inactive);
+	/** The game is drawn: while it is played, and a moment longer. The KO that ends it only begins on its last frame (KO_FRAMES: under a second). */
+	export const gameShown = derived<typeof gameState, boolean>(gameState, ($state, set) => {
+		const playing = $state === InGameState.Running || $state === InGameState.Paused;
+		if (playing || $state === InGameState.Inactive) return set(playing);
+		const gone = setTimeout(() => set(false), 1500);
+		return () => clearTimeout(gone);
+	}, false);
 	export const memoryReadController = writable<PlayerController>({} as PlayerController);
 	export const obsConnection = writable<ObsConnection>({
 		state: ConnectionState.None,

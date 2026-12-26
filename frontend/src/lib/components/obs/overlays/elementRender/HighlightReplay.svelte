@@ -73,8 +73,8 @@
 	/** What the clock is on — published, so element triggers fire once per highlight. */
 	let clockKey = $state('');
 	let raf: number | null = null;
-	/** A star KO twinkling on the window's last frame: the next highlight waits until it is done. */
-	let twinkling = $state(false);
+	/** A KO that goes on after the window's last frame: the next highlight waits until it is done. */
+	let ending = $state(false);
 
 	function update() {
 		const pos = position();
@@ -93,8 +93,11 @@
 			frame = own.frames.at(-1) ?? null;
 			return;
 		}
-		// Hold the last frame while a star KO twinkles there (the next highlight then starts a moment in).
-		if (twinkling && shownKey && shownKey !== clockKey && frames.length) return void (frame = frames.at(-1) ?? null);
+		const wanted = items[pos.index].startFrame + pos.at;
+		// A highlight's last frame is always shown (in OBS at 30 the clock can jump over it) and stays until its KO is
+		// done: what comes next then starts a moment in.
+		const last = frames.at(-1), now = frame?.frame ?? 0, left = (last?.frame ?? 0) - now;
+		if (shownKey && last && (shownKey !== clockKey || wanted < now) && (ending || (left > 0 && left < 4))) return void (frame = last);
 		const loaded = $highlightFrames[clockKey];
 		if (!loaded?.frames.length) return void ((frame = null), (shownKey = ''));
 		ownKey ??= clockKey;
@@ -102,7 +105,6 @@
 		settings = loaded.settings;
 		frames = loaded.frames;
 		// By frame number, so a frame missing from the replay doesn't shift the rest.
-		const wanted = items[pos.index].startFrame + pos.at;
 		frame = numbered(loaded.frames).get(wanted) ?? loaded.frames[Math.min(pos.at, loaded.frames.length - 1)];
 	}
 	/** When the current display frame is painted (wall clock ms, from the rAF timestamp). */
@@ -149,7 +151,7 @@
 <div class="replay {style.classValue}" style={`${stageColor && `--stage-color: ${stageColor}; `}${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`} data-trigger-value={clockKey}>
 	{#if frame && settings}
 		{#key shownKey}
-			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:twinkling />
+			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:ending />
 		{/key}
 		<!-- Context for the moment: players centred with percent + stocks, the timer and its last-5-seconds countdown -->
 		<LiveHud {settings} {frame} showScore={false} showNames={false} />

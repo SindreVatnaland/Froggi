@@ -28,7 +28,7 @@ paths:
 
 **Doubles conditions (`utils/doublesConditions.ts`, `test/unit/doublesConditions.test.ts`):** players come in slot order [T1P1, T2P1, T1P2, T2P2]; Player 1 / 2 conditions already mean each team's first player. "Team 1 / 2 Red / Blue / Green" is the color the players chose IN THE GAME (Melee's team id 0 / 1 / 2): Team 1 is the team with the lowest port, so never paint it red by its number.
 
-**Remount gotcha:** `Board` rebuilds every item object on each scene/overlay update, so never `{#key dataItem}` (object identity) inside an element — a remount during a visibility/scene out-animation leaves the old copy fading beside the new one (the doubled "GAME"). Key on content instead (`TextElement`: `JSON.stringify(dataItem)`).
+**Remount gotcha:** `Board` rebuilds every item object on each scene/overlay update, so never `{#key dataItem}` (object identity) inside an element — a remount during a visibility/scene out-animation leaves the old copy fading beside the new one (the doubled "GAME"). Key on content instead (`TextElement`: `JSON.stringify(dataItem)`). An element whose scene leaves stands still until it is gone: what has to go on then needs a root of its own (`KoArt.svelte`, `viewer.md`).
 
 **Outline:** `GridElements.svelte` gives every element a black text outline (`-webkit-text-stroke`) and children inherit it: a part with paper of its own (Bingo, Iron Man) sets it to 0.
 

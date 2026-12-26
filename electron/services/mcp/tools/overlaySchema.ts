@@ -319,7 +319,7 @@ InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters,
 **Colors in the game views** (Highlight Replay 2101, InGamePlayerRadarAnimated 3201, InGameLiveCamera 3202): what a player
 holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that player's color, like the character: the port's,
 in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
-orange, bolts yellow), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
+orange, bolts yellow; the explosion when somebody dies stays in their color), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
 
 **Visibility logic** — \`data.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
 when EVERY group matches; a group matches when ANY of its entries holds (1 = condition true, 2 =

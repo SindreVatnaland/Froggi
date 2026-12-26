@@ -7,6 +7,8 @@
 	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { GameStartTypeExtended } from '$lib/models/types/slippiData';
+	import { InGameState } from '$lib/models/enum';
+	import { gameState } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
@@ -28,6 +30,8 @@
 	}: Props = $props();
 
 	let hasGame = $derived(settings?.stageId != null && !!frame?.players);
+	// The last frame stays when the game is over.
+	let over = $derived($gameState !== InGameState.Running && $gameState !== InGameState.Paused);
 	let ownColors = $derived(dataItem?.data?.effectColors === 'own');
 	// The stage as on the radar with dots: the element's line, in its color and width.
 	let css = $derived(dataItem?.data?.css);
@@ -41,7 +45,7 @@
 	{#if defaultPreview}
 		<ReplayDemo {ownColors} stageEdge />
 	{:else if hasGame}
-		<GameStateRender {settings} {frame} {ownColors} stageEdge />
+		<GameStateRender {settings} {frame} {ownColors} lastFrame={over ? frame?.frame : null} stageEdge />
 	{/if}
 </div>
 

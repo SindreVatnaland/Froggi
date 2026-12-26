@@ -7,8 +7,7 @@
 	import type { FrameEntryType } from '../../../../../models/types/slippiTypes';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { GameStartTypeExtended } from '$lib/models/types/slippiData';
-	import { InGameState } from '$lib/models/enum';
-	import { gameState } from '$lib/utils/store.svelte';
+	import { gameShown } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
@@ -29,8 +28,7 @@
 		frame
 	}: Props = $props();
 
-	let live = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
-	let hasGame = $derived(live && settings?.stageId != null && !!frame?.players);
+	let hasGame = $derived($gameShown && settings?.stageId != null && !!frame?.players);
 	let ownColors = $derived(dataItem?.data?.effectColors === 'own');
 	// The stage has the element's line color: the app's own is too dark on most streams.
 	let line = $derived(`--stage-color: ${stageLine(dataItem?.data?.css?.stroke)}`);

@@ -60,7 +60,7 @@ export const line = (d: string, stroke: string, width: number, opacity?: number)
 /** In a player's color this one is light, dark or the color itself, whatever its own color is. */
 export const as = (tone: Tone, shape: Shape): Shape => ({ ...shape, tone });
 
-type Point = [number, number];
+export type Point = [number, number];
 export const polar = (radius: number, degrees: number): Point => [radius * Math.cos((degrees * Math.PI) / 180), radius * Math.sin((degrees * Math.PI) / 180)];
 export const path = (points: Point[], close = true) => `M${points.map(([x, y]) => `${r(x)} ${r(y)}`).join('L')}${close ? 'Z' : ''}`;
 export const oval = (rx: number, ry: number, x = 0, y = 0) => `M${r(x - rx)} ${r(y)}a${r(rx)} ${r(ry)} 0 1 0 ${r(2 * rx)} 0a${r(rx)} ${r(ry)} 0 1 0 ${r(-2 * rx)} 0Z`;

@@ -195,7 +195,7 @@ export function computeRenderData(
 	const characterData = actionMapByInternalId[state.internalCharacterId];
 	if (!characterData) return null;
 
-	const startState = opts.since?.start ?? getStartOfActionState(state, opts) ?? state;
+	const { start: startState, before } = begun(state, opts);
 	const actionName = actionNameById[state.actionStateId] as ActionName | undefined;
 	const named =
 		(actionName !== undefined ? characterData.animationMap.get(actionName) : undefined) ??
@@ -239,7 +239,7 @@ export function computeRenderData(
 			facing: facingDirection,
 			middle: characterData.shieldOffset[1] * characterData.scale,
 			rotation: isSpacieUpB(state) ? rotation * facingDirection : 0,
-			before: opts.since?.before ?? opts.getStateOnFrame?.(state.playerIndex, startState.frameNumber - 1)?.actionStateId,
+			before,
 		}),
 		outerColor:
 			startState.lCancelStatus === 2
@@ -353,14 +353,16 @@ export interface Seen {
 	before?: number;
 	previous?: ViewerPlayerState;
 }
+/** One action going on: its counter only goes up. Only a star KO's starts over, again and again. */
+const goesOn = (before: ViewerPlayerState, now: ViewerPlayerState) =>
+	before.actionStateId === now.actionStateId && (now.actionStateId <= 10 || before.actionStateFrameCounter <= now.actionStateFrameCounter);
 /** What a live view remembers of a player, one frame on. */
 export function follow(last: Seen | undefined, state: ViewerPlayerState): Seen {
 	if (last?.state.frameNumber === state.frameNumber) return last;
 	// The first frame, another game, or a jump back to before this action.
 	if (!last || state.frameNumber < last.start.frameNumber) return { state, start: state };
 	// Online the last frames come again, corrected: that isn't a new action.
-	const again = state.frameNumber < last.state.frameNumber;
-	const same = last.state.actionStateId === state.actionStateId && (again || last.state.actionStateFrameCounter <= state.actionStateFrameCounter);
+	const same = state.frameNumber < last.state.frameNumber ? last.state.actionStateId === state.actionStateId : goesOn(last.state, state);
 	const previous = [last.state, last.previous].find((s) => s && s.frameNumber < state.frameNumber);
 	return { state, previous, ...(same ? { start: last.start, before: last.before } : { start: state, before: last.state.actionStateId }) };
 }
@@ -396,15 +398,15 @@ function getStartOfActionState(
 	// eslint-disable-next-line no-constant-condition
 	while (true) {
 		const test = opts.getStateOnFrame(state.playerIndex, earliest.frameNumber - 1);
-		if (
-			!test ||
-			test.actionStateId !== earliest.actionStateId ||
-			test.actionStateFrameCounter > earliest.actionStateFrameCounter
-		) {
-			return earliest;
-		}
+		if (!test || !goesOn(test, earliest)) return earliest;
 		earliest = test;
 	}
+}
+
+/** When this action began, and the action before it (undefined: nobody saw it begin). */
+export function begun(state: ViewerPlayerState, opts: RenderOptions) {
+	const start = opts.since?.start ?? getStartOfActionState(state, opts) ?? state;
+	return { start, before: opts.since?.before ?? opts.getStateOnFrame?.(state.playerIndex, start.frameNumber - 1)?.actionStateId };
 }
 
 function getDamageFlyRollRotation(state: ViewerPlayerState, prev: ViewerPlayerState | undefined): number {

@@ -7,7 +7,7 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 	import { scoreByPort } from '$lib/utils/sides';
-	import { assetPacks, currentPlayers, gameFrame, gameSettings, gameState, isElectron, urls } from '$lib/utils/store.svelte';
+	import { assetPacks, currentPlayers, gameFrame, gameSettings, gameShown, gameState, isElectron, urls } from '$lib/utils/store.svelte';
 	import { onMount } from 'svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -21,10 +21,11 @@
 
 	let playing = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
 	// Every second frame: 30 pictures a second are enough here, and a phone shows this page too. None while nobody looks.
+	// The game's last one always: the KO that ends it begins there.
 	let frame: FrameEntryType | null = $state.raw(null);
 	onMount(() =>
 		gameFrame.subscribe((now) => {
-			if (playing && !document.hidden && now?.players && (!frame || now.frame < frame.frame || now.frame > frame.frame + 1)) frame = now;
+			if ($gameShown && !document.hidden && now?.players && (!playing || !frame || now.frame < frame.frame || now.frame > frame.frame + 1)) frame = now;
 		}),
 	);
 
@@ -34,8 +35,9 @@
 	let byPort = $derived(Object.fromEntries(sides.flatMap((side, i) => side.map((p) => [p.playerIndex, teams ? p.displayName : names[i]]))));
 	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
 
-	watch(() => playing, (now) => {
-		if (!now) frame = null;
+	watch(() => [playing, $gameShown], () => {
+		if (!$gameShown) frame = null;
+		else if (!playing && frame) frame = $gameFrame ?? null;
 	});
 </script>
 

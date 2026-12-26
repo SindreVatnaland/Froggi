@@ -1,6 +1,8 @@
+import { as, between, flat, line, path, star, type Point, type Shape } from './shapes';
+
 /**
  * KO effects for the live game viewer (GameStateRender), like Melee's. Dead action states:
- *  0–3   DeadDown / DeadLeft / DeadRight / DeadUp   → "blast": a beam of the player's colour fired from the blast zone into the stage
+ *  0–3   DeadDown / DeadLeft / DeadRight / DeadUp   → "blast": a column of light from the blast zone into the stage
  *  4–5   DeadUpStar / DeadUpStarIce                → "star": the player flies into the background (shrinking) for
  *        STAR_FRAMES, then a star twinkles where they ended up
  *  6–10  DeadUpFall… (flying into the screen)       → no effect
@@ -10,11 +12,11 @@ export type KoKind = 'blast' | 'star';
 export const koKind = (actionStateId: number | null | undefined): KoKind | null =>
 	actionStateId == null || actionStateId < 0 ? null : actionStateId <= 3 ? 'blast' : actionStateId <= 5 ? 'star' : null;
 
-/** Frames a star KO flies into the background before it twinkles — Melee takes the stock (and ends the game on
- *  the last one) exactly 131 frames after the star KO starts (measured on the sample replays); the player stays
- *  in the star state for 176, so the twinkle (KO_DURATION_MS.star ≈ 42 frames) ends just before the respawn.
- *  The viewer twinkles on the frame the stock count drops; this is the fallback when that isn't seen. */
+/** Frames a star KO flies into the background before it twinkles: Melee takes the stock (and ends the game on
+ *  the last one) exactly 131 frames after the star KO starts (measured on the sample replays). */
 export const STAR_FRAMES = 131;
+/** Frames each drawing takes. The player is gone for longer (60 after a blast, 176 after a star KO): nothing is cut, nothing stays. */
+export const KO_FRAMES: Record<KoKind, number> = { blast: 42, star: 42 };
 
 /** A star-KO'd player's size over the flight: 60 % of full size at the start, 10 % when the star twinkles. */
 export const STAR_START_SCALE = 0.6;
@@ -59,29 +61,11 @@ export function starEnd(start: { x: number; y: number }, zone: Rect): { x: numbe
 	return { x: Math.min(zone.xMax, Math.max(zone.xMin, x)), y };
 }
 
-export interface KoPlayer {
-	playerIndex: number;
+export interface Ko {
+	kind: KoKind;
 	actionStateId: number;
 	x: number;
 	y: number;
-}
-
-export interface KoStart extends KoPlayer {
-	kind: KoKind;
-}
-
-/**
- * Players that ENTERED a dead state since the previous frame. A player already dead when first seen
- * (viewer opened mid-KO) does not count — `prev` has no entry for them yet.
- */
-export function detectKos(prev: Record<number, number | undefined>, players: KoPlayer[]): KoStart[] {
-	const out: KoStart[] = [];
-	for (const p of players) {
-		const kind = koKind(p.actionStateId);
-		const before = prev[p.playerIndex];
-		if (kind && before !== undefined && !koKind(before)) out.push({ ...p, kind });
-	}
-	return out;
 }
 
 /** World-space rectangle (y up). */
@@ -96,11 +80,11 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /**
  * Where an effect is drawn (world space) and which way a blast points (degrees, 0 = right, 90 = up).
- * `ko.x / ko.y` = the player's last position (the frame before the KO). Blast: there (kept inside the
- * stage's blast zones `blast`, else the view), aimed back at the stage — the death state says which side.
+ * `ko.x / ko.y` = where the player crossed the line. Blast: there (kept inside the stage's blast zones `blast`,
+ * else the view), aimed back at the stage: the death state says which side.
  * Star: where the player ended up after flying into the background, kept in view.
  */
-export function koPlacement(ko: KoStart, view: Rect, blast?: Rect | null, margin = 0.06): { x: number; y: number; angle: number } {
+export function koPlacement(ko: Ko, view: Rect, blast?: Rect | null, margin = 0.06): { x: number; y: number; angle: number } {
 	const mx = (view.xMax - view.xMin) * margin;
 	const my = (view.yMax - view.yMin) * margin;
 	const inside = { xMin: view.xMin + mx, xMax: view.xMax - mx, yMin: view.yMin + my, yMax: view.yMax - my };
@@ -110,5 +94,31 @@ export function koPlacement(ko: KoStart, view: Rect, blast?: Rect | null, margin
 	return { ...at, angle: ko.actionStateId === 0 ? 90 : ko.actionStateId === 1 ? 0 : ko.actionStateId === 3 ? -90 : 180 };
 }
 
-/** How long each effect stays on screen (ms). */
-export const KO_DURATION_MS: Record<KoKind, number> = { blast: 1100, star: 700 };
+/** A blast is Melee's column of light, from the line into the stage, pointing right, its end torn. Each strip of it: its lower and upper edge
+ *  across the column (-1 to 1), and how far its tip and the notch above it reach. */
+const STRIPS: [number, number, number, number][] = [[-1, -0.62, 0.62, 0.44], [-0.62, -0.18, 0.87, 0.62], [-0.18, 0.24, 1, 0.66], [0.24, 0.68, 0.8, 0.5], [0.68, 1, 0.56, 0.36]];
+/** `open`: how much of its width is left (1 to 0, the outer strips go first). `from`: where it begins, when the last of it leaves the line (then pointed behind too). */
+const column = (reach: number, half: number, open: number, from: number) => {
+	const strips = STRIPS.map(([low, high, tip, notch]) => ({ low: Math.max(low, -open), high: Math.min(high, open), tip, notch })).filter(({ low, high, tip }) => high > low && tip * reach > from);
+	if (!strips.length) return '';
+	const x = (n: number) => Math.max(from, n * reach), edge = strips.flatMap(({ low, high, tip, notch }, i) => [[x(tip), ((low + high) / 2) * half], [x(i < strips.length - 1 ? notch : notch * 0.8), high * half]] as Point[]);
+	return path([[from - Math.min(from, 34), 0], [from, strips[0].low * half], [x(0.36), strips[0].low * half], ...edge, [from, strips.at(-1)!.high * half]]);
+};
+/** Two small stars beside it: where, how large, and the frame they begin. */
+const sparks = (age: number, size: number) =>
+	[[66, 26, 8, 8], [134, -23, 6.5, 14]].map(([x, y, radius, from]) => { const s = Math.sin(Math.PI * between(age, from, from + 26)); return s > 0 ? star(4, radius * s * size, 0.3, 90 + age * 2, x, y) : ''; }).join('');
+/** A big shape with its dark edge outside, so that its tips stay sharp. */
+const inked = (d: string, width: number): Shape[] => [line(d, '#141414', width * 2), flat(d, '#f97316')];
+
+/** A KO's drawing, `age` frames old (none when it is over), for `inColor`: the player's color, light where it is hot. */
+export function koArt(kind: KoKind, age: number): Shape[] {
+	if (age < 0 || age >= KO_FRAMES[kind]) return [];
+	if (kind === 'star') {
+		const size = age < 14 ? 1 - (1 - (age + 1) / 15) ** 3 : 1 - between(age, 14, KO_FRAMES.star) ** 1.6, turn = 90 + age;
+		return [...inked(star(4, 18 * size, 0.3, turn), 1.2), as('light', flat(star(4, 10.5 * size, 0.32, turn), '#fde047'))];
+	}
+	const reach = 200 * (1 - (1 - between(age, -1, 6)) ** 3), half = 17 * (0.55 + 0.45 * between(age, -1, 5));
+	const open = 1 - between(age, 13, 38) ** 0.9, from = reach * between(age, 20, 41) ** 1.7;
+	const light = column(reach * 0.88, half * 0.55, open - 0.25 * between(age, 8, 24), from) + sparks(age, 0.5);
+	return [...inked(column(reach, half, open, from) + sparks(age, 1), 0.9), ...(light ? [as('light', flat(light, '#fde047'))] : [])];
+}
