@@ -43,7 +43,7 @@ import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
 import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
-import { flattenState, minigameFlowState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
+import { flattenState, minigameFlowState, TEAM_COLORS, timeOf, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
@@ -1229,7 +1229,7 @@ export class FlowService {
 				ngrok: this.messageHandler.getNgrokUrl() ?? null,
 				players: isPlayed(strike) && fromOutside ? `${fromOutside}/set/station?k=${this.storeStrike.getKey('set')}` : null,
 			},
-			time: { now: Date.now(), today: new Date().setHours(0, 0, 0, 0) },
+			time: timeOf(Date.now()),
 		};
 	}
 

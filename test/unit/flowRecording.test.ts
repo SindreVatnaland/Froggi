@@ -146,6 +146,7 @@ describe('recording from a flow', () => {
 	});
 
 	it('names every system takes', () => {
+		expect(forFile('Nova vs Kite 2026-12-26 13:05')).toBe('Nova vs Kite 2026-12-26 13.05');
 		expect(['CON', 'nul', 'com1', 'Con vs Nul', '..', ' .a. ', 'tab\there', 'Nova: "GG"?'].map(forFile)).toEqual(['CON_', 'nul_', 'com1_', 'Con vs Nul', '', 'a', 'tab here', 'Nova GG']);
 	});
 

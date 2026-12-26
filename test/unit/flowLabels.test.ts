@@ -73,7 +73,7 @@ describe('plain names for the values of flows', () => {
 		const groups = stateValues(SAMPLE_GAME_STATE);
 		const rows = (list: ValueGroup[]): string[] => list.flatMap((g) => [...g.rows.map((r) => r.key), ...rows(g.groups)]);
 		expect(rows(groups).sort()).toEqual(Object.keys(state).sort());
-		expect(groups.map((g) => g.name)).toEqual(['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Froggi and OBS']);
+		expect(groups.map((g) => g.name)).toEqual(['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS']);
 		expect(groups.slice(0, 2).map((g) => g.hint)).toEqual(['Nova', 'Kite']);
 		expect(groups[0].rows.slice(0, 4).map((r) => [r.name, r.label])).toEqual([['Name', 'Player 1 name'], ['Character', 'Player 1 character'], ['Percent', 'Player 1 percent'], ['Stocks left', 'Player 1 stocks left']]);
 		// A game with other players than the example: what is empty now is there too.

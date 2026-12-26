@@ -69,6 +69,8 @@ describe('flow engine', () => {
 	it('compare condition: numbers as numbers, else text; keys filled from trigger + state', () => {
 		expect(compareValues('9', '<', '10')).toBe(true); // not text order
 		expect(compareValues('Fox', '==', 'fox')).toBe(true);
+		// A time and a date compare as they are read, also a time typed without its zero.
+		expect([compareValues('13:05', '>', '9:00'), compareValues('09:30', '<', '9:45'), compareValues('09:00', '==', '9:00'), compareValues('2026-12-26', '>', '2026-09-30')]).toEqual([true, true, true, true]);
 		expect(compareValues('Battlefield', 'contains', 'field')).toBe(true);
 		expect(compareValues('', '>=', '0')).toBe(false); // empty is text, '' < '0'
 		const c = { type: 'compare' as const, left: '{{state.players.1.percent}}', op: '>=' as const, right: '100' };

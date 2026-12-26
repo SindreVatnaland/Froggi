@@ -1,9 +1,9 @@
 import fs from 'fs';
 import path from 'path';
 
-/** A name every system takes: no folders, nothing Windows forbids, no dots or spaces at the ends. */
+/** A name every system takes: no folders, nothing Windows forbids (a time becomes "13.05"), no dots or spaces at the ends. */
 export const forFile = (name: string) =>
-	name.replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_');
+	name.replace(/(\d):(?=\d)/g, '$1.').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').replace(/^[. ]+|[. ]+$/g, '').replace(/^(con|prn|aux|nul|com\d|lpt\d)$/i, '$1_');
 
 /**
  * Gives a file another name in its folder and returns where it is now. Never over another file: "Nova vs Kite 2.mp4".

@@ -43,7 +43,9 @@
 	// Public addresses stay hidden here, like everywhere else. A flow still gets the real one.
 	const hideLinks = (st: typeof SAMPLE_GAME_STATE | undefined) =>
 		st && { ...st, links: mapValues(st.links, (link) => (link ? 'hidden' : null)) };
-	let now = $derived(open ? stateValues(hideLinks(live ? $flowGameState : SAMPLE_GAME_STATE)) : []);
+	// The date and the time are real also before the first game.
+	let shown = $derived(live ? $flowGameState : { ...SAMPLE_GAME_STATE, time: $flowGameState?.time ?? SAMPLE_GAME_STATE.time });
+	let now = $derived(open ? stateValues(hideLinks(shown)) : []);
 	let before = $derived([
 		...(own.length ? [{ title: 'From the cards before', rows: own.map((key) => ({ key, name: names.label(key), label: names.label(key), about: names.about(key), value: names.about(key) })), groups: [] }] : []),
 		...(open ? triggers : []).map((t) => ({ title: `When ${TRIGGERS.find((x) => x.type === t)?.when ?? t}`, ...triggerValues(triggerSchema(t, SAMPLE_TOKENS).filter((r) => !own.includes(r.key))) })),

@@ -188,14 +188,18 @@ const ROWS: Row[] = [
 	['lastGame.lrasInitiatorIndex', 'Last game', 'Port of who quit, minus 1', 'Port of who quit the last game, minus 1', '0 = port 1, 3 = port 4, -1 = nobody quit'],
 	['lastGame.stage.id', 'Last game', 'Stage number', 'Stage number of the last game'],
 
+	['time.date', 'Date and time', 'Date', undefined, 'Year, month and day'],
+	['time.clock', 'Date and time', 'Time', undefined, 'On a 24-hour clock'],
+	['time.dateTime', 'Date and time', 'Date and time'],
+	['time.now', 'Date and time', 'Now in milliseconds', undefined, 'To calculate with'],
+	['time.today', 'Date and time', 'Start of today', undefined, 'Midnight, in milliseconds'],
+
 	['scene', 'Froggi and OBS', "Froggi's scene", undefined, 'waitingForDolphin, menu, inGame, postGame, postSet, rankChange or strikePhase'],
 	['obs.scene', 'Froggi and OBS', 'OBS scene'],
 	['obs.replayBuffer', 'Froggi and OBS', 'Is the replay buffer on'],
 	['replay.file', 'Froggi and OBS', "This game's replay", undefined, 'For a list the Highlight Replay element plays'],
 	['links.tailscale', 'Froggi and OBS', 'Tailscale address'],
 	['links.ngrok', 'Froggi and OBS', 'ngrok address'],
-	['time.now', 'Froggi and OBS', 'Time now', undefined, 'In milliseconds'],
-	['time.today', 'Froggi and OBS', 'Start of today', undefined, 'Midnight, in milliseconds'],
 ];
 const BY_KEY = new Map(ROWS.map((row, order) => [row[0], { row, order }]));
 const STAGES = SAMPLE_GAME_STATE.strike?.stages ?? {};
@@ -299,7 +303,7 @@ export function triggerValues(schema: { key: string; label: string; meaning: str
 	return { rows: rows.slice(0, shown), groups: rows.length > shown ? [{ name: 'More', hint: '', rows: rows.slice(shown), groups: [] }] : [] };
 }
 
-const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Froggi and OBS'];
+const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS'];
 
 /** The whole game state in groups for "Insert a value". Every value is there, also the ones that are empty right now. */
 export function stateValues(state?: FlowGameState): ValueGroup[] {
@@ -322,12 +326,13 @@ export function stateValues(state?: FlowGameState): ValueGroup[] {
 		g.rows.push({ key, name, label, about, value: now[key] ?? null });
 	}
 	const hint = (...parts: unknown[]) => parts.filter((p) => p !== null && p !== undefined && p !== '').join(', ');
-	const { stage, match, score, startgg, strike, minigame } = state ?? SAMPLE_GAME_STATE;
+	const { stage, match, score, startgg, strike, minigame, time } = state ?? SAMPLE_GAME_STATE;
 	const hints: Record<string, string> = {
 		Game: hint(stage?.name, match.gameNumber && `game ${match.gameNumber}`),
 		Set: hint(`${score[1] ?? 0}-${score[2] ?? 0}`, match.bestOf && `best of ${match.bestOf}`),
 		'Bingo and Iron Man': minigame ? hint(`${minigame.mine} of ${minigame.goal} ${minigame.unit}`) : '',
 		'start.gg': startgg ? hint(startgg.name, strike?.round) : '',
+		'Date and time': time.dateTime,
 	};
 	// A numbered group and a stage: its first value says which one it is.
 	const fillHints = (groups: ValueGroup[], parent: string) => {

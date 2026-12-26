@@ -1,4 +1,4 @@
-import { flattenState, isStateKey, SAMPLE_GAME_STATE } from '../../frontend/src/lib/utils/flowState';
+import { flattenState, isStateKey, SAMPLE_GAME_STATE, timeOf } from '../../frontend/src/lib/utils/flowState';
 import { gameStartTokens, knownKeyCheck } from '../../frontend/src/lib/utils/flowEngine';
 
 describe('flow game state', () => {
@@ -15,6 +15,12 @@ describe('flow game state', () => {
 		expect(isStateKey('state.players.1.nope')).toBe(false);
 		expect(isStateKey('state.players')).toBe(false); // a branch, not a value
 		expect(isStateKey('players.1.name')).toBe(false); // trigger key, not state
+	});
+
+	it("the date and the time are this computer's, with every zero", () => {
+		const morning = new Date(2026, 0, 5, 9, 4, 59).getTime();
+		expect(timeOf(morning)).toEqual({ date: '2026-01-05', clock: '09:04', dateTime: '2026-01-05 09:04', now: morning, today: new Date(2026, 0, 5).getTime() });
+		expect([new Date(2026, 11, 31, 0, 0), new Date(2026, 11, 31, 23, 59)].map((d) => timeOf(d.getTime()).dateTime)).toEqual(['2026-12-31 00:00', '2026-12-31 23:59']);
 	});
 
 	it('game start keys: players in slot order and rules', () => {
