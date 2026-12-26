@@ -157,9 +157,15 @@
 <script>
   // The picture beside a list follows the row under the pointer or the keyboard.
   document.querySelectorAll('.pair').forEach((pair) => {
-    const rows = [...pair.querySelectorAll('.row')], views = pair.querySelector('.view').children;
+    const [rows, views] = [...pair.children].map((side) => [...side.children]); // (each picture has a .row of its own: its bar)
     const show = (row) => rows.forEach((r, i) => { r.classList.toggle('on', r === row); views[i].hidden = r !== row; });
-    rows.forEach((row) => ['pointerenter', 'focus'].forEach((on) => row.addEventListener(on, () => show(row))));
+    let soon;
+    rows.forEach((row) => {
+      row.addEventListener('focus', () => show(row));
+      // Only where the pointer rests: on its way to the picture it crosses other rows.
+      row.addEventListener('pointerenter', () => { soon = setTimeout(show, 150, row); });
+      row.addEventListener('pointerleave', () => clearTimeout(soon));
+    });
   });
 </script>
 <script id="downloads">

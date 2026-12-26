@@ -92,6 +92,28 @@ describe('site feature pages', () => {
 		for (const page of [index, read('docs/features/share-live-game.html')]) expect(page).toMatch(/class="address">[\w.-]+\.example\/live<\/span><\/p><div class="viewer"/);
 	});
 
+	it('the picture beside a list: one for every row, the one the pointer rests on, and it stays on the way to its "Read more"', () => {
+		const index = read('docs/index.html'), pairs = index.split('<div class="pair">').slice(1).map((html) => html.slice(0, html.indexOf('</section>')).split('<div class="view"'));
+		const code = /<script>\s*(\/\/ The picture beside a list[\s\S]*?)<\/script>/.exec(index)![1];
+		expect(pairs.length).toBeGreaterThan(3);
+		jest.useFakeTimers();
+		for (const [list, view] of pairs) {
+			const hears = () => { const on: Record<string, () => void> = {}; return { hidden: false, classList: { toggle() {} }, addEventListener: (what: string, then: () => void) => void (on[what] = then), on }; };
+			const rows = (list.match(/<a class="row/g) ?? []).map(hears), views = (view.match(/<a href=/g) ?? []).map(hears), shown = () => views.flatMap(({ hidden }, i) => (hidden ? [] : [i]));
+			expect(views.length).toBe(rows.length);
+			new Function('document', code)({ querySelectorAll: () => [{ children: [{ children: rows }, { children: views }] }] });
+			rows.forEach((row, i) => {
+				row.on.pointerenter(); jest.advanceTimersByTime(200); row.on.pointerleave();
+				rows.forEach((other) => { other.on.pointerenter(); jest.advanceTimersByTime(100); other.on.pointerleave(); });
+				jest.advanceTimersByTime(1000);
+				expect(shown()).toEqual([i]);
+			});
+			rows[1].on.focus();
+			expect(shown()).toEqual([1]);
+		}
+		jest.useRealTimers();
+	});
+
 	it('how little sharing a game takes stands before the game, on the front page and its own', () => {
 		for (const page of [read('docs/index.html'), read('docs/features/share-live-game.html')]) {
 			const at = ['Open Froggi', 'Share your link', 'Play Slippi like usual', 'data-froggi-viewer'].map((words) => page.indexOf(words));
