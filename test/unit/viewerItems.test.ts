@@ -90,6 +90,8 @@ const drawings = (name: string) => file(OWN[name] ?? name.toLowerCase());
 const playing = characterNameByInternalId.slice(0, 27) as readonly string[];
 const post = (name: string, actionStateId: number, more = {}) => ({ playerIndex: 0, internalCharacterId: who(name), actionStateId, actionStateCounter: 5, positionX: 0, positionY: 0, facingDirection: 1, shieldSize: 60, ...more });
 const drawn = (name: string, action: number, more = {}, opts = {}) => computeRenderData(toViewerState(post(name, action, more), undefined, 10), drawings(name), opts)!;
+/** With the table of hands, as the page draws it. */
+const withHands = (name: string, action: number, more = {}) => drawn(name, action, more, { hands: (file('hands') as unknown as Record<string, Hands>)[OWN[name] ?? name.toLowerCase()] });
 
 describe('bodies in the game view', () => {
 	it('nobody disappears: every state up to 340 has a pose, except where the player really is gone', () => {
@@ -140,6 +142,23 @@ describe('bodies in the game view', () => {
 		expect(seen('Samus', 63)).toEqual(expect.arrayContaining([12, 16, 20, 24, 28]));
 		// Their elbow only burns on whoever it hits.
 		expect([...seen('Captain Falcon', 60), ...seen('Ganondorf', 60), ...seen('Captain Falcon', 66)]).toEqual([]);
+	});
+
+	it("Peach swings a club, a pan or a racket, and Judge holds up its number, which is never mirrored", () => {
+		const at = (name: string, action: number, more = {}) => withHands(name, action, { actionStateCounter: 20, ...more });
+		// The state says which: in real games 349 does 13 or 17 %, 350 17 % and 351 12 %, as the game has it for the club, the pan and the racket.
+		const things = [349, 350, 351].map((action) => at('Peach', action));
+		expect(new Set(things.map(({ effect }) => JSON.stringify(effect!.shapes))).size).toBe(3);
+		for (const { effect, hands } of things) expect(Math.hypot(effect!.x - hands![0]!.x, effect!.y - hands![0]!.y)).toBeLessThan(0.001);
+		const left = at('Peach', 349, { facingDirection: -1 }).effect!;
+		expect([left.flip, left.x + things[0].effect!.x, left.turn - things[0].effect!.turn].map((n) => +(+n).toFixed(3))).toEqual([1, 0, 0]);
+		expect(drawn('Peach', 349, { actionStateCounter: 20 }).effect).toBeNull(); // the table isn't there (yet)
+
+		const numbers = Array.from({ length: 18 }, (_, i) => at('Mr. Game & Watch', 355 + i).effect!.shapes[1].d);
+		expect(new Set(numbers.slice(0, 9)).size).toBe(9);
+		expect(numbers.slice(9)).toEqual(numbers.slice(0, 9)); // in the air
+		expect(numbers[0].match(/[ML]/g)).toEqual(['M', 'L']); // 1 is one stroke
+		expect(at('Mr. Game & Watch', 363, { facingDirection: -1 }).effect).toMatchObject({ flip: false, shapes: [{}, { d: numbers[8] }] });
 	});
 
 	it('without a history, a live view still knows where Firefox was aimed', () => {
@@ -287,7 +306,7 @@ describe('what somebody holds is in their hand', () => {
 
 describe("in a player's color", () => {
 	const RED = getPlayerColor(0, {}), used = (shapes: Shape[]) => [...new Set(shapes.flatMap((s) => [s.fill, s.stroke]).filter((c) => c && c !== 'none'))];
-	const effects = playing.flatMap((name) => Array.from({ length: 540 }, (_, action) => drawn(name, action, { actionStateCounter: 9 }).effect?.shapes ?? []));
+	const effects = playing.flatMap((name) => Array.from({ length: 540 }, (_, action) => [9, 20].flatMap((actionStateCounter) => withHands(name, action, { actionStateCounter }).effect?.shapes ?? [])));
 	const items = Object.entries(SEEN).flatMap(([kind, states]) => states.flatMap((state) => [70, 20, 4].map((expirationTimer) => itemArt(item(Number(kind), state, { expirationTimer }), { frame: 100, owner: { ...owner, color: RED } })?.shapes ?? [])));
 
 	it('everything a player holds, throws and does has at most three tones of one color, and the same shapes', () => {

@@ -3,9 +3,9 @@
  * character and action state; everything moves with the frames into that action. Items draw themselves (itemArt.ts).
  */
 import { egg } from './itemArt';
-import type { ViewerPlayerState } from './renderData';
+import type { RenderData, ViewerPlayerState } from './renderData';
 import { characterNameByInternalId } from './ids';
-import { as, between, blast, box, chance, clamp, dot, fire, fireball, flat, lightning, line, oval, path, polar, r, solid, sparks, star, wave, type Art, type Drawing, type Point, type Shape } from './shapes';
+import { as, between, blast, box, chance, clamp, dot, fire, fireball, flat, lightning, line, NOBODY, oval, path, polar, r, solid, sparks, star, wave, type Art, type Drawing, type Point, type Shape } from './shapes';
 
 export type BodyArt = Art & { behind: boolean };
 
@@ -20,6 +20,10 @@ interface Move {
 	rotation: number;
 	/** How high its middle is. */
 	middle: number;
+	/** The hand that holds things, and the way something long in it points. Not known before the table of hands is there. */
+	hand: { x: number; y: number; turn: number } | null;
+	/** The color it is drawn in. */
+	color: string;
 }
 /** Placed from the feet, +x is the way the character faces. `behind`: the body is drawn over it. */
 type Draw = (m: Move) => (Drawing & { behind?: boolean }) | null;
@@ -132,6 +136,25 @@ const missile: Draw = ({ action, before, frame, c }) =>
 const coins: Draw = during(3, 26, ({ c }, o) => ({ x: 5, opacity: o, shapes: [0, 1, 2].map((n) => { const p = ((c + n * 5) % 15) / 15; return solid(oval(0.35 + 1.1 * Math.abs(wave(c, 12, n / 3)), 1.5, n * 1.6 - 1, 15 + 7 * p - 5 * p * p), '#facc15'); }) }));
 const float: Draw = ({ frame }) => ({ behind: true, opacity: 0.6, shapes: glitter(4, 11, 3, frame, '#f9a8d4', -1) });
 
+/** What Peach takes out for her forward smash, from the hand on: as long as it reaches in the game, the club farthest. The state says which. */
+const CLUB = [solid(box(-1.2, -0.35, 10, 0.7), '#cbd5e1'), solid('M8.2 -0.7H10L11 2.8Q9 3.6 8.2 1.6Z', '#57534e')];
+const PAN = [solid(box(-1.2, -0.45, 4.6, 0.9), '#a16207'), solid(dot(3.3, 6.2), '#57534e'), line(dot(2.4, 6.2), '#141414', 0.35), as('light', line('M4.8 1Q5.6 1.9 6.8 1.8', '#d6d3d1', 0.5))];
+const RACKET = [
+	solid(box(-1.2, -0.45, 4.6, 0.9), '#a16207'),
+	line('M4.6 -1.9V1.9M6 -2.5V2.5M7.4 -2.5V2.5M8.8 -1.9V1.9M3.4 0H10M4 -1.3H9.4M4 1.3H9.4', '#f5f5f4', 0.3),
+	line(oval(3.4, 2.7, 6.7), '#141414', 1.4),
+	line(oval(3.4, 2.7, 6.7), '#dc2626', 0.8),
+];
+const swung = (shapes: Shape[]): Draw => during(1, 46, ({ hand }, o) => hand && { ...hand, opacity: o, shapes });
+
+/** Mr. Game & Watch's Judge: the number he got, on the sign he holds up while the hammer (an item) falls. Straight strokes, like on the old handhelds. */
+const NUMBERS = ['ct cb', 'lt rt rm lm lb rb', 'lt rt rb lb|lm rm', 'lt lm rm|rt rb', 'rt lt lm rm rb lb', 'rt lt lb rb rm lm', 'lt rt rb', 'lm lt rt rb lb lm rm', 'rm lm lt rt rb lb'].map((strokes) =>
+	strokes.split('|').map((stroke) => path(stroke.split(' ').map(([x, y]) => [{ l: -1.5, c: 0, r: 1.5 }[x]!, { b: 2.3, m: 4.9, t: 7.5 }[y]!]), false)).join(''),
+);
+const JUDGE = Array.from({ length: 18 }, (_, i) => 355 + i);
+/** Never mirrored: a number has to be read. */
+const sign: Draw = during(16, 49, ({ action, hand, color }, o) => hand && { x: hand.x, y: hand.y, flip: false, behind: true, opacity: o, shapes: [{ d: box(-0.4, -1, 0.8, 2.2) + box(-3.1, 1, 6.2, 7.8), fill: color, stroke: '#000000', width: 0.2 }, line(NUMBERS[(action - JUDGE[0]) % 9], WHITE, 1.05)] }, 2);
+
 const inEgg = (size: number): Draw => ({ c }) => ({ y: size, turn: 5 * wave(c, 16), shapes: egg(size) });
 /** Yoshi's Egg Roll. */
 const rolling: Draw = ({ frame }) => ({ y: 7, turn: -frame * 13, shapes: egg(7) });
@@ -170,17 +193,20 @@ const BY_CHARACTER: Record<string, Moves> = {
 	Kirby: [[[50], during(9, 40, ({ frame, middle }, o) => ({ x: 3, y: middle, opacity: o, behind: true, shapes: fireball(7, 21, frame, FIRE) }))], [[386, 390], slash(true)], [[387, 391], slash(false)], [[394, 397], stone]],
 	// His shield is an egg.
 	Yoshi: [[[341, 342, 344], inEgg(8.5)], [[357, 358, 361, 362], rolling]],
-	Peach: [[[66], magic(15, 22, 9, 8, 9, 10)], [[341, 344, 345, 346, 347, 348], float]],
+	Peach: [[[66], magic(15, 22, 9, 8, 9, 10)], [[349], swung(CLUB)], [[350], swung(PAN)], [[351], swung(RACKET)], [[341, 344, 345, 346, 347, 348], float]],
+	'Mr. Game & Watch': [[JUDGE, sign]],
 };
 /** What happens to anybody: eaten by Yoshi, frozen, put to sleep, dizzy. */
 const ANYBODY: Moves = [[[277, 332], inEgg(7)], [[325], frozen], [[297, 298], ({ frame, middle }) => ({ shapes: asleep(middle * 1.5, frame) })], [[211], dizzy]];
 const index = (moves: Moves) => new Map(moves.flatMap(([actions, draw]) => actions.map((a) => [a, draw] as const)));
 const anybody = index(ANYBODY), byCharacter = Object.fromEntries(Object.entries(BY_CHARACTER).map(([name, moves]) => [name, index(moves)]));
 
-export function bodyArt(state: ViewerPlayerState, { facing, middle, rotation, before }: { facing: number; middle: number; rotation: number; before?: number }): BodyArt | null {
+export function bodyArt(state: ViewerPlayerState, { facing, middle, rotation, before, hands, color = NOBODY }: { facing: number; middle: number; rotation: number; before?: number; hands?: RenderData['hands']; color?: string }): BodyArt | null {
 	const draw = byCharacter[characterNameByInternalId[state.internalCharacterId]]?.get(state.actionStateId) ?? anybody.get(state.actionStateId);
-	const drawn = draw?.({ action: state.actionStateId, before, c: Math.max(0, state.actionStateFrameCounter), frame: state.frameNumber, rotation, middle });
+	const [held, , end] = hands ?? [];
+	const hand = held ? { x: (held.x - state.xPosition) * facing, y: held.y - state.yPosition, turn: end ? (Math.atan2(end.y - held.y, (end.x - held.x) * facing) * 180) / Math.PI : 0 } : null;
+	const drawn = draw?.({ action: state.actionStateId, before, c: Math.max(0, state.actionStateFrameCounter), frame: state.frameNumber, rotation, middle, hand, color });
 	if (!drawn) return null;
-	const { x = 0, y = 0, turn = 0, size = 1, opacity = 1, behind = false, shapes } = drawn;
-	return { x: state.xPosition + x * facing, y: state.yPosition + y, flip: facing < 0, turn, size, opacity: clamp(opacity), behind, shapes };
+	const { x = 0, y = 0, flip = facing < 0, turn = 0, size = 1, opacity = 1, behind = false, shapes } = drawn;
+	return { x: state.xPosition + x * facing, y: state.yPosition + y, flip, turn, size, opacity: clamp(opacity), behind, shapes };
 }

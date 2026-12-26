@@ -229,6 +229,7 @@ export function computeRenderData(
 		: startState.facingDirection;
 
 	const innerColor = getPlayerColor(state.playerIndex, opts);
+	const hands = handsAt(opts.hands?.[animationName], frameIndex, state, facingDirection, rotation);
 
 	return {
 		playerState: state,
@@ -240,6 +241,8 @@ export function computeRenderData(
 			middle: characterData.shieldOffset[1] * characterData.scale,
 			rotation: isSpacieUpB(state) ? rotation * facingDirection : 0,
 			before,
+			hands,
+			color: innerColor,
 		}),
 		outerColor:
 			startState.lCancelStatus === 2
@@ -257,7 +260,7 @@ export function computeRenderData(
 		animationName,
 		characterData,
 		facing: facingDirection,
-		hands: handsAt(opts.hands?.[animationName], frameIndex, state, facingDirection, rotation),
+		hands,
 		invulnerable: state.hurtboxCollisionState !== 0,
 	};
 }
