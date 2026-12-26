@@ -19,6 +19,7 @@ copy('demo/sample-game.json', 'sample-game.json');
 copy('animations/hands.zip');
 const clip = JSON.parse(fs.readFileSync(path.join(STATIC, 'demo/sample-game.json'), 'utf8'));
 copy(`image/stages/${clip.settings.stageId}.png`);
+for (const rank of ['DIAMOND 2', 'MASTER 1']) copy(`image/rank-icons/${rank}.svg`); // ReplayDemo's RANKS
 // Same order as animationCache.ts (external character id → zip).
 const src = fs.readFileSync(path.join(here, '../src/lib/utils/viewer/animationCache.ts'), 'utf8');
 const zips = [...src.matchAll(/'\/animations\/([a-zA-Z]+\.zip)'/g)].map((m) => m[1]);

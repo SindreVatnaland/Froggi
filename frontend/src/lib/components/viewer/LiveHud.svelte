@@ -16,6 +16,8 @@
 		p2Index?: number;
 		/** By port; without one the names above, else P3 and P4. */
 		names?: Record<number, string>;
+		/** By port, in ranked games (`ranksByPort`). */
+		ranks?: Record<number, { rank: string; rating: number }>;
 		/** As the players stand below: `scoreByPort` (utils/sides). */
 		score?: number[];
 		/** Off for a lighter HUD (highlight replays): no set score, no names — players, percent, stocks, timer. */
@@ -23,6 +25,8 @@
 		showNames?: boolean;
 		/** Larger than on /live, for a small window. */
 		size?: number;
+		/** On a phone held upright one or two players are larger and stand further apart, or nobody can read their names. */
+		upright?: boolean;
 	}
 
 	let {
@@ -33,10 +37,12 @@
 		p1Index = 0,
 		p2Index = 1,
 		names = {},
+		ranks = {},
 		score = [0, 0],
 		showScore = true,
 		showNames = true,
-		size = 1
+		size = 1,
+		upright = false
 	}: Props = $props();
 
 	let width = $state(0);
@@ -54,8 +60,13 @@
 			name: names[p.playerIndex] || (p.playerIndex === p1Index ? p1Name : p.playerIndex === p2Index ? p2Name : `P${p.playerIndex + 1}`),
 			color: settings?.isTeams && p.teamId != null ? TEAM_COLOR[p.teamId] ?? '#fff' : PORT_COLOR[p.playerIndex] ?? '#fff',
 			post: frame?.players?.[p.playerIndex]?.post,
+			rank: ranks[p.playerIndex],
 		}))
 		.sort((a, b) => a.playerIndex - b.playerIndex));
+
+	let big = $derived(upright && players.length < 3 ? 1.5 : 1);
+	/** From one player to the next, in hundredths of the game's width. */
+	let step = $derived((players.some((p) => p.rank) ? 30 : 22) * big);
 
 	const pct = (post: { percent?: number | null } | null | undefined) =>
 		post?.percent != null ? Math.floor(post.percent) : 0;
@@ -74,7 +85,7 @@
 </script>
 
 <!-- --u: a hundredth of the window's shorter side. Measured here and not in cqmin, which the browser in OBS 30 doesn't know. -->
-<div class="live-hud-container" bind:clientWidth={width} bind:clientHeight={height} style="--u: {(Math.min(width, height) / 100) * size}px; --game: {Math.min(width, (height * 73) / 60)}px">
+<div class="live-hud-container" bind:clientWidth={width} bind:clientHeight={height} style="--u: {(Math.min(width, height) / 100) * size * big}px; --game: {Math.min(width, (height * 73) / 60)}px">
 	<div class="hud-top">
 		<div class="hud-timer">{clockText}</div>
 		{#if showScore}<div class="hud-score">{score?.[0] ?? 0} – {score?.[1] ?? 0}</div>{/if}
@@ -84,7 +95,7 @@
 	{/if}
 	<div class="hud-bottom">
 		{#each players as p, i (p.playerIndex)}
-			<div class="hud-player" style="left: {50 + (i - (players.length - 1) / 2) * 22}%; --c: {p.color}">
+			<div class="hud-player" style="left: {50 + (i - (players.length - 1) / 2) * step}%; --c: {p.color}">
 				<span class="hud-stocks">
 					{#each Array(4) as _, i}
 						{#if p.characterId != null}
@@ -96,6 +107,9 @@
 				</span>
 				{#key pct(p.post)}<span class="hud-percent">{pct(p.post)}<span class="hud-pct-sign">%</span></span>{/key}
 				{#if showNames}<span class="hud-name">{p.name}</span>{/if}
+				{#if p.rank}
+					<span class="hud-rank"><img src={viewerAsset(`/image/rank-icons/${p.rank.rank}.svg`)} alt="" />{p.rank.rank === 'UNRANKED' ? 'Unranked' : `${p.rank.rank[0]}${p.rank.rank.slice(1).toLowerCase()} (${Math.round(p.rank.rating)})`}</span>
+				{/if}
 			</div>
 		{/each}
 	</div>
@@ -130,6 +144,8 @@
 		font-size: calc(var(--name, 2.4) * var(--u)); color: var(--c); padding: 0.15em 0.2em; text-shadow: var(--edge);
 		max-width: 9.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 	}
+	.hud-rank { display: flex; align-items: center; gap: 0.35em; font-size: calc(var(--name, 2.4) * var(--u)); white-space: nowrap; }
+	.hud-rank img { width: 1.6em; height: 1.6em; }
 	.hud-percent {
 		font-size: calc(7 * var(--u)); text-shadow: var(--edge);
 		display: inline-block; transform-origin: center; animation: pct-pop 0.32s ease-out;

@@ -5,6 +5,7 @@
 	 * the host password. Meant to be opened via a shared ngrok/Tailscale URL.
 	 */
 	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown, minigame } from '$lib/utils/store.svelte';
+	import { ranksByPort } from '$lib/utils/gamePredicates';
 	import { scoreByPort } from '$lib/utils/sides';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
@@ -19,8 +20,12 @@
 
 	let p1Index = $derived($currentPlayers?.[0]?.playerIndex ?? 0);
 	let p2Index = $derived($currentPlayers?.[1]?.playerIndex ?? 1);
+	let width = $state(0);
+	let height = $state(0);
 	let names = $derived(Object.fromEntries(($currentPlayers ?? []).map((p) => [p.playerIndex, p.displayName])));
 </script>
+
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
 
 <main class="live-root" class:playing={hasGame}>
 	{#if hasGame}
@@ -28,7 +33,7 @@
 		<div class="live-stage">
 			<GameStateRender {settings} {frame} camera="live" stageEdge />
 		</div>
-		<LiveHud {settings} {frame} {names} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} showScore={!$minigame?.onStream} />
+		<LiveHud {settings} {frame} {names} ranks={ranksByPort(settings, $currentPlayers)} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} showScore={!$minigame?.onStream} upright={height > width} />
 	{:else}
 		<div class="live-idle">
 			<img src="/icon.png" alt="Froggi" class="idle-icon" />

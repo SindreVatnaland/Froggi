@@ -1,5 +1,6 @@
-import { findSettingsPlayer, getGameScore, getPlayerSlot, getWinnerIndex, didPlayerWin, isDisconnectEnding } from '../../frontend/src/lib/utils/gamePredicates';
+import { findSettingsPlayer, getGameScore, getPlayerSlot, getWinnerIndex, didPlayerWin, isDisconnectEnding, ranksByPort } from '../../frontend/src/lib/utils/gamePredicates';
 import type { GameStats, Player } from '../../frontend/src/lib/models/types/slippiData';
+import type { GameStartType } from '../../frontend/src/lib/models/types/slippiTypes';
 
 // Minimal GameStats: `players` = [port index, connect code]; the winner is set via placements,
 // or `lras` = the port index that quit. Different end stocks so the game is never a tie.
@@ -135,5 +136,22 @@ describe('swapped sides (Edit set)', () => {
 			}) as unknown as GameStats;
 		expect(getGameScore([teams(0), teams(0)])).toEqual([2, 0]); // red (teamId 0) = Team 1
 		expect(getGameScore([teams(0, { swapped: true }), teams(0)])).toEqual([0, 2]);
+	});
+});
+
+describe('rank and rating in the live game (ranksByPort)', () => {
+	const player = (playerIndex: number, rank?: string, rating = 0) => ({ playerIndex, rank: { current: rank ? { rank, rating } : undefined } }) as unknown as Player;
+	const game = (mode: string) => ({ matchInfo: { matchId: `mode.${mode}-2026-12-26T12:00:00.00-0` } }) as unknown as GameStartType;
+	const players = [player(2, 'MASTER 1', 2231.7), player(0, 'DIAMOND 2', 2104.4)];
+
+	it('is there by port in a ranked game, in no other one', () => {
+		expect(ranksByPort(game('ranked'), players)).toEqual({ 0: { rank: 'DIAMOND 2', rating: 2104.4 }, 2: { rank: 'MASTER 1', rating: 2231.7 } });
+		for (const mode of ['unranked', 'direct', 'teams']) expect(ranksByPort(game(mode), players)).toEqual({});
+		expect(ranksByPort(null, players)).toEqual({});
+	});
+
+	it('leaves out who has none yet: it comes a moment after the names, or not at all', () => {
+		expect(ranksByPort(game('ranked'), [player(0, 'GOLD 1', 1500), player(1)])).toEqual({ 0: { rank: 'GOLD 1', rating: 1500 } });
+		expect(ranksByPort(game('ranked'), null)).toEqual({});
 	});
 });

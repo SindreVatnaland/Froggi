@@ -147,6 +147,10 @@ export const getGameMode = (settings: GameStartType | null): GameStartMode => {
     return settings?.matchInfo?.matchId?.match(/mode\.(\w+)/)?.at(1) as GameStartMode ?? "local";
 }
 
+/** What the live game says about each player in a ranked game, by port. Nothing in any other game. */
+export const ranksByPort = (settings: GameStartType | null, players: Player[] | null | undefined): Record<number, { rank: string; rating: number }> =>
+    Object.fromEntries(getGameMode(settings) !== 'ranked' ? [] : (players ?? []).flatMap(({ playerIndex, rank }) => rank?.current ? [[playerIndex, rank.current]] : []));
+
 
 export const getComboCount = (postFrame: PostFrameUpdateType | undefined) => {
     if (isNil(postFrame)) return false;

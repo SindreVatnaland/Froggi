@@ -7,6 +7,7 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
+	import { ranksByPort } from '$lib/utils/gamePredicates';
 	import { scoreByPort } from '$lib/utils/sides';
 	import { assetPacks, currentPlayers, gameFrame, gameSettings, gameShown, gameState, isElectron, minigame, urls } from '$lib/utils/store.svelte';
 	import { onMount } from 'svelte';
@@ -46,7 +47,7 @@
 	{#if frame && $gameSettings?.stageId != null}
 		<StageBehind stageId={$gameSettings.stageId} />
 		<div class="game"><GameStateRender settings={$gameSettings} {frame} camera="live" stageEdge /></div>
-		<LiveHud settings={$gameSettings} {frame} names={byPort} score={scoreByPort($currentPlayers, score)} showScore={!$minigame?.onStream} />
+		<LiveHud settings={$gameSettings} {frame} names={byPort} ranks={ranksByPort($gameSettings, $currentPlayers)} score={scoreByPort($currentPlayers, score)} showScore={!$minigame?.onStream} />
 		{#if $gameState === InGameState.Paused}<span class="tag tag-warning paused">Paused</span>{/if}
 	{:else}
 		<div class="sides">

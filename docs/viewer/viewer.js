@@ -11769,65 +11769,74 @@ l5 = /* @__PURE__ */ r("<g class=\"viewer-stage edge svelte-1bcaflu\"><!></g>"),
 	code: "\n	/* Invulnerable / intangible (e.g. respawn platform) — vague opacity blink. */.char-invuln.svelte-1bcaflu { animation: svelte-1bcaflu-invuln-blink 0.5s ease-in-out infinite;}\n	@keyframes svelte-1bcaflu-invuln-blink {\n		0%, 100% { opacity: 1; }\n		50% { opacity: 0.45; }\n	}\n\n	/* A star-KO'd player spins around the middle of what is drawn (its bounding box), whatever the character. */.star-spin.svelte-1bcaflu {transform-box:fill-box;transform-origin:center;}\n\n	/* Stage rendered as thin outlines so the character renders read clearly. The radar shows the whole stage in a\n	   small box: it asks for wider, solid lines (--stage-width, --stage-solid). An element has its own color (--stage-color). */.viewer-stage.svelte-1bcaflu polyline {fill:none;stroke:var(--stage-color, var(--secondary-color, #888));stroke-width:var(--stage-width, 1.5);opacity:var(--stage-solid, 0.55);}.edge.svelte-1bcaflu polyline {stroke:#2a0714;stroke-width:calc(var(--stage-width, 1.5) + 0.8);}.viewer-stage.svelte-1bcaflu rect {fill:none;stroke:var(--stage-color, var(--secondary-color, #888));stroke-width:var(--stage-width, 0.5);opacity:var(--stage-solid, 0.2);}\n	/* The off-stage zone, inside the blast zones. */.viewer-stage.svelte-1bcaflu rect:last-child {opacity:calc(var(--stage-solid, 0.4) / 2);}"
 }, 
 // src/lib/components/viewer/LiveHud.svelte
-t7 = /* @__PURE__ */ n("<div class=\"hud-score svelte-14r75ge\"> </div>"), n7 = /* @__PURE__ */ n("<div class=\"hud-countdown svelte-14r75ge\"> </div>"), r7 = /* @__PURE__ */ n("<img alt=\"\"/>"), i7 = /* @__PURE__ */ n("<span></span>"), a7 = /* @__PURE__ */ n("<span class=\"hud-percent svelte-14r75ge\"> <span class=\"hud-pct-sign svelte-14r75ge\">%</span></span>"), o7 = /* @__PURE__ */ n("<span class=\"hud-name svelte-14r75ge\"> </span>"), s7 = /* @__PURE__ */ n("<div class=\"hud-player svelte-14r75ge\"><span class=\"hud-stocks svelte-14r75ge\"></span> <!> <!></div>"), c7 = /* @__PURE__ */ n("<div class=\"live-hud-container svelte-14r75ge\"><div class=\"hud-top svelte-14r75ge\"><div class=\"hud-timer svelte-14r75ge\"> </div> <!></div> <!> <div class=\"hud-bottom svelte-14r75ge\"></div></div>"), l7 = {
+t7 = /* @__PURE__ */ n("<div class=\"hud-score svelte-14r75ge\"> </div>"), n7 = /* @__PURE__ */ n("<div class=\"hud-countdown svelte-14r75ge\"> </div>"), r7 = /* @__PURE__ */ n("<img alt=\"\"/>"), i7 = /* @__PURE__ */ n("<span></span>"), a7 = /* @__PURE__ */ n("<span class=\"hud-percent svelte-14r75ge\"> <span class=\"hud-pct-sign svelte-14r75ge\">%</span></span>"), o7 = /* @__PURE__ */ n("<span class=\"hud-name svelte-14r75ge\"> </span>"), s7 = /* @__PURE__ */ n("<span class=\"hud-rank svelte-14r75ge\"><img alt=\"\" class=\"svelte-14r75ge\"/> </span>"), c7 = /* @__PURE__ */ n("<div class=\"hud-player svelte-14r75ge\"><span class=\"hud-stocks svelte-14r75ge\"></span> <!> <!> <!></div>"), l7 = /* @__PURE__ */ n("<div class=\"live-hud-container svelte-14r75ge\"><div class=\"hud-top svelte-14r75ge\"><div class=\"hud-timer svelte-14r75ge\"> </div> <!></div> <!> <div class=\"hud-bottom svelte-14r75ge\"></div></div>"), u7 = {
 	hash: "svelte-14r75ge",
-	code: "\n	/* As large as the live window it's placed in, and not the viewport. */.live-hud-container.svelte-14r75ge {position:absolute;inset:0;pointer-events:none;\n		/* An overlay element's text outline (-webkit-text-stroke) is inherited — on fonts whose glyphs overlap\n		   inside (6, 9 …) it draws lines through the numbers. The HUD has its own shadows instead. */-webkit-text-stroke:0;\n		/* The look of Froggi's HUD overlays, close to the game's own: white numbers with a black edge and a hard shadow. */--edge: 0.05em 0 #000, -0.05em 0 #000, 0 0.05em #000, 0 -0.05em #000, 0.035em 0.035em #000, -0.035em 0.035em #000,\n			0.035em -0.035em #000, -0.035em -0.035em #000, 0.1em 0.09em #000;font-family:'Roboto Bold Italic', system-ui, sans-serif;font-weight:800;font-synthesis:none;color:#fff;line-height:1;text-shadow:var(--edge);}.hud-top.svelte-14r75ge {position:absolute;top:calc(2 * var(--u));left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:calc(0.8 * var(--u));}\n	/* Players stay within a 73:60 (the game's) width in the middle — a wide box doesn't scatter them. */.hud-bottom.svelte-14r75ge {position:absolute;left:50%;transform:translateX(-50%);width:var(--game);bottom:calc(2.5 * var(--u));height:calc(15 * var(--u));}.hud-player.svelte-14r75ge {position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:calc(0.4 * var(--u));}.hud-name.svelte-14r75ge {font-size:calc(var(--name, 2.4) * var(--u));color:var(--c);padding:0.15em 0.2em;text-shadow:var(--edge);max-width:9.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.hud-percent.svelte-14r75ge {font-size:calc(7 * var(--u));text-shadow:var(--edge);display:inline-block;transform-origin:center; animation: svelte-14r75ge-pct-pop 0.32s ease-out;}.hud-pct-sign.svelte-14r75ge {font-size:0.55em;text-shadow:var(--edge);}.hud-stocks.svelte-14r75ge {display:flex;gap:calc(0.5 * var(--u));}.stock-icon.svelte-14r75ge {width:calc(2.6 * var(--u));height:calc(2.6 * var(--u));object-fit:contain;}.stock-icon--lost.svelte-14r75ge {opacity:0.2;filter:grayscale(1);}.stock-dot.svelte-14r75ge {width:calc(1.4 * var(--u));height:calc(1.4 * var(--u));border-radius:50%;background:rgba(255,255,255,0.15);}.stock-dot--on.svelte-14r75ge {background:var(--c);box-shadow:0 0 calc(1.2 * var(--u)) var(--c);}.hud-timer.svelte-14r75ge {font-size:calc(5 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-score.svelte-14r75ge {font-size:calc(3 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-countdown.svelte-14r75ge {position:absolute;left:50%;top:42%;transform:translate(-50%, -50%);font-size:calc(18 * var(--u));text-shadow:var(--edge);\n		animation: svelte-14r75ge-countdown-pop 1s ease-out forwards;}\n	@keyframes svelte-14r75ge-countdown-pop {\n		0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }\n		15% { transform: translate(-50%, -50%) scale(1); opacity: 1; }\n		80% { opacity: 1; }\n		100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }\n	}\n\n	/* Quick pop + shake when the percent changes (re-mounted via {#key}). */\n	@keyframes svelte-14r75ge-pct-pop {\n		0% { transform: scale(1); }\n		25% { transform: scale(1.28) translateX(calc(-0.5 * var(--u))); }\n		50% { transform: scale(1.16) translateX(calc(0.5 * var(--u))); }\n		75% { transform: scale(1.08) translateX(calc(-0.3 * var(--u))); }\n		100% { transform: scale(1); }\n	}"
+	code: "\n	/* As large as the live window it's placed in, and not the viewport. */.live-hud-container.svelte-14r75ge {position:absolute;inset:0;pointer-events:none;\n		/* An overlay element's text outline (-webkit-text-stroke) is inherited — on fonts whose glyphs overlap\n		   inside (6, 9 …) it draws lines through the numbers. The HUD has its own shadows instead. */-webkit-text-stroke:0;\n		/* The look of Froggi's HUD overlays, close to the game's own: white numbers with a black edge and a hard shadow. */--edge: 0.05em 0 #000, -0.05em 0 #000, 0 0.05em #000, 0 -0.05em #000, 0.035em 0.035em #000, -0.035em 0.035em #000,\n			0.035em -0.035em #000, -0.035em -0.035em #000, 0.1em 0.09em #000;font-family:'Roboto Bold Italic', system-ui, sans-serif;font-weight:800;font-synthesis:none;color:#fff;line-height:1;text-shadow:var(--edge);}.hud-top.svelte-14r75ge {position:absolute;top:calc(2 * var(--u));left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:calc(0.8 * var(--u));}\n	/* Players stay within a 73:60 (the game's) width in the middle — a wide box doesn't scatter them. */.hud-bottom.svelte-14r75ge {position:absolute;left:50%;transform:translateX(-50%);width:var(--game);bottom:calc(2.5 * var(--u));height:calc(15 * var(--u));}.hud-player.svelte-14r75ge {position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:calc(0.4 * var(--u));}.hud-name.svelte-14r75ge {font-size:calc(var(--name, 2.4) * var(--u));color:var(--c);padding:0.15em 0.2em;text-shadow:var(--edge);max-width:9.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.hud-rank.svelte-14r75ge {display:flex;align-items:center;gap:0.35em;font-size:calc(var(--name, 2.4) * var(--u));white-space:nowrap;}.hud-rank.svelte-14r75ge img:where(.svelte-14r75ge) {width:1.6em;height:1.6em;}.hud-percent.svelte-14r75ge {font-size:calc(7 * var(--u));text-shadow:var(--edge);display:inline-block;transform-origin:center; animation: svelte-14r75ge-pct-pop 0.32s ease-out;}.hud-pct-sign.svelte-14r75ge {font-size:0.55em;text-shadow:var(--edge);}.hud-stocks.svelte-14r75ge {display:flex;gap:calc(0.5 * var(--u));}.stock-icon.svelte-14r75ge {width:calc(2.6 * var(--u));height:calc(2.6 * var(--u));object-fit:contain;}.stock-icon--lost.svelte-14r75ge {opacity:0.2;filter:grayscale(1);}.stock-dot.svelte-14r75ge {width:calc(1.4 * var(--u));height:calc(1.4 * var(--u));border-radius:50%;background:rgba(255,255,255,0.15);}.stock-dot--on.svelte-14r75ge {background:var(--c);box-shadow:0 0 calc(1.2 * var(--u)) var(--c);}.hud-timer.svelte-14r75ge {font-size:calc(5 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-score.svelte-14r75ge {font-size:calc(3 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-countdown.svelte-14r75ge {position:absolute;left:50%;top:42%;transform:translate(-50%, -50%);font-size:calc(18 * var(--u));text-shadow:var(--edge);\n		animation: svelte-14r75ge-countdown-pop 1s ease-out forwards;}\n	@keyframes svelte-14r75ge-countdown-pop {\n		0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }\n		15% { transform: translate(-50%, -50%) scale(1); opacity: 1; }\n		80% { opacity: 1; }\n		100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }\n	}\n\n	/* Quick pop + shake when the percent changes (re-mounted via {#key}). */\n	@keyframes svelte-14r75ge-pct-pop {\n		0% { transform: scale(1); }\n		25% { transform: scale(1.28) translateX(calc(-0.5 * var(--u))); }\n		50% { transform: scale(1.16) translateX(calc(0.5 * var(--u))); }\n		75% { transform: scale(1.08) translateX(calc(-0.3 * var(--u))); }\n		100% { transform: scale(1); }\n	}"
 }, 
 // src/lib/components/viewer/StageBehind.svelte
-u7 = /* @__PURE__ */ n("<div class=\"layer svelte-1eeymft\"><div class=\"picture svelte-1eeymft\"></div></div>"), d7 = /* @__PURE__ */ n("<div class=\"behind svelte-1eeymft\"><!></div>"), f7 = {
+d7 = /* @__PURE__ */ n("<div class=\"layer svelte-1eeymft\"><div class=\"picture svelte-1eeymft\"></div></div>"), f7 = /* @__PURE__ */ n("<div class=\"behind svelte-1eeymft\"><!></div>"), p7 = {
 	hash: "svelte-1eeymft",
 	code: "\n	/* The box cuts it, so it reaches a pixel further: nothing shines through between the ground and the box's border. */.behind.svelte-1eeymft {position:absolute;inset:-1px;background:#0b0e13;}\n	/* will-change: a layer of its own, so the blur is drawn once and not with every frame of the game. */.layer.svelte-1eeymft {height:100%;overflow:hidden;will-change:transform;}\n	/* A background and not an <img>: a stage without a picture must not show the sign of a broken one. */.picture.svelte-1eeymft {width:100%;height:100%;background-position:center;background-size:cover;filter:blur(var(--blur)) brightness(var(--light)) saturate(1.25);transform:scale(1.06);}\n	/* The game lies on top of it. */.behind.svelte-1eeymft + svg {position:absolute;inset:0;}\n	/* The picture fills the box, so the thin lines around the game's zone would only be lines across it. */.behind.svelte-1eeymft + svg .viewer-stage rect {display:none;}"
 }, 
 // src/lib/components/viewer/ReplayDemo.svelte
-p7 = /* @__PURE__ */ n("<!> <!>", 1), m7 = /* @__PURE__ */ n("<div class=\"replay-loading svelte-1grn34r\">Loading demo…</div>"), h7 = /* @__PURE__ */ n("<div class=\"replay-controls svelte-1grn34r\"><button class=\"btn text-sm h-8 px-4 border-secondary rounded\"> </button> <input type=\"range\" min=\"0\" class=\"replay-scrub svelte-1grn34r\"/> <span class=\"replay-frame svelte-1grn34r\"> </span></div>"), g7 = /* @__PURE__ */ n("<div class=\"replay-demo svelte-1grn34r\"><div><!> <!></div> <!></div>"), _7 = {
+m7 = /* @__PURE__ */ n("<!> <!>", 1), h7 = /* @__PURE__ */ n("<div class=\"replay-loading svelte-1grn34r\">Loading demo…</div>"), g7 = /* @__PURE__ */ n("<div class=\"replay-controls svelte-1grn34r\"><button class=\"btn text-sm h-8 px-4 border-secondary rounded\"> </button> <input type=\"range\" min=\"0\" class=\"replay-scrub svelte-1grn34r\"/> <span class=\"replay-frame svelte-1grn34r\"> </span></div>"), _7 = /* @__PURE__ */ n("<div class=\"replay-demo svelte-1grn34r\"><div><!> <!></div> <!></div>"), e9 = {
 	hash: "svelte-1grn34r",
 	code: ".replay-demo.svelte-1grn34r {display:flex;flex-direction:column;gap:0.6rem;width:100%;height:100%;}.replay-stage.svelte-1grn34r {position:relative;flex:1;min-height:0;}\n	/* Light words and lines on the dark ground, in both looks. */.dark.svelte-1grn34r {--secondary-color: #d1d1d1;color:#d1d1d1;}.replay-loading.svelte-1grn34r {position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;opacity:0.5;font-size:0.85rem;}.replay-controls.svelte-1grn34r {display:flex;align-items:center;gap:0.75rem;}.replay-scrub.svelte-1grn34r {flex:1;}.replay-frame.svelte-1grn34r {font-size:0.75rem;opacity:0.5;min-width:3rem;text-align:right;}"
 };
-function e9(e, t) {
-	an(t, !0), sm(e, _7);
-	let n = z(t, "src", 3, "/demo/sample-game.json"), r = z(t, "autoplay", 3, !0), i = z(t, "loop", 3, !0), a = z(t, "controls", 3, !1), o = z(t, "camera", 3, "static"), s = z(t, "hud", 3, !1), c = z(t, "ownColors", 3, !1), l = z(t, "stageEdge", 3, !1), u = z(t, "stageBehind", 3, !0), d = /* @__PURE__ */ ea(null), f = /* @__PURE__ */ ea(0), p = /* @__PURE__ */ ea(!1), m = /* @__PURE__ */ new Map(), h = null, g = 0, _ = 0, v = 1e3 / 60, y = (e, t) => {
+function t9(e, t) {
+	an(t, !0), sm(e, e9);
+	let n = z(t, "src", 3, "/demo/sample-game.json"), r = z(t, "autoplay", 3, !0), i = z(t, "loop", 3, !0), a = z(t, "controls", 3, !1), o = z(t, "camera", 3, "static"), s = z(t, "hud", 3, !1), c = z(t, "ownColors", 3, !1), l = z(t, "stageEdge", 3, !1), u = z(t, "stageBehind", 3, !0), d = /* @__PURE__ */ ea(null), f = /* @__PURE__ */ ea(0), p = /* @__PURE__ */ ea(!1), m = /* @__PURE__ */ new Map(), h = null, g = 0, _ = 0, v = 1e3 / 60, y = {
+		0: {
+			rank: "DIAMOND 2",
+			rating: 2104
+		},
+		1: {
+			rank: "MASTER 1",
+			rating: 2232
+		}
+	}, b = (e, t) => {
 		let n = m.get(t)?.players[e];
 		return n?.post ? ox(n.post, n.pre ?? void 0, t) : void 0;
 	};
-	function b(e) {
+	function x(e) {
 		if (F(d)) {
 			for (g ||= e, _ += e - g, g = e; _ >= v;) if (_ -= v, oa(f), F(f) >= F(d).frames.length) {
 				if (i()) A(f, 0);
 				else {
-					A(f, F(d).frames.length - 1), ee();
+					A(f, F(d).frames.length - 1), te();
 					return;
 				}
 			}
-			h = requestAnimationFrame(b);
+			h = requestAnimationFrame(x);
 		}
 	}
-	function x() {
-		!F(p) && F(d) && (A(p, !0), g = 0, _ = 0, h = requestAnimationFrame(b));
-	}
 	function ee() {
-		A(p, !1), h != null && cancelAnimationFrame(h), h = null;
+		!F(p) && F(d) && (A(p, !0), g = 0, _ = 0, h = requestAnimationFrame(x));
 	}
 	function te() {
-		F(p) ? ee() : x();
+		A(p, !1), h != null && cancelAnimationFrame(h), h = null;
+	}
+	function S() {
+		F(p) ? te() : ee();
 	}
 	uh(async () => {
 		try {
 			let e = await (await fetch(n())).json();
-			m = new Map(e.frames.map((e) => [e.frame ?? 0, e])), A(d, e), dv(e.settings.players.filter(Boolean).map((e) => dx(e.characterId ?? 0, e.characterId ?? 0))), r() && x();
+			m = new Map(e.frames.map((e) => [e.frame ?? 0, e])), A(d, e), dv(e.settings.players.filter(Boolean).map((e) => dx(e.characterId ?? 0, e.characterId ?? 0))), r() && ee();
 		} catch (e) {
 			console.warn("[ReplayDemo] failed to load", n(), e);
 		}
 	}), function(e) {
 		nn === null && ut({ name: "onDestroy" }), uh(() => () => hd(e));
-	}(ee);
-	let S = /* @__PURE__ */ E(() => F(d)?.frames[F(f)]);
-	var ne = g7(), re = eo(ne);
-	let C;
-	var ie = eo(re), ae = (e) => {
+	}(te);
+	let ne = /* @__PURE__ */ E(() => F(d)?.frames[F(f)]);
+	var re = _7(), C = eo(re);
+	let ie;
+	var ae = eo(C), oe = (e) => {
 		{
 			let t = /* @__PURE__ */ E(() => F(d)?.settings.stageId);
 			(function(e, t) {
-				an(t, !0), sm(e, f7);
+				an(t, !0), sm(e, p7);
 				let n = {
 					3: .8,
 					12: .8,
@@ -11837,8 +11846,8 @@ function e9(e, t) {
 					31: 1.25,
 					32: 1.1
 				}, r = /* @__PURE__ */ ea(0), i = /* @__PURE__ */ ea(0);
-				var a = d7(), o = eo(a), s = (e) => {
-					var a = u7(), o = j(a);
+				var a = f7(), o = eo(a), s = (e) => {
+					var a = d7(), o = j(a);
 					hs((e, r) => um(o, `--blur: ${e ?? ""}px; --light: ${n[t.stageId] ?? .5}; background-image: url(${r ?? ""})`), [() => Math.max(F(r), F(i)) * .0065, () => sv(`/image/stages/${t.stageId}.png`)]), L(e, a);
 				};
 				op(o, (e) => {
@@ -11849,11 +11858,11 @@ function e9(e, t) {
 			} });
 		}
 	};
-	op(ie, (e) => {
-		u() && e(ae);
+	op(ae, (e) => {
+		u() && e(oe);
 	});
-	var oe = M(ie, 2), se = (e) => {
-		var t = p7(), n = to(t);
+	var se = M(ae, 2), ce = (e) => {
+		var t = m7(), n = to(t);
 		{
 			let e = /* @__PURE__ */ E(() => l() || u());
 			(function(e, t) {
@@ -12261,9 +12270,9 @@ function e9(e, t) {
 					return F(d).settings;
 				},
 				get frame() {
-					return F(S);
+					return F(ne);
 				},
-				getStateOnFrame: y,
+				getStateOnFrame: b,
 				get camera() {
 					return o();
 				},
@@ -12279,45 +12288,46 @@ function e9(e, t) {
 			{
 				let t = /* @__PURE__ */ E(() => F(d).settings.players?.[0]?.playerIndex ?? 0), n = /* @__PURE__ */ E(() => F(d).settings.players?.[1]?.playerIndex ?? 1);
 				(function(e, t) {
-					an(t, !0), sm(e, l7);
-					let n = z(t, "p1Name", 3, "Player 1"), r = z(t, "p2Name", 3, "Player 2"), i = z(t, "p1Index", 3, 0), a = z(t, "p2Index", 3, 1), o = z(t, "names", 19, () => ({})), s = z(t, "score", 19, () => [0, 0]), c = z(t, "showScore", 3, !0), l = z(t, "showNames", 3, !0), u = z(t, "size", 3, 1), d = /* @__PURE__ */ ea(0), f = /* @__PURE__ */ ea(0), p = [
+					an(t, !0), sm(e, u7);
+					let n = z(t, "p1Name", 3, "Player 1"), r = z(t, "p2Name", 3, "Player 2"), i = z(t, "p1Index", 3, 0), a = z(t, "p2Index", 3, 1), o = z(t, "names", 19, () => ({})), s = z(t, "ranks", 19, () => ({})), c = z(t, "score", 19, () => [0, 0]), l = z(t, "showScore", 3, !0), u = z(t, "showNames", 3, !0), d = z(t, "size", 3, 1), f = z(t, "upright", 3, !1), p = /* @__PURE__ */ ea(0), m = /* @__PURE__ */ ea(0), h = [
 						"#ef4444",
 						"#3b82f6",
 						"#facc15",
 						"#22c55e"
-					], m = [
+					], g = [
 						"#ef4444",
 						"#3b82f6",
 						"#22c55e"
-					], h = /* @__PURE__ */ E(() => (t.settings?.players ?? []).filter((e) => e?.playerIndex != null).map((e) => ({
+					], _ = /* @__PURE__ */ E(() => (t.settings?.players ?? []).filter((e) => e?.playerIndex != null).map((e) => ({
 						...e,
 						port: e.playerIndex + 1,
 						name: o()[e.playerIndex] || (e.playerIndex === i() ? n() : e.playerIndex === a() ? r() : `P${e.playerIndex + 1}`),
-						color: t.settings?.isTeams && e.teamId != null ? m[e.teamId] ?? "#fff" : p[e.playerIndex] ?? "#fff",
-						post: t.frame?.players?.[e.playerIndex]?.post
-					})).sort((e, t) => e.playerIndex - t.playerIndex)), g = (e) => e?.percent == null ? 0 : Math.floor(e.percent), _ = (e) => Math.max(0, e?.stocksRemaining ?? 0), v = /* @__PURE__ */ E(() => function(e, t) {
+						color: t.settings?.isTeams && e.teamId != null ? g[e.teamId] ?? "#fff" : h[e.playerIndex] ?? "#fff",
+						post: t.frame?.players?.[e.playerIndex]?.post,
+						rank: s()[e.playerIndex]
+					})).sort((e, t) => e.playerIndex - t.playerIndex)), v = /* @__PURE__ */ E(() => f() && F(_).length < 3 ? 1.5 : 1), y = /* @__PURE__ */ E(() => (F(_).some((e) => e.rank) ? 30 : 22) * F(v)), b = (e) => e?.percent == null ? 0 : Math.floor(e.percent), x = (e) => Math.max(0, e?.stocksRemaining ?? 0), ee = /* @__PURE__ */ E(() => function(e, t) {
 						return e ? !t || t <= 0 ? e : Math.max(0, e - t / 60) : 480;
-					}(t.settings?.startingTimerSeconds, t.frame?.frame)), y = /* @__PURE__ */ E(() => `${Math.floor(F(v) / 60)}:${String(Math.floor(F(v) % 60)).padStart(2, "0")}`), b = /* @__PURE__ */ E(() => t.settings?.startingTimerSeconds && F(v) > 0 && F(v) <= 5 ? Math.ceil(F(v)) : null);
-					var x = c7(), ee = eo(x), te = eo(ee), S = j(te, !0), ne = M(te, 2), re = (e) => {
+					}(t.settings?.startingTimerSeconds, t.frame?.frame)), te = /* @__PURE__ */ E(() => `${Math.floor(F(ee) / 60)}:${String(Math.floor(F(ee) % 60)).padStart(2, "0")}`), S = /* @__PURE__ */ E(() => t.settings?.startingTimerSeconds && F(ee) > 0 && F(ee) <= 5 ? Math.ceil(F(ee)) : null);
+					var ne = l7(), re = eo(ne), C = eo(re), ie = j(C, !0), ae = M(C, 2), oe = (e) => {
 						var t = t7(), n = j(t);
-						hs(() => ep(n, `${s()?.[0] ?? 0} – ${s()?.[1] ?? 0}`)), L(e, t);
+						hs(() => ep(n, `${c()?.[0] ?? 0} – ${c()?.[1] ?? 0}`)), L(e, t);
 					};
-					op(ne, (e) => {
-						c() && e(re);
-					}), rt(ee);
-					var C = M(ee, 2), ie = (e) => {
+					op(ae, (e) => {
+						l() && e(oe);
+					}), rt(re);
+					var se = M(re, 2), ce = (e) => {
 						var t = hf();
-						cp(to(t), () => F(b), (e) => {
+						cp(to(t), () => F(S), (e) => {
 							var t = n7(), n = j(t, !0);
-							hs(() => ep(n, F(b))), L(e, t);
+							hs(() => ep(n, F(S))), L(e, t);
 						}), L(e, t);
 					};
-					op(C, (e) => {
-						F(b) && e(ie);
+					op(se, (e) => {
+						F(S) && e(ce);
 					});
-					var ae = M(C, 2);
-					nm(ae, 23, () => F(h), (e) => e.playerIndex, (e, t, n) => {
-						var r = s7(), i = eo(r);
+					var le = M(se, 2);
+					nm(le, 23, () => F(_), (e) => e.playerIndex, (e, t, n) => {
+						var r = c7(), i = eo(r);
 						nm(i, 20, () => [
 							,
 							,
@@ -12329,37 +12339,46 @@ function e9(e, t) {
 								let i;
 								hs((e, t) => {
 									i = cm(n, 1, "stock-icon svelte-14r75ge", null, i, { "stock-icon--lost": e }), R(n, "src", t);
-								}, [() => r >= _(F(t).post), () => sv(`/image/characters/${F(t).characterId}/0/stock.png`)]), L(e, n);
+								}, [() => r >= x(F(t).post), () => sv(`/image/characters/${F(t).characterId}/0/stock.png`)]), L(e, n);
 							}, c = (e) => {
 								var n = i7();
 								let i;
-								hs((e) => i = cm(n, 1, "stock-dot svelte-14r75ge", null, i, { "stock-dot--on": e }), [() => r < _(F(t).post)]), L(e, n);
+								hs((e) => i = cm(n, 1, "stock-dot svelte-14r75ge", null, i, { "stock-dot--on": e }), [() => r < x(F(t).post)]), L(e, n);
 							};
 							op(o, (e) => {
 								F(t).characterId == null ? e(c, -1) : e(s);
 							}), L(e, a);
 						}), rt(i);
 						var a = M(i, 2);
-						cp(a, () => g(F(t).post), (e) => {
+						cp(a, () => b(F(t).post), (e) => {
 							var n = a7(), r = eo(n, !0);
-							it(), rt(n), hs((e) => ep(r, e), [() => g(F(t).post)]), L(e, n);
+							it(), rt(n), hs((e) => ep(r, e), [() => b(F(t).post)]), L(e, n);
 						});
 						var o = M(a, 2), s = (e) => {
 							var n = o7(), r = j(n, !0);
 							hs(() => ep(r, F(t).name)), L(e, n);
 						};
 						op(o, (e) => {
-							l() && e(s);
-						}), rt(r), hs(() => um(r, `left: ${50 + (F(n) - (F(h).length - 1) / 2) * 22}%; --c: ${F(t).color ?? ""}`)), L(e, r);
-					}), rt(ae), rt(x), hs((e, t) => {
-						um(x, `--u: ${e ?? ""}px; --game: ${t ?? ""}px`), ep(S, F(y));
-					}, [() => Math.min(F(d), F(f)) / 100 * u(), () => Math.min(F(d), F(f) * 73 / 60)]), th(x, "clientWidth", (e) => A(d, e)), th(x, "clientHeight", (e) => A(f, e)), L(e, x), on();
+							u() && e(s);
+						});
+						var c = M(o, 2), l = (e) => {
+							var n = s7(), r = eo(n), i = M(r, 1, !0);
+							rt(n), hs((e, t) => {
+								R(r, "src", e), ep(i, t);
+							}, [() => sv(`/image/rank-icons/${F(t).rank.rank}.svg`), () => F(t).rank.rank === "UNRANKED" ? "Unranked" : `${F(t).rank.rank[0]}${F(t).rank.rank.slice(1).toLowerCase()} (${Math.round(F(t).rank.rating)})`]), L(e, n);
+						};
+						op(c, (e) => {
+							F(t).rank && e(l);
+						}), rt(r), hs(() => um(r, `left: ${50 + (F(n) - (F(_).length - 1) / 2) * F(y)}%; --c: ${F(t).color ?? ""}`)), L(e, r);
+					}), rt(le), rt(ne), hs((e, t) => {
+						um(ne, `--u: ${e ?? ""}px; --game: ${t ?? ""}px`), ep(ie, F(te));
+					}, [() => Math.min(F(p), F(m)) / 100 * d() * F(v), () => Math.min(F(p), F(m) * 73 / 60)]), th(ne, "clientWidth", (e) => A(p, e)), th(ne, "clientHeight", (e) => A(m, e)), L(e, ne), on();
 				})(e, lh({
 					get settings() {
 						return F(d).settings;
 					},
 					get frame() {
-						return F(S);
+						return F(ne);
 					},
 					get p1Index() {
 						return F(t);
@@ -12367,20 +12386,20 @@ function e9(e, t) {
 					get p2Index() {
 						return F(n);
 					}
-				}, () => s() === !0 ? {} : s()));
+				}, () => s() === !0 ? { ranks: y } : s()));
 			}
 		};
 		op(r, (e) => {
 			s() && e(i);
 		}), L(e, t);
-	}, ce = (e) => {
-		L(e, m7());
+	}, le = (e) => {
+		L(e, h7());
 	};
-	op(oe, (e) => {
-		F(d) && F(S) ? e(se) : e(ce, -1);
-	}), rt(re);
-	var le = M(re, 2), ue = (e) => {
-		var t = h7(), n = eo(t), r = j(n, !0), i = M(n, 2);
+	op(se, (e) => {
+		F(d) && F(ne) ? e(ce) : e(le, -1);
+	}), rt(C);
+	var ue = M(C, 2), fe = (e) => {
+		var t = g7(), n = eo(t), r = j(n, !0), i = M(n, 2);
 		(function(e) {
 			if (w) {
 				var t = !1, n = () => {
@@ -12400,24 +12419,24 @@ function e9(e, t) {
 		})(i);
 		var a = j(M(i, 2), !0);
 		rt(t), hs(() => {
-			ep(r, F(p) ? "Pause" : "Play"), R(i, "max", F(d).frames.length - 1), ep(a, F(S)?.frame ?? 0);
-		}), af("click", n, te), af("input", i, ee), hm(i, () => F(f), (e) => A(f, e)), L(e, t);
+			ep(r, F(p) ? "Pause" : "Play"), R(i, "max", F(d).frames.length - 1), ep(a, F(ne)?.frame ?? 0);
+		}), af("click", n, S), af("input", i, te), hm(i, () => F(f), (e) => A(f, e)), L(e, t);
 	};
-	op(le, (e) => {
-		a() && F(d) && e(ue);
-	}), rt(ne), hs(() => C = cm(re, 1, "replay-stage svelte-1grn34r", null, C, { dark: u() })), L(e, ne), on();
+	op(ue, (e) => {
+		a() && F(d) && e(fe);
+	}), rt(re), hs(() => ie = cm(C, 1, "replay-stage svelte-1grn34r", null, ie, { dark: u() })), L(e, re), on();
 }
 (function(e) {
 	for (var t = 0; t < e.length; t++) nf.add(e[t]);
 	for (var n of rf) n(e);
 })(["click", "input"]);
 // site-viewer/main.ts
-var t9 = import.meta.url.replace(/[^/]*$/, "");
-((e) => ov = e.replace(/\/$/, ""))(t9), document.querySelectorAll("[data-froggi-viewer]").forEach((e) => {
-	tp(e9, {
+var n9 = import.meta.url.replace(/[^/]*$/, "");
+((e) => ov = e.replace(/\/$/, ""))(n9), document.querySelectorAll("[data-froggi-viewer]").forEach((e) => {
+	tp(t9, {
 		target: e,
 		props: {
-			src: `${t9}sample-game.json`,
+			src: `${n9}sample-game.json`,
 			hud: !0,
 			camera: "live",
 			controls: !1

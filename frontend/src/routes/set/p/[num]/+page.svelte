@@ -116,6 +116,8 @@
 	let myChar = $derived(playerNum === 1 ? s?.characters?.p1 : s?.characters?.p2);
 	let oppChar = $derived(playerNum === 1 ? s?.characters?.p2 : s?.characters?.p1);
 	let strikesLeft = $derived(bansLeft(s) ?? 0);
+	/** Both have picked: from here on each sees what the other one plays. */
+	let met = $derived(myChar != null && oppChar != null);
 	let myPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p1 : s?.partnerCharacters?.p2);
 	let oppPartnerChar = $derived(playerNum === 1 ? s?.partnerCharacters?.p2 : s?.partnerCharacters?.p1);
 	let myMembers = $derived(s?.ruleset === 'doubles' ? (playerNum === 1 ? s?.teamMembers?.p1 : s?.teamMembers?.p2) ?? ['Player 1', 'Player 2'] : []);
@@ -189,6 +191,25 @@
 	});
 </script>
 
+{#snippet versus()}
+	<div class="char-vs">
+		{#each [[myName, myChar, myPartnerChar], [oppName, oppChar, oppPartnerChar]] as [name, char, partner], i}
+			{#if i}<span class="vs-label">vs</span>{/if}
+			{#if char != null}
+			<div class="char-vs-side">
+				<div class="char-vs-imgs">{#each [char, partner].filter((id) => id != null) as id}<img src="/image/characters/css/{id}.png" alt="" class="char-vs-img" />{/each}</div>
+				<span>{name}</span>
+			</div>
+			{/if}
+		{/each}
+	</div>
+{/snippet}
+
+<!-- Who plays what, small beside the names: from the moment both are known. -->
+{#snippet icons(char: number | null | undefined, partner: number | null | undefined)}
+	{#if met}{#each [char, partner].filter((id) => id != null) as id}<img src="/image/characters/{id}/0/stock.png" alt="" class="top-char" />{/each}{/if}
+{/snippet}
+
 <div class="player-root">
 
 	{#if over}
@@ -217,11 +238,13 @@
 			{:else}
 				<button class="top-name top-name--edit" title="Change your name" disabled={offline || phase === 'setComplete'} onclick={startEditName}>{myName}{#if phase !== 'setComplete'}{' '}<Pencil size={13} class="inline" />{/if}</button>
 			{/if}
+			{@render icons(myChar, myPartnerChar)}
 			<span class="top-pts pts-active">{(playerNum === 1 ? s?.score?.p1 : s?.score?.p2) ?? 0}</span>
 		</div>
 		<span class="top-sep">-</span>
 		<div class="top-score top-score--opp">
 			<span class="top-pts">{(playerNum === 1 ? s?.score?.p2 : s?.score?.p1) ?? 0}</span>
+			{@render icons(oppChar, oppPartnerChar)}
 			<span class="top-name">{oppName}</span>
 		</div>
 	</div>
@@ -266,6 +289,7 @@
 		{:else if phase === 'rps'}
 		{@const draws = myRps ? 0 : (s?.rps?.draws?.length ?? 0)}
 		<div class="phase-section">
+			{#if met}{@render versus()}{/if}
 			<!-- Other words each time: whoever picked last sees the same buttons again. -->
 			<div class="turn" class:row-waits={!blocked && !myRps}><p class="phase-title">{draws > 1 ? `${draws} draws in a row, pick again` : draws ? "It's a draw, pick again" : 'Rock, paper, scissors'}</p></div>
 			{#if myRps}
@@ -282,6 +306,7 @@
 		<!-- RPS RESULT: winner chooses strike order -->
 		{:else if phase === 'rpsResult'}
 		<div class="phase-section">
+			{#if met}{@render versus()}{/if}
 			{#if rpsWinner === playerNum}
 			<div class="turn" class:row-waits={!blocked}>
 				<p class="phase-title">You won RPS</p>
@@ -524,21 +549,7 @@
 				<span>{stageName(s?.finalStageId ?? -1)}</span>
 			</div>
 			{/if}
-			<div class="char-vs">
-				{#if myChar !== null && myChar !== undefined}
-				<div class="char-vs-side">
-					<div class="char-vs-imgs"><img src="/image/characters/css/{myChar}.png" alt="" class="char-vs-img" />{#if myPartnerChar != null}<img src="/image/characters/css/{myPartnerChar}.png" alt="" class="char-vs-img" />{/if}</div>
-					<span>{myName}</span>
-				</div>
-				{/if}
-				<span class="vs-label">vs</span>
-				{#if oppChar !== null && oppChar !== undefined}
-				<div class="char-vs-side">
-					<div class="char-vs-imgs"><img src="/image/characters/css/{oppChar}.png" alt="" class="char-vs-img" />{#if oppPartnerChar != null}<img src="/image/characters/css/{oppPartnerChar}.png" alt="" class="char-vs-img" />{/if}</div>
-					<span>{oppName}</span>
-				</div>
-				{/if}
-			</div>
+			{@render versus()}
 			{#if !s?.elsewhere}<PhoneLiveGame p1Name={s?.p1Name ?? 'Player 1'} p2Name={s?.p2Name ?? 'Player 2'} />{/if}
 		</div>
 
@@ -613,6 +624,7 @@
 	.top-score { display: flex; align-items: center; gap: 0.5rem; }
 	.timeline-wrap { margin-bottom: 0.9rem; }
 	.top-name { font-size: 0.8125rem; font-weight: 600; }
+	.top-char { width: 1.25rem; height: 1.25rem; object-fit: contain; flex-shrink: 0; }
 	.top-name--edit { background: none; border: none; color: inherit; padding: 0; cursor: pointer; text-align: right; }
 	.name-input { width: 9rem; min-width: 0; font-size: 0.8125rem; font-weight: 600; padding: 0.15rem 0.4rem; border-radius: 0.25rem; border: 1px solid var(--secondary-color); background: var(--tint-color); color: var(--secondary-color); }
 	.top-sep { font-size: 1rem; color: var(--line-color); }
@@ -737,7 +749,7 @@
 	.playing-view { align-items: center; padding-top: 1rem; }
 	.stage-display { display: flex; flex-direction: column; align-items: center; gap: 0.3rem; font-size: 0.8125rem; }
 	.stage-display-img { width: 180px; height: 100px; object-fit: cover; border-radius: 0.375rem; }
-	.char-vs { display: flex; align-items: center; gap: 1rem; margin-top: 0.5rem; }
+	.char-vs { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 0.5rem; }
 	.char-vs-side { display: flex; flex-direction: column; align-items: center; gap: 0.25rem; font-size: 0.8125rem; }
 	.char-vs-imgs { display: flex; gap: 0.25rem; }
 	.char-vs-img { width: 72px; height: 72px; object-fit: contain; }

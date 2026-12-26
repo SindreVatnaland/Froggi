@@ -64,6 +64,8 @@
 	let last = 0;
 	let acc = 0;
 	const FRAME_MS = 1000 / 60;
+	/** As a ranked game looks, made up. */
+	const RANKS = { 0: { rank: 'DIAMOND 2', rating: 2104 }, 1: { rank: 'MASTER 1', rating: 2232 } };
 
 	const getStateOnFrame = (playerIndex: number, frameNumber: number): ViewerPlayerState | undefined => {
 		const f = frameByNumber.get(frameNumber);
@@ -139,7 +141,7 @@
 					frame={current}
 					p1Index={data.settings.players?.[0]?.playerIndex ?? 0}
 					p2Index={data.settings.players?.[1]?.playerIndex ?? 1}
-					{...(hud === true ? {} : hud)}
+					{...(hud === true ? { ranks: RANKS } : hud)}
 				/>
 			{/if}
 		{:else}
