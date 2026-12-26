@@ -129,6 +129,8 @@ export interface ElementPayload {
 	effectColors?: 'player' | 'own';
 	/** Elements that draw the game (STAGE_VIEWS): the picture of the stage behind it, blurred and darker. Missing = off, new elements start with it. */
 	stageBehind?: boolean;
+	/** "Player radar, dots" (3200): how large a player's dot is, its radius as the game counts. Missing = 5. */
+	dotSize?: number;
 	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */
 	highlight?: { key: string; sound: boolean };
 }

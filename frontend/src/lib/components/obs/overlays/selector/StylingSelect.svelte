@@ -300,6 +300,9 @@
 			{#if selectedElementId === CustomElement.InGamePlayerRadar || selectedElementId === CustomElement.InGamePlayerRadarAnimated}
 				<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
 			{/if}
+			{#if selectedElementId === CustomElement.InGamePlayerRadar}
+				<NumberInput label="Dot size" min={2} max={40} value={payload.dotSize ?? 5} onchange={(size) => (payload.dotSize = size)} />
+			{/if}
 			<label class="prop"><span>Blurred stage behind</span><input type="checkbox" class="switch" checked={!!payload.stageBehind} onchange={(e) => (payload.stageBehind = e.currentTarget.checked)} /></label>
 		{/if}
 		{#if playerChoices.length}

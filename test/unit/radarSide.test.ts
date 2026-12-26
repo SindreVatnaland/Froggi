@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { isOffStage } from '../../frontend/src/lib/utils/gamePredicates';
 import { nextRadarSide, radarSide } from '../../frontend/src/lib/utils/radarSide';
 
@@ -44,5 +46,14 @@ describe('isOffStage', () => {
 	it('needs a player and a stage that Froggi knows', () => {
 		expect(isOffStage(undefined, BATTLEFIELD)).toBe(false);
 		expect(isOffStage(at(250, 0, 38), null)).toBe(false);
+	});
+});
+
+describe('the demo HUD', () => {
+	it('has its radar in the corner away from who left the stage', () => {
+		const hud = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../demo-overlays/hud.json'), 'utf8'));
+		const radars = hud.inGame.layers.flatMap((l: { items: any[] }) => l.items).filter((i: { elementId: number }) => i.elementId === 3200);
+		const corners = radars.map((i: any) => [i[512].x + i[512].w / 2 < 256 ? 'left' : 'right', Object.keys(i.data.visibility.selectedOptions[0])]);
+		expect(corners).toEqual([['left', ['Radar Right']], ['right', ['Radar Left']]]);
 	});
 });

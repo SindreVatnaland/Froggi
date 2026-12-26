@@ -83,7 +83,7 @@ describe('versions to choose from', () => {
 		expect(a[0]).toMatchObject({ blur: 12.5, string: 'other fields pass' });
 		expect(b.slice(1).map((data: { stageBehind?: boolean }) => data.stageBehind)).toEqual([true, true, undefined]);
 		expect(b[1].animationTrigger.in.type).toBe(Animation.Scale);
-		for (const payload of [{ blur: 51 }, { blur: -1 }, { blur: 'a lot' }, { blur: null }, { stageBehind: 'yes' }]) {
+		for (const payload of [{ blur: 51 }, { blur: -1 }, { blur: 'a lot' }, { blur: null }, { stageBehind: 'yes' }, { dotSize: 'large' }, { dotSize: 100 }]) {
 			const r = await show([good, { title: 'B', changes: [{ itemId: 'score', payload }] }]);
 			expect([payload, r.isError, r.text.includes(Object.keys(payload)[0])]).toEqual([payload, true, true]);
 		}

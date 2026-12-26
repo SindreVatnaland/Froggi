@@ -33,7 +33,7 @@
 	<g class="-scale-y-100" style={`${style} ${stageBehind ? 'opacity: 1' : ''}`}>
 		<g class="origin-top-left scale-[1.2]" style="stroke: {stageLine(dataItem?.data?.css?.stroke)}">
 			<StageRender stageId={stage!} />
-			<PlayerSpot example={defaultPreview} />
+			<PlayerSpot example={defaultPreview} size={dataItem?.data?.dotSize ?? 5} />
 		</g>
 	</g>
 {/snippet}

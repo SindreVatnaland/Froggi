@@ -5,9 +5,11 @@
 	interface Props {
 		/** The editor's preview: two places on Battlefield, one on the ground and one on a platform. */
 		example?: boolean;
+		/** The dot's radius. It stands on the ground, however large it is. */
+		size: number;
 	}
 
-	let { example = false }: Props = $props();
+	let { example = false, size }: Props = $props();
 
 	const EXAMPLE = [{ port: 0, x: -35, y: 0 }, { port: 1, x: 39, y: 27 }];
 	// Everybody who is in the game right now. In doubles somebody without stocks isn't.
@@ -16,5 +18,5 @@
 
 <!-- A dot for each player, in the color the live view draws them in: their port's, in doubles their team's. -->
 {#each spots as { port, x, y } (port)}
-	<circle cx={x} cy={y + 5} r="5" fill={ownerColor(port, example ? null : $gameSettings)} />
+	<circle cx={x} cy={y + size} r={size} fill={ownerColor(port, example ? null : $gameSettings)} />
 {/each}

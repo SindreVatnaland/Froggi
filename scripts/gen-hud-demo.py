@@ -62,7 +62,8 @@ for n, side, plate, ink in ((1, -1, INK, CREAM), (2, 1, CREAM, INK)):
     for hit, come in ((2, anim('scale', 420, 'backOut', start=2.4)), (1, POP_IN)):  # the number of who lost the stock slams in
         left += edged(f'InGamePlayer{n}StocksRemaining', MID + side * 26 - 24, 78, 48, 78, vis=[{f'Player {n} Alive': hit}, *KO], vis_in=come, vis_out=anim('fade', 160),
                       react_to=named(f'Player{n} Stock Loss', come))
-    radars.append(styled(el('InGamePlayerRadar', 84 if n == 1 else 336, 30, 92, 66, background='#450d21cc', vis=[*on('Radar Left' if n == 1 else 'Radar Right'), NOT_PAUSED, *on('Game Running')],
+    # in the corner away from who left the stage first, so that it never covers the play
+    radars.append(styled(el('InGamePlayerRadar', 84 if n == 1 else 336, 30, 92, 66, background='#450d21cc', data={'dotSize': 9}, vis=[*on('Radar Right' if n == 1 else 'Radar Left'), NOT_PAUSED, *on('Game Running')],
                             vis_in=move(260, 92, 66, dx=side * 160), vis_out=anim('fade', 200, delay=800)), stroke=CREAM, strokeWidth=8, customBox='paint-order: stroke; stroke-linejoin: round;'))
 
 save('hud.json', 'hud', 'HUD', 'Everything Melee writes on a one on one: timer, stocks, percent and names, Ready, Go and Game, and a map when somebody is off screen. For a full screen game or one in the middle, with the game\'s own display hidden.',
