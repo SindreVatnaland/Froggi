@@ -269,6 +269,16 @@ describe('pictures with a wish or a bug report', () => {
 		expect(sent[1].embeds).toHaveLength(1);
 	});
 
+	it('their Discord name goes along when they gave it: by hand and through the AI, as they wrote it', async () => {
+		const { byHand, sent, wish, bug } = await froggi();
+		for (const discord of ['_nova_', ' @no`va\n', '', undefined, null, { a: 1 }, 'n'.repeat(500)]) await byHand({ id: 0.5, type: 'feature', message: 'Nova', includeLogs: false, discord });
+		await wish({ discord: '_kite_' });
+		await bug({ discord: 'nova.kite' });
+		await bug();
+		const names = sent.map(({ embeds }) => (embeds[0] as unknown as { fields: { name: string; value: string }[] }).fields.filter(({ name }) => name === 'Discord').map(({ value }) => value).join());
+		expect(names).toEqual(['`_nova_`', '`@no va`', '', '', '', '`[object Object]`', `\`${'n'.repeat(64)}\``, '`_kite_`', '`nova.kite`', '']);
+	});
+
 	it('whatever a device sends, it gets an answer', async () => {
 		const { sent, answers, byHand } = await froggi();
 		for (const files of [null, 7, {}, 'words', [null, 7, {}, { name: {}, data: [] }], [{ name: 'a.txt' }]]) await byHand({ id: 0.5, type: 'feature', message: 'Nova', includeLogs: false, files });

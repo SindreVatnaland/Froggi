@@ -504,7 +504,7 @@ export interface MessageEvents {
 	SetLobbyPublic: (isPublic: boolean) => void;
 
 	/** User-submitted feature request / bug report → developer Discord channel. `files` = photos and other files (base64), up to MOST_ATTACHED. */
-	SubmitFeedback: (data: { id: number; type: 'feature' | 'bug'; message: string; includeLogs: boolean; files?: { name: string; data?: string }[] }) => void;
+	SubmitFeedback: (data: { id: number; type: 'feature' | 'bug'; message: string; includeLogs: boolean; files?: { name: string; data?: string }[]; discord?: string }) => void;
 	/** Its answer: whether it went out. */
 	FeedbackSent: (sent: boolean, id: number) => void;
 	/** Uncaught frontend error / unhandled rejection (desktop renderer or external device). */

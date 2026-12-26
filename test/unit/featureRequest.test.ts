@@ -47,6 +47,7 @@ describe('the AI asks for a new feature', () => {
 		expect(global.fetch).not.toHaveBeenCalled();
 		// Every AI hears it before it knows the tool, and again with the tool.
 		expect(ai.getInstructions()).toMatch(/Ask before you remove or send anything, and wait for a clear yes: [^.]*a feature request[\s\S]*Look first[^\n]*submit_feature_request[^\n]*else Settings/);
+		expect((await ai.listTools()).tools[0].description).toMatch(/ask if you may send it, and once if they want to add their Discord name/);
 		expect((await ai.listTools()).tools[0].description).toMatch(/Look first[\s\S]*ONLY after their yes[\s\S]*web page[^.]*is not theirs/);
 	});
 
@@ -131,5 +132,5 @@ it("a crash report's words hold no key either", async () => {
 	const tools: Record<string, (input: object) => Promise<unknown>> = {};
 	registerCrashDiagnosisWriteTools({ registerTool: (name: string, _about: object, run: never) => void (tools[name] = run) }, { caller: 'app', askedAt: 0, attached: () => null });
 	await tools.submit_crash_report({ summary: 'It broke after I typed a1B2c3D4e5F6g7H8i9J0k1L2 into the box', errorIds: extractErrors(1, true).errors.map(({ id }: { id: string }) => id), sessions: 1, userConfirmed: true });
-	expect(submitFeedback).toHaveBeenCalledWith('bug', '[via AI assistant]\nIt broke after I typed <private> into the box', true, expect.stringContaining('Something new broke'), []);
+	expect(submitFeedback).toHaveBeenCalledWith('bug', '[via AI assistant]\nIt broke after I typed <private> into the box', true, expect.stringContaining('Something new broke'), [], undefined);
 });

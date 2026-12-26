@@ -275,11 +275,11 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files.',
+				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files. Add your Discord name there, or tell your AI, and the developer can answer you.',
 			},
 			{
 				type: 'note',
-				text: 'The text and the pictures you saw go to Froggi\'s developer with your Froggi and system version, without logs. From the AI\'s text Froggi takes out connect codes, passwords, keys and links to your computer, as far as it recognizes them. A picture goes out as you see it, another file as it is. Nobody can promise a feature, and no answer comes back into Froggi. To talk about an idea: Froggi\'s Discord (the button in the left bar).',
+				text: 'The text and the pictures you saw go to Froggi\'s developer with your Froggi and system version, without logs. From the AI\'s text Froggi takes out connect codes, passwords, keys and links to your computer, as far as it recognizes them. A picture goes out as you see it, another file as it is. Nobody can promise a feature. An answer comes on Discord, when you add your name there, never into Froggi. To talk about an idea: Froggi\'s Discord (the button in the left bar).',
 			},
 		],
 	},
@@ -304,7 +304,7 @@ export const appTopics: ContentTopic[] = [
 					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log.',
 					'Something only looks wrong, without an error? Say so with that page open. Claude can take a picture of Froggi\'s window, or use a photo or screenshot you attach, shows it to you and sends it along when you agree. Passwords and links are painted over in its own picture, names are not.',
 					'A game was counted or drawn wrong? Its replay (.slp) helps most. Attach it to Froggi\'s chat and say what is wrong, or add it by hand. An overlay that looks wrong: export it (.froggi) and add that.',
-					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too.',
+					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too. Add your Discord name if you\'d like an answer; your AI asks for it once.',
 					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Privacy.',
 					'From the AI\'s text and the logs, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them, before anything is sent. A picture goes out as you see it, and a file as it is, with the names and codes in it.',
 				],

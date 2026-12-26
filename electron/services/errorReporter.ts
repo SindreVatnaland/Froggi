@@ -57,13 +57,13 @@ export class ErrorReporter {
 
 		// User-initiated feedback works regardless of crash-report consent (it's an explicit
 		// action), so register it even when automatic crash hooks aren't installed.
-		this.clientEmitter.on('SubmitFeedback', async ({ id, type, message, includeLogs, files = [] }) => {
+		this.clientEmitter.on('SubmitFeedback', async ({ id, type, message, includeLogs, files = [], discord }) => {
 			// From any device: whatever it sent, it gets an answer.
 			const added = [files].flat().slice(0, MOST_ATTACHED).flatMap((file) => {
 				const data = Buffer.from(String(file?.data ?? ''), 'base64');
 				return reportFile(String(file?.name), data) ?? reportPicture('Added by the person', nativeImage.createFromBuffer(data)) ?? [];
 			});
-			this.messageHandler.sendMessage('FeedbackSent', await this.submitFeedback(type, message, includeLogs, undefined, added), id);
+			this.messageHandler.sendMessage('FeedbackSent', await this.submitFeedback(type, message, includeLogs, undefined, added, discord), id);
 		});
 
 		// Frontend errors are always logged here; reporting is gated inside report().
@@ -154,11 +154,12 @@ export class ErrorReporter {
 		}
 	}
 
-	/** User-submitted feature request or bug report. Always sends (explicit action) when a webhook exists. */
-	async submitFeedback(type: 'feature' | 'bug', message: string, includeLogs: boolean, logOverride?: string, files: ReportFile[] = []): Promise<boolean> {
+	/** User-submitted feature request or bug report. Always sends (explicit action) when a webhook exists. `discord` = their name there, only when they gave it for an answer. */
+	async submitFeedback(type: 'feature' | 'bug', message: string, includeLogs: boolean, logOverride?: string, files: ReportFile[] = [], discord?: string): Promise<boolean> {
 		const text = String(message ?? '').trim();
 		if (!text) return false;
 		const isBug = type === 'bug';
+		const answerTo = String(discord ?? '').replace(/[`\s]+/g, ' ').trim().slice(0, 64);
 		// Feature requests go to the feature webhook (falling back to the crash one if unset);
 		// bug reports go to the crash/bug webhook.
 		const webhook = isBug ? this.webhook : (this.featureWebhook || this.webhook);
@@ -177,6 +178,8 @@ export class ErrorReporter {
 						fields: [
 							{ name: 'Version', value: this.app.getVersion(), inline: true },
 							{ name: 'OS', value: `${process.platform} ${os.release()}`, inline: true },
+							// As code: Discord takes the lines in _nova_ for italics.
+							...(answerTo ? [{ name: 'Discord', value: `\`${answerTo}\``, inline: true }] : []),
 						],
 						timestamp: new Date().toISOString(),
 					},

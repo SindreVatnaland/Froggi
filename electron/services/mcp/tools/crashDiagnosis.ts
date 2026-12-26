@@ -2,7 +2,7 @@ import { z } from 'zod';
 import crypto from 'crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
-import { withoutKeys } from './featureRequest';
+import { answerInput, withoutKeys } from './featureRequest';
 import { attachedFor } from '../reportPictures';
 import type { Asker } from '../mcpTokens';
 import { attachedInput } from './reportPicture';
@@ -191,16 +191,17 @@ export function registerCrashDiagnosisWriteTools(server: McpServer, asker: Asker
 				`Sends a bug report to Froggi's developer, for an error in the log (errorIds from diagnose_errors) and for anything else that looks or works wrong. Your words go out with the log lines around those errors, without errorIds with this session's recent log; user names, codes, passwords and addresses are taken out.
 1. Can you fix it with them, or is it meant to be like that? Then no report.
 2. Something one can see is wrong? A picture shows it at once: ${caller === 'phone' ? '' : 'show_report_picture with "screen" while they have the place open, '}capture_overlay_screenshot for an overlay${caller !== 'app' ? ', or the photo or screenshot they attached' : ''}.${caller !== 'app' ? ' A game was counted or drawn wrong? Its replay (.slp) helps most: ask them to attach it.' : ''}
-3. Show them your text and the pictures, say that log lines go along, and ask. Call this ONLY after their yes in this conversation, with exactly that.`,
+3. Show them your text and the pictures, say that log lines go along, and ask; once also if they want to add their Discord name, so that the developer can answer. Call this ONLY after their yes in this conversation, with exactly that.`,
 			inputSchema: {
 				summary: z.string().min(10).max(3000).describe('What they were doing, what they expected, what happened instead, and your diagnosis.'),
 				errorIds: z.array(z.string()).max(10).default([]),
 				sessions: z.number().int().min(1).max(10).default(4).describe('Same value used with diagnose_errors.'),
 				...attachedInput(asker),
+				...answerInput,
 				userConfirmed: z.literal(true).describe('Set only after the user agreed to send the report.'),
 			},
 		},
-		async ({ summary, errorIds, sessions, pictures, files }) => {
+		async ({ summary, errorIds, sessions, pictures, files, discord }) => {
 			const picked = errorIds.length ? extractErrors(sessions, true).errors.filter((e) => errorIds.includes(e.id)) : [];
 			if (errorIds.length && !picked.length) return text('None of those error ids were found — call diagnose_errors again and use its ids.');
 			if (reports >= MOST) return text(`Nothing was sent: ${MOST} bug reports went out since Froggi started, no AI may send more. The person can: Settings → Feedback → Bug report.`);
@@ -210,7 +211,7 @@ export function registerCrashDiagnosisWriteTools(server: McpServer, asker: Asker
 			const attachment = picked
 				.map((e) => `### ${e.id} ×${e.count} (${e.firstSeen} → ${e.lastSeen})\n${e.message}\n\n${e.context ?? ''}`)
 				.join('\n\n');
-			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment || undefined, added);
+			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment || undefined, added, discord);
 			if (ok) {
 				reports++;
 				const store = mcpContext.froggiStore!;

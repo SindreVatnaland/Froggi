@@ -3,7 +3,7 @@
 	import { attachments } from '$lib/utils/chatFiles';
 
 	/** What is being written, until Froggi closes: whoever opens another page to take the picture finds it again. */
-	const draft = writable({ type: 'feature' as 'feature' | 'bug', message: '', includeLogs: true, sending: false });
+	const draft = writable({ type: 'feature' as 'feature' | 'bug', message: '', discord: '', includeLogs: true, sending: false });
 	const change = (some: Partial<Parameters<typeof draft.set>[0]>) => draft.update((now) => ({ ...now, ...some }));
 	const attached = attachments();
 </script>
@@ -22,7 +22,7 @@
 	let adder: HTMLButtonElement = $state()!;
 
 	const send = () => {
-		const { type, message, includeLogs, sending } = $draft;
+		const { type, message, discord, includeLogs, sending } = $draft;
 		const { files, reading } = $attached;
 		if (!message.trim() || reading || sending) return;
 		const id = Math.random(), answers = $localEmitter;
@@ -51,7 +51,7 @@
 			if (out) return;
 			out = true;
 			// Logs only make sense for bug reports; never attach them to feature requests.
-			$electronEmitter.emit('SubmitFeedback', { id, type, message: message.trim(), includeLogs: type === 'bug' && includeLogs, files: files.map(({ name, data }) => ({ name, data })) });
+			$electronEmitter.emit('SubmitFeedback', { id, type, message: message.trim(), discord: discord.trim(), includeLogs: type === 'bug' && includeLogs, files: files.map(({ name, data }) => ({ name, data })) });
 		});
 	};
 </script>
@@ -73,6 +73,10 @@
 		onpaste={attached.paste}
 	></textarea>
 	<Attachments {attached} {adder} locked={$draft.sending} note="Names and codes in them are sent too." />
+	<label class="answer">
+		<span class="note">Your Discord name, if you'd like an answer</span>
+		<input class="field" maxlength="64" placeholder="nova" autocomplete="off" autocapitalize="none" spellcheck="false" readonly={$draft.sending} bind:value={$draft.discord} />
+	</label>
 	{#if $draft.type === 'bug'}
 		<label class="logs">
 			<input type="checkbox" class="switch" bind:checked={$draft.includeLogs} />
@@ -89,6 +93,7 @@
 <style>
 	.feedback { display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem; }
 	.feedback textarea { width: 100%; }
+	.answer { display: flex; flex-direction: column; gap: 0.25rem; width: min(100%, 20rem); }
 	.logs { display: flex; align-items: center; gap: 0.625rem; }
 	.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 </style>
