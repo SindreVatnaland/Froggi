@@ -217,6 +217,8 @@ export class WebhookService {
 	private prevFrameState = new Map<number, FrameState>();
 	private currentPlayerConnectCode: string | null = null;
 	private cachedPlayers: Player[] | null = null;
+	/** The rounds of a match of Bingo or Iron Man that is on stream: then they are the score. */
+	private rounds: number[] | null = null;
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -256,6 +258,8 @@ export class WebhookService {
 			if (!stats) return;
 			this.dispatch(WebhookEvent.GameEnd, this.stripGameEnd(stats));
 		});
+
+		this.localEmitter.on('Minigame', (minigame) => (this.rounds = (minigame?.onStream && minigame.match?.score) || null));
 
 		this.localEmitter.on('GameScore', (score) => {
 			this.dispatch(WebhookEvent.GameScore, score);
@@ -349,7 +353,7 @@ export class WebhookService {
 	private stripGameEnd(stats: GameStats): GameEndPayload {
 		const method = stats.gameEnd?.gameEndMethod;
 		return {
-			score: stats.score,
+			score: this.rounds ?? stats.score,
 			stage: this.stageInfo(stats.settings?.stageId ?? null),
 			mode: stats.settings?.matchInfo?.mode ?? null,
 			gameEndMethod: method != null ? (GAME_END_METHODS[method] ?? null) : null,

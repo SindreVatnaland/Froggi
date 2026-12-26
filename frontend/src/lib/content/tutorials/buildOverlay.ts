@@ -18,7 +18,7 @@ export const buildOverlayTutorial: Tutorial = {
 		{
 			title: 'The quickest start',
 			blocks: [
-				{ type: 'text', text: 'Go to **Stream** → **Overlays**. You don\'t have to start empty: the **demo overlays** (HUD, Score, Doubles, Stage striking, ranks, controller inputs) are ready to use, made for a 4:3 or 73:60 game. Duplicate one and make it yours.' },
+				{ type: 'text', text: 'Go to **Stream** → **Overlays**. You don\'t have to start empty: the **demo overlays** (HUD, Score, Doubles, Minigames, Stage striking, ranks, controller inputs) are ready to use, made for a 4:3 or 73:60 game. Duplicate one and make it yours.' },
 				{ type: 'image', src: '/image/tutorial/overlay/overlays-list.jpg', caption: 'Stream → Overlays: your overlays and the demos.' },
 				{ type: 'text', text: 'Or let the **AI assistant** build it: describe what you want, like "an Ultimate-style HUD for a 4:3 game window", and it builds the overlay in Froggi and shows you a preview. More on the last pages.' },
 			],

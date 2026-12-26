@@ -498,8 +498,9 @@ export class MessageHandler {
 			this.storeDolphin.getDolphinConnectionState(),
 		);
 		const recentGames = await this.storeGames.getRecentGames();
-		this.sendInitMessage(socketId, 'GameScore', recentGames.at(-1)?.score ?? this.storeGames.getGameScore());
-		this.sendInitMessage(socketId, 'GameSettings', this.storeLiveStats.getGameSettings());
+		this.sendInitMessage(socketId, 'Minigame', this.storeLiveStats.getMinigame());
+		this.sendInitMessage(socketId, 'GameScore', this.storeLiveStats.getMatch()?.score ?? recentGames.at(-1)?.score ?? this.storeGames.getGameScore());
+		this.sendInitMessage(socketId, 'GameSettings', this.storeLiveStats.getShownSettings());
 		this.sendInitMessage(socketId, 'GameState', this.storeLiveStats.getGameState());
 		const frame = this.storeLiveStats.getLastFrame();
 		if (frame) this.sendInitMessage(socketId, 'GameFrame', frame);
@@ -537,6 +538,7 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'IronManLobbyState', this.ironManService.getLobby());
 		this.sendInitMessage(socketId, 'IronManState', { session: this.ironManService.getSession() });
 		this.sendInitMessage(socketId, 'IronManCurrentChar', this.ironManService.getCurrentChars());
+		this.sendInitMessage(socketId, 'OpponentGameState', this.bingoService.friend.theirs ?? this.ironManService.friend.theirs);
 		this.sendInitMessage(socketId, 'TwitchUsername', this.storeSettings.getTwitchUsername());
 	}
 

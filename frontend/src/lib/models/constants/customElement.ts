@@ -959,6 +959,14 @@ export enum CustomElement {
     IronManPlayer1CharactersRemaining = 9017,
     IronManPlayer2CharactersRemaining = 9018,
 
+    // Bingo and Iron Man
+    MinigameFriendLiveGame = 9019,
+    MinigamePlayer1Progress = 9020,
+    MinigamePlayer2Progress = 9021,
+    MinigameGoal = 9022,
+    MinigamePlayer1ProgressBar = 9023,
+    MinigamePlayer2ProgressBar = 9024,
+
     // Rank Graph
     SlippiRankCurrentPlayerRatingGraph = 9100,
 }

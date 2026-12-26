@@ -27,7 +27,7 @@ const RANGE_LABELS: Array<{ min: number; max: number; label: string }> = [
 	{ min: 6000, max: 6299, label: 'Character & rank images' },
 	{ min: 7000, max: 7599, label: 'Stage striking' },
 	{ min: 8000, max: 8299, label: 'Action state' },
-	{ min: 9000, max: 9099, label: 'Minigames (Bingo board; Iron Man rosters, progress bars, character counts)' },
+	{ min: 9000, max: 9099, label: 'Minigames (friend\'s live game, progress, Bingo board, Iron Man rosters and character counts)' },
 	{ min: 9100, max: 9199, label: 'Rank graph' },
 	{ min: 9200, max: 9999, label: 'Misc' },
 ];
@@ -38,7 +38,7 @@ const labelFor = (id: number) => RANGE_LABELS.find((r) => id >= r.min && id <= r
 const CONDITION_GROUPS: [RegExp, string][] = [
 	[/^(current player|player ?[12]) controller /i, 'Controller'],
 	[/^strike/i, 'Stage Striking'],
-	[/^iron man/i, 'Iron Man'],
+	[/^(bingo|iron man|minigame)/i, 'Minigames'],
 	[/^start\.gg/i, 'start.gg'],
 	[/^(team \d|doubles)/i, 'Doubles'],
 	[/^post ?game/i, 'Post Game / Recent Games'],
@@ -227,18 +227,31 @@ rename_overlay_layer) after what it holds — the user sees those names in the L
 
 **Minigames in an overlay** — minigames are overlay elements, so they can sit in a custom layout, in
 OBS or injected into Dolphin (Windows, set_overlay_injection):
-- BingoBoard (9000): the live board of the current Bingo session. Tiles in the accent color are this player's,
-  the pale ones the friend's.
-- Iron Man, one element per piece (Player 1 = this Froggi's player, Player 2 = the opponent; Player 2
-  elements are empty in solo): IronManPlayer1Roster / IronManPlayer2Roster (9011/9012) — only the
-  characters and which are out; the icons fit the box (up to 96 px at 1080p, the grid reflows), so any box
-  shape works. IronManPlayer1/2ProgressBar (9013/9014, box: background/border around the bar; filled
-  in the accent color, Player 2 paler = characters done: depleted in Standard, completed in Full roster / Challenge),
-  IronManPlayer1/2CharacterTotal (9015/9016) and IronManPlayer1/2CharactersRemaining (9017/9018) are text.
-  Names: use MatchPlayer1Tag / MatchPlayer2Tag (4420/4421, in the editor under Minigames → Iron Man) — they
-  follow the game's player order, not you/opponent. Conditions (group "Iron Man"): Iron Man Active, Iron Man Mode Standard /
-  Full Roster / Challenge, Iron Man Player 1 / 2 Won, Iron Man Carry-over Pending. The old combined IronManRoster (9010) still
-  renders in existing overlays but isn't offered in the editor — don't add it to new overlays.
+- The demo "Minigames (4:3 game)" (id minigames; minigames-73-60 for a 73:60 game) has all of this in a column beside the
+  game, alone and against a friend. Copy it with duplicate_overlay before you build one from nothing.
+- Player 1 = this Froggi's player, Player 2 = the friend, whose elements are empty alone. Names: MatchPlayer1Tag / 2Tag (4420/4421).
+- BingoBoard (9000): the live board. Tiles in the accent color are the user's, the pale ones the friend's.
+- The board, rosters and bars have Froggi's colors, light or dark like the computer. For the overlay's own: advancedStyling true and
+  css.customParent "--primary-color: <paper>; --secondary-color: <ink>; --accent-color: <the user's>; --line-color: <the friend's>;", as the demo does.
+- How far each is in this round, the same for both games: MinigamePlayer1Progress / 2Progress (9020/9021) and MinigameGoal
+  (9022) are text, "3" and "5" (tiles, lines or characters; when one line wins, the tiles of the fullest line).
+  MinigamePlayer1ProgressBar / 2ProgressBar (9023/9024, box: background/border around the bar; accent color, Player 2 paler).
+- MinigameFriendLiveGame (9019, box, any size): the game the friend plays right now, as a simple drawing with percent and
+  stocks, the friend's name under theirs. css.background is behind it. Between their games it is gone completely: put a frame,
+  or what stands there meanwhile, on the condition "Minigame Friend Playing".
+- Iron Man: IronManPlayer1Roster / 2Roster (9011/9012), only the characters and which are out ("?" while the friend still chooses); the icons
+  fit the box (up to 96 px at 1080p, the grid reflows). IronManPlayer1/2CharacterTotal (9015/9016) and
+  IronManPlayer1/2CharactersRemaining (9017/9018) are text. The old IronManRoster (9010) and bars (9013/9014) still
+  render, but don't add them to new overlays.
+- Conditions (group "Minigames"): Bingo Active, Iron Man Active (also after a win, until the user stops it), Minigame Alone, Minigame
+  Friend (both off once a match is over and somebody plays on), Minigame Friend Playing, Minigame More Rounds (best of 3
+  or 5), Iron Man Mode Standard / Full Roster / Challenge, Iron Man Player 1 / 2 Won, Iron Man Carry-over Pending.
+- A match against a friend (best of 1, 3 or 5 rounds; a round = a whole board or a whole Iron Man) stands where a set
+  stands: the set score, MatchBestOf, the set's win chance and the conditions "Player N Score", "Player N Won The Set"
+  and "Post Game Player N Win" (the round) are about it, so existing scoreboards work as they are. In a scene with any of
+  these or a minigame element, Player 1 = the user and Player 2 = the friend for all elements (tag,
+  character…). Does the scene also show percent, stocks or controllers, Player 2 is the stranger the user plays: keep
+  those off a scene that is meant to show the match. Whole-set stats and the friend's stats are a dash in a match.
 In the editor they show a sample. On stream they show nothing until a game is running. The full-page
 alternative is the "Game preview" browser source (/obs/game-preview).
 
@@ -305,7 +318,7 @@ Game Go=False\` so they hide during the intro/countdown.
 InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters, their items and effects):
 - **Melee**: NO radar (it shows a magnifying bubble instead). **Ultimate**: include the radar.
 - Default to the dots (3200); use the characters (3201) when the user wants live character graphics on it.
-  css.stroke = the stage's lines on 3200, 3201, 3202 and the highlight replay 2101, white unless you say so. On 3201, 3202 and 2101 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. For a full live game view with a following camera use InGameLiveCamera (3202).
+  css.stroke = the stage's lines on 3200, 3201, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so. On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. For a full live game view with a following camera use InGameLiveCamera (3202).
 - Show it ONLY while someone is off stage, in ONE corner. Ultimate puts it in the top corner on the
   SAME side the first fighter left from (off right → top-right) and keeps it there until everyone is
   back. Use the game conditions "Radar Left" / "Radar Right" — that latch is built in and only one is
@@ -316,7 +329,7 @@ InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters,
 - Mirror the pair (x and 512-x-w) and keep them clear of the timer (Ultimate's timer is top-right →
   put the right radar under it). Demo HUD: x=84 / x=336, y=30, 92×66.
 
-**Colors in the game views** (Highlight Replay 2101, InGamePlayerRadarAnimated 3201, InGameLiveCamera 3202): what a player
+**Colors in the game views** (Highlight Replay 2101, InGamePlayerRadarAnimated 3201, InGameLiveCamera 3202, MinigameFriendLiveGame 9019): what a player
 holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that player's color, like the character: the port's,
 in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
 orange, bolts yellow; the explosion when somebody dies stays in their color), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
@@ -354,7 +367,7 @@ Recipe — custom "READY" / "GO!" callouts: two centered CustomString elements, 
 Hide in-game HUD elements during the intro with \`Game Ready=False, Game Go=False\` (as the timer does).
 
 **Set score** — CurrentSetGameRecentPlayer1Score / 2Score (4200 / 4201) = games each player has won in
-the current set (updates after every game). For a "1 - 0" scoreboard: score, a CustomString "-", score.
+the current set (updates after every game), in a match of Bingo or Iron Man the rounds. For a "1 - 0" scoreboard: score, a CustomString "-", score.
 (MatchPlayer1Score/2Score 4422/4423 are older duplicates kept only so existing overlays still render.)
 
 **Players & doubles** — per-player elements are Player 1 / Player 2 / Current Player. In doubles (Slippi
@@ -374,7 +387,7 @@ player): Live{Player1|Player2|Team1|Team2}{Damage|Kos|AvgKoPercent|AvgDeathPerce
 (1940–1955) and LiveMatch… for the whole set (1960–1975) — damage dealt to opponents, KOs (last hitter),
 average percent of KO'd opponents, average own death percent. Win chance (1976–1979):
 WinChance{Game|Set}{Player1|Player2} — "64%" from stocks + percent (doubles: the team), set = this game's
-chance + set score with later games 50/50 (explain_topic win-chance); the game one is empty outside a game. Edge stats (Post game / Post set, update at
+chance + set score with later games 50/50, in a match of Bingo or Iron Man the match (explain_topic win-chance); the game one is empty outside a game. Edge stats (Post game / Post set, update at
 game end): {PostGame|PostGameMatch}{Player1|Player2}{EdgeCancels|EdgeCancelsSlow|Edgeguards|EdgeguardAttempts|
 EdgeguardPercent} (1980–1989 this game, 1990–1999 whole set; edgeguards = opponent knocked off stage in
 hitstun and lost the stock before getting back). Post-game Player 1/2 stats follow

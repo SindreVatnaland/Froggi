@@ -29,10 +29,10 @@
 
 	let characterId = $derived(preview
 		? defaultPreviewId
-		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? 0);
+		: CHARACTERS_INTERNAL_EXTERNAL[postFrame?.internalCharacterId ?? -1] ?? (player ? player.characterId : 0));
 	let characterColorId = $derived(preview
 		? 0
-		: findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);
+		: (findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0) ?? player)?.characterColor ?? 0);
 
 	let div: HTMLElement = $state()!;
 </script>

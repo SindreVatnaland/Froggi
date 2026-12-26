@@ -44,6 +44,7 @@ import type { TechniqueDetectedPayload, ActionStateHistoryPayload } from '../mod
 import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, BingoLobbyPayload, BingoSession, BingoLeaderboard, BingoVoteStates, BingoVoteActionType, BingoTileReplacedPayload, BingoTilesRollingPayload } from '../models/types/bingo';
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
+import type { Minigame } from '../models/types/minigame';
 import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
 
 type LogType = 'info' | 'warn' | 'error';
@@ -373,6 +374,8 @@ export interface MessageEvents {
 	/** Something happened in stage striking (a player's choice, or event "change") — flows' "Stage Striking" trigger. */
 	StrikePlayerAction: (action: { event: import('../models/types/flow').StrikeEvent; player: 1 | 2 | null; playerName: string | null; phase: string; stage?: string | null; character?: string | null; rps?: string | null }) => void;
 	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string; newSet: boolean }) => void;
+	/** Electron-internal: a match of Bingo or Iron Man is over (flows' "A set is over"). The host's set says it with StrikeState. */
+	MatchOver: (set: { p1Name: string; p2Name: string; score: string; winner: string | null; cancelled: boolean }) => void;
 	/** Electron-internal: start.gg has a result of the set in Froggi that it didn't have before (flows trigger). */
 	ResultConfirmed: (result: { result: string; winner: string; score: string | null; p1Name: string; p2Name: string; round: string; dq: boolean; corrected: boolean }, late: boolean) => void;
 	ReportWinner: (player: 1 | 2) => void;
@@ -403,6 +406,23 @@ export interface MessageEvents {
 	TechniqueDetected: (data: TechniqueDetectedPayload) => void;
 	ActionStateHistory: (data: ActionStateHistoryPayload) => void;
 
+	/** The Bingo or Iron Man that is played, the same for both: how far each is, and the rounds of a match against a friend. */
+	Minigame: (minigame: Minigame | null) => void;
+	/** The host: the round is over, on with the match. */
+	MinigameNextRound: () => void;
+	/** The friend's running game in Bingo and Iron Man (utils/friendGame.ts). `frame` is null between their games, all of it once
+	 *  they have left. Structural, without the viewer's types: Electron doesn't build those. */
+	OpponentGameState: (
+		data: {
+			settings: { stageId?: number | null; isTeams?: boolean | null; startingTimerSeconds?: number | null; players: unknown[] } | null;
+			frame: { frame?: number | null; players: Record<number, unknown>; items?: unknown[]; stageEvents?: unknown[] } | null;
+			/** Of the people in that game. */
+			score: number[];
+			/** The friend's own port in it. */
+			playerIndex: number | null;
+		} | null,
+	) => void;
+
 	BingoStartLobby: () => void;
 	BingoEndToLobby: () => void;
 	BingoUpdateLobbySettings: (settings: BingoSettings) => void;
@@ -411,18 +431,6 @@ export interface MessageEvents {
 	StopBingo: () => void;
 	BingoLobbyState: (data: BingoLobbyPayload | null) => void;
 	BingoState: (data: BingoStatePayload) => void;
-	/**
-	 * Slimmed live game state of another player, streamed over the peer connection
-	 * so you can watch their game. Kept structural (no viewer-type import) so the
-	 * Electron build doesn't pull in frontend-only deps.
-	 */
-	OpponentGameState: (
-		data: {
-			settings: { stageId?: number | null; isTeams?: boolean | null; startingTimerSeconds?: number | null; players: unknown[] } | null;
-			frame: { frame?: number | null; players: Record<number, unknown>; items?: unknown[]; stageEvents?: unknown[] } | null;
-			score: number[];
-		} | null,
-	) => void;
 	BingoChallengeUpdates: (data: BingoChallengeUpdatePayload) => void;
 	BingoRevert: (message: string) => void;
 	BingoPeerConnect: (hostUrl: string) => void;

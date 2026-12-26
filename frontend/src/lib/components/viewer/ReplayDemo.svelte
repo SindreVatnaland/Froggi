@@ -7,7 +7,7 @@
 	 * Reusable: dev preview uses it with controls; the landing page can drop it in
 	 * with `controls={false}` for a silent autoplay loop.
 	 */
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, type ComponentProps } from 'svelte';
 	import GameStateRender from './GameStateRender.svelte';
 	import LiveHud from './LiveHud.svelte';
 	import { prefetchAnimations } from '$lib/utils/viewer/animationCache';
@@ -25,8 +25,8 @@
 		loop?: boolean;
 		controls?: boolean;
 		camera?: 'static' | 'live';
-		/** Overlay the SlippiLab-style HUD (names, %, stocks, timer) over the gameplay. */
-		hud?: boolean;
+		/** Overlay the SlippiLab-style HUD (names, %, stocks, timer) over the gameplay, with these of its props. */
+		hud?: boolean | Partial<ComponentProps<typeof LiveHud>>;
 		/** Items and effects in the drawings' own colors instead of their player's. */
 		ownColors?: boolean;
 		/** See GameStateRender. */
@@ -134,6 +134,7 @@
 					frame={current}
 					p1Index={data.settings.players?.[0]?.playerIndex ?? 0}
 					p2Index={data.settings.players?.[1]?.playerIndex ?? 1}
+					{...(hud === true ? {} : hud)}
 				/>
 			{/if}
 		{:else}

@@ -26,7 +26,7 @@ const has = (item: GridContentItem, want: Record<string, number>) => item.data.v
 
 describe('the overlays Froggi ships', () => {
 	it('keep their ids: people have them in OBS', () => {
-		expect(demos.map((d) => d.id).sort()).toEqual(['current-player-controller', 'doubles', 'doubles-73-60', 'game-stats', 'highlights', 'hud', 'player1-controller', 'player2-controller', 'rank-change-card-inject', 'rank-change-inject', 'rank-preview', 'scoreboard', 'session-win-loss', 'stage-striking', 'startgg', 'top-8']);
+		expect(demos.map((d) => d.id).sort()).toEqual(['current-player-controller', 'doubles', 'doubles-73-60', 'game-stats', 'highlights', 'hud', 'minigames', 'minigames-73-60', 'player1-controller', 'player2-controller', 'rank-change-card-inject', 'rank-change-inject', 'rank-preview', 'scoreboard', 'session-win-loss', 'stage-striking', 'startgg', 'top-8']);
 		expect(new Set(demos.map((d) => d.title)).size).toBe(demos.length);
 	});
 
@@ -57,10 +57,25 @@ describe('the overlays Froggi ships', () => {
 		}
 	});
 
+	it('minigames: in every scene only the column right of the game, and nothing without a minigame', () => {
+		for (const [id, edge] of [['minigames', 384], ['minigames-73-60', 350]] as const)
+			for (const scene of SCENES) {
+				const items = shown(byId(id), scene);
+				expect([id, scene, items.length > 40, items.filter((i) => box(i).x < edge).map(named)]).toEqual([id, scene, true, []]);
+				// One of the groups that must hold is only about a minigame that runs.
+				const always = items.filter((i) => !i.data.visibility.selectedOptions.some((group) => Object.entries(group).filter(([, v]) => v).every(([k, v]) => v === VisibilityToggle.True && /^(Bingo Active|Iron Man Active|Minigame )/.test(k))));
+				expect([id, scene, always.map(named)]).toEqual([id, scene, []]);
+			}
+	});
+
 	it('big characters are close-ups that look at each other', () => {
 		const people = demos.flatMap((d) => SCENES.flatMap((s) => own(d, s))).filter((i) => i.data.assetPack?.startsWith('builtin-render'));
 		expect(people.length).toBeGreaterThan(20);
 		expect(people.filter((i) => i.data.image.objectFit !== 'crop').map(named)).toEqual([]);
+		for (const id of ['minigames', 'minigames-73-60']) {
+			const [one, two] = [1, 2].map((p) => shown(byId(id), LiveStatsScene.InGame).find((i) => named(i) === `InGamePlayer${p}Character`)!);
+			expect([id, one.data.assetPack, two.data.assetPack, box(one).x < box(two).x]).toEqual([id, 'builtin-render-left', 'builtin-render-right', true]);
+		}
 		for (const id of ['game-stats', 'highlights', 'scoreboard', 'startgg', 'stage-striking'])
 			for (const i of SCENES.flatMap((s) => own(byId(id), s)).filter((one) => one.data.assetPack?.startsWith('builtin-render')))
 				expect([id, i.data.assetPack]).toEqual([id, `builtin-render-${box(i).x < 256 ? 'left' : 'right'}`]);

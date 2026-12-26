@@ -31,7 +31,7 @@ const ALLOWED: Record<string, string[]> = {
 	'a shadow or gradient': [
 		'lib/components/obs/overlays/edit/BoardEdit.svelte', // the same checkerboard
 		'lib/components/chat/ChatPanel.svelte', // the checkerboard behind something transparent
-		'lib/components/bingo/BingoBoardGrid.svelte', // a stamp in two halves: both have the tile
+		'lib/components/bingo/BingoBoardGrid.svelte', 'routes/obs/game-preview/+page.svelte', // a stamp in two halves: both have the tile, or Bingo
 		'lib/components/dashboard/StrikePreview.svelte', // words over a stage picture
 	],
 	'an animation that never ends': [

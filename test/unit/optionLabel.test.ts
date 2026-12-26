@@ -31,6 +31,8 @@ it('names an element in a few words, the telling part inside the width of the la
 	expect(name(CustomElement.InGameCurrentPlayerPercent)).toBe('Your percent');
 	expect(name(CustomElement.CurrentSetGame1Player2CharacterIcon)).toBe('Game 1 player 2 icon');
 	expect(name(CustomElement.PostGamePlayer2ActionCountLCancelFail)).toBe('Player 2 L-cancel fail');
+	expect([CustomElement.MinigameFriendLiveGame, CustomElement.MinigamePlayer1Progress, CustomElement.MinigameGoal, CustomElement.MinigamePlayer2ProgressBar].map((id) => name(id)))
+		.toEqual(["Friend's live game", 'Player 1 progress', 'Round goal', 'Player 2 progress bar']);
 	expect(name(CustomElement.CustomString)).toBe('Text');
 	expect(name(CustomElement.CustomString, ' GG ')).toBe('GG');
 	const slotted = (playerSlot: 't1p1' | 't2p1' | 't1p2' | 't2p2') => elementName({ elementId: CustomElement.InGamePlayer1Percent, data: { playerSlot } });

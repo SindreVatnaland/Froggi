@@ -34,6 +34,7 @@
 	import StrikingElementSelect from './Striking/StrikingElementSelect.svelte';
 	import StartggElementSelect from './Startgg/StartggElementSelect.svelte';
 	import BingoElementSelect from './Bingo/BingoElementSelect.svelte';
+	import MinigameElementSelect from './Minigame/MinigameElementSelect.svelte';
 	import IronManElementSelect from './IronMan/IronManElementSelect.svelte';
 	import LiveGameElementSelect from './LiveGame/LiveGameElementSelect.svelte';
 	import DoublesElementSelect from './Doubles/DoublesElementSelect.svelte';
@@ -109,6 +110,7 @@
 		{/if}
 		{#if shown === ElementCategory.Minigames}
 			<div class="flex flex-col gap-2">
+				<MinigameElementSelect onselect={select} />
 				<BingoElementSelect onselect={select} />
 				<IronManElementSelect onselect={select} />
 			</div>

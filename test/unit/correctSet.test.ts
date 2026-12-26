@@ -3,6 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 import { registerSetReadTools, registerSetWriteTools, whoIs } from '../../electron/services/mcp/tools/setResults';
 import { closeAll, froggi, game } from './helpers/setHarness';
+import { newMatch } from '../../frontend/src/lib/utils/minigame';
 
 jest.mock('electron', () => ({}));
 afterAll(closeAll);
@@ -11,7 +12,7 @@ afterAll(closeAll);
 async function withAi() {
 	const f = await froggi();
 	Object.assign(mcpContext, {
-		setService: f.set, storeGames: f.games, storePlayers: f.players, clientEmitter: { emit: (topic: string, ...payload: unknown[]) => f.emitNow(topic, ...payload) },
+		setService: f.set, storeGames: f.games, storePlayers: f.players, storeLiveStats: f.live, clientEmitter: { emit: (topic: string, ...payload: unknown[]) => f.emitNow(topic, ...payload) },
 		startggService: { getState: () => ({ user: null, link: null, correcting: null }) },
 	});
 	const server = new McpServer({ name: 'test', version: '0' });
@@ -49,6 +50,16 @@ describe('the AI corrects the set in Froggi', () => {
 		expect(await call('correct_set', { change: 'best_of', bestOf: 5 })).toMatchObject({ set: { bestOf: 5, over: false } });
 		expect(await call('correct_set', { change: 'swap_sides' })).toMatchObject({ set: { player1: 'Echo', player2: 'Nova', score: [1, 1] } });
 		expect(await call('correct_set', { change: 'end_match', who: 'Nova' })).toMatchObject({ set: { over: true, winner: 'Nova', endedByHost: true } });
+	});
+
+	it('a match of Bingo is on stream: the AI knows its rounds, and that they are not the set\'s', async () => {
+		const { f, call } = await withAi();
+		await f.startSet(3, ['Nova', 'Kite']);
+		await f.play(game(1));
+		f.games.showMinigame({ game: 'bingo', names: ['Nova', 'Juno'], progress: { mine: 1, theirs: 0, goal: 3, unit: 'lines' }, match: { ...newMatch(5, 'm'), score: [0, 2] }, onStream: true });
+		expect(await call('get_current_set')).toMatchObject({ minigameOnStream: { game: 'bingo', players: ['Nova', 'Juno'], bestOf: 5, rounds: [0, 2] }, set: { score: [1, 0], anotherMatchIsOnStream: true } });
+		f.games.hideMatch();
+		expect(await call('get_current_set')).not.toHaveProperty('minigameOnStream');
 	});
 
 	it('nothing happens when it is not clear what is meant', async () => {

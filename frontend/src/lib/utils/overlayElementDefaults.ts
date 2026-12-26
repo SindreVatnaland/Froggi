@@ -104,8 +104,10 @@ const FADES_ON_CHANGE = new Set([2100]);
 const WEB_PAGE = 3001;
 /** Characters from an asset pack: in a game, and picked while striking. */
 const CHARACTERS = new Set([6215, 6225, 6235, 7200, 7201, 7210, 7211]);
-/** Videos, a web page, the live camera, boards, rosters and the rating graph. */
-const LARGE = new Set([2100, 2101, WEB_PAGE, 3202, 9000, 9010, 9011, 9012, 9100]);
+/** The friend's game in Bingo or Iron Man: a small window, dark like the game itself. */
+const FRIENDS_GAME = 9019;
+/** Videos, a web page, live games, boards, rosters and the rating graph. */
+const LARGE = new Set([2100, 2101, WEB_PAGE, 3202, 9000, 9010, 9011, 9012, FRIENDS_GAME, 9100]);
 
 /** The size a new element starts with, in grid cells: a line of text, a square or a large square, alike in every shape of overlay. */
 export function newElementSize(elementId: number, { width, height }: { width: number; height: number }) {
@@ -123,6 +125,7 @@ export function getNewElementPayload(elementId?: number): ElementPayload {
 	const payload = getDefaultElementPayload();
 	payload.animationTrigger.elementTriggers = defaultElementTriggers();
 	if (elementId === WEB_PAGE) payload.zoom = 100;
+	if (elementId === FRIENDS_GAME) payload.css.background = '#0b0e13';
 	if (elementId !== undefined && CHARACTERS.has(elementId)) payload.image.objectFit = 'crop';
 	if (elementId !== undefined && FADES_ON_CHANGE.has(elementId)) {
 		payload.animationTrigger.in = { ...payload.animationTrigger.in, type: Animation.Fade, options: { ...payload.animationTrigger.in.options, duration: 300 } };

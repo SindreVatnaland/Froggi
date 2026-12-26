@@ -17,6 +17,9 @@ describe('player variants (one element, a Player dropdown)', () => {
 		expect(playerOptions(CustomElement.WinChanceGamePlayer1).map((o) => o.value)).toEqual(['p1', 'p2', 't1p2', 't2p2']);
 		// All three + doubles' second players:
 		expect(playerOptions(CustomElement.InGamePlayer1ControllerButtonA).map((o) => o.value)).toEqual(['current', 'p1', 'p2', 't1p2', 't2p2']);
+		// Bingo and Iron Man are for two: no second player of a team.
+		expect(playerOptions(CustomElement.MinigamePlayer1ProgressBar).map((o) => o.value)).toEqual(['p1', 'p2']);
+		expect(playerOptions(CustomElement.IronManPlayer2Roster).map((o) => o.value)).toEqual(['p1', 'p2']);
 		// Not a player element / only one player: no dropdown.
 		expect(playerOptions(CustomElement.CustomString)).toEqual([]);
 		expect(playerOptions(CustomElement.SlippiRankCurrentPlayerTag)).toEqual([]);

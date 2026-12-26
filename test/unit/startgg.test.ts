@@ -120,8 +120,8 @@ function setup(saved: Record<string, unknown> = {}) {
 	const messageHandler = { sendMessage: (topic: string, ...payload: unknown[]) => void localEmitter.emit(topic, ...payload), getPublicUrl: () => 'https://my-pc.tail1234.ts.net' };
 	const store = new Map<string, unknown>(Object.entries(saved));
 	const strikeStore = new ElectronStrikeStore(log as never, store as never, messageHandler as never);
-	const liveStats = { setBestOf: jest.fn(), autoScene: jest.fn(), getGameSettings: () => undefined };
-	const setService = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => true, toSetList: jest.fn(), newList: async () => 'set', turnNamed: jest.fn() } as never, liveStats as never, messageHandler as never, { tagOf: (code: string) => service.tagOf(code) } as never);
+	const liveStats = { setBestOf: jest.fn(), autoScene: jest.fn(), getGameSettings: () => undefined, getMatch: () => null };
+	const setService = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => true, toSetList: jest.fn(), newList: async () => 'set', turnNamed: jest.fn(), hideMatch: jest.fn() } as never, liveStats as never, messageHandler as never, { tagOf: (code: string) => service.tagOf(code) } as never);
 	const service: StartggService = new StartggService(log as never, store as never, clientEmitter as never, localEmitter as never, messageHandler as never, setService);
 	const wait = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
 	const emit = async (topic: string, ...payload: unknown[]) => { clientEmitter.emit(topic, ...payload); await wait(); };
@@ -1453,7 +1453,7 @@ describe('start.gg: "start.gg has the result" for flows', () => {
 describe('start.gg: the AI corrects a result', () => {
 	const connected = async () => {
 		const all = await corrects();
-		Object.assign(mcpContext, { startggService: all.service, setService: all.setService, mainWindow: null, storeGames: { getRecentGames: async () => [] }, storePlayers: { getCurrentPlayers: () => [] } });
+		Object.assign(mcpContext, { startggService: all.service, setService: all.setService, mainWindow: null, storeGames: { getRecentGames: async () => [] }, storePlayers: { getCurrentPlayers: () => [] }, storeLiveStats: { getMatch: () => null } });
 		const server = new McpServer({ name: 'test', version: '0' });
 		registerSetReadTools(server);
 		registerSetWriteTools(server, 'Claude');

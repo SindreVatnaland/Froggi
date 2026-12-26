@@ -9,7 +9,7 @@ const error = (message: string) => ({ content: [{ type: 'text' as const, text: m
 
 // How the user finds and uses the code — explained to the user; the assistant does not hand out or enter codes.
 const SHARE_STEPS =
-	'Host: in Froggi open Minigames → "Host a game". The page shows a short code ("Copy code", or "Copy link"); send it to the friend (e.g. on Discord), then choose Bingo or Iron Man. Guest: in Froggi open Minigames and type the code at "Join a game", open the link, or press Join on the host\'s Discord profile. The two computers connect directly, nobody needs ngrok or Tailscale. To show the game on stream, press "Connect OBS" ("Add to OBS" once connected) beside "Game Preview" on the Minigames page. Inside the game itself, or another place they can see it while playing: get_injection_status.';
+	'Host: in Froggi open Minigames → "Host a game". The page shows a short code ("Copy code", or "Copy link"); send it to the friend (e.g. on Discord), then choose Bingo or Iron Man and Best of 1, 3 or 5 (explain_topic minigame-match). Guest: in Froggi open Minigames and type the code at "Join a game", open the link, or press Join on the host\'s Discord profile. The two computers connect directly, nobody needs ngrok or Tailscale. To show the game on stream, press "Connect OBS" ("Add to OBS" once connected) beside "Game Preview" on the Minigames page. Inside the game itself, or another place they can see it while playing: get_injection_status.';
 const LINE = {
 	waiting: 'No friend yet: the host waits, the guest looks for the game.',
 	nobody: 'The guest finds no game with this code: check the code, and that the friend is hosting. Froggi keeps looking.',

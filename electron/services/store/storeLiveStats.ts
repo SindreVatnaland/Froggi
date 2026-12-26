@@ -10,6 +10,8 @@ import {
 	GameStats,
 	MatchStats,
 } from '../../../frontend/src/lib/models/types/slippiData';
+import type { Minigame, MinigameMatch } from '../../../frontend/src/lib/models/types/minigame';
+import { roundNumber } from '../../../frontend/src/lib/utils/minigame';
 import { isNil, mergeWith } from 'lodash';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { FightStatsTracker } from '../../../frontend/src/lib/utils/fightStats';
@@ -28,6 +30,9 @@ export class ElectronLiveStatsStore {
 	private gameStats: GameStats | undefined;
 	private matchStats: MatchStats | undefined;
 	private liveStatsScene: LiveStatsScene = LiveStatsScene.WaitingForDolphin;
+	private minigame: Minigame | null = null;
+	/** The first game of Melee in the match against a friend: for flows its set begins there. */
+	private matchStart: string | undefined;
 	// Live damage / KOs / KO % / death % per player, this game + this set.
 	readonly fightStats = new FightStatsTracker();
 
@@ -110,11 +115,56 @@ export class ElectronLiveStatsStore {
 	}
 
 	setGameSettings(settings: GameStartTypeExtended | GameStartType) {
-		const prevSettings = this.getGameSettings();
+		const prevSettings = this.getGameSettings(), before = prevSettings?.gameStartId;
 		// Lists (players) are replaced: a doubles game before this one must not leave its players 3 and 4 behind.
 		this.gameSettings = mergeWith(prevSettings, settings, (_prev, next) => (Array.isArray(next) ? next : undefined));
 		if (this.gameSettings.matchInfo) this.gameSettings.matchInfo.bestOf = this.getBestOf();
-		this.messageHandler.sendMessage('GameSettings', this.gameSettings);
+		if (this.getMatch() && this.gameSettings.gameStartId !== before) this.matchStart ??= this.gameSettings.gameStartId;
+		this.messageHandler.sendMessage('GameSettings', this.getShownSettings());
+	}
+
+	private settingsWith(bestOf: BestOf): GameStartTypeExtended {
+		const prev = this.gameSettings?.matchInfo;
+		return {
+			...(this.gameSettings ?? {} as GameStartTypeExtended),
+			matchInfo: {
+				matchId: prev?.matchId ?? null,
+				gameNumber: prev?.gameNumber ?? null,
+				tiebreakerNumber: prev?.tiebreakerNumber ?? null,
+				mode: prev?.mode ?? 'local',
+				bestOf,
+			},
+		} as GameStartTypeExtended;
+	}
+
+	// ── Bingo and Iron Man ──────────────────────────────────────────────────────────────────────
+	// A match against a friend stands where a set stands, for everybody who shows or reads the set's score: overlays, win
+	// chances, flows, webhooks. What is stored and what counts for a real set never sees it.
+
+	getMinigame(): Minigame | null {
+		return this.minigame;
+	}
+
+	/** The match against a friend that is on stream. */
+	getMatch(): MinigameMatch | null {
+		return this.minigame?.onStream ? this.minigame.match : null;
+	}
+
+	/** Through storeGames.showMinigame: the score belongs to it. */
+	setMinigame(minigame: Minigame | null) {
+		const before = this.getMatch();
+		this.minigame = minigame;
+		const match = this.getMatch();
+		if (match?.id !== before?.id) this.matchStart = undefined;
+		this.messageHandler.sendMessage('Minigame', minigame);
+		if (match?.id !== before?.id || (match && before && roundNumber(match) !== roundNumber(before))) this.messageHandler.sendMessage('GameSettings', this.getShownSettings() ?? this.settingsWith(this.getBestOf()));
+	}
+
+	/** The running game's settings, as they are shown: in a match with its length and its round. */
+	getShownSettings(): GameStartTypeExtended | undefined {
+		const match = this.getMatch();
+		if (!match) return this.gameSettings;
+		return { ...this.settingsWith(match.bestOf as BestOf), gameInSet: roundNumber(match), isNewSet: !!this.matchStart && this.matchStart === this.gameSettings?.gameStartId };
 	}
 
 	getGameMode(): GameStartMode {
@@ -144,18 +194,8 @@ export class ElectronLiveStatsStore {
 	setBestOf(bestOf: BestOf | undefined) {
 		if (isNil(bestOf) || bestOf === this.bestOf) return;
 		this.bestOf = bestOf;
-		const prev = this.gameSettings?.matchInfo;
-		this.gameSettings = {
-			...(this.gameSettings ?? {} as GameStartTypeExtended),
-			matchInfo: {
-				matchId: prev?.matchId ?? null,
-				gameNumber: prev?.gameNumber ?? null,
-				tiebreakerNumber: prev?.tiebreakerNumber ?? null,
-				mode: prev?.mode ?? 'local',
-				bestOf: this.getBestOf(),
-			},
-		} as GameStartTypeExtended;
-		this.messageHandler.sendMessage('GameSettings', this.gameSettings);
+		this.gameSettings = this.settingsWith(this.getBestOf());
+		this.messageHandler.sendMessage('GameSettings', this.getShownSettings());
 	}
 
 	/** Ranked is always best of 3, also while a longer set of the host waits. */

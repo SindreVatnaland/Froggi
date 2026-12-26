@@ -42,9 +42,9 @@ export function playerOptions(elementId: number): PlayerOption[] {
 	if (v.ids.current !== undefined) out.push({ value: 'current', label: 'Current Player (you)', elementId: v.ids.current, slot: undefined });
 	if (v.ids.p1 !== undefined) out.push({ value: 'p1', label: 'Player 1', elementId: v.ids.p1, slot: undefined });
 	if (v.ids.p2 !== undefined) out.push({ value: 'p2', label: 'Player 2', elementId: v.ids.p2, slot: undefined });
-	// Doubles' second players: a Player 1/2 element pointed at that slot. On start.gg a team is one.
+	// Doubles' second players: a Player 1/2 element pointed at that slot. On start.gg a team is one, and a minigame is for two.
 	const slotted = v.ids.p1 ?? v.ids.p2;
-	if (slotted !== undefined && !isTournamentElement(elementId)) {
+	if (slotted !== undefined && !isTournamentElement(elementId) && !/^(IronMan|Minigame)/.test(String(byName[elementId]))) {
 		out.push({ value: 't1p2', label: 'Team 1, second player', elementId: slotted, slot: 't1p2' });
 		out.push({ value: 't2p2', label: 'Team 2, second player', elementId: slotted, slot: 't2p2' });
 	}

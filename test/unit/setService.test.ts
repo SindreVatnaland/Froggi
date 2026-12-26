@@ -17,11 +17,11 @@ function setup(persisted?: StrikeState, gameSettings?: unknown) {
 	const strikeStore = new ElectronStrikeStore(log as never, new Map<string, unknown>([['strike.state', persisted], ['strike.tokens', { 1: 'a'.repeat(24), 2: 'b'.repeat(24) }]]) as never, { sendMessage: () => undefined } as never);
 	/** The set's own list is the one on stream. */
 	let onStream = true;
-	const storeGames = { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => onStream, toSetList: jest.fn(), newList: jest.fn(async () => { onStream = true; }), turnNamed: jest.fn(), showList: () => localEmitter.emit('RecentGames', games) };
+	const storeGames = { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => onStream, toSetList: jest.fn(), newList: jest.fn(async () => { onStream = true; }), turnNamed: jest.fn(), hideMatch: jest.fn(), showList: () => localEmitter.emit('RecentGames', games) };
 	let games: GameStats[] = [];
 	let scene = LiveStatsScene.Menu;
 	const setStatsScene = jest.fn((x) => { scene = x; });
-	const storeLiveStats = { playing: undefined as GameStats['settings'] | undefined, setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn() };
+	const storeLiveStats = { playing: undefined as GameStats['settings'] | undefined, setStatsScene, autoScene: setStatsScene, getStatsScene: () => scene, getGameSettings: () => gameSettings, setBestOf: jest.fn(), getMatch: () => null };
 	const messageHandler = { sendMessage: jest.fn(), getPublicUrl: () => undefined };
 	const service = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, storeGames as never, storeLiveStats as never, messageHandler as never, { tagOf: () => undefined } as never);
 	return { service, clientEmitter, localEmitter, state: () => service.getState(), scene: () => scene, setScene: (x: LiveStatsScene) => { scene = x; }, setBestOf: storeLiveStats.setBestOf, storeLiveStats, messageHandler, strikeStore, storeGames, tokens: () => strikeStore.getPlayerTokens()!,

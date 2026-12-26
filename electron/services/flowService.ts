@@ -26,6 +26,7 @@ import { CommandType } from '../../frontend/src/lib/models/types/commandTypes';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
+import { matchChances } from '../../frontend/src/lib/utils/minigame';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { asInformation, askAiCards, fieldsOf, mostInAnHour } from '../../frontend/src/lib/utils/askAi';
 import { showValue } from '../../frontend/src/lib/utils/flowLabels';
@@ -41,7 +42,7 @@ import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
 import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
-import { flattenState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
+import { flattenState, minigameFlowState, TEAM_COLORS, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
@@ -390,6 +391,7 @@ export class FlowService {
 		});
 		this.localEmitter.on('SidesSwapped', () => (this.prevStocks = [])); // by place: the next frame fills it
 		this.localEmitter.on('SetStarted', (set) => this.handle({ type: 'setStart', payload: set, tokens: { ...set } }));
+		this.localEmitter.on('MatchOver', (set) => this.handle({ type: 'setEnd', tokens: { ...set } }));
 		this.localEmitter.on('ResultConfirmed', (result, late) => this.handle({ type: 'resultConfirmed', late, payload: result, tokens: { ...result } }));
 		this.strike = { ...this.storeStrike.getStrikeState() }; // Froggi can open in the middle of a set
 		this.localEmitter.on('StrikeState', (state) => this.onStrike(state));
@@ -465,7 +467,7 @@ export class FlowService {
 		const attacker = who(e.attackerIndex);
 		const victim = who(e.victimIndex);
 		const side = (attacker.slot - 1) % 2; // slots 1 + 3 = Player 1's side
-		const score = this.storeGames.getGameScore() ?? [];
+		const score = this.storeGames.getGameScore() ?? [], match = this.storeLiveStats.getMatch();
 		const fightSnap = this.storeLiveStats.fightStats.snapshot();
 		const stockSeconds = fightSnap.stockSeconds?.match ?? [];
 		const odds = (snap: Record<number, PlayerSnapshot>, frame: number) => {
@@ -477,7 +479,7 @@ export class FlowService {
 			});
 			const left = secondsLeft(settings, frame);
 			const c = winChances(sideOf(0), sideOf(1), [score[0] ?? 0, score[1] ?? 0], this.storeLiveStats.getBestOf(), left != null ? { secondsLeft: left, stockSeconds } : null);
-			return { game: Math.round(c.game[side] * 100), set: Math.round(c.set[side] * 100) };
+			return { game: Math.round(c.game[side] * 100), set: match ? 0 : Math.round(c.set[side] * 100) }; // one hit wins no round of Bingo or Iron Man
 		};
 		const before = odds(e.before, e.startFrame);
 		const after = odds(e.after, e.endFrame);
@@ -542,7 +544,7 @@ export class FlowService {
 	private handleGameEvent(event: WebhookEvent, payload: unknown) {
 		switch (event) {
 			case WebhookEvent.GameStart: {
-				const settings = this.storeLiveStats.getGameSettings();
+				const settings = this.storeLiveStats.getShownSettings();
 				this.prevStocks = [];
 				// Sequence detection only runs while an enabled flow listens for it.
 				if (settings && this.flows.some((f) => f.enabled && f.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'sequence'))) this.sequences.start(settings);
@@ -923,6 +925,7 @@ export class FlowService {
 				return this.obs.setReplayBufferSettings(Number(action.seconds) || undefined, action.format || undefined, name || undefined);
 			}
 			case 'setScene':
+				if (action.scene === LiveStatsScene.StrikePhase && this.storeLiveStats.getMatch()) return `Scene stays: no stage striking in a match of ${this.storeLiveStats.getMinigame()!.game === 'bingo' ? 'Bingo' : 'Iron Man'}`;
 				this.storeLiveStats.setStatsScene(action.scene);
 				return `Scene → ${action.scene}`;
 			case 'timer':
@@ -1124,10 +1127,11 @@ export class FlowService {
 	/** Everything Froggi knows about the game right now (see utils/flowState.ts). */
 	gameStateObject(): FlowGameState {
 		const ctx = this.context();
-		const settings = this.storeLiveStats.getGameSettings();
+		const settings = this.storeLiveStats.getShownSettings();
 		const frame = this.storeLiveStats.getGameFrame();
 		const players = (this.storePlayers.getCurrentPlayers() ?? []).slice(0, 4);
-		const score = this.storeGames.getGameScore() ?? [];
+		const score = this.storeGames.getShownScore() ?? [];
+		const minigame = this.storeLiveStats.getMinigame(), rounds = this.storeLiveStats.getMatch();
 		const fight = this.storeLiveStats.fightStats.snapshot();
 		const strike = this.storeStrike.getStrikeState(), fromOutside = this.messageHandler.getPublicUrl();
 		const isTeams = !!settings?.isTeams;
@@ -1177,7 +1181,7 @@ export class FlowService {
 			format: isTeams ? 'doubles' : 'singles',
 			isTeams,
 			match: { id: settings?.matchInfo?.matchId ?? null, gameNumber: settings?.gameInSet ?? null, bestOf: settings?.matchInfo?.bestOf ?? null },
-			set: (() => {
+			set: rounds ? { isActive: !rounds.winner, isComplete: !!rounds.winner } : (() => {
 				// The host can end the set early. Another match on stream (ranked, a friendly after it) has its own score.
 				const isComplete = (strike?.phase === 'setComplete' && this.storeGames.isSetList()) || isSetComplete(score, this.storeLiveStats.getBestOf());
 				return { isActive: isPlayed(strike), isComplete };
@@ -1194,6 +1198,7 @@ export class FlowService {
 			players: Object.fromEntries(slots.map((p, i) => [i + 1, p])),
 			teams,
 			strike: strikeFlowState(strike, (id) => CHARACTER_NAMES_BY_ID[id] ?? null),
+			minigame: minigame && minigameFlowState(minigame),
 			startgg: this.startgg.getInfo(),
 			lastGame: (this.webhookService.getLatestPayload(WebhookEvent.GameEnd) as Record<string, unknown> | undefined) ?? null,
 			obs: { scene: ctx.obsScene ?? null, replayBuffer: !!ctx.replayBufferActive },
@@ -1208,10 +1213,11 @@ export class FlowService {
 				const stockSeconds = fight.stockSeconds?.match ?? [];
 				const c = winChances(side(0), side(1), [score[0] ?? 0, score[1] ?? 0], this.storeLiveStats.getBestOf(), left != null ? { secondsLeft: left, stockSeconds } : null);
 				const pct = (n: number) => Math.round(n * 100);
+				const [mine, theirs] = rounds ? matchChances({ ...minigame!, match: rounds }) : c.set;
 				const pace = stockPace(stockSeconds);
 				return {
 					game: { 1: c.live ? pct(c.game[0]) : null, 2: c.live ? pct(c.game[1]) : null },
-					set: { 1: pct(c.set[0]), 2: pct(c.set[1]) },
+					set: { 1: pct(mine), 2: pct(theirs) },
 					secondsLeft: left != null ? Math.round(left) : null,
 					stockSeconds: { avg: stockSeconds.length ? round(stockSeconds.reduce((a, b) => a + b, 0) / stockSeconds.length) : null, min: round(pace.min), max: round(pace.max), count: stockSeconds.length },
 				};

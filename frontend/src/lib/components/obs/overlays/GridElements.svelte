@@ -16,14 +16,13 @@
 		ironManCurrentChar,
 		currentMatch,
 		currentPlayer,
-		currentPlayers,
+		minigame,
 		previewFrozen,
 		gameFrame,
 		gameScore,
 		gameSettings,
 		overlays,
 		postGame,
-		recentGames,
 		statsScene,
 	} from '$lib/utils/store.svelte';
 	import { isNil } from 'lodash';
@@ -32,10 +31,14 @@
 	import { isDisallowedInjectedElement } from '$lib/utils/disallowedElements';
 	import { shownScene } from '$lib/utils/overlayAssets';
 	import { isTournamentElement } from '$lib/utils/tournament';
+	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
+	import { hasNoStats, matchChances } from '$lib/utils/minigame';
+	import TextElement from './element/TextElement.svelte';
 	import {
 		BINGO_ELEMENTS,
 		PACK_CHARACTER_ELEMENTS,
 		IRONMAN_ELEMENTS,
+		MINIGAME_ELEMENTS,
 		CUSTOM_ELEMENTS,
 		INGAME_ELEMENTS,
 		MATCH_ELEMENTS,
@@ -53,6 +56,7 @@
 	import BingoBoard from './elementRender/BingoBoard.svelte';
 	import IronManRoster from './elementRender/IronManRoster.svelte';
 	import IronMan from './elementRender/IronMan.svelte';
+	import Minigame from './elementRender/Minigame.svelte';
 	import PackCharacter from './elementRender/PackCharacter.svelte';
 	import Striking from './elementRender/Striking.svelte';
 	import Tournament from './elementRender/Tournament.svelte';
@@ -133,8 +137,9 @@
 		transform: `transform: translate(${dataItem.data.transform.translate.x ?? 0}%, ${dataItem.data.transform.translate.y ?? 0}%) scale(${dataItem.data.transform.scale}) rotate(${dataItem.data.transform.rotate ?? 0}deg);`,
 	});
 	let fontFamily = $derived(getFont(_overlayId, dataItem.data?.font, sceneFont));
+	const sides = getSceneSides();
 	// Element's own player choice (Styling → Player): Team 1/2 · Player 1/2 in doubles.
-	let elementPlayers = $derived(playersForSlot($currentPlayers, dataItem?.data?.playerSlot));
+	let elementPlayers = $derived(playersForSlot(sides.players, dataItem?.data?.playerSlot));
 	// A doubles slot that isn't in this game (Team 1 · Player 2 in singles): show nothing.
 	let slotMissing = $derived(!defaultPreview && !!dataItem?.data?.playerSlot && elementPlayers.length === 0);
 </script>
@@ -151,7 +156,9 @@
 >
 	{#if div && shouldPreview && !slotMissing}
 		<div class="w-full h-full">
-			{#if PACK_CHARACTER_ELEMENTS.has(dataItem.elementId)}
+			{#if sides.match && !defaultPreview && hasNoStats(dataItem.elementId, sides.players)}
+				<TextElement {style} {dataItem}>–</TextElement>
+			{:else if PACK_CHARACTER_ELEMENTS.has(dataItem.elementId)}
 				<PackCharacter {dataItem} {defaultPreview} {style} />
 			{:else if CUSTOM_ELEMENTS.has(dataItem.elementId)}
 				<Custom {dataItem} {style} {defaultPreview} overlayId={_overlayId} />
@@ -197,7 +204,7 @@
 					{dataItem}
 					{defaultPreview}
 					{style}
-					recentGames={$recentGames}
+					recentGames={sides.games}
 				/>
 			{:else if SLIPPIRANK_ELEMENTS.has(dataItem.elementId)}
 				<SlippiRank
@@ -214,19 +221,21 @@
 			{:else if dataItem.elementId === CustomElement.HighlightReplay}
 				<HighlightReplay {dataItem} {style} {preview} />
 			{:else if WIN_CHANCE_ELEMENTS.has(dataItem.elementId)}
-				<WinChance {dataItem} {defaultPreview} {style} allPlayers={$currentPlayers} frame={$gameFrame} score={$gameScore} bestOf={$gameSettings?.matchInfo?.bestOf ?? 3} gameSettings={$gameSettings} />
+				<WinChance {dataItem} {defaultPreview} {style} allPlayers={sides.players} frame={$gameFrame} score={$gameScore} bestOf={$gameSettings?.matchInfo?.bestOf ?? 3} gameSettings={$gameSettings} matchChances={sides.match && $minigame ? matchChances({ ...$minigame, match: sides.match }) : null} />
 			{:else if EDGE_STAT_ELEMENTS.has(dataItem.elementId)}
 				<EdgeStats {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} postGame={$postGame} matchStats={$currentMatch} />
 			{:else if FIGHT_STAT_ELEMENTS.has(dataItem.elementId)}
-				<FightStats {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={$currentPlayers} />
+				<FightStats {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={sides.players} />
 			{:else if TEAM_ELEMENTS.has(dataItem.elementId)}
-				<Teams {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={$currentPlayers} />
+				<Teams {dataItem} {defaultPreview} {style} currentPlayers={elementPlayers} allPlayers={sides.players} />
 			{:else if STRIKING_ELEMENTS.has(dataItem.elementId)}
 				<Striking {dataItem} {defaultPreview} {style} strikeState={$strikeState} />
 			{:else if isTournamentElement(dataItem.elementId)}
 				<Tournament {dataItem} {defaultPreview} {style} />
 			{:else if BINGO_ELEMENTS.has(dataItem.elementId)}
 				<BingoBoard {preview} {style} session={$bingoSession} />
+			{:else if MINIGAME_ELEMENTS.has(dataItem.elementId)}
+				<Minigame {dataItem} {preview} {style} />
 			{:else if IRONMAN_ELEMENTS.has(dataItem.elementId)}
 				{#if dataItem.elementId === CustomElement.IronManRoster}
 					<IronManRoster {preview} {style} session={$ironManSession} currentChar={$ironManCurrentChar} />

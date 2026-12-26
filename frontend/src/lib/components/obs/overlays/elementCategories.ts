@@ -754,6 +754,16 @@ export const IRONMAN_ELEMENTS = new Set<CustomElement>([
 	CustomElement.IronManPlayer2CharactersRemaining,
 ]);
 
+/** The same for Bingo and Iron Man. */
+export const MINIGAME_ELEMENTS = new Set<CustomElement>([
+	CustomElement.MinigameFriendLiveGame,
+	CustomElement.MinigamePlayer1Progress,
+	CustomElement.MinigamePlayer2Progress,
+	CustomElement.MinigameGoal,
+	CustomElement.MinigamePlayer1ProgressBar,
+	CustomElement.MinigamePlayer2ProgressBar,
+]);
+
 export const STRIKING_ELEMENTS = new Set<CustomElement>([
 	CustomElement.StrikeRpsPlayer1Choice,
 	CustomElement.StrikeRpsPlayer2Choice,

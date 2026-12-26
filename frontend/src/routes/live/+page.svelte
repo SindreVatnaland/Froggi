@@ -4,7 +4,7 @@
 	 * HUD (names, percents, stocks, timer). Read-only — viewers can watch without
 	 * the host password. Meant to be opened via a shared ngrok/Tailscale URL.
 	 */
-	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown } from '$lib/utils/store.svelte';
+	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown, minigame } from '$lib/utils/store.svelte';
 	import { scoreByPort } from '$lib/utils/sides';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
@@ -26,7 +26,7 @@
 		<div class="live-stage">
 			<GameStateRender {settings} {frame} camera="live" />
 		</div>
-		<LiveHud {settings} {frame} {names} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} />
+		<LiveHud {settings} {frame} {names} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} showScore={!$minigame?.onStream} />
 	{:else}
 		<div class="live-idle">
 			<img src="/icon.png" alt="Froggi" class="idle-icon" />

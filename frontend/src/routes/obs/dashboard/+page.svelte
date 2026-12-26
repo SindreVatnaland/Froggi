@@ -34,8 +34,10 @@
 		gameScore,
 		gameSettings,
 		gameState,
+		ironManSession,
 		isElectron,
 		isMobile,
+		minigame,
 		obsConnection,
 		obsProcessStatus,
 		recentGames,
@@ -189,6 +191,8 @@
 	// null while another match is on stream (ranked, a friendly): the score and the games are that one's.
 	let setOnStream = $derived(inSet && !$strikeState?.elsewhere ? $strikeState : null);
 	let strikePhase = $derived($strikeState?.phase ?? 'lobby');
+	// A match of Bingo or Iron Man on stream: the score is its rounds. It is played on its own page.
+	let match = $derived($minigame?.onStream ? $minigame : null);
 	let setInProgress = $derived(strikePhase !== 'lobby' && strikePhase !== 'setComplete');
 	let isDoubles = $derived(formatPref === 'doubles' || (formatPref === 'auto' && (setInProgress && setOnStream?.ruleset ? setOnStream.ruleset === 'doubles' : !!$gameSettings?.isTeams)));
 	// In doubles the live players are in slot order: [T1P1, T2P1, T1P2, T2P2].
@@ -206,7 +210,7 @@
 	let isPlaying = $derived($gameState === InGameState.Running || $gameState === InGameState.Paused);
 	let gameNum = $derived($recentGames.length + 1);
 	let bestOf = $derived(inSet && $strikeState ? $strikeState.bestOf : ($gameSettings?.matchInfo?.bestOf ?? 3));
-	let isBetweenGames = $derived($recentGames.length > 0 && Math.max(score0, score1) * 2 < bestOf);
+	let isBetweenGames = $derived(!match && $recentGames.length > 0 && Math.max(score0, score1) * 2 < bestOf);
 	// OBS
 	let obsItems = $derived($obsConnection?.items ?? []);
 	let activeItemNames = $derived(obsItems.filter((i) => i.sceneItemEnabled).map((i) => i.sourceName));
@@ -233,8 +237,8 @@
 	let ngrokAuthenticated = $derived($ngrokStatus?.authenticated ?? false);
 	let ngrokConfigured = $derived(ngrokInstalled && ngrokAuthenticated);
 	let sides = $derived([
-		{ name: p1Name, score: score0 },
-		{ name: p2Name, score: score1 },
+		{ name: match?.names[0] ?? p1Name, score: score0 },
+		{ name: match?.names[1] ?? p2Name, score: score1 },
 	]);
 	let ngrokLoading = $derived(ngrokConfigured && ngrokRunning && !$remoteAccess.ngrok);
 	let setComplete = $derived(strikePhase === 'setComplete');
@@ -270,7 +274,8 @@
 		<div class="match">
 			{#each sides as side, i}
 				<div class="side" class:right={i === 1}>
-					<button class="name" title="Change the names" onclick={editNames}>{side.name}</button>
+					{#if match && $ironManSession?.role !== 'local'}<span class="name">{side.name}</span>
+					{:else}<button class="name" title="Change the names" onclick={editNames}>{side.name}</button>{/if}
 				</div>
 				{#if i === 0}
 					<div class="middle">
@@ -306,7 +311,9 @@
 				{/if}
 			</div>
 		</div>
-		{#if setInProgress && !setOnStream}
+		{#if match}
+			<p class="row note"><span>Best of {match.match?.bestOf} in <a class="underline" href="/minigames">{match.game === 'bingo' ? 'Bingo' : 'Iron Man'}</a>. A round won is a point.</span></p>
+		{:else if setInProgress && !setOnStream}
 			<p class="row note"><span>Another match is on stream. The set goes on with its next game.</span></p>
 		{/if}
 		<div class="row wrap">
@@ -317,7 +324,7 @@
 					</button>
 				{/each}
 			</div>
-			{#if inSet || $gameSettings?.matchInfo?.mode !== 'ranked'}
+			{#if !match && (inSet || $gameSettings?.matchInfo?.mode !== 'ranked')}
 				<div class="choices">
 					{#each SET_BOS as bo}
 						<button class="choice" aria-pressed={bestOf === bo} onclick={() => $electronEmitter.emit('BestOfUpdate', bo)}>Best of {bo}</button>
@@ -330,7 +337,7 @@
 			<button class="btn" onclick={() => (isSetGamesOpen = true)}>Fix set…</button>
 		</div>
 		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
-		{#each $recentGames as game, i}
+		{#each match ? [] : $recentGames as game, i}
 			{@const win = gameWinnerSlot($recentGames, i)}
 			{@const [first, second] = sidesOf(game).map(([player]) => player)}
 			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit games'} onclick={openEditGames}>
@@ -349,7 +356,7 @@
 
 	<!-- ── Live game ── -->
 	{#if isLive || isBetweenGames}
-		<h2 class="heading">{isPlaying ? `Game ${gameNum}, live` : isBetweenGames ? `Game ${gameNum} is next` : 'The game is over'}</h2>
+		<h2 class="heading">{isPlaying ? (match ? 'Live game' : `Game ${gameNum}, live`) : isBetweenGames ? `Game ${gameNum} is next` : 'The game is over'}</h2>
 		<LiveGame names={[p1Name, p2Name]} score={[score0, score1]} />
 	{/if}
 

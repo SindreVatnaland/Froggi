@@ -21,6 +21,8 @@
 		/** Off for a lighter HUD (highlight replays): no set score, no names — players, percent, stocks, timer. */
 		showScore?: boolean;
 		showNames?: boolean;
+		/** Larger than on /live, for a small window. */
+		size?: number;
 	}
 
 	let {
@@ -33,8 +35,12 @@
 		names = {},
 		score = [0, 0],
 		showScore = true,
-		showNames = true
+		showNames = true,
+		size = 1
 	}: Props = $props();
+
+	let width = $state(0);
+	let height = $state(0);
 
 	// Melee's layout, centred (like the centred-HUD gecko code): players along the bottom in PORT order,
 	// grouped around the middle; stock icons over a big percent; port colours (team colours in doubles).
@@ -67,7 +73,8 @@
 	let countdown = $derived(settings?.startingTimerSeconds && clock > 0 && clock <= 5 ? Math.ceil(clock) : null);
 </script>
 
-<div class="live-hud-container">
+<!-- --u: a hundredth of the window's shorter side. Measured here and not in cqmin, which the browser in OBS 30 doesn't know. -->
+<div class="live-hud-container" bind:clientWidth={width} bind:clientHeight={height} style="--u: {(Math.min(width, height) / 100) * size}px; --game: {Math.min(width, (height * 73) / 60)}px">
 	<div class="hud-top">
 		<div class="hud-timer">{clockText}</div>
 		{#if showScore}<div class="hud-score">{score?.[0] ?? 0} – {score?.[1] ?? 0}</div>{/if}
@@ -95,10 +102,9 @@
 </div>
 
 <style>
-	/* Container-query box so the HUD scales to the live window it's placed in
-	   (full /live page or the small preview), not the viewport. */
+	/* As large as the live window it's placed in, and not the viewport. */
 	.live-hud-container {
-		position: absolute; inset: 0; container-type: size; pointer-events: none;
+		position: absolute; inset: 0; pointer-events: none;
 		/* An overlay element's text outline (-webkit-text-stroke) is inherited — on fonts whose glyphs overlap
 		   inside (6, 9 …) it draws lines through the numbers. The HUD has its own shadows instead. */
 		-webkit-text-stroke: 0;
@@ -108,42 +114,42 @@
 		font-family: 'Roboto Bold Italic', system-ui, sans-serif; font-weight: 800; font-synthesis: none; color: #fff; line-height: 1; text-shadow: var(--edge);
 	}
 	.hud-top {
-		position: absolute; top: 2cqmin; left: 0; right: 0;
-		display: flex; flex-direction: column; align-items: center; gap: 0.8cqmin;
+		position: absolute; top: calc(2 * var(--u)); left: 0; right: 0;
+		display: flex; flex-direction: column; align-items: center; gap: calc(0.8 * var(--u));
 	}
 	/* Players stay within a 73:60 (the game's) width in the middle — a wide box doesn't scatter them. */
 	.hud-bottom {
-		position: absolute; left: 50%; transform: translateX(-50%); width: min(100cqw, calc(100cqh * 73 / 60));
-		bottom: 2.5cqmin; height: 15cqmin;
+		position: absolute; left: 50%; transform: translateX(-50%); width: var(--game);
+		bottom: calc(2.5 * var(--u)); height: calc(15 * var(--u));
 	}
 	.hud-player {
 		position: absolute; bottom: 0; transform: translateX(-50%);
-		display: flex; flex-direction: column; align-items: center; gap: 0.4cqmin;
+		display: flex; flex-direction: column; align-items: center; gap: calc(0.4 * var(--u));
 	}
 	.hud-name {
-		font-size: 2.4cqmin; color: var(--c); padding: 0.15em 0.2em; text-shadow: var(--edge);
-		max-width: 22cqmin; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+		font-size: calc(var(--name, 2.4) * var(--u)); color: var(--c); padding: 0.15em 0.2em; text-shadow: var(--edge);
+		max-width: 9.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 	}
 	.hud-percent {
-		font-size: 7cqmin; text-shadow: var(--edge);
+		font-size: calc(7 * var(--u)); text-shadow: var(--edge);
 		display: inline-block; transform-origin: center; animation: pct-pop 0.32s ease-out;
 	}
 	.hud-pct-sign { font-size: 0.55em; text-shadow: var(--edge); }
-	.hud-stocks { display: flex; gap: 0.5cqmin; }
-	.stock-icon { width: 2.6cqmin; height: 2.6cqmin; object-fit: contain; }
+	.hud-stocks { display: flex; gap: calc(0.5 * var(--u)); }
+	.stock-icon { width: calc(2.6 * var(--u)); height: calc(2.6 * var(--u)); object-fit: contain; }
 	.stock-icon--lost { opacity: 0.2; filter: grayscale(1); }
-	.stock-dot { width: 1.4cqmin; height: 1.4cqmin; border-radius: 50%; background: rgba(255,255,255,0.15); }
-	.stock-dot--on { background: var(--c); box-shadow: 0 0 1.2cqmin var(--c); }
+	.stock-dot { width: calc(1.4 * var(--u)); height: calc(1.4 * var(--u)); border-radius: 50%; background: rgba(255,255,255,0.15); }
+	.stock-dot--on { background: var(--c); box-shadow: 0 0 calc(1.2 * var(--u)) var(--c); }
 	.hud-timer {
-		font-size: 5cqmin; font-variant-numeric: tabular-nums; text-shadow: var(--edge);
+		font-size: calc(5 * var(--u)); font-variant-numeric: tabular-nums; text-shadow: var(--edge);
 	}
 	.hud-score {
-		font-size: 3cqmin; font-variant-numeric: tabular-nums; text-shadow: var(--edge);
+		font-size: calc(3 * var(--u)); font-variant-numeric: tabular-nums; text-shadow: var(--edge);
 	}
 
 	.hud-countdown {
 		position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
-		font-size: 18cqmin; text-shadow: var(--edge);
+		font-size: calc(18 * var(--u)); text-shadow: var(--edge);
 		animation: countdown-pop 1s ease-out forwards;
 	}
 	@keyframes countdown-pop {
@@ -156,9 +162,9 @@
 	/* Quick pop + shake when the percent changes (re-mounted via {#key}). */
 	@keyframes pct-pop {
 		0% { transform: scale(1); }
-		25% { transform: scale(1.28) translateX(-0.5cqmin); }
-		50% { transform: scale(1.16) translateX(0.5cqmin); }
-		75% { transform: scale(1.08) translateX(-0.3cqmin); }
+		25% { transform: scale(1.28) translateX(calc(-0.5 * var(--u))); }
+		50% { transform: scale(1.16) translateX(calc(0.5 * var(--u))); }
+		75% { transform: scale(1.08) translateX(calc(-0.3 * var(--u))); }
 		100% { transform: scale(1); }
 	}
 </style>

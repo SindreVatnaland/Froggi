@@ -93,6 +93,7 @@
 		directState,
 		ironManLeaderboard,
 		ironManCurrentChar,
+		minigame,
 		pendingJoinCode,
 	} from '$lib/utils/store.svelte';
 	import { goto } from '$app/navigation';
@@ -731,6 +732,9 @@
 					const value = payload[0] as Parameters<MessageEvents['IronManState']>[0];
 					ironManSession.set(value.session);
 				})();
+				break;
+			case 'Minigame':
+				minigame.set(payload[0] as Parameters<MessageEvents['Minigame']>[0]);
 				break;
 			case 'IronManLeaderboard':
 				(() => {

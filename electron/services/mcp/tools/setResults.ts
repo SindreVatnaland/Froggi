@@ -40,8 +40,9 @@ function names(): [string, string] {
 async function currentSet() {
 	const set = mcpContext.setService!.getState();
 	const list = await mcpContext.storeGames!.getRecentGames();
-	const two = names();
+	const two = names(), minigame = mcpContext.storeLiveStats!.getMatch() && mcpContext.storeLiveStats!.getMinigame();
 	return {
+		...(minigame && { minigameOnStream: { game: minigame.game, players: minigame.names, bestOf: minigame.match!.bestOf, rounds: minigame.match!.score, note: 'Overlays show this match and its rounds. They come from the games alone, correct_set does not change them.' } }),
 		// A set the host started, with its own score. Without one there is only the list of games on stream.
 		set: set.phase === 'lobby' ? null : {
 			player1: two[0], player2: two[1], round: set.round || null, bestOf: set.bestOf, score: [set.score.p1, set.score.p2],
@@ -83,7 +84,7 @@ export function registerSetReadTools(server: McpServer) {
 		'get_current_set',
 		{
 			description:
-				'The set that is played in Froggi (players, score, best of, every game with its number, winner, stage and characters) and, when start.gg is connected, its next and its last finished matches with their matchId and result. player = only the matches of this person on start.gg, also older ones. Call it before correct_set and correct_startgg_result.',
+				'The set that is played in Froggi (players, score, best of, every game with its number, winner, stage and characters; minigameOnStream = a match of Bingo or Iron Man is on stream instead) and, when start.gg is connected, its next and its last finished matches with their matchId and result. player = only the matches of this person on start.gg, also older ones. Call it before correct_set and correct_startgg_result.',
 			inputSchema: { player: z.string().max(60).optional().describe('A part of a player\'s or team\'s name, to find their matches on start.gg') },
 		},
 		async ({ player }) => {

@@ -23,6 +23,7 @@
 	import type { TechniqueDetectedPayload, ActionStateHistoryEntry } from '$lib/models/types/actionState';
 	import type { BingoSession, BingoLobbyPayload, BingoLeaderboard, BingoVoteState, BingoVoteStates, BingoVoteActionType } from '$lib/models/types/bingo';
 	import type { IronManSession, IronManLobbyPayload, IronManLeaderboard } from '$lib/models/types/ironman';
+	import type { Minigame } from '$lib/models/types/minigame';
 	import type { DirectState } from '$lib/models/types/direct';
 	import type { ViewerFrame, ViewerSettings } from '$lib/utils/viewer/renderData';
 
@@ -79,7 +80,16 @@
 	export const froggiSettings = writable<Froggi>({} as Froggi);
 	export const gameFrame = writable<FrameEntryType | null | undefined>({} as FrameEntryType);
 	// Another player's live game, streamed over the peer connection (watch-opponent).
-	export const opponentGameState = writable<{ settings: ViewerSettings | null; frame: ViewerFrame | null; score: number[] } | null>(null);
+	export const opponentGameState = writable<{ settings: ViewerSettings | null; frame: ViewerFrame | null; score: number[]; playerIndex: number | null } | null>(null);
+	/** The friend's game as it is drawn on overlays: null when none runs. Its last frame stays a moment, so the KO that ends it is seen. */
+	export const friendGame = derived<typeof opponentGameState, { settings: ViewerSettings; frame: ViewerFrame; playerIndex: number | null } | null>(opponentGameState, ($game, set) => {
+		if ($game?.frame && $game.settings?.stageId != null) return set({ settings: $game.settings, frame: $game.frame, playerIndex: $game.playerIndex });
+		if (!$game) return set(null);
+		const gone = setTimeout(() => set(null), 1500);
+		return () => clearTimeout(gone);
+	}, null);
+	// Bingo or Iron Man, in the same words for both: how far each is, and the match against a friend.
+	export const minigame = writable<Minigame | null>(null);
 	export const gameScore = writable<number[]>([0, 0]);
 	export const gameSettings = writable<GameStartTypeExtended>({} as GameStartTypeExtended);
 	export const gameState = writable<InGameState>(InGameState.Inactive);

@@ -12,11 +12,18 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 const rows = (size: number) => range(size).map((r) => range(size).map((c) => r * size + c));
 const columns = (size: number) => range(size).map((c) => range(size).map((r) => r * size + c));
 const diagonals = (size: number) => [range(size).map((i) => i * size + i), range(size).map((i) => i * size + size - 1 - i)];
+const allLines = (size: number) => [...rows(size), ...columns(size), ...diagonals(size)];
 
 /** Complete rows, columns and diagonals, as tile positions. */
 export function completeLines(tiles: BingoTile[], size: number, owns: Owns): number[][] {
 	const done = owned(tiles, owns);
-	return [...rows(size), ...columns(size), ...diagonals(size)].filter((line) => line.every((i) => done.has(i)));
+	return allLines(size).filter((line) => line.every((i) => done.has(i)));
+}
+
+/** How many tiles somebody has in their fullest row, column or diagonal: how close one line is. */
+export function fullestLine(tiles: BingoTile[], size: number, owns: Owns): number {
+	const done = owned(tiles, owns);
+	return Math.max(...allLines(size).map((line) => line.filter((i) => done.has(i)).length));
 }
 
 /** Rows and columns held with more than half of their tiles. */

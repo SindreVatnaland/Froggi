@@ -6,18 +6,20 @@
 		gameFrame,
 		gameState,
 		gameSettings,
-		currentPlayers,
 		currentPlayer,
 		gameScore,
 		postGame,
-		recentGames,
 		sessionStats,
 		strikeState,
+		bingoSession,
 		ironManSession,
+		minigame,
+		friendGame,
 		memoryReadController,
 		tournament,
 	} from '$lib/utils/store.svelte';
 	import { startggVisibilityOption } from '$lib/utils/tournament';
+	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
 	import { inGameVisibilityOption } from './visibilityConditions/InGameVisibilityOptions.svelte';
 	import { inGamePlayer1VisibilityOption } from './visibilityConditions/InGamePlayer1VisibilityOptions.svelte';
 	import { inGamePlayer2VisibilityOption } from './visibilityConditions/InGamePlayer2VisibilityOptions.svelte';
@@ -33,7 +35,7 @@
 	import { rankVisibilityOption } from './visibilityConditions/RankVisibilityOptions.svelte';
 	import { rankPredictionVisibilityOption } from './visibilityConditions/RankPredictionVisibilityOptions.svelte';
 	import { strikeVisibilityOption } from './visibilityConditions/StrikeVisibilityOptions.svelte';
-	import { ironManVisibilityOption } from './visibilityConditions/IronManVisibilityOptions.svelte';
+	import { minigameVisibilityOption } from './visibilityConditions/MinigameVisibilityOptions.svelte';
 	import { controllerVisibilityOption } from './visibilityConditions/ControllerVisibilityOptions.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 	interface Props {
@@ -54,6 +56,7 @@
 		children
 	}: Props = $props();
 
+	const sides = getSceneSides();
 	/** Every condition holds. One without conditions always shows, and so does everything while it is built. */
 	const holds = () => {
 		const options = dataItem.data.visibility.selectedOptions;
@@ -62,54 +65,54 @@
 			if (
 				inGameVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$gameSettings,
 					$gameFrame,
 					$gameState,
 					$gameScore,
 				) ||
-				inGamePlayer1VisibilityOption(option, $gameFrame, $currentPlayers) ||
-				inGamePlayer2VisibilityOption(option, $gameFrame, $currentPlayers) ||
-				doublesVisibilityOption(option, $gameFrame, $currentPlayers, !!$gameSettings?.isTeams, $gameSettings?.stageId) ||
+				inGamePlayer1VisibilityOption(option, $gameFrame, sides.players) ||
+				inGamePlayer2VisibilityOption(option, $gameFrame, sides.players) ||
+				doublesVisibilityOption(option, $gameFrame, sides.players, !!$gameSettings?.isTeams, $gameSettings?.stageId) ||
 				matchStatsVisibilityOption(option, $gameScore) ||
-				postGameVisibilityOption(option, $currentPlayers, $currentPlayer, $postGame, $strikeState) ||
+				postGameVisibilityOption(option, sides.players, $currentPlayer, $postGame, $strikeState, sides.match) ||
 				postGame1SummaryVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$currentPlayer,
-					$recentGames,
+					sides.games,
 				) ||
 				postGame2SummaryVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$currentPlayer,
-					$recentGames,
+					sides.games,
 				) ||
 				postGame3SummaryVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$currentPlayer,
-					$recentGames,
+					sides.games,
 				) ||
 				postGame4SummaryVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$currentPlayer,
-					$recentGames,
+					sides.games,
 				) ||
 				postGame5SummaryVisibilityOption(
 					option,
-					$currentPlayers,
+					sides.players,
 					$currentPlayer,
-					$recentGames,
+					sides.games,
 				) ||
 				rankVisibilityOption(option, $currentPlayer) ||
 				rankPredictionVisibilityOption(option, $currentPlayer, $gameSettings) ||
 				sessionVisibilityOption(option, $sessionStats) ||
 				strikeVisibilityOption(option, $strikeState) ||
-				ironManVisibilityOption(option, $ironManSession) ||
+				minigameVisibilityOption(option, $bingoSession, $ironManSession, $minigame, friendPlays) ||
 				startggVisibilityOption(option, $tournament, dataItem) ||
-				controllerVisibilityOption(option, $gameFrame, $currentPlayers, $currentPlayer, controllerMemory)
+				controllerVisibilityOption(option, $gameFrame, sides.players, $currentPlayer, controllerMemory)
 			) {
 				return true;
 			}
@@ -117,6 +120,8 @@
 		});
 	};
 
+	// Their game comes 30 times a second: only that it runs is news here.
+	let friendPlays = $derived(!!$friendGame);
 	// The memory read updates often: only elements with a controller condition re-check on it.
 	let usesController = $derived((dataItem?.data?.visibility?.selectedOptions ?? []).some((o) => Object.keys(o ?? {}).some((k) => k.includes(' Controller '))));
 	let controllerMemory = $derived(usesController ? $memoryReadController : undefined);

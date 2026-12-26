@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { IRONMAN_BOX_ELEMENTS, IRONMAN_TEXT_ELEMENTS, STRIKE_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
+	import { MINIGAME_BOX_ELEMENTS, MINIGAME_TEXT_ELEMENTS, STRIKE_TEXT_ELEMENTS, elementName } from '$lib/utils/elementKind';
 	import { playerOptions, selectedPlayerOption } from '$lib/utils/playerVariants';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import { allPacks, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
@@ -49,11 +49,11 @@
 	let { selectedItemId, selectedElementId = $bindable(), payload = $bindable() }: Props = $props();
 
 	const isStringSettings = (elementId: number) =>
-		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || elementId === CustomElement.FlowText || IRONMAN_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
+		(elementId >= 4000 && elementId < 6000) || elementId === CustomElement.CustomString || elementId === CustomElement.FlowText || MINIGAME_TEXT_ELEMENTS.has(elementId) || STRIKE_TEXT_ELEMENTS.has(elementId);
 	// Plain stage images for striking overlays (7600–7699) style like images.
 	const isStrikeStageImage = (elementId: number) => elementId >= 7600 && elementId < 7700;
 	const isBoxSettings = (elementId: number) =>
-		(elementId >= 7000 && elementId < 8000 && !isStrikeStageImage(elementId) && !STRIKE_TEXT_ELEMENTS.has(elementId)) || elementId === CustomElement.CustomBox || IRONMAN_BOX_ELEMENTS.has(elementId);
+		(elementId >= 7000 && elementId < 8000 && !isStrikeStageImage(elementId) && !STRIKE_TEXT_ELEMENTS.has(elementId)) || elementId === CustomElement.CustomBox || MINIGAME_BOX_ELEMENTS.has(elementId);
 	const isImageSettings = (elementId: number) =>
 		(elementId >= 6000 && elementId < 7000) ||
 		isStrikeStageImage(elementId) ||
@@ -109,7 +109,7 @@
 		$electronEmitter.emit('OverlayRows', $page.params.overlay, $statsScene, selectedItemId, lines.rows, lines.columns);
 	};
 	/** They draw the game: the players, what they hold and what they do. */
-	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera];
+	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera, CustomElement.MinigameFriendLiveGame];
 	/** They draw the stage's lines in the color of the element's line. */
 	const STAGE_VIEWS = [CustomElement.InGamePlayerRadar, ...GAME_VIEWS];
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);

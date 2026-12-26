@@ -1,4 +1,4 @@
-import { fitRosterGrid, previewIronManRoster, rosterProgress, rosterRemaining } from '../../frontend/src/lib/utils/ironmanElements';
+import { fitRosterGrid, previewIronManRoster, rosterProgress, rosterRemaining, unknownRoster } from '../../frontend/src/lib/utils/ironmanElements';
 
 describe('Iron Man elements', () => {
 	it('fits the roster grid to the box', () => {
@@ -12,6 +12,11 @@ describe('Iron Man elements', () => {
 		// At the cap, the layout shaped like the box wins: wide → one row, square → 3 × 3.
 		expect(fitRosterGrid(8, 750, 150, 4, 64)).toEqual({ cols: 8, size: 64 });
 		expect(fitRosterGrid(8, 300, 300, 4, 64)).toEqual({ cols: 3, size: 64 });
+	});
+
+	it('a friend who still chooses has as many characters as I have, and nothing is done with any', () => {
+		const roster = unknownRoster(previewIronManRoster(3));
+		expect([roster.slots.length, rosterProgress(roster, 'standard'), rosterProgress(roster, 'full_roster'), rosterRemaining(roster, 'standard')]).toEqual([8, 0, 0, 8]);
 	});
 
 	it('counts progress and remaining per variant', () => {

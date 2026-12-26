@@ -24,6 +24,7 @@
 	import type { GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { BingoSession } from '$lib/models/types/bingo';
 	import BingoBoardGrid from '$lib/components/bingo/BingoBoardGrid.svelte';
+	import { bingoWinner } from '$lib/utils/minigame';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The board of the game that runs. Without one it shows nothing, in the editor and previews a sample. */
@@ -56,7 +57,6 @@
 	let width = $state(0);
 	let height = $state(0);
 	let win = $derived(session?.winState);
-	let winner = $derived(!win?.localWinner ? `${session?.opponentName ?? 'Opponent'} wins` : session?.localName === 'You' ? 'You win' : `${session?.localName} wins`);
 
 	watch(() => session?.board.id, (id) => { if (id !== boardId) reset(id); });
 	watch(() => session, () => { if (win?.hasWon && !preview && !timers.length) sweep(session?.board.tiles.length ?? 0); });
@@ -65,10 +65,10 @@
 {#if session || preview}
 	<div class="wrap" style={style.cssValue}>
 		<div class="paper" bind:clientWidth={width} bind:clientHeight={height}>
-			{#if over}
-				<div class="stamp" class:mine={win?.localWinner} style="--stamp:{Math.min(width, height) * 0.86}px" in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
+			{#if over && session}
+				<div class="stamp" class:mine={win?.localWinner} class:both={win?.localWinner && win.oppWinner} style="--stamp:{Math.min(width, height) * 0.86}px" in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
 					<b>Bingo!</b>
-					<span>{winner}</span>
+					<span>{bingoWinner(session)}</span>
 				</div>
 			{:else if session}
 				<BingoBoardGrid
@@ -98,5 +98,6 @@
 		font-size: calc(var(--stamp) * 0.09); line-height: 1.15; text-align: center; overflow-wrap: anywhere;
 	}
 	.stamp.mine { background: var(--accent-color); }
+	.stamp.both { background: linear-gradient(90deg, var(--accent-color) 50%, var(--line-color) 50%); } /* as on a tile that both have */
 	b { font-size: 2em; font-weight: 800; }
 </style>

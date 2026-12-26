@@ -1,3 +1,5 @@
+import type { MinigameBestOf, MinigameMatch } from './minigame';
+
 export type BingoDifficulty = 'easy' | 'medium' | 'hard';
 
 export type BingoChallengeId =
@@ -113,6 +115,8 @@ export interface BingoSettings {
 	timer: { enabled: boolean; durationMinutes: number };
 	twitchEnabled: boolean;
 	twitchChannel: string;
+	/** Rounds of a match against a friend. 1 when unset. */
+	bestOf?: MinigameBestOf;
 }
 
 export interface BingoSession {
@@ -127,6 +131,8 @@ export interface BingoSession {
 	localName: string;
 	opponentName: string | null;
 	winState?: BingoWinState;
+	/** With a friend: the rounds. Kept by the service, the host's decides. */
+	match?: MinigameMatch;
 }
 
 export type BingoChallengeUpdate = {

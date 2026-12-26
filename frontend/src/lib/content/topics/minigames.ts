@@ -16,7 +16,7 @@ export const minigamesTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'A board of tiles (3x3, 4x4 or 5x5), each a challenge from a real Melee game. Froggi watches your games on Slippi and marks the tiles for you. Two players have the same board, each plays their own games. Every one on one game counts (doubles do not). Quit a game, or SD twice right after the start, and what that game gave you is taken back.',
+				text: 'A board of tiles (3x3, 4x4 or 5x5), each a challenge from a real Melee game. Froggi watches your games on Slippi and marks the tiles for you. Two players have the same board, each plays their own games. Only unranked games count. Quit a game, or SD twice right after the start, and what that game gave you is taken back.',
 			},
 			{
 				type: 'list',
@@ -27,6 +27,7 @@ export const minigamesTopics: ContentTopic[] = [
 					'Full board: complete every tile yourself',
 					'Lockout: the first to complete a tile keeps it, more than half of the board wins',
 					'Row control: the first to complete a tile keeps it, most of the tiles in a row or column controls it, control 3 to win',
+					'Best of 1, 3 or 5, with a friend: a whole board is one round (minigame-match)',
 					'Timer: a countdown on the page and the overlay (it does not end the game)',
 					'Twitch: your chat votes every few minutes to freeze, swap, shuffle or change tiles, also when you play alone. With a friend both need a Twitch name in Froggi',
 				],
@@ -80,11 +81,78 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Which games count: one on one games with the character that is next (order Fixed or Random) or any that is left (order Free). With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting a game is a loss.',
+				text: 'Which games count: unranked games with the character that is next (order Fixed or Random) or any that is left (order Free). Two at this computer play their offline games. With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting a game is a loss. Two players can play best of 1, 3 or 5: a whole Iron Man is one round (minigame-match).',
 			},
 			{
 				type: 'paragraph',
 				text: '"Carry stocks over" (Standard, off by default, the host turns it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Carry-over is pending" is on from the win until they have.',
+			},
+		],
+	},
+	{
+		id: 'minigame-match',
+		title: 'A match of Bingo or Iron Man: best of 1, 3 or 5',
+		category: 'minigames',
+		summary: 'Against a friend you play one round, or a best of 3 or 5. A whole board or a whole Iron Man is a point, and your overlays show the match like a set.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'How it is counted:',
+				items: [
+					'The host chooses Best of 1, Best of 3 or Best of 5 beside the other rules, and so do two at this computer in Iron Man. It is best of 1 until you change it.',
+					'A round is a whole Bingo board won, or a whole Iron Man finished. It gives its winner one point. A single game of Melee gives none.',
+					'When a round is over the page says who won it, and the host presses "Next round": the same rules with a new board, or full rosters again. When both get Bingo at once nobody gets the point, and the host presses "Play it again".',
+					'Only Slippi\'s unranked games count, also when you play alone. During another kind of game the page says "Only unranked games count. This one does not."',
+					'The host\'s Froggi decides, so both always see the same. A lost connection keeps the score, and the match goes on when the friend is back. "End" and "Leave" end the match. The next one starts from 0 to 0, also with "New game" in Bingo.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'On stream a match stands where a set stands, so an overlay you already have shows it:',
+				items: [
+					'The set\'s score, "Best of", the set\'s win chance and the conditions for who won the set are about the rounds.',
+					'A scene with one of these, a Bingo board or an Iron Man roster has you as Player 1 and your friend as Player 2, each with the character of their own game. If that scene also shows percent, stocks or controllers, Player 2 is the one you play. Every other scene shows the running game.',
+					'In a match the stats of the whole set are a dash, and so are your friend\'s: your games are against other people.',
+					'The result stays until your next game starts, then everything is as before. "Start set" on the Tournament dashboard puts that set on stream at once.',
+					'Nothing of a match goes to start.gg or counts for a set, and Stage striking stays off the stream.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'In flows:',
+				items: [
+					'"A set starts" and "A set is over" also run for a match. The score and "Best of" in the values are its rounds, yours first.',
+					'"Insert a value" has the group "Bingo and Iron Man", also when you play alone: which one is played ({{state.minigame.game}}), my progress ({{state.minigame.mine}}), the friend\'s ({{state.minigame.theirs}}), the goal ({{state.minigame.goal}}), what is counted ({{state.minigame.unit}}: tiles, lines or characters; when one line wins, the tiles of the fullest line), both names, the round and who won it.',
+				],
+			},
+		],
+	},
+	{
+		id: 'minigames-on-stream',
+		title: 'Bingo and Iron Man on stream',
+		category: 'minigames',
+		summary: 'The overlay "Minigames" shows Bingo and Iron Man beside your game: names, rounds, the board or both rosters, and the game your friend plays right now.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'The overlay is under Stream → Overlays, ready to use:',
+				items: [
+					'"Minigames (4:3 game)" and "Minigames (73:60 game)": the game at the left, a column at the right. Add it to OBS once, and it shows whatever you play in Minigames, alone or with a friend. When you play none, it shows nothing.',
+					'Bingo: both names with how far each is, the board, and your friend\'s game in a small window under it. Alone the board has the whole column.',
+					'Iron Man: both names, how many characters each has left, both rosters side by side, and your friend\'s game under them.',
+					'In a best of 3 or 5 the rounds each has won stand beside the names. In a best of 1 it is how far each is.',
+					'Between your friend\'s games both characters stand where their game was.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'For an overlay of your own: "Add element" → Minigames.',
+				items: [
+					'"Friend\'s live game": the game your friend plays right now as a simple drawing, with percent and stocks, at any size. It is empty between their games.',
+					'"Player 1 progress", "Player 2 progress" and "Round goal", as numbers or as a bar: tiles, lines or characters, the same for both games.',
+					'The Bingo board, and for Iron Man each player\'s roster, characters and characters left. Names, rounds won and "Best of" are there too.',
+					'Under "Shown when" → Minigames: Bingo or Iron Man is running, you play alone or with a friend, your friend\'s game is running (for the frame around it), the match is best of 3 or 5, Iron Man\'s mode and who won.',
+				],
 			},
 		],
 	},
@@ -100,7 +168,7 @@ export const minigamesTopics: ContentTopic[] = [
 				items: [
 					'Solo: play your own games, with best times',
 					'Two at this computer: Iron Man for two players at the same computer',
-					'Host a game: Froggi gives you a short code (five letters and digits) and a link for a friend, and you choose the game. The friend stays between games',
+					'Host a game: Froggi gives you a short code (five letters and digits) and a link for a friend, and you choose the game and how many rounds (minigame-match). The friend stays between games',
 					'Join a game: type the code of a friend, open their link, or press Join on their Discord profile, and follow along in the game they choose',
 				],
 			},
@@ -114,7 +182,7 @@ export const minigamesTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'On stream: press "Connect OBS" ("Add to OBS" once connected) beside "Game preview" on the Minigames page, or add its address as an OBS browser source (800×1100). The Bingo Board and the Iron Man elements ("Add element" → Minigames; "Shown when" has conditions for them: Iron Man is running, its mode, who won) also go into a custom overlay, in OBS or in the Dolphin window (Windows).',
+				text: 'On stream: the overlay "Minigames" has the names, the board or the rosters and your friend\'s game beside yours (minigames-on-stream). Only the board or the rosters: press "Connect OBS" ("Add to OBS" once connected) beside "Game preview" on the Minigames page, or add its address as an OBS browser source (800×1100). "Watch opponent" beside it is your friend\'s running game.',
 			},
 		],
 	},

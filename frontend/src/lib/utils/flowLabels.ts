@@ -112,12 +112,12 @@ const ROWS: Row[] = [
 	['stage.id', 'Game', 'Stage number', 'Current stage number'],
 	['match.id', 'Game', 'Match ID'],
 
-	['score.#', 'Set', 'Player $1 score', undefined, 'Games won. In doubles: Team $1'],
+	['score.#', 'Set', 'Player $1 score', undefined, 'Games won, in a match of Bingo or Iron Man rounds. In doubles: Team $1'],
 	['match.bestOf', 'Set', 'Best of'],
 	['strike.round', 'Set', 'Round', undefined, 'From start.gg, or typed when the set started'],
 	['links.players', 'Set', "Players' link", undefined, 'Opens the page where both players pick, until the set is over. Needs Tailscale or ngrok'],
 	['odds.set.#', 'Set', 'Player $1 set win chance', undefined, 'In percent. In doubles: Team $1'],
-	['set.isActive', 'Set', 'Is a set running', undefined, 'Started on the Dashboard and not over yet'],
+	['set.isActive', 'Set', 'Is a set running', undefined, 'Started on the Dashboard, or a match of Bingo or Iron Man, and not over yet'],
 	['set.isComplete', 'Set', 'Is the set over'],
 	['odds.stockSeconds.avg', 'Set', 'Average seconds per stock', undefined, 'Of the stocks lost so far'],
 	['odds.stockSeconds.min', 'Set', 'Shortest stock in seconds'],
@@ -152,6 +152,16 @@ const ROWS: Row[] = [
 	['strike.history.#.order', 'Stage striking/Choices so far/Choice $1', 'Number'],
 	['strike.history.#.player', 'Stage striking/Choices so far/Choice $1', 'Who, p1 or p2', 'Who made choice $1, p1 or p2'],
 	['strike.history.#.stageKey', 'Stage striking/Choices so far/Choice $1', 'Stage in one word'],
+
+	['minigame.game', 'Bingo and Iron Man', 'Which one is played', undefined, 'Bingo or Iron Man'],
+	['minigame.mine', 'Bingo and Iron Man', 'My progress', undefined, 'Tiles, lines or characters done in this round'],
+	['minigame.theirs', 'Bingo and Iron Man', "Friend's progress"],
+	['minigame.goal', 'Bingo and Iron Man', 'Goal', 'Goal of the round', 'So many win the round'],
+	['minigame.unit', 'Bingo and Iron Man', 'What is counted', undefined, 'tiles, lines or characters'],
+	['minigame.me', 'Bingo and Iron Man', 'My name'],
+	['minigame.friend', 'Bingo and Iron Man', "Friend's name"],
+	['minigame.round', 'Bingo and Iron Man', 'Round number', undefined, 'Only against a friend'],
+	['minigame.roundWinner', 'Bingo and Iron Man', 'Winner of the round', undefined, 'Empty while it is played. draw when nobody won it'],
 
 	['startgg.name', 'start.gg', 'Tournament'],
 	['startgg.event', 'start.gg', 'Event'],
@@ -289,7 +299,7 @@ export function triggerValues(schema: { key: string; label: string; meaning: str
 	return { rows: rows.slice(0, shown), groups: rows.length > shown ? [{ name: 'More', hint: '', rows: rows.slice(shown), groups: [] }] : [] };
 }
 
-const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'start.gg', 'Last game', 'Froggi and OBS'];
+const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Froggi and OBS'];
 
 /** The whole game state in groups for "Insert a value". Every value is there, also the ones that are empty right now. */
 export function stateValues(state?: FlowGameState): ValueGroup[] {
@@ -312,10 +322,11 @@ export function stateValues(state?: FlowGameState): ValueGroup[] {
 		g.rows.push({ key, name, label, about, value: now[key] ?? null });
 	}
 	const hint = (...parts: unknown[]) => parts.filter((p) => p !== null && p !== undefined && p !== '').join(', ');
-	const { stage, match, score, startgg, strike } = state ?? SAMPLE_GAME_STATE;
+	const { stage, match, score, startgg, strike, minigame } = state ?? SAMPLE_GAME_STATE;
 	const hints: Record<string, string> = {
 		Game: hint(stage?.name, match.gameNumber && `game ${match.gameNumber}`),
 		Set: hint(`${score[1] ?? 0}-${score[2] ?? 0}`, match.bestOf && `best of ${match.bestOf}`),
+		'Bingo and Iron Man': minigame ? hint(`${minigame.mine} of ${minigame.goal} ${minigame.unit}`) : '',
 		'start.gg': startgg ? hint(startgg.name, strike?.round) : '',
 	};
 	// A numbered group and a stage: its first value says which one it is.

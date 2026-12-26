@@ -2,14 +2,17 @@ import { delay, inject, singleton } from 'tsyringe';
 import { ElectronSettingsStore } from './store/storeSettings';
 import type { ElectronLog } from 'electron-log';
 import type { App } from 'electron';
+import crypto from 'crypto';
 import { GameEndMethod } from '@slippi/slippi-js';
-import type { FrameEntryType, GameStartType, PostFrameUpdateType } from '../../frontend/src/lib/models/types/slippiTypes';
+import type { FrameEntryType, PostFrameUpdateType } from '../../frontend/src/lib/models/types/slippiTypes';
 import type { StatsType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { TypedEmitter, type MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import { completeLines, controlledLines, getWinState, isExclusive, isMine, isTheirs } from '../../frontend/src/lib/utils/bingoWinCondition';
 import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
+import { countsForMinigame, flippedMatch, isMatch, MATCH_LENGTHS, newMatch, nextRound, roundWon } from '../../frontend/src/lib/utils/minigame';
 import { scopedLog } from '../utils/logger';
 import { PeerLink } from '../utils/peerLink';
+import { FriendGame, type RunningGame } from '../utils/friendGame';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
 import type {
@@ -24,10 +27,10 @@ import type {
 	BingoVoteActionType,
 } from '../../frontend/src/lib/models/types/bingo';
 import type { CurrentPlayer, GameStartTypeExtended, GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import type { MinigameMatch } from '../../frontend/src/lib/models/types/minigame';
 import { getMoveCategory } from '../../frontend/src/lib/models/constants/moveCategories';
 import { CHALLENGE_DEFINITIONS } from '../../frontend/src/lib/models/constants/bingoChallenges';
-import { generateReplacementTile } from '../../frontend/src/lib/utils/bingoGenerator';
-import { slimFrame } from '../../frontend/src/lib/utils/viewer/slimFrames';
+import { generateBoard, generateReplacementTile } from '../../frontend/src/lib/utils/bingoGenerator';
 import { TwitchChatService } from './twitchChatService';
 import { DirectService } from './directService';
 
@@ -64,9 +67,9 @@ interface BingoPeerMessage {
 		| 'BingoJoin' // guest → host
 		| 'BingoWelcome' // host → guest: the lobby
 		| 'BingoSettingsUpdate' // host → guest
-		| 'BingoStart' // host → guest: a new game, or back into the one being played
+		| 'BingoStart' // host → guest: a new game, the next round, or back into the one being played
 		| 'BingoTiles' // guest → host: the tiles I have done
-		| 'BingoSync' // host → guest: who has what, as the guest sees it
+		| 'BingoSync' // host → guest: who has what and how the match stands, as the guest sees it
 		| 'BingoShow' // host → guest: the chat votes and what they do on the board
 		| 'BingoStop' // host → guest
 		| 'OpponentFrame'; // both ways: watch each other
@@ -75,13 +78,13 @@ interface BingoPeerMessage {
 	twitchUsername?: string;
 	settings?: BingoSettings;
 	board?: BingoBoard;
+	match?: MinigameMatch;
 	/** How long the game has been going, in ms: the two clocks may differ. */
 	elapsed?: number;
 	done?: string[];
 	topic?: string;
 	payload?: unknown;
-	/** Watch-opponent: slimmed live game state streamed to the peer. */
-	opponent?: { settings: unknown; frame: unknown; score: number[] };
+	opponent?: RunningGame;
 }
 
 /** What a host may show in the guest's window. */
@@ -97,7 +100,7 @@ const isBoard = (board: BingoBoard | undefined): board is BingoBoard =>
 /** The rules from the other Froggi: everything that is read from them later is there. */
 const isSettings = (settings: BingoSettings | undefined): settings is BingoSettings =>
 	[3, 4, 5].includes(settings?.boardSize as number) && [1, 2, 3, 4, 5, 'full', 'lockout', 'rowcontrol'].includes(settings!.winCondition)
-	&& ['easy', 'medium', 'hard'].includes(settings!.difficulty) && !!settings!.lines && !!settings!.timer;
+	&& ['easy', 'medium', 'hard'].includes(settings!.difficulty) && !!settings!.lines && !!settings!.timer && MATCH_LENGTHS.includes(settings!.bestOf ?? 1);
 
 /** The board as the friend sees it. */
 const flipped = (board: BingoBoard): BingoBoard => ({
@@ -135,14 +138,8 @@ export class BingoService {
 	private localPlayerName?: string;
 	private opponentTwitchUsername: string | null = null;
 
-	// Watch-opponent: latest local game settings/score + a throttle for streaming frames.
-	private latestGameSettings: GameStartType | null = null;
-	private latestGameScore: number[] = [0, 0];
-	/** Ports, Player 1 first. */
-	private shownPorts: number[] = [];
-	private lastOpponentStreamAt = 0;
-
 	private link: PeerLink<BingoPeerMessage>;
+	readonly friend: FriendGame;
 	/** The tiles the friend has done, as their Froggi says. */
 	private theirTiles: Set<string> = new Set();
 
@@ -224,6 +221,7 @@ export class BingoService {
 			failed: (reason) => this.notify(reason),
 		});
 		this.link.host(this.messageHandler.bingoPeerWss, () => this.lobby !== null || this.session?.role === 'host');
+		this.friend = new FriendGame(this.localEmitter, this.messageHandler, this.link, (players) => this.findMe(players)?.playerIndex);
 		this.initEventListeners();
 	}
 
@@ -260,7 +258,7 @@ export class BingoService {
 				this.syncPeer(); // also when nothing changed: the host's board counts
 				break;
 			case 'OpponentFrame':
-				this.showOpponent(message);
+				this.friend.receive(message.opponent);
 				break;
 		}
 	}
@@ -282,12 +280,12 @@ export class BingoService {
 				this.sendLobby();
 				break;
 			case 'BingoStart': {
-				const { board, settings } = message;
-				if (!isBoard(board) || !isSettings(settings)) return;
+				const { board, settings, match } = message;
+				if (!isBoard(board) || !isSettings(settings) || !isMatch(match)) return;
 				if (this.session?.board.id === board.id) {
 					// Back after a lost connection: the game goes on.
 					this.session.opponentConnected = true;
-					this.onHostBoard(board);
+					this.onHostBoard(board, match);
 					this.syncPeer();
 					return;
 				}
@@ -295,13 +293,13 @@ export class BingoService {
 				const tiles = board.tiles.map((tile) => ({ ...tile, progress: isMine(tile) ? tile.target : 0 }));
 				this.startSession({
 					board: { ...board, tiles }, settings, startedAt: Date.now() - (Number(message.elapsed) || 0), localPlayerIndex: this.localPlayerIndex, role: 'guest',
-					opponentConnected: true, localName: this.localPlayerName ?? 'Player 1', opponentName: message.playerName ?? 'Player 2',
+					opponentConnected: true, localName: this.localPlayerName ?? 'Player 1', opponentName: message.playerName ?? 'Player 2', match,
 				});
 				this.theirTiles = new Set(tiles.filter(isTheirs).map((tile) => tile.instanceId));
 				break;
 			}
 			case 'BingoSync':
-				if (isBoard(message.board)) this.onHostBoard(message.board);
+				if (isBoard(message.board) && message.board.id === this.session?.board.id && isMatch(message.match)) this.onHostBoard(message.board, message.match);
 				break;
 			case 'BingoShow':
 				if (this.session && SHOWN.includes(message.topic as Shown)) this.messageHandler.sendMessage(message.topic as Shown, message.payload as never);
@@ -310,17 +308,14 @@ export class BingoService {
 				this.stopSession();
 				break;
 			case 'OpponentFrame':
-				this.showOpponent(message);
+				this.friend.receive(message.opponent);
 				break;
 		}
 	}
 
-	private showOpponent({ opponent }: BingoPeerMessage) {
-		if (opponent) this.messageHandler.sendMessage('OpponentGameState', opponent as Parameters<MessageEvents['OpponentGameState']>[0]);
-	}
-
 	private onPeerGone() {
 		this.log.info('The friend is gone');
+		this.friend.gone();
 		if (this.session) {
 			this.session.opponentConnected = false;
 			this.sendBingoState();
@@ -345,18 +340,21 @@ export class BingoService {
 	}
 
 	private sendGame() {
-		if (this.session?.role === 'host') this.link.send({ type: 'BingoStart', ...this.introduction, board: flipped(this.session.board), settings: this.session.settings, elapsed: Date.now() - this.session.startedAt });
+		if (this.session?.role === 'host') this.link.send({
+			type: 'BingoStart', ...this.introduction, board: flipped(this.session.board), settings: this.session.settings, match: flippedMatch(this.session.match!), elapsed: (this.session.endedAt ?? Date.now()) - this.session.startedAt,
+		});
 	}
 
 	/** The guest says what they have done, the host answers with who has what. */
 	private syncPeer() {
-		if (this.session?.role === 'host') this.link.send({ type: 'BingoSync', board: flipped(this.session.board) });
+		if (this.session?.role === 'host') this.link.send({ type: 'BingoSync', board: flipped(this.session.board), match: flippedMatch(this.session.match!) });
 		if (this.session?.role === 'guest') this.link.send({ type: 'BingoTiles', done: this.session.board.tiles.filter((tile) => tile.progress >= tile.target).map((tile) => tile.instanceId) });
 	}
 
-	/** Guest: the host's board decides who has what and where it lies. My progress is my own. */
-	private onHostBoard(board: BingoBoard) {
+	/** Guest: the host decides who has what and where it lies, and who won. My progress is my own. */
+	private onHostBoard(board: BingoBoard, match: MinigameMatch) {
 		if (this.session?.role !== 'guest') return;
+		this.session.match = match;
 		const before = new Map(this.session.board.tiles.map((tile) => [tileKey(tile), tile]));
 		const tiles = board.tiles.map((tile) => ({ ...tile, progress: before.get(tileKey(tile))?.progress ?? 0 }));
 		this.session.board = { ...board, tiles };
@@ -383,37 +381,31 @@ export class BingoService {
 		if (changed.size) this.sendChallengeUpdates([...changed], reverted);
 	}
 
+	private findMe(players: GameStartTypeExtended['players']) {
+		return findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.localPlayerIndex);
+	}
+
 	private initEventListeners() {
 		this.localEmitter.on('CurrentPlayer', (player: CurrentPlayer | undefined) => {
 			this.localPlayerIndex = player?.playerIndex ?? null;
 			if (player?.displayName) this.localPlayerName = player.displayName;
 		});
 
-		this.localEmitter.on('GameScore', (score: number[] | undefined) => {
-			if (score) this.latestGameScore = score;
-		});
-
-		this.localEmitter.on('CurrentPlayers', (players) => (this.shownPorts = (players ?? []).map((player) => player.playerIndex)));
-
 		this.localEmitter.on('GameSettings', (settings: GameStartTypeExtended | undefined) => {
-			this.latestGameSettings = settings ?? null;
 			// Sent again during and after a game (best of, who is who): only a new game starts the counting over.
 			if (settings?.gameStartId && settings.gameStartId === this.gameStartId) return;
 			this.gameStartId = settings?.gameStartId;
 			this.sessionSnapshot = this.takeSessionSnapshot();
 			this.resetGameState();
 			const players = (settings?.players ?? []).filter(Boolean);
-			if (players.length !== 2) return; // one on one only
-			const me = findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.localPlayerIndex)!;
+			if (players.length !== 2 || !countsForMinigame(settings)) return; // one on one, unranked
+			const me = this.findMe(players)!;
 			this.effectiveLocalIndex = me.playerIndex;
 			this.opponentPlayerIndex = players.find((player) => player !== me)!.playerIndex;
 			this.currentGameLocalCharId = me.characterId === 19 ? 18 : (me.characterId ?? -1);
 		});
 
 		this.localEmitter.on('GameFrame', (frame: FrameEntryType | undefined | null) => {
-			// Stream a slimmed copy to the peer so they can watch — even from the lobby
-			// (before a bingo session). Independent of the bingo board processing below.
-			if (frame?.players) this.streamFrameToPeer(frame);
 			if (!this.session || !frame?.players) return;
 			this.processGameFrame(frame);
 		});
@@ -425,7 +417,7 @@ export class BingoService {
 
 		// User-initiated events come via clientEmitter
 		this.clientEmitter.on('BingoStartLobby', () => {
-			this.link.close();
+			this.forgetFriend();
 			this.opponentTwitchUsername = null;
 			this.endGame();
 			this.openLobby('host');
@@ -449,7 +441,16 @@ export class BingoService {
 		for (const start of ['StartBingo', 'BingoRestart'] as const) this.clientEmitter.on(start, (session: BingoSession) => {
 			if (session.role === 'guest') return; // the host starts
 			session.opponentName = this.lobby?.opponentName ?? this.session?.opponentName ?? null;
-			this.startSession(session);
+			this.startSession({ ...session, match: session.role === 'host' ? newMatch(session.settings.bestOf, crypto.randomUUID()) : undefined });
+			this.sendGame();
+		});
+
+		this.clientEmitter.on('MinigameNextRound', () => {
+			const { session } = this;
+			if (session?.role !== 'host' || !session.match?.roundWinner || session.match.winner) return;
+			this.startSession({
+				...session, board: generateBoard(session.settings), match: nextRound(session.match, crypto.randomUUID()), startedAt: Date.now(), endedAt: undefined, winState: undefined,
+			});
 			this.sendGame();
 		});
 
@@ -457,6 +458,7 @@ export class BingoService {
 
 		this.clientEmitter.on('BingoPeerConnect', (hostUrl: string) => {
 			if (this.session && this.session.role !== 'guest') this.endGame();
+			this.friend.gone();
 			this.link.connect(() => this.direct.socketTo('bingo', hostUrl), { type: 'BingoJoin', ...this.introduction });
 		});
 
@@ -595,33 +597,6 @@ export class BingoService {
 		3: 'up', 4: 'star', 5: 'star',
 		6: 'screen_ko', 7: 'screen_ko', 8: 'screen_ko', 9: 'screen_ko', 10: 'screen_ko',
 	};
-
-	// ── Watch-opponent: stream a slimmed live game state to the peer ──────────────
-
-	/** Throttled (~30fps) stream of this player's game to the peer for live viewing. */
-	private streamFrameToPeer(frame: FrameEntryType) {
-		if (!this.link.open) return;
-		const now = Date.now();
-		if (now - this.lastOpponentStreamAt < 33) return;
-		this.lastOpponentStreamAt = now;
-		this.link.send({
-			type: 'OpponentFrame',
-			opponent: { settings: this.slimSettings(this.latestGameSettings), frame: slimFrame(frame as never), score: this.latestGameScore },
-		});
-	}
-
-	/** Keep only the settings fields the live viewer needs. Player 1 first: the score beside it is by side, not by port. */
-	private slimSettings(s: GameStartType | null) {
-		if (!s) return null;
-		return {
-			stageId: s.stageId,
-			isTeams: s.isTeams ?? false,
-			startingTimerSeconds: s.startingTimerSeconds ?? 480,
-			players: (s.players ?? []).filter(Boolean).sort((a, b) => this.shownPorts.indexOf(a.playerIndex) - this.shownPorts.indexOf(b.playerIndex)).map((p) => ({
-				playerIndex: p.playerIndex, characterId: p.characterId, teamId: p.teamId ?? null,
-			})),
-		};
-	}
 
 	/** The first frames never count: the game also puts them before rolls and dodges. */
 	private trackShield(trigger: number, { actionStateId, isAirborne }: PostFrameUpdateType) {
@@ -1042,7 +1017,7 @@ export class BingoService {
 	}
 
 	private startSession(session: BingoSession) {
-		if (session.role === 'solo') this.link.close();
+		if (session.role === 'solo') this.forgetFriend();
 		this.clearGame();
 		this.lobby = null;
 		this.sendLobby();
@@ -1155,6 +1130,11 @@ export class BingoService {
 		this.sessionSnapshot = null;
 	}
 
+	private forgetFriend() {
+		this.link.close();
+		this.friend.gone();
+	}
+
 	/** Ends the game, not the connection. */
 	private endGame() {
 		this.clearGame();
@@ -1165,7 +1145,7 @@ export class BingoService {
 
 	private stopSession() {
 		if (this.session?.role === 'host' || this.lobby?.role === 'host') this.link.send({ type: 'BingoStop' });
-		this.link.close();
+		this.forgetFriend();
 		this.endGame();
 		this.opponentTwitchUsername = null;
 		this.lobby = null;
@@ -1177,9 +1157,10 @@ export class BingoService {
 
 	private sendBingoState() {
 		if (!this.session) return;
-		const { board, settings, role, winState } = this.session;
-		this.session.winState = getWinState(board, settings.winCondition, role === 'solo');
-		const justWon = this.session.winState.hasWon && !winState?.hasWon;
+		const { board, settings, role, winState, match } = this.session;
+		const { hasWon, localWinner, oppWinner } = (this.session.winState = getWinState(board, settings.winCondition, role === 'solo'));
+		const justWon = hasWon && !winState?.hasWon;
+		if (!hasWon) this.session.endedAt = undefined; // the host had the last tile first
 		if (justWon) {
 			// The board is final: no more votes, nothing stays frozen.
 			this.session.endedAt = Date.now();
@@ -1187,6 +1168,10 @@ export class BingoService {
 			this.clearFrozenTimers();
 			for (const tile of board.tiles) tile.frozen = false;
 			if (role === 'solo') this.saveSoloRecord(this.session);
+			if (role === 'host') {
+				this.session.match = roundWon(match!, localWinner && oppWinner ? 'draw' : localWinner ? 'local' : 'opponent');
+				this.syncPeer();
+			}
 		}
 		this.messageHandler.sendMessage('BingoState', { session: this.session });
 	}

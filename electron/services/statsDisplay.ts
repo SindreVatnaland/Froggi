@@ -209,6 +209,7 @@ export class StatsDisplay {
 		if (!settings) return;
 		const simulated = !!(settings as GameStartTypeExtended).isSimulated;
 		if (!simulated) this.storeLiveStats.playing = settings;
+		if (this.storeLiveStats.getMatch()?.winner) this.storeGames.hideMatch(); // it stayed on stream until somebody plays on
 
 		await this.storeSession.checkAndResetSessionStats();
 		const found = await this.resolveReplaySettings(settings);

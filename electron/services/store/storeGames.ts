@@ -13,7 +13,8 @@ import { decideSides, otherWinner, samePeople, turned, turnNamed, withSides } fr
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { ElectronLiveStatsStore } from './storeLiveStats';
 import { SqliteGame } from './../../services/sqlite/sqliteGames';
-import { pick, pickBy } from 'lodash';
+import type { Minigame } from '../../../frontend/src/lib/models/types/minigame';
+import { isEqual, pick, pickBy } from 'lodash';
 import crypto from 'crypto';
 import { dateTimeNow } from '../../utils/functions';
 
@@ -64,7 +65,23 @@ export class ElectronGamesStore {
 	setGameScore(score: number[] | undefined) {
 		this.gameScore = score ?? [0, 0];
 		console.log('Game Score:', this.gameScore);
-		this.messageHandler.sendMessage('GameScore', this.gameScore);
+		this.messageHandler.sendMessage('GameScore', this.getShownScore());
+	}
+
+	/** The score that is shown: in a match of Bingo or Iron Man its rounds (storeLiveStats). */
+	getShownScore(): number[] {
+		return this.storeLiveStats.getMatch()?.score ?? this.gameScore;
+	}
+
+	showMinigame(minigame: Minigame | null) {
+		const before = this.getShownScore();
+		this.storeLiveStats.setMinigame(minigame);
+		if (!isEqual(before, this.getShownScore())) this.messageHandler.sendMessage('GameScore', this.getShownScore());
+	}
+
+	/** Back to what is played on Slippi: the match is over and somebody plays on, or the host starts a set. */
+	hideMatch() {
+		if (this.storeLiveStats.getMatch()) this.showMinigame({ ...this.storeLiveStats.getMinigame()!, onStream: false });
 	}
 
 	/** Froggi was closed in the middle of a set: flows and Discord know the score before the next game ends. */

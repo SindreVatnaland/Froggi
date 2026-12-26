@@ -27,7 +27,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
@@ -40,6 +40,8 @@ export function registerDiagnosticsTools(server: McpServer) {
 				// Scenes change only through flows — false = no enabled flow switches scenes (Flow problems → Restore Froggi's own scene flow)
 				sceneSwitchingFlowEnabled: mcpContext.flowService!.getFlows().some((f) => f.enabled && f.nodes.some((n) => n.kind === 'action' && n.data.type === 'setScene')),
 				injectedOverlayIds: mcpContext.overlayInjector!.injectedOverlayIds,
+				// names, progress and match.score: the user first. See explain_topic minigame-match.
+				minigame: mcpContext.storeLiveStats!.getMinigame(),
 				ngrok: mcpContext.ngrokService!.getStatus(),
 				tailscale: mcpContext.messageHandler!.getTailscaleStatus(),
 				startgg: startggStatus(mcpContext.startggService!.getState()),

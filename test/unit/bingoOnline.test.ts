@@ -28,9 +28,9 @@ function side(name: string, code: string, version = '2.0.0-beta.1') {
 		lobby: () => last('BingoLobbyState'),
 		owners: () => session()!.board.tiles.map((t) => t.completedBy),
 		/** A game of this player against a stranger. */
-		plays(won: boolean, { quits = false, character = 2 } = {}) {
+		plays(won: boolean, { quits = false, character = 2, mode = 'unranked' } = {}) {
 			const players = [{ playerIndex: 0, characterId: character, connectCode: code }, { playerIndex: 1, characterId: 9, connectCode: 'ELSE#9' }];
-			local.emit('GameSettings', { players, matchInfo: {} } as any);
+			local.emit('GameSettings', { players, matchInfo: { mode } } as any);
 			this.ends(won, quits, players);
 		},
 		ends(won: boolean, quits = false, players: any[] = [{ playerIndex: 0, characterId: 2 }, { playerIndex: 1, characterId: 9 }]) {
@@ -198,7 +198,7 @@ describe('Bingo with a friend', () => {
 			const sides = await online(rules(3), [tile('kill_nair')]);
 			const me = sides[who], friend = who === 'host' ? sides.guest : sides.host;
 			const frame = (f: number, stocks: number) => ({ frame: f, players: { 0: { post: { stocksRemaining: 4, percent: 0, lastAttackLanded: 13 } }, 1: { post: { stocksRemaining: stocks, percent: 90, lastHitBy: 0, actionStateId: 1 } } } }) as any;
-			me.local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 2, connectCode: me.code }, { playerIndex: 1, characterId: 9 }], matchInfo: {} } as any);
+			me.local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 2, connectCode: me.code }, { playerIndex: 1, characterId: 9 }], matchInfo: { mode: 'unranked' } } as any);
 			me.local.emit('GameFrame', frame(1, 4)); me.local.emit('GameFrame', frame(2, 3));
 			expect([me.owners()[0], friend.owners()[0]]).toEqual(['local', 'opponent']);
 			me.ends(false, true);

@@ -8,7 +8,7 @@
 	import {
 		bingoSession, bingoLobby, electronEmitter, currentPlayer,
 		urls, remoteAccess, ngrokStatus, tailscaleStatus, bingoLeaderboard,
-		ironManSession, ironManLobby, ironManLeaderboard, ironManCurrentChar,
+		ironManSession, ironManLobby, ironManLeaderboard, ironManCurrentChar, minigame, gameState, gameSettings,
 		froggiSettings, isElectron, twitchUsername, bingoVoteStates, pendingJoinCode, directState,
 	} from '$lib/utils/store.svelte';
 	import { dev } from '$app/env';
@@ -19,6 +19,8 @@
 	import { ChevronRight } from 'lucide-svelte';
 	import { generateBoard } from '$lib/utils/bingoGenerator';
 	import { getWinState } from '$lib/utils/bingoWinCondition';
+	import { countsForMinigame, MATCH_LENGTHS, roundNumber } from '$lib/utils/minigame';
+	import { InGameState } from '$lib/models/enum';
 	import type { BingoSettings, BingoRole, BingoDifficulty, BingoWinCondition, BingoVoteActionType } from '$lib/models/types/bingo';
 	import type { DirectState } from '$lib/models/types/direct';
 	import type { IronManSettings, IronManRoster, IronManCharSelection, IronManRandomSync, IronManSession } from '$lib/models/types/ironman';
@@ -224,6 +226,7 @@
 		boardSize: 5,
 		difficulty: 'medium',
 		winCondition: 3,
+		bestOf: 1,
 		lines: { rows: true, columns: true, diagonals: true },
 		requireQueueAfterGame: false,
 		timer: { enabled: false, durationMinutes: 60 },
@@ -367,6 +370,7 @@
 		charSelection: 'pick',
 		randomSync: 'shared',
 		carryOver: false,
+		bestOf: 1,
 	};
 	let imSettings = $state({ ...defaultIronManSettings });
 	const imVariants: { value: IronManSettings['variant']; label: string; rule: string }[] = [
@@ -458,13 +462,14 @@
 	const rules: Record<Game, { title: string; text?: string; list?: [string, string][] }[]> = {
 		bingo: [
 			{ title: 'Goal', text: 'Play your own games on Slippi and complete the challenges on the board. A friend plays the same board, and the first to reach the goal wins.' },
-			{ title: 'Completing a tile', text: 'Froggi watches your games and checks the tiles off for you. Every one on one game counts. Quit a game, and what it gave you is taken back.' },
+			{ title: 'Completing a tile', text: 'Froggi watches your games and checks the tiles off for you. Every unranked game counts. Quit a game, and what it gave you is taken back.' },
 			{ title: 'Ways to win', list: [
 				['1 to 5 lines', 'Complete that many rows, columns or diagonals.'],
 				['Full board', 'Complete every tile yourself.'],
 				['Lockout', 'The first to complete a tile keeps it. Hold more than half of the board to win.'],
 				['Row control', 'The first to complete a tile keeps it. Hold most of the tiles in a row or column to control it. Control 3 to win.'],
 			] },
+			{ title: 'Best of', text: 'With a friend, a whole board is one round. Play one, or a best of 3 or 5 on a new board each time.' },
 			{ title: 'Chat votes', text: 'Turn on Twitch, and your chat votes every few minutes: freeze, swap, shuffle or change tiles.' },
 		],
 		ironman: [
@@ -479,7 +484,8 @@
 				['Fixed', 'Play them in the order you set.'],
 				['Random', 'The order is drawn when you start.'],
 			] },
-			{ title: 'Which games count', text: 'One on one games with a character that is next. Quitting a game is a loss. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
+			{ title: 'Which games count', text: 'Unranked games with a character that is next, or your offline games when you are two at this computer. Quitting a game is a loss. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
+			{ title: 'Best of', text: 'With a friend, a whole roster is one round. Play one, or a best of 3 or 5 with the same characters.' },
 			{ title: 'Carry-over', text: 'In Standard, the winner keeps the stocks they lost: they SD down to the stocks they had left when the next game starts.' },
 		],
 	};
@@ -494,13 +500,12 @@
 	let isActive = $derived(!!session);
 	let size = $derived(board.size);
 	let role = $derived(session?.role ?? 'solo');
-	let opponentConnected = $derived(session?.opponentConnected ?? false);
 	let completedCount = $derived(board.tiles.filter((b) => b.completed).length);
 	let activeWinCondition = $derived(session?.settings?.winCondition ?? settings.winCondition);
 	let win = $derived(getWinState(board, activeWinCondition, role === 'solo'));
 	let hasWon = $derived(win.hasWon);
-	let localPlayerName = $derived(session?.localName ?? 'You');
-	let opponentPlayerName = $derived(session?.opponentName ?? 'Opponent');
+	let myName = $derived($minigame?.names[0] ?? 'You');
+	let theirName = $derived($minigame?.names[1] ?? 'Opponent');
 	let imSession = $derived($ironManSession);
 	let running = $derived(session ? !session.endedAt : !!imSession && !imSession.endedAt);
 	let secondsLeft = $derived(session?.settings?.timer?.enabled
@@ -518,14 +523,10 @@
 	let imRole = $derived(imSession?.role ?? 'solo');
 	let imOnline = $derived(imRole === 'host' || imRole === 'guest');
 	let imWinner = $derived(imSession?.winner ?? null);
-	let imLocalName = $derived(imSession?.localName ?? 'You');
-	let imOpponentName = $derived(imSession?.opponentName ?? 'Opponent');
 	let imRandomChars = $derived(imSettings.charSelection === 'random');
 	let imIsSharedRandom = $derived(imRandomChars && imSettings.randomSync === 'shared');
 	let imCanStart = $derived(imRandomChars || (imSelectedChars.length === imSettings.rosterSize
 		&& (connMode !== 'local' || imSelectedCharsP2.length === imSettings.rosterSize)));
-	let imDone = $derived((roster: IronManRoster | null) =>
-		roster?.slots.filter((slot) => (imSettings.variant === 'standard' ? !slot.depleted : slot.completed)).length ?? 0);
 	let imLobbyText = $derived(((lobby) => {
 		const name = lobby?.opponentName ?? 'Your friend';
 		if (!lobby?.opponentConnected) return 'Waiting for your friend to join.';
@@ -533,12 +534,27 @@
 		const status = !lobby.opponentReady ? 'is here' : mode === 'host' ? 'is ready' : 'has started';
 		return `${name} ${status}. ${imRandomChars ? 'Press' : 'Choose your characters and press'} ${mode === 'host' ? 'Start' : 'Ready'}.`;
 	})($ironManLobby));
+	/** With a friend. The host decides who won a round, so both see the same. */
+	let match = $derived($minigame?.match ?? null);
+	let roundWinner = $derived(match ? match.roundWinner : hasWon && role === 'solo' ? 'local' : imWinner);
+	let result = $derived(((): string => {
+		if (!roundWinner) return '';
+		const isBingo = selectedGame === 'bingo', isMine = roundWinner === 'local';
+		if (roundWinner === 'draw') return 'Bingo for you both!';
+		const wins = isMine && imRole !== 'local' ? 'You win' : `${isMine ? myName : theirName} wins`;
+		if (match && match.bestOf > 1) return match.winner ? `${wins} the match!` : `${wins} round ${roundNumber(match)}!`;
+		if (isBingo) return isMine ? 'Bingo!' : `Bingo for ${theirName}!`;
+		return imRole === 'solo' ? 'Iron Man complete!' : `${wins}!`;
+	})());
+	/** The game on Slippi right now. Two at this computer play offline. */
+	let doesNotCount = $derived(running && imRole !== 'local' && ($gameState === InGameState.Running || $gameState === InGameState.Paused) && !countsForMinigame($gameSettings));
 	let friend = $derived(((session ?? imSession)?.opponentName ?? ($bingoLobby ?? $ironManLobby)?.opponentName) || 'Your friend');
 	/** `waits`: the friend is here, and only I can go on. */
 	let status = $derived(((): { dot: string; text: string; waits?: boolean } | null => {
-		if (connMode !== 'host' && connMode !== 'guest') return null;
-		const game = session ?? imSession;
-		if (game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
+		const game = session ?? imSession, online = connMode === 'host' || connMode === 'guest';
+		if (online && game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
+		if (doesNotCount) return { dot: 'dot-warning', text: 'Only unranked games count. This one does not.' };
+		if (!online) return null;
 		if (imSession && !imSession.opponentRoster) return { dot: 'dot-ok', text: `${friend} chooses their characters. Games count once they are ready.` };
 		if (game) return { dot: 'dot-ok', text: `${friend} is connected.` };
 		if (connecting || joinConnecting) return { dot: '', text: 'Connecting…' };
@@ -629,7 +645,7 @@
 		const clock = setInterval(() => (now = Date.now()), 1000);
 		return () => clearInterval(clock);
 	});
-	watch(() => hasWon && isActive, (won) => {
+	watch(() => isActive && (match ? !!match.winner : hasWon), (won) => {
 		showWinAd = false;
 		if (!won) return;
 		const timer = setTimeout(() => (showWinAd = true), 10000);
@@ -761,6 +777,19 @@
 			{/if}
 		{/if}
 
+		{#snippet matchLength(chosen: number | undefined, choose: (bestOf: 1 | 3 | 5) => void)}
+			{#if mode !== 'solo'}
+				<div class="option">
+					<span>Match</span>
+					<div class="choices">
+						{#each MATCH_LENGTHS as bestOf}
+							<button class="choice" aria-pressed={(chosen ?? 1) === bestOf} onclick={() => choose(bestOf)}>Best of {bestOf}</button>
+						{/each}
+					</div>
+				</div>
+			{/if}
+		{/snippet}
+
 		<!-- Bingo: rules of the game (the host's, for a guest) -->
 		{#if selectedGame === 'bingo' && (showingRestartSettings || (!isActive && (mode !== 'guest' || inLobby)))}
 			<fieldset class="frame options" disabled={mode === 'guest'}>
@@ -794,6 +823,7 @@
 						{/each}
 					</div>
 				</div>
+				{@render matchLength(settings.bestOf, (bestOf) => (settings = { ...settings, bestOf }))}
 				{#if mode !== 'guest'}
 					<div class="option">
 						<label for="bingo-timer">Timer</label>
@@ -872,6 +902,7 @@
 						{/each}
 					</div>
 				</div>
+				{@render matchLength(imSettings.bestOf, (bestOf) => (imSettings = { ...imSettings, bestOf }))}
 				{#if imRandomChars && (mode === 'host' || mode === 'guest')}
 					<div class="option">
 						<span>You both get</span>
@@ -915,17 +946,33 @@
 			{/if}
 		{/if}
 
+		<!-- With a friend: the rounds so far, and how this one ended -->
+		{#if match && match.bestOf > 1}
+			<div class="frame match">
+				<b>{myName}</b>
+				<span class="rounds">{match.score[0]}</span>
+				<span class="note">Best of {match.bestOf}</span>
+				<span class="rounds">{match.score[1]}</span>
+				<b>{theirName}</b>
+			</div>
+		{/if}
+		{#if result}
+			<div class="frame result" class:result--mine={roundWinner === 'local'}>
+				<b>{result}</b>
+				{#if session || imRole === 'solo'}
+					<span>{#if match?.bestOf === 1}{myName} {win.localScore}, {theirName} {win.oppScore},{' '}{/if}{formatTime(secondsOf(session ?? imSession, now))}</span>
+				{/if}
+				{#if match && !match.winner}
+					{#if mode === 'guest'}<span>{friend} starts the next round.</span>
+					{:else}<button class="btn btn-main" onclick={() => $electronEmitter.emit('MinigameNextRound')}>{roundWinner === 'draw' ? 'Play it again' : 'Next round'}</button>{/if}
+				{/if}
+			</div>
+			{#if showWinAd}<div class="frame ad"><SlippiAd /></div>{/if}
+		{/if}
+
 		<!-- Bingo: the game -->
 		{#if selectedGame === 'bingo' && !inLobby && (isActive || mode !== 'guest')}
-			{#if isActive && hasWon}
-				<div class="frame result" class:result--mine={win.localWinner}>
-					<b>{win.localWinner && win.oppWinner ? 'Bingo for you both!' : win.localWinner ? 'Bingo!' : `Bingo for ${opponentPlayerName}!`}</b>
-					<span>
-						{#if role !== 'solo'}{localPlayerName} {win.localScore}, {opponentPlayerName} {win.oppScore},{' '}{/if}{formatTime(secondsOf(session, now))}
-					</span>
-				</div>
-				{#if showWinAd}<div class="frame ad"><SlippiAd /></div>{/if}
-			{:else if isActive}
+			{#if isActive && !result}
 				<p class="time" class:time--short={secondsLeft !== null && secondsLeft <= 300}>
 					{secondsLeft === 0 ? "Time's up!" : formatTime(secondsLeft ?? secondsOf(session, now))}
 				</p>
@@ -945,7 +992,7 @@
 				</div>
 			{/if}
 			{#if isActive && theirVote?.active}
-				<p class="note">{opponentPlayerName}'s chat is {teaserDisplayed}</p>
+				<p class="note">{theirName}'s chat is {teaserDisplayed}</p>
 			{/if}
 			<div class="board">
 				<BingoBoardGrid
@@ -963,9 +1010,9 @@
 			{#if isActive}
 				<ScoreProgressBar
 					localScore={win.localScore}
-					localName={localPlayerName}
+					localName={myName}
 					oppScore={win.oppScore}
-					oppName={opponentPlayerName}
+					oppName={theirName}
 					target={win.scoreTarget}
 					localWinner={win.localWinner}
 					oppWinner={win.oppWinner}
@@ -985,21 +1032,12 @@
 		{#if selectedGame === 'ironman' && imSession}
 			{@const { localRoster, opponentRoster } = imSession}
 			{@const next = !imWinner && imSettings.charOrder !== 'free' ? localRoster.slots[localRoster.currentIndex]?.characterId : undefined}
-			{#if imWinner}
-				<div class="frame result" class:result--mine={imWinner === 'local'}>
-					{#if imRole === 'solo'}
-						<b>Iron Man complete!</b> <span>{formatTime(secondsOf(imSession, now))}</span>
-					{:else}
-						<b>{imWinner === 'local' && imRole !== 'local' ? 'You win!' : `${imWinner === 'local' ? imLocalName : imOpponentName} wins!`}</b>
-					{/if}
-				</div>
-			{/if}
 			{#if imSession.pendingCarryStocks}
 				<p class="note">The last winner loses {imSession.pendingCarryStocks} {imSession.pendingCarryStocks === 1 ? 'stock' : 'stocks'} first, by SD</p>
 			{/if}
 			<div class="frame rosters">
 				<div class="roster">
-					<p><b>{imLocalName}</b></p>
+					<p><b>{myName}</b></p>
 					<IronManRosterGrid
 						roster={localRoster}
 						settings={imSettings}
@@ -1011,7 +1049,7 @@
 				</div>
 				{#if opponentRoster && imRole !== 'solo'}
 					<div class="roster">
-						<p><b>{imOpponentName}</b></p>
+						<p><b>{theirName}</b></p>
 						<IronManRosterGrid
 							roster={opponentRoster}
 							settings={imSettings}
@@ -1031,10 +1069,10 @@
 				</p>
 			{/if}
 			<ScoreProgressBar
-				localScore={imDone(localRoster)}
-				localName={imLocalName}
-				oppScore={opponentRoster && imRole !== 'solo' ? imDone(opponentRoster) : null}
-				oppName={imOpponentName}
+				localScore={$minigame?.progress.mine ?? 0}
+				localName={myName}
+				oppScore={$minigame?.progress.theirs ?? null}
+				oppName={theirName}
 				target={localRoster.slots.length}
 				localWinner={imWinner === 'local'}
 				oppWinner={imWinner === 'opponent'}
@@ -1047,7 +1085,7 @@
 				<h2 class="heading">Show it</h2>
 				<div class="frame">
 					<OverlayRow path="/obs/game-preview" title="Game preview" width={800} height={1100} />
-					{#if selectedGame === 'bingo' && ($bingoLobby?.opponentConnected || (isActive && opponentConnected))}
+					{#if (session ?? imSession ?? $bingoLobby ?? $ironManLobby)?.opponentConnected && mode !== 'local'}
 						<OverlayRow path="/obs/opponent" title="Watch opponent" width={730} height={600} />
 					{/if}
 					{#if $isElectron}
@@ -1129,7 +1167,11 @@
 	.time { font-size: 1.375rem; font-weight: 700; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
 	/* The last five minutes: turned around. */
 	.time--short { border-radius: 0.25rem; background: var(--secondary-color); color: var(--primary-color); }
-	.result { display: flex; flex-direction: column; align-items: center; padding: 0.75rem; background: var(--line-color); }
+	.match { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; }
+	.match b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.match b:last-child { text-align: right; }
+	.rounds { font-size: 1.375rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+	.result { display: flex; flex-direction: column; align-items: center; gap: 0.375rem; padding: 0.75rem; background: var(--line-color); text-align: center; }
 	.result--mine { background: var(--accent-color); }
 	.result b { font-size: 1.375rem; font-weight: 700; line-height: 1.2; }
 

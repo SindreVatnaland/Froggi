@@ -6,6 +6,7 @@
 	import type { LiveStatsScene } from '$lib/models/enum';
 	import { shownScene, wholeBox } from '$lib/utils/overlayAssets';
 	import { placeOf } from '$lib/utils/grid';
+	import { provideSceneSides } from '$lib/utils/sceneSides.svelte';
 	import BoardContainer from '$lib/components/obs/overlays/BoardContainer.svelte';
 	import { updateFont } from './CustomFontHandler.svelte';
 	import { debounce, isNil } from 'lodash';
@@ -95,6 +96,7 @@
 	let effectiveHeight = $derived(designHeight ?? innerHeight);
 	let rowHeight = $derived(effectiveHeight / ROW);
 	let curScene = $derived(curOverlay[curStatsScene]);
+	provideSceneSides(() => curScene);
 
 	const handleError = (e: Event) => {
 		console.error(e);

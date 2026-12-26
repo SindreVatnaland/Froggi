@@ -153,7 +153,8 @@ export class DiscordRpc {
 			await this.setNonGameActivity(details, state);
 		});
 
-		this.localEmitter.on('GameScore', (score: number[]) => {
+		this.localEmitter.on('GameScore', () => {
+			const score = this.storeGames.getGameScore(); // of the two who play, not a minigame's rounds
 			const players = this.storePlayers.getCurrentPlayers();
 			const player1 = players?.at(0);
 			const player2 = players?.at(1);

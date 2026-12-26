@@ -125,7 +125,7 @@ describe('BingoService', () => {
 				{ playerIndex: MY_IDX, characterId: charId },
 				{ playerIndex: OPP_IDX, characterId: 2 },
 			],
-			matchInfo: {},
+			matchInfo: { mode: 'unranked' },
 			...(stageId !== undefined ? { stageId } : {}),
 		} as any);
 		sendMessage.mockClear();
@@ -346,17 +346,17 @@ describe('BingoService', () => {
 			startSession([winsTile()]);
 			connectCode = 'FROG#1';
 			localEmitter.emit('CurrentPlayer', { playerIndex: 0, displayName: 'Frog' } as any);
-			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 2, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 9, connectCode: 'FROG#1' }], matchInfo: {} } as any);
+			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 2, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 9, connectCode: 'FROG#1' }], matchInfo: { mode: 'unranked' } } as any);
 			end([0, 2], { gameEndMethod: 2 });
 			expect(progress()).toBe(1);
 		});
 
 		it('doubles do not count, and the same game sent again does not start over', () => {
 			startSession([makeTile('same_blast_zone_game', { target: 2, params: { difficulty: 'easy', target: 2 } })]);
-			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 2 })), matchInfo: {} } as any);
+			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 2 })), matchInfo: { mode: 'unranked' } } as any);
 			emitKill(13, 1);
 			expect(lastChallengeUpdate()).toBeNull();
-			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 2 }, { playerIndex: 1, characterId: 9 }], matchInfo: {} } as any;
+			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 2 }, { playerIndex: 1, characterId: 9 }], matchInfo: { mode: 'unranked' } } as any;
 			localEmitter.emit('GameSettings', start);
 			emitKill(13, 1);
 			localEmitter.emit('GameSettings', start);
@@ -1477,7 +1477,7 @@ describe('BingoService', () => {
 	// Reproduces the log sequence: win → quick-offline-game-end → win.
 	// Offline games end with gameEndMethod=2 (GAME), not 7 (NO_CONTEST).
 	// isLocalQuit check does NOT fire — game is a normal win or loss.
-	describe('offline game sequence', () => {
+	describe('games whose replay has no match id', () => {
 		it('win_games_total: win → offline-loss → win = 2 total (not 3)', () => {
 			startSession([makeTile('win_games_total', {
 				target: 15, params: { difficulty: 'hard', target: 15 }, hasProgress: true,
@@ -1487,16 +1487,6 @@ describe('BingoService', () => {
 			setupGame(); emitOfflineGame(false);  // loss/quit → no change
 			setupGame(); emitOfflineGame(true);   // win #2 → progress 2
 			expect(lastChallengeUpdate()?.progress).toBe(2);
-		});
-
-		it('win_games_total: offline-win counted same as online win', () => {
-			startSession([makeTile('win_games_total', {
-				target: 3, params: { difficulty: 'easy', target: 3 }, hasProgress: true,
-			})]);
-			setupGame(); emitOfflineGame(true);
-			setupGame(); emitOfflineGame(true);
-			setupGame(); emitOfflineGame(true);
-			expect(lastChallengeUpdate()?.completed).toBe(true);
 		});
 
 		it('win_in_a_row: offline loss resets streak, so win→loss→win does not complete target=2', () => {

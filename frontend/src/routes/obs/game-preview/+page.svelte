@@ -10,6 +10,7 @@
 	import ScoreProgressBar from '$lib/components/ScoreProgressBar.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
 	import QrCode from '$lib/components/QrCode.svelte';
+	import { bingoWinner } from '$lib/utils/minigame';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// One sheet of paper on a see-through page, so it reads over any game. In a window of its own the page is paper too.
@@ -288,9 +289,9 @@
 
 		{:else if animPhase === 'winner'}
 			<div class="sheet sheet--win" out:fade|global={{ duration: 220 }}>
-				<div class="stamp" class:stamp--mine={isLocalWinner} in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
+				<div class="stamp" class:stamp--mine={isLocalWinner} class:stamp--both={localWinner && oppWinner} in:scale|global={{ duration: 400, start: 1.6, easing: backOut }}>
 					<p class="won">Bingo!</p>
-					<p class="big">{!isLocalWinner ? `${opponentName ?? 'Opponent'} wins` : localName === 'You' ? 'You win' : `${localName} wins`}</p>
+					<p class="big">{$bingoSession && bingoWinner($bingoSession)}</p>
 					<p>in {formatTime(winElapsedSeconds)}</p>
 				</div>
 			</div>
@@ -420,6 +421,7 @@
 		text-align: center;
 	}
 	.stamp--mine { background: var(--accent-color); }
+	.stamp--both { background: linear-gradient(90deg, var(--accent-color) 50%, var(--line-color) 50%); }
 	.won { font-size: 16cqmin; font-weight: 800; line-height: 1.1; }
 
 	.time { font-size: 4cqmin; font-weight: 700; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }

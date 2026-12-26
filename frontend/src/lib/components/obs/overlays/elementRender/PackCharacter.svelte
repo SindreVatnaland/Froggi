@@ -4,8 +4,9 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { resolvePack } from '$lib/models/types/assetPack';
 	import PackImage from '$lib/components/PackImage.svelte';
-	import { assetPacks, currentPlayer, currentPlayers, gameFrame, gameSettings, isElectron, urls } from '$lib/utils/store.svelte';
+	import { assetPacks, currentPlayer, gameFrame, gameSettings, isElectron, urls } from '$lib/utils/store.svelte';
 	import { isLighterTeammate, playersForSlot } from '$lib/utils/teams';
+	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
 	import { isNil } from 'lodash';
 
 	// "Player 1 / Player 2 / Current Player Character": the player's character + skin from an asset
@@ -18,7 +19,8 @@
 
 	let { dataItem, defaultPreview, style }: Props = $props();
 
-	let players = $derived(playersForSlot($currentPlayers, dataItem.data.playerSlot));
+	const sides = getSceneSides();
+	let players = $derived(playersForSlot(sides.players, dataItem.data.playerSlot));
 	let player =
 		$derived(dataItem.elementId === CustomElement.InGamePlayer1Character
 			? players.at(0)

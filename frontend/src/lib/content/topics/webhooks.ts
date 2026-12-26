@@ -16,7 +16,7 @@ export const webhookTopics: ContentTopic[] = [
 				text: 'Events you can subscribe to:',
 				items: [
 					'GameStart / GameEnd: a match begins/ends (players, characters, stage, mode, score)',
-					'GameScore: set score changed',
+					'GameScore: set score changed. In a match of Bingo or Iron Man it is the rounds won, yours first, and so is the score in GameEnd',
 					'PercentChange: a player\'s damage % changed (throttled to ~300ms)',
 					'StockChange: a player lost/started a stock (includes death direction)',
 					'RankChange: ranked rank went up/down',

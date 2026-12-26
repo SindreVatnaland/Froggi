@@ -11,7 +11,6 @@
 		gameFrame,
 		gameSettings,
 		currentPlayer,
-		currentPlayers,
 		gameScore,
 		sessionStats,
 		isIframe,
@@ -45,6 +44,7 @@
 		player2RankDataTrigger,
 	} from './animationTriggers/SlippiDataChangeTriggers';
 	import { watch } from '$lib/utils/watch.svelte';
+	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
 
 	interface Props {
 		animationIn: Function;
@@ -67,6 +67,7 @@
 		children
 	}: Props = $props();
 
+	const sides = getSceneSides();
 	let key: number | undefined = $state(0);
 	let prevGameFrame: FrameEntryType | null | undefined;
 	let prevScore: number[] | undefined;
@@ -225,7 +226,7 @@
 	// Preview renders replay on request (see previewTestAnimation in store.svelte).
 	let lastTest = $previewTestAnimation?.n ?? 0;
 
-	watch(() => [$gameFrame, $currentPlayer, $currentPlayers, $gameSettings, $sessionStats, $gameScore, $techniqueEvents, $strikeState] as const,
+	watch(() => [$gameFrame, $currentPlayer, sides.players, $gameSettings, $sessionStats, $gameScore, $techniqueEvents, $strikeState] as const,
 		([frame, player, players, settings, session, score]) => updateTriggerValues(frame, player, players, settings, session, score));
 	watch(() => $elementValues, onValues);
 	watch(() => [contentEl, isCount] as const, ([el, on]) => watchOwn(el, on));

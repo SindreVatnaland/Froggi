@@ -28,6 +28,7 @@ import { FrontendLogger } from './services/frontendLogger';
 import { createBackgroundNotification, createErrorNotification } from './utils/notifications';
 import { SqliteOverlay } from './services/sqlite/sqliteOverlay';
 import { SqliteOverlayHistory } from './services/sqlite/sqliteOverlayHistory';
+import { ElectronCurrentPlayerStore } from './services/store/storeCurrentPlayer';
 import { ElectronRouteStore } from './services/store/storeRoute';
 import { McpServerService } from './services/mcp/mcpServerService';
 import { PacketCapture } from './services/packetCapture';
@@ -45,6 +46,7 @@ import { BingoService } from './services/bingoService';
 import { AssetPackService } from './services/assetPackService';
 import { FlowService } from './services/flowService';
 import { IronManService } from './services/ironmanService';
+import { MinigameService } from './services/minigameService';
 import { DirectService } from './services/directService';
 import { StartggService } from './services/startggService';
 import { LobbyService } from './services/lobbyService';
@@ -397,18 +399,22 @@ try {
 			container.resolve(NgrokService);
 			container.resolve(AssetPackService);
 			container.resolve(SecretService);
+			// Before the flows and webhooks: "Game ends" has the round that the game decided.
+			container.resolve(TwitchChatService);
+			container.resolve(BingoService);
+			container.resolve(IronManService);
+			container.resolve(MinigameService);
 			container.resolve(FlowService);
 			container.resolve(ElectronWebhookStore);
 			container.resolve(WebhookService);
 			container.resolve(ActionStateService);
-			container.resolve(TwitchChatService);
-			container.resolve(BingoService);
-			container.resolve(IronManService);
 			container.resolve(DirectService);
 			container.resolve(StartggService);
 			container.resolve(LobbyService);
 			container.resolve(HistoryService);
 			container.resolve(ChatService);
+			// Whose Froggi this is, also before Slippi is open: a friend in Bingo or Iron Man sees the name.
+			void container.resolve(ElectronCurrentPlayerStore).getCurrentPlayer().then((player) => player && localEmitter.emit('CurrentPlayer', player));
 
 			// Deep links can now be acted on; flush any that arrived during cold start.
 			servicesReady = true;

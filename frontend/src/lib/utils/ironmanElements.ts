@@ -39,6 +39,12 @@ export const PREVIEW_IRONMAN_SETTINGS: IronManSettings = {
 	randomSync: 'shared',
 };
 
+/** As many characters, and nothing done with any: drawn hidden while a friend chooses theirs. */
+export const unknownRoster = ({ slots }: IronManRoster): IronManRoster => ({
+	slots: slots.map(({ characterId, stocksRemaining }) => ({ characterId, depleted: false, completed: false, stocksRemaining })),
+	currentIndex: -1,
+});
+
 /** Editor placeholder roster: 8 characters, the first `depleted` out. */
 export const previewIronManRoster = (depleted: number): IronManRoster => ({
 	slots: [2, 20, 9, 15, 0, 19, 12, 1].map((characterId, i) => ({ characterId, depleted: i < depleted, completed: false, stocksRemaining: 4 })),

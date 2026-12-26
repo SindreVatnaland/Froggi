@@ -1,4 +1,4 @@
-import { completeLines, controlledLines, getWinState, isMine, isTheirs, scoreTarget } from '../../frontend/src/lib/utils/bingoWinCondition';
+import { completeLines, controlledLines, fullestLine, getWinState, isMine, isTheirs, scoreTarget } from '../../frontend/src/lib/utils/bingoWinCondition';
 import type { BingoTile, BingoWinCondition } from '../../frontend/src/lib/models/types/bingo';
 
 const countLines = (tiles: BingoTile[], size: number, owns: (tile: BingoTile) => boolean) => completeLines(tiles, size, owns).length;
@@ -68,6 +68,13 @@ describe('countLines (3×3)', () => {
 		// Row 0 + col 0 (share index 0)
 		const tiles = mark(makeTiles(3), [0, 1, 2, 3, 6], 'local');
 		expect(countLines(tiles, 3, b => b.completedBy === 'local')).toBe(2);
+	});
+
+	it('how close somebody is to one line: the tiles of their fullest row, column or diagonal', () => {
+		expect(fullestLine(makeTiles(3), 3, isMine)).toBe(0);
+		const tiles = mark(mark(makeTiles(3), [0, 4, 5], 'local'), [2, 6], 'opponent');
+		expect([fullestLine(tiles, 3, isMine), fullestLine(tiles, 3, isTheirs)]).toEqual([2, 2]);
+		expect(fullestLine(mark(tiles, [3], 'both'), 3, isMine)).toBe(3);
 	});
 
 	it('partial row does not count', () => {

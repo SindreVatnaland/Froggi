@@ -21,6 +21,8 @@
 		score: number[];
 		bestOf: number;
 		gameSettings: GameStartType | null | undefined;
+		/** A match of Bingo or Iron Man stands in the place of the set. */
+		matchChances?: [number, number] | null;
 	}
 
 	let {
@@ -31,7 +33,8 @@
 		frame,
 		score,
 		bestOf,
-		gameSettings
+		gameSettings,
+		matchChances = null
 	}: Props = $props();
 
 	const stood: Record<number, number> = {};
@@ -42,6 +45,7 @@
 		const def = WIN_CHANCE_ELEMENTS.get(id);
 		if (!def) return '';
 		if (defaultPreview) return PREVIEW[def.set ? 'set' : 'game'][def.side];
+		if (def.set && matchChances) return `${Math.round(matchChances[def.side] * 100)}%`;
 		const side = (s: 0 | 1): SideState[] =>
 			players.flatMap((p, i) => {
 				const post = p && i % 2 === s ? f?.players?.[p.playerIndex]?.post : undefined;

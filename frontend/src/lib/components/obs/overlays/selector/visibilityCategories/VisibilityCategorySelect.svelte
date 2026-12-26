@@ -24,7 +24,7 @@
 	import RankPredictionVisibilitySelect from './RankPredictionVisibilitySelect.svelte';
 	import InGameNumberVisibilitySelect from './InGameNumberVisibilitySelect.svelte';
 	import StrikeVisibilitySelect from './StrikeVisibilitySelect.svelte';
-	import IronManVisibilitySelect from './IronManVisibilitySelect.svelte';
+	import MinigameVisibilitySelect from './MinigameVisibilitySelect.svelte';
 	import StartggVisibilitySelect from './StartggVisibilitySelect.svelte';
 	import ControllerVisibilitySelect from './ControllerVisibilitySelect.svelte';
 
@@ -129,7 +129,7 @@
 			visible: true,
 		},
 		{
-			category: VisibilityCategory.IronMan,
+			category: VisibilityCategory.Minigames,
 			visible: true,
 		},
 		{
@@ -204,8 +204,8 @@
 		{#if shown === VisibilityCategory.Controller}
 			<ControllerVisibilitySelect onselect={select} {selectedVisibilityOption} />
 		{/if}
-		{#if shown === VisibilityCategory.IronMan}
-			<IronManVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{#if shown === VisibilityCategory.Minigames}
+			<MinigameVisibilitySelect onselect={select} {selectedVisibilityOption} />
 		{/if}
 	{/snippet}
 </Picker>

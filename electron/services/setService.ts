@@ -742,7 +742,14 @@ export class ElectronSetService {
 
 	/** Another match is on stream. */
 	private isElsewhere({ phase } = this.state): boolean {
-		return phase !== 'lobby' && !this.storeGames.isSetList();
+		return phase !== 'lobby' && (!this.storeGames.isSetList() || !!this.storeLiveStats.getMatch());
+	}
+
+	/** Nothing happened in the set: flows hear nothing. */
+	private updateElsewhere() {
+		if (this.isElsewhere() === !!this.state.elsewhere) return;
+		this.state = { ...this.state, elsewhere: this.isElsewhere() };
+		this.strikeStore.setStrikeState(this.state);
 	}
 
 	/** What the host adds now (by hand, from replays) is for the set: it runs, or nothing else was played since. */
@@ -751,10 +758,11 @@ export class ElectronSetService {
 		return phase !== 'lobby' && (phase !== 'setComplete' || this.storeGames.isSetList());
 	}
 
-	/** The set runs, and this game is one of it: the same players, never ranked or unranked, and no replay. */
+	/** The set runs, and this game is one of it: the same players, never ranked or unranked, no replay, and not while a match of
+	 *  Bingo or Iron Man is on stream (two at this computer play that offline). */
 	isPlaying(settings: GameStartType | GameStartTypeExtended): boolean {
 		const { phase, setPlayers, ruleset } = this.state;
-		if (phase === 'lobby' || phase === 'setComplete' || (settings as GameStartTypeExtended).isReplay) return false;
+		if (phase === 'lobby' || phase === 'setComplete' || (settings as GameStartTypeExtended).isReplay || this.storeLiveStats.getMatch()) return false;
 		if (ruleset === 'doubles' && !settings.isTeams) return false;
 		const mode = getGameMode(settings);
 		if (mode === 'ranked' || mode === 'unranked') return false;
@@ -964,6 +972,7 @@ export class ElectronSetService {
 
 	private initListeners() {
 		this.clientEmitter.on('StartSet', async (p1Name, p2Name, length, allowAgreement, ruleset, teams, round) => {
+			this.storeGames.hideMatch(); // of Bingo or Iron Man: this set is on stream now
 			const bestOf = length === 5 ? 5 : 3; // any other number from another device: the win chance would never reach it
 			// Someone else's turn at this setup, also only one new name: new links, or the phone of who sat there would be theirs
 			// (phones that know their player are back by themselves). A rematch keeps them, and so does a set that had no names.
@@ -1047,10 +1056,9 @@ export class ElectronSetService {
 		this.clientEmitter.on('ReportWinner', (player) => this.act(() => this.reportWinner(player)));
 		this.localEmitter.on('RecentGames', (games) => {
 			this.syncFromGames(games ?? []);
-			if (this.isElsewhere() === !!this.state.elsewhere) return;
-			this.state = { ...this.state, elsewhere: this.isElsewhere() }; // nothing happened in the set: flows hear nothing
-			this.strikeStore.setStrikeState(this.state);
+			this.updateElsewhere();
 		});
+		this.localEmitter.on('Minigame', () => this.updateElsewhere());
 		this.clientEmitter.on('MarkWarmup', () => this.act(() => this.markWarmup()));
 		this.clientEmitter.on('BestOfUpdate', (bestOf) => this.setLength(bestOf as 3 | 5));
 		this.clientEmitter.on('ResetSet', () => this.closeSet());

@@ -96,7 +96,7 @@ function makePostGameSolo(localStocks: number): any {
 function makeGameSettings(localCharId: number, oppCharId?: number): any {
 	const players: any[] = [{ playerIndex: LOCAL_IDX, characterId: localCharId }];
 	if (oppCharId != null) players.push({ playerIndex: OPP_IDX, characterId: oppCharId });
-	return { players };
+	return { players, matchInfo: { mode: 'unranked' } };
 }
 
 // ── Test setup ────────────────────────────────────────────────────────────────
@@ -458,7 +458,7 @@ describe('IronManService', () => {
 	describe('results', () => {
 		const solo = (variant: IronManSettings['variant'], rules: Partial<IronManSettings> = {}) => makeSession({ settings: makeSettings(variant, rules), opponentRoster: null, role: 'solo' });
 		const play = (localChar: number, result: any, ports: [number, number] = [0, 1]) => {
-			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: i ? 5 : localChar })) } as any);
+			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: i ? 5 : localChar })), matchInfo: { mode: 'unranked' } } as any);
 			localEmitter.emit('PostGameStats', result);
 		};
 
@@ -527,7 +527,7 @@ describe('IronManService', () => {
 
 		it('the same game sent again (best of, who is who) is not a new game', () => {
 			startSession(solo('full_roster'));
-			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 1 }, { playerIndex: 1, characterId: 5 }] };
+			const start = { gameStartId: 'a', players: [{ playerIndex: 0, characterId: 1 }, { playerIndex: 1, characterId: 5 }], matchInfo: { mode: 'unranked' } };
 			localEmitter.emit('GameSettings', start as any);
 			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
 			localEmitter.emit('GameSettings', start as any);
@@ -537,7 +537,7 @@ describe('IronManService', () => {
 
 		it('doubles games do not count', () => {
 			startSession(solo('full_roster'));
-			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 1 })) } as any);
+			localEmitter.emit('GameSettings', { players: [0, 1, 2, 3].map((playerIndex) => ({ playerIndex, characterId: 1 })), matchInfo: { mode: 'unranked' } } as any);
 			localEmitter.emit('PostGameStats', makeResult([0, 1], 0));
 			expect(lastState()!.localRoster.currentIndex).toBe(0);
 		});
@@ -545,8 +545,8 @@ describe('IronManService', () => {
 
 	describe('ports and order', () => {
 		const local = (rules: Partial<IronManSettings> = {}, variant: IronManSettings['variant'] = 'standard') => makeSession({ settings: makeSettings(variant, rules), role: 'local' });
-		const play = (ports: [number, number], chars: [number, number], winner: number) => {
-			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: chars[i] })) } as any);
+		const play = (ports: [number, number], chars: [number, number], winner: number, mode = 'local') => {
+			localEmitter.emit('GameSettings', { players: ports.map((playerIndex, i) => ({ playerIndex, characterId: chars[i] })), matchInfo: { mode } } as any);
 			localEmitter.emit('PostGameStats', makeResult(ports, winner));
 		};
 
@@ -568,27 +568,29 @@ describe('IronManService', () => {
 		it('finds me by connect code, also when the port changed since my last game', () => {
 			startSession(makeSession({ settings: makeSettings('full_roster'), opponentRoster: null, role: 'solo', localPlayerIndex: 0 }));
 			connectCode = 'FROG#1';
-			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 1, connectCode: 'FROG#1' }] } as any);
+			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: 1, connectCode: 'FROG#1' }], matchInfo: { mode: 'unranked' } } as any);
 			localEmitter.emit('PostGameStats', makeResult([0, 1], 1));
 			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
 		});
 
-		it('against a CPU, the only person is me', () => {
+		it('against a CPU, the only person is me: only in a simulated game, an offline one does not count', () => {
 			startSession(makeSession({ settings: makeSettings('full_roster'), opponentRoster: null, role: 'solo', localPlayerIndex: null }));
-			localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, type: 1 }, { playerIndex: 1, characterId: 1, type: 0 }] } as any);
-			localEmitter.emit('PostGameStats', makeResult([0, 1], 1));
-			expect(lastState()!.localRoster.slots[0].completed).toBe(true);
+			for (const isSimulated of [false, true]) {
+				localEmitter.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 9, type: 1 }, { playerIndex: 1, characterId: 1, type: 0 }], matchInfo: { mode: 'local' }, isSimulated } as any);
+				localEmitter.emit('PostGameStats', makeResult([0, 1], 1));
+				expect(lastState()!.localRoster.slots[0].completed).toBe(isSimulated);
+			}
 		});
 
 		it('Free: any character that is left counts, in every mode', () => {
 			for (const variant of ['full_roster', 'challenge'] as const) {
 				startSession(makeSession({ settings: makeSettings(variant, { charOrder: 'free' }), opponentRoster: null, role: 'solo' }));
-				play([0, 1], [3, 9], 0);
+				play([0, 1], [3, 9], 0, 'unranked');
 				expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([false, false, true]);
-				play([0, 1], [3, 9], 0); // done already
+				play([0, 1], [3, 9], 0, 'unranked'); // done already
 				expect(lastState()!.localRoster.slots.map((s) => s.completed)).toEqual([false, false, true]);
-				play([0, 1], [1, 9], 0);
-				play([0, 1], [2, 9], 0);
+				play([0, 1], [1, 9], 0, 'unranked');
+				play([0, 1], [2, 9], 0, 'unranked');
 				expect(lastState()!.winner).toBe('local');
 			}
 		});
@@ -636,7 +638,7 @@ describe('IronManService', () => {
 		const start = (role: 'host' | 'guest', settings: IronManSettings, chars: number[]) => makeSession({ settings, role, localRoster: makeRoster(chars), opponentRoster: null, localPlayerIndex: null, opponentConnected: true });
 		/** Both Froggis see the same game: the host on port 1, the guest on port 2. */
 		const game = (sides: { local: TypedEmitter }[], chars: [number, number], winner: number) => sides.forEach(({ local }) => {
-			local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: chars[0], connectCode: 'FROG#1' }, { playerIndex: 1, characterId: chars[1], connectCode: 'TOAD#2' }] } as any);
+			local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: chars[0], connectCode: 'FROG#1' }, { playerIndex: 1, characterId: chars[1], connectCode: 'TOAD#2' }], matchInfo: { mode: 'unranked' } } as any);
 			local.emit('PostGameStats', makeResult([0, 1], winner));
 		});
 
@@ -738,7 +740,7 @@ describe('IronManService', () => {
 			const settings = makeSettings(), { host, guest } = await join(settings);
 			host.client.emit('StartIronMan', start('host', settings, [1, 2, 3]));
 			guest.client.emit('StartIronMan', start('guest', settings, [4, 5, 6]));
-			host.local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 1, connectCode: 'FROG#1' }, { playerIndex: 1, characterId: 4, connectCode: 'ELSE#9' }] } as any);
+			host.local.emit('GameSettings', { players: [{ playerIndex: 0, characterId: 1, connectCode: 'FROG#1' }, { playerIndex: 1, characterId: 4, connectCode: 'ELSE#9' }], matchInfo: { mode: 'unranked' } } as any);
 			host.local.emit('PostGameStats', makeResult([0, 1], 0));
 			expect(host.session().opponentRoster!.slots[0].depleted).toBe(false);
 		});

@@ -11,15 +11,15 @@ export const minigamesOnlineTutorial: Tutorial = {
 			title: 'Host a game',
 			blocks: [
 				{ type: 'text', text: 'Froggi connects the two computers directly, as Slippi does.' },
-				{ type: 'list', ordered: true, items: ['Open [Minigames](/minigames) and choose **Host a game**.', 'Send your friend the **code** or the link. Friends on Discord can also press **Join** on your profile.', 'Choose **Bingo** or **Iron Man**, and press **Start** when your friend is there.'] },
-				{ type: 'note', text: 'You both need the same version of Froggi. Play your Melee games as usual, against each other or anybody else.' },
+				{ type: 'list', ordered: true, items: ['Open [Minigames](/minigames) and choose **Host a game**.', 'Send your friend the **code** or the link. Friends on Discord can also press **Join** on your profile.', 'Choose **Bingo** or **Iron Man** and how many rounds: **Best of 1**, **3** or **5**. Press **Start** when your friend is there.'] },
+				{ type: 'note', text: 'You both need the same version of Froggi. Then you both play unranked on Slippi, and Froggi counts for you.' },
 			],
 		},
 		{
 			title: 'Join a friend',
 			blocks: [
 				{ type: 'list', ordered: true, items: ['Open [Minigames](/minigames).', 'Type the code at **Join a game**, or open the link from your friend.', 'Your friend chooses the game, and it opens for you too.'] },
-				{ type: 'note', text: 'To show the game on stream, press **Connect OBS** beside **Game preview** on the Minigames page.' },
+				{ type: 'note', text: 'For your stream there is the overlay **Minigames** in [Overlays](/obs/overlay): names, rounds, the board and your friend\'s game.' },
 			],
 		},
 		{

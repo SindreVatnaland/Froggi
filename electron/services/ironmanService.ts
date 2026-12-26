@@ -3,11 +3,14 @@ import { ElectronSettingsStore } from './store/storeSettings';
 import { DirectService } from './directService';
 import type { ElectronLog } from 'electron-log';
 import type { App } from 'electron';
+import crypto from 'crypto';
 import { isEqual } from 'lodash';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
+import { countsForMinigame, flippedMatch, isMatch, MATCH_LENGTHS, newMatch, nextRound, roundWon } from '../../frontend/src/lib/utils/minigame';
 import { scopedLog } from '../utils/logger';
 import { PeerLink } from '../utils/peerLink';
+import { FriendGame, type RunningGame } from '../utils/friendGame';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
 import { IRONMAN_CHAR_NAMES, IRONMAN_CHARS } from '../../frontend/src/lib/models/types/ironman';
@@ -19,22 +22,29 @@ import type {
 	IronManLeaderboardEntry,
 } from '../../frontend/src/lib/models/types/ironman';
 import type { GameStartTypeExtended, GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import type { MinigameMatch } from '../../frontend/src/lib/models/types/minigame';
 import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
 
 interface IronManPeerMessage {
 	type:
 		| 'IronManJoin' // guest → host
-		| 'IronManWelcome' // host → guest: the rules, and once it has started the host's roster and the guest's own as the host has it
+		| 'IronManWelcome' // host → guest: the rules, and once it has started (also the next round) the host's roster and the guest's own as the host has it
 		| 'IronManSettingsUpdate' // host → guest
 		| 'IronManStart' // both ways: "I have chosen", with the roster
-		| 'IronManRosterUpdate' // both ways, after every game: each Froggi keeps its own player's roster
-		| 'IronManStop'; // host → guest
+		| 'IronManRosterUpdate' // both ways, after every game: each Froggi keeps its own player's roster, and the host says who won
+		| 'IronManStop' // host → guest
+		| 'OpponentFrame'; // both ways: watch each other
 	version?: string;
 	playerName?: string;
 	connectCode?: string;
 	settings?: IronManSettings;
 	roster?: IronManRoster;
 	yours?: IronManRoster;
+	/** From the host, as the guest sees it. */
+	match?: MinigameMatch;
+	/** From the guest: the round that the roster is for. One from the round before comes too late. */
+	roundId?: string;
+	opponent?: RunningGame;
 	/** How long the run has been going, in ms: the two clocks may differ. */
 	elapsed?: number;
 }
@@ -58,7 +68,12 @@ const isRoster = (roster: IronManRoster | undefined): roster is IronManRoster =>
 /** The rules from the other Froggi: everything that is read from them later is there. */
 const isSettings = (settings: IronManSettings | undefined): settings is IronManSettings =>
 	['standard', 'full_roster', 'challenge'].includes(settings?.variant as string) && ['free', 'fixed', 'random'].includes(settings!.charOrder)
-	&& Number.isInteger(settings!.rosterSize) && Number.isInteger(settings!.stocksPerChar);
+	&& Number.isInteger(settings!.rosterSize) && Number.isInteger(settings!.stocksPerChar) && MATCH_LENGTHS.includes(settings!.bestOf ?? 1);
+
+/** The same characters, all still to be played. */
+const full = (roster: IronManRoster, { stocksPerChar }: IronManSettings): IronManRoster => ({
+	slots: roster.slots.map((slot) => ({ ...slot, depleted: false, completed: false, stocksRemaining: stocksPerChar })), currentIndex: 0,
+});
 
 @singleton()
 export class IronManService {
@@ -71,9 +86,11 @@ export class IronManService {
 	private lastIndex: number | null = null;
 
 	private link: PeerLink<IronManPeerMessage>;
+	readonly friend: FriendGame;
 	private peerCode: string | null = null;
-	/** The friend has started and I have not: their roster waits here. */
+	/** The friend has started and I have not: their roster waits here, and the host's match. */
 	private peerRoster: IronManRoster | null = null;
+	private hostMatch: MinigameMatch | undefined;
 
 	private game: CurrentGame | null = null;
 	private gameStartId: string | undefined;
@@ -98,6 +115,7 @@ export class IronManService {
 			failed: (reason) => this.notify(reason),
 		});
 		this.link.host(this.messageHandler.ironManPeerWss, () => !!this.lobby || this.session?.role === 'host');
+		this.friend = new FriendGame(this.localEmitter, this.messageHandler, this.link, (players) => this.findMe(players)?.playerIndex);
 		this.initEventListeners();
 	}
 
@@ -120,16 +138,55 @@ export class IronManService {
 					Object.assign(this.session, { opponentConnected: true, opponentName });
 					this.emitState();
 				}
-				this.link.send({
-					type: 'IronManWelcome', ...this.introduction, settings: this.session?.settings ?? this.lobby?.settings, roster: this.session?.localRoster,
-					yours: this.session?.opponentRoster ?? undefined, elapsed: this.session ? Date.now() - this.session.startedAt : undefined,
-				});
+				this.sendRun();
 				this.log.info('A friend joined');
 				break;
 			}
-			case 'IronManStart': this.onPeerStart(message.roster); break;
-			case 'IronManRosterUpdate': this.onPeerRoster(message.roster); break;
+			case 'IronManStart':
+			case 'IronManRosterUpdate':
+				if (this.session?.opponentRoster && message.roundId !== this.session.match?.roundId) return;
+				if (message.type === 'IronManStart') this.onPeerStart(message.roster);
+				else this.onPeerRoster(message.roster);
+				break;
+			case 'OpponentFrame': this.onFriendGame(message.opponent); break;
 		}
+	}
+
+	/** Host: the rules, and where the run is. */
+	private sendRun() {
+		const { settings, localRoster, opponentRoster, match, startedAt, endedAt = Date.now() } = this.session ?? {};
+		this.link.send({
+			type: 'IronManWelcome', ...this.introduction, settings: settings ?? this.lobby?.settings, roster: localRoster, yours: opponentRoster ?? undefined,
+			match: match && flippedMatch(match), elapsed: startedAt && endedAt - startedAt,
+		});
+	}
+
+	/** My roster, and from the host who won. */
+	private sendRoster(type: 'IronManStart' | 'IronManRosterUpdate') {
+		const { role, localRoster, match } = this.session!;
+		this.link.send({ type, roster: localRoster, ...(role === 'host' ? { match: flippedMatch(match!) } : { roundId: match?.roundId }) });
+	}
+
+	/** Guest: the host decides who won. */
+	private onHostMatch(match: MinigameMatch | undefined) {
+		if (!isMatch(match)) return;
+		this.hostMatch = match;
+		if (this.session?.role !== 'guest') return;
+		this.session.match = match;
+		this.session.winner = match.roundWinner === 'draw' ? null : match.roundWinner;
+		if (match.roundWinner) this.session.endedAt ??= Date.now();
+	}
+
+	private onFriendGame(game: RunningGame | undefined) {
+		const before = this.friend.character;
+		this.friend.receive(game);
+		if (this.friend.character !== before) this.sendCurrentChars();
+	}
+
+	private onFriendGone() {
+		if (!this.friend.theirs) return;
+		this.friend.gone();
+		this.sendCurrentChars();
 	}
 
 	/** Guest: from the host. */
@@ -137,9 +194,16 @@ export class IronManService {
 		switch (message.type) {
 			case 'IronManWelcome': this.onWelcome(message); break;
 			case 'IronManSettingsUpdate': this.onHostSettings(message.settings); break;
-			case 'IronManStart': this.onPeerStart(message.roster); break;
-			case 'IronManRosterUpdate': this.onPeerRoster(message.roster); break;
+			case 'IronManStart':
+				this.onHostMatch(message.match);
+				this.onPeerStart(message.roster);
+				break;
+			case 'IronManRosterUpdate':
+				this.onHostMatch(message.match);
+				this.onPeerRoster(message.roster);
+				break;
 			case 'IronManStop': this.stopSession(); break;
+			case 'OpponentFrame': this.onFriendGame(message.opponent); break;
 		}
 	}
 
@@ -152,26 +216,27 @@ export class IronManService {
 		this.link.connect(() => this.direct.socketTo('ironman', hostUrl), { type: 'IronManJoin', ...this.introduction });
 	}
 
-	private onWelcome({ playerName, connectCode, settings: rules, roster, yours, elapsed }: IronManPeerMessage) {
+	private onWelcome({ playerName, connectCode, settings: rules, roster, yours, match, elapsed }: IronManPeerMessage) {
 		const settings = isSettings(rules) ? rules : undefined;
 		this.peerCode = connectCode ?? null;
-		if (this.session && isRoster(roster) && isEqual(this.session.settings, settings)) {
-			// Back after a lost connection: the run goes on.
-			this.session.opponentConnected = true;
-			this.link.send({ type: 'IronManStart', roster: this.session.localRoster });
-			this.onPeerStart(roster);
-			return;
-		}
-		if (settings && isRoster(roster) && isRoster(yours)) {
-			// Into a run that goes already (Froggi was closed, or somebody left): with the characters that are left.
-			this.lobby = null;
+		if (settings && isRoster(roster) && isRoster(yours) && isMatch(match)) {
+			if (this.session?.match?.roundId === match.roundId) {
+				// Back after a lost connection: the run goes on. My own roster is the newer one.
+				this.session.opponentConnected = true;
+				this.onHostMatch(match);
+				this.onPeerRoster(roster);
+				this.sendRoster('IronManStart');
+				return;
+			}
+			// The next round, or into a run that goes already (Froggi was closed, or somebody left): with the characters that are left.
 			this.startSession({
 				settings, localRoster: yours, opponentRoster: roster, role: 'guest', localName: this.playerName ?? 'Player 1', opponentName: playerName ?? 'Player 2',
-				localPlayerIndex: this.lastIndex, opponentConnected: true, startedAt: 0, winner: null, pendingCarryStocks: null,
+				localPlayerIndex: this.lastIndex, opponentConnected: true, startedAt: 0, winner: null, pendingCarryStocks: null, match,
 			}, Number(elapsed) || 0);
 			return;
 		}
 		this.openGuestLobby(playerName ?? 'Player 2', settings);
+		this.onHostMatch(match);
 		this.onPeerStart(roster);
 	}
 
@@ -189,6 +254,7 @@ export class IronManService {
 			this.emitState();
 		}
 		this.peerRoster = null;
+		this.hostMatch = undefined;
 		this.lobby = { role: 'guest', opponentConnected: true, opponentName, localName: this.playerName ?? 'Player 1', settings };
 		this.sendLobby();
 	}
@@ -208,7 +274,7 @@ export class IronManService {
 			// The host drew one roster for both.
 			this.startSession({
 				settings,
-				localRoster: { slots: roster.slots.map((slot) => ({ ...slot, depleted: false, completed: false, stocksRemaining: settings.stocksPerChar })), currentIndex: 0 },
+				localRoster: full(roster, settings),
 				opponentRoster: roster,
 				role: 'guest',
 				localName: this.playerName ?? 'Player 1',
@@ -218,6 +284,7 @@ export class IronManService {
 				startedAt: Date.now(),
 				winner: null,
 				pendingCarryStocks: null,
+				match: this.hostMatch,
 			});
 			return;
 		}
@@ -230,11 +297,13 @@ export class IronManService {
 		this.session.opponentRoster = roster;
 		this.checkWinner();
 		this.emitState();
+		if (this.session.role === 'host' && this.session.winner) this.sendRoster('IronManRosterUpdate');
 	}
 
 	private onPeerGone() {
 		this.peerRoster = null;
 		this.log.info('The friend is gone');
+		this.onFriendGone();
 		if (this.session) {
 			// A guest who was ready for a run that never began goes back to waiting for the host.
 			if (this.session.role === 'guest' && !this.session.opponentRoster) this.session = null;
@@ -248,11 +317,17 @@ export class IronManService {
 
 	private forgetPeer() {
 		this.link.close();
+		this.onFriendGone();
 		this.peerRoster = null;
+		this.hostMatch = undefined;
 		this.peerCode = null;
 	}
 
 	// ── Event listeners ──────────────────────────────────────────────────────
+
+	private findMe(players: GameStartTypeExtended['players']) {
+		return findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.lastIndex);
+	}
 
 	private initEventListeners() {
 		this.localEmitter.on('CurrentPlayer', (player) => {
@@ -280,7 +355,17 @@ export class IronManService {
 			this.link.send({ type: 'IronManSettingsUpdate', settings });
 		});
 
-		this.clientEmitter.on('StartIronMan', (session: IronManSession) => this.startSession(session));
+		this.clientEmitter.on('StartIronMan', (session: IronManSession) => this.startSession({
+			...session, match: session.role === 'solo' ? undefined : session.role === 'guest' ? this.hostMatch : newMatch(session.settings.bestOf, crypto.randomUUID()),
+		}));
+		this.clientEmitter.on('MinigameNextRound', () => {
+			const { session } = this;
+			if (!session?.match?.roundWinner || session.match.winner || !session.opponentRoster || session.role === 'guest') return;
+			this.startSession({
+				...session, localRoster: full(session.localRoster, session.settings), opponentRoster: full(session.opponentRoster, session.settings),
+				match: nextRound(session.match, crypto.randomUUID()), winner: null, endedAt: undefined, pendingCarryStocks: null,
+			});
+		});
 		this.clientEmitter.on('StopIronMan', () => this.stopSession());
 		this.clientEmitter.on('IronManPeerConnect', (hostUrl: string) => this.connectToHost(hostUrl));
 		this.clientEmitter.on('GetIronManLeaderboard', () => this.emitLeaderboard());
@@ -294,12 +379,14 @@ export class IronManService {
 
 	private startSession(session: IronManSession, elapsed = 0) {
 		if (session.role === 'host' || session.role === 'guest') {
+			session.localName = this.playerName ?? session.localName;
 			session.opponentRoster = this.peerRoster ?? session.opponentRoster;
 			session.opponentName = this.lobby?.opponentName ?? session.opponentName;
 			session.opponentConnected = this.link.open;
 		}
 		session.startedAt = Date.now() - elapsed;
 		this.session = session;
+		if (session.role === 'guest') this.onHostMatch(session.match);
 		this.lastIndex = session.localPlayerIndex ?? this.lastIndex;
 		this.peerRoster = null;
 		this.carry = null;
@@ -307,7 +394,8 @@ export class IronManService {
 		this.endGame();
 		this.lobby = null;
 		this.sendLobby();
-		this.link.send({ type: 'IronManStart', roster: session.localRoster });
+		if (session.role === 'host' && session.opponentRoster) this.sendRun();
+		else this.sendRoster('IronManStart');
 		this.emitState();
 		this.log.info(`Session started (${session.settings.variant}, ${session.localRoster.slots.length} chars, ${session.role})`);
 	}
@@ -328,6 +416,10 @@ export class IronManService {
 
 	private isDone(slot: IronManRoster['slots'][number]): boolean {
 		return this.session?.settings.variant === 'standard' ? slot.depleted : slot.completed;
+	}
+
+	private isComplete(roster: IronManRoster | null): boolean {
+		return !!roster && roster.slots.every((slot) => this.isDone(slot));
 	}
 
 	/** Free: any character that is left. Fixed and Random: the next one. */
@@ -354,12 +446,12 @@ export class IronManService {
 		// Sent again during and after a game (best of, who is who): only a new game counts.
 		if (settings?.gameStartId && settings.gameStartId === this.gameStartId) return;
 		this.gameStartId = settings?.gameStartId;
-		if (!this.session || this.session.winner) return;
+		if (!this.session || this.session.winner || this.isComplete(this.session.localRoster)) return;
 		this.endGame();
 		const players = (settings?.players ?? []).filter(Boolean).sort((a, b) => a.playerIndex - b.playerIndex);
-		if (!players.length || players.length > 2) return; // doubles and free for all do not count
 		const local = this.session.role === 'local';
-		const me = local ? players[0] : findLocalPlayer(players, this.settingsStore.getCurrentPlayerConnectCode(), this.lastIndex)!;
+		if (!players.length || players.length > 2 || !(local || countsForMinigame(settings))) return; // one on one, and unranked (two at one computer play offline)
+		const me = local ? players[0] : this.findMe(players)!;
 		const other = players.find((player) => player !== me);
 		this.game = {
 			my: me.playerIndex,
@@ -375,12 +467,12 @@ export class IronManService {
 			this.log.info('Game does not count:', reason);
 			this.notify(`${reason} This game does not count.`);
 		}
-		this.messageHandler.sendMessage('IronManCurrentChar', this.getCurrentChars());
+		this.sendCurrentChars();
 	}
 
 	private endGame() {
 		this.game = null;
-		this.messageHandler.sendMessage('IronManCurrentChar', this.getCurrentChars());
+		this.sendCurrentChars();
 	}
 
 	/** Carry-over is pending until the winner is down to the stocks they kept (SDs at the start of the game). */
@@ -431,7 +523,7 @@ export class IronManService {
 
 		this.checkWinner();
 		this.emitState();
-		this.link.send({ type: 'IronManRosterUpdate', roster: localRoster });
+		this.sendRoster('IronManRosterUpdate');
 	}
 
 	/** Mark a character as done and move on to the next one. */
@@ -455,18 +547,19 @@ export class IronManService {
 		if (slot) slot.stocksRemaining = kept;
 	}
 
+	/** Is the run over? For a guest the host decides (onHostMatch), so that both always agree. */
 	private checkWinner() {
 		const session = this.session!;
-		if (session.winner) return;
-		const done = (roster: IronManRoster | null) => !!roster && roster.slots.every((slot) => this.isDone(slot));
+		if (session.winner || session.role === 'guest') return;
 		if (session.settings.variant === 'standard') {
-			if (done(session.opponentRoster)) session.winner = 'local';
-			else if (done(session.localRoster)) session.winner = session.role === 'solo' ? 'local' : 'opponent'; // solo: the run is complete
-		} else if (done(session.localRoster)) session.winner = 'local';
-		else if (done(session.opponentRoster)) session.winner = 'opponent';
+			if (this.isComplete(session.opponentRoster)) session.winner = 'local';
+			else if (this.isComplete(session.localRoster)) session.winner = session.role === 'solo' ? 'local' : 'opponent'; // solo: the run is complete
+		} else if (this.isComplete(session.localRoster)) session.winner = 'local';
+		else if (this.isComplete(session.opponentRoster)) session.winner = 'opponent';
 		if (!session.winner) return;
 		session.endedAt = Date.now();
 		if (session.role === 'solo') this.saveRecord(session);
+		else session.match = roundWon(session.match!, session.winner);
 	}
 
 	// ── Leaderboard ───────────────────────────────────────────────────────────
@@ -511,9 +604,13 @@ export class IronManService {
 		this.messageHandler.sendMessage('IronManLobbyState', this.lobby && { ...this.lobby });
 	}
 
-	/** Who is played now. */
+	private sendCurrentChars() {
+		this.messageHandler.sendMessage('IronManCurrentChar', this.getCurrentChars());
+	}
+
+	/** Who I play now, and who the friend plays: against me, or in their own game. */
 	public getCurrentChars() {
-		return { localCharId: this.game?.myChar ?? null, oppCharId: this.game?.oppChar ?? null };
+		return { localCharId: this.game?.myChar ?? null, oppCharId: this.game?.againstFriend ? this.game.oppChar : this.friend.character };
 	}
 
 	public getSession(): IronManSession | null {

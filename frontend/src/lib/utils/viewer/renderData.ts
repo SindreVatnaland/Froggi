@@ -97,7 +97,7 @@ export interface ViewerSettings {
 	stageId?: number | null;
 	isTeams?: boolean | null;
 	startingTimerSeconds?: number | null;
-	players: ({ playerIndex?: number | null; characterId?: number | null; teamId?: number | null } | null | undefined)[];
+	players: ({ playerIndex?: number | null; characterId?: number | null; characterColor?: number | null; teamId?: number | null } | null | undefined)[];
 }
 
 /** The second Ice Climber's key = their player's index + this. */

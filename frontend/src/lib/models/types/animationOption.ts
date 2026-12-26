@@ -321,6 +321,14 @@ export enum VisibilityOption {
     StrikePSStruckState = "Strike: Pokemon Stadium Struck Or Banned",
     StrikePSDsr = "Strike: Pokemon Stadium DSR Blocked",
     StrikePSPicked = "Strike: Pokemon Stadium Picked",
+    BingoActive = "Bingo Active",
+    /** Bingo or Iron Man without a friend. */
+    MinigameAlone = "Minigame Alone",
+    MinigameFriend = "Minigame Friend",
+    /** The friend's game that the element "Friend's live game" draws. */
+    MinigameFriendPlaying = "Minigame Friend Playing",
+    /** The match is a best of 3 or 5. */
+    MinigameMoreRounds = "Minigame More Rounds",
     IronManActive = "Iron Man Active",
     IronManModeStandard = "Iron Man Mode Standard",
     IronManModeFullRoster = "Iron Man Mode Full Roster",
@@ -432,7 +440,7 @@ export enum VisibilityCategory {
     RankStats = 'Rank change',
     RankPrediction = 'Rank prediction',
     StageStriking = 'Stage striking',
-    IronMan = 'Iron Man',
+    Minigames = 'Minigames',
     Startgg = 'start.gg',
     Controller = 'Controller',
 }

@@ -6,7 +6,7 @@ paths:
   - "frontend/src/lib/models/constants/{customElement,characterCrops}.ts"
   - "electron/utils/closeUpSheet.ts"
   - "frontend/src/lib/components/{PackImage,CloseUpDialog}.svelte"
-  - "frontend/src/lib/utils/{elementTriggers,elementKind,countUp,controllerStyle,controllerConditions,doublesConditions,playerVariants,overlayElementDefaults,disallowedElements,tournament}.ts"
+  - "frontend/src/lib/utils/{elementTriggers,elementKind,countUp,controllerStyle,controllerConditions,doublesConditions,playerVariants,overlayElementDefaults,disallowedElements,tournament,sceneSides.svelte}.ts"
   - "electron/services/mcp/tools/overlaySchema.ts"
   - "frontend/src/routes/obs/debug/controller/**"
   - "test/unit/{elementTriggers,countUp,controllerConditions,doublesConditions,playerVariants}.test.ts"
@@ -42,7 +42,9 @@ paths:
 
 **start.gg elements** (`elementRender/Tournament.svelte`, `utils/tournament.ts`): see `startgg.md`.
 
-**Bingo / Iron Man elements:** the running game, also in the editor and in previews; without one a sample in previews and nothing on stream. After a win the board becomes the round "Bingo!" stamp until the next one.
+**Who Player 1 and 2 are (`utils/sceneSides.svelte.ts`, `test/unit/minigameOverlays.test.ts`):** the two in the running game. `Board` provides it for its scene (`provideSceneSides`), elements, conditions and triggers read `getSceneSides()` and never `$currentPlayers` or `$recentGames` themselves. While a match of Bingo or Iron Man is on stream, a scene with the set's score, "Best of", its win chance, a condition about the set, a Bingo board, an Iron Man or a Minigame element (`sceneShows`, `SET_ELEMENTS` and `MINIGAME_ELEMENTS` in `utils/minigame.ts`: a new element about the match belongs there) is about the match: I am Player 1, my friend is Player 2 with the character of their own running game. Where the scene also shows percent, stocks or controllers, Player 2 is the one I play, or a stranger's percent would stand under the friend's name. It goes by scene and not by element, so one scoreboard never mixes the two. Whole-set stats, and the stats of a friend who is not in my game, are a dash (`hasNoStats`): nobody here knows them. A scene with an element of the two games and without the running game is about us before the match counts too (`early`): my friend while they still choose characters, and alone I am Player 1 whatever my port is (as on the board and the roster), also before my first game. Not while the editor plays a recorded game (`$previewFrozen`).
+
+**Bingo / Iron Man / Minigame elements (`minigames.md`):** the running game, also in the editor and in previews; without one a sample in previews and nothing on stream. After a win the board becomes the round "Bingo!" stamp until the next one.
 
 ## Close-ups of the characters
 

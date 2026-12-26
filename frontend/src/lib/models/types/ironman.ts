@@ -1,3 +1,5 @@
+import type { MinigameBestOf, MinigameMatch } from './minigame';
+
 /** External character IDs (Slippi game settings) in CSS order + Sheik after Zelda */
 export const IRONMAN_CHARS = [
 	22,  8,  7,  5, 12, 17,  1,  0, 25,
@@ -56,6 +58,8 @@ export interface IronManSettings {
 	randomSync: IronManRandomSync;
 	/** Standard: the winner keeps the stocks they lost — next game they SD that many first. Off when unset. */
 	carryOver?: boolean;
+	/** Rounds of a match against a friend. 1 when unset. */
+	bestOf?: MinigameBestOf;
 }
 
 export interface IronManSession {
@@ -70,7 +74,10 @@ export interface IronManSession {
 	startedAt: number;
 	/** When the winner was decided: the clock stops there. */
 	endedAt?: number;
+	/** Of this round. */
 	winner: 'local' | 'opponent' | null;
+	/** With a friend, from when both have started: the rounds. Kept by the service, the host's decides. */
+	match?: MinigameMatch;
 	/** Carry-over: stocks the last winner still has to SD (null = nothing pending). Cleared once they're down. */
 	pendingCarryStocks: number | null;
 }

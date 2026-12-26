@@ -8,7 +8,8 @@ describe('Discord status', () => {
 		const local = new EventEmitter(), log = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
 		let on = true;
 		const none = {} as never;
-		const discord = new DiscordRpc(log as never, local as never, none, none, { getCurrentPlayers: () => [] } as never, none, none, { getDiscordStatusEnabled: () => on } as never);
+		let score = [1, 0];
+		const discord = new DiscordRpc(log as never, local as never, { getGameScore: () => score } as never, none, { getCurrentPlayers: () => [] } as never, none, none, { getDiscordStatusEnabled: () => on } as never);
 		const sent: unknown[] = [];
 		(discord.rpc as unknown as { request: (command: string, args: { activity?: { state?: string } }) => Promise<void> }).request = async (_, { activity }) => void sent.push(activity?.state);
 		discord['initDiscordEvents']();
@@ -17,7 +18,8 @@ describe('Discord status', () => {
 		local.emit('GameScore', [1, 0]);
 		jest.advanceTimersByTime(5000);
 		flip(false);
-		local.emit('GameScore', [2, 0]);
+		score = [2, 0];
+		local.emit('GameScore', [0, 1]); // a match of Bingo: its rounds are not the score of the two who play
 		jest.advanceTimersByTime(5000);
 		flip(true);
 		jest.advanceTimersByTime(5000);

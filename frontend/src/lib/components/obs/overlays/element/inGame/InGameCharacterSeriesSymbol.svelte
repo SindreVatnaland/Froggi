@@ -34,9 +34,7 @@
 		? defaultPreviewId
 		: playerPostFrame
 		? CHARACTERS_INTERNAL_EXTERNAL[playerPostFrame.internalCharacterId ?? -1]
-		: playerSettings
-		? playerSettings.characterId
-		: -1);
+		: (playerSettings ?? player)?.characterId ?? -1);
 	let characterSeries = $derived(CHARACTERS_SERIES[externalCharacterId ?? -1]);
 </script>
 

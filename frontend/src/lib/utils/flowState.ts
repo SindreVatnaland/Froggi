@@ -2,6 +2,8 @@ import type { FightStats } from './fightStats';
 import type { FlowTokens } from '../models/types/flow';
 import type { TournamentInfo } from '../models/types/startgg';
 import { SAMPLE_TOURNAMENT } from './tournament';
+import type { Minigame } from '../models/types/minigame';
+import { roundNumber } from './minigame';
 
 /**
  * The game state every flow can read as {{state.…}} and POST as a body ("Game state"). Built in the
@@ -36,6 +38,26 @@ export interface FlowStateTeam {
 	score: number;
 }
 
+export interface FlowMinigameState {
+	game: 'Bingo' | 'Iron Man';
+	me: string;
+	friend: string | null;
+	/** Done in this round, of the `goal`: tiles, lines or characters. */
+	mine: number;
+	theirs: number | null;
+	goal: number;
+	unit: string;
+	/** 1, 2, 3… and who won it, while it is over. Null alone. */
+	round: number | null;
+	roundWinner: string | null;
+}
+
+export const minigameFlowState = ({ game, names: [me, friend], progress, match }: Omit<Minigame, 'onStream'>): FlowMinigameState => ({
+	game: game === 'bingo' ? 'Bingo' : 'Iron Man', me, friend, ...progress,
+	round: match && roundNumber(match),
+	roundWinner: match?.roundWinner === 'local' ? me : match?.roundWinner === 'opponent' ? friend : match?.roundWinner ?? null,
+});
+
 export interface FlowGameState {
 	scene: string | null;
 	mode: string | null;
@@ -53,6 +75,8 @@ export interface FlowGameState {
 	/** The StrikeState webhook payload (get_webhook_reference), or null outside a set. */
 	/** Stage striking (utils/strikeFlowState.ts) — phase, turn, players, the stage to play, every stage's status and who struck / banned / picked it. Empty without a set. */
 	strike: import('./strikeFlowState').FlowStrikeState | null;
+	/** Bingo or Iron Man, alone or against a friend: who is how far in this round, and the round of the match. Null when none is played. */
+	minigame: FlowMinigameState | null;
 	/** The tournament on start.gg and Froggi's set in it, or null. */
 	startgg: TournamentInfo | null;
 	/** The latest GameEnd webhook payload. */
@@ -143,6 +167,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 			pokemonStadium: { name: 'Pokémon Stadium', status: 'available', isAvailable: true, isLocked: false, isStruck: false, isBanned: false, isDsr: false, isPicked: false, by: null, byName: null, order: null },
 		},
 	},
+	minigame: { game: 'Bingo', me: 'Nova', friend: 'Kite', mine: 2, theirs: 1, goal: 3, unit: 'lines', round: 2, roundWinner: null },
 	startgg: { ...SAMPLE_TOURNAMENT, standings: SAMPLE_TOURNAMENT.standings.slice(0, 2), set: SAMPLE_TOURNAMENT.set && { ...SAMPLE_TOURNAMENT.set, earlier: SAMPLE_TOURNAMENT.set.earlier.slice(0, 1) } },
 	lastGame: { score: [1, 0], stage: { id: 8, name: "Yoshi's Story" }, mode: 'direct', gameEndMethod: 'game', lrasInitiatorIndex: null, timestamp: '2026-10-06T18:04:12.000Z' },
 	obs: { scene: 'Game', replayBuffer: true },
