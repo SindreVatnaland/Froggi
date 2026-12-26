@@ -1,5 +1,6 @@
 import path from 'path';
 import { Worker } from 'worker_threads';
+import { utilityProcess } from 'electron';
 import Store from 'electron-store';
 import type { ElectronLog } from 'electron-log';
 import { delay, inject, singleton } from 'tsyringe';
@@ -10,6 +11,7 @@ import type { HistoryStatus } from '../../../frontend/src/lib/models/types/histo
 import { MessageHandler } from '../messageHandler';
 import { ElectronSettingsStore } from '../store/storeSettings';
 import type { HistoryWorkerIn, HistoryWorkerOut } from '../workers/historyWorker';
+import type { runQuery, SqlValue } from './historyDb';
 
 const GAME_END_KEY = 'history.importOnGameEnd';
 const QUERY_TIMEOUT_MS = 15_000;
@@ -19,10 +21,12 @@ const STARTUP_DELAY_MS = 30_000;
 const RECOUNT_MS = 60_000;
 // Slippi finishes writing the replay right after the game ends.
 const GAME_END_DELAY_MS = 3_000;
+// A lookup of a flow waits this long for the game that just ended, then it answers without it.
+const GAME_WAIT_MS = 20_000;
 
 /**
- * Game history for the AI: every replay in the Slippi replay folder imported into history.sqlite
- * (historyWorker), queried with read-only SQL (MCP get_game_history_schema / query_game_history).
+ * Game history for the AI and for flows ("Look up in my games"): every replay in the Slippi replay folder imported into history.sqlite
+ * (historyWorker), queried (historyQuery) with read-only SQL (MCP get_game_history_schema / query_game_history).
  * The full import is started by the user (Settings → Game history "Import replays", or the AI's import_replays):
  * progress bar, Cancel keeps what was imported and the next import picks up the rest. Pauses while a game runs.
  * Each finished game is added right after it ends (toggle). Startup only counts the replays not imported yet.
@@ -31,8 +35,6 @@ const GAME_END_DELAY_MS = 3_000;
 export class HistoryService {
 	private worker?: Worker;
 	private status: HistoryStatus;
-	private queries = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
-	private nextId = 1;
 	private inGame = false;
 	private countedAt = 0;
 
@@ -76,22 +78,56 @@ export class HistoryService {
 		this.post({ type: 'cancel' });
 	}
 
-	/** One read-only SELECT against history.sqlite (rows capped). Rejects with the SQL error or a timeout. */
-	query(sql: string, limit: number): Promise<{ columns: string[]; rows: Record<string, unknown>[]; truncated: boolean }> {
-		const id = this.nextId++;
-		return new Promise((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.queries.delete(id);
-				// A runaway query blocks the worker — restart it; the import resumes from its files table.
-				this.log.warn('History query timed out — restarting the history worker');
-				void this.worker?.terminate();
-				this.startWorker();
-				if (this.status.state === 'importing' || this.status.state === 'paused') this.importAll();
-				reject(new Error(`The query took longer than ${QUERY_TIMEOUT_MS / 1000} s — narrow it (WHERE, fewer joins) and try again.`));
-			}, QUERY_TIMEOUT_MS);
-			this.queries.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
-			this.post({ type: 'query', id, sql, limit });
+	/** The game that just ended, until it is in the history. */
+	private lastGame?: Promise<void>;
+	private gameIsIn = () => {};
+
+	private waitForGame() {
+		if (!this.root() || !this.importOnGameEnd()) return;
+		this.lastGame ??= new Promise((resolve) => {
+			const limit = setTimeout(() => this.gameIsIn(), GAME_WAIT_MS);
+			this.gameIsIn = () => {
+				clearTimeout(limit);
+				this.lastGame = undefined;
+				resolve();
+			};
 		});
+	}
+
+	/** As `query`, and the game that just ended counts. */
+	async latest(sql: string, limit: number, values?: SqlValue[]) {
+		await new Promise(setImmediate); // flows hear of a game's end before this service does
+		await this.lastGame;
+		return this.query(sql, limit, values);
+	}
+
+	/** One after the other, each with its own time: they never take more than one core from the game. */
+	private turn: Promise<unknown> = Promise.resolve();
+
+	/** One read-only SELECT against history.sqlite (rows capped), `values` for its ?. Rejects with the SQL error or a timeout. */
+	query(...asked: [sql: string, limit: number, values?: SqlValue[]]) {
+		const answer = this.turn.then(() => this.ask(asked));
+		this.turn = answer.catch(() => {});
+		return answer;
+	}
+
+	/** In a process of its own: a runaway query in a thread goes on for good, and Froggi can't close any more. */
+	private async ask(asked: unknown[]): Promise<ReturnType<typeof runQuery>> {
+		const host = utilityProcess.fork(path.join(__dirname, '../workers/historyQuery.js'), [path.join(this.appDir, 'history.sqlite')], { serviceName: 'froggi-history' });
+		let timer: NodeJS.Timeout | undefined;
+		try {
+			return await new Promise((resolve, reject) => {
+				timer = setTimeout(() => reject(new Error(`The query took longer than ${QUERY_TIMEOUT_MS / 1000} s. Narrow it (WHERE, fewer joins) and try again.`)), QUERY_TIMEOUT_MS);
+				const ended = () => reject(new Error('The query ended without an answer'));
+				host.once('error', ended);
+				host.once('exit', ended);
+				host.once('message', ({ result, error }) => (error ? reject(new Error(error)) : resolve(result)));
+				host.once('spawn', () => host.postMessage(asked));
+			});
+		} finally {
+			clearTimeout(timer);
+			host.kill();
+		}
 	}
 
 	private root() {
@@ -113,7 +149,6 @@ export class HistoryService {
 			this.sendStatus();
 		});
 		this.post({ type: 'setMe', code: this.storeSettings.getCurrentPlayerConnectCode() || null });
-		if (this.inGame) this.post({ type: 'pause', paused: true });
 	}
 
 	private post(msg: HistoryWorkerIn) {
@@ -126,12 +161,7 @@ export class HistoryService {
 			this.sendStatus();
 			return;
 		}
-		const pending = this.queries.get(msg.id);
-		if (!pending) return;
-		clearTimeout(pending.timer);
-		this.queries.delete(msg.id);
-		if (msg.error) pending.reject(new Error(msg.error));
-		else pending.resolve(msg.result);
+		this.gameIsIn();
 	}
 
 	private sendStatus() {
@@ -152,14 +182,18 @@ export class HistoryService {
 		});
 		// Don't compete with the live game for CPU.
 		this.localEmitter.on('GameState', (state: InGameState | undefined) => {
+			// Now and not with its stats: "A set is over" comes between the two.
+			if (state === InGameState.End || state === InGameState.Time || state === InGameState.Tie) this.waitForGame();
 			const inGame = state === InGameState.Running || state === InGameState.Paused;
 			if (inGame === this.inGame) return;
 			this.inGame = inGame;
 			this.post({ type: 'pause', paused: inGame });
 		});
+		this.localEmitter.on('GameEndWithoutReplay', () => this.gameIsIn());
 		this.localEmitter.on('PostGameStats', (game: GameStats | undefined) => {
 			const root = this.root();
-			if (!game?.replayPath || !root || !this.importOnGameEnd()) return;
+			if (!game?.replayPath || !root || !this.importOnGameEnd()) return this.gameIsIn();
+			this.waitForGame(); // a game that somebody quit has no End
 			const file = path.isAbsolute(game.replayPath) ? game.replayPath : path.join(root, game.replayPath);
 			setTimeout(() => this.post({ type: 'importFile', root, file }), GAME_END_DELAY_MS);
 		});

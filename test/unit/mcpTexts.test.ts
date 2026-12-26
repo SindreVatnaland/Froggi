@@ -131,6 +131,7 @@ describe('what an AI app is told', () => {
 		expect(sequence.keys.map((k: { key: string }) => k.key)).toContain('damage');
 		expect(sequence.strikeState).toBeUndefined();
 		expect(JSON.parse((await read(client, 'get_flow_schemas', { trigger: 'strikeAction' })).text).strikeState.meanings.length).toBeGreaterThan(10);
+		expect(JSON.parse((await read(client, 'get_flow_schemas', { trigger: 'every' })).text)).toEqual({ type: 'every', firesWhen: expect.stringContaining('minutes'), keys: [], sample: {} });
 		for (const trigger of ['nope', 'toString']) expect((await read(client, 'get_flow_schemas', { trigger })).isError).toBe(true);
 	});
 });

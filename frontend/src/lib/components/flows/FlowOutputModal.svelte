@@ -31,7 +31,7 @@
 	<div class="dialog" style="width: min(90vw, 34rem)">
 		<p class="dialog-title">{@html title}</p>
 		{#if firesWhen}<p><span class="note">Fires when</span> {firesWhen}</p>{/if}
-		<div class="list">
+		{#if rows.length}<div class="list">
 			<p class="heading">The next cards can use</p>
 			<!-- A list item by its position in [ ] is for formulas: the AI knows those. -->
 			<table>
@@ -45,7 +45,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</div>{/if}
 		<div class="dialog-actions">
 			<button class="btn" onclick={() => (open = false)}>Close</button>
 		</div>

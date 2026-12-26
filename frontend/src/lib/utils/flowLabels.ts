@@ -45,6 +45,7 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 	strikeAction: { playerName: 'Player name', stage: 'Stage', character: 'Character', rps: 'Rock paper scissors', event: 'What happened', phase: 'Striking phase', player: 'Player' },
 	obsReplaySaved: { fileName: 'File name', path: 'File path' },
 	appCall: { body: 'Everything sent' },
+	every: {},
 };
 
 /** After "OBS: save replay", and behind an Error output. */
@@ -224,7 +225,7 @@ function place(key: string) {
 }
 
 /** "playerName" → "Player name": the plain words of a key. */
-const words = (key: string) => {
+export const words = (key: string) => {
 	const text = key.replace(/^state\./, '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[^A-Za-z\d]+/g, ' ').trim().toLowerCase();
 	return text ? text[0].toUpperCase() + text.slice(1) : key;
 };

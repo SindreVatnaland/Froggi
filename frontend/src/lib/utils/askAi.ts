@@ -33,6 +33,15 @@ export const choicesOf = (field: AiField): string[] => (field.choices ?? '').spl
 export const askAiCards = (flow: Pick<Flow, 'nodes'>): AskAi[] => flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'askAi' ? [n.data] : []));
 export const mostInAnHour = (card: Pick<AskAi, 'perHour'>): number => card.perHour ?? ASKS_AN_HOUR;
 
+/** How often one card can ask in an hour. When only clocks lead to it they say it too, unless it leads back to itself. */
+export function asksAnHour({ nodes, edges = [] }: Pick<Flow, 'nodes'> & Partial<Flow>, id: string, card: AskAi): number {
+	const before = new Set<string>();
+	const goBack = (from: string) => edges.forEach((e) => e.target === from && !before.has(e.source) && (before.add(e.source), goBack(e.source)));
+	goBack(id);
+	const whens = nodes.flatMap((n) => (n.kind === 'trigger' && before.has(n.id) ? [n.data.type === 'every' ? Math.ceil(60 / n.data.minutes) : Infinity] : []));
+	return whens.length && !before.has(id) ? Math.min(mostInAnHour(card), whens.reduce((sum, times) => sum + times, 0)) : mostInAnHour(card);
+}
+
 /** They think for long: the person is warned, and Froggi waits longer. */
 export const HIGH_EFFORTS: (ChatEffort | '' | undefined)[] = ['high', 'xhigh', 'max'];
 /** How long it thinks: what the card says if the model has that, else as little as it can. '' = the model's own standard. */
@@ -124,11 +133,13 @@ export function readAiAnswer(answer: string, fields: AiField[]): FlowTokens {
 export const aiTokens = (card: Pick<AskAi, 'question' | 'fields'>): number =>
 	Math.ceil(((aiRules(fieldsOf(card)).length + String(card.question ?? '').length + 1800) / 3.5 + 300) / 500) * 500;
 
-/** What an answer costs the person. `at` = the AI, if this page knows it. How long an AI thinks on more effort, and what Codex adds, nobody can say. */
+/** How long an AI thinks on more effort, and what Codex adds, nobody can say. */
+const aboutOrMore = (card: AiPick, at?: Pick<AiAtHand, 'ai'>) => ((!card.effort || card.effort === 'low' || card.effort === 'off') && at?.ai !== 'chatgpt' ? 'about' : 'at least');
+
+/** What an answer costs the person. `at` = the AI, if this page knows it. */
 export function aiCost(card: Pick<AskAi, 'question' | 'fields' | 'effort'>, at?: Pick<AiAtHand, 'ai' | 'hasKey'>): string {
 	if (at?.ai === 'lm-studio') return 'LM Studio answers on this computer';
-	const about = (!card.effort || card.effort === 'low' || card.effort === 'off') && at?.ai !== 'chatgpt';
-	const uses = `Each answer uses ${about ? 'about' : 'at least'} ${aiTokens(card).toLocaleString('en-US')} tokens`;
+	const uses = `Each answer uses ${aboutOrMore(card, at)} ${aiTokens(card).toLocaleString('en-US')} tokens`;
 	if (!at) return `${uses} of your AI's plan`;
 	const { name } = CHAT_AIS[at.ai];
 	if (at.ai === 'opencode') return `${uses} of your model in OpenCode`;
@@ -136,12 +147,16 @@ export function aiCost(card: Pick<AskAi, 'question' | 'fields' | 'effort'>, at?:
 }
 
 /** What the person agrees to when a flow goes on. While it runs it never asks again. */
-export function asksWhat(flow: Pick<Flow, 'nodes'>, chat?: AiAtHand, all: AiAtHand[] = []): string {
-	const cards = askAiCards(flow).map((card) => ({ card, at: aiFor(card, chat, all) }));
+export function asksWhat(flow: Pick<Flow, 'nodes'> & Partial<Flow>, chat?: AiAtHand, all: AiAtHand[] = []): string {
+	const cards = flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'askAi' ? [{ card: n.data, at: aiFor(n.data, chat, all), times: asksAnHour(flow, n.id, n.data) }] : []));
 	const names = [...new Set(cards.map(({ at }) => (at ? CHAT_AIS[at.ai].name : 'your AI')))].join(' and ');
-	const most = cards.reduce((sum, { card }) => sum + mostInAnHour(card), 0);
+	const most = cards.reduce((sum, { times }) => sum + times, 0);
 	const { card, at } = cards.reduce((a, b) => (aiTokens(b.card) > aiTokens(a.card) ? b : a));
-	return `It asks ${names}, at most ${most === 1 ? 'once' : `${most} times`} an hour. ${aiCost(card, at)}.`;
+	// A clock asks all day, also when nobody plays: that adds up.
+	const paid = cards.filter((c) => c.at?.ai !== 'lm-studio'), tokens = paid.reduce((sum, c) => sum + c.times * aiTokens(c.card), 0);
+	const hasClock = flow.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'every');
+	const anHour = hasClock && tokens && most > 1 ? ` That makes ${paid.some((c) => aboutOrMore(c.card, c.at) !== 'about') ? 'at least' : 'about'} ${tokens.toLocaleString('en-US')} tokens an hour while it is on.` : '';
+	return `It asks ${names}, at most ${most === 1 ? 'once' : `${most} times`} an hour. ${aiCost(card, at)}.${anHour}`;
 }
 
 /** Why the picked AI can't answer; null = it can. (Without AI access in Settings it still can: a card gives it no tools.) */

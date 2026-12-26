@@ -28,11 +28,11 @@ import { isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { rememberStocks, secondsLeft, stockPace, stockPercent, winChances } from '../../frontend/src/lib/utils/winProbability';
 import { matchChances } from '../../frontend/src/lib/utils/minigame';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
-import { asInformation, askAiCards, fieldsOf, mostInAnHour } from '../../frontend/src/lib/utils/askAi';
-import { showValue } from '../../frontend/src/lib/utils/flowLabels';
+import { asInformation, asksAnHour, fieldsOf, mostInAnHour } from '../../frontend/src/lib/utils/askAi';
+import { keyLabel, showValue, words } from '../../frontend/src/lib/utils/flowLabels';
 import { SCENE_NAMES } from '../../frontend/src/lib/utils/flowProblems';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
-import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
+import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem, type ListValue } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
@@ -42,7 +42,7 @@ import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
-import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillTemplate, hasNoBody, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
+import { clearKeys, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillSql, fillTemplate, hasNoBody, listOf, templateKeys, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, minigameFlowState, TEAM_COLORS, timeOf, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
@@ -75,6 +75,15 @@ const FLOW_COOLDOWN_MS = 250;
 const COMBO_COOLDOWN_MS = 1000;
 /** How often a text that is kept up to date looks at the game. */
 const LIVE_TEXT_MS = 250;
+/** "Every … minutes": the first run, a moment after the flow goes on or Froggi starts (OBS and the game history need one too). */
+const FIRST_RUN_MS = 3000;
+/** A run that hangs (a program that never answers) doesn't stop the clock for ever. */
+const LONGEST_RUN_MS = 10 * 60_000;
+/** How many rows a lookup keeps in its list. */
+const LOOK_UP_ROWS = 50;
+/** Cards that can take long (an AI's answer, the import of the game that just ended): the cards beside them don't wait, and
+ *  those behind them run as the flow is saved by then. */
+const SLOW: FlowAction['type'][] = ['askAi', 'lookUp'];
 interface LiveText { flowId: string; action: Extract<FlowAction, { type: 'setText' }>; tokens: FlowTokens }
 /** A message says yes / no, as the editor does. A web request keeps true / false: programs read that. */
 const forPeople = (tokens: FlowTokens = {}): FlowTokens => mapValues(tokens, (v) => (v === true ? 'yes' : v === false ? 'no' : v));
@@ -82,7 +91,7 @@ const forPeople = (tokens: FlowTokens = {}): FlowTokens => mapValues(tokens, (v)
 const fresh = (tokens: FlowTokens = {}, state: FlowTokens): FlowTokens => ({ ...omitBy(tokens, (_, key) => key.startsWith('state.')), ...state });
 const newToken = () => randomBytes(32).toString('base64url');
 /** A flow's Then cards as they run: along the lines from its When cards. Those that nothing leads to come last. */
-const inOrder = (flow: Flow): FlowAction[] => {
+const inOrder = (flow: Flow) => {
 	const ids = new Set<string>();
 	const visit = (id: string) => {
 		if (ids.has(id)) return;
@@ -90,7 +99,7 @@ const inOrder = (flow: Flow): FlowAction[] => {
 		for (const edge of flow.edges) if (edge.source === id) visit(edge.target);
 	};
 	for (const kind of ['trigger', 'condition', 'action']) for (const n of flow.nodes) if (n.kind === kind) visit(n.id);
-	return [...ids].flatMap((id) => flow.nodes.flatMap((n) => (n.id === id && n.kind === 'action' ? [n.data] : [])));
+	return [...ids].flatMap((id) => flow.nodes.flatMap((n) => (n.id === id && n.kind === 'action' ? [n] : [])));
 };
 /** More cards than any flow runs in one go. */
 const MAX_STEPS = 1000;
@@ -158,7 +167,7 @@ export class FlowService {
 		this.flows = rows.map((r) => upgradeHighlightsFlow(upgradeSceneFlow(migrateFlow({ ...r, updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : undefined }))));
 		// Flow-level singles/doubles → "Game format is" condition (one-time, saved back).
 		for (const flow of this.flows.filter((f) => f.format && f.format !== 'any')) await this.saveFlow(flow);
-		this.flows.forEach((flow) => this.keepAddresses(flow));
+		this.flows.forEach((flow) => (this.keepAddresses(flow), this.keepClocks(flow)));
 		await this.hideOldSecrets();
 		this.emitFlows();
 		await this.seedSceneFlow();
@@ -192,6 +201,7 @@ export class FlowService {
 		const saved = { ...flow, name: flow.name.trim(), updatedAt: new Date().toISOString() };
 		this.flows = [...this.flows.filter((f) => f.id !== flow.id), saved];
 		this.keepAddresses(saved);
+		this.keepClocks(saved);
 		return saved;
 	}
 
@@ -244,8 +254,9 @@ export class FlowService {
 		// Switching off always works, also for a flow from before a check was there.
 		const problems = before && !flow.enabled && isEqual(flow.nodes, before.nodes) ? [] : validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
-		// Another device can change what the AI is asked, but not start it: it only goes on asking what it asks already.
-		if (!mayAsk && flow.enabled && askAiCards(flow).length && !(before?.enabled && isEqual(askAiCards(flow), askAiCards(before)))) {
+		// Another device can change what the AI is asked, but not start it: it only goes on asking what it asks already, as often.
+		const asks = (f?: Flow) => (f?.enabled ? f.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'askAi' ? [[n.data, asksAnHour(f, n.id, n.data)]] : [])) : []);
+		if (!mayAsk && asks(flow).length && !isEqual(asks(flow), asks(before))) {
 			flow.enabled = false;
 			this.messageHandler.sendMessage('Notification', `"${flow.name}" asks the AI: turn it on at the computer`, 'warning' as never);
 		}
@@ -264,6 +275,7 @@ export class FlowService {
 		await (this.repo ?? this.sqlite.getRepository(FlowEntity)).delete({ id });
 		this.flows = this.flows.filter((f) => f.id !== id);
 		this.keepAddresses({ id, nodes: [] });
+		this.keepClocks({ id, enabled: false, nodes: [] });
 		// Its values and lists go with it.
 		if (this.values.delete(id)) this.saveValues();
 		this.emitFlows();
@@ -349,9 +361,51 @@ export class FlowService {
 			run: (values) => {
 				this.log.info(`Another app called the flow "${flow.name}"`);
 				const event = { type: 'appCall' as const, card: found.slice(flow.id.length + 1), payload: values, tokens: { ...this.stateTokens(), ...values } };
-				this.run(flow, stepsToRun(flow, event, this.context()), event);
+				void this.run(flow, stepsToRun(flow, event, this.context()), event);
 			},
 		};
+	}
+
+	// ── "Every … minutes" ────────────────────────────────────────────────────────────────────────
+	/** The clock of every such card of a flow that is on, by "<flow id>/<card id>". */
+	private clocks = new Map<string, { minutes: number; timer: NodeJS.Timeout }>();
+	/** The last run of a flow that a clock started: the next one waits for it, also another card's. */
+	private turns = new Map<string, Promise<void>>();
+
+	/** A card that keeps its minutes keeps its clock, however often the flow is saved. */
+	private keepClocks({ id, enabled, nodes }: Pick<Flow, 'id' | 'enabled' | 'nodes'>) {
+		const wanted = new Map(nodes.flatMap((n) => (enabled && n.kind === 'trigger' && n.data.type === 'every' ? [[n.id, n.data.minutes] as const] : [])));
+		for (const [key, clock] of this.clocks) {
+			if (!key.startsWith(`${id}/`) || wanted.get(key.slice(id.length + 1)) === clock.minutes) continue;
+			clearTimeout(clock.timer);
+			this.clocks.delete(key);
+		}
+		for (const [card, minutes] of wanted) if (!this.clocks.has(`${id}/${card}`)) this.startClock(id, card, minutes);
+	}
+
+	private startClock(id: string, card: string, minutes: number) {
+		const key = `${id}/${card}`;
+		const tick = async () => {
+			const next = Date.now() + minutes * 60_000;
+			await this.inTurn(id, async () => {
+				const flow = this.getFlow(id), event = { type: 'every' as const, card, tokens: this.stateTokens() };
+				if (flow && this.clocks.get(key) === clock) await this.run(flow, stepsToRun(flow, event, this.context()), event);
+			});
+			if (this.clocks.get(key) === clock) clock.timer = setTimeout(tick, Math.max(0, next - Date.now()));
+		};
+		const clock: { minutes: number; timer: NodeJS.Timeout } = { minutes, timer: setTimeout(tick, FIRST_RUN_MS) };
+		this.clocks.set(key, clock);
+	}
+
+	/** Never two runs of a flow's clocks at the same time. */
+	private inTurn(id: string, run: () => Promise<void>): Promise<void> {
+		const turn = (this.turns.get(id) ?? Promise.resolve()).then(async () => {
+			let limit: NodeJS.Timeout | undefined;
+			await Promise.race([run(), new Promise((resolve) => (limit = setTimeout(resolve, LONGEST_RUN_MS)))]);
+			clearTimeout(limit);
+		}).catch((err) => this.log.error('A run on the clock failed:', err));
+		this.turns.set(id, turn);
+		return turn;
 	}
 
 	// ── Events → flows ───────────────────────────────────────────────────────────────────────────
@@ -380,6 +434,13 @@ export class FlowService {
 			this.messageHandler.sendHostMessage('FolderChosen', filePaths[0] ?? null);
 		});
 		this.clientEmitter.on('FlowStateRequest', () => this.messageHandler.sendMessage('FlowState', this.gameStateObject()));
+		// "Try it" on a lookup, saved or not: only who asked gets the rows.
+		this.clientEmitter.on('FlowLookUp', (id, sql, device) => {
+			const flow = this.getFlow(id);
+			void this.rowsOf(String(sql), { ...this.stateTokens(), ...(flow && this.valueTokens(flow)) })
+				.then((rows) => ({ rows }), (err: Error) => ({ problem: err.message }))
+				.then((found) => this.messageHandler.sendInitMessage(device, 'FlowLookedUp', { sql, ...found }));
+		});
 
 		this.localEmitter.on('LiveStatsSceneChange', (scene: LiveStatsScene) => this.handle({ type: 'sceneChange', scene, tokens: { scene } }));
 		this.localEmitter.on('MemoryControllerInput', (inputs: PlayerController) => this.handleController(inputs));
@@ -409,7 +470,7 @@ export class FlowService {
 			if (typeof name !== 'string' || name.length > 200) return; // anybody with the link can ask
 			this.watchedLists.add(name);
 			// Made-up names go first: a list that a flow fills is on somebody's overlay.
-			const filled = (list: string) => this.flows.some((f) => f.nodes.some((n) => n.kind === 'action' && n.data.type === 'list' && n.data.key?.trim() === list));
+			const filled = (list: string) => this.flows.some((f) => f.nodes.some((n) => listOf(n) === list));
 			if (this.watchedLists.size > 500) this.watchedLists.delete([...this.watchedLists].find((list) => !filled(list)) ?? name);
 			this.sendReplayList(name);
 		});
@@ -606,13 +667,19 @@ export class FlowService {
 		const isReal = (action: FlowAction, { site }: SecretSite) =>
 			action.type === 'httpPost' && [siteOf(action.url, known), siteOf(action.oauth?.tokenUrl, known), siteOf(fillTemplate(action.url, live, '', encodeURIComponent, () => 'x'))].includes(site);
 		const results: Parameters<MessageEvents['FlowTestResult']>[0]['results'] = [];
-		for (const action of inOrder(flow)) {
+		/** Cards behind a lookup or an AI that failed don't run, as always: for what those hand on there are no example values, and
+		 *  a text on stream would be empty. */
+		const notRun = new Set<string>();
+		const skipAfter = (card: string) => flow.edges.forEach((e) => e.source === card && e.sourceHandle !== 'error' && !notRun.has(e.target) && (notRun.add(e.target), skipAfter(e.target)));
+		for (const { id: card, data: action } of inOrder(flow)) {
+			if (notRun.has(card)) continue;
 			try {
 				if (action.type === 'askAi' && !mayAsk) throw new Error('Test it at the computer');
 				results.push({ action: action.type, ok: true, detail: (await this.runAction(flow, action, event)) ?? 'Done' });
 			} catch (err) {
 				const secret = err instanceof NotAllowed && err.secret && isReal(action, err.secret) ? err.secret : undefined;
 				results.push({ action: action.type, ok: false, detail: err instanceof Error ? err.message : String(err), ...(secret && { secret }) });
+				if (SLOW.includes(action.type)) skipAfter(card);
 			}
 		}
 		this.messageHandler.sendMessage('FlowTestResult', { flowId: id, at: new Date().toISOString(), results });
@@ -634,14 +701,17 @@ export class FlowService {
 			if (event.type !== 'sequence' && event.type !== 'stockLost' && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
 			this.lastRun.set(runKey, Date.now());
 			ran = true;
-			this.run(flow, steps, event);
+			void this.run(flow, steps, event);
 		}
 		return ran;
 	}
 
-	/** Own copy per flow (Calculate / List / error change its keys) with the flow's values. */
-	private run(flow: Flow, steps: FlowStep[], event: FlowEventWithTokens) {
-		void this.runSteps(flow, steps, { ...event, computed: new Set(), steps: { count: 0 }, tokens: { ...event.tokens, ...this.valueTokens(flow) } });
+	/** Own copy per flow (Calculate / List / error change its keys) with the flow's values. Over once its slow cards are done
+	 *  too, and what they led to; a Timer card goes on by itself. */
+	private async run(flow: Flow, steps: FlowStep[], event: FlowEventWithTokens) {
+		const slow: Promise<void>[] = [];
+		await this.runSteps(flow, steps, { ...event, slow, computed: new Set(), steps: { count: 0 }, tokens: { ...event.tokens, ...this.valueTokens(flow) } });
+		for (const done of slow) await done; // it grows meanwhile
 	}
 
 	/** Run steps in order. A card that waits for its result (yes/no, can fail, changes keys) picks its
@@ -649,35 +719,37 @@ export class FlowService {
 	private async runSteps(flow: Flow, steps: FlowStep[], event: FlowEventWithTokens) {
 		for (const step of steps) {
 			if (event.steps && ++event.steps.count > MAX_STEPS) {
-				if (event.steps.count === MAX_STEPS + 1) this.recordFailure(flow, step.action.type, new Error('Stopped: these cards lead back to each other. Put a Timer card between them.'));
+				if (event.steps.count === MAX_STEPS + 1) this.recordFailure(flow, step.action.type, new Error('Stopped: these cards lead back to each other. Put a Timer card between them.'), step.nodeId);
 				return;
 			}
 			if (step.action.type === 'timer') {
 				this.startTimer(flow, step.nodeId, step.action, event);
 				continue;
 			}
-			// An AI's answer can take a minute: the cards beside it don't wait.
-			const done = this.runStep(flow, step, step.action.type === 'askAi' ? { ...event } : event);
-			if (step.action.type !== 'askAi') await done;
+			const isSlow = SLOW.includes(step.action.type);
+			const done = this.runStep(flow, step, isSlow ? { ...event } : event);
+			if (isSlow) event.slow?.push(done);
+			else await done;
 		}
 	}
 
 	private async runStep(flow: Flow, step: FlowStep, event: FlowEventWithTokens) {
-		const isAi = step.action.type === 'askAi';
+		const isSlow = SLOW.includes(step.action.type);
 		let outcome: FlowOutcome = 'continue';
 		try {
 			await this.runAction(flow, step.action, event);
+			if (step.action.type === 'lookUp') this.forgetFailure(flow, step.nodeId);
 		} catch (err) {
-			if (isAi && !this.getFlow(flow.id)?.enabled) return; // nobody waits for it anymore
+			if (isSlow && !this.getFlow(flow.id)?.enabled) return; // nobody waits for it anymore
 			outcome = 'error';
 			event.tokens = { ...event.tokens, error: err instanceof Error ? err.message : String(err) };
-			this.recordFailure(flow, step.action.type, err);
+			this.recordFailure(flow, step.action.type, err, step.nodeId);
 		}
 		if (!waitsForResult(step.action)) return;
-		const now = isAi ? this.getFlow(flow.id) : flow; // it may be changed, off or gone by now
+		const now = isSlow ? this.getFlow(flow.id) : flow; // it may be changed, off or gone by now
 		if (!now) return;
 		// The game's values stay as the AI was told them: seconds after "Game ends" the last stocks and percent are gone. The time goes on.
-		const tokens = { ...(isAi ? { ...event.tokens, ...flattenState(timeOf(Date.now()), 'state.time') } : fresh(event.tokens, this.stateTokens())), ...this.valueTokens(now, event.computed) };
+		const tokens = { ...(isSlow ? { ...event.tokens, ...flattenState(timeOf(Date.now()), 'state.time') } : fresh(event.tokens, this.stateTokens())), ...this.valueTokens(now, event.computed) };
 		await this.runSteps(now, stepsAfter(now, step.nodeId, this.context(), tokens, outcome), { ...event, tokens });
 	}
 
@@ -707,10 +779,20 @@ export class FlowService {
 	// ── Failures (Flows → Problems, MCP get_flow_problems) ───────────────────────────────────────
 	private failures: FlowFailure[] = [];
 
-	private recordFailure(flow: Flow, action: string, err: unknown) {
+	private recordFailure(flow: Flow, action: string, err: unknown, card: string) {
 		const message = err instanceof Error ? err.message : String(err);
-		this.log.error(`Flow "${flow.name}" action ${action} failed:`, message);
-		this.failures = [{ at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, action, message, ...(err instanceof NotAllowed && { secret: err.secret }) }, ...this.failures].slice(0, 30);
+		const others = this.failures.filter((f) => f.flowId !== flow.id || f.card !== card || f.message !== message);
+		// On a clock the same thing goes wrong every few minutes.
+		if (others.length === this.failures.length) this.log.error(`Flow "${flow.name}" action ${action} failed:`, message);
+		this.failures = [{ at: new Date().toISOString(), flowId: flow.id, flowName: flow.name, action, card, message, ...(err instanceof NotAllowed && { secret: err.secret }) }, ...others].slice(0, 30);
+		this.messageHandler.sendMessage('FlowFailures', this.failures);
+	}
+
+	/** It works again, and nothing was lost meanwhile. */
+	private forgetFailure(flow: Flow, card: string) {
+		const others = this.failures.filter((f) => f.flowId !== flow.id || f.card !== card);
+		if (others.length === this.failures.length) return;
+		this.failures = others;
 		this.messageHandler.sendMessage('FlowFailures', this.failures);
 	}
 
@@ -739,14 +821,14 @@ export class FlowService {
 				const v = values[n.data.key.trim()];
 				tokens[n.data.key.trim()] = typeof v === 'number' ? v : null;
 			}
-			if (n.data.type === 'list') Object.assign(tokens, listTokens(n.data.key.trim(), this.list(flow, n.data.key)));
+			if (listOf(n)) Object.assign(tokens, listTokens(listOf(n), this.list(flow, listOf(n))));
 		}
 		return tokens;
 	}
 
 	/** Every list of the flow by name (empty when not set yet) — for list functions in formulas. */
 	private lists(flow: Flow): Record<string, ListItem[]> {
-		return Object.fromEntries(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'list' && n.data.key ? [[n.data.key.trim(), this.list(flow, n.data.key)]] : [])));
+		return Object.fromEntries(flow.nodes.flatMap((n) => (listOf(n) ? [[listOf(n), this.list(flow, listOf(n))]] : [])));
 	}
 
 	/** Works out the formulas of a flow's cards. */
@@ -834,7 +916,7 @@ export class FlowService {
 			const current = this.getFlow(flow.id); // edited or turned off meanwhile → use what is saved now
 			if (!current) return;
 			const tokens = { ...fresh(event.tokens, this.stateTokens()), ...this.valueTokens(current, event.computed) };
-			void this.runSteps(current, stepsAfter(current, nodeId, this.context(), tokens), { ...event, steps: { count: 0 }, tokens });
+			void this.runSteps(current, stepsAfter(current, nodeId, this.context(), tokens), { ...event, slow: undefined, steps: { count: 0 }, tokens });
 		}, Math.max(0, seconds) * 1000));
 	}
 
@@ -918,6 +1000,8 @@ export class FlowService {
 			}
 			case 'askAi':
 				return this.askAi(flow, action, event);
+			case 'lookUp':
+				return this.lookUp(flow, action, event);
 			case 'setVideoVolume':
 				this.storeHighlights.setVolume(action.key.trim() || 'game', Number(action.volume));
 				return `Video "${action.key}" volume ${action.volume}`;
@@ -983,6 +1067,35 @@ export class FlowService {
 			case 'httpPost':
 				return this.request(flow, action, event);
 		}
+	}
+
+	private async lookUp(flow: Flow, card: Extract<FlowAction, { type: 'lookUp' }>, event: FlowEventWithTokens): Promise<string> {
+		const rows = await this.rowsOf(card.sql, event.tokens), key = card.key?.trim();
+		event.tokens = { ...event.tokens, ...rows[0] };
+		if (key && this.getFlow(flow.id)) {
+			const items = rows.map((row) => ({ ...row, added: Date.now() }));
+			this.setValue(flow, key, items);
+			event.tokens = { ...event.tokens, ...listTokens(key, items) };
+		}
+		return Object.entries(rows[0]).map(([name, value]) => `${words(name)}: ${showValue(value)}`).join(', ');
+	}
+
+	/** What a lookup finds, or an error that says why there is nothing. Never a row without anything in it: a text on stream
+	 *  would lose the numbers it had. */
+	private async rowsOf(sql: string, tokens: FlowTokens | undefined): Promise<Record<string, ListValue>[]> {
+		const history = mcpContext.historyService!, filled = fillSql(sql, tokens), keys = [...new Set(templateKeys(sql))];
+		if (filled.values.length && filled.values.every((v) => v === null))
+			throw new Error(keys.every((key) => key.startsWith('state.players.')) ? 'Froggi doesn\'t know who is playing right now' : `Empty right now: ${keys.map((key) => keyLabel(key)).join(', ')}`);
+		// my_games has singles only: in doubles that would be the score against one of the two.
+		if (tokens?.['state.isTeams'] && /\bmy_games\b/i.test(sql) && keys.some((key) => key.startsWith('state.players.'))) throw new Error('This lookup is for singles');
+		const { rows } = await history.latest(filled.sql, LOOK_UP_ROWS, filled.values);
+		const { games, me } = history.getStatus(), first = Object.values(rows[0] ?? {});
+		if (!first.some(Boolean)) {
+			if (!games) throw new Error('No games yet. Import your replays in Settings, Game history');
+			if (!me && /\b(my_games|is_me)\b/i.test(sql)) throw new Error('Sign in to Slippi, so Froggi knows which player you are');
+			if (!first.length || first.includes(null)) throw new Error('No games found'); // 0 games, and so no percent
+		}
+		return rows.map((row) => mapValues(row, (v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v === null ? null : String(v))));
 	}
 
 	/** When each "Ask AI" card ("<flow id>/<card id>") really asked an AI in the last hour, second tries included. */

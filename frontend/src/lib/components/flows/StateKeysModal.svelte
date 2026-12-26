@@ -49,7 +49,7 @@
 	let before = $derived([
 		...(own.length ? [{ title: 'From the cards before', rows: own.map((key) => ({ key, name: names.label(key), label: names.label(key), about: names.about(key), value: names.about(key) })), groups: [] }] : []),
 		...(open ? triggers : []).map((t) => ({ title: `When ${TRIGGERS.find((x) => x.type === t)?.when ?? t}`, ...triggerValues(triggerSchema(t, SAMPLE_TOKENS).filter((r) => !own.includes(r.key))) })),
-	]);
+	].filter((s) => s.rows.length)); // the clock has none
 
 	const flat = (groups: ValueGroup[], path = ''): (ValueRow & { path: string })[] =>
 		groups.flatMap((g) => [...g.rows.map((r) => ({ ...r, name: r.label, path: `${path} ${g.name}` })), ...flat(g.groups, `${path} ${g.name}`)]);

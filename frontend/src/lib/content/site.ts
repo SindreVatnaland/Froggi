@@ -239,7 +239,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 					{ id: 'discord', ai: 'ChatGPT', talk: ['Post our result on Discord after every set.', 'Done. Your channel gets the score and a picture of the stats.'], result: 'A flow that posts for you', picture: '/image/site/ai-chat/discord.png' },
 					{ id: 'fix', ai: 'Claude', talk: ['My overlay is empty after a game. Can you fix that?', 'It had nothing for that moment. Now it shows the stats of the game.'], result: 'Quick fixes', picture: '/image/site/ai-chat/fix.jpg' },
 					{ id: 'set', ai: 'Claude', talk: ['Game 2 was won by Nova.', 'Fixed. Nova leads 2-0, on stream too.'], result: 'The right score, everywhere', picture: '/image/site/ai-chat/set.png' },
-					{ id: 'falco', ai: 'Claude', talk: ['How do I do against Falco?', 'You won 37 of 64 games, that is 58%. Battlefield is your best stage.', 'Show that on my waiting screen.', 'Done.'], result: 'Answers from your own games', picture: '/image/site/ai-chat/falco.jpg' },
+					{ id: 'falco', ai: 'Claude', talk: ['How do I do against Falco?', 'You won 37 of 64 games, that is 58%. Battlefield is your best stage.', 'Show that on my waiting screen, and keep it up to date.', 'Done. It counts every new game.'], result: 'Answers from your own games', picture: '/image/site/ai-chat/falco.jpg' },
 				],
 				intro: [{ topic: 'ai-chat' }],
 			},

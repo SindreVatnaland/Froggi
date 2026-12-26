@@ -466,7 +466,7 @@ describe('outputs: And cards Yes / No, actions Continue / Error', () => {
 describe('flow problems', () => {
 	it('lists scenes nothing switches to, invalid enabled flows and failures; the default scene flow covers every scene', () => {
 		expect(flowProblems([{ ...SCENE_SWITCHING_FLOW, enabled: true }]).filter((p) => p.kind === 'scene')).toEqual([]);
-		const problems = flowProblems([{ ...SCENE_SWITCHING_FLOW, enabled: false }, flow({ name: '' })], [{ at: 'now', flowId: 'f1', flowName: 'X', action: 'httpPost', message: '500' }]);
+		const problems = flowProblems([{ ...SCENE_SWITCHING_FLOW, enabled: false }, flow({ name: '' })], [{ at: 'now', flowId: 'f1', flowName: 'X', action: 'httpPost', card: 'a', message: '500' }]);
 		expect(problems.filter((p) => p.kind === 'scene')).toHaveLength(7);
 		expect(problems.map((p) => p.kind)).toEqual(expect.arrayContaining(['invalid', 'failure']));
 	});

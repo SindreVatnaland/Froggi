@@ -72,7 +72,7 @@
 	nav { overflow-y: auto; border: 1px solid var(--line-color); border-width: 1px 1px 0 0; }
 	nav button { display: block; overflow: hidden; width: 100%; padding: 0.3125rem 0.75rem; font-size: 0.8125rem; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 	nav button:hover { background-color: var(--tint-color); }
-	nav [aria-pressed='true'] { background-color: var(--secondary-color); color: var(--primary-color); font-weight: 600; }
+	nav button[aria-pressed='true'] { background-color: var(--secondary-color); color: var(--primary-color); font-weight: 600; }
 	.options { overflow-y: auto; padding: 0.75rem; border-top: 1px solid var(--line-color); }
 	section { display: flex; flex-direction: column; gap: 0.5rem; }
 	section:not([hidden]) ~ section { margin-top: 1rem; }

@@ -43,7 +43,9 @@ export type FlowTrigger =
 	| { type: 'obsReplaySaved' }
 	/** Another program calls the card's own address (http://…/in/<token>). `example`: what it sends, for Test and for the
 	 *  values to insert. The address is never in the flow (flowService.addresses). */
-	| { type: 'appCall'; example?: string };
+	| { type: 'appCall'; example?: string }
+	/** The clock: once soon after the flow goes on or Froggi starts, then every `minutes` (whole, 1 to 1440). */
+	| { type: 'every'; minutes: number };
 
 export type FlowCondition =
 	| { type: 'gameMode'; modes: FlowGameMode[] }
@@ -134,7 +136,10 @@ export type FlowAction =
 	| { type: 'obsPicture'; source: string; folder?: string }
 	| { type: 'obsStartRecording' }
 	/** fileName: without it the file keeps the name OBS gave it. */
-	| { type: 'obsStopRecording'; fileName?: string };
+	| { type: 'obsStopRecording'; fileName?: string }
+	/** "Look up in my games": one SELECT over the game history ({{keys}} in it are bound values, never text). The columns of the
+	 *  first row are values for the cards after it (utils/lookUp.ts), with a `key` all rows are that list. `about`: what the card is called. */
+	| { type: 'lookUp'; about: string; sql: string; key?: string };
 
 export type FlowNode =
 	| { id: string; kind: 'trigger'; position: { x: number; y: number }; data: FlowTrigger }
@@ -159,6 +164,8 @@ export interface FlowFailure {
 	flowId: string;
 	flowName: string;
 	action: string;
+	/** Its id in the flow. */
+	card: string;
 	message: string;
 	/** It would send a secret to a site nobody allowed yet: the flow's page asks. */
 	secret?: SecretSite;
@@ -168,7 +175,7 @@ export interface FlowFailure {
 export const REPLAY_FORMATS: Record<string, string> = { hybrid_mp4: 'Hybrid MP4', mp4: 'MP4', hybrid_mov: 'Hybrid MOV', mov: 'MOV' };
 
 /** Actions that can fail: an Error output ({{error}} = the reason). */
-export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture', 'obsStartRecording', 'obsStopRecording', 'askAi'];
+export const FLOW_ERROR_ACTIONS: FlowAction['type'][] = ['httpPost', 'setHighlightVideo', 'obsReplayBufferSettings', 'obsScene', 'obsToggleSource', 'obsVolume', 'obsSaveReplay', 'overlayPicture', 'obsPicture', 'obsStartRecording', 'obsStopRecording', 'askAi', 'lookUp'];
 /** Actions that change {{keys}} for the cards after them. */
 export const FLOW_TOKEN_ACTIONS: FlowAction['type'][] = ['calculate', 'list', 'clearValues'];
 
@@ -217,13 +224,14 @@ export type FlowEvent =
 	| { type: 'dolphinConnection'; connected: boolean; payload?: unknown }
 	| { type: 'strikeAction'; event: StrikeEvent; payload?: unknown }
 	| { type: 'obsReplaySaved'; payload?: unknown }
-	| { type: 'appCall'; payload?: unknown };
+	| { type: 'appCall'; payload?: unknown }
+	| { type: 'every' };
 
 /** Event + the keys it exposes to actions. */
 /** One run of a flow (a trigger firing): its own copy of the keys, and the Calculate keys this run set itself
  *  — those stay the run's own across timers; other values are read as they are now. `steps`: how many cards ran since it began
- *  or a Timer let it go on. `card`: only this When card fired. */
-export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; card?: string };
+ *  or a Timer let it go on. `card`: only this When card fired. `slow`: what the run still waits for beside its other cards. */
+export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; card?: string; slow?: Promise<void>[] };
 
 /** Game state the conditions read. Players are Player 1 / Player 2 (slot order). */
 export interface FlowContext {

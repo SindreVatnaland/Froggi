@@ -97,8 +97,10 @@ export const markFile = (db: Db, path: string, mtime: number, status: 'ok' | 'sk
 
 export const MAX_ROWS = 1000;
 
-/** Run the AI's SQL: one read-only SELECT (or WITH … SELECT), at most `limit` rows. */
-export function runQuery(db: Db, sql: string, limit: number): { columns: string[]; rows: Record<string, unknown>[]; truncated: boolean } {
+export type SqlValue = string | number | null;
+
+/** Run the AI's or a flow's SQL: one read-only SELECT (or WITH … SELECT), at most `limit` rows. `values` stand for its ?. */
+export function runQuery(db: Db, sql: string, limit: number, values: SqlValue[] = []): { columns: string[]; rows: Record<string, unknown>[]; truncated: boolean } {
 	const text = sql.trim().replace(/;\s*$/, '');
 	// A read-only connection still accepts ATTACH (it doesn't change the file) — never let it open another database.
 	if (/\b(attach|detach)\b/i.test(text)) throw new Error('ATTACH / DETACH are not allowed.');
@@ -106,7 +108,7 @@ export function runQuery(db: Db, sql: string, limit: number): { columns: string[
 	if (!stmt.reader || !stmt.readonly) throw new Error('Only read queries (SELECT / WITH … SELECT) are allowed.');
 	const rows: Record<string, unknown>[] = [];
 	let truncated = false;
-	for (const row of stmt.iterate()) {
+	for (const row of stmt.iterate(...values)) {
 		if (rows.length >= Math.min(limit, MAX_ROWS)) {
 			truncated = true;
 			break;

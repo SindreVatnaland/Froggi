@@ -220,7 +220,7 @@ export const appTopics: ContentTopic[] = [
 		id: 'game-history',
 		title: 'Game history: ask the AI about your play',
 		category: 'app',
-		summary: 'Froggi imports your Slippi replays into a local game history so the AI assistant can answer questions about your performance: records vs a player, matchups, stages, tech skill, trends.',
+		summary: 'Froggi imports your Slippi replays into a local game history so the AI assistant can answer questions about your performance: records vs a player, matchups, stages, tech skill, trends. A flow can keep any of it up to date on your stream.',
 		blocks: [
 			{
 				type: 'list',
@@ -235,6 +235,10 @@ export const appTopics: ContentTopic[] = [
 			{
 				type: 'paragraph',
 				text: 'Ask the assistant things like "what is my record vs ABC#123 in friendlies", "which matchup do I lose most in ranked", "how is my L-cancel rate this month", "my best stage as Falco". It reads the history with read-only queries (get_game_history_schema → query_game_history); with edits allowed it can also start or stop an import (import_replays). Doubles games are included: stocks, KOs, damage, tech skill and inputs per player; punish / neutral stats are singles-only (Slippi computes them for two players).',
+			},
+			{
+				type: 'paragraph',
+				text: 'On your stream: an answer can stay there and count every new game. Ask the assistant to put it on your overlay and keep it up to date, or use the example "Show your win rate against Falco" under Stream → Automation → Flows: "Every 2 minutes", "Look up in my games", "Set text" (topic "automation-flows").',
 			},
 			{
 				type: 'note',

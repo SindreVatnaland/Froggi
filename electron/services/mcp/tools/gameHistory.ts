@@ -59,6 +59,7 @@ export function registerGameHistoryReadTools(server: McpServer) {
 					'Connect codes are upper case with # (ABC#123); match case-insensitively with upper(). Display names can change, codes do not.',
 					'A ranked set / unranked session / direct session shares match_id: GROUP BY match_id for sets.',
 					'Only replays in the Slippi replay folder are included; the history is local to this computer.',
+					'The user wants an answer on stream? Offer to keep it up to date: a flow asks this history every few minutes and writes it on an overlay (get_flow "demo-win-rate", card lookUp in get_flow_schemas). In a flow every column needs a name with AS.',
 					'Teams games: per-player stocks, deaths, action counts, inputs, kills and damage (credited by last hit) are filled; conversion stats (openings, neutral, punishes, counter hits, trades) are NULL — Slippi computes those for singles only.',
 				],
 				examples: EXAMPLES,

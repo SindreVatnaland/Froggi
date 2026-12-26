@@ -1,6 +1,7 @@
 import { LiveStatsScene } from '../models/enum';
 import type { Flow } from '../models/types/flow';
 import { WebhookEvent } from '../models/types/webhook';
+import { versus } from '../utils/lookUp';
 import { SCENE_SWITCHING_FLOW } from './sceneFlow';
 import { HIGHLIGHTS_FLOW } from './highlightsFlow';
 
@@ -183,6 +184,32 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Add the element "Text from a flow" to your overlay. Then copy the address on the first card into the other app.\n\nIt sends {"text": "…"}. An empty text clears it.' } },
 		],
 		edges: [{ id: 'e1', source: 't', target: 'a' }],
+	},
+	{
+		id: 'demo-win-rate',
+		name: 'Show your win rate against Falco',
+		description: 'Counts your own games, and keeps itself up to date',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 2 } },
+			{ id: 'l', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'lookUp', ...versus('Falco') } },
+			{ id: 'a', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setText', key: 'title', text: '{{percent}}% against Falco, {{won}} of {{games}}' } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Add the element "Text from a flow" to your overlay. It counts the games in Settings, Game history.\n\nAnother character? Change the second and the third card.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'l' }, { id: 'e2', source: 'l', target: 'a' }],
+	},
+	{
+		id: 'demo-sponsors',
+		name: 'Change the sponsor every 5 minutes',
+		description: 'Shows your pictures one after the other',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 5 } },
+			{ id: 'c', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'calculate', key: 'number', formula: '{{number}} % 3 + 1', description: 'The picture to show: 1, 2, 3 and 1 again' } },
+			{ id: 'm', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setHighlightVideo', key: 'sponsor', path: 'C:\\sponsors\\{{number}}.png' } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Save your pictures as 1.png, 2.png and 3.png in the folder C:\\sponsors. Another folder? Write it on the last card.\n\nThen add a Media element named "sponsor" to your overlay. More than three pictures? Change the 3 on the second card.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'c' }, { id: 'e2', source: 'c', target: 'm' }],
 	},
 	{
 		id: 'demo-ai-line',

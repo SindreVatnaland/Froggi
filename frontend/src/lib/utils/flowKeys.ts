@@ -1,7 +1,8 @@
 import type { FlowTrigger } from '../models/types/flow';
 import { SENT_KEY } from './appCall';
 import { choicesOf, fieldNames, fieldsOf } from './askAi';
-import { keyLabel } from './flowLabels';
+import { keyLabel, words } from './flowLabels';
+import { columnsOf } from './lookUp';
 
 /**
  * What every {{key}} means. The first sentence is for people: the editor shows only that one, so it is short and has no
@@ -148,6 +149,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 	appCall: {
 		body: 'All of it, as text. One field of the JSON or form it sent is {{body.text}}, {{body.song.title}}, {{body.list.1.name}}; from the address (?song=…) it is {{query.song}}. In a name everything but letters, digits and _ becomes _.',
 	},
+	every: {},
 };
 
 /** Keys every flow can have besides trigger keys. */
@@ -204,6 +206,7 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
 	obsReplaySaved: 'OBS saves its replay buffer to a file.',
 	appCall: 'Another app opens or sends something to the address of this card.',
+	every: 'Once when the flow goes on or Froggi starts, then each time the minutes are over.',
 };
 
 /** One value a card hands on: the key, the name people see, its kind, what it means, an example. */
@@ -228,7 +231,7 @@ export function triggerSchema(type: FlowTrigger['type'], samples: Record<string,
 }
 
 /** What an action card hands to the cards after it (none for most). */
-export function actionSchema(action: { type: string; key?: string; fields?: unknown }, itemFields: string[] = []): SchemaRow[] {
+export function actionSchema(action: { type: string; key?: string; fields?: unknown; sql?: unknown; about?: string }, itemFields: string[] = []): SchemaRow[] {
 	const k = action.key?.trim() ?? '';
 	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [k, ...fieldNames(action)]), type, meaning, example });
 	if (action.type === 'askAi')
@@ -248,9 +251,11 @@ export function actionSchema(action: { type: string; key?: string; fields?: unkn
 	if (action.type === 'obsStopRecording')
 		return [row('recording', 'text', RUN_KEY_INFO.recording, '5d7c1b9e20af'), row('recordingPath', 'text', RUN_KEY_INFO.recordingPath, 'C:/Videos/Nova vs Kite.mp4')];
 	if (action.type === 'calculate' && k) return [row(k, 'number', 'The result of the formula. Stays until a Clear values card clears it.', 42)];
-	if (action.type === 'list' && k) {
+	const found = action.type === 'lookUp' ? columnsOf(action.sql).filter(Boolean).map((c) => ({ ...row(c, 'value', action.about ?? ''), label: words(c) })) : [];
+	if ((action.type === 'list' || action.type === 'lookUp') && k) {
 		const field = itemFields.find((f) => f !== 'added') ?? 'score';
 		return [
+			...found,
 			row(`${k}.count`, 'number', 'How many items the list has.', 5),
 			...itemFields.map((f) => row(`${k}.1.${f}`, f === 'added' ? 'number (ms)' : 'value', f === 'added' ? 'When the 1st item was added, in milliseconds. 2, 3… for the others.' : 'From the 1st item. 2, 3… for the others.', f === 'added' ? 1791753170000 : null)),
 			row(`${k}.first.${field}`, 'value', 'From the first item.'),
@@ -258,7 +263,7 @@ export function actionSchema(action: { type: string; key?: string; fields?: unkn
 			row(`${k}[0].${field}`, 'value', 'By position from 0. [-1] = the last, [-2] = the one before, [i] = the position a Calculate card made.'),
 		];
 	}
-	return [];
+	return found;
 }
 
 /** {{state.strike…}} — what every field means (`<stage>` = fountainOfDreams, battlefield, finalDestination, dreamLand, yoshisStory, pokemonStadium; `<n>` = 1, 2, 3…). */

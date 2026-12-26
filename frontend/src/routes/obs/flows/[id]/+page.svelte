@@ -9,7 +9,7 @@
 	import { electronEmitter, flowFailures, flows, flowTestResult, isElectron, secrets } from '$lib/utils/store.svelte';
 	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
 	import { ownSites, type WebRequest } from '$lib/utils/secrets';
-	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
+	import { keyOrigins, keysBefore, listFields, listOf, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
@@ -207,7 +207,10 @@
 	let draft = $derived(flow && $nodes && $edges ? current() : undefined);
 	let problems = $derived(draft ? validateFlow(draft) : []);
 	let testResult = $derived($flowTestResult?.flowId === flowId ? $flowTestResult : undefined);
-	let asked = $derived([...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []));
+	let failures = $derived($flowFailures.filter((f) => f.flowId === flowId));
+	/** What went wrong since it was saved. A secret has a line of its own. */
+	let failed = $derived(failures.filter((f) => !f.secret && f.at > (stored?.updatedAt ?? '')).slice(0, 3));
+	let asked = $derived([...failures, ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []));
 
 	// Another address, or it was deleted: only edits that aren't saved stay on the canvas. On the way to another page the address has no flow.
 	watch(() => [stored, flowId, loadedId] as const, ([found, id, loaded]) => {
@@ -293,7 +296,7 @@
 							triggers={triggersBefore(draft, selectedId)}
 							available={keysBefore(draft, selectedId)}
 							origins={keyOrigins(draft, selectedId)}
-							listItemFields={selected.kind === 'action' && selected.data.type === 'list' ? listFields(draft, selected.data.key) : []}
+							listItemFields={listOf(selected) ? listFields(draft, listOf(selected)) : []}
 							canRemove={selected.kind !== 'trigger' || triggerCount > 1}
 							onchange={refreshSelected}
 							ondelete={removeSelected}
@@ -306,6 +309,13 @@
 				{#if problems.length}
 					<div class="lines">
 						{#each problems as problem}<p class="line"><span class="dot dot-warning"></span><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
+					</div>
+				{/if}
+				{#if failed.length}
+					<div class="lines">
+						{#each failed as f}
+							<p class="line result"><span class="dot dot-danger"></span><span><b>{ACTIONS.find((a) => a.type === f.action)?.label ?? f.action} failed</b> {@html keyHtml(f.message, wholeFlow(draft))}</span></p>
+						{/each}
 					</div>
 				{/if}
 				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} {before} {asked} /></div>{/if}

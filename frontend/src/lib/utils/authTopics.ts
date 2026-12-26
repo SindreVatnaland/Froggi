@@ -29,7 +29,7 @@ export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "Ch
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
 export const HOST_DATA_TOPICS: string[] = [
-    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowState", "WebhookProfiles", "Secrets",
+    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowLookedUp", "FlowState", "WebhookProfiles", "Secrets",
     "DirectState", // with the code a stranger could join
     "StartggState",
     "StrikePlayerTokens", // the players' links

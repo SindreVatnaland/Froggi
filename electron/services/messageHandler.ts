@@ -51,7 +51,7 @@ import { IronManService } from './ironmanService';
 
 /** Messages that don't need the client's state sent again (answer). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
-const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'FlowLookUp', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
 
 /** A device that doesn't read what it gets is cut off, before all of it is in Froggi's memory. One that is alive connects again. */
 const sendTo = (socket: WebSocket, message: string) => {
@@ -352,6 +352,7 @@ export class MessageHandler {
 			else if (topic === 'StationSeat') this.seat(socketId, args[0], args[1]);
 			else if (topic === 'FlowSave' || topic === 'FlowTest') this.clientEmitter.emit(topic, args[0] as never, this.access.hashOf(socketId) ?? ''); // may it use the AI?
 			else if (topic === 'HighlightFramesRequest') this.clientEmitter.emit(topic, args[0] as string, args[1] as number, args[2] as number, socketId);
+			else if (topic === 'FlowLookUp') this.clientEmitter.emit(topic, args[0] as string, args[1] as string, socketId);
 			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
 			// A phone asks whether its link still plays (the host's own pages have none).

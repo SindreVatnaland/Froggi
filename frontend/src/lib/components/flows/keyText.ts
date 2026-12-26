@@ -1,8 +1,8 @@
 // Relative imports: the tests use this file too.
 import type { Flow } from '../../models/types/flow';
-import { KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
+import { foundNames, KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
 import { inShort, keyInfo } from '../../utils/flowKeys';
-import { keyLabel, stateAbout } from '../../utils/flowLabels';
+import { keyLabel, stateAbout, words } from '../../utils/flowLabels';
 
 /** How a text shows its {{keys}}: the name of each, what it is, and whether anything fills it. */
 export interface KeyNames {
@@ -14,8 +14,8 @@ export interface KeyNames {
 }
 
 type WhenCards = Parameters<typeof keyLabel>[1];
-const namesOf = (triggers: WhenCards = [], own: string[] = []): KeyNames => ({
-	label: (key) => keyLabel(key, triggers, own),
+const namesOf = (triggers: WhenCards = [], own: string[] = [], found: string[] = []): KeyNames => ({
+	label: (key) => (found.includes(key) ? words(key) : keyLabel(key, triggers, own)),
 	about: (key) => inShort(keyInfo(key, triggers)) || stateAbout(key) || '',
 	known: () => true,
 });
@@ -25,17 +25,17 @@ export const PLAIN_NAMES: KeyNames = namesOf();
 
 /** For a text about a whole flow (a problem in it, the result of a test): all its When cards and own values. */
 export const wholeFlow = (flow: Pick<Flow, 'nodes'> | undefined): KeyNames =>
-	flow ? namesOf(flow.nodes.flatMap((n) => (n.kind === 'trigger' ? [n.data.type] : [])), ownNames(flow)) : PLAIN_NAMES;
+	flow ? namesOf(flow.nodes.flatMap((n) => (n.kind === 'trigger' ? [n.data.type] : [])), ownNames(flow), foundNames(flow)) : PLAIN_NAMES;
 
 /** The names as one card of a flow has them: from the When cards before it, and the flow's own values. */
 export function flowNames(flow: Pick<Flow, 'nodes' | 'edges'>): (nodeId: string) => KeyNames {
-	const own = ownNames(flow);
+	const own = ownNames(flow), found = foundNames(flow);
 	const known = knownKeyCheck(flow);
 	const byNode = new Map<string, KeyNames>();
 	return (nodeId) => {
-		const found = byNode.get(nodeId);
-		if (found) return found;
-		const plain = namesOf(triggersBefore(flow, nodeId), own);
+		const before = byNode.get(nodeId);
+		if (before) return before;
+		const plain = namesOf(triggersBefore(flow, nodeId), own, found);
 		const card = flow.nodes.find((n) => n.id === nodeId);
 		// Secrets only go into web requests. A note fills nothing in.
 		const secrets = card?.kind === 'action' && card.data.type === 'httpPost';

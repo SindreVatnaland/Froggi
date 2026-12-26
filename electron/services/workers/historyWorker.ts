@@ -2,14 +2,14 @@ import { parentPort, workerData } from 'worker_threads';
 import fs from 'fs';
 import path from 'path';
 import type { HistoryStatus } from '../../../frontend/src/lib/models/types/history';
-import { type Db, getMeta, markFile, openHistoryDb, openHistoryReader, runQuery, setMeta, storeReplay } from '../history/historyDb';
+import { type Db, getMeta, markFile, openHistoryDb, setMeta, storeReplay } from '../history/historyDb';
 import { readReplay } from '../history/historyRows';
 
 /**
- * Game history import + the AI's queries, off the main thread. `count` only lists the replay folder (how many
+ * Game history import, off the main thread. `count` only lists the replay folder (how many
  * replays aren't imported yet); `import` imports them one at a time (newest first), yielding between files so
- * queries and pause / cancel messages get through. Cancelling keeps what was imported — the next import picks up
- * the rest (the files table remembers every file). The main thread restarts this worker when a query runs too long.
+ * pause / cancel messages get through. Cancelling keeps what was imported — the next import picks up
+ * the rest (the files table remembers every file).
  */
 export type HistoryWorkerIn =
 	| { type: 'count'; root: string }
@@ -17,21 +17,20 @@ export type HistoryWorkerIn =
 	| { type: 'cancel' }
 	| { type: 'importFile'; root: string; file: string }
 	| { type: 'pause'; paused: boolean }
-	| { type: 'setMe'; code: string | null }
-	| { type: 'query'; id: number; sql: string; limit: number };
+	| { type: 'setMe'; code: string | null };
 export type HistoryWorkerOut =
 	| { type: 'status'; status: Partial<HistoryStatus> }
-	| { type: 'queryResult'; id: number; result?: ReturnType<typeof runQuery>; error?: string };
+	/** The game that just ended is in the history (or its replay can't be read). */
+	| { type: 'gameIsIn' };
 
 const { dbPath } = workerData as { dbPath: string };
 const db: Db = openHistoryDb(dbPath);
-const reader: Db = openHistoryReader(dbPath);
 const post = (msg: HistoryWorkerOut) => parentPort?.postMessage(msg);
 
 // Files written in the last minute may still be a game in progress — the game-end import or the next scan gets them.
 const SETTLE_MS = 60_000;
 
-let queue: { abs: string; rel: string; mtime: number }[] = [];
+let queue: { abs: string; rel: string; mtime: number; justEnded?: true }[] = [];
 let total = 0;
 let done = 0;
 let failed = 0;
@@ -43,7 +42,7 @@ let pending: number | null = null;
 /** A user-started import of the whole folder is running (vs only a finished game being added). */
 let backfilling = false;
 
-const gameCount = () => Number(reader.prepare('SELECT count(*) AS n FROM games').get()?.n ?? 0);
+const gameCount = () => Number(db.prepare('SELECT count(*) AS n FROM games').get()?.n ?? 0);
 const relative = (root: string, file: string) => {
 	const rel = path.relative(root, file);
 	return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : file;
@@ -137,14 +136,16 @@ function pump() {
 			sendStatus(true);
 			return;
 		}
-		importOne(queue.shift()!);
+		const item = queue.shift()!;
+		importOne(item);
+		if (item.justEnded) post({ type: 'gameIsIn' });
 		done++;
 		if (!queue.length && backfilling) {
 			backfilling = false;
 			pending = 0;
 		}
 		sendStatus();
-		setImmediate(step); // let queries / pause messages in between files
+		setImmediate(step); // let pause / cancel messages in between files
 	};
 	setImmediate(step);
 }
@@ -168,6 +169,7 @@ parentPort?.on('message', (msg: HistoryWorkerIn) => {
 			try {
 				mtime = Math.trunc(fs.statSync(msg.file).mtimeMs);
 			} catch {
+				post({ type: 'gameIsIn' });
 				break;
 			}
 			const rel = relative(msg.root, msg.file);
@@ -177,7 +179,7 @@ parentPort?.on('message', (msg: HistoryWorkerIn) => {
 				done = 0;
 				failed = 0;
 			}
-			queue.unshift({ abs: msg.file, rel, mtime });
+			queue.unshift({ abs: msg.file, rel, mtime, justEnded: true });
 			total++;
 			pump();
 			break;
@@ -190,13 +192,6 @@ parentPort?.on('message', (msg: HistoryWorkerIn) => {
 		case 'setMe':
 			setMeta(db, 'me_code', msg.code);
 			sendStatus(true);
-			break;
-		case 'query':
-			try {
-				post({ type: 'queryResult', id: msg.id, result: runQuery(reader, msg.sql, msg.limit) });
-			} catch (e) {
-				post({ type: 'queryResult', id: msg.id, error: String((e as Error)?.message ?? e) });
-			}
 			break;
 	}
 });

@@ -1,10 +1,11 @@
 import { LiveStatsScene } from '../models/enum';
 import { flattenState, isStateKey, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
 import { formulaKeys, formulaProblem, oneStage } from './formula';
-import { resolveIndexKey } from './flowList';
+import { fieldValue, resolveIndexKey } from './flowList';
 import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
 import { inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
 import { askAiProblems, fieldNames, fieldsOf } from './askAi';
+import { columnsOf, lookUpProblems } from './lookUp';
 import type { WebhookProfile } from '../models/types/webhook';
 import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
 import { CALC_KEY, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, HANDS_ON, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
@@ -177,7 +178,7 @@ const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<
 	trigger: KEY_INFO,
 	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1 },
 	action: {
-		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, askAi: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
+		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, askAi: 1, lookUp: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
 		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1,
 	},
 };
@@ -222,6 +223,8 @@ export function validateFlow(flow: Flow): string[] {
 			if ((d.op === 'sort' || d.op === 'filter' || d.op === 'map') && !d.formula?.trim()) problems.push(`List ${d.key}: ${d.op} needs a formula`);
 		}
 		if (n.kind === 'action' && n.data.type === 'askAi') problems.push(...askAiProblems(n.data, calcKeys(flow)));
+		if (n.kind === 'action' && n.data.type === 'lookUp') problems.push(...lookUpProblems(n.data, calcKeys(flow)));
+		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Every … minutes can be a whole number from 1 to 1440');
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = clearKeys(n.data.keys);
 			if (!keys.length) problems.push('Clear values needs the names to clear');
@@ -298,6 +301,29 @@ export function fillTemplate(template: string, tokens: FlowTokens = {}, missing:
 	});
 }
 
+/** SQL with its {{keys}} as bound values (?), so what a player is called is never read as SQL. A key may stand in quotes, as people
+ *  write it; a text whose keys are all empty is empty too, or LIKE '%{{name}}%' would find everybody. */
+export function fillSql(sql: string, tokens: FlowTokens = {}): { sql: string; values: (string | number | null)[] } {
+	const valueOf = (key: string, other?: string) => {
+		const own = tokens[resolveIndexKey(key, tokens)] ?? '';
+		const value = own === '' && other !== undefined ? fieldValue(other) : own;
+		return typeof value === 'boolean' ? Number(value) : value === '' ? null : value;
+	};
+	const values: (string | number | null)[] = [];
+	const bind = (value: string | number | null) => (values.push(value), '?');
+	const parts = new RegExp(`('(?:[^']|'')*')|(--[^\\n]*|/\\*[^]*?\\*/)|${KEY_RE.source}`, 'g');
+	return {
+		sql: sql.replace(parts, (part, text?: string, comment?: string, key?: string, other?: string) => {
+			if (comment) return ' ';
+			if (!text) return bind(valueOf(key!, other));
+			const inside = [...text.matchAll(KEY_RE)].map((m) => valueOf(m[1], m[2]));
+			if (!inside.length) return part;
+			return bind(inside.every((v) => v === null) ? null : text.slice(1, -1).replace(/''/g, "'").replace(KEY_RE, () => String(inside.shift() ?? '')));
+		}),
+		values,
+	};
+}
+
 export const isJson = (text: string) => {
 	try {
 		JSON.parse(text);
@@ -346,6 +372,7 @@ const nodeTexts = (n: FlowNode): string[] => {
 	if (d.type === 'timer') return [String(d.seconds ?? ''), d.key as string];
 	if (d.type === 'setText') return [d.text as string];
 	if (d.type === 'askAi') return [d.question as string];
+	if (d.type === 'lookUp') return [d.sql as string];
 	if (d.type === 'cancelTimer') return [d.key as string];
 	if (d.type === 'calculate') return [d.formula as string];
 	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : formulasOf(n.data as FlowAction);
@@ -354,9 +381,16 @@ const nodeTexts = (n: FlowNode): string[] => {
 	return [];
 };
 
+/** What a lookup finds: the columns of its SQL that have a name. */
+const foundBy = (d: Extract<FlowAction, { type: 'lookUp' }>): string[] => columnsOf(d.sql).filter(Boolean);
+/** The values a card hands on besides a Calculate or List card's own. */
+const handsOn = (d: FlowAction): string[] => (d.type === 'askAi' ? fieldNames(d) : d.type === 'lookUp' ? foundBy(d) : HANDS_ON[d.type] ?? []);
+/** The list a card fills: a List card's, or the one a lookup keeps its rows in. */
+export const listOf = (n: FlowNode): string => (n.kind === 'action' && (n.data.type === 'list' || n.data.type === 'lookUp') && n.data.key?.trim()) || '';
+
 /**
  * The keys a card can use, from the cards before it (its ancestors): the When cards' keys, the values of
- * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, {{file}} etc. after OBS: save replay, {{picture}} after a
+ * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, what a lookup finds, {{file}} etc. after OBS: save replay, {{picture}} after a
  * picture card, {{error}} behind an Error output. A Calculate card also sees its own key (its value from the last run).
  */
 export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string): string[] {
@@ -364,10 +398,11 @@ export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 	const keys = new Set<string>();
 	const produced = (n: FlowNode | undefined) => {
 		if (!n) return;
+		const list = listOf(n);
 		if (n.kind === 'trigger') tokensOf(n.data).forEach((k) => keys.add(k));
 		else if (n.kind === 'action' && n.data.type === 'calculate' && n.data.key) keys.add(n.data.key.trim());
-		else if (n.kind === 'action' && n.data.type === 'list' && n.data.key) (keys.add(n.data.key.trim()), keys.add(`${n.data.key.trim()}.count`));
-		else if (n.kind === 'action') (n.data.type === 'askAi' ? fieldNames(n.data) : HANDS_ON[n.data.type])?.forEach((k) => keys.add(k));
+		else if (n.kind === 'action') handsOn(n.data).forEach((k) => keys.add(k));
+		if (list) (keys.add(list), keys.add(`${list}.count`));
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') produced(self);
@@ -399,13 +434,15 @@ export function triggersBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: stri
 	return found.length ? found : types(flow.nodes);
 }
 
-/** The fields of a list's items: what its Add / Map cards set (and those of lists added into it), plus `added`. */
+/** The fields of a list's items: what its Add / Map cards set (and those of lists added into it) or a lookup finds, plus `added`. */
 export function listFields(flow: Pick<Flow, 'nodes'>, list: string, seen = new Set<string>()): string[] {
 	if (seen.has(list)) return [];
 	seen.add(list);
 	const fields = new Set(['added']);
 	for (const n of flow.nodes) {
-		if (n.kind !== 'action' || n.data.type !== 'list' || n.data.key?.trim() !== list.trim()) continue;
+		if (n.kind !== 'action' || listOf(n) !== list.trim()) continue;
+		if (n.data.type === 'lookUp') foundBy(n.data).forEach((f) => fields.add(f));
+		if (n.data.type !== 'list') continue;
 		if (n.data.op === 'add') (n.data.fields ?? []).forEach((f) => f.name?.trim() && fields.add(f.name.trim()));
 		if (n.data.op === 'map' && n.data.field) fields.add(n.data.field.trim());
 		if (n.data.op === 'addList' && n.data.from) listFields(flow, n.data.from, seen).forEach((f) => fields.add(f));
@@ -442,10 +479,11 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		if (d.type === 'calculate' && d.key) {
 			put(d.key.trim(), { kind: 'action', type: 'calculate', detail: `${d.key.trim()} = ${d.formula || '…'}`, meaning: d.description?.trim() || 'The result of this formula' });
 		}
-		if (d.type === 'list' && d.key) {
-			const list = d.key.trim();
-			put(list, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: d.description?.trim() || 'A list this flow keeps' });
-			put(`${list}.count`, { kind: 'action', type: 'list', detail: `"${list}"`, meaning: `How many items "${list}" has` });
+		if (d.type === 'lookUp') for (const k of foundBy(d)) put(k, { kind: 'action', type: 'lookUp', meaning: d.about });
+		const list = listOf(n);
+		if (list) {
+			put(list, { kind: 'action', type: d.type, detail: `"${list}"`, meaning: (d.type === 'list' && d.description?.trim()) || 'A list this flow keeps' });
+			put(`${list}.count`, { kind: 'action', type: d.type, detail: `"${list}"`, meaning: `How many items "${list}" has` });
 		}
 		if (d.type === 'askAi') for (const f of fieldsOf(d)) if (f.name) put(f.name, { kind: 'action', type: 'askAi', meaning: f.about || 'What the AI answered' });
 		for (const k of HANDS_ON[d.type] ?? []) put(k, { kind: 'action', type: d.type, meaning: inShort(RUN_KEY_INFO[k]) });
@@ -483,21 +521,24 @@ export const clearKeys = (text: string | undefined): string[] => (text ?? '').sp
 
 /** The names a flow's Calculate, List and Ask AI cards make. */
 export const ownNames = (flow: Pick<Flow, 'nodes'>): string[] =>
-	[...new Set(flow.nodes.flatMap((n) => (n.kind !== 'action' ? [] : n.data.type === 'askAi' ? fieldNames(n.data) : (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key ? [n.data.key.trim()] : [])))];
+	[...new Set(flow.nodes.flatMap((n) => (n.kind !== 'action' ? [] : n.data.type === 'askAi' ? fieldNames(n.data) : n.data.type === 'calculate' && n.data.key ? [n.data.key.trim()] : listOf(n) || [])))];
+
+/** What a flow's lookups find. Somebody else named those (count(won) AS games), so people see words. */
+export const foundNames = (flow: Pick<Flow, 'nodes'>): string[] => [...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'lookUp' ? foundBy(n.data) : [])))];
 
 export const calcKeys = (flow: Pick<Flow, 'nodes'>): string[] =>
-	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && n.data.key ? [n.data.key] : n.kind === 'action' && n.data.type === 'list' && n.data.key ? [n.data.key, `${n.data.key}.count`] : [])))];
+	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && n.data.key ? [n.data.key] : listOf(n) ? [listOf(n), `${listOf(n)}.count`] : [])))];
 
 /** Whether a {{key}} can be filled in this flow: one of its triggers' keys, or a game-state path. */
 export function knownKeyCheck(flow: Pick<Flow, 'nodes'>): (key: string) => boolean {
 	const triggers = new Set(flow.nodes.flatMap((n) => (n.kind === 'trigger' ? TRIGGER_TOKENS[n.data.type] ?? [] : [])));
 	const isCalled = flow.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'appCall');
-	const calculated = [...calcKeys(flow), ...ownNames(flow)];
-	const lists = flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'list' && n.data.key ? [n.data.key.trim()] : []));
+	const made = [...calcKeys(flow), ...ownNames(flow), ...foundNames(flow)];
+	const lists = flow.nodes.map(listOf).filter(Boolean);
 	// {{item.<field>}}: one list item inside List formulas / list functions; a list item by position:
 	// {{gameList.1.score}}, {{gameList.last.score}}, {{gameList[-1].score}}.
 	const listItem = (key: string) => lists.some((l) => key.startsWith(`${l}.`) || key.startsWith(`${l}[`));
-	return (key) => triggers.has(key) || (isCalled && SENT_KEY.test(key)) || calculated.includes(key) || FLOW_RUN_KEYS.includes(key) || key.startsWith('item.') || listItem(key) || isStateKey(key);
+	return (key) => triggers.has(key) || (isCalled && SENT_KEY.test(key)) || made.includes(key) || FLOW_RUN_KEYS.includes(key) || key.startsWith('item.') || listItem(key) || isStateKey(key);
 }
 
 /** Game-start keys taken from the game state (players in slot order, rules). */

@@ -323,6 +323,9 @@ export interface MessageEvents {
 	FolderChosen: (folder: string | null) => void;
 	/** Run a flow's actions now (editor "Test" button), skipping trigger and conditions. */
 	FlowTest: (flowId: string, device?: string) => void;
+	/** "Try it" on a "Look up in my games" card, saved or not: what its SQL finds now, or why nothing. `device` as in HighlightFramesRequest. */
+	FlowLookUp: (flowId: string, sql: string, device?: string) => void;
+	FlowLookedUp: (found: { sql: string; rows?: Record<string, import('./flowList').ListValue>[]; problem?: string }) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
 	/** What flows wrote for "Text from a flow" elements (card "Set text"): name → text. */

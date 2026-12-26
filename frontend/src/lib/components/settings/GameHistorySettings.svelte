@@ -13,8 +13,8 @@
 	const minutesLeft = (n: number) => (n > 120 ? `, about ${Math.ceil((n * 0.5) / 60)} min` : '');
 </script>
 
-<!-- Game history: every replay imported into history.sqlite so the AI assistant can answer questions about your play. -->
-<h2 class="heading">Game history</h2>
+<!-- Game history: every replay imported into history.sqlite, so the AI can answer questions about your play and flows can show your stats. -->
+<h2 class="heading" id="game-history">Game history</h2>
 <div class="frame">
 	<div class="row">
 		<span class="grow">

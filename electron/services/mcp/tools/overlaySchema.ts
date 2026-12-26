@@ -299,7 +299,8 @@ installed, off-by-default flow "highlights" loops keys "game" (best 5 of the gam
 Old elements' \`{"highlight":{key, sound}}\` still read.
 **Text from a flow** (FlowText 1100, any scene) — payload \`{"text":{"key":"title"},"string":""}\`: shows the newest text a flow's
 setText card ("Set text") wrote on that name, \`string\` (or nothing) while there is none. The card can keep it up to date with the
-game, and with the trigger appCall another program sends the words. Styled like any text; animationTrigger source "self", when
+game, with the trigger appCall another program sends the words, and a stat from the user's own games keeps itself up to date
+(get_flow "demo-win-rate"). Styled like any text; animationTrigger source "self", when
 "change" plays with every new text. Empty after Froggi restarts, until the flow runs again.
 **Highlight Replay** (2101, any scene) — payload \`{"replay":{"list":"slippiReplayGame"}}\`: plays a flow LIST by name
 (any List card's list; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no

@@ -8,6 +8,7 @@
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { AI_KINDS, ASKS_AN_HOUR, MOST_AN_HOUR, type AiField } from '$lib/utils/askAi';
+	import { beside, CHARACTERS, characterIn, LOOK_UPS, readyOf, versus } from '$lib/utils/lookUp';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
 	import { showValue } from '$lib/utils/flowLabels';
 	import FlowOutputModal from './FlowOutputModal.svelte';
@@ -15,6 +16,7 @@
 	import type { FlowTrigger } from '$lib/models/types/flow';
 	import AiPick from './AiPick.svelte';
 	import AppAddress from './AppAddress.svelte';
+	import LookUpTry from './LookUpTry.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
 	import { keyHtml, keyWords, type KeyNames } from './keyText';
 	import StateKeysModal from './StateKeysModal.svelte';
@@ -112,6 +114,7 @@
 		const choice = choices.find((c) => c.type === type);
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		if (choice) (node as any).data = choice.make();
+		if (type === 'lookUp') setLookUp(d);
 		changed();
 	};
 
@@ -140,6 +143,11 @@
 		$electronEmitter.emit('FolderChoose', d.folder ?? '');
 	};
 
+	const setLookUp = ({ about, sql } = { about: '', sql: '' }) => {
+		Object.assign(d, { about, sql: beside(sql, available) });
+		changed();
+	};
+
 	const toggleMode = (mode: string) => {
 		d.modes = d.modes.includes(mode) ? d.modes.filter((m: string) => m !== mode) : [...d.modes, mode];
 		changed();
@@ -157,9 +165,11 @@
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let d = $derived(node.data as any);
 	let file: string = $derived(d.file ?? '');
+	let ready = $derived(d.type === 'lookUp' ? readyOf(d.sql) : -1);
+	let showsSql = $state(false);
 	let site = $derived(d.type === 'httpPost' ? siteOf(d.url, $secrets) : null);
 	// Node types with {{key}} fields show the key chips.
-	let hasKeys = $derived(['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op)));
+	let hasKeys = $derived(['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op)) || (d.type === 'lookUp' && showsSql));
 	let listFormulaError = $derived(d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, names.known) : null);
 	let formulaError = $derived(d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null);
 	let pretty = $derived(d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null);
@@ -229,6 +239,9 @@
 		<label>Example of what it sends<textarea class="field" rows="4" spellcheck="false" bind:value={d.example} oninput={changed}></textarea></label>
 		{#if /^\s*[{[]/.test(d.example ?? '') && !isJson(d.example)}<p class="note error">This JSON has a mistake</p>
 		{:else}<p class="note">"Test" uses it, and the next cards offer its values.</p>{/if}
+	{/if}
+	{#if d.type === 'every'}
+		<label>Every<span class="inset pr-2"><input type="number" min="1" max="1440" bind:value={d.minutes} onchange={changed} />minutes</span></label>
 	{/if}
 	{#if d.type === 'resultConfirmed'}
 		<select class="field" value={String(!!d.late)} onchange={(e) => { d.late = e.currentTarget.value === 'true' || undefined; changed(); }}>
@@ -346,7 +359,9 @@
 	{#if d.type === 'setText'}
 		<label>On the texts named<input class="field" bind:value={d.key} onchange={changed} placeholder="title" /></label>
 		<KeyField label="Text" bind:value={d.text} {names} onchange={changed} />
-		<label class="live">Keep it up to date<input type="checkbox" class="switch" bind:checked={d.isLive} onchange={changed} /></label>
+		{#if d.isLive || /\{\{\s*state\./.test(d.text)}
+			<label class="live">Keep it up to date<input type="checkbox" class="switch" bind:checked={d.isLive} onchange={changed} /></label>
+		{/if}
 		{#if d.isLive}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
 	{/if}
 	{#if d.type === 'askAi'}
@@ -368,6 +383,30 @@
 		<button class="btn-quiet self-start" onclick={() => addField({ name: '', kind: 'text' })}>+ Answer</button>
 		<label>At most, in an hour<input class="field" type="number" min="1" max={MOST_AN_HOUR} bind:value={d.perHour} onchange={changed} placeholder={String(ASKS_AN_HOUR)} /></label>
 		<AiPick card={d} onpick={(pick) => { Object.assign(d, pick); changed(); }} />
+	{/if}
+	{#if d.type === 'lookUp'}
+		<label>What to look up
+			<select class="field" value={ready} onchange={(e) => setLookUp(LOOK_UPS[Number(e.currentTarget.value)])}>
+				{#each LOOK_UPS as look, i (look.label)}<option value={i}>{look.label}</option>{/each}
+				<option value={-1}>Something else</option>
+			</select>
+		</label>
+		{#if ready === 0}
+			<label>Character
+				<select class="field" value={characterIn(d.sql)} onchange={(e) => setLookUp(versus(e.currentTarget.value))}>
+					{#each CHARACTERS as name (name)}<option>{name}</option>{/each}
+				</select>
+			</label>
+		{:else if ready < 0}
+			<label>Name<input class="field" bind:value={d.about} onchange={changed} placeholder="Win rate on Battlefield" /></label>
+			{#if $isElectron}<button class="btn inline-flex items-center gap-1 self-start" onclick={() => askChat(`Write the SQL for my "Look up in my games" card. It should look up: ${d.about}`)}><ChatIcon size={16} /> Let your AI write it</button>{/if}
+		{/if}
+		<LookUpTry sql={d.sql} all={!!d.key?.trim()} />
+		<details class="headers" bind:open={showsSql}>
+			<summary class="fold"><ChevronRight size={14} />SQL</summary>
+			<KeyField multiline code rows={7} bind:value={d.sql} {names} placeholder="SELECT …" onchange={changed} />
+			<label class="mt-2">Keep all rows in a list named<input class="field" bind:value={d.key} onchange={changed} placeholder="Optional" /></label>
+		</details>
 	{/if}
 	{#if d.type === 'calculate'}
 		<label>Name<input class="field" bind:value={d.key} onchange={changed} placeholder="total" /></label>

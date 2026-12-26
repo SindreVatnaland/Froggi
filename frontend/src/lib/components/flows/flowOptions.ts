@@ -6,6 +6,7 @@ import { SENT_EXAMPLE } from '../../utils/appCall';
 import { ASKS_AN_HOUR } from '../../utils/askAi';
 import { hasNoBody } from '../../utils/flowEngine';
 import { textKey } from '../../utils/highlightReel';
+import { versus } from '../../utils/lookUp';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
 
 /** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
@@ -25,6 +26,7 @@ export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string
 	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', when: 'something happens in stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
 	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', when: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
 	{ type: 'appCall', group: 'Other apps', label: 'Another app calls', when: 'another app calls', make: () => ({ type: 'appCall', example: SENT_EXAMPLE }) },
+	{ type: 'every', group: 'Time', label: 'Every … minutes', when: 'the minutes are over', make: () => ({ type: 'every', minutes: 2 }) },
 ];
 
 export const CONDITIONS: { type: FlowCondition['type']; group: string; label: string; make: () => FlowCondition }[] = [
@@ -59,6 +61,7 @@ export const ACTIONS: { type: FlowAction['type']; group: string; label: string; 
 	{ type: 'setVideoVolume', group: 'Media', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
 	{ type: 'setScene', group: 'Froggi', label: 'Set Froggi scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) },
 	{ type: 'overlayPicture', group: 'Froggi', label: 'Take a picture of an overlay', make: () => ({ type: 'overlayPicture', overlay: '' }) },
+	{ type: 'lookUp', group: 'Froggi', label: 'Look up in my games', make: () => ({ type: 'lookUp', ...versus('Falco') }) },
 	{ type: 'timer', group: 'Timer', label: 'Timer', make: () => ({ type: 'timer', key: 'timer', seconds: 10 }) },
 	{ type: 'cancelTimer', group: 'Timer', label: 'Cancel timer', make: () => ({ type: 'cancelTimer', key: 'timer' }) },
 	{ type: 'notify', group: 'Debug', label: 'Show a message in Froggi', make: () => ({ type: 'notify', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
@@ -143,10 +146,12 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'resultConfirmed': return 'start.gg has the result';
 		case 'obsReplaySaved': return 'OBS saved a replay';
 		case 'appCall': return 'Another app calls';
+		case 'every': return d.minutes === 1 ? 'Every minute' : `Every ${d.minutes ?? '…'} minutes`;
 		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
 		case 'setText': return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
 		case 'askAi': return `Ask AI: ${inShort(String(d.question ?? '')) || '…'}`;
+		case 'lookUp': return `Look up: ${d.about || '…'}`;
 		case 'calculate': return `${d.key || '…'} = ${d.formula || '…'}`;
 		case 'clearValues': return `Clear ${d.keys || '…'}`;
 		case 'sequence': return `${whose(d.player as string)} ${d.kind === 'combo' ? 'combo' : 'punish'} ends`;

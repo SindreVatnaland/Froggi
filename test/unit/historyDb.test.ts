@@ -3,6 +3,8 @@ import os from 'os';
 import path from 'path';
 import { type Db, openHistoryDb, openHistoryReader, runQuery, setMeta, storeReplay } from '../../electron/services/history/historyDb';
 import { readReplay } from '../../electron/services/history/historyRows';
+import { fillSql } from '../../frontend/src/lib/utils/flowEngine';
+import { CHARACTERS, columnsOf, LOOK_UPS, versus } from '../../frontend/src/lib/utils/lookUp';
 
 // Game history for the AI (history.sqlite): sample replays → rows, the my_games view, and the SQL guard.
 const SAMPLES = path.join(__dirname, '../sample-games');
@@ -72,6 +74,26 @@ describe('game history', () => {
 		}
 		// Teams games never show up in my_games.
 		expect(rows.some((r) => String(r.path).includes('teams'))).toBe(false);
+	});
+
+	it('every ready lookup of a flow runs on it, and a name is never read as SQL', () => {
+		const opponent = runQuery(reader, 'SELECT opp_connect_code AS code, opp_character AS fighter, count(won) AS games, total(won) AS won FROM my_games GROUP BY 1, 2 ORDER BY 3 DESC', 1).rows[0];
+		const look = (sql: string, code: unknown = opponent.code) => {
+			const filled = fillSql(sql, { 'state.players.1.connectCode': ME, 'state.players.2.connectCode': code as string });
+			return runQuery(reader, filled.sql, 50, filled.values);
+		};
+		for (const { label, sql } of LOOK_UPS) {
+			const { columns, rows } = look(sql);
+			expect([label, columns, rows.length]).toEqual([label, columnsOf(sql), 1]);
+		}
+		expect(look(versus(String(opponent.fighter)).sql).rows[0]).toMatchObject({ games: expect.any(Number), percent: expect.any(Number) });
+		const mine = LOOK_UPS[1].sql, all = look(mine).rows[0];
+		expect(Number(all.won) + Number(all.lost)).toBeGreaterThan(0);
+		expect(look(mine, `${String(opponent.code)}' OR '1'='1`).rows[0]).toEqual({ won: 0, lost: 0 });
+		// The best stage is no stage with one lucky game.
+		expect(look(LOOK_UPS.find((l) => l.about === 'Best stage')!.sql).rows[0].games).toBeGreaterThan(1);
+		// Every character a card can be about is spelled as in the history.
+		expect(runQuery(reader, 'SELECT DISTINCT character AS name FROM players', 100).rows.filter(({ name }) => !CHARACTERS.includes(String(name)))).toEqual([]);
 	});
 
 	it('the AI can only read: writes, ATTACH and multiple statements are refused', () => {
