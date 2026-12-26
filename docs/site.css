@@ -35,6 +35,8 @@ a.row:focus-visible { outline-offset: -3px; }
 .brand img { width: 1.75rem; height: 1.75rem; border-radius: 0.375rem; }
 .topbar .quiet { font-size: 0.9375rem; text-decoration: none; }
 .topbar .quiet:hover { text-decoration: underline; }
+.stars { display: inline-flex; align-items: center; gap: 0.25rem; margin-left: 0.4375rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stars svg { width: 0.875rem; height: 0.875rem; fill: #f9c22e; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
 
 /* Landing page */
 .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; padding-block: 3.5rem; }
@@ -54,16 +56,20 @@ a.row:focus-visible { outline-offset: -3px; }
 .pair .row { flex: 1 0 auto; }
 .view { position: relative; display: grid; place-items: center; min-height: 22rem; border: 1px solid var(--line); border-radius: 0.375rem; background: var(--tint); overflow: hidden; }
 /* All of a list's pictures lie in one cell, and the high ones count while they are hidden: the box never changes its height. */
-.view > a { grid-area: 1 / 1; display: grid; place-items: center; width: 100%; height: 100%; text-decoration: none; }
+.view > a { grid-area: 1 / 1; display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; height: 100%; text-decoration: none; }
+.view .pic { position: relative; display: grid; place-items: center; min-width: 0; }
+.view .row { border-top: 1px solid var(--line); background: var(--paper); }
+.view > a:hover .btn { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+/* A row that opens a page says so, also where there is no pointer. */
+.pair a.row::after { content: ''; flex: none; width: 0.5rem; height: 0.5rem; margin-right: 0.25rem; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .view > a[hidden]:has(.example, .dc-card) { display: grid !important; visibility: hidden; }
 .view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .view:has(.example), .view:has(> .asks) { min-height: 0; }
-.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 1.25rem; }
-.pages .row + .row { border-top: 0; border-left: 1px solid var(--line); }
 .share { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3rem; align-items: center; }
 .share .sent { margin-top: 1rem; }
 figure > .sent { margin-bottom: 0.75rem; }
-.share .btn { margin-top: 1.25rem; }
+.share .btn, .pair + .btn { margin-top: 1.25rem; }
+.features > .lead { margin: -0.375rem 0 1rem; }
 
 .support { padding-block: 1.75rem 3.5rem; }
 .support h2 { margin-bottom: 0.875rem; }
@@ -95,6 +101,31 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 .pager a:hover { text-decoration: underline; }
 .pager .next { text-align: right; }
 .pager .note { display: block; }
+
+/* A film and its steps: the list says where it is, and takes it there (film.js). */
+.film { display: grid; grid-template-columns: minmax(0, 27rem) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
+.screen { position: sticky; top: 1.25rem; }
+.screen video { width: 100%; border: 1px solid var(--ink); border-radius: 0.375rem; background: #2a0714; cursor: pointer; }
+.screen button { position: absolute; top: 1px; right: 1px; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; background: none; color: #fbf0e5; cursor: pointer; }
+.screen svg { width: 2rem; height: 2rem; padding: 0.5rem; border-radius: 50%; background: rgb(42 7 20 / 0.75); fill: currentColor; }
+.film li + li { border-top: 1px solid var(--line); }
+.film button.row { position: relative; width: 100%; min-height: 4.5rem; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.film button.row:hover, .film .row[aria-current] { background: var(--tint); }
+.film .row::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--ink); transform: scaleX(var(--done, 0)); transform-origin: left; }
+
+/* A flow's cards as in the app: when this, then that. */
+.ideas ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; margin-top: 0.875rem; list-style: none; }
+.ideas li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+.card { position: relative; padding: 0.5rem 0.75rem 0.625rem; border: 1px solid var(--line); border-left: 3px solid #60a5fa; border-radius: 0.375rem; font-size: 0.9375rem; line-height: 1.4; }
+.card span { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 600; }
+.then { border-left-color: #22c55e; }
+.then::before { content: ''; position: absolute; top: 50%; right: calc(100% + 3px); width: 1.75rem; border-top: 1px solid var(--muted); }
+
+/* What there is to choose: the app's list in two columns. */
+.more ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0.875rem; }
+.more .row + .row { border-top: 0; }
+.more .row:nth-child(n + 3) { border-top: 1px solid var(--line); }
+.more .row:nth-child(even) { border-left: 1px solid var(--line); }
 
 /* The app's own live viewer (docs/viewer) */
 .viewer { position: relative; width: 100%; aspect-ratio: 16 / 10; border: 1px solid var(--ink); border-radius: 0.375rem; background: #0b0b0b center / cover; overflow: hidden; }
@@ -150,17 +181,21 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 @media (max-width: 56rem) {
   .hero, .pair, .share { grid-template-columns: minmax(0, 1fr); }
   .hero { gap: 2rem; padding-block: 2rem 1.5rem; }
-  .pair .view { order: -1; min-height: 0; aspect-ratio: 16 / 10; }
-  .pair .view:has(.example) { aspect-ratio: auto; }
+  .pair .view { order: -1; min-height: 0; }
+  .view .pic { aspect-ratio: 16 / 10; }
+  .view .pic:has(.example) { aspect-ratio: auto; }
   .view > a[hidden]:has(.example) { display: none !important; }
   .share { gap: 1.25rem; }
-  .pages { grid-template-columns: minmax(0, 1fr); }
-  .pages .row + .row { border-top: 1px solid var(--line); border-left: 0; }
+  .film, .ideas ul { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .screen { top: 0; z-index: 1; width: min(100%, 27rem); margin-inline: auto; padding-block: 0.625rem; background: var(--paper); }
   a.row.on { background: none; }
 }
 @media (max-width: 40rem) {
-  .topbar .quiet { display: none; }
-  .shots, .split, .examples { grid-template-columns: minmax(0, 1fr); }
+	.viewer, .feature .viewer { aspect-ratio: 4 / 5; } /* as on a friend's phone: the percents and names can be read */
+  .topbar .quiet { padding: 0.7rem 0; }
+  .topbar .quiet + .quiet { display: none; } /* Discord: further down */
+  .shots, .split, .examples, .more ul { grid-template-columns: minmax(0, 1fr); }
+  .more .row + .row { border-top: 1px solid var(--line); border-left: 0; }
   .split-side { width: min(100%, 18rem); margin-inline: auto; }
   .support .row { flex-wrap: wrap; }
 }

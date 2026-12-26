@@ -109,9 +109,10 @@ const head = (title: string, description: string) => `<!DOCTYPE html>
   <link rel="stylesheet" href="../site.css" />
 </head>`;
 
-/** The live viewer: the app's ReplayDemo (SlippiLab port) playing the sample clip (docs/viewer, npm run site:viewer), in a browser when it has an address. */
-const viewer = ({ address }: SiteFeature) => {
-	const live = '<div class="viewer" data-froggi-viewer></div>';
+/** The live viewer: the app's ReplayDemo (SlippiLab port) playing a whole game or a moment of it (docs/viewer, npm run site:viewer), in a browser when it has an address. */
+const viewer = ({ address, plays }: SiteFeature) => {
+	const what = !plays ? '' : 'only' in plays ? ` data-only="${plays.only.join('-')}"` : ` data-start="${plays.start}"`;
+	const live = `<div class="viewer" data-froggi-viewer${what}></div>`;
 	return address ? `<div class="browser"><p class="bar"><span class="address">${esc(address)}</span></p>${live}</div>` : live;
 };
 /** The message that brings the link. */
@@ -126,6 +127,24 @@ const DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"
 const example = (e: ChatExample, root: string) => `<div class="chat"><p class="ai">${esc(e.ai)}${DOWN}</p><div class="talk">${e.talk
 	.map((words, i) => (i % 2 ? `<p>${esc(words)}</p>` : `<p class="mine">${!i && e.file ? `<img src="${picture(e.file, root)}" alt="A drawing of an overlay" />` : ''}${esc(words)}</p>`))
 	.join('')}</div></div><img class="result" src="${picture(e.picture, root)}" alt="${esc(e.result)}" loading="lazy" />`;
+
+/** The film with its steps (docs/film.js marks the one it shows, and a click on one takes it there). Without scripts: the film with the browser's own buttons, and the steps to read. */
+const film = (feature: SiteFeature) => `<div class="film" data-film>
+    <div class="screen"><video src="../film/${feature.id}.mp4" poster="../film/${feature.id}.jpg" width="720" height="900" muted loop playsinline controls preload="metadata" aria-label="${esc(feature.title)}, step by step"></video></div>
+    <ol class="frame">
+${feature.film!.map((s) => `      <li><button type="button" class="row" data-at="${s.at}"><span class="grow"><b>${esc(s.title)}</b><span class="note">${inline(s.note)}</span></span></button></li>`).join('\n')}
+    </ol>
+  </div>
+  <script src="../film.js" defer></script>`;
+/** What else one can build: two joined cards each, as a flow looks in the app (FlowNodeView.svelte). */
+const ideas = (feature: SiteFeature) => `<section class="ideas"><h2>More you can build</h2><ul>
+${feature.ideas!.map(([when, then]) => `      <li><p class="card"><span>When</span>${esc(when)}</p><p class="card then"><span>Then</span>${esc(then)}</p></li>`).join('\n')}
+    </ul></section>`;
+
+/** What there is to choose or to show, one short line each. */
+const more = ({ title, rows }: NonNullable<SiteFeature['more']>) => `<section class="more"><h2>${esc(title)}</h2><ul class="frame">
+${rows.map(([name, note]) => `      <li class="row"><span class="grow"><b>${esc(name)}</b><span class="note">${inline(note)}</span></span></li>`).join('\n')}
+    </ul></section>`;
 
 /** What people ask an AI, as they write it in a chat. */
 const asks = (feature: SiteFeature) => (feature.asks ? `<ul class="asks">${feature.asks.map((q) => `<li>${esc(q)}</li>`).join('')}</ul>` : '');
@@ -150,7 +169,7 @@ function featurePage(feature: SiteFeature): string {
 	const i = all.indexOf(feature);
 	const prev = all[(i - 1 + all.length) % all.length];
 	const next = all[(i + 1) % all.length];
-	const shots = feature.shots.filter((s) => fs.existsSync(path.join(STATIC, siteShotSrc(feature, s))));
+	const shots = (feature.film ? [] : feature.shots).filter((s) => fs.existsSync(path.join(STATIC, siteShotSrc(feature, s))));
 	const phoneOnly = shots.length > 0 && shots.every((s) => 'page' in s && s.page.mobile);
 	// Pictures first: without its own, the page opens with the cover, taken out of the text.
 	const opener = shots.length || feature.embed || !feature.cover || isPortrait(feature.cover) ? undefined : TUTORIALS.flatMap((t) => t.pages.flatMap((p) => p.blocks)).find((b) => b.type === 'image' && b.src === feature.cover);
@@ -161,11 +180,11 @@ function featurePage(feature: SiteFeature): string {
 	const examples = feature.examples?.map((e) => `<section id="${e.id}"><h2>${esc(e.result)}</h2><div class="frame example">${example(e, '../')}</div></section>`).join('\n    ');
 	const body = phoneOnly
 		? `<div class="split"><div class="split-main">${intro}</div><div class="split-side">${figures}</div></div>`
-		: [live, opener && tutorialBlock(opener), figures && `<div class="shots">${figures}</div>`, !figures && !live && asks(feature) && `<div class="view">${asks(feature)}</div>`, examples && `<div class="examples">\n    ${examples}\n  </div>`, intro].filter(Boolean).join('\n  ');
+		: [feature.film && film(feature), feature.ideas && ideas(feature), feature.more && more(feature.more), live, opener && tutorialBlock(opener), figures && `<div class="shots">${figures}</div>`, !figures && !live && asks(feature) && `<div class="view">${asks(feature)}</div>`, examples && `<div class="examples">\n    ${examples}\n  </div>`, intro].filter(Boolean).join('\n  ');
 	return `${head(`${feature.title} in Froggi`, feature.card)}
 <body>
 <!-- Generated by scripts/site/generateSite.ts from frontend/src/lib/content/site.ts. Edit those, not this file. -->
-<header class="topbar"><div class="wrap"><a class="brand" href="../index.html"><img src="../icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub</a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="../index.html#download">Download</a></div></header>
+<header class="topbar"><div class="wrap"><a class="brand" href="../index.html"><img src="../icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub<span class="stars" hidden></span></a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="../index.html#download">Download</a></div></header>
 <main class="wrap feature">
   <div>
     <h1>${esc(feature.title)}</h1>
@@ -175,6 +194,7 @@ function featurePage(feature: SiteFeature): string {
   <nav class="pager" aria-label="Features"><a href="${prev.id}.html"><span class="note">Previous</span>${esc(prev.title)}</a><a href="../index.html#features">All features</a><a class="next" href="${next.id}.html"><span class="note">Next</span>${esc(next.title)}</a></nav>
 </main>
 <footer><p class="wrap note">Not affiliated with Nintendo or Project Slippi. <a href="../privacy.html">Privacy</a></p></footer>
+<script src="../stars.js" defer></script>
 </body>
 </html>
 `;
@@ -184,14 +204,14 @@ function featurePage(feature: SiteFeature): string {
 const preview = (feature: SiteFeature) =>
 	feature.embed === 'discordCards' ? discordCards('')[0] : `<img src="${picture(feature.cover ?? siteShotSrc(feature, feature.shots[0]), '')}" alt="" loading="lazy" />`;
 
-type Row = { href: string; title: string; note: string; view: string };
-/** A list like the app's, and beside it what the chosen row looks like. */
+type Row = { href: string; title: string; note: string; view: string; name: string };
+/** A list like the app's, and beside it what the chosen row looks like, with a bar that says where a click leads. */
 const pair = (rows: Row[]) => `    <div class="pair">
       <div class="frame">
 ${rows.map((r, i) => `        <a class="row${i ? '' : ' on'}" href="${r.href}"><span class="grow"><b>${esc(r.title)}</b><span class="note">${inline(r.note)}</span></span></a>`).join('\n')}
       </div>
       <div class="view" aria-hidden="true">
-${rows.map((r, i) => `        <a href="${r.href}" tabindex="-1"${i ? ' hidden' : ''}>${r.view}</a>`).join('\n')}
+${rows.map((r, i) => `        <a href="${r.href}" tabindex="-1"${i ? ' hidden' : ''}><div class="pic">${r.view}</div><div class="row"><b class="grow">${esc(r.name)}</b><span class="btn">Read more</span></div></a>`).join('\n')}
       </div>
     </div>`;
 const page = (f: SiteFeature) => `features/${f.id}.html`;
@@ -211,14 +231,12 @@ function section({ title, features }: SiteSection): string {
     <figure>${viewer(shared)}<figcaption>${inline(shared.embedCaption ?? '')}</figcaption></figure>
   </section>`;
 	const body = talks
-		? `${pair(talks.examples!.map((e) => ({ href: `${page(talks)}#${e.id}`, title: e.talk[0], note: e.result, view: `<div class="example">${example(e, '')}</div>` })))}
-    <div class="frame pages">
-${features.map((f) => `      <a class="row" href="${page(f)}"><span class="grow"><b>${esc(f.title)}</b><span class="note">${inline(f.card)}</span></span></a>`).join('\n')}
-    </div>`
-		: pair(features.map((f) => ({ href: page(f), title: f.title, note: f.card, view: preview(f) })));
+		? `${pair(talks.examples!.map((e) => ({ href: `${page(talks)}#${e.id}`, title: e.talk[0], note: e.result, name: e.result, view: `<div class="example">${example(e, '')}</div>` })))}
+    <a class="btn" href="${page(talks)}">See more</a>`
+		: pair(features.map((f) => ({ href: page(f), title: f.title, note: f.card, name: f.title, view: preview(f) })));
 	return `  <section class="features">
     <h2>${esc(title)}</h2>
-${body}
+${talks ? '    <p class="lead">Ask Claude or ChatGPT right beside the app, or connect the AI app you already use.</p>\n' : ''}${body}
   </section>`;
 }
 

@@ -30,6 +30,16 @@ describe('site feature pages', () => {
 		expect(Object.keys(TUTORIAL_SHOTS).filter((name) => !used.includes(`/image/tutorial/${name}.jpg`))).toEqual([]);
 	});
 
+	it('the live viewer plays a whole game, without the names of who played it', () => {
+		const { settings, frames, source } = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/viewer/sample-game.json'), 'utf8'));
+		expect([frames[0].frame, frames.length > 3 * 3600]).toEqual([-123, true]);
+		expect(settings.players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
+		expect(source).toMatch(/^Replay \d \[[WL]\]\.slp$/);
+		const plays = SITE_FEATURES.flatMap(({ plays: p }) => (!p ? [] : 'only' in p ? p.only : [p.start]));
+		expect(plays.length && plays.every((at) => at > -123 && at < frames.at(-1).frame)).toBe(true);
+		expect(SITE_FEATURES.filter((x) => x.embed === 'liveViewer' && !x.plays)).toEqual([]);
+	});
+
 	it('the live viewer page has its build and the SlippiLab license', () => {
 		expect(fs.existsSync(path.join(ROOT, 'docs/viewer/viewer.js'))).toBe(true);
 		expect(fs.existsSync(path.join(ROOT, 'docs/viewer/sample-game.json'))).toBe(true);
@@ -42,9 +52,24 @@ describe('site feature pages', () => {
 	});
 
 	it('every picture, page and file the pages name is there', () => {
-		const named = PAGES.flatMap((f) => [...read(f).matchAll(/(?:src|href)="(?![a-z]+:|#)([^"#?]+)/g)].map(([, to]) => path.join(path.dirname(f), decodeURI(to))));
+		const named = PAGES.flatMap((f) => [...read(f).matchAll(/(?:src|href|poster)="(?![a-z]+:|#)([^"#?]+)/g)].map(([, to]) => path.join(path.dirname(f), decodeURI(to))));
 		expect(named.length).toBeGreaterThan(50);
 		expect([...new Set(named)].filter((to) => !fs.existsSync(path.join(ROOT, to)))).toEqual([]);
+	});
+
+	it("a film's steps begin with it and come in order, all of them inside it", () => {
+		const films = SITE_FEATURES.filter((f) => f.film);
+		expect(films.length).toBeGreaterThan(0);
+		for (const f of films) {
+			const file = fs.readFileSync(path.join(ROOT, 'docs/film', `${f.id}.mp4`));
+			const head = file.indexOf('mvhd') + 4; // version 0: made, changed, units a second, length
+			const seconds = file.readUInt32BE(head + 16) / file.readUInt32BE(head + 12);
+			const at = f.film!.map((s) => s.at);
+			expect(at[0]).toBe(0);
+			expect(at).toEqual([...at].sort((a, b) => a - b));
+			expect(at[at.length - 1]).toBeLessThan(seconds);
+			expect(file.length).toBeLessThan(6 * 1024 * 1024);
+		}
 	});
 
 	it('the pages and the landing-page cards are generated', () => {

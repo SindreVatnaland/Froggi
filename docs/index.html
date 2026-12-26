@@ -20,7 +20,7 @@
 </head>
 <body>
 
-<header class="topbar"><div class="wrap"><a class="brand" href="./"><img src="icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub</a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="#download">Download</a></div></header>
+<header class="topbar"><div class="wrap"><a class="brand" href="./"><img src="icon.png" alt="" />Froggi</a><a class="quiet" href="https://github.com/SindreVatnaland/Froggi">GitHub<span class="stars" hidden></span></a><a class="quiet" href="https://discord.gg/rX7aQmbrEa">Discord</a><a class="btn btn-main" href="#download">Download</a></div></header>
 
 <main class="wrap">
   <section class="hero" id="download">
@@ -63,11 +63,11 @@
         <a class="row" href="features/singles-doubles.html"><span class="grow"><b>Singles &amp; doubles</b><span class="note">Every element works for all four players.</span></span></a>
       </div>
       <div class="view" aria-hidden="true">
-        <a href="features/live-overlays.html" tabindex="-1"><img src="image/site/live-overlays/editor.png" alt="" loading="lazy" /></a>
-        <a href="features/obs-one-click.html" tabindex="-1" hidden><img src="image/tutorial/integrate-obs/obs-live-preview.png" alt="" loading="lazy" /></a>
-        <a href="features/game-window.html" tabindex="-1" hidden><img src="image/site/game-window/hud.png" alt="" loading="lazy" /></a>
-        <a href="features/highlights.html" tabindex="-1" hidden><img src="image/site/highlights/moment.png" alt="" loading="lazy" /></a>
-        <a href="features/singles-doubles.html" tabindex="-1" hidden><img src="image/site/singles-doubles/doubles.png" alt="" loading="lazy" /></a>
+        <a href="features/live-overlays.html" tabindex="-1"><div class="pic"><img src="image/site/live-overlays/editor.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Live overlays</b><span class="btn">Read more</span></div></a>
+        <a href="features/obs-one-click.html" tabindex="-1" hidden><div class="pic"><img src="image/tutorial/integrate-obs/obs-live-preview.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">OBS in one click</b><span class="btn">Read more</span></div></a>
+        <a href="features/game-window.html" tabindex="-1" hidden><div class="pic"><img src="image/site/game-window/hud.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">On the game window</b><span class="btn">Read more</span></div></a>
+        <a href="features/highlights.html" tabindex="-1" hidden><div class="pic"><img src="image/site/highlights/moment.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Highlights</b><span class="btn">Read more</span></div></a>
+        <a href="features/singles-doubles.html" tabindex="-1" hidden><div class="pic"><img src="image/site/singles-doubles/doubles.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Singles &amp; doubles</b><span class="btn">Read more</span></div></a>
       </div>
     </div>
   </section>
@@ -79,34 +79,31 @@
       <p class="sent">Watch me play! <u>nova.example/live</u></p>
       <a class="btn" href="features/share-live-game.html">See more</a>
     </div>
-    <figure><div class="browser"><p class="bar"><span class="address">nova.example/live</span></p><div class="viewer" data-froggi-viewer></div></div><figcaption>A sample game. Your friend sees yours while you play it.</figcaption></figure>
+    <figure><div class="browser"><p class="bar"><span class="address">nova.example/live</span></p><div class="viewer" data-froggi-viewer data-start="8390"></div></div><figcaption>A whole game, drawn as it was played. Your friend sees yours while you play it.</figcaption></figure>
   </section>
 
   <section class="features">
     <h2>Build with AI</h2>
+    <p class="lead">Ask Claude or ChatGPT right beside the app, or connect the AI app you already use.</p>
     <div class="pair">
       <div class="frame">
         <a class="row on" href="features/ai-chat.html#colors"><span class="grow"><b>Make me a scoreboard in purple and mint.</b><span class="note">A scoreboard in your colors</span></span></a>
         <a class="row" href="features/ai-chat.html#drawing"><span class="grow"><b>Can you build what I drew?</b><span class="note">Your drawing as a real overlay</span></span></a>
-        <a class="row" href="features/ai-chat.html#light"><span class="grow"><b>Turn the light in my room red on my last stock.</b><span class="note">A flow for your lights</span></span></a>
+        <a class="row" href="features/ai-chat.html#discord"><span class="grow"><b>Post our result on Discord after every set.</b><span class="note">A flow that posts for you</span></span></a>
+        <a class="row" href="features/ai-chat.html#fix"><span class="grow"><b>My overlay is empty after a game. Can you fix that?</b><span class="note">Quick fixes</span></span></a>
         <a class="row" href="features/ai-chat.html#set"><span class="grow"><b>Game 2 was won by Nova.</b><span class="note">The right score, everywhere</span></span></a>
         <a class="row" href="features/ai-chat.html#falco"><span class="grow"><b>How do I do against Falco?</b><span class="note">Answers from your own games</span></span></a>
-        <a class="row" href="features/ai-chat.html#discord"><span class="grow"><b>Post our result on Discord after every set.</b><span class="note">A flow that posts for you</span></span></a>
       </div>
       <div class="view" aria-hidden="true">
-        <a href="features/ai-chat.html#colors" tabindex="-1"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Make me a scoreboard in purple and mint.</p><p>Done. Characters, names and score stand beside your game.</p></div></div><img class="result" src="image/site/ai-chat/colors.jpg" alt="A scoreboard in your colors" loading="lazy" /></div></a>
-        <a href="features/ai-chat.html#drawing" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine"><img src="image/site/ai-chat/sketch.png" alt="A drawing of an overlay" />Can you build what I drew?</p><p>Here it is, with live names, stocks, percent and score.</p></div></div><img class="result" src="image/site/ai-chat/drawing.jpg" alt="Your drawing as a real overlay" loading="lazy" /></div></a>
-        <a href="features/ai-chat.html#light" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">ChatGPT<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Turn the light in my room red on my last stock.</p><p>Done. One stock left, and your light turns red.</p></div></div><img class="result" src="image/site/ai-chat/light.png" alt="A flow for your lights" loading="lazy" /></div></a>
-        <a href="features/ai-chat.html#set" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Game 2 was won by Nova.</p><p>Fixed. Nova leads 2-0, on stream too.</p></div></div><img class="result" src="image/site/ai-chat/set.png" alt="The right score, everywhere" loading="lazy" /></div></a>
-        <a href="features/ai-chat.html#falco" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">How do I do against Falco?</p><p>You won 37 of 64 games, that is 58%. Battlefield is your best stage.</p><p class="mine">Show that on my waiting screen.</p><p>Done.</p></div></div><img class="result" src="image/site/ai-chat/falco.jpg" alt="Answers from your own games" loading="lazy" /></div></a>
-        <a href="features/ai-chat.html#discord" tabindex="-1" hidden><div class="example"><div class="chat"><p class="ai">ChatGPT<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Post our result on Discord after every set.</p><p>Done. Your channel gets the score and a picture of the stats.</p></div></div><img class="result" src="image/site/ai-chat/discord.png" alt="A flow that posts for you" loading="lazy" /></div></a>
+        <a href="features/ai-chat.html#colors" tabindex="-1"><div class="pic"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Make me a scoreboard in purple and mint.</p><p>Done. Characters, names and score stand beside your game.</p></div></div><img class="result" src="image/site/ai-chat/colors.jpg" alt="A scoreboard in your colors" loading="lazy" /></div></div><div class="row"><b class="grow">A scoreboard in your colors</b><span class="btn">Read more</span></div></a>
+        <a href="features/ai-chat.html#drawing" tabindex="-1" hidden><div class="pic"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine"><img src="image/site/ai-chat/sketch.png" alt="A drawing of an overlay" />Can you build what I drew?</p><p>Here it is, with live names, stocks, percent and score.</p></div></div><img class="result" src="image/site/ai-chat/drawing.jpg" alt="Your drawing as a real overlay" loading="lazy" /></div></div><div class="row"><b class="grow">Your drawing as a real overlay</b><span class="btn">Read more</span></div></a>
+        <a href="features/ai-chat.html#discord" tabindex="-1" hidden><div class="pic"><div class="example"><div class="chat"><p class="ai">ChatGPT<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Post our result on Discord after every set.</p><p>Done. Your channel gets the score and a picture of the stats.</p></div></div><img class="result" src="image/site/ai-chat/discord.png" alt="A flow that posts for you" loading="lazy" /></div></div><div class="row"><b class="grow">A flow that posts for you</b><span class="btn">Read more</span></div></a>
+        <a href="features/ai-chat.html#fix" tabindex="-1" hidden><div class="pic"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">My overlay is empty after a game. Can you fix that?</p><p>It had nothing for that moment. Now it shows the stats of the game.</p></div></div><img class="result" src="image/site/ai-chat/fix.jpg" alt="Quick fixes" loading="lazy" /></div></div><div class="row"><b class="grow">Quick fixes</b><span class="btn">Read more</span></div></a>
+        <a href="features/ai-chat.html#set" tabindex="-1" hidden><div class="pic"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">Game 2 was won by Nova.</p><p>Fixed. Nova leads 2-0, on stream too.</p></div></div><img class="result" src="image/site/ai-chat/set.png" alt="The right score, everywhere" loading="lazy" /></div></div><div class="row"><b class="grow">The right score, everywhere</b><span class="btn">Read more</span></div></a>
+        <a href="features/ai-chat.html#falco" tabindex="-1" hidden><div class="pic"><div class="example"><div class="chat"><p class="ai">Claude<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></p><div class="talk"><p class="mine">How do I do against Falco?</p><p>You won 37 of 64 games, that is 58%. Battlefield is your best stage.</p><p class="mine">Show that on my waiting screen.</p><p>Done.</p></div></div><img class="result" src="image/site/ai-chat/falco.jpg" alt="Answers from your own games" loading="lazy" /></div></div><div class="row"><b class="grow">Answers from your own games</b><span class="btn">Read more</span></div></a>
       </div>
     </div>
-    <div class="frame pages">
-      <a class="row" href="features/ai-chat.html"><span class="grow"><b>AI chat</b><span class="note">Claude, ChatGPT and others right beside the app. Ask in your own words.</span></span></a>
-      <a class="row" href="features/mcp-server.html"><span class="grow"><b>Built-in MCP server</b><span class="note">Build overlays, flows and your OBS setup from the AI app you already use, like Claude, Cursor or VS Code.</span></span></a>
-      <a class="row" href="features/ai-fixes.html"><span class="grow"><b>Quick fixes</b><span class="note">Your AI reads Froggi's logs and helps you fix things fast.</span></span></a>
-    </div>
+    <a class="btn" href="features/ai-chat.html">See more</a>
   </section>
 
   <section class="features">
@@ -118,9 +115,9 @@
         <a class="row" href="features/remote-control.html"><span class="grow"><b>Remote tournament control</b><span class="note">Run your sets from your phone, at the venue or from anywhere.</span></span></a>
       </div>
       <div class="view" aria-hidden="true">
-        <a href="features/stage-striking.html" tabindex="-1"><img src="image/tutorial/tournament/phone-striking.jpg" alt="" loading="lazy" /></a>
-        <a href="features/tournament-dashboard.html" tabindex="-1" hidden><img src="image/site/tournament-dashboard/dashboard.png" alt="" loading="lazy" /></a>
-        <a href="features/remote-control.html" tabindex="-1" hidden><img src="image/site/remote-control/dashboard-phone.png" alt="" loading="lazy" /></a>
+        <a href="features/stage-striking.html" tabindex="-1"><div class="pic"><img src="image/tutorial/tournament/phone-striking.jpg" alt="" loading="lazy" /></div><div class="row"><b class="grow">Stage striking on phones</b><span class="btn">Read more</span></div></a>
+        <a href="features/tournament-dashboard.html" tabindex="-1" hidden><div class="pic"><img src="image/site/tournament-dashboard/dashboard.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Tournament dashboard</b><span class="btn">Read more</span></div></a>
+        <a href="features/remote-control.html" tabindex="-1" hidden><div class="pic"><img src="image/site/remote-control/dashboard-phone.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Remote tournament control</b><span class="btn">Read more</span></div></a>
       </div>
     </div>
   </section>
@@ -129,14 +126,14 @@
     <h2>Automate &amp; play</h2>
     <div class="pair">
       <div class="frame">
-        <a class="row on" href="features/flows.html"><span class="grow"><b>Flows</b><span class="note">React to the game: switch scenes, control OBS, call webhooks.</span></span></a>
+        <a class="row on" href="features/flows.html"><span class="grow"><b>Flows</b><span class="note">When something happens in your game, Froggi does the rest: OBS, clips, recordings, Discord.</span></span></a>
         <a class="row" href="features/minigames.html"><span class="grow"><b>Minigames</b><span class="note">Bingo and Iron Man, solo or online with a friend.</span></span></a>
         <a class="row" href="features/discord-rich-presence.html"><span class="grow"><b>Discord Rich Presence</b><span class="note">Your Discord shows the game, score and rank. Friends join your minigame lobby in one click.</span></span></a>
       </div>
       <div class="view" aria-hidden="true">
-        <a href="features/flows.html" tabindex="-1"><img src="image/site/flows/stock-lights.png" alt="" loading="lazy" /></a>
-        <a href="features/minigames.html" tabindex="-1" hidden><img src="image/site/minigames/bingo.png" alt="" loading="lazy" /></a>
-        <a href="features/discord-rich-presence.html" tabindex="-1" hidden><div class="dc-card"><div class="dc-banner"></div><div class="dc-avatar">Y</div><div class="dc-name">You<span>you</span></div><div class="dc-activity"><p class="dc-label">Playing</p><div class="dc-row"><div class="dc-art"><img src="image/stages/31.png" alt="" /><img class="dc-badge" src="image/rank-icons/GOLD%202.svg" alt="" /></div><div class="dc-text"><b>Melee</b><span>Ranked - In Game</span><span>FROG#123 (1 - 0) TOAD#456</span><span class="dc-time">07:42 left</span></div></div><div class="dc-button">FROG - Falco - 3 - 42%</div><div class="dc-button">TOAD - Marth - 2 - 87%</div></div></div></a>
+        <a href="features/flows.html" tabindex="-1"><div class="pic"><img src="image/site/ai-chat/discord.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Flows</b><span class="btn">Read more</span></div></a>
+        <a href="features/minigames.html" tabindex="-1" hidden><div class="pic"><img src="image/site/minigames/bingo.png" alt="" loading="lazy" /></div><div class="row"><b class="grow">Minigames</b><span class="btn">Read more</span></div></a>
+        <a href="features/discord-rich-presence.html" tabindex="-1" hidden><div class="pic"><div class="dc-card"><div class="dc-banner"></div><div class="dc-avatar">Y</div><div class="dc-name">You<span>you</span></div><div class="dc-activity"><p class="dc-label">Playing</p><div class="dc-row"><div class="dc-art"><img src="image/stages/31.png" alt="" /><img class="dc-badge" src="image/rank-icons/GOLD%202.svg" alt="" /></div><div class="dc-text"><b>Melee</b><span>Ranked - In Game</span><span>FROG#123 (1 - 0) TOAD#456</span><span class="dc-time">07:42 left</span></div></div><div class="dc-button">FROG - Falco - 3 - 42%</div><div class="dc-button">TOAD - Marth - 2 - 87%</div></div></div></div><div class="row"><b class="grow">Discord Rich Presence</b><span class="btn">Read more</span></div></a>
       </div>
     </div>
   </section>
@@ -148,7 +145,7 @@
     <div class="frame">
       <div class="row"><span class="grow"><b>Made in spare time</b><span class="note">A coffee keeps it going.</span></span><a class="bmc" href="https://buymeacoffee.com/sindrevatnw"><img src="bmc-cup.svg" alt="" />Buy me a coffee</a></div>
       <div class="row"><span class="grow"><b>Questions and ideas</b><span class="note">Talk to us and other players on Discord.</span></span><a class="btn" href="https://discord.gg/rX7aQmbrEa">Join Discord</a></div>
-      <div class="row" id="dl-row" hidden><span class="grow"><b id="dl-count"></b><span class="note" id="dl-each"></span></span><a class="btn" href="https://github.com/SindreVatnaland/Froggi">See it on GitHub</a></div>
+      <div class="row"><span class="grow"><b id="dl-count">Froggi on GitHub</b><span class="note">Every version, and what is new in it.</span></span><a class="btn" href="https://github.com/SindreVatnaland/Froggi">See it on GitHub</a></div>
     </div>
   </section>
 </main>
@@ -211,17 +208,13 @@
 
 <script>
   // Installer downloads (.exe + .dmg + .AppImage, every release, auto-updates included), counted every 6 hours by
-  // .github/workflows/download-count.yml into the `stats` branch: the same files the README badges read.
+  // .github/workflows/download-count.yml into the `stats` branch: the file the README's badge reads. Only the total (user, 2026-12-26).
   (async function () {
-    const STATS = 'https://raw.githubusercontent.com/SindreVatnaland/Froggi/stats/';
-    const read = (file) => fetch(STATS + file).then((r) => (r.ok ? r.json() : null)).then((j) => j?.message).catch(() => null);
-    const [total, win, mac, linux] = await Promise.all(['downloads', 'downloads-windows', 'downloads-macos', 'downloads-linux'].map((f) => read(f + '.json')));
-    if (!total) return;
-    document.getElementById('dl-count').textContent = total + ' downloads';
-    document.getElementById('dl-each').textContent = [['Windows', win], ['macOS', mac], ['Linux', linux]].filter(([, n]) => n).map(([os, n]) => os + ' ' + n).join(', ');
-    document.getElementById('dl-row').hidden = false;
+    const total = await fetch('https://raw.githubusercontent.com/SindreVatnaland/Froggi/stats/downloads.json').then((r) => (r.ok ? r.json() : null)).then((j) => j?.message).catch(() => null);
+    if (total) document.getElementById('dl-count').textContent = total + ' downloads';
   })();
 </script>
 
+<script src="stars.js" defer></script>
 </body>
 </html>

@@ -11,7 +11,7 @@ export const aiAssistantTutorial: Tutorial = {
 			title: 'What it does',
 			blocks: [
 				{ type: 'text', text: 'Connect an AI like **Claude** to Froggi and it sees your running app: overlays, OBS, flows and logs. Then ask in plain words:' },
-				{ type: 'list', items: ['*"Build me an Ultimate-style HUD for a 4:3 game window."*', '*"Make a flow that flashes my lights when I lose my last stock."*', '*"Set up stage striking for a doubles set."*', '*"Add my overlay to OBS."*'] },
+				{ type: 'list', items: ['*"Build me an Ultimate-style HUD for a 4:3 game window."*', '*"Make a flow that posts every result on Discord."*', '*"Set up stage striking for a doubles set."*', '*"Add my overlay to OBS."*'] },
 				{ type: 'text', text: 'It explains first and changes things when you ask.' },
 			],
 		},

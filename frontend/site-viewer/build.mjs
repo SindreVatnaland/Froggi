@@ -1,6 +1,7 @@
-// `npm run site:viewer`: builds the site viewer (vite.config.ts) and copies what it plays — the sample clip, plus the
-// animation data and stock icons of the characters in it, its stage's picture, and where hands are — into docs/viewer/.
-import { execSync } from 'child_process';
+// `npm run site:viewer`: builds the site viewer (vite.config.ts) and puts what it plays into docs/viewer/: a whole game
+// (one of the test games, without names), the animation data and stock icons of the characters in it, its stage's
+// picture, and where hands are.
+import { execFileSync, execSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -15,15 +16,16 @@ const copy = (rel, to = rel) => {
 	fs.mkdirSync(path.dirname(dest), { recursive: true });
 	fs.copyFileSync(path.join(STATIC, rel), dest);
 };
-copy('demo/sample-game.json', 'sample-game.json');
+const root = path.join(here, '../..'), GAME = 'test/sample-games/direct-set-2/Replay 2 [W].slp'; // Captain Falcon against Peach on Battlefield, 4:05
+execFileSync('node', ['scripts/extract-demo-replay.js', GAME, '-123', '99999', path.join(OUT, 'sample-game.json')], { cwd: root, stdio: ['ignore', 'inherit', 'ignore'] });
 copy('animations/hands.zip');
-const clip = JSON.parse(fs.readFileSync(path.join(STATIC, 'demo/sample-game.json'), 'utf8'));
-copy(`image/stages/${clip.settings.stageId}.png`);
-for (const rank of ['DIAMOND 2', 'MASTER 1']) copy(`image/rank-icons/${rank}.svg`); // ReplayDemo's RANKS
+const { settings } = JSON.parse(fs.readFileSync(path.join(OUT, 'sample-game.json'), 'utf8'));
+copy(`image/stages/${settings.stageId}.png`);
+for (const rank of ['DIAMOND 2', 'MASTER 1']) copy(`image/rank-icons/${rank}.svg`); // ReplayDemo's RANKED
 // Same order as animationCache.ts (external character id → zip).
 const src = fs.readFileSync(path.join(here, '../src/lib/utils/viewer/animationCache.ts'), 'utf8');
 const zips = [...src.matchAll(/'\/animations\/([a-zA-Z]+\.zip)'/g)].map((m) => m[1]);
-for (const id of new Set(clip.settings.players.map((p) => p.characterId))) {
+for (const id of new Set(settings.players.map((p) => p.characterId))) {
 	copy(`animations/${zips[id]}`);
 	copy(`image/characters/${id}/0/stock.png`);
 }

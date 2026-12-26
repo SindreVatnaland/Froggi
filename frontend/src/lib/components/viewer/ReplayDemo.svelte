@@ -34,6 +34,10 @@
 		stageEdge?: boolean;
 		/** The stage's picture, blurred, behind the game. */
 		stageBehind?: boolean;
+		/** The game's frame it begins at. After the end it goes on from the first. */
+		start?: number;
+		/** Only these frames, again and again. */
+		only?: [number, number];
 	}
 
 	let {
@@ -45,7 +49,9 @@
 		hud = false,
 		ownColors = false,
 		stageEdge = false,
-		stageBehind = true
+		stageBehind = true,
+		start,
+		only
 	}: Props = $props();
 
 	interface DemoData {
@@ -58,6 +64,8 @@
 	let data = $state.raw<DemoData | null>(null);
 	let index = $state(0);
 	let playing = $state(false);
+	let wide = $state(16);
+	let high = $state(9);
 	let frameByNumber = new Map<number, ViewerFrame>();
 
 	let raf: number | null = null;
@@ -65,7 +73,7 @@
 	let acc = 0;
 	const FRAME_MS = 1000 / 60;
 	/** As a ranked game looks, made up. */
-	const RANKS = { 0: { rank: 'DIAMOND 2', rating: 2104 }, 1: { rank: 'MASTER 1', rating: 2232 } };
+	const RANKED = { p1Name: 'Nova', p2Name: 'Kite', ranks: { 0: { rank: 'DIAMOND 2', rating: 2104 }, 1: { rank: 'MASTER 1', rating: 2232 } } };
 
 	const getStateOnFrame = (playerIndex: number, frameNumber: number): ViewerPlayerState | undefined => {
 		const f = frameByNumber.get(frameNumber);
@@ -114,7 +122,9 @@
 			const res = await fetch(src);
 			const json = (await res.json()) as DemoData;
 			frameByNumber = new Map(json.frames.map((f) => [f.frame ?? 0, f]));
-			data = json;
+			const { frames } = json, at = (f: ViewerFrame) => f.frame ?? 0;
+			data = only ? { ...json, frames: frames.filter((f) => at(f) >= only[0] && at(f) <= only[1]) } : json;
+			if (start !== undefined) index = Math.max(0, frames.findIndex((f) => at(f) >= start));
 			prefetchAnimations(
 				json.settings.players
 					.filter(Boolean)
@@ -131,7 +141,7 @@
 </script>
 
 <div class="replay-demo">
-	<div class="replay-stage" class:dark={stageBehind}>
+	<div class="replay-stage" class:dark={stageBehind} bind:clientWidth={wide} bind:clientHeight={high}>
 		{#if stageBehind}<StageBehind stageId={data?.settings.stageId} />{/if}
 		{#if data && current}
 			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} {ownColors} stageEdge={stageEdge || stageBehind} />
@@ -141,7 +151,8 @@
 					frame={current}
 					p1Index={data.settings.players?.[0]?.playerIndex ?? 0}
 					p2Index={data.settings.players?.[1]?.playerIndex ?? 1}
-					{...(hud === true ? { ranks: RANKS } : hud)}
+					upright={high > wide}
+					{...(hud === true ? RANKED : hud)}
 				/>
 			{/if}
 		{:else}

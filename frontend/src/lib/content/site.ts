@@ -64,6 +64,13 @@ export interface ChatExample {
 	picture: string;
 }
 
+/** One part of a feature's film: the second it begins, and what it says there. */
+export interface FilmStep {
+	at: number;
+	title: string;
+	note: string;
+}
+
 export interface SiteFeature {
 	id: string;
 	title: string;
@@ -77,6 +84,8 @@ export interface SiteFeature {
 	 * by `npm run site:viewer`); `discordCards` = Discord profile cards showing what Froggi's Rich Presence sends.
 	 */
 	embed?: 'liveViewer' | 'discordCards';
+	/** What the live viewer plays of its game, in frames: the whole game from `start` on, or `only` a moment. */
+	plays?: { start: number } | { only: [number, number] };
 	/** The live part stands in a browser with this made-up address, and has a part of its own on the landing page. */
 	address?: string;
 	/** What stands under the live part. */
@@ -85,6 +94,12 @@ export interface SiteFeature {
 	cover?: string;
 	/** What people can ask an AI here, as they write it: shown instead of a picture. */
 	asks?: string[];
+	/** The feature's film, which stands on its page in place of its `shots` (those are then the picture beside the landing page's list) (docs/film/<id>.mp4 and .jpg, by hand, without sound) and its steps: a list beside it that says where it is and takes it there. */
+	film?: FilmStep[];
+	/** What else one can build here: when this happens, Froggi does that. */
+	ideas?: [when: string, then: string][];
+	/** What there is to choose or to show here: a heading and rows of a name and one short line. */
+	more?: { title: string; rows: [name: string, note: string][] };
 	/** Chats with what came out: the whole page, and the landing page's list with the feature's section. */
 	examples?: ChatExample[];
 }
@@ -104,10 +119,30 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'live-overlays',
 				title: 'Live overlays',
 				card: 'Percent, stocks, rank, win chance and more. Build your own or start from a demo.',
+				film: [
+					{ at: 0, title: 'Make your own HUD', note: 'Put it together piece by piece while the game runs.' },
+					{ at: 2.75, title: 'Add what you like', note: 'Score, timer, percents, stocks and the recent games.' },
+					{ at: 13.75, title: 'A player radar', note: 'See where a player is, also far off the stage.' },
+					{ at: 17.75, title: 'Controller inputs', note: 'Every press, right beside the percents.' },
+					{ at: 25, title: 'Before the set', note: 'Players strike on their phones, and your viewers follow.' },
+					{ at: 30, title: 'After every game', note: 'The numbers of both players, and the best moment once more.' },
+					{ at: 39.5, title: 'The final standings', note: 'How the tournament ended, at a glance.' },
+				],
+				more: {
+					title: 'What you can show',
+					rows: [
+						['Ranks and ratings', 'Your Slippi rank, and how it moves.'],
+						['Win chance', 'Who is ahead in the game and in the set.'],
+						['Combos and stats', 'Damage, neutral wins, edgeguards and more.'],
+						['Your own art', 'Pictures, videos, fonts and character art.'],
+						['Movement', 'Elements that come, go and react to a hit.'],
+						['Ready-made overlays', 'HUD, score, stats, striking, doubles and more to start from.'],
+					],
+				},
 				shots: [
 					{ id: 'editor', caption: 'The overlay editor: your layers on the left, the overlay in the middle, its settings on the right.', page: { messages: [{ OverlayDuplicate: ['rank-preview'] }], route: '/obs/overlay', width: 1440, height: 900, waitMs: 3000, clicks: [{ text: 'Rank - copy' }, { text: 'Edit' }, { text: 'Menu' }, { text: 'Rank your rank text' }] } },
 				],
-				intro: [{ tutorial: 'new-overlay', pages: ['What you can build'] }],
+				intro: [],
 			},
 			{
 				id: 'obs-one-click',
@@ -131,6 +166,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'Highlights',
 				card: 'The best moments of each game, set and day, as video or redrawn from the replay.',
 				embed: 'liveViewer',
+				plays: { only: [10690, 11250] }, // two KOs, one by each
 				embedCaption: 'A moment drawn from the replay, as your viewers see it between games.',
 				cover: '/image/site/highlights/moment.png',
 				shots: [],
@@ -140,10 +176,27 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'singles-doubles',
 				title: 'Singles & doubles',
 				card: 'Every element works for all four players.',
+				film: [
+					{ at: 0, title: 'Two teams on your stream', note: 'Every player has their own character, stocks and percent.' },
+					{ at: 4.8, title: 'One phone per team', note: 'A team picks both characters on one phone, hidden until everybody is ready.' },
+					{ at: 12, title: 'The score counts itself', note: 'The last stock falls, and the team has its point.' },
+					{ at: 16.8, title: 'Stats for all four', note: 'Damage and KOs of every player after the game.' },
+				],
+				more: {
+					title: 'Show what you like',
+					rows: [
+						['Every player', 'Tag, character, stocks, percent and controller.'],
+						['Both teams', 'Names, team stocks and the set score.'],
+						['Stage striking for teams', 'Two phones, four players, one order.'],
+						['Win chance', 'Which team is ahead, as it changes.'],
+						['Fight stats', 'Combos, damage and KOs, live and after the game.'],
+						['Ready to use', 'A doubles overlay for 4:3 games and one for 73:60.'],
+					],
+				},
 				shots: [
 					{ id: 'doubles', caption: 'The Doubles demo: characters, teams, score, stocks and percent for all four players.', overlay: { id: 'doubles', scene: 'inGame', replay: 'latest', atSeconds: 40 } },
 				],
-				intro: [{ topic: 'overlay-doubles' }],
+				intro: [],
 			},
 		],
 	},
@@ -156,7 +209,8 @@ export const SITE_SECTIONS: SiteSection[] = [
 				card: 'Send a friend a link and they watch your game live in their browser.',
 				embed: 'liveViewer',
 				address: 'nova.example/live',
-				embedCaption: 'A sample game. Your friend sees yours while you play it.',
+				plays: { start: 8390 }, // 10 s before the first KO
+				embedCaption: 'A whole game, drawn as it was played. Your friend sees yours while you play it.',
 				shots: [],
 				intro: [],
 			},
@@ -169,31 +223,25 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'ai-chat',
 				title: 'AI chat',
 				card: 'Claude, ChatGPT and others right beside the app. Ask in your own words.',
+				more: {
+					title: 'It fits how you work',
+					rows: [
+						['The AI app you already use', 'Froggi has a built-in MCP server for Claude, Cursor, VS Code and more.'],
+						['You decide', 'What your AI sees, and what it may change.'],
+						['It knows what went wrong', "Your AI reads Froggi's logs and helps you fix things fast."],
+						['Bugs and ideas', 'Your AI writes them down and sends them to the developer.'],
+					],
+				},
 				shots: [],
 				examples: [
 					{ id: 'colors', ai: 'Claude', talk: ['Make me a scoreboard in purple and mint.', 'Done. Characters, names and score stand beside your game.'], result: 'A scoreboard in your colors', picture: '/image/site/ai-chat/colors.jpg' },
 					{ id: 'drawing', ai: 'Claude', talk: ['Can you build what I drew?', 'Here it is, with live names, stocks, percent and score.'], file: '/image/site/ai-chat/sketch.png', result: 'Your drawing as a real overlay', picture: '/image/site/ai-chat/drawing.jpg' },
-					{ id: 'light', ai: 'ChatGPT', talk: ['Turn the light in my room red on my last stock.', 'Done. One stock left, and your light turns red.'], result: 'A flow for your lights', picture: '/image/site/ai-chat/light.png' },
+					{ id: 'discord', ai: 'ChatGPT', talk: ['Post our result on Discord after every set.', 'Done. Your channel gets the score and a picture of the stats.'], result: 'A flow that posts for you', picture: '/image/site/ai-chat/discord.png' },
+					{ id: 'fix', ai: 'Claude', talk: ['My overlay is empty after a game. Can you fix that?', 'It had nothing for that moment. Now it shows the stats of the game.'], result: 'Quick fixes', picture: '/image/site/ai-chat/fix.jpg' },
 					{ id: 'set', ai: 'Claude', talk: ['Game 2 was won by Nova.', 'Fixed. Nova leads 2-0, on stream too.'], result: 'The right score, everywhere', picture: '/image/site/ai-chat/set.png' },
 					{ id: 'falco', ai: 'Claude', talk: ['How do I do against Falco?', 'You won 37 of 64 games, that is 58%. Battlefield is your best stage.', 'Show that on my waiting screen.', 'Done.'], result: 'Answers from your own games', picture: '/image/site/ai-chat/falco.jpg' },
-					{ id: 'discord', ai: 'ChatGPT', talk: ['Post our result on Discord after every set.', 'Done. Your channel gets the score and a picture of the stats.'], result: 'A flow that posts for you', picture: '/image/site/ai-chat/discord.png' },
 				],
 				intro: [{ topic: 'ai-chat' }],
-			},
-			{
-				id: 'mcp-server',
-				title: 'Built-in MCP server',
-				card: 'Build overlays, flows and your OBS setup from the AI app you already use, like Claude, Cursor or VS Code.',
-				shots: [{ id: 'settings', caption: 'You decide what your AI sees and what it may change.', page: { route: '/settings', width: 1000, height: 480, scrollTo: 'AI assistant' } }],
-				intro: [{ tutorial: 'ai-assistant', pages: ['What it does'] }],
-			},
-			{
-				id: 'ai-fixes',
-				title: 'Quick fixes',
-				card: "Your AI reads Froggi's logs and helps you fix things fast.",
-				asks: ['My overlay is empty in OBS. What happened?', 'Why did the scene change in the middle of the game?', 'Send a crash report to the developer.'],
-				shots: [],
-				intro: [{ topic: 'troubleshooting-crash-reports' }],
 			},
 		],
 	},
@@ -204,26 +252,80 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'stage-striking',
 				title: 'Stage striking on phones',
 				card: 'Picks, strikes, bans and DSR, live on stream.',
+				film: [
+					{ at: 0, title: 'Send both players one link', note: 'Or let them scan the code. It works at the venue and online.' },
+					{ at: 3.88, title: 'They tap their names', note: 'That is all, and their phones are ready.' },
+					{ at: 7.06, title: 'Both pick a character', note: 'Hidden until both are ready, then shown to everyone at once.' },
+					{ at: 14.12, title: 'Rock, paper, scissors', note: 'Your viewers see the draw and who strikes first.' },
+					{ at: 19.76, title: 'They strike the stages', note: 'Every strike lands on your stream. Froggi keeps the order.' },
+					{ at: 26.12, title: 'One stage is left', note: 'Everybody knows where they play. Game on.' },
+				],
+				more: {
+					title: 'The rules run themselves',
+					rows: [
+						['Bans and counterpicks', 'After every game, in the right order.'],
+						['DSR', 'Froggi remembers who won where.'],
+						['A timer if you like one', '30 seconds, one minute or two.'],
+						['Undo', 'A wrong tap is taken back on the phone.'],
+						['Best of 3 or 5', 'Change it at any time.'],
+						['Doubles', 'One phone per team.'],
+					],
+				},
 				// The tournament tutorial's pictures show it.
 				cover: '/image/tutorial/tournament/phone-striking.jpg',
 				shots: [],
-				intro: [{ tutorial: 'tournament', pages: ['Players strike on their phones', 'Your stream follows along'] }],
+				intro: [],
 			},
 			{
 				id: 'tournament-dashboard',
 				title: 'Tournament dashboard',
 				card: 'Set score and names, with wins reported from the replays.',
+				film: [
+					{ at: 0, title: 'Pick a match from your bracket', note: 'Names, round and seeds are on your stream at once.' },
+					{ at: 5.65, title: 'The score counts itself', note: 'Froggi sees who won, and your bracket follows.' },
+					{ at: 12.71, title: 'Ban, pick, next game', note: 'The players do it on their phones between the games.' },
+					{ at: 25.41, title: 'Stats and the best moment', note: 'Your stream shows them right after the set.' },
+					{ at: 33.88, title: 'Send the result', note: 'One press, and the winner moves on in the bracket.' },
+				],
+				more: {
+					title: 'You stay in control',
+					rows: [
+						['Edit set', 'Names, sides and every game in one place.'],
+						['Act for a player', 'Click a stage for whoever has their turn.'],
+						['Undo and pause', 'Go a step back, or hold the phones for a moment.'],
+						['OBS beside it', 'Scenes, sources and volume on the same page.'],
+						['From your phone', 'The whole dashboard in your pocket.'],
+						['Best of 3 or 5', 'From the bracket, or as you like it.'],
+					],
+				},
 				shots: [
 					{ id: 'dashboard', caption: 'The Tournament dashboard.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 1000, height: 780 } },
 				],
-				intro: [{ tutorial: 'tournament', pages: ['You stay in control'] }],
+				intro: [],
 			},
 			{
 				id: 'remote-control',
 				title: 'Remote tournament control',
 				card: 'Run your sets from your phone, at the venue or from anywhere.',
+				film: [
+					{ at: 0, title: 'Change scenes from your phone', note: 'Press Break, and your viewers see the break.' },
+					{ at: 7.31, title: 'Fix the score in seconds', note: 'Edit set lists every game. Take out the friendly, and the stream is right again.' },
+					{ at: 21.92, title: 'Or online, from home', note: 'The same page in a browser, wherever you are.' },
+					{ at: 28.19, title: 'Everything follows along', note: 'Your phone, your computer and your stream always show the same.' },
+				],
+				more: {
+					title: 'All of it in your pocket',
+					rows: [
+						['Start the next set', 'Names, round and best of 3 or 5.'],
+						['Act for a player', 'Pick a character or strike a stage for them.'],
+						['OBS', 'Scenes, sources, volume and the replay buffer.'],
+						['Flows', 'Turn your automations on and off.'],
+						['Players strike by themselves', 'On their own phones, from one QR code.'],
+						['On your home screen', 'Froggi opens on the page you were on.'],
+					],
+				},
 				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 556, mobile: true } }],
-				intro: [{ topic: 'remote-tournament-control' }],
+				intro: [],
 			},
 		],
 	},
@@ -233,21 +335,50 @@ export const SITE_SECTIONS: SiteSection[] = [
 			{
 				id: 'flows',
 				title: 'Flows',
-				card: 'React to the game: switch scenes, control OBS, call webhooks.',
-				shots: [
-					{
-						id: 'stock-lights',
-						caption: 'A flow is a few cards: when you lose a stock, your lights flash.',
-						page: { route: '/obs/flows', width: 1280, height: 720, waitMs: 2000, clicks: [{ text: 'Use', near: 'Flash the lights when you lose a stock' }], until: '+ When' },
-					},
-					{ id: 'flows', caption: 'Ready-made flows to start from.', page: { route: '/obs/flows', width: 1000, height: 720 } },
+				card: 'When something happens in your game, Froggi does the rest: OBS, clips, recordings, Discord.',
+				film: [
+					{ at: 0, title: 'Your stream runs itself', note: 'The game ends and OBS shows the stats. Your hands stay on the controller.' },
+					{ at: 3.76, title: 'Pick what starts it', note: 'A game ends, a stock is lost, a set is over, a button on your controller.' },
+					{ at: 8.71, title: 'Pick what happens', note: 'OBS changes scene, saves a clip or starts recording. Discord gets a post.' },
+					{ at: 12.76, title: 'Turn it on', note: 'From now on it happens by itself, every game.' },
+					{ at: 17.98, title: 'Record every set', note: 'Each recording is named after the two players.' },
+					{ at: 28.65, title: 'Post the result', note: 'A picture of the final score lands in your Discord.' },
 				],
-				intro: [{ tutorial: 'flows', pages: ['What are flows?'] }],
+				ideas: [
+					['Your rank changes', 'Your new rank goes to Discord'],
+					['You hold L, R and D-pad down', 'The last seconds are saved as a clip'],
+					['A combo ends in a KO', 'It becomes a highlight for your stats screen'],
+					['Four players start a doubles game', 'OBS changes to your doubles scene'],
+					['The players have picked their characters', 'A picture of the matchup goes to Discord'],
+					['A game ends', 'An AI writes a line about it for your stream'],
+				],
+				cover: '/image/site/ai-chat/discord.png',
+				shots: [],
+				intro: [],
 			},
 			{
 				id: 'minigames',
 				title: 'Minigames',
 				card: 'Bingo and Iron Man, solo or online with a friend.',
+				film: [
+					{ at: 0, title: 'Bingo on your stream', note: 'Every tile is a challenge in Melee. Do it, and Froggi marks it.' },
+					{ at: 3.2, title: 'One full line wins', note: 'A row, a column or a diagonal.' },
+					{ at: 6.4, title: 'Race a friend', note: 'Same board, your own games. Theirs plays live on your stream.' },
+					{ at: 16, title: 'Four ways to win', note: 'Lines, the full board, lockout or row control.' },
+					{ at: 22.4, title: 'Iron Man', note: 'Win with every character. The first to finish takes the round.' },
+					{ at: 30.4, title: 'Join with a short code', note: 'Your friend types five letters, and you play.' },
+				],
+				more: {
+					title: 'Play it your way',
+					rows: [
+						['Your board', '3x3, 4x4 or 5x5, from easy to hard.'],
+						['Your viewers join in', 'Twitch chat votes to freeze, swap or change tiles.'],
+						['Your roster', '5 to 26 characters, picked by you or by chance.'],
+						['One loss and you start over', 'Iron Man as a challenge: win with everyone in a row.'],
+						['Best of 1, 3 or 5', 'A whole board or a whole Iron Man is one point.'],
+						['On stream at once', 'A ready-made overlay shows the board, both rosters and the score.'],
+					],
+				},
 				shots: [
 					{ id: 'bingo', caption: 'A Bingo board, as viewers see it on stream.', page: { route: '/minigames', width: 800, height: 800, clicks: [{ text: 'Bingo', partial: true }, { text: 'Start' }], then: '/obs/game-preview' } },
 					{
@@ -262,7 +393,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 						},
 					},
 				],
-				intro: [{ topic: 'bingo-rules' }, { topic: 'ironman-rules' }],
+				intro: [],
 			},
 			{
 				id: 'discord-rich-presence',
