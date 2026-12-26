@@ -11137,9 +11137,9 @@ function s6(e, { frame: t, owner: n }) {
 	};
 }
 // src/lib/utils/viewer/bodyArt.ts
-var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6 = (e, t, n, r = 4) => U(e, t - 1, t + r - 1) * (1 - U(e, n - r, n)), f6 = (e, t, n) => (r) => {
-	let i = d6(r.c, e, t);
-	return i > 0 ? n(r, i) : null;
+var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6 = (e, t, n, r = 4) => U(e, t - 1, t + r - 1) * (1 - U(e, n - r, n)), f6 = (e, t, n, r) => (i) => {
+	let a = d6(i.c, e, t, r);
+	return a > 0 ? n(i, a) : null;
 }, p6 = (e, t, n, r, i, a = 0) => Array.from({ length: e }, (e, o) => {
 	let s = (r / 22 + og(o)) % 1, c = Math.floor(r / 22 + og(o));
 	return G(X(4, 1.7 * Math.sin(Math.PI * s), .28, 90, (og(o * 7 + c) - .5) * t, a + (og(o * 3 + c * 5) - .5) * n + s * 2), o % 2 ? u6 : i);
@@ -11205,7 +11205,101 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 	y: 8,
 	opacity: n,
 	shapes: [W(X(10, 4 + 5 * U(e, 2, 8), .65, t * 5), c6[0]), G(X(8, 2.5 + 3.5 * U(e, 2, 8), .65, -t * 7), c6[1])]
-})), ab = f6(1, 20, ({ c: e, frame: t, middle: n }, r) => ({
+})), ab = (e, t, n = 0, r = 0) => [W(X(11, e, .84, t * 7, n, r), l6[0]), ...[
+	0,
+	1,
+	2
+].map((i) => q("light", K(gg(Array.from({ length: 7 }, (a, o) => {
+	let [s, c] = hg(e * (.12 + o * .1), -t * 15 + i * 120 + o * 24);
+	return [n + s, r + c];
+}), !1), l6[1], e * .13)))], ob = (e, t, n, r, i = 11) => f6(e, e + i, ({ c: a }) => {
+	let o = U(a, e + 3, e + i);
+	return {
+		x: t + 1.5 * o,
+		y: n,
+		shapes: ab(r * (1 - .75 * o) * (.7 + .3 * U(a, e - 1, e + 1)), a)
+	};
+}), sb = f6(18, 30, ({ c: e, frame: t }) => {
+	let n = U(e, 22, 30);
+	return {
+		x: 19.5 + 2 * n,
+		y: 8,
+		behind: !0,
+		shapes: [...t_(5.4 * (1 - .6 * n), 10, t, l6), ...ab(4.4 * (1 - .7 * n), e)]
+	};
+}), cb = f6(6, 36, ({ c: e, frame: t }, n) => {
+	let r = (t) => Array.from({ length: 12 }, (n, r) => {
+		let [i, a] = hg(1.2 + r * .85, e * 17 + t * 120 - r * 21);
+		return [i, a * .42];
+	});
+	return {
+		y: 20.5,
+		opacity: n,
+		shapes: [
+			q("color", G(J(11, 4.8), l6[0], .4)),
+			...[
+				0,
+				1,
+				2
+			].flatMap((e) => [
+				q("dark", K(gg(r(e), !1), l6[0], 2.1)),
+				K(gg(r(e), !1), l6[0], 1.6),
+				q("light", K(gg(r(e).slice(0, 8), !1), l6[1], .5))
+			]),
+			W(J(1.9, 1.3), u6),
+			...p6(6, 22, 9, t, l6[1])
+		]
+	};
+}), lb = (e, t) => e <= 59 ? t : e >= 61 ? -t : 0, ub = (e, t, n, r, i = 0) => f6(e, e + 9, ({ action: a, c: o, frame: s }) => {
+	let c = U(o, e + 2, e + 9), l = r * (1 - .7 * c) * (.7 + .3 * U(o, e - 1, e + 1));
+	return {
+		x: t + 1.5 * c,
+		y: n + lb(a, i),
+		shapes: [W(X(10, l, .62, s * 5), c6[0]), q("light", G(X(8, l * .6, .62, -s * 7), c6[1]))]
+	};
+}), db = (e, t) => {
+	let n = e.map(([e, n, r]) => ub(e, n, r, t));
+	return (t) => {
+		for (let r = n.length - 1; r >= 0; r--) if (t.c >= e[r][0]) return n[r](t);
+		return null;
+	};
+}, fb = (e, t, n, r, i, a = 0) => f6(e, t, ({ action: e, frame: t }, o) => ({
+	x: n,
+	y: r + lb(e, a),
+	opacity: o,
+	shapes: [-1.6, 1.6].flatMap((e, n) => {
+		let r = r_(i, 2.6, t + n * 8).replace(/[ML]([-\d.]+) ([-\d.]+)/g, (t, n, r) => `${t[0]}${n} ${V(+r + e)}`);
+		return [K(r, "#facc15", 1.3), K(r, u6, .45)];
+	})
+})), pb = (e, t, n, r, i, a) => f6(e, t, ({ c: e }, t) => ({
+	x: n,
+	y: r,
+	opacity: t,
+	shapes: [G(J(i / 2, a / 2), "#c4b5fd", .28), ...[
+		0,
+		1,
+		2,
+		3,
+		4
+	].map((t) => {
+		let n = Math.floor(e / 4) * 5 + t;
+		return q(t % 2 ? "light" : "color", G(X(4, 2.6 - e % 4 * .35, .25, t % 2 * 45, (og(n) - .5) * i * .85, (og(n + 60) - .5) * a * .85), t % 2 ? u6 : "#a78bfa"));
+	})]
+}), 2), mb = (e, t, n, r) => f6(e, t, ({ frame: e, middle: t }, i) => ({
+	y: r ?? t,
+	opacity: i,
+	shapes: [
+		G(Y(n * .75), "#60a5fa", .25),
+		K(i_(8, n * .4, n, e), "#93c5fd", 1),
+		K(i_(8, n * .4, n * .9, e), u6, .4)
+	]
+})), hb = f6(3, 14, ({ c: e, middle: t }, n) => ({
+	x: 8,
+	y: t - 1,
+	turn: 30 - 60 * U(e, 4, 9),
+	opacity: n,
+	shapes: [W("M-4 -9Q9 -4 2 10Q4 0 -4 -9Z", l6[0]), q("light", G("M-1 -6Q6 -2 2 7Q3 0 -1 -6Z", l6[1]))]
+})), gb = f6(1, 20, ({ c: e, frame: t, middle: n }, r) => ({
 	y: n,
 	opacity: r,
 	shapes: [
@@ -11213,11 +11307,11 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		K(i_(8, 4, 15, t), "#facc15", 1.1),
 		K(i_(8, 4, 14, t), u6, .4)
 	]
-})), ob = ({ frame: e, middle: t }) => ({
+})), _b = ({ frame: e, middle: t }) => ({
 	y: t,
 	behind: !0,
 	shapes: [q("color", G(Y(7), "#fde047", .35)), K(i_(6, 5, 10, e), "#facc15", .6)]
-}), sb = ({ c: e, frame: t, middle: n }) => {
+}), e8 = ({ c: e, frame: t, middle: n }) => {
 	let r = U(e, 4, 40);
 	return r ? {
 		y: n,
@@ -11228,7 +11322,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 			...p6(6, 18, 20, t, "#c4b5fd")
 		]
 	} : null;
-}, cb = ({ c: e, frame: t, middle: n }) => {
+}, t8 = ({ c: e, frame: t, middle: n }) => {
 	let r = U(e, 0, 24);
 	return r < 1 ? {
 		y: n,
@@ -11239,11 +11333,11 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 			...p6(6, 18, 20, t, "#c4b5fd")
 		]
 	} : null;
-}, lb = (e, t) => f6(e, t, ({ frame: e, middle: t }, n) => ({
+}, n8 = (e, t) => f6(e, t, ({ frame: e, middle: t }, n) => ({
 	y: t,
 	opacity: n,
 	shapes: [G(J(8, 11), "#4ade80", .25), ...p6(7, 16, 20, e, "#86efac")]
-})), ub = f6(4, 42, ({ c: e, middle: t }, n) => ({
+})), r8 = f6(4, 42, ({ c: e, middle: t }, n) => ({
 	y: t,
 	opacity: n,
 	shapes: [
@@ -11258,10 +11352,10 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 			5
 		].map((t) => ((e) => `M0 13L${V(e)} 5V-5L0 -13`)(((t) => 10 * Math.cos((e / 24 + t / 6) * Math.PI))(t))).join(""), "#7dd3fc", .4, .8)
 	]
-})), db = (e, t) => [e, q("light", {
+})), i8 = (e, t) => [e, q("light", {
 	...e,
 	...t
-})], fb = ({ c: e, frame: t, middle: n }) => e < 44 ? {
+})], a8 = ({ c: e, frame: t, middle: n }) => e < 44 ? {
 	y: n,
 	opacity: 1 - U(e, 34, 44),
 	shapes: [
@@ -11269,7 +11363,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		K(i_(8, 4, 12, t), "#93c5fd", .9),
 		K(i_(8, 4, 11, t), u6, .35)
 	]
-} : null, pb = ({ frame: e, middle: t }) => ({
+} : null, o8 = ({ frame: e, middle: t }) => ({
 	y: t,
 	shapes: [G(Y(9), "#3b82f6", .25), ...[
 		0,
@@ -11277,13 +11371,13 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		2
 	].map((t) => {
 		let n = 1 - (e + t * 8) % 24 / 24;
-		return db(K(Y(2 + 8 * n), t % 2 ? "#22c55e" : "#60a5fa", .6, .9 - .6 * n), { width: .25 });
+		return i8(K(Y(2 + 8 * n), t % 2 ? "#22c55e" : "#60a5fa", .6, .9 - .6 * n), { width: .25 });
 	}).flat()]
-}), mb = f6(3, 40, ({ frame: e, middle: t }, n) => ({
+}), s8 = f6(3, 40, ({ frame: e, middle: t }, n) => ({
 	y: t,
 	opacity: n,
 	shapes: [K(i_(7, 6, 12, e), "#facc15", .8), K(J(11, 3 + H(e, 6)), "#fde68a", .5, .7)]
-})), hb = f6(11, 38, ({ c: e, frame: t, middle: n }, r) => ({
+})), c8 = f6(11, 38, ({ c: e, frame: t, middle: n }, r) => ({
 	x: 11,
 	y: n,
 	opacity: r,
@@ -11292,36 +11386,36 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		1,
 		2
 	].map((t) => K(gg(Array.from({ length: 9 }, (n, r) => hg(1 + r * .7, e * 16 + t * 120 + r * 26)), !1), t ? "#d8b4fe" : u6, .6))]
-})), gb = (e, t) => f6(e, t, ({ frame: e, middle: t }, n) => ({
+})), l8 = (e, t) => f6(e, t, ({ frame: e, middle: t }, n) => ({
 	y: t,
 	opacity: n,
 	shapes: [G(J(7, 11), "#7e22ce", .3), ...p6(6, 16, 20, e, "#c084fc")]
-})), _b = (e, t) => [
+})), u8 = (e, t) => [
 	0,
 	1,
 	2
 ].map((n) => {
 	let r = (t / 66 + n / 3) % 1;
-	return db(q("color", K(((e, t, n) => `M${V(e)} ${V(t + n)}h${V(n)}L${V(e)} ${V(t)}h${V(n)}`)(3 + r * 5 + .6 * H(t, 40, n / 3), e + r * 9, 1 + 1.6 * r), u6, .55, Math.sin(Math.PI * r))), { width: .25 });
-}).flat(), e8 = ({ c: e, frame: t, middle: n }) => e < 10 ? {
+	return i8(q("color", K(((e, t, n) => `M${V(e)} ${V(t + n)}h${V(n)}L${V(e)} ${V(t)}h${V(n)}`)(3 + r * 5 + .6 * H(t, 40, n / 3), e + r * 9, 1 + 1.6 * r), u6, .55, Math.sin(Math.PI * r))), { width: .25 });
+}).flat(), d8 = ({ c: e, frame: t, middle: n }) => e < 10 ? {
 	y: n,
 	behind: !0,
 	opacity: 1 - U(e, 5, 10),
 	shapes: [W(X(10, 6 + 5 * U(e, 0, 4), .55, 0), "#f472b6"), G(X(8, 4 + 3 * U(e, 0, 4), .55, 20), u6)]
-} : { shapes: _b(9, t) }, t8 = ({ frame: e }) => ({ shapes: [
+} : { shapes: u8(9, t) }, f8 = ({ frame: e }) => ({ shapes: [
 	0,
 	1,
 	2,
 	3
 ].map((t) => {
 	let n = (e / 56 + t / 4) % 1, [r, i] = hg(6 + 9 * n, 25 + t * 45);
-	return db(q("color", G(((e, t) => Y(.9, e, t) + _g(e + .5, t, .4, 3.4) + `M${V(e + .5)} ${V(t + 3.4)}l1.8 -0.8v-0.9l-1.8 0.8Z`)(r, i + 6), [
+	return i8(q("color", G(((e, t) => Y(.9, e, t) + _g(e + .5, t, .4, 3.4) + `M${V(e + .5)} ${V(t + 3.4)}l1.8 -0.8v-0.9l-1.8 0.8Z`)(r, i + 6), [
 		"#f9a8d4",
 		"#93c5fd",
 		"#fde047",
 		"#86efac"
 	][t], Math.sin(Math.PI * n))), { d: Y(.55, r, i + 6) });
-}).flat() }), n8 = f6(6, 62, ({ c: e, middle: t }, n) => ({
+}).flat() }), p8 = f6(6, 62, ({ c: e, middle: t }, n) => ({
 	y: t - 1,
 	opacity: .9 * n,
 	shapes: [0, 1].map((t) => {
@@ -11341,7 +11435,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 			25
 		].map((e) => r(e, .55 + e / 260))]), t ? "#bae6fd" : u6, .75));
 	})
-})), r8 = (e) => ({ c: t, middle: n }) => {
+})), m8 = (e) => ({ c: t, middle: n }) => {
 	let r = d6(t, 1, 18, 5);
 	return r > 0 ? {
 		x: 7,
@@ -11350,7 +11444,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		opacity: r,
 		shapes: [W("M-4 -10Q9 -4 2 11Q4 0 -4 -10Z", "#7dd3fc"), G("M-1 -6Q6 -2 2 7Q3 0 -1 -6Z", u6)]
 	} : null;
-}, i8 = ({ action: e, before: t, frame: n, c: r }) => [348, 354].includes(e) || t !== void 0 && [348, 354].includes(t) ? {
+}, h8 = ({ action: e, before: t, frame: n, c: r }) => [348, 354].includes(e) || t !== void 0 && [348, 354].includes(t) ? {
 	x: -4,
 	y: 5,
 	behind: !0,
@@ -11367,7 +11461,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		let t = (r + e * 4) % 12 / 12;
 		return G(Y(1.4 + 1.6 * t, -8 * t, (og(e) - .5) * 4), "#e7e5e4", .6 * (1 - t));
 	})
-}, a8 = f6(3, 26, ({ c: e }, t) => ({
+}, g8 = f6(3, 26, ({ c: e }, t) => ({
 	x: 5,
 	opacity: t,
 	shapes: [
@@ -11378,28 +11472,28 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		let n = (e + t * 5) % 15 / 15;
 		return W(J(.35 + 1.1 * Math.abs(H(e, 12, t / 3)), 1.5, t * 1.6 - 1, 15 + 7 * n - 5 * n * n), "#facc15");
 	})
-})), o8 = ({ frame: e }) => ({
+})), _8 = ({ frame: e }) => ({
 	behind: !0,
 	opacity: .6,
 	shapes: p6(4, 11, 3, e, "#f9a8d4", -1)
-}), s8 = (e) => ({ c: t }) => ({
+}), ex = (e) => ({ c: t }) => ({
 	y: e,
 	turn: 5 * H(t, 16),
 	shapes: m4(e)
-}), c8 = ({ frame: e }) => ({
+}), tx = ({ frame: e }) => ({
 	y: 7,
 	turn: -e * 13,
 	shapes: m4(7)
-}), l8 = ({ middle: e }) => ({
+}), nx = ({ middle: e }) => ({
 	y: e,
 	shapes: [W("M-7 -6L-8 1L-5 6L1 7.5L6 5.5L8 0L7 -6Z", "#78716c"), q("light", G("M-5 1L-4 5L0.5 6.3L3 4L-1 2Z", "#a8a29e"))]
-}), u8 = ({ middle: e }) => ({
+}), rx = ({ middle: e }) => ({
 	y: e,
 	shapes: [{
 		...W("M-7 -9L-8 6L-3 10.5L5 9.5L8.5 3L7 -9Z", "#bae6fd"),
 		opacity: .6
 	}, G("M-5 4L-2 8L0 7.4L-4 0Z", u6, .7)]
-}), d8 = ({ frame: e, middle: t }) => ({
+}), ix = ({ frame: e, middle: t }) => ({
 	y: t * 2,
 	shapes: [
 		0,
@@ -11407,12 +11501,12 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		2
 	].map((t) => {
 		let [n, r] = hg(5.5, e * 6 + t * 120);
-		return db(W(X(5, 1.3, .5, 90, n, r * .28), "#facc15"), {
+		return i8(W(X(5, 1.3, .5, 90, n, r * .28), "#facc15"), {
 			d: X(5, .8, .5, 90, n, r * .28),
 			stroke: void 0
 		});
 	}).flat()
-}), f8 = [
+}), ax = [
 	[[353, 354], _6],
 	[[355, 356], eb],
 	[[
@@ -11425,7 +11519,7 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		367,
 		369
 	], nb]
-], p8 = (e, t, n) => [
+], ox = (e, t, n) => [
 	[[369, 371], ((e) => f6(3, 30, ({ c: t, frame: n, middle: r }, i) => ({
 		y: r,
 		opacity: i,
@@ -11454,7 +11548,13 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		347,
 		348
 	], t]
-], m8 = [[[362, 366], ab], [[354, 357], ob]], h8 = [[[347, 348], a8]], g8 = [[[356, 357], n8]], _8 = {
+], sx = [
+	58,
+	59,
+	60,
+	61,
+	62
+], cx = [[[362, 366], gb], [[354, 357], _b]], lx = [[[347, 348], g8]], ux = [[[356, 357], p8]], dx = {
 	"Captain Falcon": [
 		[[347, 348], m6(53, c6)],
 		[[350, 352], g6(c6)],
@@ -11462,90 +11562,220 @@ var c6 = ["#f97316", "#fde047"], l6 = ["#7e22ce", "#e879f9"], u6 = "#ffffff", d6
 		[[359], h6(6, 0, -42, 13, c6)]
 	],
 	Ganondorf: [
+		[[56], ({ c: e }) => {
+			let t = e >= 81 ? a_(e - 81, 24, 9, c6) : null;
+			return t && {
+				...t,
+				x: 18,
+				y: 3
+			};
+		}],
 		[[347, 348], m6(71, l6)],
 		[[350, 352], g6(l6)],
 		[[357], h6(9, 5, 0, 13, l6)],
 		[[359], h6(6, 0, -42, 13, l6)]
 	],
-	Fox: f8,
-	Falco: f8,
-	Marth: p8("#93c5fd", rb, "#93c5fd"),
-	Roy: p8("#fb923c", ib, "#fb923c"),
-	Pikachu: m8,
-	Pichu: m8,
-	Zelda: [
-		[[341, 342], ub],
-		[[349, 352], lb(10, 36)],
-		[[351, 354], lb(1, 18)],
-		[[355, 357], sb],
-		[[356, 358], cb]
+	Fox: ax,
+	Falco: ax,
+	Marth: ox("#93c5fd", rb, "#93c5fd"),
+	Roy: ox("#fb923c", ib, "#fb923c"),
+	Pikachu: [
+		[sx, fb(15, 25, 7, 4.5, 18)],
+		[[64], mb(4, 27, 11, 5)],
+		...cx
 	],
-	Sheik: [[[361, 363], sb], [[362, 364], cb]],
-	Ness: [[[361, 365], fb], [[
-		368,
-		369,
-		373,
-		374
-	], pb]],
-	Samus: [[[353, 354], mb]],
+	Pichu: [[sx, fb(15, 36, 6, 5, 20)], ...cx],
+	Zelda: [
+		[sx, pb(15, 28, 11, 8, 15, 9)],
+		[[44], pb(10, 19, 12, 10, 10, 8)],
+		[[63], pb(4, 37, 0, 15, 15, 9)],
+		[[66], pb(7, 14, 11, 6, 7, 6)],
+		[[67], pb(4, 11, -11, 5.5, 7, 6)],
+		[[68], ub(14, 2, 18, 6.5)],
+		[[341, 342], r8],
+		[[349, 352], n8(10, 36)],
+		[[351, 354], n8(1, 18)],
+		[[355, 357], e8],
+		[[356, 358], t8]
+	],
+	Sheik: [[[361, 363], e8], [[362, 364], t8]],
+	Ness: [
+		[[50], ((e) => (t) => {
+			for (let [n, r, i] of [...e].reverse()) if (t.c >= n) return pb(n - 1, n + 7, r, i, 9, 9)(t);
+			return null;
+		})([
+			[
+				8,
+				9,
+				5
+			],
+			[
+				15,
+				17,
+				5
+			],
+			[
+				22,
+				23.5,
+				5
+			]
+		])],
+		[[66], pb(7, 24, 10, 5, 12, 10)],
+		[[67], pb(9, 16, -9, 2.5, 7, 6)],
+		[[361, 365], a8],
+		[[
+			368,
+			369,
+			373,
+			374
+		], o8]
+	],
+	Samus: [
+		[[57], ub(6, 18, 2.5, 6)],
+		[[63], db([
+			[
+				12,
+				14,
+				23
+			],
+			[
+				16,
+				7,
+				27
+			],
+			[
+				20,
+				0,
+				28
+			],
+			[
+				24,
+				-8,
+				27
+			],
+			[
+				28,
+				-14,
+				24
+			]
+		], 6)],
+		[[66], db([
+			[
+				5,
+				12,
+				18
+			],
+			[
+				12,
+				14,
+				14
+			],
+			[
+				19,
+				14,
+				10
+			],
+			[
+				26,
+				11,
+				5
+			],
+			[
+				31,
+				6,
+				-1
+			]
+		], 5.5)],
+		[[353, 354], s8]
+	],
 	Mewtwo: [
-		[[351, 352], hb],
-		[[353, 356], gb(1, 12)],
-		[[355, 358], gb(1, 14)]
+		[[44], ob(8, 12.5, 11, 4.2, 8)],
+		[[48], ((e, t, n, r) => ({ c: i }) => {
+			let a = Math.floor((i + 1) / e), o = (i + 1) % e / e;
+			return a ? {
+				x: t + 3 * (og(a) - .5),
+				y: n + 4 * (og(a + 40) - .5),
+				shapes: ab(r * (1 - .6 * o), i)
+			} : null;
+		})(7, 12, 10, 4.4)],
+		[[50], ({ c: e, frame: t }) => {
+			let n = d6(e, 7, 31);
+			return n > 0 ? {
+				x: 14,
+				y: 9,
+				opacity: n,
+				shapes: t_(3.8, 11, t, l6)
+			} : null;
+		}],
+		[sx, sb],
+		[[63], cb],
+		[[64], ob(20, 13.5, 5.5, 7)],
+		[[65], mb(3, 40, 11)],
+		[[66], hb],
+		[[351, 352], c8],
+		[[353, 356], l8(1, 12)],
+		[[355, 358], l8(1, 14)]
 	],
 	Jigglypuff: [[[
 		369,
 		370,
 		371,
 		372
-	], e8], [[
+	], d8], [[
 		365,
 		366,
 		367,
 		368
-	], t8]],
-	Mario: h8,
-	"Dr. Mario": h8,
+	], f8]],
+	Mario: [[sx, ub(12, 14.5, 7.6, 5, 4)], ...lx],
+	"Dr. Mario": [[sx, fb(11, 20, 8, 7.4, 9, 2.6)], ...lx],
 	Luigi: [[[
 		347,
 		348,
 		351,
 		353,
 		354
-	], i8]],
-	Link: g8,
-	"Young Link": g8,
+	], h8]],
+	Link: ux,
+	"Young Link": ux,
 	Kirby: [
-		[[386, 390], r8(!0)],
-		[[387, 391], r8(!1)],
-		[[394, 397], l8]
+		[[50], f6(9, 40, ({ frame: e, middle: t }, n) => ({
+			x: 3,
+			y: t,
+			opacity: n,
+			behind: !0,
+			shapes: t_(7, 21, e, c6)
+		}))],
+		[[386, 390], m8(!0)],
+		[[387, 391], m8(!1)],
+		[[394, 397], nx]
 	],
 	Yoshi: [[[
 		341,
 		342,
 		344
-	], s8(8.5)], [[
+	], ex(8.5)], [[
 		357,
 		358,
 		361,
 		362
-	], c8]],
-	Peach: [[[
+	], tx]],
+	Peach: [[[66], pb(15, 22, 9, 8, 9, 10)], [[
 		341,
 		344,
 		345,
 		346,
 		347,
 		348
-	], o8]]
-}, ex = [
-	[[277, 332], s8(7)],
-	[[325], u8],
-	[[297, 298], ({ frame: e, middle: t }) => ({ shapes: _b(t * 1.5, e) })],
-	[[211], d8]
-], tx = (e) => new Map(e.flatMap(([e, t]) => e.map((e) => [e, t]))), nx = tx(ex), rx = Object.fromEntries(Object.entries(_8).map(([e, t]) => [e, tx(t)]));
-function ix(e, { facing: t, middle: n, rotation: r, before: i }) {
-	let a = (rx[_v[e.internalCharacterId]]?.get(e.actionStateId) ?? nx.get(e.actionStateId))?.({
+	], _8]]
+}, fx = [
+	[[277, 332], ex(7)],
+	[[325], rx],
+	[[297, 298], ({ frame: e, middle: t }) => ({ shapes: u8(t * 1.5, e) })],
+	[[211], ix]
+], px = (e) => new Map(e.flatMap(([e, t]) => e.map((e) => [e, t]))), mx = px(fx), hx = Object.fromEntries(Object.entries(dx).map(([e, t]) => [e, px(t)]));
+function gx(e, { facing: t, middle: n, rotation: r, before: i }) {
+	let a = (hx[_v[e.internalCharacterId]]?.get(e.actionStateId) ?? mx.get(e.actionStateId))?.({
 		action: e.actionStateId,
 		before: i,
 		c: Math.max(0, e.actionStateFrameCounter),
@@ -11566,7 +11796,7 @@ function ix(e, { facing: t, middle: n, rotation: r, before: i }) {
 		shapes: f
 	};
 }
-function ax(e) {
+function _x(e) {
 	return [[e.followers, 10], [e.players, 0]].flatMap(([e, t]) => Object.entries(e ?? {}).flatMap(([e, n]) => n?.post ? [{
 		key: Number(e) + t,
 		playerIndex: Number(e),
@@ -11574,7 +11804,7 @@ function ax(e) {
 		pre: n.pre ?? void 0
 	}] : []));
 }
-function ox(e, t, n) {
+function e5(e, t, n) {
 	return {
 		playerIndex: e.playerIndex ?? 0,
 		internalCharacterId: e.internalCharacterId ?? 0,
@@ -11592,35 +11822,35 @@ function ox(e, t, n) {
 		frameNumber: n
 	};
 }
-var sx = _v.indexOf("Zelda"), cx = _v.indexOf("Sheik"), lx = gv.indexOf("Zelda"), ux = gv.indexOf("Sheik");
-function dx(e, t) {
-	return e === sx ? lx : e === cx ? ux : t;
+var t5 = _v.indexOf("Zelda"), n5 = _v.indexOf("Sheik"), r5 = gv.indexOf("Zelda"), i5 = gv.indexOf("Sheik");
+function a5(e, t) {
+	return e === t5 ? r5 : e === n5 ? i5 : t;
 }
-function fx(e, t, n = {}) {
+function o5(e, t, n = {}) {
 	let r = my[e.internalCharacterId];
 	if (!r) return null;
-	let { start: i, before: a } = i5(e, n), o = ey[e.actionStateId], s = (o === void 0 ? void 0 : r.animationMap.get(o)) ?? r.specialsMap.get(e.actionStateId) ?? o ?? "", c = px(e, o) ? "" : t[s] ? s : function(e, t, n) {
+	let { start: i, before: a } = g5(e, n), o = ey[e.actionStateId], s = (o === void 0 ? void 0 : r.animationMap.get(o)) ?? r.specialsMap.get(e.actionStateId) ?? o ?? "", c = s5(e, o) ? "" : t[s] ? s : function(e, t, n) {
 		return [
-			e?.startsWith("Thrown") && n !== void 0 ? `T${gx[_v[n]]}${e.replace("Thrown", "Throw")}` : "",
+			e?.startsWith("Thrown") && n !== void 0 ? `T${u5[_v[n]]}${e.replace("Thrown", "Throw")}` : "",
 			e === "CaptureCaptain" ? "TCaptainSpecialHi" : "",
 			e === "DamageBind" ? "FuraFura" : "",
 			e === "DownReflect" ? "DownBoundU" : "",
 			e === "FlyReflectCeil" ? "WallDamage" : ""
-		].find((e) => t[e]) ?? (e && /^(Thrown|Capture|Shouldered|DamageIce|Bury|DownReflect|FlyReflect)/.test(e) ? mx : "Fall");
-	}(o, t, n.thrownBy), l = t[c], u = (c === mx && s !== mx ? hx : Math.floor(Math.max(0, e.actionStateFrameCounter))) % (l?.length ?? 1), d = l?.[u], f = d !== void 0 && d.startsWith("frame") ? l?.[Number(d.slice(5))] : d, p = c === "DamageFlyRoll" ? function(e, t) {
+		].find((e) => t[e]) ?? (e && /^(Thrown|Capture|Shouldered|DamageIce|Bury|DownReflect|FlyReflect)/.test(e) ? c5 : "Fall");
+	}(o, t, n.thrownBy), l = t[c], u = (c === c5 && s !== c5 ? l5 : Math.floor(Math.max(0, e.actionStateFrameCounter))) % (l?.length ?? 1), d = l?.[u], f = d !== void 0 && d.startsWith("frame") ? l?.[Number(d.slice(5))] : d, p = c === "DamageFlyRoll" ? function(e, t) {
 		if (!t) return 0;
 		let n = e.xPosition - t.xPosition, r = e.yPosition - t.yPosition;
 		return Math.atan2(r, n) * 180 / Math.PI - 90;
-	}(e, n.since?.previous ?? n.getStateOnFrame?.(e.playerIndex, e.frameNumber - 1)) : o5(e) ? function(e) {
+	}(e, n.since?.previous ?? n.getStateOnFrame?.(e.playerIndex, e.frameNumber - 1)) : e7(e) ? function(e) {
 		let t = e.joystickX ?? 0, n = e.joystickY ?? 0;
 		return (t === 0 && n === 0 ? Math.PI / 2 : Math.atan2(n, t)) * 180 / Math.PI - (e.facingDirection === -1 ? 180 : 0);
-	}(i) : 0, m = c.includes("Jump") || ["SpecialHi", "SpecialAirHi"].includes(c) ? e.facingDirection : i.facingDirection, h = s5(e.playerIndex, n);
+	}(i) : 0, m = c.includes("Jump") || ["SpecialHi", "SpecialAirHi"].includes(c) ? e.facingDirection : i.facingDirection, h = t7(e.playerIndex, n);
 	return {
 		playerState: e,
 		path: f,
 		innerColor: h,
 		shield: function(e, t, n, r, i) {
-			if (!t5.includes(r)) return null;
+			if (!p5.includes(r)) return null;
 			let a = r === "GuardDamage" ? t.trigger ?? e.trigger ?? 0 : e.trigger ?? 0, o = 1 - .5 * ((a === 0 ? 1 : a) - .3) / .7, s = e.shieldSize * o / 60 * .85 + .15;
 			return {
 				cx: e.xPosition + n.shieldOffset[0] * e.facingDirection,
@@ -11629,10 +11859,10 @@ function fx(e, t, n = {}) {
 				color: i
 			};
 		}(e, i, r, c, h),
-		effect: ix(e, {
+		effect: gx(e, {
 			facing: m,
 			middle: r.shieldOffset[1] * r.scale,
-			rotation: o5(e) ? p * m : 0,
+			rotation: e7(e) ? p * m : 0,
 			before: a
 		}),
 		outerColor: i.lCancelStatus === 2 ? "red" : e.hurtboxCollisionState === 0 ? "black" : "blue",
@@ -11663,14 +11893,14 @@ function fx(e, t, n = {}) {
 		invulnerable: e.hurtboxCollisionState !== 0
 	};
 }
-var px = (e, t = "") => e.actionStateId <= 10 || [
+var s5 = (e, t = "") => e.actionStateId <= 10 || [
 	"YoshiEgg",
 	"KirbyYoshiEgg",
 	"CaptureWaitKirby",
 	"ThrownKirby",
 	"ThrownKirbyStar",
 	"ThrownCopyStar"
-].includes(t) || e.internalCharacterId === cx && [356, 359].includes(e.actionStateId) || e.internalCharacterId === sx && [350, 353].includes(e.actionStateId) || _v[e.internalCharacterId] === "Yoshi" && [
+].includes(t) || e.internalCharacterId === n5 && [356, 359].includes(e.actionStateId) || e.internalCharacterId === t5 && [350, 353].includes(e.actionStateId) || _v[e.internalCharacterId] === "Yoshi" && [
 	341,
 	342,
 	344,
@@ -11678,7 +11908,7 @@ var px = (e, t = "") => e.actionStateId <= 10 || [
 	358,
 	361,
 	362
-].includes(e.actionStateId), mx = "DamageFlyHi", hx = 15, gx = {
+].includes(e.actionStateId), c5 = "DamageFlyHi", l5 = 15, u5 = {
 	"Captain Falcon": "Captain",
 	Fox: "Fox",
 	Falco: "Falco",
@@ -11686,10 +11916,10 @@ var px = (e, t = "") => e.actionStateId <= 10 || [
 	Marth: "Mars",
 	Peach: "Peach"
 };
-function _x(e, { actionStateId: t }) {
-	return t != null && t >= 239 && t <= 242 ? ax(e).find((e) => e.post.actionStateId === t - 20)?.post.internalCharacterId ?? void 0 : void 0;
+function d5(e, { actionStateId: t }) {
+	return t != null && t >= 239 && t <= 242 ? _x(e).find((e) => e.post.actionStateId === t - 20)?.post.internalCharacterId ?? void 0 : void 0;
 }
-function e5(e, t, n = "#18181b", r, i) {
+function f5(e, t, n = "#18181b", r, i) {
 	let a = e.owner == null ? null : t.players?.[e.owner]?.post;
 	if (!a) return null;
 	let o = t.followers?.[e.owner]?.post;
@@ -11708,13 +11938,13 @@ function e5(e, t, n = "#18181b", r, i) {
 		needles: i
 	};
 }
-var t5 = [
+var p5 = [
 	"GuardOn",
 	"Guard",
 	"GuardReflect",
 	"GuardDamage"
-], n5 = (e, t) => e.actionStateId === t.actionStateId && (t.actionStateId <= 10 || e.actionStateFrameCounter <= t.actionStateFrameCounter);
-function r5(e, { internalCharacterId: t, actionStateId: n, actionStateFrameCounter: r, frameNumber: i }) {
+], m5 = (e, t) => e.actionStateId === t.actionStateId && (t.actionStateId <= 10 || e.actionStateFrameCounter <= t.actionStateFrameCounter);
+function h5(e, { internalCharacterId: t, actionStateId: n, actionStateFrameCounter: r, frameNumber: i }) {
 	if (e && e.frame >= i && e.frame - i < 15) return e;
 	let a = /^(?:Sk)?Special(?:Air)?N(Start|Loop|Can|End)/.exec(my[t]?.specialsMap.get(n) ?? "")?.[1] ?? "", o = e && e.frame < i ? e : {
 		count: 0,
@@ -11728,13 +11958,13 @@ function r5(e, { internalCharacterId: t, actionStateId: n, actionStateFrameCount
 		counter: r
 	};
 }
-function i5(e, t) {
+function g5(e, t) {
 	let n = t.since?.start ?? function(e, t) {
 		if (!t.getStateOnFrame) return;
 		let n = e;
 		for (;;) {
 			let r = t.getStateOnFrame(e.playerIndex, n.frameNumber - 1);
-			if (!r || !n5(r, n)) return n;
+			if (!r || !m5(r, n)) return n;
 			n = r;
 		}
 	}(e, t) ?? e;
@@ -11743,11 +11973,11 @@ function i5(e, t) {
 		before: t.since?.before ?? t.getStateOnFrame?.(e.playerIndex, n.frameNumber - 1)?.actionStateId
 	};
 }
-var a5 = (e) => ["Fox", "Falco"].includes(_v[e.internalCharacterId]);
-function o5(e) {
-	return a5(e) && [355, 356].includes(e.actionStateId);
+var _5 = (e) => ["Fox", "Falco"].includes(_v[e.internalCharacterId]);
+function e7(e) {
+	return _5(e) && [355, 356].includes(e.actionStateId);
 }
-function s5(e, t) {
+function t7(e, t) {
 	return t.isTeams && t.teamId !== void 0 ? [
 		["#991b1b", "#dc2626"],
 		["#1e40af", "#2563eb"],
@@ -11759,27 +11989,27 @@ function s5(e, t) {
 		"#15803d"
 	][e] ?? "#000000";
 }
-var c5 = (e, t) => e == null || e < 0 ? sg : s5(e, {
+var n7 = (e, t) => e == null || e < 0 ? sg : t7(e, {
 	isTeams: t?.isTeams ?? !1,
 	teamId: t?.players?.find((t) => t?.playerIndex === e)?.teamId ?? void 0
 }), 
 // src/lib/components/viewer/GameStateRender.svelte
-l5 = /* @__PURE__ */ r("<g class=\"viewer-stage edge svelte-1bcaflu\"><!></g>"), u5 = /* @__PURE__ */ r("<!><g class=\"viewer-stage svelte-1bcaflu\"><!></g>", 1), d5 = /* @__PURE__ */ r("<g class=\"svelte-1bcaflu\"><ellipse cx=\"0\" cy=\"-1.5\" rx=\"13\" ry=\"3.2\" opacity=\"0.35\" class=\"svelte-1bcaflu\"></ellipse><rect x=\"-11\" y=\"-2.6\" width=\"22\" height=\"2.6\" rx=\"1.3\" fill=\"#ffffff\" opacity=\"0.9\" class=\"svelte-1bcaflu\"></rect><rect x=\"-11\" y=\"-2.6\" width=\"22\" height=\"1\" rx=\"0.5\" opacity=\"0.8\" class=\"svelte-1bcaflu\"></rect></g>"), f5 = /* @__PURE__ */ r("<g class=\"svelte-1bcaflu\"><g class=\"star-spin svelte-1bcaflu\"><path stroke-width=\"2\" class=\"svelte-1bcaflu\"></path></g></g>"), p5 = /* @__PURE__ */ r("<path stroke-width=\"2\"></path>"), m5 = /* @__PURE__ */ r("<circle opacity=\"0.6\" class=\"svelte-1bcaflu\"></circle>"), h5 = /* @__PURE__ */ r("<!><!><!><!><!>", 1), g5 = /* @__PURE__ */ r("<g class=\"magnifier svelte-1bcaflu\"><clipPath class=\"svelte-1bcaflu\"><circle class=\"svelte-1bcaflu\"></circle></clipPath><circle fill=\"#0b1220\" opacity=\"0.55\" class=\"svelte-1bcaflu\"></circle><g class=\"svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"><path stroke-width=\"2\" class=\"svelte-1bcaflu\"></path></g></g><circle fill=\"none\" stroke=\"#ffffff\" class=\"svelte-1bcaflu\"></circle><g class=\"svelte-1bcaflu\"><path fill=\"#ffffff\" class=\"svelte-1bcaflu\"></path></g></g>"), _5 = /* @__PURE__ */ r("<svg class=\"w-full h-full svelte-1bcaflu\" stroke=\"none\" stroke-width=\"1\"><g class=\"-scale-y-100 svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"></g><!><!><!><!></g></g></svg>"), e7 = {
+r7 = /* @__PURE__ */ r("<g class=\"viewer-stage edge svelte-1bcaflu\"><!></g>"), i7 = /* @__PURE__ */ r("<!><g class=\"viewer-stage svelte-1bcaflu\"><!></g>", 1), a7 = /* @__PURE__ */ r("<g class=\"svelte-1bcaflu\"><ellipse cx=\"0\" cy=\"-1.5\" rx=\"13\" ry=\"3.2\" opacity=\"0.35\" class=\"svelte-1bcaflu\"></ellipse><rect x=\"-11\" y=\"-2.6\" width=\"22\" height=\"2.6\" rx=\"1.3\" fill=\"#ffffff\" opacity=\"0.9\" class=\"svelte-1bcaflu\"></rect><rect x=\"-11\" y=\"-2.6\" width=\"22\" height=\"1\" rx=\"0.5\" opacity=\"0.8\" class=\"svelte-1bcaflu\"></rect></g>"), o7 = /* @__PURE__ */ r("<g class=\"svelte-1bcaflu\"><g class=\"star-spin svelte-1bcaflu\"><path stroke-width=\"2\" class=\"svelte-1bcaflu\"></path></g></g>"), s7 = /* @__PURE__ */ r("<path stroke-width=\"2\"></path>"), c7 = /* @__PURE__ */ r("<circle opacity=\"0.6\" class=\"svelte-1bcaflu\"></circle>"), l7 = /* @__PURE__ */ r("<!><!><!><!><!>", 1), u7 = /* @__PURE__ */ r("<g class=\"magnifier svelte-1bcaflu\"><clipPath class=\"svelte-1bcaflu\"><circle class=\"svelte-1bcaflu\"></circle></clipPath><circle fill=\"#0b1220\" opacity=\"0.55\" class=\"svelte-1bcaflu\"></circle><g class=\"svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"><path stroke-width=\"2\" class=\"svelte-1bcaflu\"></path></g></g><circle fill=\"none\" stroke=\"#ffffff\" class=\"svelte-1bcaflu\"></circle><g class=\"svelte-1bcaflu\"><path fill=\"#ffffff\" class=\"svelte-1bcaflu\"></path></g></g>"), d7 = /* @__PURE__ */ r("<svg class=\"w-full h-full svelte-1bcaflu\" stroke=\"none\" stroke-width=\"1\"><g class=\"-scale-y-100 svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"><g class=\"svelte-1bcaflu\"></g><!><!><!><!></g></g></svg>"), f7 = {
 	hash: "svelte-1bcaflu",
 	code: "\n	/* Invulnerable / intangible (e.g. respawn platform) — vague opacity blink. */.char-invuln.svelte-1bcaflu { animation: svelte-1bcaflu-invuln-blink 0.5s ease-in-out infinite;}\n	@keyframes svelte-1bcaflu-invuln-blink {\n		0%, 100% { opacity: 1; }\n		50% { opacity: 0.45; }\n	}\n\n	/* A star-KO'd player spins around the middle of what is drawn (its bounding box), whatever the character. */.star-spin.svelte-1bcaflu {transform-box:fill-box;transform-origin:center;}\n\n	/* Stage rendered as thin outlines so the character renders read clearly. The radar shows the whole stage in a\n	   small box: it asks for wider, solid lines (--stage-width, --stage-solid). An element has its own color (--stage-color). */.viewer-stage.svelte-1bcaflu polyline {fill:none;stroke:var(--stage-color, var(--secondary-color, #888));stroke-width:var(--stage-width, 1.5);opacity:var(--stage-solid, 0.55);}.edge.svelte-1bcaflu polyline {stroke:#2a0714;stroke-width:calc(var(--stage-width, 1.5) + 0.8);}.viewer-stage.svelte-1bcaflu rect {fill:none;stroke:var(--stage-color, var(--secondary-color, #888));stroke-width:var(--stage-width, 0.5);opacity:var(--stage-solid, 0.2);}\n	/* The off-stage zone, inside the blast zones. */.viewer-stage.svelte-1bcaflu rect:last-child {opacity:calc(var(--stage-solid, 0.4) / 2);}"
 }, 
 // src/lib/components/viewer/LiveHud.svelte
-t7 = /* @__PURE__ */ n("<div class=\"hud-score svelte-14r75ge\"> </div>"), n7 = /* @__PURE__ */ n("<div class=\"hud-countdown svelte-14r75ge\"> </div>"), r7 = /* @__PURE__ */ n("<img alt=\"\"/>"), i7 = /* @__PURE__ */ n("<span></span>"), a7 = /* @__PURE__ */ n("<span class=\"hud-percent svelte-14r75ge\"> <span class=\"hud-pct-sign svelte-14r75ge\">%</span></span>"), o7 = /* @__PURE__ */ n("<span class=\"hud-name svelte-14r75ge\"> </span>"), s7 = /* @__PURE__ */ n("<span class=\"hud-rank svelte-14r75ge\"><img alt=\"\" class=\"svelte-14r75ge\"/> </span>"), c7 = /* @__PURE__ */ n("<div class=\"hud-player svelte-14r75ge\"><span class=\"hud-stocks svelte-14r75ge\"></span> <!> <!> <!></div>"), l7 = /* @__PURE__ */ n("<div class=\"live-hud-container svelte-14r75ge\"><div class=\"hud-top svelte-14r75ge\"><div class=\"hud-timer svelte-14r75ge\"> </div> <!></div> <!> <div class=\"hud-bottom svelte-14r75ge\"></div></div>"), u7 = {
+p7 = /* @__PURE__ */ n("<div class=\"hud-score svelte-14r75ge\"> </div>"), m7 = /* @__PURE__ */ n("<div class=\"hud-countdown svelte-14r75ge\"> </div>"), h7 = /* @__PURE__ */ n("<img alt=\"\"/>"), g7 = /* @__PURE__ */ n("<span></span>"), _7 = /* @__PURE__ */ n("<span class=\"hud-percent svelte-14r75ge\"> <span class=\"hud-pct-sign svelte-14r75ge\">%</span></span>"), e9 = /* @__PURE__ */ n("<span class=\"hud-name svelte-14r75ge\"> </span>"), t9 = /* @__PURE__ */ n("<span class=\"hud-rank svelte-14r75ge\"><img alt=\"\" class=\"svelte-14r75ge\"/> </span>"), n9 = /* @__PURE__ */ n("<div class=\"hud-player svelte-14r75ge\"><span class=\"hud-stocks svelte-14r75ge\"></span> <!> <!> <!></div>"), r9 = /* @__PURE__ */ n("<div class=\"live-hud-container svelte-14r75ge\"><div class=\"hud-top svelte-14r75ge\"><div class=\"hud-timer svelte-14r75ge\"> </div> <!></div> <!> <div class=\"hud-bottom svelte-14r75ge\"></div></div>"), i9 = {
 	hash: "svelte-14r75ge",
 	code: "\n	/* As large as the live window it's placed in, and not the viewport. */.live-hud-container.svelte-14r75ge {position:absolute;inset:0;pointer-events:none;\n		/* An overlay element's text outline (-webkit-text-stroke) is inherited — on fonts whose glyphs overlap\n		   inside (6, 9 …) it draws lines through the numbers. The HUD has its own shadows instead. */-webkit-text-stroke:0;\n		/* The look of Froggi's HUD overlays, close to the game's own: white numbers with a black edge and a hard shadow. */--edge: 0.05em 0 #000, -0.05em 0 #000, 0 0.05em #000, 0 -0.05em #000, 0.035em 0.035em #000, -0.035em 0.035em #000,\n			0.035em -0.035em #000, -0.035em -0.035em #000, 0.1em 0.09em #000;font-family:'Roboto Bold Italic', system-ui, sans-serif;font-weight:800;font-synthesis:none;color:#fff;line-height:1;text-shadow:var(--edge);}.hud-top.svelte-14r75ge {position:absolute;top:calc(2 * var(--u));left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:calc(0.8 * var(--u));}\n	/* Players stay within a 73:60 (the game's) width in the middle — a wide box doesn't scatter them. */.hud-bottom.svelte-14r75ge {position:absolute;left:50%;transform:translateX(-50%);width:var(--game);bottom:calc(2.5 * var(--u));height:calc(15 * var(--u));}.hud-player.svelte-14r75ge {position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:calc(0.4 * var(--u));}.hud-name.svelte-14r75ge {font-size:calc(var(--name, 2.4) * var(--u));color:var(--c);padding:0.15em 0.2em;text-shadow:var(--edge);max-width:9.2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.hud-rank.svelte-14r75ge {display:flex;align-items:center;gap:0.35em;font-size:calc(var(--name, 2.4) * var(--u));white-space:nowrap;}.hud-rank.svelte-14r75ge img:where(.svelte-14r75ge) {width:1.6em;height:1.6em;}.hud-percent.svelte-14r75ge {font-size:calc(7 * var(--u));text-shadow:var(--edge);display:inline-block;transform-origin:center; animation: svelte-14r75ge-pct-pop 0.32s ease-out;}.hud-pct-sign.svelte-14r75ge {font-size:0.55em;text-shadow:var(--edge);}.hud-stocks.svelte-14r75ge {display:flex;gap:calc(0.5 * var(--u));}.stock-icon.svelte-14r75ge {width:calc(2.6 * var(--u));height:calc(2.6 * var(--u));object-fit:contain;}.stock-icon--lost.svelte-14r75ge {opacity:0.2;filter:grayscale(1);}.stock-dot.svelte-14r75ge {width:calc(1.4 * var(--u));height:calc(1.4 * var(--u));border-radius:50%;background:rgba(255,255,255,0.15);}.stock-dot--on.svelte-14r75ge {background:var(--c);box-shadow:0 0 calc(1.2 * var(--u)) var(--c);}.hud-timer.svelte-14r75ge {font-size:calc(5 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-score.svelte-14r75ge {font-size:calc(3 * var(--u));font-variant-numeric:tabular-nums;text-shadow:var(--edge);}.hud-countdown.svelte-14r75ge {position:absolute;left:50%;top:42%;transform:translate(-50%, -50%);font-size:calc(18 * var(--u));text-shadow:var(--edge);\n		animation: svelte-14r75ge-countdown-pop 1s ease-out forwards;}\n	@keyframes svelte-14r75ge-countdown-pop {\n		0% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; }\n		15% { transform: translate(-50%, -50%) scale(1); opacity: 1; }\n		80% { opacity: 1; }\n		100% { transform: translate(-50%, -50%) scale(0.9); opacity: 0; }\n	}\n\n	/* Quick pop + shake when the percent changes (re-mounted via {#key}). */\n	@keyframes svelte-14r75ge-pct-pop {\n		0% { transform: scale(1); }\n		25% { transform: scale(1.28) translateX(calc(-0.5 * var(--u))); }\n		50% { transform: scale(1.16) translateX(calc(0.5 * var(--u))); }\n		75% { transform: scale(1.08) translateX(calc(-0.3 * var(--u))); }\n		100% { transform: scale(1); }\n	}"
 }, 
 // src/lib/components/viewer/StageBehind.svelte
-d7 = /* @__PURE__ */ n("<div class=\"layer svelte-1eeymft\"><div class=\"picture svelte-1eeymft\"></div></div>"), f7 = /* @__PURE__ */ n("<div class=\"behind svelte-1eeymft\"><!></div>"), p7 = {
+a9 = /* @__PURE__ */ n("<div class=\"layer svelte-1eeymft\"><div class=\"picture svelte-1eeymft\"></div></div>"), o9 = /* @__PURE__ */ n("<div class=\"behind svelte-1eeymft\"><!></div>"), s9 = {
 	hash: "svelte-1eeymft",
 	code: "\n	/* The box cuts it, so it reaches a pixel further: nothing shines through between the ground and the box's border. */.behind.svelte-1eeymft {position:absolute;inset:-1px;background:#0b0e13;}\n	/* will-change: a layer of its own, so the blur is drawn once and not with every frame of the game. */.layer.svelte-1eeymft {height:100%;overflow:hidden;will-change:transform;}\n	/* A background and not an <img>: a stage without a picture must not show the sign of a broken one. */.picture.svelte-1eeymft {width:100%;height:100%;background-position:center;background-size:cover;filter:blur(var(--blur)) brightness(var(--light)) saturate(1.25);transform:scale(1.06);}\n	/* The game lies on top of it. */.behind.svelte-1eeymft + svg {position:absolute;inset:0;}\n	/* The picture fills the box, so the thin lines around the game's zone would only be lines across it. */.behind.svelte-1eeymft + svg .viewer-stage rect {display:none;}"
 }, 
 // src/lib/utils/viewer/recording.ts
-m7 = [
+c9 = [
 	"playerIndex",
 	"internalCharacterId",
 	"actionStateId",
@@ -11792,11 +12022,11 @@ m7 = [
 	"hurtboxCollisionState",
 	"percent",
 	"stocksRemaining"
-], h7 = [
+], l9 = [
 	"joystickX",
 	"joystickY",
 	"trigger"
-], g7 = [
+], u9 = [
 	"typeId",
 	"state",
 	"facingDirection",
@@ -11809,10 +12039,10 @@ m7 = [
 	"chargePower",
 	"owner",
 	"spawnId"
-], _7 = ["platform", "height"], e9 = (e, t) => t.map((t) => {
+], d9 = ["platform", "height"], f9 = (e, t) => t.map((t) => {
 	let n = e[t];
 	return typeof n == "number" ? Math.round(n * 1e3) / 1e3 : null;
-}), t9 = (e, t) => Object.fromEntries(e.map((e, n) => [e, t[n] ?? null])), n9 = class {
+}), p9 = (e, t) => Object.fromEntries(e.map((e, n) => [e, t[n] ?? null])), m9 = class {
 	lines = /* @__PURE__ */ new Map();
 	read = /* @__PURE__ */ new Map();
 	first = 1e400;
@@ -11822,13 +12052,13 @@ m7 = [
 	}
 	add(e) {
 		this.put(e.frame ?? 0, function(e) {
-			let t = (e) => Object.values(e ?? {}).flatMap((e) => e?.post ? [[...e9(e.post, m7), ...e.pre ? e9(e.pre, h7) : []]] : []);
+			let t = (e) => Object.values(e ?? {}).flatMap((e) => e?.post ? [[...f9(e.post, c9), ...e.pre ? f9(e.pre, l9) : []]] : []);
 			return JSON.stringify([
 				e.frame,
 				t(e.players),
 				t(e.followers),
-				(e.items ?? []).map((e) => e9(e, g7)),
-				(e.stageEvents ?? []).map((e) => e9(e, _7))
+				(e.items ?? []).map((e) => f9(e, u9)),
+				(e.stageEvents ?? []).map((e) => f9(e, d9))
 			]);
 		}(e));
 	}
@@ -11851,30 +12081,30 @@ m7 = [
 		let t = this.lines.get(e);
 		if (t) return this.read.size > 1e3 && this.read.clear(), this.read.has(e) || this.read.set(e, function(e) {
 			let [t, n, r, i, a] = JSON.parse(e), o = (e) => Object.fromEntries(e.map((e) => [e[0], {
-				post: t9(m7, e),
-				pre: e.length > m7.length ? t9(h7, e.slice(m7.length)) : null
+				post: p9(c9, e),
+				pre: e.length > c9.length ? p9(l9, e.slice(c9.length)) : null
 			}]));
 			return {
 				frame: t,
 				players: o(n),
 				followers: o(r),
-				items: i.map((e) => t9(g7, e)),
-				stageEvents: a.map((e) => t9(_7, e))
+				items: i.map((e) => p9(u9, e)),
+				stageEvents: a.map((e) => p9(d9, e))
 			};
 		}(t)), this.read.get(e);
 	}
 	stateOn = (e, t) => {
 		let n = this.frame(t)?.players[e];
-		return n?.post ? ox(n.post, n.pre ?? void 0, t) : void 0;
+		return n?.post ? e5(n.post, n.pre ?? void 0, t) : void 0;
 	};
 }, 
 // src/lib/components/viewer/ReplayDemo.svelte
-r9 = /* @__PURE__ */ n("<!> <!>", 1), i9 = /* @__PURE__ */ n("<div class=\"replay-loading svelte-1grn34r\">Loading demo…</div>"), a9 = /* @__PURE__ */ n("<div class=\"replay-controls svelte-1grn34r\"><button class=\"btn text-sm h-8 px-4 border-secondary rounded\"> </button> <input type=\"range\" class=\"replay-scrub svelte-1grn34r\"/> <span class=\"replay-frame svelte-1grn34r\"> </span></div>"), o9 = /* @__PURE__ */ n("<div class=\"replay-demo svelte-1grn34r\"><div><!> <!></div> <!></div>"), s9 = {
+h9 = /* @__PURE__ */ n("<!> <!>", 1), g9 = /* @__PURE__ */ n("<div class=\"replay-loading svelte-1grn34r\">Loading demo…</div>"), _9 = /* @__PURE__ */ n("<div class=\"replay-controls svelte-1grn34r\"><button class=\"btn text-sm h-8 px-4 border-secondary rounded\"> </button> <input type=\"range\" class=\"replay-scrub svelte-1grn34r\"/> <span class=\"replay-frame svelte-1grn34r\"> </span></div>"), eS = /* @__PURE__ */ n("<div class=\"replay-demo svelte-1grn34r\"><div><!> <!></div> <!></div>"), tS = {
 	hash: "svelte-1grn34r",
 	code: ".replay-demo.svelte-1grn34r {display:flex;flex-direction:column;gap:0.6rem;width:100%;height:100%;}.replay-stage.svelte-1grn34r {position:relative;flex:1;min-height:0;}\n	/* Light words and lines on the dark ground, in both looks. */.dark.svelte-1grn34r {--secondary-color: #d1d1d1;color:#d1d1d1;}.replay-loading.svelte-1grn34r {position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%;opacity:0.5;font-size:0.85rem;}.replay-controls.svelte-1grn34r {display:flex;align-items:center;gap:0.75rem;}.replay-scrub.svelte-1grn34r {flex:1;}.replay-frame.svelte-1grn34r {font-size:0.75rem;opacity:0.5;min-width:3rem;text-align:right;}"
 };
-function c9(e, t) {
-	rn(t, !0), sm(e, s9);
+function nS(e, t) {
+	rn(t, !0), sm(e, tS);
 	let n = z(t, "src", 3, "/demo/sample-game.txt"), r = z(t, "autoplay", 3, !0), i = z(t, "loop", 3, !0), a = z(t, "controls", 3, !1), o = z(t, "camera", 3, "static"), s = z(t, "hud", 3, !1), c = z(t, "ownColors", 3, !1), l = z(t, "stageEdge", 3, !1), u = z(t, "stageBehind", 3, !0), d = /* @__PURE__ */ ea(void 0), f = /* @__PURE__ */ D(() => t.only ?? [F(d)?.game.first ?? 0, F(d)?.game.last ?? 0]), p = /* @__PURE__ */ D(() => function(e, t) {
 		if (Array.isArray(e)) return e;
 		if (!(Symbol.iterator in Object(e))) {
@@ -11921,11 +12151,11 @@ function c9(e, t) {
 	}
 	uh(async () => {
 		try {
-			let e = new n9(), i = e.fill(await (await fetch(n())).text());
+			let e = new m9(), i = e.fill(await (await fetch(n())).text());
 			A(d, {
 				settings: i,
 				game: e
-			}), A(g, t.start ?? F(m), !0), dv(i.players.map((e) => dx(e?.characterId ?? 0, e?.characterId ?? 0))), r() && ne();
+			}), A(g, t.start ?? F(m), !0), dv(i.players.map((e) => a5(e?.characterId ?? 0, e?.characterId ?? 0))), r() && ne();
 		} catch (e) {
 			console.warn("[ReplayDemo] failed to load", n(), e);
 		}
@@ -11933,13 +12163,13 @@ function c9(e, t) {
 		tn === null && lt({ name: "onDestroy" }), uh(() => () => hd(e));
 	}(w);
 	let ie = /* @__PURE__ */ D(() => F(d)?.game.frame(F(g)));
-	var ae = o9(), oe = eo(ae);
+	var ae = eS(), oe = eo(ae);
 	let se;
 	var ce = eo(oe), le = (e) => {
 		{
 			let t = /* @__PURE__ */ D(() => F(d)?.settings.stageId);
 			(function(e, t) {
-				rn(t, !0), sm(e, p7);
+				rn(t, !0), sm(e, s9);
 				let n = {
 					3: .8,
 					12: .8,
@@ -11949,8 +12179,8 @@ function c9(e, t) {
 					31: 1.25,
 					32: 1.1
 				}, r = /* @__PURE__ */ ea(0), i = /* @__PURE__ */ ea(0);
-				var a = f7(), o = eo(a), s = (e) => {
-					var a = d7(), o = j(a);
+				var a = o9(), o = eo(a), s = (e) => {
+					var a = a9(), o = j(a);
 					hs((e, r) => um(o, `--blur: ${e ?? ""}px; --light: ${n[t.stageId] ?? .5}; background-image: url(${r ?? ""})`), [() => Math.max(F(r), F(i)) * .0065, () => sv(`/image/stages/${t.stageId}.png`)]), L(e, a);
 				};
 				op(o, (e) => {
@@ -11965,11 +12195,11 @@ function c9(e, t) {
 		u() && e(le);
 	});
 	var de = M(ce, 2), fe = (e) => {
-		var t = r9(), n = to(t);
+		var t = h9(), n = to(t);
 		{
 			let e = /* @__PURE__ */ D(() => l() || u());
 			(function(e, t) {
-				rn(t, !0), sm(e, e7);
+				rn(t, !0), sm(e, f7);
 				let n = /* @__PURE__ */ ea(void 0), r = /* @__PURE__ */ ea(0), i = /* @__PURE__ */ ea(0);
 				uh(() => {
 					let e = new ResizeObserver(() => (A(r, F(n)?.clientWidth ?? 0, !0), A(i, F(n)?.clientHeight ?? 0, !0))), t = () => F(n)?.parentElement && e.observe(F(n).parentElement);
@@ -11979,7 +12209,7 @@ function c9(e, t) {
 				});
 				let a = (e, t, n) => e + (t - e) * n, o = (e) => e != null && e >= 0 && e <= 10, s = /* @__PURE__ */ ea(null), c = /* @__PURE__ */ ea(null), l = [0, 0], u = null, d = 0, f = /* @__PURE__ */ ea({}), p = /* @__PURE__ */ ea({}), m = {};
 				function h(e, t, n) {
-					let r = dx(t, n ?? function(e) {
+					let r = a5(t, n ?? function(e) {
 						let t = _v[e], n = gv.indexOf(t);
 						return n >= 0 ? n : 0;
 					}(t));
@@ -12015,8 +12245,8 @@ function c9(e, t) {
 				}), de = /* @__PURE__ */ D(() => F(le)?.blastZones ? ue(F(le).blastZones) : null), fe = /* @__PURE__ */ D(() => ue(mh(F(ce) ?? fh.BATTLEFIELD) ?? mh(fh.BATTLEFIELD))), pe = /* @__PURE__ */ D(() => x() === "live" ? "-365 -300 730 600" : F(le)?.viewbox ?? "-365 -300 730 600"), me = /* @__PURE__ */ D(() => x() === "live" && F(s) && F(c) != null ? `scale(${F(c)}) translate(${-F(s)[0]} ${-F(s)[1]})` : ""), T = /* @__PURE__ */ D(() => ({
 					isTeams: t.settings?.isTeams ?? !1,
 					getStateOnFrame: b()
-				})), he = /* @__PURE__ */ D(() => (t.frame ? ax(t.frame) : []).map(({ key: e, playerIndex: n, post: r, pre: i }) => {
-					let a = ox(r, i, t.frame?.frame ?? 0), o = (e >= 10 || !b()) && {
+				})), he = /* @__PURE__ */ D(() => (t.frame ? _x(t.frame) : []).map(({ key: e, playerIndex: n, post: r, pre: i }) => {
+					let a = e5(r, i, t.frame?.frame ?? 0), o = (e >= 10 || !b()) && {
 						getStateOnFrame: void 0,
 						since: _[e] = function(e, t) {
 							if (e?.state.frameNumber === t.frameNumber) return e;
@@ -12024,7 +12254,7 @@ function c9(e, t) {
 								state: t,
 								start: t
 							};
-							let n = t.frameNumber < e.state.frameNumber ? e.state.actionStateId === t.actionStateId : n5(e.state, t);
+							let n = t.frameNumber < e.state.frameNumber ? e.state.actionStateId === t.actionStateId : m5(e.state, t);
 							return {
 								state: t,
 								previous: [e.state, e.previous].find((e) => e && e.frameNumber < t.frameNumber),
@@ -12052,7 +12282,7 @@ function c9(e, t) {
 				})), ge = /* @__PURE__ */ D(() => new Set(F(he).filter((e) => e.post.stocksRemaining).map((e) => t.settings?.isTeams ? e.options.teamId : e.playerIndex)).size < 2), _e = /* @__PURE__ */ D(() => (ne() ? F(he) : []).flatMap(({ key: e, playerIndex: t, post: n, raw: r, options: i }) => {
 					let a = l_(r.actionStateId);
 					if (!a) return [];
-					let { start: o, before: s } = i5(r, i);
+					let { start: o, before: s } = g5(r, i);
 					if (s === void 0) return [];
 					let c = {
 						x: o.xPosition,
@@ -12088,14 +12318,14 @@ function c9(e, t) {
 					if (!o || !t.frame) return [];
 					let s = l_(i.actionStateId) === "star", c = F(_e).find((t) => t.key === e);
 					if (s && !(c && c.age < 0)) return [];
-					v[e] = r5(v[e], i);
-					let l = fx(s ? {
+					v[e] = h5(v[e], i);
+					let l = o5(s ? {
 						...i,
 						actionStateId: 88,
 						actionStateFrameCounter: 0
 					} : i, o, {
 						...a,
-						thrownBy: _x(t.frame, r),
+						thrownBy: d5(t.frame, r),
 						hands: F(p)[n]
 					});
 					if (!l) return [];
@@ -12111,9 +12341,9 @@ function c9(e, t) {
 						starSpin: h
 					}];
 				})), et = /* @__PURE__ */ D(() => (t.frame?.items ?? []).flatMap((e) => {
-					let n = c5(e.owner, t.settings), r = s6(e, {
+					let n = n7(e.owner, t.settings), r = s6(e, {
 						frame: t.frame?.frame ?? 0,
-						owner: e5(e, t.frame, n, F(E).find((t) => t.key === e.owner), v[e.owner ?? -1]?.count)
+						owner: f5(e, t.frame, n, F(E).find((t) => t.key === e.owner), v[e.owner ?? -1]?.count)
 					});
 					return r ? {
 						art: r,
@@ -12141,7 +12371,7 @@ function c9(e, t) {
 					return {
 						...r,
 						kind: n.kind,
-						color: c5(e, t.settings),
+						color: n7(e, t.settings),
 						at: {
 							x: i,
 							y: a,
@@ -12231,12 +12461,12 @@ function c9(e, t) {
 						}
 					}
 				}), gh(() => t.settings?.players, (e) => {
-					e && dv(e.filter(Boolean).map((e) => dx(e.characterId ?? 0, e.characterId ?? 0)));
+					e && dv(e.filter(Boolean).map((e) => a5(e.characterId ?? 0, e.characterId ?? 0)));
 				}), gh(() => t.frame, (e) => {
 					for (let [t, n] of Object.entries(e?.players ?? {})) n?.post && h(Number(t), n.post.internalCharacterId ?? 0, g(Number(t)));
 				});
 				var st = hf(), ct = to(st), lt = (e) => {
-					var r = _5(), i = eo(r), a = eo(i), o = eo(a);
+					var r = d7(), i = eo(r), a = eo(i), o = eo(a);
 					(
 					// node_modules/svelte/src/internal/client/dom/elements/attachments.js
 					function(e, t) {
@@ -12248,8 +12478,8 @@ function c9(e, t) {
 						});
 					})(o, () => at);
 					var s = M(o), c = (e) => {
-						var n = u5(), r = to(n), i = (e) => {
-							var n = l5();
+						var n = i7(), r = to(n), i = (e) => {
+							var n = r7();
 							rg(eo(n), {
 								get stageId() {
 									return F(ce);
@@ -12278,8 +12508,8 @@ function c9(e, t) {
 					});
 					var l = M(s);
 					nm(l, 17, () => F(E), (e) => e.key, (e, t) => {
-						var n = h5(), r = to(n), i = (e) => {
-							var n = d5(), r = eo(n), i = M(r, 2);
+						var n = l7(), r = to(n), i = (e) => {
+							var n = a7(), r = eo(n), i = M(r, 2);
 							nt(n), hs(() => {
 								R(n, "transform", `translate(${F(t).playerState.xPosition} ${F(t).playerState.yPosition})`), R(r, "fill", F(t).innerColor), R(i, "fill", F(t).innerColor);
 							}), L(e, n);
@@ -12304,12 +12534,12 @@ function c9(e, t) {
 							F(t).effect?.behind && e(o);
 						});
 						var s = M(a), c = (e) => {
-							var n = f5(), r = eo(n), i = j(r);
+							var n = o7(), r = eo(n), i = j(r);
 							nt(n), hs((e) => {
 								R(n, "transform", F(t).starPlace), um(r, `transform: rotate(${F(t).starSpin ?? 0}deg)`), R(i, "transform", e), R(i, "d", F(t).path), R(i, "fill", F(t).innerColor), R(i, "stroke", F(t).outerColor);
 							}, [() => F(t).transforms.join(" ")]), L(e, n);
 						}, l = (e) => {
-							var n = p5();
+							var n = s7();
 							let r;
 							hs((e) => {
 								R(n, "opacity", F(t).key >= 10 ? .7 : 1), R(n, "transform", e), R(n, "d", F(t).path), R(n, "fill", F(t).innerColor), R(n, "stroke", F(t).outerColor), r = cm(n, 0, "svelte-1bcaflu", null, r, { "char-invuln": F(t).invulnerable });
@@ -12319,7 +12549,7 @@ function c9(e, t) {
 							F(t).path && F(t).starPlace ? e(c) : F(t).path && e(l, 1);
 						});
 						var u = M(s), d = (e) => {
-							var n = m5();
+							var n = c7();
 							hs(() => {
 								R(n, "cx", F(t).shield.cx), R(n, "cy", F(t).shield.cy), R(n, "r", F(t).shield.r), R(n, "fill", F(t).shield.color);
 							}), L(e, n);
@@ -12355,7 +12585,7 @@ function c9(e, t) {
 							}
 						});
 					}), nm(M(u), 17, () => F(ot), (e) => e.key, (e, t) => {
-						var n = g5(), r = eo(n), i = j(r), a = M(r), o = M(a), s = eo(o), c = j(s);
+						var n = u7(), r = eo(n), i = j(r), a = M(r), o = M(a), s = eo(o), c = j(s);
 						nt(o);
 						var l = M(o), u = M(l), d = j(u);
 						nt(n), hs((e) => {
@@ -12393,7 +12623,7 @@ function c9(e, t) {
 			{
 				let t = /* @__PURE__ */ D(() => F(d).settings.players?.[0]?.playerIndex ?? 0), n = /* @__PURE__ */ D(() => F(d).settings.players?.[1]?.playerIndex ?? 1), r = /* @__PURE__ */ D(() => F(y) > F(v));
 				(function(e, t) {
-					rn(t, !0), sm(e, u7);
+					rn(t, !0), sm(e, i9);
 					let n = z(t, "p1Name", 3, "Player 1"), r = z(t, "p2Name", 3, "Player 2"), i = z(t, "p1Index", 3, 0), a = z(t, "p2Index", 3, 1), o = z(t, "names", 19, () => ({})), s = z(t, "ranks", 19, () => ({})), c = z(t, "score", 19, () => [0, 0]), l = z(t, "showScore", 3, !0), u = z(t, "showNames", 3, !0), d = z(t, "size", 3, 1), f = z(t, "upright", 3, !1), p = /* @__PURE__ */ ea(0), m = /* @__PURE__ */ ea(0), h = [
 						"#ef4444",
 						"#3b82f6",
@@ -12413,8 +12643,8 @@ function c9(e, t) {
 					})).sort((e, t) => e.playerIndex - t.playerIndex)), v = /* @__PURE__ */ D(() => f() && F(_).length < 3 ? 1.5 : 1), y = /* @__PURE__ */ D(() => (F(_).some((e) => e.rank) ? 30 : 22) * F(v)), b = (e) => e?.percent == null ? 0 : Math.floor(e.percent), x = (e) => Math.max(0, e?.stocksRemaining ?? 0), S = /* @__PURE__ */ D(() => function(e, t) {
 						return e ? !t || t <= 0 ? e : Math.max(0, e - t / 60) : 480;
 					}(t.settings?.startingTimerSeconds, t.frame?.frame)), ee = /* @__PURE__ */ D(() => `${Math.floor(F(S) / 60)}:${String(Math.floor(F(S) % 60)).padStart(2, "0")}`), C = /* @__PURE__ */ D(() => t.settings?.startingTimerSeconds && F(S) > 0 && F(S) <= 5 ? Math.ceil(F(S)) : null);
-					var te = l7(), ne = eo(te), w = eo(ne), re = j(w, !0), ie = M(w, 2), ae = (e) => {
-						var t = t7(), n = j(t);
+					var te = r9(), ne = eo(te), w = eo(ne), re = j(w, !0), ie = M(w, 2), ae = (e) => {
+						var t = p7(), n = j(t);
 						hs(() => ep(n, `${c()?.[0] ?? 0} – ${c()?.[1] ?? 0}`)), L(e, t);
 					};
 					op(ie, (e) => {
@@ -12423,7 +12653,7 @@ function c9(e, t) {
 					var oe = M(ne, 2), se = (e) => {
 						var t = hf();
 						cp(to(t), () => F(C), (e) => {
-							var t = n7(), n = j(t, !0);
+							var t = m7(), n = j(t, !0);
 							hs(() => ep(n, F(C))), L(e, t);
 						}), L(e, t);
 					};
@@ -12432,7 +12662,7 @@ function c9(e, t) {
 					});
 					var ce = M(oe, 2);
 					nm(ce, 23, () => F(_), (e) => e.playerIndex, (e, t, n) => {
-						var r = c7(), i = eo(r);
+						var r = n9(), i = eo(r);
 						nm(i, 20, () => [
 							,
 							,
@@ -12440,13 +12670,13 @@ function c9(e, t) {
 							,
 						], pp, (e, n, r, i) => {
 							var a = hf(), o = to(a), s = (e) => {
-								var n = r7();
+								var n = h7();
 								let i;
 								hs((e, t) => {
 									i = cm(n, 1, "stock-icon svelte-14r75ge", null, i, { "stock-icon--lost": e }), R(n, "src", t);
 								}, [() => r >= x(F(t).post), () => sv(`/image/characters/${F(t).characterId}/0/stock.png`)]), L(e, n);
 							}, c = (e) => {
-								var n = i7();
+								var n = g7();
 								let i;
 								hs((e) => i = cm(n, 1, "stock-dot svelte-14r75ge", null, i, { "stock-dot--on": e }), [() => r < x(F(t).post)]), L(e, n);
 							};
@@ -12456,18 +12686,18 @@ function c9(e, t) {
 						}), nt(i);
 						var a = M(i, 2);
 						cp(a, () => b(F(t).post), (e) => {
-							var n = a7(), r = eo(n, !0);
+							var n = _7(), r = eo(n, !0);
 							rt(), nt(n), hs((e) => ep(r, e), [() => b(F(t).post)]), L(e, n);
 						});
 						var o = M(a, 2), s = (e) => {
-							var n = o7(), r = j(n, !0);
+							var n = e9(), r = j(n, !0);
 							hs(() => ep(r, F(t).name)), L(e, n);
 						};
 						op(o, (e) => {
 							u() && e(s);
 						});
 						var c = M(o, 2), l = (e) => {
-							var n = s7(), r = eo(n), i = M(r, 1, !0);
+							var n = t9(), r = eo(n), i = M(r, 1, !0);
 							nt(n), hs((e, t) => {
 								R(r, "src", e), ep(i, t);
 							}, [() => sv(`/image/rank-icons/${F(t).rank.rank}.svg`), () => F(t).rank.rank === "UNRANKED" ? "Unranked" : `${F(t).rank.rank[0]}${F(t).rank.rank.slice(1).toLowerCase()} (${Math.round(F(t).rank.rating)})`]), L(e, n);
@@ -12501,13 +12731,13 @@ function c9(e, t) {
 			s() && e(i);
 		}), L(e, t);
 	}, pe = (e) => {
-		L(e, i9());
+		L(e, g9());
 	};
 	op(de, (e) => {
 		F(d) && F(ie) ? e(fe) : e(pe, -1);
 	}), nt(oe);
 	var me = M(oe, 2), he = (e) => {
-		var t = a9(), n = eo(t), r = j(n, !0), i = M(n, 2);
+		var t = _9(), n = eo(t), r = j(n, !0), i = M(n, 2);
 		(function(e) {
 			if (T) {
 				var t = !1, n = () => {
@@ -12539,14 +12769,14 @@ function c9(e, t) {
 	for (var n of rf) n(e);
 })(["click", "input"]);
 // site-viewer/main.ts
-var l9 = import.meta.url.replace(/[^/]*$/, "");
-((e) => ov = e.replace(/\/$/, ""))(l9);
-var u9 = (e) => {
+var rS = import.meta.url.replace(/[^/]*$/, "");
+((e) => ov = e.replace(/\/$/, ""))(rS);
+var iS = (e) => {
 	let { start: t, only: n } = e.dataset;
-	tp(c9, {
+	tp(nS, {
 		target: e,
 		props: {
-			src: `${l9}sample-game.txt`,
+			src: `${rS}sample-game.txt`,
 			camera: "live",
 			controls: !1,
 			...n ? {
@@ -12561,7 +12791,7 @@ var u9 = (e) => {
 			}
 		}
 	});
-}, d9 = new IntersectionObserver((e) => e.forEach(({ isIntersecting: e, target: t }) => {
-	e && (d9.unobserve(t), u9(t));
+}, aS = new IntersectionObserver((e) => e.forEach(({ isIntersecting: e, target: t }) => {
+	e && (aS.unobserve(t), iS(t));
 }), { rootMargin: "600px" });
-document.querySelectorAll("[data-froggi-viewer]").forEach((e) => d9.observe(e));
+document.querySelectorAll("[data-froggi-viewer]").forEach((e) => aS.observe(e));

@@ -8,7 +8,7 @@ paths:
   - "frontend/src/routes/obs/debug/ko/**"
   - "frontend/site-viewer/**"
   - "frontend/src/lib/components/dashboard/LiveGame.svelte"
-  - "test/unit/{koEffects,viewerItems,recording}.test.ts"
+  - "test/unit/{koEffects,viewerItems,viewerPeach,recording}.test.ts"
   - "scripts/extract-demo-replay.js"
 ---
 
@@ -30,6 +30,8 @@ paths:
 **What a move does around the body (`utils/viewer/bodyArt.ts`):** a table character → action states → drawing, by frames into the action: Falcon Punch and Kick, Warlock Punch, Raptor Boost, Firefox and Fire Bird (the comet follows the up B's angle), the shine, counters, Shield Breaker, Luigi's missile (a misfire = he came from 348 or 354), Thunder on the body, transforming, PK Thunder's hit, PSI Magnet, Screw Attack, Confusion, teleports, Rest, Sing, Peach's float, Link's spin, Final Cutter, stone, Yoshi's eggs, sleep, ice, a broken shield. Normal attacks are in it where the game shows something by itself, on the frames of its own hits: all of Mewtwo's (user, 2026-12-26), the forward smash of Mario, Dr. Mario, Pikachu, Pichu and Zelda, Zelda's up smash and kicks, Samus's bursts, Kirby's burning dash, Ness's sparks, Ganondorf's volcano kick, Peach's crown. What only burns on whoever it hits (Falcon's and Ganondorf's elbow, the knee) stays plain. `behind` = the body is drawn over it.
 
 **Everybody is always there:** a state without its own drawing gets a stand-in (`standIn` in `renderData.ts`): a thrown or carried player one still tumble pose, or the pose of that throw when the file has it (`T<thrower>Throw…`, found with `thrownBy`), anything else `Fall`. Really gone (`isHidden`): dead, inside Kirby or an egg, Sheik's and Zelda's up B, and Mewtwo's air dodge (empty drawings). Kirby's copied moves are states 399 to 537, character by character (`COPIED` in `characters/kirby.ts`); Jigglypuff's and Mewtwo's have no drawings of their own.
+
+**Peach's dress:** SlippiLab's drawings lack the cloth whose inside faces you, so her dress fell apart (user, 2026-12-26: "Some floating frames of peach is bad"). In 130 of her 200 animations, and in Zelda's two taunts, it is now one closed surface through MEASURES of her skirt's joints in the game's own animations; head, hair, arms and hands are the old drawing's. The tool that makes it (`make.cjs`) stays outside this repo because it needs a copy of the game, and as with the hands nothing of the game itself may come in. `viewerPeach.test.ts` checks that every drawing is one piece and the dress is closed; the website's copy (`docs/viewer/animations/`, by `npm run site:viewer`) is the same file.
 
 **Live has no history:** `follow()` remembers when the action began, the action before and the frame before, and `GameStateRender` passes it as `since`; replays pass `getStateOnFrame`. The camera moves per frame of the game, so drawing only some of them doesn't slow it down.
 
