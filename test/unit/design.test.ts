@@ -19,7 +19,7 @@ const ALLOWED: Record<string, string[]> = {
 	// The frame itself, and the pages that fill the window without it.
 	'<h1> or <main> outside Page.svelte': ['lib/components/Page.svelte', 'lib/components/home/Home.svelte', 'routes/+page.svelte', 'routes/live/+page.svelte', 'routes/obs/opponent/+page.svelte'],
 	'a hand-written colour': [
-		'lib/components/bmc/BuyMeACoffeeModal.svelte', 'lib/components/home/Home.svelte', // Buy Me a Coffee's own colours
+		'lib/components/bmc/BuyMeACoffeeModal.svelte', // the shade, and white behind their page
 		'lib/components/flows/FlowNodeView.svelte', // the kinds of cards
 		'lib/components/obs/overlays/edit/BoardEdit.svelte', // the checkerboard behind something transparent
 		'lib/components/bingo/BingoBoardGrid.svelte', // ice on a frozen tile
@@ -33,6 +33,13 @@ const ALLOWED: Record<string, string[]> = {
 		'lib/components/chat/ChatPanel.svelte', // the checkerboard behind something transparent
 		'lib/components/bingo/BingoBoardGrid.svelte', // a stamp in two halves: both have the tile
 		'lib/components/dashboard/StrikePreview.svelte', // words over a stage picture
+	],
+	'an animation that never ends': [
+		'lib/components/PullToRefresh.svelte', 'routes/+layout.svelte', // while it loads
+		'lib/components/chat/ChatPanel.svelte', 'lib/components/chat/PhoneChat.svelte', 'lib/components/navbar/PhoneBar.svelte', 'lib/components/navbar/Navbar.svelte', // while the AI works
+		'lib/components/navbar/ConnectionStateButton.svelte', // while it connects
+		'lib/components/set/StrikeTimeline.svelte', // while a player picks a stage
+		'routes/set/p/[num]/+page.svelte', // while the phone has no connection
 	],
 	'a waiting row that is not counted': [
 		'lib/components/settings/SetupStep.svelte', // its page counts it
@@ -52,6 +59,7 @@ const RULES: Record<string, (file: { all: string; markup: string; style: string;
 	'a shadow or gradient': (f) => all(f.markup + f.style, /\b(box-shadow|text-shadow):[^;]+|\bshadow-(sm|md|lg|xl|2xl)\b|gradient\(/g).filter((hit) => !/none|inset|shadow: 0 0 0 [\d.]+(px|rem) /.test(hit)), // a ring is no shadow
 	'text under .75rem': (f) => all(f.markup + f.style, /font-size:\s*(0?\.[0-6]\d*rem|0?\.7[0-4]\d*rem|\d(\.\d+)?px|1[01](\.\d+)?px)|text-\[(9|10|11)px\]/g),
 	'<h1> or <main> outside Page.svelte': (f) => all(f.markup, /<(h1|main)\b/g),
+	'an animation that never ends': (f) => all(f.markup + f.style, /\banimation:[^;]*\binfinite\b|\banimate-(pulse|spin|ping|bounce)\b/g), // it keeps the window drawing: only while something works, and that ends
 	'an on / off that is no switch': (f) => all(f.markup, /<input\b[^>]*type="checkbox"[^>]*>/g).filter((hit) => !/switch|sr-only/.test(hit)),
 	'a dash, a dot or an arrow between words': (f) => all(f.markup.replace(/<[^>]*>|\{[^{}]*\}/g, '\n'), /[^\n]*[—–·→][^\n]*/g).filter((hit) => /\w\s*[—–·→]|[—–·→]\s*\w/.test(hit)),
 	'the yellow of a waiting row by hand': (f) => all(f.markup + f.style, /--warning-tint/g), // .row-waits, .tag-warning

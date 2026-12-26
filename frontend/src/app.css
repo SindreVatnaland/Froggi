@@ -647,43 +647,77 @@ img {
 }
 
 /* ── Buy Me a Coffee ─────────────────────────────────────────────────────────
-   Official yellow + navy, and a slow shine sweep. The sweep starts and ends fully
-   outside the button (no slice popping in when the animation loops). */
+   Paper and ink like every other button, only the coffee in the cup is their yellow. Under the
+   pointer the button fills up with it and the cup steams. Nothing moves by itself: an animation
+   that never ends keeps the window drawing all day. */
 .bmc {
 	position: relative;
+	isolation: isolate;
 	overflow: hidden;
-	background: #ffdd00;
-	color: #0d0c22;
-	border: 1px solid #e6c700;
+	transition: color 0.3s;
 }
-.bmc:hover {
-	background: #ffe433;
-}
-.bmc::after {
+/* The coffee: a wave on top (the padding), flat yellow below. It rises from under the button. */
+.bmc::before {
 	content: '';
 	position: absolute;
-	top: 0;
-	bottom: 0;
-	left: 0;
-	width: 40%;
-	background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.6), transparent);
-	transform: translateX(-250%) skewX(-20deg);
-	animation: bmc-shine 7s ease-in-out infinite;
-	pointer-events: none;
+	z-index: -1;
+	inset: -0.375rem 0 0 -4rem;
+	padding-top: 0.375rem;
+	background:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 6' preserveAspectRatio='none'%3E%3Cpath d='M0 6V3Q16-3 32 3T64 3V6Z' fill='%23fd0'/%3E%3C/svg%3E") 0 0 / 4rem 0.375rem repeat-x padding-box,
+		#fd0 content-box;
+	transform: translateY(100%);
+	transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.3, 1);
 }
-@keyframes bmc-shine {
-	0%,
-	72% {
-		transform: translateX(-250%) skewX(-20deg);
-	}
-	88%,
-	100% {
-		transform: translateX(350%) skewX(-20deg);
-	}
+.bmc:hover::before,
+.bmc:focus-visible::before,
+.bmc-full::before {
+	transform: translateX(4rem);
+}
+.bmc:hover,
+.bmc:focus-visible,
+.bmc-full {
+	color: #0d0c22;
+}
+.bmc-cup {
+	flex: none;
+	min-width: 1.25rem; /* as wide as the other icons */
+	overflow: visible;
+	transition: transform 0.3s;
+}
+.bmc-cup .coffee {
+	fill: #fd0;
+	transition: fill 0.3s;
+}
+.bmc-cup .steam {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.25;
+	stroke-linecap: round;
+	stroke-dasharray: 1 2;
+	stroke-dashoffset: 1.2;
+	transition: stroke-dashoffset 0.5s;
+}
+.bmc:hover .bmc-cup,
+.bmc:focus-visible .bmc-cup {
+	transform: translateY(0.125rem);
+}
+.bmc:hover .coffee,
+.bmc:focus-visible .coffee,
+.bmc-full .coffee {
+	fill: #fff;
+}
+.bmc:hover .steam,
+.bmc:focus-visible .steam {
+	stroke-dashoffset: 0;
+	transition-delay: 0.15s;
 }
 @media (prefers-reduced-motion: reduce) {
-	.bmc::after {
-		display: none;
+	.bmc,
+	.bmc::before,
+	.bmc-cup,
+	.bmc-cup * {
+		transition: none;
 	}
 }
 .font-cookie {

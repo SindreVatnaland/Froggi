@@ -27,6 +27,8 @@
 
 	let waiting = $derived(connectionState === ConnectionState.Searching || connectionState === ConnectionState.Connecting);
 	let connected = $derived(connectionState === ConnectionState.Connected);
+	// Looking for a closed OBS can last all day: its dot stands still.
+	let connecting = $derived(connectionState === ConnectionState.Connecting);
 </script>
 
 <div
@@ -45,7 +47,7 @@
 		<!-- The picture as a stencil, so it has the ink of the icons around it. -->
 		<span class="icon" role="img" aria-label="connection status" style:--src="url({iconPath})"></span>
 	</NavButton>
-	<span class="dot state" class:dot-ok={connected} class:dot-warning={waiting} class:dot-danger={!connected && !waiting} class:animate-pulse={waiting}></span>
+	<span class="dot state" class:dot-ok={connected} class:dot-warning={waiting} class:dot-danger={!connected && !waiting} class:animate-pulse={connecting}></span>
 </div>
 
 <style>

@@ -23,7 +23,7 @@ One look for every page (user decision, 2026-12-22): paper, ink and thin lines. 
 | `--success-color` `--warning-color` `--danger-color` | dots only, words stay ink (an error message may be `--danger-color`) |
 | `--success-ink` on `--success-tint` (warning, danger alike) | a state as a tag (`.tag-ok` `.tag-warning` `.tag-danger`), a finished setup step |
 
-Never a hand-written colour, `opacity` as a text colour, a shadow or a gradient. Exceptions: brand marks (Discord, Buy Me a Coffee), flow card kinds, the game drawing, overlay elements (their colours belong to the overlay). No `color-mix()` or `:has()` in anything that shows on stream: OBS 30 is Chromium 103.
+Never a hand-written colour, `opacity` as a text colour, a shadow or a gradient. Exceptions: brand marks (Discord, the yellow in Buy Me a Coffee's cup), flow card kinds, the game drawing, overlay elements (their colours belong to the overlay). No `color-mix()` or `:has()` in anything that shows on stream: OBS 30 is Chromium 103.
 
 ## Words
 
@@ -65,6 +65,10 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 - Icons: lucide-svelte, 16 px in buttons, 18 to 20 px in rows, stroke 1.5 to 2.
 - Corners .25rem on controls, .375rem on frames. Focus is visible (ink outline), disabled is 45 %.
 - Tailwind's reset is in `@layer reset` (top of `app.css`): the flow canvas has its styles in a layer too, and an unlayered reset would beat them.
+
+## Movement
+
+Movement answers the person (hover, focus, something opens) or shows work that ends (loading, the AI writes, a player picks a stage). **Nothing moves by itself for ever:** one 8 px dot that pulses keeps the whole window drawing, about 40 % of a processor core in all (measured 2026-12-25 in a hidden test window; without it Froggi at rest uses close to nothing). `design.test.ts` lists the exceptions. A state that can last all day (OBS is closed) has a dot that stands still.
 
 ## Dialogs
 

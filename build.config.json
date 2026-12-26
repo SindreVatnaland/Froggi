@@ -43,17 +43,7 @@
 		"entitlements": "entitlements.mac.plist",
 		"entitlementsInherit": "entitlements.mac.plist",
 		"hardenedRuntime": true,
-		"notarize": true,
-		"files": [
-			"build_electron/**/*",
-			"!build_electron/test/**",
-			"build/**/*",
-			"node_modules/**/*",
-			{
-				"from": "demo-overlays",
-				"to": "build_electron/electron/demo-overlays"
-			}
-		]
+		"notarize": true
 	},
 	"executableName": "Froggi",
 	"npmRebuild": false,

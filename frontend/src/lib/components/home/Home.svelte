@@ -11,6 +11,7 @@
 	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { bmcOpen } from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
+	import Cup from '$lib/components/bmc/Cup.svelte';
 	import LiveShareCard from '$lib/components/LiveShareCard.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
 
@@ -150,9 +151,9 @@
 					{#if locked}<Lock size={16} aria-label="Needs the host password" />{/if}
 				</svelte:element>
 			{/each}
-			<button class="tile bmc coffee" onclick={() => bmcOpen.set(true)}>
-				<img src="/image/icons/bmc-cup.svg" alt="" />
-				<span><span class="font-cookie">Buy me a coffee</span><span>Support Froggi</span></span>
+			<button class="tile bmc" onclick={() => bmcOpen.set(true)}>
+				<Cup />
+				<span class="grow"><b>Buy me a coffee</b><span class="note">Support Froggi</span></span>
 			</button>
 			<a class="tile obs" class:locked={!$isAuthorized} href={$isMobile ? '/obs/dashboard' : $obsConnection?.state === ConnectionState.Connected ? '/obs' : '/obs/setup'}>
 				<span class="dot" class:dot-ok={$obsConnection?.state === ConnectionState.Connected}></span>
@@ -204,10 +205,8 @@
 	.tile .grow { flex: 1; }
 	.obs { grid-column: 1 / -1; padding-block: 0.5rem; }
 	.obs .grow { display: flex; align-items: baseline; gap: 0.5rem; }
-	/* Buy Me a Coffee's own colours (shine: .bmc in app.css). */
-	.coffee, .coffee:hover { border-color: #e6c700; background: #ffdd00; color: #0d0c22; font-size: 0.8125rem; }
-	.coffee img { height: 1.5rem; }
-	.coffee .font-cookie { display: block; font-size: 1.375rem; line-height: 1; }
+	.bmc:hover, .bmc:focus-visible { background: none; } /* it fills with coffee instead (app.css) */
+	.bmc:hover .note, .bmc:focus-visible .note { color: inherit; }
 
 	.live { width: min(90cqw, 29rem); overflow-y: auto; }
 	.preview { flex: none; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.375rem; }

@@ -10,11 +10,11 @@
 		return kind ? [kind[0].toUpperCase() + kind.slice(1), build || number] : ['Version', number || version || '…'];
 	};
 
-	/** What the button says, its dot (waiting for you, busy) and what it means. */
+	/** What the button says, its dot (looking: hollow, waiting for you, busy: it pulses) and what it means. */
 	const LOOK: Record<AutoUpdaterStatus, { says?: string; icon?: typeof RotateCw; dot?: string; about: string }> = {
 		[AutoUpdaterStatus.UpToDate]: { about: 'Up to date' },
 		[AutoUpdaterStatus.CheckFailed]: { about: 'Could not look for an update. Click to try again' },
-		[AutoUpdaterStatus.LookingForUpdate]: { dot: 'animate-pulse', about: 'Looking for an update' },
+		[AutoUpdaterStatus.LookingForUpdate]: { dot: '', about: 'Looking for an update' },
 		[AutoUpdaterStatus.UpdateAvailable]: { says: 'Update', icon: ArrowDownToLine, dot: 'dot-warning', about: 'Click to download the new version' },
 		[AutoUpdaterStatus.Downloading]: { says: 'Update', dot: 'dot-warning animate-pulse', about: 'Downloading the new version' },
 		[AutoUpdaterStatus.DownloadComplete]: { says: 'Install', icon: RotateCw, dot: 'dot-warning', about: 'Click to restart with the new version' },
@@ -32,7 +32,7 @@
 {#if $isElectron}
 	<div use:tooltip={{ content: `<p>Froggi ${$autoUpdater.version ?? ''}</p><p>${look.about}</p>`, html: true, placement: 'right', delay: [1000, 0], offset: 25 }}>
 		<button class="version" onclick={act}>
-			{#if look.dot}<span class="dot {look.dot}"></span>{/if}
+			{#if look.dot != null}<span class="dot {look.dot}"></span>{/if}
 			<span>{look.says ?? kind}</span>
 			{#if look.icon}<look.icon size={16} strokeWidth={2} />
 			{:else if $autoUpdater.status === AutoUpdaterStatus.Downloading}<b>{Math.round(Number($autoUpdater.progress ?? 0))}%</b>
