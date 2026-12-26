@@ -92,8 +92,6 @@ export interface SiteFeature {
 	embedCaption?: string;
 	/** The picture beside the landing page's list (a path in frontend/static), when it isn't the first shot. */
 	cover?: string;
-	/** What people can ask an AI here, as they write it: shown instead of a picture. */
-	asks?: string[];
 	/** The feature's film, which stands on its page in place of its `shots` (those are then the picture beside the landing page's list) (docs/film/<id>.mp4 and .jpg, by hand, without sound) and its steps: a list beside it that says where it is and takes it there. */
 	film?: FilmStep[];
 	/** What else one can build here: when this happens, Froggi does that. */
@@ -121,12 +119,12 @@ export const SITE_SECTIONS: SiteSection[] = [
 				card: 'Percent, stocks, rank, win chance and more. Build your own or start from a demo.',
 				film: [
 					{ at: 0, title: 'Make your own HUD', note: 'Put it together piece by piece while the game runs.' },
-					{ at: 2.75, title: 'Add what you like', note: 'Score, timer, percents, stocks and the recent games.' },
-					{ at: 13.75, title: 'A player radar', note: 'See where a player is, also far off the stage.' },
-					{ at: 17.75, title: 'Controller inputs', note: 'Every press, right beside the percents.' },
-					{ at: 25, title: 'Before the set', note: 'Players strike on their phones, and your viewers follow.' },
-					{ at: 30, title: 'After every game', note: 'The numbers of both players, and the best moment once more.' },
-					{ at: 39.5, title: 'The final standings', note: 'How the tournament ended, at a glance.' },
+					{ at: 2.54, title: 'Add what you like', note: 'Score, timer, percents, stocks and the recent games.' },
+					{ at: 12.69, title: 'A player radar', note: 'It comes up when a player is off stage.' },
+					{ at: 17.08, title: 'Controller inputs', note: 'Every press, right beside the percents.' },
+					{ at: 23.08, title: 'Before the set', note: 'Players strike on their phones, and your viewers follow.' },
+					{ at: 27.69, title: 'After every game', note: 'The numbers of both players, and the best moment once more.' },
+					{ at: 36.46, title: 'The final standings', note: 'How the tournament ended, at a glance.' },
 				],
 				more: {
 					title: 'What you can show',
@@ -263,11 +261,11 @@ export const SITE_SECTIONS: SiteSection[] = [
 				card: 'Picks, strikes, bans and DSR, live on stream.',
 				film: [
 					{ at: 0, title: 'Send both players one link', note: 'Or let them scan the code. It works at the venue and online.' },
-					{ at: 3.88, title: 'They tap their names', note: 'That is all, and their phones are ready.' },
-					{ at: 7.06, title: 'Both pick a character', note: 'Hidden until both are ready, then shown to everyone at once.' },
-					{ at: 14.12, title: 'Rock, paper, scissors', note: 'Your viewers see the draw and who strikes first.' },
-					{ at: 19.76, title: 'They strike the stages', note: 'Every strike lands on your stream. Froggi keeps the order.' },
-					{ at: 26.12, title: 'One stage is left', note: 'Everybody knows where they play. Game on.' },
+					{ at: 3.15, title: 'They tap their names', note: 'That is all, and their phones are ready.' },
+					{ at: 6.34, title: 'Both pick a character', note: 'Hidden until both are ready, then on stream and on both phones.' },
+					{ at: 13.4, title: 'Rock, paper, scissors', note: 'Your viewers see the draw and who strikes first.' },
+					{ at: 19.07, title: 'They strike the stages', note: 'Every strike lands on your stream. Froggi keeps the order.' },
+					{ at: 25.39, title: 'One stage is left', note: 'Stream and phones show the stage and both characters.' },
 				],
 				more: {
 					title: 'The rules run themselves',
@@ -291,10 +289,10 @@ export const SITE_SECTIONS: SiteSection[] = [
 				card: 'Set score and names, with wins reported from the replays.',
 				film: [
 					{ at: 0, title: 'Pick a match from your bracket', note: 'Names, round and seeds are on your stream at once.' },
-					{ at: 5.65, title: 'The score counts itself', note: 'Froggi sees who won, and your bracket follows.' },
-					{ at: 12.71, title: 'Ban, pick, next game', note: 'The players do it on their phones between the games.' },
-					{ at: 25.41, title: 'Stats and the best moment', note: 'Your stream shows them right after the set.' },
-					{ at: 33.88, title: 'Send the result', note: 'One press, and the winner moves on in the bracket.' },
+					{ at: 5.4, title: 'The score updates by itself', note: 'Froggi sees who won, and your bracket follows.' },
+					{ at: 12.17, title: 'Ban, pick, next game', note: 'The players do it on their phones between the games.' },
+					{ at: 30.52, title: 'Stats and the best moment', note: 'Your stream shows them right after the set.' },
+					{ at: 38.99, title: 'Send the result', note: 'One press, and the winner moves on in the bracket.' },
 				],
 				more: {
 					title: 'You stay in control',
@@ -318,9 +316,9 @@ export const SITE_SECTIONS: SiteSection[] = [
 				card: 'Run your sets from your phone, at the venue or from anywhere.',
 				film: [
 					{ at: 0, title: 'Change scenes from your phone', note: 'Press Break, and your viewers see the break.' },
-					{ at: 7.31, title: 'Fix the score in seconds', note: 'Edit set lists every game. Take out the friendly, and the stream is right again.' },
-					{ at: 21.92, title: 'Or online, from home', note: 'The same page in a browser, wherever you are.' },
-					{ at: 28.19, title: 'Everything follows along', note: 'Your phone, your computer and your stream always show the same.' },
+					{ at: 6.00, title: 'Fix the score in seconds', note: 'A game had a technical issue? Take it out, and the stream is right again.' },
+					{ at: 18.00, title: 'Or online, from home', note: 'The same page in a browser, wherever you are.' },
+					{ at: 23.14, title: 'Everything follows along', note: 'Your phone, your computer and your stream always show the same.' },
 				],
 				more: {
 					title: 'All of it in your pocket',
@@ -333,7 +331,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 						['On your home screen', 'Froggi opens on the page you were on.'],
 					],
 				},
-				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 556, mobile: true } }],
+				shots: [{ id: 'dashboard-phone', caption: 'The Tournament dashboard on your phone.', page: { messages: RUNNING_SET, route: '/obs/dashboard', width: 390, height: 648, mobile: true } }],
 				intro: [],
 			},
 		],
@@ -354,10 +352,10 @@ export const SITE_SECTIONS: SiteSection[] = [
 					{ at: 28.65, title: 'Post the result', note: 'A picture of the final score lands in your Discord.' },
 				],
 				ideas: [
-					['Your rank changes', 'Your new rank goes to Discord'],
+					['Every two minutes', 'Your newest win rate against Falco is on stream'],
 					['You hold L, R and D-pad down', 'The last seconds are saved as a clip'],
 					['A combo ends in a KO', 'It becomes a highlight for your stats screen'],
-					['Four players start a doubles game', 'OBS changes to your doubles scene'],
+					['Every five minutes', 'The next sponsor comes on stream'],
 					['The players have picked their characters', 'A picture of the matchup goes to Discord'],
 					['A game ends', 'An AI writes a line about it for your stream'],
 				],
@@ -372,7 +370,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				film: [
 					{ at: 0, title: 'Bingo on your stream', note: 'Every tile is a challenge in Melee. Do it, and Froggi marks it.' },
 					{ at: 3.2, title: 'One full line wins', note: 'A row, a column or a diagonal.' },
-					{ at: 6.4, title: 'Race a friend', note: 'Same board, your own games. Theirs plays live on your stream.' },
+					{ at: 6.4, title: 'Race a friend', note: 'Same board, your own games. Theirs plays live in your overlay.' },
 					{ at: 16, title: 'Four ways to win', note: 'Lines, the full board, lockout or row control.' },
 					{ at: 22.4, title: 'Iron Man', note: 'Win with every character. The first to finish takes the round.' },
 					{ at: 30.4, title: 'Join with a short code', note: 'Your friend types five letters, and you play.' },
