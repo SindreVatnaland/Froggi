@@ -5,7 +5,7 @@
 import { egg } from './itemArt';
 import type { ViewerPlayerState } from './renderData';
 import { characterNameByInternalId } from './ids';
-import { as, between, box, chance, clamp, dot, fire, fireball, flat, line, oval, path, polar, r, solid, sparks, star, wave, type Art, type Drawing, type Shape } from './shapes';
+import { as, between, blast, box, chance, clamp, dot, fire, fireball, flat, lightning, line, oval, path, polar, r, solid, sparks, star, wave, type Art, type Drawing, type Point, type Shape } from './shapes';
 
 export type BodyArt = Art & { behind: boolean };
 
@@ -28,7 +28,7 @@ const FIRE: [string, string] = ['#f97316', '#fde047'], DARK: [string, string] = 
 
 /** Seen from one frame to another, coming and going over `soft` frames. */
 const shown = (c: number, from: number, to: number, soft = 4) => between(c, from - 1, from + soft - 1) * (1 - between(c, to - soft, to));
-const during = (from: number, to: number, draw: (m: Move, shown: number) => ReturnType<Draw>): Draw => (m) => { const o = shown(m.c, from, to); return o > 0 ? draw(m, o) : null; };
+const during = (from: number, to: number, draw: (m: Move, shown: number) => ReturnType<Draw>, soft?: number): Draw => (m) => { const o = shown(m.c, from, to, soft); return o > 0 ? draw(m, o) : null; };
 /** Little lights around a place, each with its own rhythm. */
 const glitter = (n: number, width: number, height: number, frame: number, color: string, y = 0): Shape[] =>
 	Array.from({ length: n }, (_, i) => { const p = (frame / 22 + chance(i)) % 1, round = Math.floor(frame / 22 + chance(i)); return flat(star(4, 1.7 * Math.sin(Math.PI * p), 0.28, 90, (chance(i * 7 + round) - 0.5) * width, y + (chance(i * 3 + round * 5) - 0.5) * height + p * 2), i % 2 ? WHITE : color); });
@@ -55,6 +55,38 @@ const gather = (color: string): Draw => ({ c, frame, middle }) => ({ y: middle, 
 /** Shield Breaker lets go: a flash at the tip of the sword. Roy's is an explosion. */
 const stab: Draw = during(5, 20, ({ c }, o) => ({ x: 16, y: 5, opacity: o, shapes: [as('color', flat(`M-13 0L4 -1.6L9 0L4 1.6Z`, '#bae6fd', 0.8)), flat(star(4, 3 + 5 * between(c, 2, 7), 0.2, 45), WHITE)] }));
 const eruption: Draw = during(3, 24, ({ c, frame }, o) => ({ x: 14, y: 8, opacity: o, shapes: [solid(star(10, 4 + 5 * between(c, 2, 8), 0.65, frame * 5), FIRE[0]), flat(star(8, 2.5 + 3.5 * between(c, 2, 8), 0.65, -frame * 7), FIRE[1])] }));
+
+/** Dark energy that swirls in a ball: Mewtwo's and Ganondorf's blows. */
+const darkness = (size: number, c: number, x = 0, y = 0): Shape[] => [
+	solid(star(11, size, 0.84, c * 7, x, y), DARK[0]),
+	...[0, 1, 2].map((n) => as('light', line(path(Array.from({ length: 7 }, (_, i) => { const [a, b] = polar(size * (0.12 + i * 0.1), -c * 15 + n * 120 + i * 24); return [x + a, y + b] as Point; }), false), DARK[1], size * 0.13))),
+];
+/** Where a dark blow lands: there at once, then it shrinks away. */
+const shadow = (from: number, x: number, y: number, size: number, life = 11): Draw => during(from, from + life, ({ c }) => { const p = between(c, from + 3, from + life); return { x: x + 1.5 * p, y, shapes: darkness(size * (1 - 0.75 * p) * (0.7 + 0.3 * between(c, from - 1, from + 1)), c) }; });
+/** The same again and again, every `every` frames. */
+const flurry = (every: number, x: number, y: number, size: number): Draw => ({ c }) => { const n = Math.floor((c + 1) / every), p = ((c + 1) % every) / every; return n ? { x: x + 3 * (chance(n) - 0.5), y: y + 4 * (chance(n + 40) - 0.5), shapes: darkness(size * (1 - 0.6 * p), c) } : null; };
+/** Mewtwo's forward smash: out of both hands. */
+const blow: Draw = during(18, 30, ({ c, frame }) => { const p = between(c, 22, 30); return { x: 19.5 + 2 * p, y: 8, behind: true, shapes: [...fireball(5.4 * (1 - 0.6 * p), 10, frame, DARK), ...darkness(4.4 * (1 - 0.7 * p), c)] }; });
+/** Mewtwo's up smash: a galaxy that turns over the hand. */
+const galaxy: Draw = during(6, 36, ({ c, frame }, o) => {
+	const arm = (n: number): Point[] => Array.from({ length: 12 }, (_, i) => { const [x, y] = polar(1.2 + i * 0.85, c * 17 + n * 120 - i * 21); return [x, y * 0.42]; });
+	return { y: 20.5, opacity: o, shapes: [as('color', flat(oval(11, 4.8), DARK[0], 0.4)), ...[0, 1, 2].flatMap((n) => [as('dark', line(path(arm(n), false), DARK[0], 2.1)), line(path(arm(n), false), DARK[0], 1.6), as('light', line(path(arm(n).slice(0, 8), false), DARK[1], 0.5))]), solid(oval(1.9, 1.3), WHITE), ...glitter(6, 22, 9, frame, DARK[1])] };
+});
+/** A forward smash tilted up or down hits higher or lower. */
+const tilted = (action: number, by: number) => (action <= 59 ? by : action >= 61 ? -by : 0);
+/** Fire that flares up where a blow lands. */
+const flare = (from: number, x: number, y: number, size: number, tilt = 0): Draw => during(from, from + 9, ({ action, c, frame }) => { const p = between(c, from + 2, from + 9), k = size * (1 - 0.7 * p) * (0.7 + 0.3 * between(c, from - 1, from + 1)); return { x: x + 1.5 * p, y: y + tilted(action, tilt), shapes: [solid(star(10, k, 0.62, frame * 5), FIRE[0]), as('light', flat(star(8, k * 0.6, 0.62, -frame * 7), FIRE[1]))] }; });
+/** One burst after the other, each in its own place. */
+const bursts = (at: [from: number, x: number, y: number][], size: number): Draw => { const each = at.map(([from, x, y]) => flare(from, x, y, size)); return (m) => { for (let i = each.length - 1; i >= 0; i--) if (m.c >= at[i][0]) return each[i](m); return null; }; };
+/** Lightning out of the hands or cheeks, straight ahead. */
+const bolt = (from: number, to: number, x: number, y: number, length: number, tilt = 0): Draw => during(from, to, ({ action, frame }, o) => ({ x, y: y + tilted(action, tilt), opacity: o, shapes: [-1.6, 1.6].flatMap((up, n) => { const d = lightning(length, 2.6, frame + n * 8).replace(/[ML]([-\d.]+) ([-\d.]+)/g, (_, a, b) => `${_[0]}${a} ${r(+b + up)}`); return [line(d, '#facc15', 1.3), line(d, WHITE, 0.45)]; }) }));
+/** Zelda's magic: little lights in one place. */
+const magic = (from: number, to: number, x: number, y: number, width: number, height: number): Draw => during(from, to, ({ c }, o) => ({ x, y, opacity: o, shapes: [flat(oval(width / 2, height / 2), '#c4b5fd', 0.28), ...[0, 1, 2, 3, 4].map((i) => { const n = Math.floor(c / 4) * 5 + i; return as(i % 2 ? 'light' : 'color', flat(star(4, 2.6 - 0.35 * (c % 4), 0.25, 45 * (i % 2), (chance(n) - 0.5) * width * 0.85, (chance(n + 60) - 0.5) * height * 0.85), i % 2 ? WHITE : '#a78bfa')); })] }), 2);
+/** Ness's sparks, one in front of the other. */
+const psi = (at: [from: number, x: number, y: number][]): Draw => (m) => { for (const [from, x, y] of [...at].reverse()) if (m.c >= from) return magic(from - 1, from + 7, x, y, 9, 9)(m); return null; };
+/** Lightning all around somebody. */
+const crackle = (from: number, to: number, size: number, y?: number): Draw => during(from, to, ({ frame, middle }, o) => ({ y: y ?? middle, opacity: o, shapes: [flat(dot(size * 0.75), '#60a5fa', 0.25), line(sparks(8, size * 0.4, size, frame), '#93c5fd', 1), line(sparks(8, size * 0.4, size * 0.9, frame), WHITE, 0.4)] }));
+const scratch: Draw = during(3, 14, ({ c, middle }, o) => ({ x: 8, y: middle - 1, turn: 30 - 60 * between(c, 4, 9), opacity: o, shapes: [solid('M-4 -9Q9 -4 2 10Q4 0 -4 -9Z', DARK[0]), as('light', flat('M-1 -6Q6 -2 2 7Q3 0 -1 -6Z', DARK[1]))] }));
 
 /** The bolt has hit Pikachu: it runs around the body. */
 const struck: Draw = during(1, 20, ({ c, frame, middle }, o) => ({ y: middle, opacity: o, shapes: [flat(dot(8 + 6 * between(c, 0, 5)), '#facc15', 0.3), line(sparks(8, 4, 15, frame), '#facc15', 1.1), line(sparks(8, 4, 14, frame), WHITE, 0.4)] }));
@@ -111,33 +143,34 @@ const dizzy: Draw = ({ frame, middle }) => ({ y: middle * 2, shapes: [0, 1, 2].m
 type Moves = [actions: number[], draw: Draw][];
 const SPACE_ANIMALS: Moves = [[[353, 354], charging], [[355, 356], comet], [[360, 361, 362, 364, 365, 366, 367, 369], shine]];
 const FENCER = (guard: string, breaker: Draw, tint: string): Moves => [[[369, 371], counter(guard)], [[370, 372], countered(guard)], [[342, 346], gather(tint)], [[343, 344, 347, 348], breaker]];
+const FORWARD_SMASH = [58, 59, 60, 61, 62];
 const MOUSE: Moves = [[[362, 366], struck], [[354, 357], quick]];
 const PLUMBER: Moves = [[[347, 348], coins]];
 const HERO: Moves = [[[356, 357], spinning]];
 const BY_CHARACTER: Record<string, Moves> = {
 	'Captain Falcon': [[[347, 348], punch(53, FIRE)], [[350, 352], uppercut(FIRE)], [[357], kick(9, 5, 0, 13, FIRE)], [[359], kick(6, 0, -42, 13, FIRE)]],
-	Ganondorf: [[[347, 348], punch(71, DARK)], [[350, 352], uppercut(DARK)], [[357], kick(9, 5, 0, 13, DARK)], [[359], kick(6, 0, -42, 13, DARK)]],
+	Ganondorf: [[[56], ({ c }) => { const b = c >= 81 ? blast(c - 81, 24, 9, FIRE) : null; return b && { ...b, x: 18, y: 3 }; }], [[347, 348], punch(71, DARK)], [[350, 352], uppercut(DARK)], [[357], kick(9, 5, 0, 13, DARK)], [[359], kick(6, 0, -42, 13, DARK)]],
 	Fox: SPACE_ANIMALS,
 	Falco: SPACE_ANIMALS,
 	Marth: FENCER('#93c5fd', stab, '#93c5fd'),
 	Roy: FENCER('#fb923c', eruption, '#fb923c'),
-	Pikachu: MOUSE,
-	Pichu: MOUSE,
-	Zelda: [[[341, 342], crystal], [[349, 352], farore(10, 36)], [[351, 354], farore(1, 18)], [[355, 357], vanishing], [[356, 358], appearing]],
+	Pikachu: [[FORWARD_SMASH, bolt(15, 25, 7, 4.5, 18)], [[64], crackle(4, 27, 11, 5)], ...MOUSE],
+	Pichu: [[FORWARD_SMASH, bolt(15, 36, 6, 5, 20)], ...MOUSE],
+	Zelda: [[FORWARD_SMASH, magic(15, 28, 11, 8, 15, 9)], [[44], magic(10, 19, 12, 10, 10, 8)], [[63], magic(4, 37, 0, 15, 15, 9)], [[66], magic(7, 14, 11, 6, 7, 6)], [[67], magic(4, 11, -11, 5.5, 7, 6)], [[68], flare(14, 2, 18, 6.5)], [[341, 342], crystal], [[349, 352], farore(10, 36)], [[351, 354], farore(1, 18)], [[355, 357], vanishing], [[356, 358], appearing]],
 	Sheik: [[[361, 363], vanishing], [[362, 364], appearing]],
-	Ness: [[[361, 365], thunderbolt], [[368, 369, 373, 374], magnet]],
-	Samus: [[[353, 354], screw]],
-	Mewtwo: [[[351, 352], confusion], [[353, 356], teleport(1, 12)], [[355, 358], teleport(1, 14)]],
+	Ness: [[[50], psi([[8, 9, 5], [15, 17, 5], [22, 23.5, 5]])], [[66], magic(7, 24, 10, 5, 12, 10)], [[67], magic(9, 16, -9, 2.5, 7, 6)], [[361, 365], thunderbolt], [[368, 369, 373, 374], magnet]],
+	Samus: [[[57], flare(6, 18, 2.5, 6)], [[63], bursts([[12, 14, 23], [16, 7, 27], [20, 0, 28], [24, -8, 27], [28, -14, 24]], 6)], [[66], bursts([[5, 12, 18], [12, 14, 14], [19, 14, 10], [26, 11, 5], [31, 6, -1]], 5.5)], [[353, 354], screw]],
+	Mewtwo: [[[44], shadow(8, 12.5, 11, 4.2, 8)], [[48], flurry(7, 12, 10, 4.4)], [[50], ({ c, frame }) => { const o = shown(c, 7, 31); return o > 0 ? { x: 14, y: 9, opacity: o, shapes: fireball(3.8, 11, frame, DARK) } : null; }], [FORWARD_SMASH, blow], [[63], galaxy], [[64], shadow(20, 13.5, 5.5, 7)], [[65], crackle(3, 40, 11)], [[66], scratch], [[351, 352], confusion], [[353, 356], teleport(1, 12)], [[355, 358], teleport(1, 14)]],
 	Jigglypuff: [[[369, 370, 371, 372], rest], [[365, 366, 367, 368], singing]],
-	Mario: PLUMBER,
-	'Dr. Mario': PLUMBER,
+	Mario: [[FORWARD_SMASH, flare(12, 14.5, 7.6, 5, 4)], ...PLUMBER],
+	'Dr. Mario': [[FORWARD_SMASH, bolt(11, 20, 8, 7.4, 9, 2.6)], ...PLUMBER],
 	Luigi: [[[347, 348, 351, 353, 354], missile]],
 	Link: HERO,
 	'Young Link': HERO,
-	Kirby: [[[386, 390], slash(true)], [[387, 391], slash(false)], [[394, 397], stone]],
+	Kirby: [[[50], during(9, 40, ({ frame, middle }, o) => ({ x: 3, y: middle, opacity: o, behind: true, shapes: fireball(7, 21, frame, FIRE) }))], [[386, 390], slash(true)], [[387, 391], slash(false)], [[394, 397], stone]],
 	// His shield is an egg.
 	Yoshi: [[[341, 342, 344], inEgg(8.5)], [[357, 358, 361, 362], rolling]],
-	Peach: [[[341, 344, 345, 346, 347, 348], float]],
+	Peach: [[[66], magic(15, 22, 9, 8, 9, 10)], [[341, 344, 345, 346, 347, 348], float]],
 };
 /** What happens to anybody: eaten by Yoshi, frozen, put to sleep, dizzy. */
 const ANYBODY: Moves = [[[277, 332], inEgg(7)], [[325], frozen], [[297, 298], ({ frame, middle }) => ({ shapes: asleep(middle * 1.5, frame) })], [[211], dizzy]];

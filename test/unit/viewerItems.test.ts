@@ -3,6 +3,7 @@ import { SlippiGame } from '@slippi/slippi-js/node';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Hands } from '../../frontend/src/lib/utils/viewer/animationCache';
 import { itemArt, type ItemOwner } from '../../frontend/src/lib/utils/viewer/itemArt';
+import { bodyArt } from '../../frontend/src/lib/utils/viewer/bodyArt';
 import { actionMapByInternalId } from '../../frontend/src/lib/utils/viewer/characters';
 import { actionNameById, characterNameByInternalId } from '../../frontend/src/lib/utils/viewer/ids';
 import { computeRenderData, countNeedles, follow, getPlayerColor, itemOwner, ownerColor, thrownBy, toViewerState, type MinimalItem, type Needles, type Seen } from '../../frontend/src/lib/utils/viewer/renderData';
@@ -125,6 +126,20 @@ describe('bodies in the game view', () => {
 		expect(punch({}).x).toBeGreaterThan(8);
 		expect(punch({ facingDirection: -1 }).x).toBe(-punch({}).x);
 		expect(drawn('Captain Falcon', 347, { actionStateCounter: 5 }).effect).toBeNull();
+	});
+
+	it('a normal attack shows what the game shows, on the frames it hits', () => {
+		const seen = (name: string, action: number) => Array.from({ length: 100 }, (_, c) => c).filter((c) => bodyArt({ internalCharacterId: characterNameByInternalId.indexOf(name as never), actionStateId: action, actionStateFrameCounter: c, frameNumber: c, xPosition: 0, yPosition: 0 } as never, { facing: 1, middle: 8, rotation: 0 }));
+		// Hits read from the game's own data: up smash 9 to 33, forward smash 18, down smash 20, neutral air 5 to 37, forward air 5.
+		for (const [action, first, last] of [[63, 9, 33], [60, 18, 20], [64, 20, 22], [65, 5, 37], [66, 5, 8], [44, 8, 9]]) {
+			const on = seen('Mewtwo', action);
+			for (let c = first; c <= last; c++) expect(on).toContain(c);
+			expect(on[0]).toBeGreaterThanOrEqual(first - 4);
+			expect(on[on.length - 1]).toBeLessThanOrEqual(last + 12);
+		}
+		expect(seen('Samus', 63)).toEqual(expect.arrayContaining([12, 16, 20, 24, 28]));
+		// Their elbow only burns on whoever it hits.
+		expect([...seen('Captain Falcon', 60), ...seen('Ganondorf', 60), ...seen('Captain Falcon', 66)]).toEqual([]);
 	});
 
 	it('without a history, a live view still knows where Firefox was aimed', () => {
