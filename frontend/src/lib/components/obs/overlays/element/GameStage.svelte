@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { colorOverlay } from '$lib/utils/colorOverlay';
+	import Blurred from '$lib/components/Blurred.svelte';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { Stage } from '@slippi/slippi-js';
 
@@ -20,6 +21,8 @@
 	}: Props = $props();
 
 	let stage = $derived(defaultPreview ? fallbackStageId : stageId);
+	let imageCss = $derived(dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : '');
+	let fit = $derived(dataItem?.data.image.objectFit ?? 'contain');
 </script>
 
 {#if stage}
@@ -29,14 +32,14 @@
 			dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
 		}; `}
 	>
-		<img
-			use:colorOverlay={dataItem?.data.colorOverlay}
-			class="w-full h-full aspect-video"
-			style={`object-fit: ${dataItem?.data.image.objectFit ?? 'contain'}; ${
-				dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : ''
-			};`}
-			src={`/image/stages/${stage}.png`}
-			alt="stage"
-		/>
+		<Blurred blur={style.blur} fit={imageCss ? undefined : fit}>
+			<img
+				use:colorOverlay={dataItem?.data.colorOverlay}
+				class="w-full h-full aspect-video"
+				style={`object-fit: ${fit}; ${imageCss};`}
+				src={`/image/stages/${stage}.png`}
+				alt="stage"
+			/>
+		</Blurred>
 	</div>
 {/if}

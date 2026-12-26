@@ -11,7 +11,7 @@ import { completeLines, controlledLines, getWinState, isExclusive, isMine, isThe
 import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
 import { countsForMinigame, flippedMatch, isMatch, MATCH_LENGTHS, newMatch, nextRound, roundWon } from '../../frontend/src/lib/utils/minigame';
 import { scopedLog } from '../utils/logger';
-import { PeerLink } from '../utils/peerLink';
+import { isSomebodyElse, PeerLink } from '../utils/peerLink';
 import { FriendGame, type RunningGame } from '../utils/friendGame';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
@@ -72,9 +72,11 @@ interface BingoPeerMessage {
 		| 'BingoSync' // host → guest: who has what and how the match stands, as the guest sees it
 		| 'BingoShow' // host → guest: the chat votes and what they do on the board
 		| 'BingoStop' // host → guest
+		| 'BingoLeave' // guest → host: for good, not a lost connection
 		| 'OpponentFrame'; // both ways: watch each other
 	version?: string;
 	playerName?: string;
+	connectCode?: string;
 	twitchUsername?: string;
 	settings?: BingoSettings;
 	board?: BingoBoard;
@@ -137,6 +139,7 @@ export class BingoService {
 	/** From Slippi. Without one I'm Player 1 here, and Player 2 at my friend's. */
 	private localPlayerName?: string;
 	private opponentTwitchUsername: string | null = null;
+	private peerCode: string | null = null;
 
 	private link: PeerLink<BingoPeerMessage>;
 	readonly friend: FriendGame;
@@ -228,7 +231,7 @@ export class BingoService {
 	// ── A friend ──────────────────────────────────────────────────────────────
 
 	private get introduction() {
-		return { version: this.app.getVersion(), playerName: this.localPlayerName, twitchUsername: this.settingsStore.getTwitchUsername() || undefined };
+		return { version: this.app.getVersion(), playerName: this.localPlayerName, connectCode: this.settingsStore.getCurrentPlayerConnectCode(), twitchUsername: this.settingsStore.getTwitchUsername() || undefined };
 	}
 
 	/** Host: from the friend who joined. */
@@ -236,6 +239,11 @@ export class BingoService {
 		switch (message.type) {
 			case 'BingoJoin': {
 				const opponentName = message.playerName ?? 'Player 2';
+				if (this.session && isSomebodyElse(this.peerCode, message.connectCode)) {
+					this.notify(`${opponentName} joined instead of ${this.session.opponentName}.`);
+					this.toLobby();
+				}
+				this.peerCode = message.connectCode ?? null;
 				this.opponentTwitchUsername = message.twitchUsername ?? null;
 				if (this.lobby) {
 					this.lobby = { ...this.lobby, opponentConnected: true, opponentName, opponentTwitchUsername: message.twitchUsername };
@@ -256,6 +264,11 @@ export class BingoService {
 					this.updateOwners();
 				}
 				this.syncPeer(); // also when nothing changed: the host's board counts
+				break;
+			case 'BingoLeave':
+				if (!this.session || this.session.match?.winner) return; // a result stays until somebody plays on
+				this.notify(`${this.session.opponentName} left the game.`);
+				this.toLobby();
 				break;
 			case 'OpponentFrame':
 				this.friend.receive(message.opponent);
@@ -329,6 +342,13 @@ export class BingoService {
 		this.lobby = { opponentConnected: false, opponentName: null, ...lobby, role, localName: this.localPlayerName ?? 'Player 1', localTwitchUsername: this.settingsStore.getTwitchUsername() || undefined };
 		if (role === 'host') this.direct.game = 'bingo';
 		this.sendLobby();
+	}
+
+	/** Host: the game ends, and the lobby opens again with the same rules. */
+	private toLobby(friend: Partial<BingoLobbyPayload> = {}) {
+		const { settings } = this.session!;
+		this.endGame();
+		this.openLobby('host', { ...friend, settings });
 	}
 
 	private sendLobby() {
@@ -425,9 +445,7 @@ export class BingoService {
 
 		this.clientEmitter.on('BingoEndToLobby', () => {
 			if (this.session?.role !== 'host') return;
-			const { opponentName, settings } = this.session;
-			this.endGame();
-			this.openLobby('host', this.link.open ? { opponentConnected: true, opponentName, opponentTwitchUsername: this.opponentTwitchUsername ?? undefined, settings } : { settings });
+			this.toLobby(this.link.open ? { opponentConnected: true, opponentName: this.session.opponentName, opponentTwitchUsername: this.opponentTwitchUsername ?? undefined } : {});
 			this.sendWelcome();
 		});
 
@@ -454,7 +472,10 @@ export class BingoService {
 			this.sendGame();
 		});
 
-		this.clientEmitter.on('StopBingo', () => this.stopSession());
+		this.clientEmitter.on('StopBingo', () => {
+			if ((this.session ?? this.lobby)?.role === 'guest') this.link.send({ type: 'BingoLeave' });
+			this.stopSession();
+		});
 
 		this.clientEmitter.on('BingoPeerConnect', (hostUrl: string) => {
 			if (this.session && this.session.role !== 'guest') this.endGame();
@@ -1023,6 +1044,7 @@ export class BingoService {
 		this.sendLobby();
 		session.localName = this.localPlayerName ?? 'Player 1';
 		session.opponentConnected = this.link.open;
+		session.gameBefore = this.gameStartId;
 		this.session = session;
 		this.resetGameState();
 		this.resetSessionAccumulators();

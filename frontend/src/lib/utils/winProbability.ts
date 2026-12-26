@@ -107,13 +107,23 @@ export function gameWinChanceWithClock(sideA: SideState[], sideB: SideState[], c
 	return fits * base + (1 - fits) * timeout;
 }
 
+/** Chance to win `mine` more games before the other side wins `theirs`, each 50/50. A sum, because a round of Bingo or Iron Man needs up to 26. */
+function evenChance(mine: number, theirs: number): number {
+	let chance = 0;
+	let now = 0.5 ** mine; // to win the last one after exactly `lost` losses
+	for (let lost = 0; lost < theirs; lost++) {
+		chance += now;
+		now = (now * (mine + lost)) / (lost + 1) / 2;
+	}
+	return chance;
+}
+
 /** Chance side A wins the set (0–1): the running game at `gameChance`, later games 50/50. */
 export function setWinChance(gameChance: number, score: [number, number], bestOf: number): number {
-	const need = Math.ceil(bestOf / 2);
-	const later = (a: number, b: number): number => (a >= need ? 1 : b >= need ? 0 : 0.5 * later(a + 1, b) + 0.5 * later(a, b + 1));
-	if (score[0] >= need) return 1;
-	if (score[1] >= need) return 0;
-	return gameChance * later(score[0] + 1, score[1]) + (1 - gameChance) * later(score[0], score[1] + 1);
+	const need = Math.ceil(bestOf / 2), mine = need - score[0], theirs = need - score[1];
+	if (mine <= 0) return 1;
+	if (theirs <= 0) return 0;
+	return gameChance * evenChance(mine - 1, theirs) + (1 - gameChance) * evenChance(mine, theirs - 1);
 }
 
 /** Both chances for sides A/B. Without a running game (no live stocks) the game counts as 50/50. */

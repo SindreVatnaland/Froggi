@@ -57,6 +57,18 @@ describe('overlay history', () => {
 		expect(summarizeChange(changes[0])).toMatch(/^moved \(/);
 	});
 
+	it('names what was changed, not the 0 a field older elements lack comes with', () => {
+		const next = cloneDeep(base);
+		const item = next.layers[1].items[0];
+		const old = cloneDeep(base);
+		delete (old.layers[1].items[0].data as { blur?: number }).blur;
+		item.data = { ...item.data, blur: 0, css: { ...item.data.css, color: '#123456' } };
+		expect(summarizeChange(roundTrip(old, next)[0])).toBe('changed css.color');
+		const blurred = cloneDeep(next);
+		blurred.layers[1].items[0].data.blur = 12;
+		expect(summarizeChange(roundTrip(next, blurred)[0])).toBe('changed blur');
+	});
+
 	it('changing an element into another type = delete + create', () => {
 		const next = cloneDeep(base);
 		next.layers[0].items[0] = { ...next.layers[0].items[0], elementId: 1 as never };

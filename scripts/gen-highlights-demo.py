@@ -16,7 +16,7 @@ def clips(key, title, x, w):
     y = 288 - h
     return [layer('Title', text(title, x + 8, y // 2 - 20, w - 16, 40, font=NAMES, color=CREAM)),
             layer('Clips from OBS', el('PostGameHighlightVideo', x, y, w, h, data={'video': {'key': key, 'volume': 0}})),
-            layer('Clips drawn from the replays', el('HighlightReplay', x, y, w, h, data={'replay': {'list': 'slippiReplay' + key.capitalize()}})),
+            layer('Clips drawn from the replays', el('HighlightReplay', x, y, w, h, data={'replay': {'list': 'slippiReplay' + key.capitalize()}, 'stageBehind': True})),
             layer('While there are no clips', *EMBLEM(), text('Highlights', 96, 128, 320, 80, font=NAMES, color=INK, opacity=0.12, vis=NOBODY)), layer('Clips, plate', box(x, y, w, h, CREAM))]
 
 def after_a(key, title):

@@ -42,8 +42,10 @@ export class MinigameService {
 	private show() {
 		const minigame = minigameOf(this.bingo, this.ironMan), before = this.storeLiveStats.getMinigame();
 		if (minigame && this.ironMan?.role === 'local') { // two at this computer: the names that the host typed on the Dashboard
-			const [first, second] = sortBy(this.storePlayers.getCurrentPlayers() ?? [], 'playerIndex');
-			minigame.names = [first?.displayName || minigame.names[0], second?.displayName || minigame.names[1]];
+			const players = sortBy(this.storePlayers.getCurrentPlayers() ?? [], 'playerIndex'), online = players.some((player) => player.connectCode);
+			// One of them plays online in between, or the match is over: the names stay.
+			if (before && (online || minigame.match?.winner) && minigame.match?.id === before.match?.id) minigame.names = before.names;
+			else if (!online) minigame.names = [players[0]?.displayName || minigame.names[0], players[1]?.displayName || minigame.names[1]];
 		}
 		// A match that is off the stream stays off it.
 		const isOff = !!minigame?.match && minigame.match.id === before?.match?.id && !before.onStream;

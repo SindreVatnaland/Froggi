@@ -78,6 +78,8 @@ export interface IronManSession {
 	winner: 'local' | 'opponent' | null;
 	/** With a friend, from when both have started: the rounds. Kept by the service, the host's decides. */
 	match?: MinigameMatch;
+	/** `gameStartId` of my last game before this round. While it is still played it counts for nothing. */
+	gameBefore?: string;
 	/** Carry-over: stocks the last winner still has to SD (null = nothing pending). Cleared once they're down. */
 	pendingCarryStocks: number | null;
 }

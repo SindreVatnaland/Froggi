@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { urls } from '$lib/utils/store.svelte';
 	import { pageScale } from '$lib/utils/pageZoom';
+	import Blurred from '$lib/components/Blurred.svelte';
 
 	interface Props {
 		class?: string;
@@ -11,6 +12,7 @@
 		/** Web page element: its place on the grid and its zoom in percent. */
 		box?: any;
 		zoom?: number | undefined;
+		blur?: number | undefined;
 	}
 
 	let {
@@ -20,7 +22,8 @@
 		title,
 		isElement = false,
 		box = { w: 1, h: 1 },
-		zoom = undefined
+		zoom = undefined,
+		blur = undefined
 	}: Props = $props();
 
 	let isSameOrigin = $derived(!!$urls && (
@@ -44,18 +47,20 @@
 		bind:clientHeight={itemHeight}
 	>
 		{#if scale && src && !src.startsWith('undefined')}
-			<iframe
-				class="absolute m-0"
-				style={`transform: scale(${scale}) ;transform-origin: top left; width: ${
-					itemWidth / scale
-				}px; height: ${itemHeight / scale}px;`}
-				{src}
-				{title}
-				allowtransparency={true}
-				allow="autoplay; encrypted-media"
-				sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
-			></iframe>
+			<Blurred {blur} stay>
+				<iframe
+					class="absolute m-0"
+					style={`transform: scale(${scale}) ;transform-origin: top left; width: ${
+						itemWidth / scale
+					}px; height: ${itemHeight / scale}px;`}
+					{src}
+					{title}
+					allowtransparency={true}
+					allow="autoplay; encrypted-media"
+					sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
+				></iframe>
+			</Blurred>
 		{/if}
-		<div class="w-full h-full absolute z-2"></div>
+		<div class="absolute inset-0 z-2"></div>
 	</div>
 {/if}

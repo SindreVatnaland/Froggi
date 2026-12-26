@@ -8,6 +8,7 @@
 	import TextElement from '../element/TextElement.svelte';
 	import { resolvePack } from '$lib/models/types/assetPack';
 	import PackImage from '$lib/components/PackImage.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 	import { assetPacks, isElectron, strikeSeconds, urls } from '$lib/utils/store.svelte';
 	import { bansLeft, timerText } from '$lib/utils/strikeStageStatus';
 
@@ -39,6 +40,7 @@
 		!choice ? '' : (strikeState?.rps?.p1 && strikeState?.rps?.p2) || strikeState?.phase !== 'rps' ? RPS_LABELS[choice] : '✓ Ready');
 
 	let id = $derived(dataItem.elementId);
+	let imageCss = $derived(dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : '');
 	// Character picks come from the element's asset pack (Styling → Character images; default stock icons).
 	let resourceBase = $derived(($isElectron ? $urls?.localResource : $urls?.externalResource) ?? '');
 	let picture = $derived((charId: number) => resolvePack($assetPacks, dataItem.data.assetPack, charId, 0, resourceBase));
@@ -106,13 +108,15 @@
 
 {#if PLAIN_STAGE_ID[id] !== undefined}
 	<div class="w-full h-full flex {style.classValue}" style={`${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}>
-		<img
-			use:colorOverlay={dataItem?.data.colorOverlay}
-			class="w-full h-full"
-			style={`object-fit: ${dataItem?.data.image?.objectFit ?? 'cover'}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : ''}`}
-			src="/image/stages/{PLAIN_STAGE_ID[id]}.png"
-			alt={STAGE_DATA[PLAIN_STAGE_ID[id] ?? 0]?.name ?? ''}
-		/>
+		<Blurred blur={style.blur} fit={imageCss ? undefined : dataItem?.data.image?.objectFit}>
+			<img
+				use:colorOverlay={dataItem?.data.colorOverlay}
+				class="w-full h-full"
+				style={`object-fit: ${dataItem?.data.image?.objectFit ?? 'cover'}; ${imageCss}`}
+				src="/image/stages/{PLAIN_STAGE_ID[id]}.png"
+				alt={STAGE_DATA[PLAIN_STAGE_ID[id] ?? 0]?.name ?? ''}
+			/>
+		</Blurred>
 	</div>
 {:else if id === CustomElement.StrikeRpsPlayer1Choice}
 	<TextElement {style} {dataItem}>
@@ -161,32 +165,34 @@
 	{@const sid = defaultPreview ? 31 : finalStageId}
 	{#if sid != null}
 		<div class="strike-stage-img-wrap" style={style.cssValue}>
-			<img
-				class="strike-stage-img {style.classValue}"
-				style={`object-fit: ${dataItem?.data.image?.objectFit ?? 'contain'}`}
-				src="/image/stages/{sid}.png"
-				alt={STAGE_DATA[sid]?.name ?? ''}
-				onerror={hideOnError}
-			/>
+			<Blurred blur={style.blur} fit={dataItem?.data.image?.objectFit ?? 'contain'}>
+				<img
+					class="strike-stage-img {style.classValue}"
+					style={`object-fit: ${dataItem?.data.image?.objectFit ?? 'contain'}`}
+					src="/image/stages/{sid}.png"
+					alt={STAGE_DATA[sid]?.name ?? ''}
+					onerror={hideOnError}
+				/>
+			</Blurred>
 		</div>
 	{/if}
 
 {:else if id === CustomElement.StrikePlayer1Character}
 	{@const charId = defaultPreview ? 9 : p1Char}
 	{#if charId != null}
-		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} blur={style.blur} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikePlayer2Character}
 	{@const charId = defaultPreview ? 2 : p2Char}
 	{#if charId != null}
-		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} blur={style.blur} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikePlayer1PartnerCharacter || id === CustomElement.StrikePlayer2PartnerCharacter}
 	{@const charId = defaultPreview ? (id === CustomElement.StrikePlayer1PartnerCharacter ? 20 : 15) : id === CustomElement.StrikePlayer1PartnerCharacter ? p1PartnerChar : p2PartnerChar}
 	{#if charId != null}
-		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} /></div>
+		<div class="w-full h-full {style.classValue}" style={style.cssValue}><PackImage {...picture(charId)} fit={dataItem?.data.image?.objectFit ?? 'contain'} blur={style.blur} /></div>
 	{/if}
 
 {:else if id === CustomElement.StrikeOrderDisplay}
@@ -219,7 +225,7 @@
 		style={style.cssValue}
 	>
 		{#if stageId != null}
-			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} />
+			<Blurred blur={style.blur}><img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} /></Blurred>
 		{/if}
 		{#if stageName}
 			<span class="strike-slot-name">{stageName}</span>
@@ -251,7 +257,7 @@
 		style={style.cssValue}
 	>
 		{#if stageId != null}
-			<img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} />
+			<Blurred blur={style.blur}><img class="strike-slot-img" src="/image/stages/{stageId}.png" alt={stageName} onerror={hideOnError} /></Blurred>
 		{/if}
 		{#if stageName}
 			<span class="strike-slot-name">{stageName}</span>

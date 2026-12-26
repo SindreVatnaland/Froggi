@@ -35,6 +35,19 @@ describe('win probability', () => {
 		expect(setWinChance(0.5, [0, 2], 5)).toBeCloseTo(0.125); // must win 3 in a row: 0.5 · 0.5 · 0.5
 	});
 
+	it('set chance: the same as playing every game out, and at once for a round that needs 26 points', () => {
+		const played = (a: number, b: number, need: number): number => (a >= need ? 1 : b >= need ? 0 : (played(a + 1, b, need) + played(a, b + 1, need)) / 2);
+		for (const need of [1, 2, 3, 5, 7]) for (let a = 0; a < need; a++) for (let b = 0; b < need; b++) {
+			expect(setWinChance(0.3, [a, b], need * 2 - 1)).toBeCloseTo(0.3 * played(a + 1, b, need) + 0.7 * played(a, b + 1, need), 12);
+		}
+		const started = performance.now();
+		for (const goal of [16, 25, 26]) for (let a = 0; a < goal; a++) for (let b = 0; b < goal; b++) {
+			const chance = setWinChance(0.5, [a, b], goal * 2 - 1);
+			expect(chance + setWinChance(0.5, [b, a], goal * 2 - 1)).toBeCloseTo(1, 10);
+		}
+		expect(performance.now() - started).toBeLessThan(1000); // played out, one of them takes hours
+	});
+
 	it('no running game → the game counts as 50/50', () => {
 		const r = winChances([], [], [1, 0], 3);
 		expect(r).toMatchObject({ live: false, game: [0.5, 0.5], set: [0.75, 0.25] });

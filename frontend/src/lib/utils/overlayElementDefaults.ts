@@ -75,6 +75,7 @@ export function getDefaultElementPayload(): ElementPayload {
 			out: getDefaultAnimations(),
 			selectedOptions: [],
 		},
+		blur: 0,
 		shadow: {
 			x: 0,
 			y: 0,
@@ -102,6 +103,8 @@ export function getDefaultElementPayload(): ElementPayload {
  *  switches instantly (user decision) — its next highlight is already loaded. */
 const FADES_ON_CHANGE = new Set([2100]);
 const WEB_PAGE = 3001;
+/** They draw a game on its stage: Highlight Replay, the two player radars, the live camera and the friend's game. */
+export const STAGE_VIEWS = new Set([2101, 3200, 3201, 3202, 9019]);
 /** Characters from an asset pack: in a game, and picked while striking. */
 const CHARACTERS = new Set([6215, 6225, 6235, 7200, 7201, 7210, 7211]);
 /** The friend's game in Bingo or Iron Man: a small window, dark like the game itself. */
@@ -126,6 +129,7 @@ export function getNewElementPayload(elementId?: number): ElementPayload {
 	payload.animationTrigger.elementTriggers = defaultElementTriggers();
 	if (elementId === WEB_PAGE) payload.zoom = 100;
 	if (elementId === FRIENDS_GAME) payload.css.background = '#0b0e13';
+	if (elementId !== undefined && STAGE_VIEWS.has(elementId)) payload.stageBehind = true;
 	if (elementId !== undefined && CHARACTERS.has(elementId)) payload.image.objectFit = 'crop';
 	if (elementId !== undefined && FADES_ON_CHANGE.has(elementId)) {
 		payload.animationTrigger.in = { ...payload.animationTrigger.in, type: Animation.Fade, options: { ...payload.animationTrigger.in.options, duration: 300 } };

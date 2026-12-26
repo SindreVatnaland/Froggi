@@ -49,6 +49,7 @@
 			{...picture}
 			fit={dataItem?.data.image.objectFit ?? 'contain'}
 			tint={dataItem?.data.colorOverlay}
+			blur={style.blur}
 			style={`${lighter ? 'filter: brightness(1.35) saturate(0.85);' : ''} ${dataItem?.data.advancedStyling ? dataItem?.data.css.customImage ?? '' : ''}`}
 		/>
 	</div>

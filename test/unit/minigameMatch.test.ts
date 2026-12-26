@@ -14,6 +14,8 @@ jest.mock('ws', () => require('./helpers/peers').FakeSocket);
 const log = { info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any;
 const settle = async () => { await new Promise((done) => setTimeout(done, 10)); for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done)); };
 
+type Game = { character?: number; mode?: string; simulated?: boolean; replay?: boolean; id?: string };
+
 /** A whole Froggi's two minigames: its game events (local), its buttons (client) and what it shows (sent). */
 function side(name: string, code: string) {
 	const local = new TypedEmitter(), client = new TypedEmitter(), sent = jest.fn(), bingo = new EventEmitter(), ironMan = new EventEmitter();
@@ -33,11 +35,19 @@ function side(name: string, code: string) {
 		name, code, local, client, wss: { bingo, ironMan }, services, all, bingoSession, ironManSession,
 		minigame: () => minigameOf(bingoSession(), ironManSession()),
 		match: () => minigameOf(bingoSession(), ironManSession())?.match,
+		toasts: () => all('Notification') as unknown as string[],
 		/** One of this player's own games against a stranger. */
-		plays(won: boolean, { character = 2, mode = 'unranked', simulated = false } = {}) {
+		plays(won: boolean, options: Game = {}) {
+			this.starts(options);
+			this.ends(won, options);
+		},
+		starts({ character = 2, mode = 'unranked', simulated = false, replay = false, id = `${Math.random()}` }: Game = {}) {
+			const players = [{ playerIndex: 0, characterId: 9, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: character, connectCode: code }];
+			local.emit('GameSettings', { gameStartId: id, players, matchInfo: { mode }, isSimulated: simulated, isReplay: replay } as any);
+		},
+		ends(won: boolean, { character = 2 }: Game = {}) {
 			const players = [{ playerIndex: 0, characterId: 9, connectCode: 'ELSE#9' }, { playerIndex: 1, characterId: character, connectCode: code }];
 			const post = (playerIndex: number, stocksRemaining: number) => ({ post: { playerIndex, stocksRemaining, percent: 10 } });
-			local.emit('GameSettings', { gameStartId: `${Math.random()}`, players, matchInfo: { mode }, isSimulated: simulated } as any);
 			local.emit('PostGameStats', {
 				gameEnd: { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: [{ playerIndex: 1, position: won ? 0 : 1 }, { playerIndex: 0, position: won ? 1 : 0 }] },
 				postGameStats: { overall: [], stocks: [], actionCounts: [] },
@@ -102,8 +112,8 @@ const finishes = (who: Side) => who.ironManSession()!.localRoster.slots.filter((
 const left = (list: IronManRoster | null) => list!.slots.filter((slot) => !slot.completed && !slot.depleted).map((slot) => slot.characterId);
 
 const GAMES = {
-	Bingo: { start: (bestOf: 1 | 3 | 5) => bingo({ bestOf }), wins: (who: Side) => does(who), end: 'StopBingo', id: (who: Side) => who.bingoSession()!.board.id },
-	'Iron Man': { start: (bestOf: 1 | 3 | 5) => ironMan({ bestOf }), wins: finishes, end: 'StopIronMan', id: (who: Side) => who.match()!.roundId },
+	Bingo: { key: 'bingo', start: (bestOf: 1 | 3 | 5) => bingo({ bestOf }), wins: (who: Side) => does(who), end: 'StopBingo', id: (who: Side) => who.bingoSession()!.board.id, lobby: 'BingoLobbyState' },
+	'Iron Man': { key: 'ironMan', start: (bestOf: 1 | 3 | 5) => ironMan({ bestOf }), wins: finishes, end: 'StopIronMan', id: (who: Side) => who.match()!.roundId, lobby: 'IronManLobbyState' },
 } as const;
 
 describe('the rounds of a match', () => {
@@ -135,6 +145,9 @@ describe('the rounds of a match', () => {
 	it('the chance to win the match follows the rounds, and how far each is in this one', () => {
 		const at = (mine: number, theirs: number, match = newMatch(3, 'a')) => Math.round(matchChances({ progress: { mine, theirs, goal: 3, unit: 'lines' }, match })[0] * 100);
 		expect([at(0, 0), at(2, 0), at(0, 2), at(3, 0, roundWon(newMatch(3, 'a'), 'local')), at(0, 3, roundWon(newMatch(1, 'a'), 'opponent'))]).toEqual([50, 69, 31, 75, 0]);
+		const start = performance.now();
+		for (const goal of [16, 25, 26]) expect(matchChances({ progress: { mine: 0, theirs: 0, goal, unit: 'tiles' }, match: newMatch(5, 'a') })[0]).toBeCloseTo(0.5, 6);
+		expect(performance.now() - start).toBeLessThan(1000); // it stood still for good at these
 	});
 });
 
@@ -191,12 +204,47 @@ describe.each(Object.entries(GAMES))('a match of %s against a friend', (_name, g
 		guest.client.emit(game.end);
 	});
 
-	it('a friend who joins after the round is over sees who won it', async () => {
+	it('a friend who closed Froggi and joins after the round is over sees who won it', async () => {
 		const { host, guest } = await game.start(3);
 		game.wins(host);
-		guest.client.emit(game.end);
-		const back = await join(host, 'Toad', game.end === 'StopBingo' ? 'bingo' : 'ironMan');
+		guest.services[game.key].link.close();
+		const back = await join(host, 'Toad', game.key);
 		expect(seen(back)).toEqual({ score: [0, 1], round: 'opponent', winner: null });
+	});
+
+	it('the friend leaves: the match is over for the host too, who waits for the next one with the same rules', async () => {
+		const { host, guest } = await game.start(5);
+		game.wins(guest);
+		guest.client.emit(game.end);
+		await settle();
+		expect([host.minigame(), guest.minigame(), host.all(game.lobby).at(-1), host.toasts()]).toEqual([
+			null, null, expect.objectContaining({ role: 'host', opponentConnected: false, settings: expect.objectContaining({ bestOf: 5 }) }), ['Toad left the game.'],
+		]);
+		expect(guest.toasts()).toEqual([]);
+		const next = await join(host, 'Reed', game.key);
+		expect([host.all(game.lobby).at(-1), next.all(game.lobby).at(-1)]).toEqual([expect.objectContaining({ opponentConnected: true, opponentName: 'Reed' }), expect.objectContaining({ role: 'guest', settings: expect.objectContaining({ bestOf: 5 }) })]);
+	});
+
+	it('the friend leaves after the last round: the result stays', async () => {
+		const { host, guest } = await game.start(1);
+		game.wins(host);
+		guest.client.emit(game.end);
+		await settle();
+		expect([seen(host), host.toasts()]).toEqual([{ score: [1, 0], round: 'local', winner: 'local' }, []]);
+	});
+
+	it('somebody else gets no points of the friend who was there before them', async () => {
+		const { host, guest } = await game.start(3);
+		game.wins(guest);
+		guest.services[game.key].link.close(); // lost, or Froggi was closed
+		await settle();
+		expect(seen(host)).toEqual({ score: [0, 1], round: 'opponent', winner: null });
+		const reed = await join(host, 'Reed', game.key);
+		expect([host.minigame(), reed.minigame(), host.all(game.lobby).at(-1).opponentName, host.toasts()]).toEqual([null, null, 'Reed', ['Reed joined instead of Toad.']]);
+		if (game.key === 'bingo') host.client.emit('StartBingo', bingoStart(bingoRules({ bestOf: 3 })));
+		else for (const [who, role] of [[host, 'host'], [reed, 'guest']] as const) who.client.emit('StartIronMan', ironManStart(role, ironManRules({ bestOf: 3 }), [2, 20]));
+		await settle();
+		expect([seen(host), seen(reed), host.minigame()!.names]).toEqual([{ score: [0, 0], round: null, winner: null }, { score: [0, 0], round: null, winner: null }, ['Frog', 'Reed']]);
 	});
 
 	it('leaving or ending leaves nothing behind, and the next one starts at 0-0', async () => {
@@ -207,7 +255,7 @@ describe.each(Object.entries(GAMES))('a match of %s against a friend', (_name, g
 			await settle();
 			expect(sides[who].minigame()).toBeNull();
 			if (who === 'host') expect(sides.guest.minigame()).toBeNull();
-			else expect(sides.host.match()!.score).toEqual([1, 0]); // the host may go on until they end it
+			else expect(sides.host.minigame()).toBeNull();
 		}
 		const { host, guest } = await game.start(3);
 		expect([seen(host)!.score, seen(guest)!.score]).toEqual([[0, 0], [0, 0]]);
@@ -252,6 +300,43 @@ describe('how far each is', () => {
 		const crew = await ironMan({ variant: 'standard' });
 		crew.host.plays(false, { character: 2 });
 		expect([crew.host.minigame()!.progress, crew.guest.minigame()!.progress]).toEqual([{ mine: 0, theirs: 1, goal: 2, unit: 'characters' }, { mine: 1, theirs: 0, goal: 2, unit: 'characters' }]);
+	});
+});
+
+describe('a game that runs already when a round begins', () => {
+	it('Bingo: counts for nothing, and each page knows it', async () => {
+		const { host, guest } = await bingo({ bestOf: 3 }), next = bingoStart(bingoRules({ bestOf: 3 })), character = next.board.tiles[0].params.characterId as number;
+		expect([host.bingoSession()!.gameBefore, guest.bingoSession()!.gameBefore]).toEqual([undefined, undefined]);
+		host.starts({ character, id: 'mine' });
+		guest.starts({ character, id: 'theirs' });
+		host.client.emit('StartBingo', next);
+		await settle();
+		expect([host.bingoSession()!.gameBefore, guest.bingoSession()!.gameBefore]).toEqual(['mine', 'theirs']);
+		host.ends(true, { character }); guest.ends(true, { character });
+		expect(host.bingoSession()!.board.tiles[0].completedBy).toBeNull();
+		host.plays(true, { character });
+		expect(host.bingoSession()!.board.tiles[0].completedBy).toBe('local');
+	});
+
+	it('Iron Man: the same, and when the friend was not ready before it', async () => {
+		const host = side('Frog', 'FROG#1'), settings = ironManRules({ bestOf: 3 });
+		host.client.emit('IronManStartLobby', settings);
+		const guest = await join(host, 'Toad', 'ironMan'), before = (who: Side) => who.ironManSession()!.gameBefore;
+		host.client.emit('StartIronMan', ironManStart('host', settings, [2, 20]));
+		host.starts({ id: 'early' });
+		guest.client.emit('StartIronMan', ironManStart('guest', settings, [9, 0]));
+		expect([before(host), before(guest)]).toEqual(['early', undefined]);
+		host.ends(true);
+		expect(left(host.ironManSession()!.localRoster)).toEqual([2, 20]);
+		finishes(host);
+		host.starts({ id: 'mine' });
+		guest.starts({ character: 9, id: 'theirs' });
+		host.client.emit('MinigameNextRound');
+		expect([before(host), before(guest)]).toEqual(['mine', 'theirs']);
+		host.ends(true); guest.ends(true, { character: 9 });
+		expect([left(host.ironManSession()!.localRoster), left(host.ironManSession()!.opponentRoster)]).toEqual([[2, 20], [9, 0]]);
+		host.plays(true);
+		expect(left(guest.ironManSession()!.opponentRoster)).toEqual([20]);
 	});
 });
 
@@ -322,9 +407,12 @@ describe('Iron Man', () => {
 		expect([seen(host), seen(guest), guest.ironManSession()!.winner]).toEqual([{ score: [0, 1], round: 'opponent', winner: null }, { score: [1, 0], round: 'local', winner: null }, 'local']);
 	});
 
-	it('two at one computer have rounds too, in their offline games', () => {
+	it('two at one computer have rounds too, in their offline games and no others', () => {
 		const here = side('Frog', 'FROG#1');
 		here.client.emit('StartIronMan', { ...ironManStart('local', ironManRules({ bestOf: 3 }), [9]), opponentRoster: roster(2) }); // port 1 is P1
+		for (const mode of ['ranked', 'unranked', 'direct']) here.plays(true, { mode }); // one of them plays a stranger in between
+		here.plays(true, { mode: 'local', replay: true }); // they watch an old game
+		expect(here.minigame()!.progress).toMatchObject({ mine: 0, theirs: 0 });
 		here.plays(true, { character: 2, mode: 'local' });
 		expect(seen(here)).toEqual({ score: [0, 1], round: 'opponent', winner: null });
 		here.client.emit('MinigameNextRound');

@@ -13,12 +13,14 @@ ONE_ROUND, NO_GAME = [{'Minigame More Rounds': 2}], [{'Minigame Friend Playing':
 MATCH_RUNS = [{'Player 1 Won The Set': 2}, {'Player 2 Won The Set': 2}]
 TOP, ROW, SCORE = 14, 22, 26  # the strip with the game's name, a player, the box for a score
 GROUND = '#0b0e13ff'  # what Froggi gives the friend's game
+MUTED = '#7f5660ff'  # the small counters on the board
+DARK = dict(paper=INK, ink=CREAM)  # my bar on my dark plate: a cream one looks full when it is empty
 
-def own(name, *place, done=None, **more):
+def own(name, *place, done=None, paper=CREAM, ink=INK, **more):
     """The board, a roster or a bar: they follow the light or dark look of the computer they are on, here always this overlay's colors.
-    `done`: what a bar is filled with, where the player's own color doesn't show."""
+    `done`: what a bar is filled with, where the player's own color doesn't show. `paper` and `ink`: the empty bar and its edge."""
     one = el(name, *place, **more)
-    one['data']['advancedStyling'], one['data']['css']['customParent'] = True, f'--primary-color: {CREAM}; --secondary-color: {INK}; --accent-color: {done or YELLOW}; --line-color: {done or LINE};'
+    one['data']['advancedStyling'], one['data']['css']['customParent'] = True, f'--primary-color: {paper}; --secondary-color: {ink}; --accent-color: {done or YELLOW}; --line-color: {done or LINE}; --muted-color: {MUTED};'
     return one
 
 def minigames(file, overlay_id, title, ratio, col, window):
@@ -40,7 +42,7 @@ def minigames(file, overlay_id, title, ratio, col, window):
         plates.append(plate(x, y, name, ROW, color, normal))
         this = [*FRIEND, *on(f'Post Game Player {p} Win')]
         bar = lambda vis, **more: put(own, f'MinigamePlayer{p}ProgressBar', x + 4, y + 16, name - 8, 4, vis=vis, **more)
-        bars.append(bar(normal))
+        bars.append(bar(normal, **(DARK if p == 1 else {})))
         won += [plate(x, y, name, ROW, YELLOW, this, **under(name, ROW)), tag(INK, this, **under(name - 8, 17)), bar(this, done=INK, **under(name - 8, 4))]
         winner.append(put(said, f'MatchPlayer{p}Tag', x + 4, TOP + 3, name - 8, 24, font=NAMES, color=INK, align=LEFT, vis=[*FRIEND, *on(f'Player {p} Won The Set')], vis_in=after(200)))
         number = lambda element, vis: put(said, element, x + name, y - 2, SCORE, ROW + 4, font=NAMES, color=INK, react_to=react(when='increase', animation=STAMP), vis=[*FRIEND, *vis])
@@ -59,7 +61,7 @@ def minigames(file, overlay_id, title, ratio, col, window):
     big = 34  # alone: the box for how far I am
     alone = [
         put(said, 'MatchPlayer1Tag', x + 5, TOP + 3, col - big - 10, 28, font=NAMES, color=CREAM, align=LEFT, vis=ALONE),
-        put(own, 'MinigamePlayer1ProgressBar', x + 5, TOP + 34, col - big - 10, 6, vis=ALONE),
+        put(own, 'MinigamePlayer1ProgressBar', x + 5, TOP + 34, col - big - 10, 6, vis=ALONE, **DARK),
         put(said, 'MinigamePlayer1Progress', x + col - big, TOP + 1, big, 32, font=NAMES, color=INK, react_to=react(when='increase', animation=STAMP), vis=ALONE),
         put(text, 'of', x + col - big, TOP + 30, big // 2 - 2, 13, font=NAMES, color=INK, align=RIGHT, vis=ALONE),
         put(said, 'MinigameGoal', x + col - big // 2 + 1, TOP + 30, big // 2 - 1, 13, font=NAMES, color=INK, align=LEFT, vis=ALONE),
@@ -80,7 +82,7 @@ def minigames(file, overlay_id, title, ratio, col, window):
              layer('Winner of the match', *winner, put(text, 'wins the match', x + 4, TOP + 26, name - 8, 15, font=NAMES, color=INK, align=LEFT, vis=over, vis_in=after(300))),
              layer('Winner of the match, plate', plate(x, TOP, name, 2 * ROW, YELLOW, over, **under(name, 2 * ROW))),
              layer('Winner of the round', *won),
-             layer("Your friend's game", el('MinigameFriendLiveGame', x, low, col, window, background=GROUND, vis=[*FRIEND, *on('Minigame Friend Playing')], vis_in=up(420, 'cubicOut'), vis_out=up(220, 'cubicIn'))),
+             layer("Your friend's game", el('MinigameFriendLiveGame', x, low, col, window, background=GROUND, data={'stageBehind': True}, vis=[*FRIEND, *on('Minigame Friend Playing')], vis_in=up(420, 'cubicOut'), vis_out=up(220, 'cubicIn'))),
              layer('Between the characters', put(text, 'vs', x + half - 20, low + window // 2 - 14, 40, 30, font=NAMES, color=CREAM, shadow=(4, 3, 1, INK), data={'textStroke': {'size': 3, 'color': INK}}, vis=[*FRIEND, *NO_GAME])),
              layer('Both characters', *faces), layer('Both characters, plates', *behind),
              layer('Bingo board', put(own, 'BingoBoard', x, middle, col, board, vis=BINGO)),

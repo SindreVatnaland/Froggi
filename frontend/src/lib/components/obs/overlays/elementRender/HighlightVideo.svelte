@@ -6,6 +6,7 @@
 	import type { HighlightClip, HighlightReel } from '$lib/utils/highlightReel';
 	import { isVideoFile } from '$lib/utils/overlayAssets';
 	import { watch } from '$lib/utils/watch.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 
 	// Media: a file uploaded to the element (plays / shows on loop), or what a flow puts on `key` ("Set media":
 	// a video or image file — /media/<id> — or a web link, with an optional window).
@@ -208,26 +209,30 @@
 <!-- data-trigger-value: element triggers fire when the key gets new media, not on every clip swap. -->
 <div class={`w-full h-full relative ${style.classValue}`} style={style.cssValue} data-trigger-value={fileMode ? settings.file ?? '' : reel?.id ?? ''}>
 	{#if fileMode}
-		{#if fileUrl && isVideoFile(settings.file)}
-			<!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
-			<video bind:this={fileVideo} class="clip clip--shown" style:object-fit={fit} src={fileUrl} autoplay={!preview} loop playsinline disablepictureinpicture></video>
-		{:else if fileUrl}
-			<img class="clip clip--shown" style:object-fit={fit} src={fileUrl} alt="" />
+		{#if fileUrl}
+			<div class="clip clip--shown">
+				<Blurred blur={style.blur} {fit} stay>
+					{#if isVideoFile(settings.file)}
+						<!-- svelte-ignore a11y_media_has_caption, a11y_autoplay -->
+						<video bind:this={fileVideo} class="w-full h-full" style:object-fit={fit} src={fileUrl} autoplay={!preview} loop playsinline disablepictureinpicture></video>
+					{:else}
+						<img class="w-full h-full" style:object-fit={fit} src={fileUrl} alt="" />
+					{/if}
+				</Blurred>
+			</div>
 		{/if}
 	{:else if isImage && reel?.clips[0]}
-		<img class="clip clip--shown" style:object-fit={fit} src={srcOf(reel.clips[0])} alt="" />
+		<div class="clip clip--shown">
+			<Blurred blur={style.blur} {fit} stay><img class="w-full h-full" style:object-fit={fit} src={srcOf(reel.clips[0])} alt="" /></Blurred>
+		</div>
 	{:else if !preview && reel?.clips.length}
 		{#each Array.from({ length: SLOTS }, (_, i) => i) as i (i)}
-			<!-- svelte-ignore a11y_media_has_caption -->
-			<video
-				bind:this={videos[i]}
-				class="clip"
-				class:clip--shown={shown === i}
-				style:object-fit={fit}
-				preload="auto"
-				playsinline
-				disablepictureinpicture
-			></video>
+			<div class="clip" class:clip--shown={shown === i}>
+				<Blurred blur={style.blur} {fit} stay>
+					<!-- svelte-ignore a11y_media_has_caption -->
+					<video bind:this={videos[i]} class="w-full h-full" style:object-fit={fit} preload="auto" playsinline disablepictureinpicture></video>
+				</Blurred>
+			</div>
 		{/each}
 	{/if}
 </div>

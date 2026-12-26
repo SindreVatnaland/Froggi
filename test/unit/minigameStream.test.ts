@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { EventEmitter } from 'events';
-import { closeAll, froggi, game, mango, player, zain, FOX, MARTH, FALCO, SHEIK } from './helpers/setHarness';
+import { at, closeAll, froggi, game, mango, player, zain, FOX, MARTH, FALCO, SHEIK } from './helpers/setHarness';
 import { FakeSocket } from './helpers/peers';
 import { BingoService } from '../../electron/services/bingoService';
 import { FlowService } from '../../electron/services/flowService';
@@ -147,6 +147,18 @@ describe('a match against a friend, where a set is shown', () => {
 		expect([h.score(), h.last('Minigame')]).toEqual([[1, 0], null]);
 	});
 
+	it('stage striking of an open set leaves the stream when a match starts', async () => {
+		const h = await host();
+		await h.startSet(3);
+		h.live.setStatsScene(LiveStatsScene.StrikePhase);
+		await bingo(h, 3);
+		expect(h.live.getStatsScene()).toBe(LiveStatsScene.Menu);
+		h.live.setStatsScene(LiveStatsScene.PostGame);
+		h.client.emit('StopBingo');
+		await bingo(h, 3);
+		expect(h.live.getStatsScene()).toBe(LiveStatsScene.PostGame); // only that one
+	});
+
 	it('the host starts a set in the middle of it: that one is on stream, and the match goes on without it', async () => {
 		const h = await host();
 		const { does } = await bingo(h, 5);
@@ -273,6 +285,10 @@ describe('Iron Man', () => {
 		h.client.emit('StartIronMan', { settings, localRoster: roster(FOX, SHEIK), opponentRoster: roster(MARTH, FALCO), role: 'local', localName: 'P1', opponentName: 'P2', localPlayerIndex: null, opponentConnected: false, startedAt: 0, winner: null, pendingCarryStocks: null } as IronManSession);
 		await h.play(game(1));
 		expect([h.score(), h.shown().score, h.minigame()!.progress.mine, h.minigame()!.names]).toEqual([[1, 0], [0, 0], 1, ['Mango', 'Zain']]);
+		await h.play(unranked(1, SHEIK)); // one of them plays a stranger in between
+		expect([h.minigame()!.progress.mine, h.minigame()!.names, h.shown().score]).toEqual([1, ['Mango', 'Zain'], [0, 0]]);
+		await h.play(game(1, { players: [at(1, SHEIK), at(2, MARTH)] }), unranked(1)); // the last character, and a stranger after it
+		expect([h.minigame()!.match!.winner, h.minigame()!.names]).toEqual(['local', ['Mango', 'Zain']]);
 		h.client.emit('StopIronMan');
 		await h.play(game(2));
 		expect([h.score(), h.shown().score]).toEqual([[1, 1], [1, 1]]);

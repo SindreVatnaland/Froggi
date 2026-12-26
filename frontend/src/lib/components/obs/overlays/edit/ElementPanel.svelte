@@ -4,6 +4,7 @@
 	import type { ElementPayload, GridContentItem } from '$lib/models/types/overlay';
 	import { electronEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
+	import { STAGE_VIEWS } from '$lib/utils/overlayElementDefaults';
 	import { cloneDeep } from 'lodash';
 	import { onDestroy } from 'svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
@@ -62,7 +63,12 @@
 		if (!Number.isNaN(value)) place({ [key]: value }); // an empty field waits for the next digit
 	};
 
-	watch(() => elementId, () => { if (elementId === CustomElement.CustomBoxIframe && item.elementId !== elementId) payload.zoom ??= 100; });
+	// Changed into one of these: as a new one has it.
+	watch(() => elementId, () => {
+		if (item.elementId === elementId) return;
+		if (elementId === CustomElement.CustomBoxIframe) payload.zoom ??= 100;
+		if (STAGE_VIEWS.has(elementId) && !STAGE_VIEWS.has(item.elementId)) payload.stageBehind ??= true;
+	});
 	watch(() => [item.elementId, item.data], draft.incoming);
 	watch(() => $state.snapshot([elementId, payload]), draft.changed);
 </script>

@@ -133,6 +133,8 @@ export interface BingoSession {
 	winState?: BingoWinState;
 	/** With a friend: the rounds. Kept by the service, the host's decides. */
 	match?: MinigameMatch;
+	/** `gameStartId` of my last game before this round. While it is still played it counts for nothing. */
+	gameBefore?: string;
 }
 
 export type BingoChallengeUpdate = {

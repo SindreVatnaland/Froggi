@@ -130,7 +130,7 @@
 			<!-- The ground's opposite, whatever look the app has. -->
 			<div class="fill" style="--stage-color: {light ? '#450d21' : '#d1d1d1'}"><GameStateRender settings={$gameSettings} frame={$gameFrame} camera="live" fit="cover" /></div>
 		{/if}
-		<BoardContainer {scene} preview={true} {overlayId} />
+		<BoardContainer {scene} preview={true} {overlayId} boardWidth={width} boardHeight={height} />
 		<div class="fill lines" style="--cols:{overlay.aspectRatio.width * 2};--rows:{overlay.aspectRatio.height * 2}"></div>
 		<!-- Text is fitted to its box only when it is created. -->
 		{#key `${$statsScene} ${rowHeight}`}

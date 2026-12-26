@@ -611,7 +611,7 @@ describe('IronManService', () => {
 	describe('online', () => {
 		function side(name: string, code: string) {
 			const local = new TypedEmitter(), client = new TypedEmitter(), sent = jest.fn(), wss = new EventEmitter();
-			void new IronManService(
+			const service = new IronManService(
 				{ info: jest.fn(), error: jest.fn(), warn: jest.fn(), debug: jest.fn() } as any,
 				{ getVersion: () => '1.0.0' } as any, local, client,
 				{ sendMessage: sent, ironManPeerWss: wss } as any,
@@ -620,7 +620,7 @@ describe('IronManService', () => {
 			);
 			local.emit('CurrentPlayer', { playerIndex: 0, displayName: name } as any);
 			const last = (topic: string) => sent.mock.calls.filter((c: any[]) => c[0] === topic).at(-1)?.[1];
-			return { local, client, wss, session: () => last('IronManState')?.session as IronManSession, lobby: () => last('IronManLobbyState') };
+			return { service: service as any, local, client, wss, session: () => last('IronManState')?.session as IronManSession, lobby: () => last('IronManLobbyState') };
 		}
 		const pause = (ms = 10) => new Promise((done) => setTimeout(done, ms));
 		/** Until it is so, at most a second: on a busy computer a connection takes longer. */
@@ -726,7 +726,7 @@ describe('IronManService', () => {
 				game([host, guest], [1, 4], variant === 'standard' ? 0 : 1);
 				const left = (roster: any) => roster.slots.filter((slot: any) => !slot.depleted && !slot.completed).map((slot: any) => slot.characterId);
 				expect(left(host.session().opponentRoster)).toEqual([5, 6]);
-				guest.client.emit('StopIronMan');
+				guest.service.link.close();
 				await until(() => !host.session().opponentConnected);
 				const back = side('Toad', 'TOAD#2');
 				back.client.emit('IronManPeerConnect', 'http://host');

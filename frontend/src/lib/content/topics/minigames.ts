@@ -74,18 +74,18 @@ export const minigamesTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Variants:',
 				items: [
-					'Standard (two players): a crew battle. Lose a game, and that character is out. The last player with characters left wins',
+					'Standard (two at this computer): a crew battle. Lose a game, and that character is out. The last player with characters left wins',
 					'Full roster: win a game with every character. Two players race',
 					'Challenge (not at one computer): win with every character in a row. One loss, and you start over',
 				],
 			},
 			{
 				type: 'paragraph',
-				text: 'Which games count: unranked games with the character that is next (order Fixed or Random) or any that is left (order Free). Two at this computer play their offline games. With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting a game is a loss. Two players can play best of 1, 3 or 5: a whole Iron Man is one round (minigame-match).',
+				text: 'Which games count: unranked games with the character that is next (order Fixed or Random) or any that is left (order Free). For two at this computer it is their offline games. With a friend, games count once both have chosen their characters. When a game does not count, Froggi says why. Quitting a game is a loss. Two players can play best of 1, 3 or 5: a whole Iron Man is one round (minigame-match).',
 			},
 			{
 				type: 'paragraph',
-				text: '"Carry stocks over" (Standard, off by default, the host turns it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Carry-over is pending" is on from the win until they have.',
+				text: '"Carry stocks over" (Standard, off by default, you turn it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Carry-over is pending" is on from the win until they have.',
 			},
 		],
 	},
@@ -102,8 +102,10 @@ export const minigamesTopics: ContentTopic[] = [
 					'The host chooses Best of 1, Best of 3 or Best of 5 beside the other rules, and so do two at this computer in Iron Man. It is best of 1 until you change it.',
 					'A round is a whole Bingo board won, or a whole Iron Man finished. It gives its winner one point. A single game of Melee gives none.',
 					'When a round is over the page says who won it, and the host presses "Next round": the same rules with a new board, or full rosters again. When both get Bingo at once nobody gets the point, and the host presses "Play it again".',
-					'Only Slippi\'s unranked games count, also when you play alone. During another kind of game the page says "Only unranked games count. This one does not."',
-					'The host\'s Froggi decides, so both always see the same. A lost connection keeps the score, and the match goes on when the friend is back. "End" and "Leave" end the match. The next one starts from 0 to 0, also with "New game" in Bingo.',
+					'Only Slippi\'s unranked games count, also when you play alone. During another kind of game the page says "Only unranked games count. This one does not." For two at this computer only their offline games count.',
+					'A round counts the games that start after it. While an older one still runs, the page says "This game was already running. The next one counts."',
+					'The host\'s Froggi decides, so both always see the same. A lost connection keeps the score, and the match goes on when the friend is back.',
+					'"End" and "Leave" end the match for both. When your friend leaves, your game opens again with the same rules for whoever joins next, and the next match starts from 0 to 0, also with "New game" in Bingo. A match that is won keeps its result.',
 				],
 			},
 			{
@@ -114,7 +116,7 @@ export const minigamesTopics: ContentTopic[] = [
 					'A scene with one of these, a Bingo board or an Iron Man roster has you as Player 1 and your friend as Player 2, each with the character of their own game. If that scene also shows percent, stocks or controllers, Player 2 is the one you play. Every other scene shows the running game.',
 					'In a match the stats of the whole set are a dash, and so are your friend\'s: your games are against other people.',
 					'The result stays until your next game starts, then everything is as before. "Start set" on the Tournament dashboard puts that set on stream at once.',
-					'Nothing of a match goes to start.gg or counts for a set, and Stage striking stays off the stream.',
+					'Nothing of a match goes to start.gg or counts for a set. Stage striking leaves the stream when a match starts and stays off it.',
 				],
 			},
 			{
@@ -138,7 +140,7 @@ export const minigamesTopics: ContentTopic[] = [
 				text: 'The overlay is under Stream → Overlays, ready to use:',
 				items: [
 					'"Minigames (4:3 game)" and "Minigames (73:60 game)": the game at the left, a column at the right. Add it to OBS once, and it shows whatever you play in Minigames, alone or with a friend. When you play none, it shows nothing.',
-					'Bingo: both names with how far each is, the board, and your friend\'s game in a small window under it. Alone the board has the whole column.',
+					'Bingo: both names with how far each is, the board, and your friend\'s game in a small window under it. Alone your character stands under the board.',
 					'Iron Man: both names, how many characters each has left, both rosters side by side, and your friend\'s game under them.',
 					'In a best of 3 or 5 the rounds each has won stand beside the names. In a best of 1 it is how far each is.',
 					'Between your friend\'s games both characters stand where their game was.',

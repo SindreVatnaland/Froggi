@@ -143,8 +143,8 @@
 			{overlayId}
 			{preview}
 			scene={curScene}
-			boardHeight={innerHeight}
-			boardWidth={innerWidth}
+			boardHeight={effectiveHeight}
+			boardWidth={effectiveWidth}
 		/>
 		{#each fixedLayers.slice().reverse() as layer, i}
 			<div class="w-full h-full z-2 absolute" id={`layer-${layer.id}`}>

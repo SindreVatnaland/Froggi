@@ -10,6 +10,8 @@
 	import { gameShown } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
+	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 
 	interface Props {
@@ -30,6 +32,7 @@
 
 	let hasGame = $derived($gameShown && settings?.stageId != null && !!frame?.players);
 	let ownColors = $derived(dataItem?.data?.effectColors === 'own');
+	let stageBehind = $derived(!!dataItem?.data?.stageBehind);
 	// The stage has the element's line color: the app's own is too dark on most streams.
 	let line = $derived(`--stage-color: ${stageLine(dataItem?.data?.css?.stroke)}`);
 </script>
@@ -38,11 +41,14 @@
 	class="live-camera {style.classValue}"
 	style={`${line}; ${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
 >
-	{#if defaultPreview}
-		<ReplayDemo {ownColors} stageEdge />
-	{:else if hasGame}
-		<GameStateRender {settings} {frame} camera="live" fit="cover" {ownColors} stageEdge />
-	{/if}
+	<Blurred blur={style.blur}>
+		{#if defaultPreview}
+			<ReplayDemo {ownColors} stageEdge {stageBehind} />
+		{:else if hasGame}
+			{#if stageBehind}<StageBehind stageId={settings?.stageId} />{/if}
+			<GameStateRender {settings} {frame} camera="live" fit="cover" {ownColors} stageEdge />
+		{/if}
+	</Blurred>
 </div>
 
 <style>

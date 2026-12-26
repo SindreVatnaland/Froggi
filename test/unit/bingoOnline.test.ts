@@ -115,7 +115,7 @@ describe('Bingo with a friend', () => {
 			host.service.session.startedAt -= 60_000;
 			host.plays(true, { character: 2 }); host.plays(true, { character: 20 });
 			if (rule === 'lockout') guest.plays(true, { character: 9 });
-			guest.client.emit('StopBingo');
+			guest.service.link.close();
 			const back = side('Toad', 'TOAD#2');
 			back.client.emit('BingoPeerConnect', 'http://host');
 			await settle();

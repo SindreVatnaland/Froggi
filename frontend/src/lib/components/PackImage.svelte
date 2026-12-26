@@ -3,6 +3,7 @@
 	import type { ColorOverlay } from '$lib/models/types/overlay';
 	import { colorOverlay } from '$lib/utils/colorOverlay';
 	import { watch } from '$lib/utils/watch.svelte';
+	import Blurred from './Blurred.svelte';
 
 	/** A character's picture. `fit` "crop" = its close-up, as large as there is room for: a wider box shows more beside it, a higher one more of the body. */
 	interface Props {
@@ -13,6 +14,8 @@
 		tint?: ColorOverlay | undefined;
 		style?: string;
 		alt?: string;
+		/** CSS pixels. */
+		blur?: number | undefined;
 	}
 
 	let {
@@ -22,7 +25,8 @@
 		fit = 'contain',
 		tint = undefined,
 		style = '',
-		alt = 'character'
+		alt = 'character',
+		blur = undefined
 	}: Props = $props();
 
 	// The frame counts from the lower left corner, so the picture's height has to be known. Until the next one is loaded the last one stays.
@@ -45,6 +49,7 @@
 	<!-- The box is measured here and not at the <svg>: Chromium 103 (OBS 30) measures that one by the picture in it. -->
 	<div class="h-full w-full" bind:contentRect={box}>
 	{#if shown}
+		<Blurred {blur}>
 		<svg class="h-full w-full" viewBox={closeUpView(shown.crop, shown.high, box?.height ? box.width / box.height : undefined)} preserveAspectRatio="xMidYMin meet" role="img" aria-label={alt} {style}>
 			{#if tint?.enabled}
 				<filter {id}>
@@ -55,8 +60,11 @@
 			{/if}
 			<image href={shown.src} y={-shown.height} width={shown.width} height={shown.height} filter={tint?.enabled ? `url(#${id})` : undefined} />
 		</svg>
+		</Blurred>
 	{/if}
 	</div>
 {:else}
-	<img use:colorOverlay={tint} class="h-full w-full" style={`object-fit: ${fit === 'crop' ? 'contain' : fit}; ${style}`} {src} {alt} onload={visible(true)} onerror={visible(false)} />
+	<Blurred {blur} fit={fit === 'crop' ? 'contain' : fit}>
+		<img use:colorOverlay={tint} class="h-full w-full" style={`object-fit: ${fit === 'crop' ? 'contain' : fit}; ${style}`} {src} {alt} onload={visible(true)} onerror={visible(false)} />
+	</Blurred>
 {/if}

@@ -7,6 +7,9 @@ const RETRY_MS = 3000;
 /** After two minutes: the friend may be back much later. */
 const SLOW_RETRY_MS = 15000;
 
+/** Another person than the friend from before? One without a Slippi code can be the same one. */
+export const isSomebodyElse = (before: string | null | undefined, now: string | null | undefined) => !!before && !!now && before !== now;
+
 /** What the other Froggi says about itself is shown and used later: text only, and not endless. */
 const checked = (message: Record<string, unknown>) => {
 	for (const key of ['version', 'playerName', 'connectCode', 'twitchUsername']) {
@@ -61,6 +64,7 @@ export class PeerLink<Message extends { type: string; version?: string }> {
 			const mayJoin = () => !this.open && isOpen();
 			if (!mayJoin()) return ws.close(1008, 'No open place');
 			this.listen(ws, (message) => {
+				if (ws.readyState !== WebSocket.OPEN) return; // I closed it, and this was still on the way
 				if (this.socket !== ws) {
 					if (!mayJoin()) return ws.close(1008, 'No open place');
 					if (message.version !== this.version) {

@@ -198,7 +198,7 @@ const pos = (item: GridContentItem) => item[COL] ?? { x: 0, y: 0, w: 0, h: 0 };
 
 /** Changed paths of two values, `depth` levels deep (font.color, animationTrigger, …). */
 function changedPaths(a: unknown, b: unknown, depth: number, prefix = ''): string[] {
-	if (isEqual(a, b)) return [];
+	if (isEqual(a ?? 0, b ?? 0)) return []; // an older element gets the fields it lacks with its next change: 0 is none
 	const objects = a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b);
 	if (!objects || depth === 0) return [prefix || '(value)'];
 	const keys = new Set([...Object.keys(a as object), ...Object.keys(b as object)]);

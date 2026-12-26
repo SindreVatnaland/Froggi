@@ -10,6 +10,7 @@
 	import { onMount, onDestroy, type ComponentProps } from 'svelte';
 	import GameStateRender from './GameStateRender.svelte';
 	import LiveHud from './LiveHud.svelte';
+	import StageBehind from './StageBehind.svelte';
 	import { prefetchAnimations } from '$lib/utils/viewer/animationCache';
 	import {
 		toViewerState,
@@ -31,6 +32,8 @@
 		ownColors?: boolean;
 		/** See GameStateRender. */
 		stageEdge?: boolean;
+		/** The stage's picture, blurred, behind the game. */
+		stageBehind?: boolean;
 	}
 
 	let {
@@ -41,7 +44,8 @@
 		camera = 'static',
 		hud = false,
 		ownColors = false,
-		stageEdge = false
+		stageEdge = false,
+		stageBehind = true
 	}: Props = $props();
 
 	interface DemoData {
@@ -125,9 +129,10 @@
 </script>
 
 <div class="replay-demo">
-	<div class="replay-stage">
+	<div class="replay-stage" class:dark={stageBehind}>
+		{#if stageBehind}<StageBehind stageId={data?.settings.stageId} />{/if}
 		{#if data && current}
-			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} {ownColors} {stageEdge} />
+			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} {ownColors} stageEdge={stageEdge || stageBehind} />
 			{#if hud}
 				<LiveHud
 					settings={data.settings}
@@ -163,7 +168,10 @@
 <style>
 	.replay-demo { display: flex; flex-direction: column; gap: 0.6rem; width: 100%; height: 100%; }
 	.replay-stage { position: relative; flex: 1; min-height: 0; }
+	/* Light words and lines on the dark ground, in both looks. */
+	.dark { --secondary-color: #d1d1d1; color: #d1d1d1; }
 	.replay-loading {
+		position: relative;
 		display: flex; align-items: center; justify-content: center;
 		width: 100%; height: 100%; opacity: 0.5; font-size: 0.85rem;
 	}

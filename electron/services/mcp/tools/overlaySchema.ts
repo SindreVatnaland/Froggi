@@ -128,6 +128,11 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`class\`: { alignment, rounded }.
 - \`transform\`: { rotate (deg), scale ("x, y"), translate {x,y} } — use to rotate/flip/nudge.
 - \`shadow\`: { x, y, spread, color } (box shadow). \`textStroke\`: { size, color }.
+- \`blur\`: 0 (sharp) to 50, on every element: how soft it is drawn, in pixels of an overlay 1920 wide, so it looks the same
+  in every size. A picture, video, stage, web page or a game with \`stageBehind\` is blurred inside its box and keeps sharp edges;
+  the rest gets soft edges. 10 to 20 on a picture makes a calm ground for sharp text on a layer above it.
+- \`stageBehind\`: true | false, on the elements that draw a game (2101, 3200, 3201, 3202, 9019): the stage's own picture, blurred and
+  dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
 - \`font\`: { family, src }. family = a built-in ("default" = the scene font, "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
 - \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
   startColor (0%) toward endColor as the value rises. Default reddens (#ffffff → #6f1622).
@@ -279,7 +284,8 @@ no second monitor; its sound plays from Froggi (OBS desktop audio picks it up). 
 **Images** — store the image first with add_overlay_image (url, local filePath, base64, or picker:true
 to let the user choose a file in Froggi), then use the returned fileName: a CustomImage element (2000)
 with payload \`{"image":{"name":fileName,"objectFit":"contain"}}\`, or a scene background via
-configure_overlay_scene \`background {type:"Custom Image", customImage:{name:fileName, objectFit:"cover"}}\`.
+configure_overlay_scene \`background {type:"Custom Image", customImage:{name:fileName, objectFit:"cover"}}\` (\`blur\` 0 to 50 beside
+\`opacity\` makes any background picture or stage soft).
 **Media** (2100, any scene) — payload \`{"video":{"key":"game","volume":0,"fit":"cover"}}\` shows what a flow's
 setHighlightVideo ("Set media") puts on \`key\`: ONE thing at a time — a video or image file, a web link, or a highlight's
 OBS replay-buffer clip (with an optional start/end). Or \`{"video":{"source":"file","file":fileName}}\` shows an uploaded
@@ -295,7 +301,8 @@ game, and with the trigger appCall another program sends the words. Styled like 
 "change" plays with every new text. Empty after Froggi restarts, until the flow runs again.
 **Highlight Replay** (2101, any scene) — payload \`{"replay":{"list":"slippiReplayGame"}}\`: plays a flow LIST by name
 (any List card's list; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no
-video, no OBS needed), one after another, looping, transparent background; a new element fades between highlights.
+video, no OBS needed), one after another, looping, with the stage's picture blurred and dark behind it (\`stageBehind\`: false = see-through);
+a new element fades between highlights.
 Empty while the list is empty. The "highlights" flow fills slippiReplayGame / slippiReplaySet / slippiReplayDaily. Demo
 overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
 **Videos** — an .mp4/.webm stored the same way plays muted on a loop in a CustomImage element (not as a
@@ -318,7 +325,7 @@ Game Go=False\` so they hide during the intro/countdown.
 InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters, their items and effects):
 - **Melee**: NO radar (it shows a magnifying bubble instead). **Ultimate**: include the radar.
 - Default to the dots (3200); use the characters (3201) when the user wants live character graphics on it.
-  css.stroke = the stage's lines on 3200, 3201, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so. On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. For a full live game view with a following camera use InGameLiveCamera (3202).
+  css.stroke = the stage's lines on 3200, 3201, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so (2101 with \`stageBehind\` off: dark red). On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. A radar that lies on the game itself (Ultimate's corner radar) looks best with \`stageBehind\`: false. For a full live game view with a following camera use InGameLiveCamera (3202).
 - Show it ONLY while someone is off stage, in ONE corner. Ultimate puts it in the top corner on the
   SAME side the first fighter left from (off right → top-right) and keeps it there until everyone is
   back. Use the game conditions "Radar Left" / "Radar Right" — that latch is built in and only one is

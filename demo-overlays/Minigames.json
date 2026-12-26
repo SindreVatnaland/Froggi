@@ -1345,7 +1345,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #450d21ff; --secondary-color: #fbf0e5ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -1484,7 +1484,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -2785,7 +2785,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #450d21ff; --line-color: #450d21ff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #450d21ff; --line-color: #450d21ff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -2918,7 +2918,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #450d21ff; --line-color: #450d21ff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #450d21ff; --line-color: #450d21ff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -3677,7 +3677,8 @@
                   "x": 0,
                   "y": 0
                 }
-              }
+              },
+              "stageBehind": true
             }
           }
         ],
@@ -4435,7 +4436,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -4855,7 +4856,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -5270,7 +5271,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -6660,7 +6661,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #450d21ff; --secondary-color: #fbf0e5ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {
@@ -6925,7 +6926,7 @@
                 "stroke": "#ff000000",
                 "strokeWidth": 3,
                 "fillOpacity": 1,
-                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff;"
+                "customParent": "--primary-color: #fbf0e5ff; --secondary-color: #450d21ff; --accent-color: #f9c22eff; --line-color: #c4acaaff; --muted-color: #7f5660ff;"
               },
               "description": "",
               "percent": {

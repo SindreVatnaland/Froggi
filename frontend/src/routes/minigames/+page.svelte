@@ -362,7 +362,7 @@
 	// ── Iron Man ──────────────────────────────────────────────────────────────
 
 	const defaultIronManSettings: IronManSettings = {
-		variant: 'standard',
+		variant: 'full_roster',
 		rosterSize: 7,
 		hideOpponent: false,
 		stocksPerChar: 4,
@@ -475,7 +475,7 @@
 		ironman: [
 			{ title: 'Goal', text: 'Play through a whole roster of characters. Froggi follows your games on Slippi and keeps score.' },
 			{ title: 'Variants', list: [
-				['Standard', 'Crew battle. Lose a game, and that character is out. The last player with characters left wins.'],
+				['Standard', 'A crew battle for two at this computer. Lose a game, and that character is out. The last player with characters left wins.'],
 				['Full roster', 'Win a game with every character. The first to finish wins.'],
 				['Challenge', 'Win with every character in a row. One loss, and you start over.'],
 			] },
@@ -484,7 +484,7 @@
 				['Fixed', 'Play them in the order you set.'],
 				['Random', 'The order is drawn when you start.'],
 			] },
-			{ title: 'Which games count', text: 'Unranked games with a character that is next, or your offline games when you are two at this computer. Quitting a game is a loss. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
+			{ title: 'Which games count', text: 'Unranked games with a character that is next. For two at this computer it is the offline games. Quitting a game is a loss. Froggi tells you when a game does not count. With a friend, it starts when you have both chosen your characters.' },
 			{ title: 'Best of', text: 'With a friend, a whole roster is one round. Play one, or a best of 3 or 5 with the same characters.' },
 			{ title: 'Carry-over', text: 'In Standard, the winner keeps the stocks they lost: they SD down to the stocks they had left when the next game starts.' },
 		],
@@ -515,9 +515,8 @@
 	let vote = $derived(role === 'guest' ? $bingoVoteStates?.guest : $bingoVoteStates?.host);
 	let theirVote = $derived(role === 'solo' ? null : role === 'guest' ? $bingoVoteStates?.host : $bingoVoteStates?.guest);
 	let voteSecondsLeft = $derived(vote?.active ? Math.max(0, Math.ceil((vote.durationMs - (voteNow - vote.startedAt)) / 1000)) : 0);
-	let imAvailableVariants = $derived(connMode === 'idle' ? imVariants.filter(v => v.value !== 'standard') :
-		connMode === 'local' ? imVariants.filter(v => v.value !== 'challenge') :
-		imVariants);
+	/** Standard is a crew battle, so only for two who play each other. Online each plays others, and who doesn't play would win. */
+	let imAvailableVariants = $derived(imVariants.filter(({ value }) => value !== (connMode === 'local' ? 'challenge' : 'standard')));
 	let imInLobby = $derived(!!$ironManLobby && !imSession);
 	let imIsActive = $derived(!!imSession);
 	let imRole = $derived(imSession?.role ?? 'solo');
@@ -546,14 +545,19 @@
 		if (isBingo) return isMine ? 'Bingo!' : `Bingo for ${theirName}!`;
 		return imRole === 'solo' ? 'Iron Man complete!' : `${wins}!`;
 	})());
-	/** The game on Slippi right now. Two at this computer play offline. */
-	let doesNotCount = $derived(running && imRole !== 'local' && ($gameState === InGameState.Running || $gameState === InGameState.Paused) && !countsForMinigame($gameSettings));
+	/** Why the game on Slippi right now counts for nothing. */
+	let doesNotCount = $derived.by((): string => {
+		if (!running || ($gameState !== InGameState.Running && $gameState !== InGameState.Paused)) return '';
+		const isLocal = imRole === 'local', { gameBefore } = (session ?? imSession)!;
+		if (!countsForMinigame($gameSettings, isLocal)) return `Only ${isLocal ? 'offline' : 'unranked'} games count. This one does not.`;
+		return gameBefore && $gameSettings?.gameStartId === gameBefore ? 'This game was already running. The next one counts.' : '';
+	});
 	let friend = $derived(((session ?? imSession)?.opponentName ?? ($bingoLobby ?? $ironManLobby)?.opponentName) || 'Your friend');
 	/** `waits`: the friend is here, and only I can go on. */
 	let status = $derived(((): { dot: string; text: string; waits?: boolean } | null => {
 		const game = session ?? imSession, online = connMode === 'host' || connMode === 'guest';
-		if (online && game && !game.opponentConnected) return { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
-		if (doesNotCount) return { dot: 'dot-warning', text: 'Only unranked games count. This one does not.' };
+		if (online && game && !game.opponentConnected) return match?.winner ? { dot: '', text: `${friend} is not connected any more.` } : { dot: 'dot-danger', text: `${friend} lost the connection. Froggi keeps trying.` };
+		if (doesNotCount) return { dot: 'dot-warning', text: doesNotCount };
 		if (!online) return null;
 		if (imSession && !imSession.opponentRoster) return { dot: 'dot-ok', text: `${friend} chooses their characters. Games count once they are ready.` };
 		if (game) return { dot: 'dot-ok', text: `${friend} is connected.` };
@@ -664,10 +668,9 @@
 		teaserStep();
 		return () => clearTimeout(teaserTimer);
 	});
-	// Standard needs two players, Challenge one.
-	watch(() => [connMode, imSettings.variant] as const, ([how, variant]) => {
-		if (how === 'idle' && variant === 'standard') imSettings.variant = 'full_roster';
-		if (how === 'local' && variant === 'challenge') imSettings.variant = 'standard';
+	// One that this way to play doesn't have.
+	watch(() => imAvailableVariants.some(({ value }) => value === imSettings.variant), (isThere) => {
+		if (!isThere) imSettings.variant = 'full_roster';
 	});
 	watch(() => [mode, $ironManLobby] as const, ([how, lobby]) => {
 		if (how === 'guest' && lobby?.settings) imSettings = lobby.settings;
@@ -727,7 +730,7 @@
 			</div>
 		{:else if status}
 			<p class="status" role="status">
-				<span class="dot {status.dot}"></span> {status.text}
+				<span class="dot {status.dot}"></span> <span class="says">{status.text}</span>
 				{#if dev && inLobby && mode === 'host' && !$bingoLobby?.opponentConnected}
 					<button class="btn-quiet" onclick={() => $electronEmitter.emit('BingoDevSimulateOpponent')}>Simulate a friend</button>
 				{/if}
@@ -1150,6 +1153,7 @@
 	b { font-weight: 600; }
 
 	.status { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+	.says { flex: 1; } /* beside its dot, also in two lines */
 	.join { width: 9rem; }
 
 	.options { display: flex; flex-wrap: wrap; gap: 0.75rem 1.75rem; min-width: 0; padding: 0.875rem; font-size: 0.8125rem; }

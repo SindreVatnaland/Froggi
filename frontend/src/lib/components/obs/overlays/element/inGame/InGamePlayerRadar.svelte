@@ -4,6 +4,8 @@
 	import PlayerSpot from './PlayerSpot.svelte';
 	import StageRender from './StageRender.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
+	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 
 	interface Props {
 		dataItem?: GridContentItem | undefined;
@@ -16,33 +18,33 @@
 	let {
 		dataItem = undefined,
 		defaultPreview = false,
-		style,
+		style: boxStyle,
 		stageId,
 		fallbackStageId = null
 	}: Props = $props();
 
 	let stage = $derived(defaultPreview ? fallbackStageId : stageId ? stageId : null);
-	let stageData = $derived(STAGE_DATA[stage ?? 0]);
+	let viewBox = $derived(STAGE_DATA[stage ?? 0]?.viewbox ?? '-300 - 300 590 440');
+	let stageBehind = $derived(!!dataItem?.data?.stageBehind);
+	let style = $derived(`${boxStyle.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''};`);
 </script>
 
-{#if stage}
-	<svg
-		class={`w-full h-full flex ${style.classValue} overflow-hidden`}
-		style={`${style.cssValue}; ${
-			dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
-		}; `}
-		viewBox={stageData?.viewbox ?? '-300 - 300 590 440'}
-	>
-		<g
-			class="-scale-y-100"
-			style={`${style.cssValue}; ${
-				dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
-			}; `}
-		>
-			<g class="origin-top-left scale-[1.2]" style="stroke: {stageLine(dataItem?.data?.css?.stroke)}">
-				<StageRender stageId={stage} />
-				<PlayerSpot example={defaultPreview} />
-			</g>
+{#snippet radar()}
+	<g class="-scale-y-100" style={`${style} ${stageBehind ? 'opacity: 1' : ''}`}>
+		<g class="origin-top-left scale-[1.2]" style="stroke: {stageLine(dataItem?.data?.css?.stroke)}">
+			<StageRender stageId={stage!} />
+			<PlayerSpot example={defaultPreview} />
 		</g>
-	</svg>
+	</g>
+{/snippet}
+
+{#if stage && stageBehind}
+	<div class={`relative w-full h-full overflow-hidden ${boxStyle.classValue}`} {style}>
+		<Blurred blur={boxStyle.blur}>
+			<StageBehind stageId={stage} />
+			<svg class="w-full h-full" {viewBox}>{@render radar()}</svg>
+		</Blurred>
+	</div>
+{:else if stage}
+	<svg class={`w-full h-full flex ${boxStyle.classValue} overflow-hidden`} {style} {viewBox}>{@render radar()}</svg>
 {/if}

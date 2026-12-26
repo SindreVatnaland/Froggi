@@ -475,7 +475,8 @@
               },
               "replay": {
                 "list": "slippiReplayDaily"
-              }
+              },
+              "stageBehind": true
             }
           }
         ],
@@ -6580,7 +6581,8 @@
               },
               "replay": {
                 "list": "slippiReplayGame"
-              }
+              },
+              "stageBehind": true
             }
           }
         ],
@@ -12620,7 +12622,8 @@
               },
               "replay": {
                 "list": "slippiReplaySet"
-              }
+              },
+              "stageBehind": true
             }
           }
         ],

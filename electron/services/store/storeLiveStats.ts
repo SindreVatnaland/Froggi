@@ -157,6 +157,7 @@ export class ElectronLiveStatsStore {
 		const match = this.getMatch();
 		if (match?.id !== before?.id) this.matchStart = undefined;
 		this.messageHandler.sendMessage('Minigame', minigame);
+		if (match && match.id !== before?.id && this.liveStatsScene === LiveStatsScene.StrikePhase) this.setStatsScene(LiveStatsScene.Menu); // of a set on the Dashboard, which waits now
 		if (match?.id !== before?.id || (match && before && roundNumber(match) !== roundNumber(before))) this.messageHandler.sendMessage('GameSettings', this.getShownSettings() ?? this.settingsWith(this.getBestOf()));
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { playersForSlot, scoreForSlot } from '$lib/utils/teams';
 	import type { Font, GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { getRelativePixelSize } from '$lib/utils/helper';
+	import { blurPixels, getRelativePixelSize } from '$lib/utils/helper';
 	import SlippiRank from './elementRender/SlippiRank.svelte';
 	import Custom from './elementRender/Custom.svelte';
 	import InGame from './elementRender/InGame.svelte';
@@ -37,6 +37,7 @@
 	import {
 		BINGO_ELEMENTS,
 		PACK_CHARACTER_ELEMENTS,
+		PICTURE_ELEMENTS,
 		IRONMAN_ELEMENTS,
 		MINIGAME_ELEMENTS,
 		CUSTOM_ELEMENTS,
@@ -67,6 +68,7 @@
 	import HighlightVideo from './elementRender/HighlightVideo.svelte';
 	import HighlightReplay from './elementRender/HighlightReplay.svelte';
 	import { CustomElement } from '$lib/models/constants/customElement';
+	import { STAGE_VIEWS } from '$lib/utils/overlayElementDefaults';
 	import { strikeState } from '$lib/utils/store.svelte';
 
 	interface Props {
@@ -128,11 +130,20 @@
 	let shadowSizeX = $derived(getRelativePixelSize(dataItem?.data.shadow?.x, scaleH, scaleW));
 	let shadowSizeY = $derived(getRelativePixelSize(dataItem?.data.shadow?.y, scaleH, scaleW));
 	let shadowBlur = $derived(Math.max(0, getRelativePixelSize((dataItem?.data.shadow?.spread ?? 0) - 1, scaleH, scaleW)));
+	let shadow = $derived(`drop-shadow(${shadowSizeX}px ${shadowSizeY}px ${shadowBlur}px ${dataItem?.data.shadow?.color ?? '#000000'})`);
+	let blur = $derived(blurPixels(dataItem?.data.blur, scaleH, scaleW));
+	let stageBehind = $derived(STAGE_VIEWS.has(dataItem.elementId) && !!dataItem.data.stageBehind);
+	/** A picture, or a game with its stage behind it, is blurred inside its box: its edge stays sharp. */
+	let isPicture = $derived(PICTURE_ELEMENTS.has(dataItem.elementId) || stageBehind);
+	/** A game that fills its box hides a shadow without a size, and the filter would draw all of it again with every frame. */
+	let hidesShadow = $derived(stageBehind && !shadowSizeX && !shadowSizeY && !shadowBlur);
+	let filter = $derived([blur && !isPicture && `blur(${blur}px)`, !hidesShadow && shadow].filter(Boolean).join(' ') || 'none');
 	let strokeSize = $derived(getRelativePixelSize(dataItem.data.textStroke.size, scaleH, scaleW));
 	let style: GridContentItemStyle = $derived({
 		classValue: Object.values(dataItem?.data.class ?? {}).join(' '),
 		cssValue: Object.entries(dataItem?.data.css ?? {}).map(relativeBoarderSize).map(([key, value]) => `${toKebabCase(key)}: ${value}`).join('; '),
-		shadow: `filter: drop-shadow(${shadowSizeX}px ${shadowSizeY}px ${shadowBlur}px ${dataItem?.data.shadow?.color ?? '#000000'});`,
+		shadow: `filter: ${shadow};`,
+		blur: isPicture ? blur : 0,
 		textStroke: `-webkit-text-stroke-width: ${strokeSize}px; -webkit-text-stroke-color: ${dataItem.data.textStroke.color};`,
 		transform: `transform: translate(${dataItem.data.transform.translate.x ?? 0}%, ${dataItem.data.transform.translate.y ?? 0}%) scale(${dataItem.data.transform.scale}) rotate(${dataItem.data.transform.rotate ?? 0}deg);`,
 	});
@@ -151,7 +162,7 @@
 	style={`${`font-family: ${fontFamily};
 	`}; ${style.textStroke};
 		${style.transform};
-		${style.shadow};`}
+		filter: ${filter};`}
 	bind:this={div}
 >
 	{#if div && shouldPreview && !slotMissing}

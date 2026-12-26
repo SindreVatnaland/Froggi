@@ -8,7 +8,7 @@ import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
-import { BACKEND_PORT } from '../../../../frontend/src/lib/models/const';
+import { BACKEND_PORT, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
@@ -44,8 +44,12 @@ const animSettingsSchema = z.object({
 // Loose passthrough — MCP tool callers supply a partial payload; the shape is merged over
 // getDefaultElementPayload() before use, so no field here needs to be required.
 /** New element defaults: "this element changes" as animation 1's trigger, unless the payload sets its own animationTrigger. */
-const newPayloadBase = (payload: unknown, elementId?: number) => ((payload as { animationTrigger?: unknown } | undefined)?.animationTrigger ? getDefaultElementPayload() : getNewElementPayload(elementId));
-const partialPayloadSchema = z.record(z.string(), z.unknown()).optional();
+const newPayloadBase = (payload: unknown, elementId?: number) => {
+	const base = getNewElementPayload(elementId);
+	return (payload as { animationTrigger?: unknown } | undefined)?.animationTrigger ? { ...base, animationTrigger: getDefaultElementPayload().animationTrigger } : base;
+};
+const blurSchema = z.number().min(0).max(MAX_BLUR).optional().describe(`0 = sharp, ${MAX_BLUR} = the most`);
+const partialPayloadSchema = z.object({ blur: blurSchema, stageBehind: z.boolean().optional() }).passthrough().optional();
 
 // Grid placement. The overlay grid is 512 columns × 288 rows (COL × ROW) for EVERY aspect ratio — it
 // stretches to the overlay; x/y is the top-left, w/h the size.
@@ -466,6 +470,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 					type: z.enum(BACKGROUND_TYPES).optional().describe('None | Color | Image | Custom Image | In Game Stage Image | Post Game Stage Image'),
 					color: z.string().optional().describe('CSS color, used when type=Color'),
 					opacity: z.number().min(0).max(100).optional(),
+					blur: blurSchema,
 					customImage: z.object({
 						name: z.string().describe('File name returned by add_overlay_image'),
 						objectFit: z.enum(['cover', 'contain', 'fill', 'none']).optional(),

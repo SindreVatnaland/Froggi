@@ -4,7 +4,7 @@
 	 * any List card's list by name (payload replay.list); each item needs `replay` ({{state.replay.file}}),
 	 * `startFrame` and `endFrame`. Every screen plays the list in order, looping, on the shared clock (from the
 	 * list's last change). Only the highlight on screen and the next two are loaded (each window once), so it
-	 * starts as soon as the current one arrives. Transparent; empty while the list is empty.
+	 * starts as soon as the current one arrives. Empty while the list is empty; transparent with "Blurred stage behind" off.
 	 */
 	import { onDestroy, onMount } from 'svelte';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
@@ -15,6 +15,8 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
+	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	interface Props {
@@ -127,8 +129,9 @@
 		return p?.post ? toViewerState(p.post, p.pre ?? undefined, frameNumber) : undefined;
 	};
 
-	// The element's line color. The shipped ones never chose one and stand on a light plate: Froggi's own dark red, as ever.
-	let stageColor = $derived(stageLine(dataItem?.data?.css?.stroke, ''));
+	let stageBehind = $derived(!!dataItem?.data?.stageBehind);
+	// The element's line color. Where nobody chose one: white on the dark stage, else Froggi's own dark red, as ever (on a light plate).
+	let stageColor = $derived(stageLine(dataItem?.data?.css?.stroke, stageBehind ? '#ffffff' : ''));
 
 	let listRetry: ReturnType<typeof setInterval>;
 	onMount(() => {
@@ -150,11 +153,14 @@
 <!-- data-trigger-value: the highlight the clock is on — element triggers (e.g. a fade) fire once per highlight. -->
 <div class="replay {style.classValue}" style={`${stageColor && `--stage-color: ${stageColor}; `}${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`} data-trigger-value={clockKey}>
 	{#if frame && settings}
+		<Blurred blur={style.blur}>
+		{#if stageBehind}<StageBehind stageId={settings.stageId} />{/if}
 		{#key shownKey}
 			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:ending />
 		{/key}
 		<!-- Context for the moment: players centred with percent + stocks, the timer and its last-5-seconds countdown -->
 		<LiveHud {settings} {frame} showScore={false} showNames={false} />
+		</Blurred>
 	{/if}
 </div>
 

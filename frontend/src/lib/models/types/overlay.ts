@@ -29,6 +29,8 @@ export interface AspectRatio {
 
 export interface Background {
 	animation: Animations
+	/** The picture's blur, as an element's (`ElementPayload.blur`). Missing = sharp. */
+	blur?: number;
 	color: string | undefined;
 	customImage: Image;
 	image: Image;
@@ -92,6 +94,8 @@ export interface ElementPayload {
 	image: Image;
 	percent: Percent
 	shadow: Shadow;
+	/** 0 to MAX_BLUR, in pixels of an overlay 1920 wide (as the shadow). Missing = sharp. */
+	blur?: number;
 	string: string | undefined;
 	url: string | undefined;
 	/** Web page element, in percent: 100 = the page as in an OBS source of that size (utils/pageZoom.ts). Missing in older ones. */
@@ -123,6 +127,8 @@ export interface ElementPayload {
 	/** Elements that draw the game (2101, 3201, 3202): what players hold, throw and do. "own" = the drawings' own colors
 	 *  (fire orange, bolts yellow); unset = the player's color. */
 	effectColors?: 'player' | 'own';
+	/** Elements that draw the game (STAGE_VIEWS): the picture of the stage behind it, blurred and darker. Missing = off, new elements start with it. */
+	stageBehind?: boolean;
 	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */
 	highlight?: { key: string; sound: boolean };
 }
@@ -169,6 +175,8 @@ export interface GridContentItemStyle {
 	cssValue: string;
 	classValue: string;
 	shadow: string;
+	/** CSS pixels, only for what blurs its picture inside its box (PICTURE_ELEMENTS); the others are blurred as a whole. */
+	blur?: number;
 	textStroke: string;
 	transform: string;
 }

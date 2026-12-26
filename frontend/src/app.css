@@ -349,6 +349,22 @@ main {
 		gap: 0.25rem;
 	}
 
+	/* A value on a line, with what it is now beside it. */
+	.slider {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 3rem;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.slider input[type='range'] {
+		width: 100%;
+		accent-color: var(--secondary-color);
+		cursor: pointer;
+	}
+	.slider .note {
+		text-align: right;
+	}
+
 	.btn:disabled,
 	.btn-quiet:disabled,
 	.switch:disabled,

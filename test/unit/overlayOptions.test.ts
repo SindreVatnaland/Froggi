@@ -74,6 +74,21 @@ describe('versions to choose from', () => {
 		expect(await wrong([good])).toBeTruthy();
 	});
 
+	it('blur is a number the slider has, the stage behind a game is on or off, and a new game view has it on', async () => {
+		const good = { title: 'A', changes: [{ itemId: 'score', payload: { blur: 12.5, string: 'other fields pass' } }] };
+		const ownTrigger = { animationTrigger: { in: { type: Animation.Scale } } };
+		const add = [CustomElement.InGameLiveCamera, CustomElement.HighlightReplay, CustomElement.CustomString].map((elementId, i) => ({ elementId, payload: ownTrigger, position: { x: i * 100, y: 0, w: 90, h: 60 } }));
+		const { shown } = JSON.parse((await show([good, { title: 'B', add }])).text);
+		const [a, b] = shown.map((s: { id: string }) => getPreviewOption(s.id)!.overlay[LiveStatsScene.InGame].layers.flatMap((l) => l.items.map((i) => i.data)));
+		expect(a[0]).toMatchObject({ blur: 12.5, string: 'other fields pass' });
+		expect(b.slice(1).map((data: { stageBehind?: boolean }) => data.stageBehind)).toEqual([true, true, undefined]);
+		expect(b[1].animationTrigger.in.type).toBe(Animation.Scale);
+		for (const payload of [{ blur: 51 }, { blur: -1 }, { blur: 'a lot' }, { blur: null }, { stageBehind: 'yes' }]) {
+			const r = await show([good, { title: 'B', changes: [{ itemId: 'score', payload }] }]);
+			expect([payload, r.isError, r.text.includes(Object.keys(payload)[0])]).toEqual([payload, true, true]);
+		}
+	});
+
 	it('zooms in on what differs, never outside the overlay, never a thin strip', () => {
 		for (const ratio of [16 / 9, 4 / 3, 9 / 16]) {
 			for (const box of [{ x: 0, y: 0, w: 10, h: 5 }, { x: 250, y: 140, w: 20, h: 10 }, { x: 0, y: ROW - 8, w: COL, h: 8 }, { x: 500, y: 0, w: 12, h: ROW }, { x: 0, y: 0, w: COL, h: COL }]) {

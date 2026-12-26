@@ -738,6 +738,19 @@ export const STRIKE_CHARACTER_ELEMENTS = new Set<CustomElement>([
 	CustomElement.StrikePlayer2PartnerCharacter,
 ]);
 
+/** Pictures, videos and the web page: blurred inside their box, so its edge stays sharp (Blurred.svelte). Text and shapes blur as they are. */
+export const PICTURE_ELEMENTS = new Set<CustomElement>([
+	...PACK_CHARACTER_ELEMENTS,
+	...STRIKE_CHARACTER_ELEMENTS,
+	CustomElement.CustomImage,
+	CustomElement.CustomBoxIframe,
+	CustomElement.PostGameHighlightVideo,
+	CustomElement.InGameStage,
+	CustomElement.StrikeFinalStageImage,
+	// The stages of a set's games, and all of stage striking's
+	...Object.entries(CustomElement).flatMap(([name, id]) => (/^(CurrentSetGame\w+Stage|StrikeStage\w+)$/.test(name) ? [id as CustomElement] : [])),
+]);
+
 export const BINGO_ELEMENTS = new Set<CustomElement>([
 	CustomElement.BingoBoard,
 ]);

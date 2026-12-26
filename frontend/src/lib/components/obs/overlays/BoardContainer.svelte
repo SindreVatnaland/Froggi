@@ -5,6 +5,8 @@
 	import { gameSettings, isElectron, postGame, urls } from '$lib/utils/store.svelte';
 	import type { AnimationConfig } from 'svelte/animate';
 	import { createAnimation } from './element/animations/Animations.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
+	import { blurPixels } from '$lib/utils/helper';
 	import { fly } from 'svelte/transition';
 	import { page } from '$lib/utils/pageStore';
 
@@ -54,51 +56,43 @@
 		);
 	};
 
-	let style = $derived(`
-				${scene?.background.type === SceneBackground.Color ? `background: ${scene.background.color};` : ''};
-				${
-					scene?.background.type === SceneBackground.Image
-						? `background-image: url('/image/backgrounds/${
-								scene.background.image.src
-						  }');
-						background-size: ${scene.background.image.objectFit ?? 'cover'};`
-						: ''
-				}
-				${
-					scene?.background.type === SceneBackground.ImageCustom
-						? `background-image: url('${url}/public/custom/${overlayId}/image/${
-								scene.background.customImage.name
-						  }'); 
-						background-size: ${scene.background.customImage.objectFit ?? 'cover'};`
-						: ''
-				}
-				${
-					scene?.background.type === SceneBackground.InGameImageStage &&
-					$gameSettings.stageId
-						? `background-image: url('/image/stages/${$gameSettings.stageId}.png');
-						background-size: ${scene.background.image.objectFit ?? 'cover'};`
-						: ''
-				}
-				${
-					scene?.background.type === SceneBackground.PostGameImageStage &&
-					$postGame?.settings
-						? `background-image: url('/image/stages/${
-								$postGame?.settings?.stageId
-						  }.png');
-						background-size: ${scene.background.image.objectFit ?? 'cover'};`
-						: ''
-				}
-				${scene?.background.opacity !== undefined ? `opacity: ${scene.background.opacity / 100};` : ''}
-				background-repeat: no-repeat;`);
+	let background = $derived(scene?.background);
+	let picture = $derived.by(() => {
+		const { type, image, customImage } = background ?? {};
+		if (type === SceneBackground.Image) return { src: `/image/backgrounds/${image?.src}`, fit: image?.objectFit ?? 'cover' };
+		if (type === SceneBackground.ImageCustom) return { src: `${url}/public/custom/${overlayId}/image/${customImage?.name}`, fit: customImage?.objectFit ?? 'cover' };
+		const stageId = type === SceneBackground.InGameImageStage ? $gameSettings.stageId : type === SceneBackground.PostGameImageStage ? $postGame?.settings?.stageId : null;
+		return stageId ? { src: `/image/stages/${stageId}.png`, fit: image?.objectFit ?? 'cover' } : null;
+	});
+	/** One that can't be loaded: nothing is there, as without a blur, and not the sign of a broken picture. */
+	const visible = (yes: boolean) => (e: Event) => ((e.currentTarget as HTMLElement).style.visibility = yes ? '' : 'hidden');
+	let blur = $derived(blurPixels(background?.blur, boardHeight ?? innerHeight, boardWidth ?? innerWidth));
+	let style = $derived(
+		[
+			background?.type === SceneBackground.Color && `background: ${background.color}`,
+			picture && !blur && `background-image: url('${picture.src}'); background-size: ${picture.fit}`,
+			background?.opacity !== undefined && `opacity: ${background.opacity / 100}`,
+			'background-repeat: no-repeat',
+		]
+			.filter(Boolean)
+			.join('; '),
+	);
 </script>
 
 <svelte:window bind:innerHeight bind:innerWidth />
 
+{#snippet inside()}
+	{#if picture && blur}
+		<Blurred {blur} fit={picture.fit}><img class="w-full h-full" style:object-fit={picture.fit} src={picture.src} alt="" onload={visible(true)} onerror={visible(false)} /></Blurred>
+	{/if}
+	{@render children?.()}
+{/snippet}
+
 <!-- No exit animation in previews and the editor: see GridContent.svelte. -->
 {#if preview}
-	<div class="w-full h-full bg-center absolute z-0" {style}>{@render children?.()}</div>
+	<div class="w-full h-full bg-center absolute z-0" {style}>{@render inside()}</div>
 {:else}
 	{#key scene.background}
-		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}>{@render children?.()}</div>
+		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}>{@render inside()}</div>
 	{/key}
 {/if}

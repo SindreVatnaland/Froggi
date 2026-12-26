@@ -15,6 +15,7 @@
 	import { shownScene } from '$lib/utils/overlayAssets';
 	import { SCENE_TRANSITION_DELAY } from '$lib/models/const';
 	import FontSelect from '../selector/FontSelect.svelte';
+	import BlurInput from '../selector/BlurInput.svelte';
 	import { cloneDeep, pick } from 'lodash';
 	import { onDestroy } from 'svelte';
 	import Part from './Part.svelte';
@@ -113,6 +114,7 @@
 			{/if}
 			{#if background.type !== SceneBackground.None}
 				<NumberInput bind:value={scene.background.opacity} label="Opacity, %" />
+				{#if background.type !== SceneBackground.Color}<BlurInput value={background.blur} onchange={(blur) => (scene.background.blur = blur)} />{/if}
 				<AnimationInput bind:animation={scene.background.animation.in} label="Comes in" />
 				<AnimationInput bind:animation={scene.background.animation.out} label="Goes out" />
 			{/if}

@@ -4,6 +4,7 @@ import path from 'path';
 import { fillOverlayDefaults, uniqueItemIds } from '../../electron/utils/overlayHandler';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
+import { blurPixels } from '../../frontend/src/lib/utils/helper';
 import { newElementSize } from '../../frontend/src/lib/utils/overlayElementDefaults';
 
 describe('fillOverlayDefaults (imported overlays)', () => {
@@ -24,6 +25,15 @@ describe('fillOverlayDefaults (imported overlays)', () => {
 		expect(data.font.family).toBe('default');
 		expect(o.inGame.layers[0].items[0].id).toBe('a');
 		expect(o.aspectRatio).toEqual({ width: 16, height: 9 });
+	});
+
+	it('a blur and the stage behind a game come along; an older overlay has neither', () => {
+		const camera = (data: object) => ({ id: 'a', elementId: 3202, data });
+		const scene = (data: object, background: object) => fillOverlayDefaults({ id: 'x', title: 'T', inGame: { background, layers: [{ index: 0, items: [camera(data)] }] } } as unknown as Overlay).inGame;
+		const old = scene({}, { type: 'Image' });
+		expect([old.layers[0].items[0].data.blur, old.layers[0].items[0].data.stageBehind, old.background.blur]).toEqual([0, undefined, undefined]);
+		const now = scene({ blur: 12, stageBehind: true }, { type: 'Image', blur: 20 });
+		expect([now.layers[0].items[0].data.blur, now.layers[0].items[0].data.stageBehind, now.background.blur]).toEqual([12, true, 20]);
 	});
 
 	it('elements that share an id get their own; every demo already has them', () => {
@@ -53,4 +63,12 @@ it('a new element starts with the same shape in every overlay: words wide, pictu
 		expect(shape(6001, width, height)).toBeCloseTo(1, 1); // a character icon
 		expect(shape(9000, width, height)).toBeCloseTo(1, 1); // the Bingo board
 	}
+});
+
+it('a blur is the same part of the overlay in every size, and nonsense is none', () => {
+	expect(blurPixels(20, 1080, 1920)).toBe(20);
+	expect(blurPixels(20, 720, 1280) / 1280).toBeCloseTo(20 / 1920);
+	expect(blurPixels(20, 1920, 1080) / 1920).toBeCloseTo(blurPixels(20, 480, 270) / 480);
+	expect([undefined, null, NaN, 'much', {}, -5].map((blur) => blurPixels(blur, 1080, 1920))).toEqual([0, 0, 0, 0, 0, 0]);
+	expect(blurPixels(1e9, 1080, 1920)).toBe(50);
 });

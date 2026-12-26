@@ -48,7 +48,7 @@ def page(key, heading, winner, fights, stats):
                 pairs += [icon(f't{p}p{k + 1}', DOUBLES, side + 6, FLOOR + 3 + k * 17, 16, 16) for k in (0, 1)]
         name = f'{count} games' if count > 1 else '1 game'
         games += [layer(f'{name}, the winner', *icons), layer(f'{name}, the winners in doubles', *pairs), layer(f'{name}, the winner\'s side', *sides), layer(name, *tiles)]
-    drawn.append(el('HighlightReplay', 170, 150, 172, 96, data={'replay': {'list': 'slippiReplay' + key.capitalize()}}))
+    drawn.append(el('HighlightReplay', 170, 150, 172, 96, data={'replay': {'list': 'slippiReplay' + key.capitalize()}, 'stageBehind': True}))
     clips.append(el('PostGameHighlightVideo', 170, 150, 172, 96, data={'video': {'key': key, 'volume': 0}}))
     return scene(layer('Winner', *won), *games, layer('Score', *scores), layer('Names', *names), layer('Best moments, OBS clip', *clips), layer('Best moments, drawn', *drawn), layer('Emblem of the winner', *emblem), layer('Best moments, plate', *panel),
                  layer('Numbers', *numbers), layer('Words', text(heading, 206, HEAD + 1, 100, 17, font=NAMES, color=CREAM), *words), layer('Doubles, numbers', *big), layer('Characters', *chars), layer('Plates', *plates), layer('Two halves', *back),

@@ -15,6 +15,7 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import CodeInput from '$lib/components/input/CodeInput.svelte';
 	import ShadowSelect from './ShadowSelect.svelte';
+	import BlurInput from './BlurInput.svelte';
 	import { assetPacks, electronEmitter, flows, overlays, previewTestAnimation, statsScene } from '$lib/utils/store.svelte';
 	import AnimationInput, { ANIMATION_NAMES } from '$lib/components/input/AnimationInput.svelte';
 	import FontSelect from './FontSelect.svelte';
@@ -34,7 +35,7 @@
 	import { textKey } from '$lib/utils/highlightReel';
 	import WarningList from '../WarningList.svelte';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
-	import { getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
+	import { STAGE_VIEWS, getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
 	import { clamp, cloneDeep, omit, pick } from 'lodash';
 	import { AlignCenter, AlignLeft, AlignRight, Plus } from 'lucide-svelte';
 	import { watch } from '$lib/utils/watch.svelte';
@@ -110,8 +111,6 @@
 	};
 	/** They draw the game: the players, what they hold and what they do. */
 	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera, CustomElement.MinigameFriendLiveGame];
-	/** They draw the stage's lines in the color of the element's line. */
-	const STAGE_VIEWS = [CustomElement.InGamePlayerRadar, ...GAME_VIEWS];
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);
 
 	const ALIGN = [
@@ -153,7 +152,7 @@
 	const keysOf = (kind: 'media' | 'replay' | 'text', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors'];
+	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors', 'stageBehind'];
 	const saveStyle = () => {
 		// Your own font belongs to this element, so it stays here.
 		const family = payload.font.family === selectedItemId ? undefined : payload.font.family;
@@ -194,13 +193,13 @@
 	let list = $derived(listOf({ elementId: selectedElementId, data: payload }));
 	let lines = $derived(list ? rowsOf($overlays[$page.params.overlay]?.[$statsScene]?.layers ?? [], list) : null);
 	/** What it draws them in as long as nobody chose a color. */
-	let stageColor = $derived(stageLine(payload?.css?.stroke, selectedElementId === CustomElement.HighlightReplay ? '#450d21' : '#ffffff'));
+	let stageColor = $derived(stageLine(payload?.css?.stroke, selectedElementId === CustomElement.HighlightReplay && !payload?.stageBehind ? '#450d21' : '#ffffff'));
 	let hasContent =
 		$derived(playerChoices.length > 0 ||
 		!!list ||
 		isPackCharacter ||
 		rpsIconSettings ||
-		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, ...GAME_VIEWS, ...STAGE_VIEWS].includes(selectedElementId));
+		[CustomElement.CustomString, CustomElement.FlowText, CustomElement.CustomBoxIframe, CustomElement.CustomImage, CustomElement.PostGameHighlightVideo, ...STAGE_VIEWS].includes(selectedElementId));
 	let fontName = $derived({ [selectedItemId]: 'Your own', default: '' }[payload.font.family ?? 'default'] ?? payload.font.family ?? '');
 	let animations = $derived(triggerAnimations(payload));
 	let currentAnimation = $derived(animations[animIndex]);
@@ -296,11 +295,12 @@
 				<option value="own">Own colors</option>
 			</Select>
 		{/if}
-		{#if STAGE_VIEWS.includes(selectedElementId)}
+		{#if STAGE_VIEWS.has(selectedElementId)}
 			<ColorInput label="Stage" value={stageColor} onchange={(color) => (payload.css.stroke = color)} />
 			{#if selectedElementId === CustomElement.InGamePlayerRadar || selectedElementId === CustomElement.InGamePlayerRadarAnimated}
 				<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
 			{/if}
+			<label class="prop"><span>Blurred stage behind</span><input type="checkbox" class="switch" checked={!!payload.stageBehind} onchange={(e) => (payload.stageBehind = e.currentTarget.checked)} /></label>
 		{/if}
 		{#if playerChoices.length}
 			<Select label="Player" selected={playerChoice} onchange={pickPlayer}>
@@ -468,11 +468,12 @@
 	</div>
 </Part>
 
-<Part name="Shadow and opacity" value={(payload.css.opacity ?? 1) < 1 ? `${Math.round((payload.css.opacity ?? 1) * 100)}%` : ''}>
+<Part name="Opacity, blur and shadow" value={[(payload.css.opacity ?? 1) < 1 && `${Math.round((payload.css.opacity ?? 1) * 100)}%`, payload.blur && `${payload.blur} px`].filter(Boolean).join(', ')}>
 	<label class="prop">
 		<span>Opacity</span>
 		<span class="slider"><input type="range" min="0" max="1" step="0.01" bind:value={payload.css.opacity} /><span class="note">{Math.round((payload.css.opacity ?? 1) * 100)}%</span></span>
 	</label>
+	<BlurInput value={payload.blur} onchange={(blur) => (payload.blur = blur)} />
 	<ShadowSelect bind:value={payload.shadow} />
 </Part>
 
@@ -539,9 +540,6 @@
 
 <style>
 	.warnings { display: flex; flex-direction: column; gap: 0.25rem; margin: 0 0.75rem 0.75rem; padding: 0.5rem 0.625rem; border: 1px solid var(--danger-color); border-radius: 0.25rem; font-size: 0.8125rem; line-height: 1.45; }
-	.slider { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; align-items: center; gap: 0.5rem; }
-	.slider input[type='range'] { width: 100%; accent-color: var(--secondary-color); cursor: pointer; }
-	.slider .note { text-align: right; }
 	.hand { display: flex; flex-direction: column; align-items: flex-end; gap: 0.25rem; }
 	.hand > :global(*) { width: 100%; }
 	.hand .btn-quiet { width: auto; }

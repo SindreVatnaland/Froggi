@@ -8,6 +8,7 @@
 	import { scoreByPort } from '$lib/utils/sides';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
+	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
 
 	let frame = $derived($gameFrame);
@@ -23,8 +24,9 @@
 
 <main class="live-root" class:playing={hasGame}>
 	{#if hasGame}
+		<StageBehind stageId={settings?.stageId} />
 		<div class="live-stage">
-			<GameStateRender {settings} {frame} camera="live" />
+			<GameStateRender {settings} {frame} camera="live" stageEdge />
 		</div>
 		<LiveHud {settings} {frame} {names} {p1Index} {p2Index} score={scoreByPort($currentPlayers ?? [], $gameScore)} showScore={!$minigame?.onStream} />
 	{:else}

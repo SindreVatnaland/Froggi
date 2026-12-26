@@ -5,6 +5,8 @@
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import LiveHud from '$lib/components/viewer/LiveHud.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
+	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
+	import Blurred from '$lib/components/Blurred.svelte';
 
 	/** The game my friend plays right now in Bingo or Iron Man, drawn as on /live. Between their games nothing at all, so a frame
 	 *  around it can go too (the condition "Your friend's game is running"). In the editor and previews: a sample. */
@@ -22,6 +24,7 @@
 	const NOBODY = '\u00a0';
 
 	let ownColors = $derived(dataItem.data.effectColors === 'own');
+	let stageBehind = $derived(!!dataItem.data.stageBehind);
 	let names = $derived(Object.fromEntries(($friendGame?.settings?.players ?? []).map((player) => [player?.playerIndex, player?.playerIndex === $friendGame?.playerIndex ? $minigame?.names[1] || 'Friend' : NOBODY])));
 </script>
 
@@ -30,13 +33,15 @@
 		class="game {style.classValue}"
 		style={`--stage-color: ${stageLine(dataItem.data.css.stroke)}; ${style.cssValue}; ${dataItem.data.advancedStyling ? dataItem.data.css.customBox : ''}`}
 	>
-		<!-- The blurred stage goes here: <StageBehind stageId={$friendGame.settings?.stageId} /> -->
-		{#if $friendGame}
-			<GameStateRender settings={$friendGame.settings} frame={$friendGame.frame} camera="live" {ownColors} stageEdge />
-			<LiveHud settings={$friendGame.settings} frame={$friendGame.frame} {names} {...HUD} />
-		{:else}
-			<ReplayDemo camera="live" hud={{ ...HUD, names: ['Friend', NOBODY] }} {ownColors} stageEdge />
-		{/if}
+		<Blurred blur={style.blur}>
+			{#if $friendGame}
+				{#if stageBehind}<StageBehind stageId={$friendGame.settings?.stageId} />{/if}
+				<GameStateRender settings={$friendGame.settings} frame={$friendGame.frame} camera="live" {ownColors} stageEdge />
+				<LiveHud settings={$friendGame.settings} frame={$friendGame.frame} {names} {...HUD} />
+			{:else}
+				<ReplayDemo camera="live" hud={{ ...HUD, names: ['Friend', NOBODY] }} {ownColors} stageEdge {stageBehind} />
+			{/if}
+		</Blurred>
 	</div>
 {/if}
 
