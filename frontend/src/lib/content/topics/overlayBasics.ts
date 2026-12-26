@@ -279,6 +279,32 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		],
 	},
 	{
+		id: 'overlay-other-screens',
+		title: 'An overlay on a phone, a tablet or a TV',
+		category: 'overlays',
+		summary: 'Anything with a browser can show an overlay, not only OBS: a phone beside you, a tablet, a TV or a projector at the venue. It follows the game by itself, as on stream.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'How to open one:',
+				items: [
+					'Stream → Overlays → press the overlay → "Get link". "On this network" is for a screen on the same Wi-Fi, "From anywhere" for one somewhere else (Tailscale or ngrok).',
+					'A phone or tablet scans the QR code there. On a TV or projector, open the address in its browser.',
+					'The Minigames page has the same under "Another device": the Bingo board or the Iron Man lists on a phone beside you.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'What to expect:',
+				items: [
+					'It keeps its shape, as large as fits, on a dark ground. In OBS it fills the source and stays see-through.',
+					'An overlay for each screen works best: one player\'s stats per TV, your character and percent on the phone. For a phone held upright choose "Vertical" (9:16) under "New overlay".',
+					'All screens show the same scene at the same moment: during a game, after it, between sets.',
+				],
+			},
+		],
+	},
+	{
 		id: 'overlay-embed-url',
 		title: 'Any web page in an overlay (chat, alerts, widgets)',
 		category: 'overlays',

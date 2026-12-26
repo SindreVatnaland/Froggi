@@ -4,6 +4,7 @@
 	import { fade } from 'svelte/transition';
 	import Board from '$lib/components/obs/overlays/Board.svelte';
 	import { page } from '$lib/utils/pageStore';
+	import { getContext, onMount } from 'svelte';
 	import type { LiveStatsScene } from '$lib/models/enum';
 	import type { Overlay } from '$lib/models/types/overlay';
 
@@ -31,6 +32,17 @@
 	let _overlayId = $derived(overlayId ?? $page.params.overlay);
 	let curOverlay = $derived(overlay ?? $overlays[_overlayId]);
 
+	/** Opened on a screen of its own (a phone, a TV): the overlay keeps its shape there, on a dark ground. OBS and the game's window
+	 *  choose the size themselves and show what is behind it. */
+	const alone = !$isElectron && !('obsstudio' in window) && window === window.top && !getContext('isInjected') && !$page.url.searchParams.has('picture');
+	let ownScreen = $derived(alone && !preview);
+	// Not a colour of ours: a program that shows the page on something else (vMix, XSplit) must still see through it.
+	onMount(() => {
+		if (!ownScreen) return;
+		document.documentElement.style.colorScheme = 'dark';
+		return () => (document.documentElement.style.colorScheme = '');
+	});
+
 	// The live overlay page (OBS / injection) recovers from a crash by reloading; previews never
 	// reload — any error would otherwise reload the whole app page.
 	const handleError = (e: Event) => {
@@ -55,6 +67,6 @@
 		in:fade={{ delay: 50, duration: 150 }}
 		out:fade={{ duration: 300 }}
 	>
-		<Board {curOverlay} {layerIds} {preview} {designWidth} {designHeight} {sceneOverride} />
+		<Board {curOverlay} {layerIds} {preview} {designWidth} {designHeight} {sceneOverride} {ownScreen} />
 	</div>
 {/if}

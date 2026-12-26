@@ -48,9 +48,10 @@
 	>
 		{#if scale && src && !src.startsWith('undefined')}
 			<Blurred {blur} stay>
+				<!-- color-scheme: on a dark page (SecondaryOverlay) a see-through web page would get a white ground. -->
 				<iframe
 					class="absolute m-0"
-					style={`transform: scale(${scale}) ;transform-origin: top left; width: ${
+					style={`color-scheme: normal; transform: scale(${scale}) ;transform-origin: top left; width: ${
 						itemWidth / scale
 					}px; height: ${itemHeight / scale}px;`}
 					{src}

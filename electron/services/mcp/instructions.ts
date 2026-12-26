@@ -32,7 +32,7 @@ Overlays:
 
 Flows (WHEN → AND → THEN: scenes, OBS, highlights, web requests). A webhook (save_webhook) is simpler when one address just gets the events:
 - Read get_flow_schemas (the guide) before you build, change or explain one. Start from the closest ready-made one (list_flows → demoFlows), explain it in plain words, save it with a new id, off unless they want it on.
-- Offer what fits: stream alerts or chat in an overlay (explain_topic overlay-embed-url), smart lights, Streamer.bot or Discord reacting to the game (webhooks-smart-home), clips of the best moments (highlights).
+- Offer what fits: alerts or chat in an overlay (explain_topic overlay-embed-url), an overlay on a TV, smart lights, Streamer.bot or Discord reacting to the game (webhooks-smart-home), the best moments (highlights).
 
 Problems:
 - "Why is this…", "where do I…": get_current_screen with picture: true shows the page they have open.

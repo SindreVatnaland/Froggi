@@ -21,6 +21,8 @@
 		designHeight?: number | undefined;
 		/** Force a scene instead of following the live game state (preview links). */
 		sceneOverride?: LiveStatsScene | undefined;
+		/** As large as fits in the window without changing its shape, in the middle. */
+		ownScreen?: boolean;
 	}
 
 	let {
@@ -29,7 +31,8 @@
 		preview = false,
 		designWidth = undefined,
 		designHeight = undefined,
-		sceneOverride = undefined
+		sceneOverride = undefined,
+		ownScreen = false
 	}: Props = $props();
 
 	let overlayId = $derived(curOverlay?.id);
@@ -88,8 +91,9 @@
 
 	let innerHeight = $state(0);
 	let innerWidth = $state(0);
-	let effectiveWidth = $derived(designWidth ?? innerWidth);
-	let effectiveHeight = $derived(designHeight ?? innerHeight);
+	let ratio = $derived((curOverlay.aspectRatio?.width ?? 16) / (curOverlay.aspectRatio?.height ?? 9));
+	let effectiveWidth = $derived(designWidth ?? (ownScreen ? Math.min(innerWidth, innerHeight * ratio) : innerWidth));
+	let effectiveHeight = $derived(designHeight ?? (ownScreen ? effectiveWidth / ratio : innerHeight));
 	let rowHeight = $derived(effectiveHeight / ROW);
 	let curScene = $derived(curOverlay[curStatsScene]);
 	provideSceneSides(() => curScene);
@@ -140,7 +144,7 @@
 	<!-- absolute: for a moment the leaving board and the next one are both here, on the same place. -->
 	<div
 		class="w-full h-full overflow-hidden absolute top-0 left-0 origin-top-left"
-		style={`width: ${effectiveWidth}px; height: ${effectiveHeight}px;`}
+		style={`width: ${effectiveWidth}px; height: ${effectiveHeight}px;${ownScreen ? ` left: ${(innerWidth - effectiveWidth) / 2}px; top: ${(innerHeight - effectiveHeight) / 2}px;` : ''}`}
 	>
 		<BoardContainer
 			{overlayId}
