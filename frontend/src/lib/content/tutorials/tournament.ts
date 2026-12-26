@@ -43,7 +43,7 @@ export const tournamentTutorial: Tutorial = {
 			title: 'One QR code for both phones',
 			blocks: [
 				{ type: 'text', text: 'Both players scan **the same QR code** on the dashboard and tap their name. Each phone acts for that player (or team) only, and only on their turn.' },
-				{ type: 'list', items: ['**On this network**: for phones on the same Wi-Fi as your PC. The code stays the same for every set, so you can **print it**, and a phone remembers its player.', '**From anywhere**: for players far away, and it works at the venue too. A link for one set: it stops working **when the set is over**, and the next set has its own.', 'From anywhere is there with **Tailscale** (recommended) and its **Public link**, or with **ngrok** and the **Online** switch on the dashboard. Both are free.'] },
+				{ type: 'list', items: ['**On this network**: for phones on the same Wi-Fi as your PC. The code stays the same for every set, so you can **print it**, and a phone remembers its player.', '**From anywhere**: for players far away, and it works at the venue too. A link for one set: it stops working **when the set is over**, and the next set has its own.', 'From anywhere takes **Tailscale** (recommended) with its **Public link**, or **ngrok** with the **Online** switch on the dashboard. Both are free, and **Set up** there shows the way.'] },
 				{ type: 'text', text: 'The QR code stays **hidden until you click it**, so it doesn\'t end up on stream. A player far away? Send them **Copy link** under the code. Its address opens your Froggi, so only to people you trust.' },
 			],
 		},

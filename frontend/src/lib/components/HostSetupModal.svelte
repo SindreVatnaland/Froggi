@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { prevent } from '$lib/utils/prevent';
 	/**
-	 * "Your friend can't connect?" on the Minigames page: the next step for ngrok or Tailscale (either one is enough) to
-	 * get a long code. Closes by itself when the code is there.
+	 * The next step for ngrok or Tailscale (either one is enough) to get a public address: a long code for a friend on the
+	 * Minigames page ("Your friend can't connect?"), a link for the players on the Dashboard ("From anywhere"). Closes by
+	 * itself when the address is there.
 	 */
 	import { goto } from '$app/navigation';
 	import Modal from '$lib/components/modal/Modal.svelte';
@@ -13,9 +14,11 @@
 	interface Props {
 		open?: boolean;
 		setup: HostSetup;
+		/** For the players' link instead of a friend's long code. */
+		players?: boolean;
 	}
 
-	let { open = $bindable(false), setup }: Props = $props();
+	let { open = $bindable(false), setup, players = false }: Props = $props();
 
 	const RECHECK_MS = 5000; // Installs and logins happen outside Froggi.
 
@@ -36,7 +39,7 @@
 	const close = () => (open = false);
 	const openGuide = () => {
 		close();
-		goto('/obs/tutorial/minigames-online');
+		goto(players ? '/obs/tutorial/tournament' : '/obs/tutorial/minigames-online');
 	};
 	let visible = $derived(open && setup.state === 'missing');
 
@@ -55,13 +58,13 @@
 
 <Modal open={visible} onclose={close}>
 	<div class="dialog">
-		<p class="dialog-title">Get a long code</p>
-		<p>Set up one of these. Your friend only needs Froggi.</p>
-		<p class="note">The long code opens your Froggi too. Only for people you trust.</p>
+		<p class="dialog-title">{players ? 'A link from anywhere' : 'Get a long code'}</p>
+		<p>Set up one of these. {players ? 'The players only need their phone.' : 'Your friend only needs Froggi.'}</p>
+		<p class="note">{players ? 'The link' : 'The long code'} opens your Froggi too. Only for people you trust.</p>
 
 		<div class="frame">
 			<div class="row">
-				<span class="grow"><b>ngrok</b><span class="note">Free, a new code each time</span></span>
+				<span class="grow"><b>ngrok</b><span class="note">Free, a new {players ? 'address' : 'code'} each time</span></span>
 				{#if $isElectron}
 					{#if step.ngrok === 'install'}
 						<button class="btn" onclick={() => $electronEmitter.emit('NgrokInstall')}>
@@ -82,7 +85,7 @@
 				<button class="row note" onclick={() => (changeToken = true)}>Not starting? Change the authtoken</button>
 			{/if}
 			<div class="row">
-				<span class="grow"><b>Tailscale</b><span class="note">Free, always the same code</span></span>
+				<span class="grow"><b>Tailscale</b><span class="note">Free, always the same {players ? 'address' : 'code'}</span></span>
 				{#if $isElectron}
 					{#if step.tailscale === 'install'}
 						<button class="btn" onclick={() => openUrl('https://tailscale.com/download')}>Download</button>

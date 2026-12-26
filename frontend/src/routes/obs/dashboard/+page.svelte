@@ -20,6 +20,7 @@
 	import StartggConnectModal from '$lib/components/dashboard/Modals/StartggConnectModal.svelte';
 	import StartggCard from '$lib/components/dashboard/StartggCard.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
+	import HostSetupModal from '$lib/components/HostSetupModal.svelte';
 	import { teamDisplayName } from '$lib/utils/teams';
 	import ScoreUpdateModal from '$lib/components/dashboard/Modals/ScoreUpdateModal.svelte';
 	import TagUpdateModal from '$lib/components/dashboard/Modals/TagUpdateModal.svelte';
@@ -53,6 +54,7 @@
 	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 	import { isPlayed } from '$lib/utils/strikeStageStatus';
+	import { hostSetup } from '$lib/utils/hostSetup';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -102,11 +104,14 @@
 			inputVolumeMul: volume,
 		});
 
-	let phones = $state<'here' | 'away'>('away');
+	/** Where the players' phones are: what the host chose, else the way that works. */
+	let phones = $state<'here' | 'away'>();
+	let linkSetupOpen = $state(false);
 	onMount(() => {
-		if (localStorage.getItem(PHONES_KEY) === 'here') phones = 'here';
+		const chosen = localStorage.getItem(PHONES_KEY);
+		if (chosen === 'here' || chosen === 'away') phones = chosen;
 	});
-	const setPhones = (where: typeof phones) => localStorage.setItem(PHONES_KEY, (phones = where));
+	const setPhones = (where: 'here' | 'away') => localStorage.setItem(PHONES_KEY, (phones = where));
 	onMount(() => $electronEmitter.emit('StrikePlayerTokensRequest'));
 	// Remote dashboards (TO's phone with the host password) get the links once authorized.
 	let tokensAsked = false;
@@ -212,10 +217,12 @@
 	let ngrokRunning = $derived($ngrokStatus?.running ?? false);
 	let isOnline = $derived(ngrokRunning);
 	// One code for both players' phones: each player taps their name. It carries a secret only the host gets. On this network it
-	// stays the same, whoever plays. Over Tailscale (its address works at the venue too) or ngrok it is for one set.
-	let away = $derived($remoteAccess.tailscale ?? (isOnline ? $remoteAccess.ngrok : undefined) ?? '');
+	// stays the same, whoever plays. Over Tailscale (works at the venue too) or ngrok it is for one set. Without its public
+	// link a Tailscale address opens only on the host's own devices (the same rule as getPublicUrl in Electron).
+	let away = $derived(($tailscaleStatus?.funnelActive && $remoteAccess.tailscale) || $remoteAccess.ngrok || '');
 	let here = $derived($urls?.external ?? '');
-	let phonesHere = $derived(!away || (phones === 'here' && !!here));
+	let phonesHere = $derived(phones ? phones === 'here' : !away);
+	let linkSetup = $derived(hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess));
 	/** For the phone this is open on: over https it came from anywhere, and only the set's own code counts. */
 	let ownKey = $derived($page.url.protocol !== 'https:' ? $strikeTokens?.station : isPlayed($strikeState) ? $strikeTokens?.set : '');
 	let stationUrl = $derived(!$strikeTokens ? '' : phonesHere ? here && `${here}/set/station?k=${$strikeTokens.station}` : isPlayed($strikeState) ? `${away}/set/station?k=${$strikeTokens.set}` : '');
@@ -273,7 +280,7 @@
 				{/if}
 			{/each}
 			<div class="phones">
-				{#if away && here}
+				{#if $strikeTokens}
 					<div class="choices">
 						<button class="choice" aria-pressed={phonesHere} onclick={() => setPhones('here')}>On this network</button>
 						<button class="choice" aria-pressed={!phonesHere} onclick={() => setPhones('away')}>From anywhere</button>
@@ -285,7 +292,18 @@
 				{/if}
 				<!-- The app on an iPhone's home screen opens no codes and no links: this is its way to the player's page. -->
 				{#if $isMobile && ownKey}<a class="btn-quiet" href="/set/station?k={ownKey}">Pick on this phone</a>{/if}
-				{#if away}<span class="note">{phonesHere ? 'The same for every set' : stationUrl ? 'Works until the set is over' : 'Start the set to get its link'}</span>{/if}
+				{#if $strikeTokens}
+					{#if phonesHere}
+						<span class="note">{here ? 'Both phones must be on the same network. Works for every set.' : 'This computer is not on a network.'}</span>
+					{:else if away}
+						<span class="note">{stationUrl ? 'Works from anywhere until the set is over.' : 'Start the set to get its link.'}</span>
+					{:else if linkSetup.state === 'missing'}
+						<button class="btn" onclick={() => (linkSetupOpen = true)}>Set up</button>
+						<span class="note">For players on another network. Takes Tailscale or ngrok, both are free.</span>
+					{:else}
+						<span class="note">One moment…</span>
+					{/if}
+				{/if}
 			</div>
 		</div>
 		{#if setInProgress && !setOnStream}
@@ -311,9 +329,6 @@
 			{/if}
 			<button class="btn" onclick={() => (isSetGamesOpen = true)}>Fix set…</button>
 		</div>
-		{#if !away && !here}
-			<p class="row note"><span>There is no address for the phones yet. {#if $isElectron}<a class="underline" href="/settings#remote-access">Set up Tailscale or ngrok</a>{:else}Set up Tailscale or ngrok at the computer{/if}.</span></p>
-		{/if}
 		<!-- Games of the set (one list, Edit Games): winner from the set score, so overrides count. -->
 		{#each $recentGames as game, i}
 			{@const win = gameWinnerSlot($recentGames, i)}
@@ -460,6 +475,7 @@
 <SetGamesModal bind:open={isSetGamesOpen} names={[p1Name, p2Name]} />
 <SetNamesModal bind:open={isSetNamesOpen} />
 <StartggConnectModal bind:open={isStartggOpen} />
+<HostSetupModal bind:open={linkSetupOpen} setup={linkSetup} players />
 
 <Modal open={isStartSetModalOpen} onclose={() => (isStartSetModalOpen = false)}>
 	<form class="dialog" onsubmit={prevent(confirmStartSet)}>
