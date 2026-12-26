@@ -28,7 +28,9 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How it works:',
 				items: [
-					'Home → "Share live game" opens "Share your live game" with a preview of exactly what friends see: the stage with its own picture blurred behind it, the characters moving, with their projectiles and effects in each player\'s color, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top). In a ranked game each player\'s rank and rating stand under their name.',
+					'Home → "Share live game" opens "Share your live game" with a preview of what friends see: the stage with its own picture blurred behind it, the characters moving, with their projectiles and effects in each player\'s color, and a Melee-style HUD (percent and stocks along the bottom by port, centered; timer and set score on top). In a ranked game each player\'s rank and rating stand under their name.',
+					'They can go back in the game while you play it: the bar below it has pause, 15 seconds back, a line to drag, 15 seconds forward, and "Live" for the present (keys: Space, left and right arrow). It says how far behind they are. Whoever opens the link in the middle of a game gets the part before it too, and whoever is behind when it ends can watch it to its end. On a phone held upright the bar is always there, otherwise it comes with a tap or the mouse.',
+					'The icon in the corner leads to SlippiLab, the open source replay viewer whose characters are drawn here and in the elements live camera, player radar with characters, highlight replay and friend\'s live game. The bar and the icon are only on this page, never on your stream.',
 					'"Permanent link" (Tailscale) never changes. "Temporary link" (ngrok) is new each time ngrok starts. Both stay hidden until you click them, and Copy works either way. "Open it in a window" shows it on this computer.',
 					'A link that isn\'t ready says what is missing, and "Set up" beside it goes to Settings → Remote access. On another device it says "At the computer".',
 					'Up to 5 people can watch at a time. Controlling Froggi still needs the host password.',

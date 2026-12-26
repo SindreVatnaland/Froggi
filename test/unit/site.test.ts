@@ -4,6 +4,7 @@ import vm from 'vm';
 import { SITE_FEATURES, siteShotSrc } from '../../frontend/src/lib/content/site';
 import { CHAT_AIS } from '../../frontend/src/lib/models/types/chat';
 import { TUTORIALS } from '../../frontend/src/lib/content/tutorials';
+import { Recording } from '../../frontend/src/lib/utils/viewer/recording';
 import { renderSource } from '../../scripts/site/generateSite';
 import { TUTORIAL_SHOTS } from '../../scripts/site/tutorialShots';
 
@@ -31,18 +32,18 @@ describe('site feature pages', () => {
 	});
 
 	it('the live viewer plays a whole game, without the names of who played it', () => {
-		const { settings, frames, source } = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/viewer/sample-game.json'), 'utf8'));
-		expect([frames[0].frame, frames.length > 3 * 3600]).toEqual([-123, true]);
-		expect(settings.players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
+		const game = new Recording(), { players, source } = game.fill(read('docs/viewer/sample-game.txt'));
+		expect([game.first, game.last > 3 * 3600]).toEqual([-123, true]);
+		expect(players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
 		expect(source).toMatch(/^Replay \d \[[WL]\]\.slp$/);
 		const plays = SITE_FEATURES.flatMap(({ plays: p }) => (!p ? [] : 'only' in p ? p.only : [p.start]));
-		expect(plays.length && plays.every((at) => at > -123 && at < frames.at(-1).frame)).toBe(true);
+		expect(plays.length && plays.every((at) => at > -123 && at < game.last)).toBe(true);
 		expect(SITE_FEATURES.filter((x) => x.embed === 'liveViewer' && !x.plays)).toEqual([]);
 	});
 
 	it('the live viewer page has its build and the SlippiLab license', () => {
 		expect(fs.existsSync(path.join(ROOT, 'docs/viewer/viewer.js'))).toBe(true);
-		expect(fs.existsSync(path.join(ROOT, 'docs/viewer/sample-game.json'))).toBe(true);
+		expect(fs.existsSync(path.join(ROOT, 'docs/viewer/sample-game.txt'))).toBe(true);
 		expect(fs.readFileSync(path.join(ROOT, 'docs/licenses/slippilab.txt'), 'utf8')).toMatch(/MIT License[\s\S]*Frank Borden/);
 	});
 

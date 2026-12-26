@@ -18,7 +18,7 @@ const show = (target: HTMLElement) => {
 	mount(ReplayDemo, {
 		target,
 		props: {
-			src: `${base}sample-game.json`, camera: 'live', controls: false,
+			src: `${base}sample-game.txt`, camera: 'live', controls: false,
 			...(only ? { only: only.split('-').map(Number) as [number, number], hud: { p1Name: 'Nova', p2Name: 'Kite' } } : { start: Number(start ?? 0), hud: true }),
 		},
 	});

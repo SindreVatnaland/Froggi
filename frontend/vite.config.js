@@ -27,5 +27,6 @@ export default defineConfig({
 	build: { target: 'chrome103', cssTarget: 'chrome103' },
 	server: {
 		allowedHosts: true,
+		proxy: { '/live-game': 'http://localhost:3200' },
 	},
 });

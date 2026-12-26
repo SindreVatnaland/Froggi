@@ -15,6 +15,12 @@ import { roundNumber } from '../../../frontend/src/lib/utils/minigame';
 import { isNil, mergeWith } from 'lodash';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { FightStatsTracker } from '../../../frontend/src/lib/utils/fightStats';
+import { Recording } from '../../../frontend/src/lib/utils/viewer/recording';
+import { slimSettings } from '../../../frontend/src/lib/utils/viewer/slimFrames';
+import { promisify } from 'util';
+import { gzip } from 'zlib';
+
+type StageEvent = { platform?: number | null; height?: number | null };
 
 @singleton()
 export class ElectronLiveStatsStore {
@@ -82,6 +88,37 @@ export class ElectronLiveStatsStore {
 
 	getLastFrame(): FrameEntryType | undefined {
 		return this.lastFrame;
+	}
+
+	/** The game that is played, or the last one, and where Fountain of Dreams has its platforms in it. */
+	private recording = new Recording();
+	private platforms = new Map<number, StageEvent>();
+
+	/** Every frame, also those that are never sent because the next one is there already: the last few again, corrected (online), and
+	 *  the whole game so far when Froggi is opened in the middle of it. */
+	record(frame: FrameEntryType): FrameEntryType {
+		if (!this.recording.isNext(frame)) {
+			this.recording = new Recording();
+			this.platforms.clear();
+		}
+		// Slippi says where a platform is only when it moves. Whoever comes later, or goes back, has to know it too.
+		for (const event of (frame.stageEvents ?? []) as StageEvent[]) if (event.platform != null) this.platforms.set(event.platform, event);
+		if (this.platforms.size) frame.stageEvents = [...this.platforms.values()] as FrameEntryType['stageEvents'];
+		this.recording.add(frame);
+		return frame;
+	}
+
+	private packing: Promise<Buffer> | undefined;
+	private packedAt = -1000;
+
+	/** The game up to now, packed. Once a second at most, the same for everybody, and never older than the question: then nothing is
+	 *  missing between it and the first frame that somebody was sent. */
+	gameSoFar(): Promise<Buffer> {
+		return (this.packing ??= new Promise((resolve) => setTimeout(resolve, Math.max(0, this.packedAt + 1000 - performance.now()))).then(() => {
+			this.packing = undefined;
+			this.packedAt = performance.now();
+			return promisify(gzip)(this.recording.text({ id: this.gameSettings?.gameStartId, ...slimSettings(this.gameSettings ?? {}) }));
+		}));
 	}
 
 	startFightStats(settings: GameStartType, newSet: boolean) {

@@ -140,11 +140,12 @@ export class DeviceAccess {
 
 	/**
 	 * May this device have an answer? A page that asks in a loop would use up the computer, so whoever has only the link gets so many
-	 * at once and a few every second. No limit for hosts and for pages on this computer (OBS sources).
+	 * at once and a few every second. No limit for hosts and for pages on this computer (OBS sources). What is asked without a
+	 * connection comes with its visitor.
 	 */
-	mayAsk(socketId: string, cost = 1): boolean {
-		const { who, link, away } = this.visitor(socketId);
-		if ((link && !away) || this.has(socketId)) return true;
+	mayAsk(from: string | Visitor, cost = 1): boolean {
+		const { who, link, away } = typeof from === 'string' ? this.visitor(from) : from;
+		if ((link && !away) || (typeof from === 'string' && this.has(from))) return true;
 		const now = performance.now(), before = this.asks.get(who) ?? { left: ASKS, at: now };
 		const left = Math.min(ASKS, before.left + ((now - before.at) / 1000) * MORE), may = left >= cost;
 		if (this.asks.size > 1000) this.asks.clear(); // ponytail: everybody starts afresh, forget only the oldest if that ever happens

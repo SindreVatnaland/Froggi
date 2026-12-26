@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Plays a pre-extracted replay clip (see scripts/extract-demo-replay.js) through
-	 * GameStateRender at game speed. Because the whole clip is in memory it can
+	 * Plays a recording (utils/viewer/recording.ts, made with scripts/extract-demo-replay.js) through
+	 * GameStateRender at game speed. Because the whole of it is in memory it can
 	 * supply full frame history (start-of-action facing, rotations) via getStateOnFrame.
 	 *
 	 * Reusable: dev preview uses it with controls; the landing page can drop it in
@@ -12,13 +12,8 @@
 	import LiveHud from './LiveHud.svelte';
 	import StageBehind from './StageBehind.svelte';
 	import { prefetchAnimations } from '$lib/utils/viewer/animationCache';
-	import {
-		toViewerState,
-		resolveFetchExternalId,
-		type ViewerFrame,
-		type ViewerSettings,
-		type ViewerPlayerState,
-	} from '$lib/utils/viewer/renderData';
+	import { Recording } from '$lib/utils/viewer/recording';
+	import { resolveFetchExternalId, type ViewerSettings } from '$lib/utils/viewer/renderData';
 
 	interface Props {
 		src?: string;
@@ -41,7 +36,7 @@
 	}
 
 	let {
-		src = '/demo/sample-game.json',
+		src = '/demo/sample-game.txt',
 		autoplay = true,
 		loop = true,
 		controls = false,
@@ -54,19 +49,13 @@
 		only
 	}: Props = $props();
 
-	interface DemoData {
-		source: string;
-		settings: ViewerSettings;
-		startFrame: number;
-		frames: ViewerFrame[];
-	}
-
-	let data = $state.raw<DemoData | null>(null);
-	let index = $state(0);
+	let data = $state.raw<{ settings: ViewerSettings; game: Recording }>();
+	let [from, to] = $derived(only ?? [data?.game.first ?? 0, data?.game.last ?? 0]);
+	/** The frame that is seen. */
+	let at = $state(0);
 	let playing = $state(false);
 	let wide = $state(16);
 	let high = $state(9);
-	let frameByNumber = new Map<number, ViewerFrame>();
 
 	let raf: number | null = null;
 	let last = 0;
@@ -75,12 +64,6 @@
 	/** As a ranked game looks, made up. */
 	const RANKED = { p1Name: 'Nova', p2Name: 'Kite', ranks: { 0: { rank: 'DIAMOND 2', rating: 2104 }, 1: { rank: 'MASTER 1', rating: 2232 } } };
 
-	const getStateOnFrame = (playerIndex: number, frameNumber: number): ViewerPlayerState | undefined => {
-		const f = frameByNumber.get(frameNumber);
-		const p = f?.players[playerIndex];
-		return p?.post ? toViewerState(p.post, p.pre ?? undefined, frameNumber) : undefined;
-	};
-
 	function tick(now: number) {
 		if (!data) return;
 		if (!last) last = now;
@@ -88,11 +71,11 @@
 		last = now;
 		while (acc >= FRAME_MS) {
 			acc -= FRAME_MS;
-			index++;
-			if (index >= data.frames.length) {
-				if (loop) index = 0;
+			at++;
+			if (at > to) {
+				if (loop) at = from;
 				else {
-					index = data.frames.length - 1;
+					at = to;
 					stop();
 					return;
 				}
@@ -119,17 +102,10 @@
 
 	onMount(async () => {
 		try {
-			const res = await fetch(src);
-			const json = (await res.json()) as DemoData;
-			frameByNumber = new Map(json.frames.map((f) => [f.frame ?? 0, f]));
-			const { frames } = json, at = (f: ViewerFrame) => f.frame ?? 0;
-			data = only ? { ...json, frames: frames.filter((f) => at(f) >= only[0] && at(f) <= only[1]) } : json;
-			if (start !== undefined) index = Math.max(0, frames.findIndex((f) => at(f) >= start));
-			prefetchAnimations(
-				json.settings.players
-					.filter(Boolean)
-					.map((p) => resolveFetchExternalId(p!.characterId ?? 0, p!.characterId ?? 0)),
-			);
+			const game = new Recording(), settings: ViewerSettings = game.fill(await (await fetch(src)).text());
+			data = { settings, game };
+			at = start ?? from;
+			prefetchAnimations(settings.players.map((p) => resolveFetchExternalId(p?.characterId ?? 0, p?.characterId ?? 0)));
 			if (autoplay) play();
 		} catch (err) {
 			console.warn('[ReplayDemo] failed to load', src, err);
@@ -137,14 +113,14 @@
 	});
 	onDestroy(stop);
 
-	let current = $derived(data?.frames[index]);
+	let current = $derived(data?.game.frame(at));
 </script>
 
 <div class="replay-demo">
 	<div class="replay-stage" class:dark={stageBehind} bind:clientWidth={wide} bind:clientHeight={high}>
 		{#if stageBehind}<StageBehind stageId={data?.settings.stageId} />{/if}
 		{#if data && current}
-			<GameStateRender settings={data.settings} frame={current} {getStateOnFrame} {camera} {ownColors} stageEdge={stageEdge || stageBehind} />
+			<GameStateRender settings={data.settings} frame={current} getStateOnFrame={data.game.stateOn} {camera} {ownColors} stageEdge={stageEdge || stageBehind} />
 			{#if hud}
 				<LiveHud
 					settings={data.settings}
@@ -167,13 +143,13 @@
 			</button>
 			<input
 				type="range"
-				min="0"
-				max={data.frames.length - 1}
-				bind:value={index}
+				min={from}
+				max={to}
+				bind:value={at}
 				oninput={stop}
 				class="replay-scrub"
 			/>
-			<span class="replay-frame">{current?.frame ?? 0}</span>
+			<span class="replay-frame">{at}</span>
 		</div>
 	{/if}
 </div>

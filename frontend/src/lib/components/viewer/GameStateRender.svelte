@@ -132,6 +132,8 @@
 		lastFrame?: number | null;
 		/** True while a KO goes on after the last frame: a highlight replay holds that frame until it is done. */
 		ending?: boolean;
+		/** Somebody jumps around in the game: the camera is there at once and doesn't fly over. */
+		seeks?: boolean;
 	}
 
 	let {
@@ -146,7 +148,8 @@
 		stageEdge = false,
 		koEffects = true,
 		lastFrame = null,
-		ending = $bindable(false)
+		ending = $bindable(false),
+		seeks = false
 	}: Props = $props();
 
 	// ── Magnifying glass (like Melee's): a player completely off screen shows in a bubble glued to the screen's edge,
@@ -308,7 +311,7 @@
 			const yRange = Math.max(yMax - yMin, MIN);
 			const scaling = Math.min(640 / xRange, 480 / yRange);
 			// Per frame of the game, so that a page that draws only some of them (the dashboard) has the same camera.
-			const now = frame.frame ?? 0, steps = Math.min(4, Math.max(1, now - camFrame));
+			const now = frame.frame ?? 0, moved = now - camFrame, steps = seeks && camScale !== null && Math.abs(moved) > 30 ? 200 : Math.min(4, Math.max(1, moved));
 			camFrame = now;
 			for (let step = 0; step < steps; step++) {
 				camScale = zoom * smooth(camScale ?? 5, scaling, FOLLOW);

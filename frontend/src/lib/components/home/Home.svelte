@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile } from '$lib/utils/store.svelte';
+	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile, urls } from '$lib/utils/store.svelte';
 	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { ConnectionState } from '$lib/models/enum';
 	import type { GameStats } from '$lib/models/types/slippiData';
@@ -86,7 +86,7 @@
 	// Live game modal
 	let showLive = $state(false);
 	function openLiveView() {
-		window.open('/live?nonav=1', 'froggi-live', 'width=1000,height=620,menubar=no,toolbar=no');
+		window.open(`${$isElectron ? $urls?.local ?? '' : ''}/live?nonav=1`, 'froggi-live', 'width=1000,height=620,menubar=no,toolbar=no');
 	}
 	let obsState = $derived(obsStatus($obsConnection, $obsProcessStatus?.running));
 </script>

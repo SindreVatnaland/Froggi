@@ -17,9 +17,9 @@ const copy = (rel, to = rel) => {
 	fs.copyFileSync(path.join(STATIC, rel), dest);
 };
 const root = path.join(here, '../..'), GAME = 'test/sample-games/direct-set-2/Replay 2 [W].slp'; // Captain Falcon against Peach on Battlefield, 4:05
-execFileSync('node', ['scripts/extract-demo-replay.js', GAME, '-123', '99999', path.join(OUT, 'sample-game.json')], { cwd: root, stdio: ['ignore', 'inherit', 'ignore'] });
+execFileSync('node', ['scripts/extract-demo-replay.js', GAME, '-123', '99999', path.join(OUT, 'sample-game.txt')], { cwd: root, stdio: ['ignore', 'inherit', 'ignore'] });
 copy('animations/hands.zip');
-const { settings } = JSON.parse(fs.readFileSync(path.join(OUT, 'sample-game.json'), 'utf8'));
+const settings = JSON.parse(fs.readFileSync(path.join(OUT, 'sample-game.txt'), 'utf8').split('\n')[0]);
 copy(`image/stages/${settings.stageId}.png`);
 for (const rank of ['DIAMOND 2', 'MASTER 1']) copy(`image/rank-icons/${rank}.svg`); // ReplayDemo's RANKED
 // Same order as animationCache.ts (external character id → zip).

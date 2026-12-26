@@ -33,11 +33,10 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-	// ignore POST requests etc
-	if (event.request.method !== 'GET') return;
+	// ignore POST requests etc, and the running game: another one every time
+	if (event.request.method !== 'GET' || new URL(event.request.url).pathname === '/live-game') return;
 
 	async function respond() {
-		const url = new URL(event.request.url);
 		const cache = await caches.open(CACHE);
 
 		// for everything else, try the network first, but

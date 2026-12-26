@@ -359,8 +359,8 @@ const goesOn = (before: ViewerPlayerState, now: ViewerPlayerState) =>
 /** What a live view remembers of a player, one frame on. */
 export function follow(last: Seen | undefined, state: ViewerPlayerState): Seen {
 	if (last?.state.frameNumber === state.frameNumber) return last;
-	// The first frame, another game, or a jump back to before this action.
-	if (!last || state.frameNumber < last.start.frameNumber) return { state, start: state };
+	// The first frame, another game, a jump back to before this action, or seconds that nobody saw: a KO in them is over.
+	if (!last || state.frameNumber < last.start.frameNumber || state.frameNumber > last.state.frameNumber + 120) return { state, start: state };
 	// Online the last frames come again, corrected: that isn't a new action.
 	const same = state.frameNumber < last.state.frameNumber ? last.state.actionStateId === state.actionStateId : goesOn(last.state, state);
 	const previous = [last.state, last.previous].find((s) => s && s.frameNumber < state.frameNumber);

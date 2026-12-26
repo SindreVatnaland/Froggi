@@ -163,6 +163,14 @@ export class MessageHandler {
 				res.json({ game: this.direct.game });
 			});
 
+			// For a live page that was opened in the middle of a game. As dear as twenty questions: it can be half a megabyte.
+			this.app.get('/live-game', async (req: express.Request, res: express.Response) => {
+				const visitor = visitorOf(req);
+				if (isForeign(req, visitor) && req.headers.origin !== 'app://-') return void res.status(403).end(); // that one is Froggi's window
+				if (!this.access.mayAsk(visitor, 20)) return void res.status(429).end();
+				res.set({ 'Content-Type': 'text/plain', 'Content-Encoding': 'gzip', 'Cache-Control': 'no-store' }).end(await this.storeLiveStats.gameSoFar());
+			});
+
 			if (!this.dev) {
 				this.app.use('/', staticFrontendServe);
 				// SPA fallback: serve index.html ONLY for navigation requests. Asset/module

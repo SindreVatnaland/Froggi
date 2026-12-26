@@ -310,6 +310,7 @@
 				{#each playerChoices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
 			</Select>
 		{/if}
+		{#if GAME_VIEWS.includes(selectedElementId)}<p class="note">Characters drawn with <a class="underline" href="https://slippilab.com" target="_blank" rel="noopener">SlippiLab</a></p>{/if}
 		{#if list}
 			<NumberInput label="Row" min={1} max={MAX_ROWS} value={payload.row ?? 1} onchange={(row) => (payload.row = Math.round(row))} />
 			<p class="note">{list}</p>

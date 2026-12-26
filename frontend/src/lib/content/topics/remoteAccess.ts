@@ -75,7 +75,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Anyone with the link sees, without the password:',
 				items: [
-					'Your live game, recent games and stats, with names, connect codes and ranks, also of the people you play',
+					'Your live game from its first second, recent games and stats, with names, connect codes and ranks, also of the people you play',
 					'All your overlays with their texts, pictures and clips, not only the one you shared',
 					'The set, the tournament and the minigame you are in. While your minigame waits for a friend, they can join it',
 					'The names of your OBS scenes and sources, your scene and controller commands, your Twitch name, and your computer\'s address on your own network',

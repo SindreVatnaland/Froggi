@@ -153,8 +153,8 @@ export class StatsDisplay {
 			}
 		});
 
-		const onFrame = debounce((frameEntry: SlpFrameEntryType) => void this.handleGameFrame(nulled(frameEntry)), 2);
-		this.slpParser.on(SlpParserEvent.FRAME, onFrame);
+		const onFrame = debounce((frameEntry: FrameEntryType) => void this.handleGameFrame(frameEntry), 2);
+		this.slpParser.on(SlpParserEvent.FRAME, (frameEntry: SlpFrameEntryType) => onFrame(this.storeLiveStats.record(nulled(frameEntry))));
 		// Closed right after a frame: that one would come back after the clean-up in initListeners.
 		this.localEmitter.on('DolphinConnectionState', (state) => state === ConnectionState.Disconnected && onFrame.cancel());
 		this.slpParser.on(SlpParserEvent.END, async (rawGameEnd: SlpGameEndType) => {
@@ -862,14 +862,14 @@ export class StatsDisplay {
 		if (!settings || !frames) return;
 		settings.isSimulated = true;
 		this.stopPauseInterval();
-		await this.handleGameFrame(frames[0]);
+		await this.handleGameFrame(this.storeLiveStats.record(frames[0]));
 		await this.handleGameStart(settings);
 		const sortedKeys = Object.keys(frames).map(Number).sort((a, b) => a - b);
 		try {
 			for (const key of sortedKeys) {
 				if (this.abortController.signal.aborted) return;
 				const frame = frames[key];
-				await this.handleGameFrame(frame);
+				await this.handleGameFrame(this.storeLiveStats.record(frame));
 				// Flat 16ms wait after processing: effective ~30fps under load, but a steady rate and
 				// lower CPU than chasing 60fps — the preview looks the same and stays consistent.
 				await this.waitWithCancel(16);

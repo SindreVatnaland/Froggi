@@ -213,6 +213,15 @@ export const SITE_SECTIONS: SiteSection[] = [
 				embedCaption: 'A whole game, drawn as it was played. Your friend sees yours while you play it.',
 				shots: [],
 				intro: [],
+				more: {
+					title: 'Nobody misses a thing',
+					rows: [
+						['Back to the good part', 'Your friend drags the line, or jumps 15 seconds, while you play on.'],
+						['Late is fine', 'The game is there from its first second.'],
+						['Live again', 'One tap brings them back to you.'],
+						['On any screen', 'A phone, a tablet or a computer, right in the browser.'],
+					],
+				},
 			},
 		],
 	},

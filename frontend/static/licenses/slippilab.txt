@@ -1,5 +1,6 @@
 Froggi's replay / live game viewer (frontend/src/lib/components/viewer/, frontend/src/lib/utils/viewer/) and its
 character animation data (frontend/static/animations/) are ported from SlippiLab: https://github.com/frankborden/slippilab
+Its icon (frontend/static/image/slippilab.png, with a light edge added) comes from there too.
 
 MIT License
 
