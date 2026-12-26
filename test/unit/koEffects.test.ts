@@ -64,9 +64,15 @@ describe('KO effects (live viewer)', () => {
 		const blast = { xMin: -246, xMax: 246, yMin: -140, yMax: 188 }; // Final Destination
 		const at = (state: number, x: number, y: number) => koPlacement({ actionStateId: state, x, y, kind: 'blast' }, view, blast, 0);
 		expect(at(1, -244, 40)).toEqual({ x: -244, y: 40, angle: 0 }); // DeadLeft → points right
-		expect(at(2, 260, 500)).toEqual({ x: 246, y: 188, angle: 180 }); // DeadRight, kept inside the zone
+		expect(at(2, 260, 100)).toEqual({ x: 246, y: 100, angle: 180 }); // DeadRight, kept inside the zone
 		expect(at(0, -40, -139)).toEqual({ x: -40, y: -139, angle: 90 }); // DeadDown → points up
 		expect(at(3, 10, 187)).toEqual({ x: 10, y: 187, angle: -90 }); // DeadUp (explodes off the top) → points down
+		// From a corner it would pass above, below or beside the picture, and nobody would see it: along the picture's edge.
+		expect(at(2, 260, 500)).toEqual({ x: 246, y: 150, angle: 180 });
+		expect(at(1, -244, -138)).toEqual({ x: -244, y: -138, angle: 0 }); // that one is in the picture
+		expect(at(0, 230, -139)).toEqual({ x: 200, y: -139, angle: 90 });
+		// The radar shows the whole stage: a corner stays a corner.
+		expect(koPlacement({ actionStateId: 2, x: 260, y: 500, kind: 'blast' }, { xMin: -300, xMax: 300, yMin: -230, yMax: 230 }, blast)).toEqual({ x: 246, y: 188, angle: 180 });
 		// no blast zone data: kept inside the view
 		expect(koPlacement({ actionStateId: 1, x: -999, y: 0, kind: 'blast' }, view, null, 0)).toEqual({ x: -200, y: 0, angle: 0 });
 	});

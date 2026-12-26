@@ -14,6 +14,7 @@
 	import { wholeBox } from '$lib/utils/overlayAssets';
 	import { makeRoom, placeOf, type Box } from '$lib/utils/grid';
 	import { elementName } from '$lib/utils/elementKind';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The canvas: every layer as it looks on stream, the selected layer's elements can be moved and resized. */
 	interface Props {
@@ -45,8 +46,7 @@
 	// Elements pointing at things that don't exist (utils/overlayWarnings.ts) get a red frame.
 	let warnings = $derived(sceneWarnings(scene, flowVideoKeys($flows)));
 	let rowHeight = $derived(height / ROW);
-	// svelte-ignore state_referenced_locally
-	updateFont($overlays[overlayId]);
+	watch(() => overlay, (now) => void updateFont(now));
 
 	const layerItems = (layer: Layer | undefined): GridContentItem[] =>
 		uniqBy(layer?.items ?? [], 'id').map((item) => {
@@ -123,7 +123,7 @@
 		class="canvas"
 		class:light
 		bind:this={canvas}
-		style="width:{width}px;height:{height}px;font-family:{scene.font?.family};background-image:url('{picture}')"
+		style="width:{width}px;height:{height}px;background-image:url('{picture}')"
 		onpointerdowncapture={pick}
 	>
 		{#if showReplay}

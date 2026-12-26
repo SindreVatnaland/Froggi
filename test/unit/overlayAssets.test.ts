@@ -2,8 +2,8 @@ import 'reflect-metadata';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { isVideoFile, offText, preloadPlan, shownScene, wholeBox } from '../../frontend/src/lib/utils/overlayAssets';
-import { extensionsOf, fileKind, fileProblem } from '../../frontend/src/lib/utils/overlayFiles';
+import { drawnFont, isVideoFile, offText, ownFont, preloadPlan, shownScene, wholeBox, withPlaces } from '../../frontend/src/lib/utils/overlayAssets';
+import { extensionsOf, fileKind, fileProblem, isFileFor, newFileName } from '../../frontend/src/lib/utils/overlayFiles';
 import { attachProblem, reportFileKind } from '../../frontend/src/lib/utils/reportFiles';
 import { LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
@@ -30,6 +30,31 @@ const overlay = {
 it('draws an element that starts above the picture or between two rows on whole rows', () => {
 	expect(wholeBox({ x: 10.4, y: -3, w: 20.6, h: 0.2 })).toEqual({ x: 10, y: 0, w: 21, h: 1 });
 	expect(wholeBox({ x: -5, y: 12, w: 40, h: 30 })).toEqual({ x: -5, y: 12, w: 40, h: 30 });
+});
+
+it('a layer stays where it is drawn while others are added, moved or taken away; the next scene takes over by order', () => {
+	const from = (last: ReturnType<typeof withPlaces<{ id?: number }>>, ...ids: (number | undefined)[]) => withPlaces(ids.map((id) => ({ id })), last);
+	const places = (layers: { place: unknown }[]) => layers.map(({ place }) => place);
+	const scene = from([], 1, 2, 3), [top, middle, back] = places(scene);
+	const added = from(scene, 1, 9, 2, 3);
+	expect(places(added)).toEqual([top, expect.anything(), middle, back]);
+	expect(new Set(places(added)).size).toBe(4);
+	expect(places(from(added, 3, 9, 1))).toEqual([back, added[1].place, top]);
+	// Another scene, from the back: two layers where the two in the back were.
+	expect(places(from(scene, 20, 21))).toEqual([middle, back]);
+	// Layers without ids, or two with the same: never the same place twice, or nothing at all would be drawn.
+	for (const ids of [[undefined, undefined, undefined], [1, undefined, undefined], [1, 1, 2]]) expect(places(from(scene, ...ids))).toEqual([top, middle, back]);
+});
+
+it('an own font is drawn once its file is there: until then the scene\'s, and the scene\'s own one is the page\'s', () => {
+	const own = LiveStatsScene.Menu, has = (...names: string[]) => Object.fromEntries(names.map((name) => [ownFont('ov1', name), {}]));
+	const drawn = (family: string, scene: string, loaded = {}) => drawnFont('ov1', 'ename0001', family, scene, loaded);
+	expect([drawn('Wix', 'Melee'), drawn('default', 'Melee'), drawn('default', 'default')]).toEqual(['Wix', 'Melee', 'default']);
+	expect([drawn('ename0001', 'Melee'), drawn('ename0001', own), drawn('default', own)]).toEqual(['Melee', 'default', 'default']);
+	expect(drawn('ename0001', own, has(own))).toBe("'ov1 menu'");
+	expect(drawn('ename0001', own, has(own, 'ename0001'))).toBe("'ov1 ename0001'");
+	expect(drawnFont('ov2', 'ename0001', 'default', own, has(own))).toBe('default'); // another overlay on the same page
+	expect(drawn('efirst001', 'Melee', has('efirst001'))).toBe("'ov1 efirst001'"); // a copy from beta.100 names the first one's: an undo can bring it back
 });
 
 describe('overlay asset preloading', () => {
@@ -76,6 +101,15 @@ describe('overlay asset preloading', () => {
 		expect(fileProblem('a.ttf', 5 * MB + 1)).toBe('"a.ttf" is too big: a font can be up to 5 MB.');
 	});
 
+	it('a chosen file has its own name each time, and only the button that asked takes it', () => {
+		const names = ['ename0001', 'ename0001-media', 'ename0001-rock', 'inGame'], files = names.map((name) => `${newFileName(name)}.png`);
+		expect(files.map((file) => names.filter((name) => isFileFor(name, file, ['jpg', 'png'])))).toEqual(names.map((name) => [name]));
+		expect(newFileName('ename0001')).not.toBe(newFileName('ename0001'));
+		// By its ending, in capitals too: a scene's picture and its font are both called after the scene, and the new part of a name can hold any letters.
+		const kinds = (file: string) => [['jpg', 'png'], ['otf', 'ttf']].map((types) => isFileFor('menu', file, types));
+		expect(['menu-c0a1b2c3d.PNG', 'menu-cxittfksx.png', 'menu-cpngpngpn.TTF'].map(kinds)).toEqual([[true, false], [true, false], [false, true]]);
+	});
+
 	it('a chat also takes what helps with a report: replays, exported overlays, texts', () => {
 		expect(['Game 1.SLP', 'a.froggi', 'b.txt', 'c.log', 'd.json', 'e.png', 'f.exe', 'slp', ''].map(reportFileKind)).toEqual(['replay', 'exported overlay', 'text', 'text', 'text', null, null, null, null]);
 		const MB = 1024 * 1024;
@@ -99,6 +133,17 @@ describe('overlay asset preloading', () => {
 		expect(fs.statSync(path.join(appDir, 'public/custom/ov1/image/Myclip.mp4')).size).toBe(20 * 1024 * 1024);
 		expect(await save('long.mp4', 51)).toEqual({ error: '"long.mp4" is too big: a video can be up to 50 MB.' });
 		expect(await save('photo.png', 16)).toEqual({ error: '"photo.png" is too big: an image can be up to 15 MB.' });
+		fs.rmSync(appDir, { recursive: true });
+	});
+
+	it('another font or picture with a name that is taken gets its own', async () => {
+		const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-files-')), filePath = path.join(appDir, 'Title.ttf');
+		const store = Object.assign(Object.create(ElectronOverlayStore.prototype), { appDir, log: { info: () => {} }, getOverlayById: async () => ({}) }) as ElectronOverlayStore;
+		const save = async (letters: string) => (fs.writeFileSync(filePath, letters), ((await store.saveFontFile('ov1', { filePath })) as { fileName: string }).fileName);
+		const names = [await save('first'), await save('second')];
+		expect(names).toEqual(['Title.ttf', expect.stringMatching(/^Title-\w+\.ttf$/)]);
+		expect(await save('first')).toBe('Title.ttf'); // the same file for another scene: no second copy
+		expect(names.map((name) => fs.readFileSync(path.join(appDir, 'public/custom/ov1/font', name), 'utf8'))).toEqual(['first', 'second']);
 		fs.rmSync(appDir, { recursive: true });
 	});
 

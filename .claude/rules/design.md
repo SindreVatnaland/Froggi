@@ -40,7 +40,7 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 ## Text
 
 - Title 1.375rem / 700, body .875rem, controls and notes .8125rem, tags .75rem (the smallest). One big number per page at most (the set's score).
-- Sentence case everywhere: titles, buttons, scene names. No capitals-only labels, no letter-spacing, no middle dots between facts, no em or en dashes, no "→" after a link.
+- Sentence case everywhere: titles, buttons, scene names. No capitals-only labels, no letter-spacing, no middle dots between facts, no em or en dashes, no "→" after a link or between words, also on a flow's card ("Set Froggi scene to In game"). The D-pad's buttons keep theirs: "D↓" is their name.
 - Names: `utils/pages.ts` for pages, `SCENE_NAMES` in `utils/flowProblems.ts` for scenes, `utils/optionLabel.ts` for conditions and triggers. Buttons say what happens ("Save", "Connect OBS"), the same word through the whole flow.
 - Lines stay under about 62 characters (`max-width: 62ch`).
 

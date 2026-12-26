@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import { searchPart } from '$lib/utils/searchPart';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	/**
 	 * Groups left, what is in the chosen group right. The editor's three pickers: elements, conditions, triggers.
-	 * A search goes through all groups. The slot draws one group: `let:shown`.
+	 * A search goes through all groups, the best hits first. The slot draws one group: `let:shown`.
 	 */
 	interface Props {
 		groups: string[];
@@ -18,31 +19,28 @@
 	let options: HTMLElement = $state()!;
 	let found = $state(true);
 
-	// Every option writes its own label, so the search reads them where they stand.
-	async function search(words: string[], _groups: string[]) {
+	// Every option writes its own label, so the search reads them where they stand. Its results have three parts, the best first, each through all groups.
+	async function search(query: string, _groups: string[]) {
 		await tick();
-		const all = Array.from(options?.querySelectorAll<HTMLElement>('.option') ?? []);
-		const headings = Array.from(options?.querySelectorAll<HTMLElement>('.heading') ?? []);
-		// The heading an option stands under.
-		const headingOf = (option: HTMLElement) => headings.filter((h) => h.closest('section') === option.closest('section') && h.compareDocumentPosition(option) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
-		const has = (option: HTMLElement, part: HTMLElement | null) => {
-			const text = `${option.closest('section')?.dataset.group} ${headingOf(option)?.textContent ?? ''} ${part?.textContent}`.toLowerCase();
-			return words.every((word) => text.includes(word));
-		};
-		// In the names first; in the descriptions only when no name has it.
-		let hits = all.filter((option) => has(option, option.querySelector('b')));
-		if (!hits.length) hits = all.filter((option) => has(option, option));
-		// Some stand in two groups: once is enough.
-		hits = hits.filter((option, i) => !option.dataset.value || hits.findIndex((o) => o.dataset.value === option.dataset.value) === i);
-		found = !!hits.length;
-		all.forEach((option) => (option.hidden = !hits.includes(option)));
-		headings.forEach((heading) => (heading.hidden = !hits.some((option) => headingOf(option) === heading)));
-		options?.querySelectorAll('section').forEach((section) => (section.hidden = !section.querySelector('.option:not([hidden])')));
+		const seen = new Set<string>();
+		for (const section of options?.querySelectorAll('section') ?? []) {
+			let heading: HTMLElement | undefined; // the one an option stands under
+			section.hidden = true;
+			for (const line of section.querySelectorAll<HTMLElement>('.heading, .option')) {
+				line.hidden = true;
+				if (line.matches('.heading')) { heading = line; continue; }
+				const { value = '' } = line.dataset, names = [section.dataset.group ?? '', heading?.textContent ?? '', line.querySelector('b')?.textContent ?? ''];
+				// Some stand in two groups: once is enough.
+				if (seen.has(value) || searchPart(query, names, line.textContent ?? '') !== Number(section.dataset.part)) continue;
+				if (value) seen.add(value);
+				for (const shown of [section, heading, line]) if (shown) shown.hidden = false;
+			}
+		}
+		found = !!options?.querySelector('section:not([hidden])');
 	}
 	const pickFirst = () => query && options.querySelector<HTMLElement>('section:not([hidden]) .option:not([hidden])')?.click();
 	const focus = (field: HTMLInputElement) => field.focus();
-	let words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
-	watch(() => [options, words, groups] as const, ([list, ...now]) => { if (list) search(...now); });
+	watch(() => [options, query, groups] as const, ([list, ...now]) => { if (list) search(...now); });
 </script>
 
 <div class="picker">
@@ -54,11 +52,13 @@
 	</nav>
 	{#key query ? '' : group}
 		<div class="options" bind:this={options}>
-			{#each query ? groups : [group] as name (name)}
-				<section data-group={name}>
-					{#if query}<p class="note">{name}</p>{/if}
-					{@render children?.({ shown: name, })}
-				</section>
+			{#each query ? [0, 1, 2] : [0] as part (part)}
+				{#each query ? groups : [group] as name (name)}
+					<section data-group={name} data-part={part}>
+						{#if query}<p class="note">{name}</p>{/if}
+						{@render children?.({ shown: name, })}
+					</section>
+				{/each}
 			{/each}
 			{#if query && !found}<p class="note">Nothing found</p>{/if}
 		</div>

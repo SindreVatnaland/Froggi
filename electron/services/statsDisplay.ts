@@ -836,6 +836,16 @@ export class StatsDisplay {
 		return { game, isNewGame: true, players: await this.showPlayers(game, true, decideSides(game, [])) };
 	}
 
+	/** "Run replay" in the overlay editor, until it is stopped, over or refused. */
+	private replay: symbol | undefined;
+	private async runReplay() {
+		const run = (this.replay = Symbol());
+		await this.simulateGame();
+		if (this.replay !== run) return; // "Stop replay"
+		this.replay = undefined;
+		this.messageHandler.sendMessage('SimulateGameEnd'); // the editor's button says "Run replay" again
+	}
+
 	simulateGame = async () => {
 		if (this.storeLiveStats.playing) {
 			this.messageHandler.sendMessage('Notification', 'A game is being played.', NotificationType.Info, 3000);
@@ -877,7 +887,8 @@ export class StatsDisplay {
 
 	simulateGameEnd = async () => {
 		const liveStatsScene = this.storeLiveStats.getStatsScene();
-		if (liveStatsScene === LiveStatsScene.RankChange || this.storeLiveStats.playing) return;
+		if (!this.replay || liveStatsScene === LiveStatsScene.RankChange || this.storeLiveStats.playing) return;
+		this.replay = undefined;
 		const game = await this.getRecentReplay();
 		if (!game) return;
 		const gameEnd = nulled(game.getGameEnd());
@@ -1099,7 +1110,7 @@ export class StatsDisplay {
 		this.clientEmitter.on('SwapSides', (kind) => void this.swapSides(kind));
 		this.clientEmitter.on('AddSetGameFromReplay', (file) => this.addSetGameFromReplay(file));
 		this.clientEmitter.on('RecentGamesMock', (game, index) => this.storeGames.oneAtATime(() => this.addGameByHand(game, index)));
-		this.clientEmitter.on('SimulateGameStart', this.simulateGame.bind(this));
+		this.clientEmitter.on('SimulateGameStart', () => void this.runReplay());
 		this.clientEmitter.on('SimulateGameEnd', this.simulateGameEnd.bind(this));
 	}
 }

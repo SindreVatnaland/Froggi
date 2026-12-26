@@ -13,6 +13,7 @@ import { SELF, triggerAnimations } from './elementTriggers';
  *  - a Media element (key mode) whose key no ENABLED flow sets (Set media), or a Highlight Replay element
  *    whose list no enabled flow has (a List card with that name);
  *  - a "Text from a flow" element whose name no enabled flow writes to (Set text);
+ *  - a Custom image element without a file: nothing is drawn on stream;
  *  - an element trigger watching an element that is no longer in the scene.
  * Shown in the editor (red outline, layer list, element settings) and to the AI (get_overlay).
  */
@@ -57,6 +58,7 @@ export function sceneWarnings(scene: Scene | undefined, videoKeys: FilledKeys): 
 			add(item.id, nothingPlays(videoKeys.get(`media:${videoKey(item)}`), `sets "${videoKey(item)}" (card "Set media")`));
 		const text = textKey(item.data?.text?.key);
 		if (item.elementId === CustomElement.FlowText) add(item.id, nothingPlays(videoKeys.get(`text:${text}`), `sets "${text}" (card "Set text")`, 'No text'));
+		if (item.elementId === CustomElement.CustomImage && !item.data?.image?.name) add(item.id, { text: 'No picture here yet: choose a file.' });
 		const list = (item.data?.replay?.list ?? '').trim() || 'slippiReplayHighlights';
 		if (item.elementId === CustomElement.HighlightReplay) add(item.id, nothingPlays(videoKeys.get(`replay:${list}`), `fills the list "${list}" (card "List")`));
 		triggerAnimations(item.data).forEach((t, i) => {

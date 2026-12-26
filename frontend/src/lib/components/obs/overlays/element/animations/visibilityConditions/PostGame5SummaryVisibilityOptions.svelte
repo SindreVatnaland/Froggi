@@ -28,9 +28,9 @@
 		if (option[VisibilityOption.PostGame5SummaryCompleted] === VisibilityToggle.False)
 			if (!game) return true;
 		if (option[VisibilityOption.PostGame5SummaryCurrentPlayerWin] === VisibilityToggle.True)
-			if (winnerIndex === ownPort) return true;
+			if (winnerIndex !== undefined && winnerIndex === ownPort) return true;
 		if (option[VisibilityOption.PostGame5SummaryCurrentPlayerWin] === VisibilityToggle.False)
-			if (winnerIndex !== ownPort) return true;
+			if (game && winnerIndex !== ownPort) return true;
 		// Player 1 / Player 2 = the set's sides (from the stored set score of that game).
 		const winnerSlot = gameWinnerSlot(recentGames, gameIndex);
 		if (option[VisibilityOption.PostGame5SummaryPlayer1Win] === VisibilityToggle.True) if (winnerSlot === 0) return true;

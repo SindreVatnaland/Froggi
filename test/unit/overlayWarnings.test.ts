@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
 import { layerOverlaps, overlayWarnings, type OverlayWarning } from '../../frontend/src/lib/utils/overlayWarnings';
@@ -26,6 +27,15 @@ describe('overlay warnings (editor + AI)', () => {
 		const on = { ...HIGHLIGHTS_FLOW, enabled: true };
 		const off2 = { ...HIGHLIGHTS_FLOW, enabled: false, name: 'My copy' };
 		for (const flows of [[on], [on, off2], [off2, on]]) expect(overlayWarnings(overlay, flows)).toEqual({});
+	});
+
+	it('an image without a file: nothing is on stream, the editor says so', () => {
+		const overlay = load('Score.json'), item = overlay[LiveStatsScene.InGame].layers[0].items[0];
+		item.elementId = CustomElement.CustomImage;
+		item.data.image.name = '';
+		expect(overlayWarnings(overlay, [])).toEqual({ [LiveStatsScene.InGame]: { [item.id]: [{ text: 'No picture here yet: choose a file.' }] } });
+		item.data.image.name = 'logo.png';
+		expect(overlayWarnings(overlay, [])).toEqual({});
 	});
 
 	it('element triggers watching an element that is gone', () => {

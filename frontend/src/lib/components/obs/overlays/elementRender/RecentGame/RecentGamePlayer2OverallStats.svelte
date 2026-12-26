@@ -22,7 +22,7 @@
 	}: Props = $props();
 
 	let playerOverall = $derived(stats?.overall?.find((o) => o.playerIndex === playerIndex));
-	let playerStocks = $derived(stats?.stocks.find((stock) => stock.playerIndex === playerIndex));
+	let lastStock = $derived(stats?.stocks.filter((stock) => stock.playerIndex === playerIndex).at(-1));
 </script>
 
 {#if dataItem?.elementId === CustomElement.PostGamePlayer2OverallBeneficialTradeCount}
@@ -36,7 +36,7 @@
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallBeneficialTradeRatio}
 	<TextElement {style} {dataItem}>
 		{![playerOverall?.beneficialTradeRatio.ratio, playerIndex].some(isNil)
-			? (playerOverall?.beneficialTradeRatio?.ratio ?? 0) * 100
+			? ((playerOverall?.beneficialTradeRatio?.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${(75 + playerIndex * 11.2).toFixed(1)}`
 			: '–'}{[playerOverall?.beneficialTradeRatio.ratio, playerIndex].some(isNil) && !defaultPreview ? '' : '%'}
@@ -52,7 +52,7 @@
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallCounterHitRatio}
 	<TextElement {style} {dataItem}>
 		{![playerOverall?.counterHitRatio.ratio, playerIndex].some(isNil)
-			? (playerOverall?.counterHitRatio.ratio ?? 0) * 100
+			? ((playerOverall?.counterHitRatio.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${60 + playerIndex * 9}`
 			: '0.0'}%
@@ -67,8 +67,8 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallOpeningsTotal}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.openingsPerKill?.total, playerIndex].some(isNil)
-			? playerOverall?.openingsPerKill.total
+		{![playerOverall?.openingsPerKill?.count, playerIndex].some(isNil)
+			? playerOverall?.openingsPerKill.count
 			: defaultPreview
 			? `${27 + playerIndex * 4}`
 			: '–'}
@@ -83,56 +83,56 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallOpeningsPerKill}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.openingsPerKill.count, playerIndex].some(isNil)
-			? playerOverall?.openingsPerKill.count.toFixed(1) ?? '0.0'
+		{![playerOverall?.openingsPerKill.ratio, playerIndex].some(isNil)
+			? playerOverall?.openingsPerKill.ratio?.toFixed(1)
 			: defaultPreview
 			? `${(6.7 + playerIndex * 1).toFixed(1)}`
-			: '0.0'}
+			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallDigitalInputsTotal}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.digitalInputsPerMinute.total, playerIndex].includes(undefined)
-			? playerOverall?.digitalInputsPerMinute.total
+		{![playerOverall?.digitalInputsPerMinute.count, playerIndex].includes(undefined)
+			? playerOverall?.digitalInputsPerMinute.count
 			: defaultPreview
 			? `${945 + playerIndex * 142}`
 			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallDigitalInputsPerMinute}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.digitalInputsPerMinute.count, playerIndex].includes(undefined)
-			? playerOverall?.digitalInputsPerMinute.count.toFixed(0)
+		{![playerOverall?.digitalInputsPerMinute.ratio, playerIndex].includes(undefined)
+			? (playerOverall?.digitalInputsPerMinute.ratio ?? 0).toFixed(0)
 			: defaultPreview
 			? `${(315 + playerIndex * 47.2).toFixed(1)}`
 			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallDigitalInputsPerSecond}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.digitalInputsPerMinute.count, playerIndex].includes(undefined)
-			? ((playerOverall?.digitalInputsPerMinute?.count ?? 0) / 60).toFixed(2)
+		{![playerOverall?.digitalInputsPerMinute.ratio, playerIndex].includes(undefined)
+			? ((playerOverall?.digitalInputsPerMinute?.ratio ?? 0) / 60).toFixed(2)
 			: defaultPreview
 			? `${(5.25 + playerIndex / 60).toFixed(2)}`
 			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallInputsTotal}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.inputsPerMinute.total, playerIndex].some(isNil)
-			? playerOverall?.inputsPerMinute.total
+		{![playerOverall?.inputsPerMinute.count, playerIndex].some(isNil)
+			? playerOverall?.inputsPerMinute.count
 			: defaultPreview
 			? `${1200 + playerIndex * 180}`
 			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallInputsPerMinute}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.inputsPerMinute.count, playerIndex].some(isNil)
-			? playerOverall?.inputsPerMinute.count.toFixed(0)
+		{![playerOverall?.inputsPerMinute.ratio, playerIndex].some(isNil)
+			? (playerOverall?.inputsPerMinute.ratio ?? 0).toFixed(0)
 			: defaultPreview
 			? `${400 + playerIndex * 60}`
 			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallInputsPerSecond}
 	<TextElement {style} {dataItem}>
-		{![playerOverall?.inputsPerMinute.count, playerIndex].some(isNil)
-			? ((playerOverall?.inputsPerMinute.count ?? 0) / 60).toFixed(2)
+		{![playerOverall?.inputsPerMinute.ratio, playerIndex].some(isNil)
+			? ((playerOverall?.inputsPerMinute.ratio ?? 0) / 60).toFixed(2)
 			: defaultPreview
 			? `${(6.67 + playerIndex / 60).toFixed(2)}`
 			: '–'}
@@ -148,15 +148,15 @@
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallNeutralWinsRatio}
 	<TextElement {style} {dataItem}>
 		{![playerOverall?.neutralWinRatio.ratio, playerIndex].some(isNil)
-			? (playerOverall?.neutralWinRatio?.ratio ?? 0 * 100).toFixed(1)
+			? ((playerOverall?.neutralWinRatio?.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${(56 + playerIndex * 8.4).toFixed(1)}`
 			: '–'}{[playerOverall?.neutralWinRatio.ratio, playerIndex].some(isNil) && !defaultPreview ? '' : '%'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGamePlayer2OverallStocksRemaining}
 	<TextElement {style} {dataItem}>
-		{![playerStocks?.count, playerIndex].some(isNil)
-			? playerStocks?.count ?? 0
+		{lastStock
+			? lastStock.count - (isNil(lastStock.endFrame) ? 0 : 1)
 			: defaultPreview
 			? `${2 + playerIndex * 1}`
 			: '–'}

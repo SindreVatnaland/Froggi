@@ -47,13 +47,13 @@
 	/** Its web requests as they came: with what an AI or an import put there, which "Save" doesn't allow. */
 	let before: WebRequest[] = $state([]);
 	function load(f: Flow | undefined) {
+		changedElsewhere = false;
+		loadedId = f?.id ?? '';
+		flow = f && structuredClone(f);
 		if (!f) return;
-		loadedId = f.id;
 		loadedAt = f.updatedAt;
 		baseline = null;
-		changedElsewhere = false;
 		before = storedRequests(f);
-		flow = structuredClone(f);
 		nodes.set(f.nodes.map((n) => ({ id: n.id, type: 'flow', position: n.position, data: cardOf(structuredClone(n)) })));
 		edges.set(f.edges.map((e) => ({ ...e })));
 		if (selectedId && !f.nodes.some((n) => n.id === selectedId)) selectedId = null;
@@ -172,14 +172,18 @@
 		notifications.success('Flow saved', 1500);
 	};
 	// Another page would throw the edits away. The window can close as ever.
-	let leaveFor: string | undefined = $state();
+	let leaveFor = '';
 	let asksToLeave = $state(false);
 	beforeNavigate(({ to, type, cancel }) => {
-		if (type === 'leave' || !to || (leaveFor && type === 'goto') || !draft || baseline === null || snap(draft) === baseline) return;
+		if (type === 'leave' || !to || !draft || baseline === null || snap(draft) === baseline) return;
 		cancel();
 		leaveFor = to.url.pathname + to.url.search + to.url.hash;
 		asksToLeave = true;
 	});
+	const leave = () => {
+		baseline = snap(draft); // the edits are given up, so the page doesn't ask again
+		goto(leaveFor);
+	};
 	let testing = $state(false);
 	const test = () => {
 		const f = current();
@@ -194,6 +198,9 @@
 	// The saved flow changed (saved here, by the AI assistant, an import…): show it — unless there are
 	// unsaved edits on the canvas; then offer Reload instead of throwing them away.
 	let stored = $derived($flows.find((f) => f.id === flowId));
+	// Not before Froggi has answered this page: a flow that was just made can be missing in the list from before.
+	const listBefore = $flows;
+	let gone = $derived(!flow && !stored && $flows !== listBefore);
 	let selected = $derived($nodes.find((n) => n.id === selectedId)?.data.node as FlowNode | undefined);
 	let triggerCount = $derived($nodes.filter((n) => (n.data.node as FlowNode).kind === 'trigger').length);
 	// $nodes / $edges listed so problems follow every edit on the canvas (current() reads them).
@@ -202,8 +209,9 @@
 	let testResult = $derived($flowTestResult?.flowId === flowId ? $flowTestResult : undefined);
 	let asked = $derived([...$flowFailures.filter((f) => f.flowId === flowId), ...(testResult?.results ?? [])].flatMap((r) => r.secret ?? []));
 
-	watch(() => [$flows, flowId, loadedId] as const, ([all, id, loaded]) => {
-		if (all.length && id !== loaded) load(all.find((f) => f.id === id));
+	// Another address, or it was deleted: only edits that aren't saved stay on the canvas. On the way to another page the address has no flow.
+	watch(() => [stored, flowId, loadedId] as const, ([found, id, loaded]) => {
+		if (id && (id !== loaded || (!found && snap(draft) === baseline))) load(found);
 	});
 	watch(() => [stored, loadedAt] as const, () => {
 		if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
@@ -221,9 +229,6 @@
 	watch(() => draft, (now) => {
 		if (now) nameValues(now);
 	});
-	watch(() => asksToLeave, (asks) => {
-		if (!asks) leaveFor = undefined;
-	});
 	watch(() => $flowTestResult?.flowId === flowId, (done) => {
 		if (done) testing = false;
 	});
@@ -231,7 +236,7 @@
 </script>
 
 <!-- The frame of the overlay editor: what you build in the middle, its settings at the right. -->
-<Page title={flow?.name || 'Flow'} fill>
+<Page title={gone ? "This flow doesn't exist" : flow?.name || 'Flow'} fill={!gone}>
 	{#snippet actions()}
 	
 			{#if flow}
@@ -250,7 +255,9 @@
 			<button class="btn" class:btn-main={$waits} onclick={() => (changedElsewhere = false)}>Keep mine</button>
 		</div>
 	{/if}
-	{#if !flow}
+	{#if gone}
+		<a class="btn btn-main" href="/obs/flows">Flows</a>
+	{:else if !flow}
 		<p class="note">Loading flow…</p>
 	{:else}
 		<div class="editor frame" class:narrow={editorWidth > 0 && editorWidth < 800} bind:clientWidth={editorWidth}>
@@ -317,7 +324,7 @@
 	{/if}
 </Page>
 
-<ConfirmModal bind:open={asksToLeave} onconfirm={() => leaveFor && goto(leaveFor)}>Leave without saving "{flow?.name}"?</ConfirmModal>
+<ConfirmModal bind:open={asksToLeave} onconfirm={leave}>Leave without saving "{flow?.name}"?</ConfirmModal>
 
 <style>
 	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; flex: 1; min-height: 0; overflow: hidden; }

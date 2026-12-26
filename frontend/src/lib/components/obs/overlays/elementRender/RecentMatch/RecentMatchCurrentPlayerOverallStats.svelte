@@ -38,7 +38,7 @@
 		{![overall?.beneficialTradeRatio.ratio, playerIndex].some(
 			(e) => e === undefined || e === null,
 		)
-			? (overall?.beneficialTradeRatio?.ratio ?? 0) * 100
+			? ((overall?.beneficialTradeRatio?.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${(75 + playerIndex * 11.2).toFixed(1)}`
 			: '0'}%
@@ -54,7 +54,7 @@
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallCounterHitRatio}
 	<TextElement {style} {dataItem}>
 		{![overall?.counterHitRatio.ratio, playerIndex].some((e) => e === undefined || e === null)
-			? (overall?.counterHitRatio.ratio ?? 0) * 100
+			? ((overall?.counterHitRatio.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${60 + playerIndex * 9}`
 			: '0.0'}%
@@ -69,8 +69,8 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallOpeningsTotal}
 	<TextElement {style} {dataItem}>
-		{![overall?.openingsPerKill?.total, playerIndex].some((e) => e === undefined || e === null)
-			? overall?.openingsPerKill.total
+		{![overall?.openingsPerKill?.count, playerIndex].some((e) => e === undefined || e === null)
+			? overall?.openingsPerKill.count
 			: defaultPreview
 			? `${81 + playerIndex * 12}`
 			: '0'}
@@ -85,56 +85,56 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallOpeningsPerKill}
 	<TextElement {style} {dataItem}>
-		{![overall?.openingsPerKill.count, playerIndex].some((e) => e === undefined || e === null)
-			? overall?.openingsPerKill.count.toFixed(1) ?? '0.0'
+		{overall?.openingsPerKill.total
+			? overall?.openingsPerKill.ratio?.toFixed(1)
 			: defaultPreview
 			? `${(6.7 + playerIndex * 1).toFixed(1)}`
-			: '0.0'}
+			: '–'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallDigitalInputsTotal}
 	<TextElement {style} {dataItem}>
-		{overall?.digitalInputsPerMinute.total !== undefined
-			? overall?.digitalInputsPerMinute.total
+		{overall?.digitalInputsPerMinute.count !== undefined
+			? overall?.digitalInputsPerMinute.count
 			: defaultPreview
 			? `${2835 + playerIndex * 425}`
 			: '0'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallDigitalInputsPerMinute}
 	<TextElement {style} {dataItem}>
-		{overall?.digitalInputsPerMinute.count !== undefined
-			? overall?.digitalInputsPerMinute.count.toFixed(0)
+		{overall?.digitalInputsPerMinute.ratio !== undefined
+			? (overall?.digitalInputsPerMinute.ratio ?? 0).toFixed(0)
 			: defaultPreview
 			? `${(315 + playerIndex * 47.2).toFixed(1)}`
 			: '0'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallDigitalInputsPerSecond}
 	<TextElement {style} {dataItem}>
-		{overall?.digitalInputsPerMinute.count !== undefined
-			? ((overall?.digitalInputsPerMinute?.count ?? 0) / 60).toFixed(2)
+		{overall?.digitalInputsPerMinute.ratio !== undefined
+			? ((overall?.digitalInputsPerMinute?.ratio ?? 0) / 60).toFixed(2)
 			: defaultPreview
 			? `${(5.25 + playerIndex / 60).toFixed(2)}`
 			: '0'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallInputsTotal}
 	<TextElement {style} {dataItem}>
-		{![overall?.inputsPerMinute.total, playerIndex].some((e) => e === undefined || e === null)
-			? overall?.inputsPerMinute.total
+		{![overall?.inputsPerMinute.count, playerIndex].some((e) => e === undefined || e === null)
+			? overall?.inputsPerMinute.count
 			: defaultPreview
 			? `${3600 + playerIndex * 540}`
 			: '0'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallInputsPerMinute}
 	<TextElement {style} {dataItem}>
-		{![overall?.inputsPerMinute.count, playerIndex].some((e) => e === undefined || e === null)
-			? overall?.inputsPerMinute.count.toFixed(0)
+		{![overall?.inputsPerMinute.ratio, playerIndex].some((e) => e === undefined || e === null)
+			? (overall?.inputsPerMinute.ratio ?? 0).toFixed(0)
 			: defaultPreview
 			? `${400 + playerIndex * 60}`
 			: '0'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallInputsPerSecond}
 	<TextElement {style} {dataItem}>
-		{![overall?.inputsPerMinute.count, playerIndex].some((e) => e === undefined || e === null)
-			? ((overall?.inputsPerMinute.count ?? 0) / 60).toFixed(2)
+		{![overall?.inputsPerMinute.ratio, playerIndex].some((e) => e === undefined || e === null)
+			? ((overall?.inputsPerMinute.ratio ?? 0) / 60).toFixed(2)
 			: defaultPreview
 			? `${(6.67 + playerIndex / 60).toFixed(2)}`
 			: '0'}
@@ -150,7 +150,7 @@
 {:else if dataItem?.elementId === CustomElement.PostGameMatchCurrentPlayerOverallNeutralWinsRatio}
 	<TextElement {style} {dataItem}>
 		{![overall?.neutralWinRatio.ratio, playerIndex].some((e) => e === undefined || e === null)
-			? (overall?.neutralWinRatio?.ratio ?? 0 * 100).toFixed(1)
+			? ((overall?.neutralWinRatio?.ratio ?? 0) * 100).toFixed(1)
 			: defaultPreview
 			? `${(56.0 + playerIndex).toFixed(1)}`
 			: '0'}%

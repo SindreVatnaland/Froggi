@@ -18,6 +18,8 @@
 		overlayId?: string | undefined;
 		/** The overlay is being rebuilt at a new size: the old copy goes at once (no scene out-animation). */
 		skipOut?: boolean;
+		/** Added while its scene is on screen: it comes at once, not in its turn with the others. */
+		late?: boolean;
 	}
 
 	let {
@@ -28,7 +30,8 @@
 		designWidth = undefined,
 		designHeight = undefined,
 		overlayId = undefined,
-		skipOut = false
+		skipOut = false,
+		late = false
 	}: Props = $props();
 
 	const animateIn = (
@@ -41,7 +44,7 @@
 		const step = listOf(dataItem) ? curScene.animation.layerRenderDelay : 0;
 		const place = step ? COL / 2 + ((dataItem.data.row ?? 1) - 1) * step : dataItem[COL]?.y + Math.abs(dataItem[COL]?.x + dataItem[COL]?.w / 2 - COL / 2);
 		const delay = place + (additionalDelay ?? 0);
-		return createAnimation(
+		const animation = createAnimation(
 			node,
 			curScene.animation.in,
 			boardHeight,
@@ -49,6 +52,7 @@
 			delay,
 			dataItem,
 		);
+		return late ? { ...animation, delay: 0 } : animation;
 	};
 
 	const animateOut = (

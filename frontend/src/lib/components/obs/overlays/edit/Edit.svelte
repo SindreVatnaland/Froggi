@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { currentOverlayEditor, electronEmitter, flows, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { currentOverlayEditor, electronEmitter, flows, localEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
 	import Page from '$lib/components/Page.svelte';
 	import BoardEdit from './BoardEdit.svelte';
 	import ElementPanel from './ElementPanel.svelte';
@@ -155,8 +155,12 @@
 		replay = !replay;
 		$electronEmitter.emit(replay ? 'SimulateGameStart' : 'SimulateGameEnd');
 	}
+	// Froggi says that it is over, or that a real game is played.
+	const replayOver = () => (replay = false);
+	onMount(() => void $localEmitter.on('SimulateGameEnd', replayOver));
 	onDestroy(() => {
 		saveNow();
+		$localEmitter.off('SimulateGameEnd', replayOver);
 		if (replay) $electronEmitter.emit('SimulateGameEnd');
 		if (own.url) URL.revokeObjectURL(own.url);
 	});

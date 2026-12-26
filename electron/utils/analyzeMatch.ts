@@ -135,6 +135,7 @@ export const analyzeMatch = (gameStats: GameStats[] | undefined): MatchStats | u
     const latest = gameStats.at(-1)!;
     const players = (latest.postGameStats?.overall ?? []).map(o => ({ playerIndex: o.playerIndex, key: keyOf(latest, o.playerIndex) }));
     return {
+        players: latest.settings?.players ?? [],
         actionCounts: players.map(p => aggregateActionCounts(counts.get(p.key) ?? [], p.playerIndex)),
         overall: players.map(p => aggregateOverall(overall.get(p.key) ?? [], p.playerIndex)),
     };

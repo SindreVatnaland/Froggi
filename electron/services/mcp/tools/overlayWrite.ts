@@ -24,9 +24,8 @@ const example = ({ title }: { title: string }) => `"${title}" is an example that
 
 const STATS_SCENES = Object.values(LiveStatsScene);
 
-// Fonts built into Froggi (the editor's font dropdown). A custom font file is registered by
-// CustomFontHandler under the SCENE NAME (scene font) or the ELEMENT ID (element font), and rendered
-// via font-family = font.family — so a custom src only shows if family is that scene name / item id.
+// Fonts built into Froggi (the editor's font dropdown). A custom font file belongs to the SCENE NAME (scene font)
+// or the ELEMENT ID (element font): its src only shows if family is that scene name / item id (drawnFont).
 const BUILTIN_FONTS = ['default', 'sans-serif', 'Melee', 'Ultimate', 'A-OTF Folk Pro M', 'Roboto', 'Roboto Bold Italic', 'Wix'];
 const withCustomFontFamily = <T extends { family?: string; src?: string } | undefined>(font: T, registeredAs: string): T =>
 	font?.src && !BUILTIN_FONTS.includes(font.family ?? '') ? ({ ...font, family: registeredAs } as T) : font;

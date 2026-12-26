@@ -30,6 +30,7 @@ it('names an element in a few words, the telling part inside the width of the la
 	expect(name(CustomElement.PostGameMatchPlayer1OverallDamageTotal)).toBe('Set player 1 damage dealt');
 	expect(name(CustomElement.InGameCurrentPlayerPercent)).toBe('Your percent');
 	expect(name(CustomElement.CurrentSetGame1Player2CharacterIcon)).toBe('Game 1 player 2 icon');
+	expect([CustomElement.CurrentSetGameRecentPlayer1Score, CustomElement.CurrentSetGameRecentPlayer1StocksRemaining].map((id) => name(id))).toEqual(['Player 1 score', 'Last game player 1 stocks remaining']);
 	expect(name(CustomElement.PostGamePlayer2ActionCountLCancelFail)).toBe('Player 2 L-cancel fail');
 	expect([CustomElement.MinigameFriendLiveGame, CustomElement.MinigamePlayer1Progress, CustomElement.MinigameGoal, CustomElement.MinigamePlayer2ProgressBar].map((id) => name(id)))
 		.toEqual(["Friend's live game", 'Player 1 progress', 'Round goal', 'Player 2 progress bar']);

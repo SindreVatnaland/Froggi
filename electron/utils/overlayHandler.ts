@@ -95,18 +95,27 @@ export function fillOverlayDefaults(overlay: Overlay): Overlay {
 /**
  * Gives an element a new id when another one in its scene already has it (copies of the demo HUD came with two
  * such pairs). The edit history and undo find an element by its id, so they mixed the two up on every save.
+ * Its own font is called after it: a copy made with beta.100 or older still has the first element's name there, and so
+ * has one that just got its id. It gets its own, with the file it has been drawn with: the first one's.
  * Mutates; true = something changed.
  */
 export function uniqueItemIds(overlay: Overlay): boolean {
   let changed = false;
   for (const scene of Object.values(LiveStatsScene)) {
-    const taken = new Set<string>();
-    for (const item of overlay[scene]?.layers?.flatMap((layer) => layer.items) ?? []) {
-      if (taken.has(item.id)) {
+    const items = overlay[scene]?.layers?.flatMap((layer) => layer.items) ?? [];
+    const fontFiles = new Map<string, string | undefined>();
+    for (const item of items) {
+      if (fontFiles.has(item.id)) {
         item.id = newId();
         changed = true;
       }
-      taken.add(item.id);
+      fontFiles.set(item.id, item.data?.font?.src);
+    }
+    for (const { id, data } of items) {
+      const family = data?.font?.family;
+      if (!family || family === id || !fontFiles.has(family)) continue;
+      data.font = { ...data.font, family: id, src: fontFiles.get(family) || data.font.src };
+      changed = true;
     }
   }
   return changed;

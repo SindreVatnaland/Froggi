@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$lib/utils/pageStore';
+	import { isFileFor, newFileName } from '$lib/utils/overlayFiles';
 	import { electronEmitter, localEmitter } from '$lib/utils/store.svelte';
-	import { kebabCase } from 'lodash';
 	import { onMount } from 'svelte';
 
 	interface Props {
@@ -29,15 +29,13 @@
 			'ImportCustomFile',
 			overlayId,
 			directory,
-			kebabCase(fileName),
+			newFileName(fileName),
 			acceptedExtensions,
 		);
 	};
 
 	const handleComplete = (reportedFileName: string) => {
-		if (!acceptedExtensions.some((extension) => reportedFileName.includes(extension))) return;
-		// Several uploaders can be on screen (e.g. one per RPS hand) — only take our own file.
-		if (reportedFileName.replace(/\.[^.]+$/, '') !== kebabCase(fileName)) return;
+		if (!isFileFor(fileName, reportedFileName, acceptedExtensions)) return;
 		button.dispatchEvent(new Event('change', { bubbles: true })); // someone chose it: the editor's panels save it
 		onchange(reportedFileName);
 	};

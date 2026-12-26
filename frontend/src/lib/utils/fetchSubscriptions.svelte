@@ -179,12 +179,14 @@
 		});
 	}
 
+	/** Froggi's address. A page that opens gets it a moment after the overlays: it is waited for. */
 	export async function getUrls(): Promise<Url> {
 		return await new Promise<Url>((resolve) => {
 			const unsubscribe = urls.subscribe((urlVal) => {
+				if (!urlVal) return;
 				resolve(urlVal);
+				queueMicrotask(() => unsubscribe());
 			});
-			unsubscribe();
 		});
 	}
 

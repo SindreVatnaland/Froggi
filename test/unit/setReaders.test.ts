@@ -12,6 +12,7 @@ import { CustomElement } from '../../frontend/src/lib/models/constants/customEle
 import { VisibilityOption, VisibilityToggle } from '../../frontend/src/lib/models/types/animationOption';
 import { CHARACTERS_EXTERNAL_INTERNAL } from '../../frontend/src/lib/models/constants/characterData';
 import { InGameState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
+import '../../frontend/src/lib/utils/finite'; // elements load it, Electron doesn't
 import { getWinnerSide } from '../../frontend/src/lib/utils/gamePredicates';
 import { sidesOf } from '../../frontend/src/lib/utils/sides';
 import { gameData } from '../../frontend/src/lib/utils/startgg';
@@ -62,6 +63,8 @@ const svelte = (file: string, source = fs.readFileSync(path.join(lib, file), 'ut
 		if (id.endsWith('TextElement.svelte')) return svelte('', '<script>let { children } = $props();</script>{@render children?.()}');
 		if (id.endsWith('store.svelte')) return Object.fromEntries(Object.entries(stores).map(([name, value]) => [name, { subscribe: (run: (value: unknown) => void) => (run(value), () => undefined) }]));
 		if (id.endsWith('colorOverlay')) return { colorOverlay: () => ({}) };
+		if (/^\.\/Recent(Game|Match)\//.test(id)) return svelte(`components/obs/overlays/elementRender/${id}`);
+		if (id.endsWith('/elementCategories')) return svelte('', `<script module lang="ts">${fs.readFileSync(path.join(lib, 'components/obs/overlays/elementCategories.ts'), 'utf8')}</script>`);
 		if (id.endsWith('.svelte')) return svelte('', '<script>let { player } = $props();</script>{player ? player.characterId : "nobody"}'); // an icon
 		return require(id.replace('$lib', path.join(root, 'build_electron/frontend/src/lib')));
 	};
@@ -202,6 +205,42 @@ describe('Readers: Every game has its own sides', () => {
 		expect(now()).toEqual([['Zain', 'Mango'], [0, 2], [false, true], [true, false]]);
 	});
 
+	it('the conditions "You won game 1" to "You won game 5": neither yes nor no before that game is over', async () => {
+		const f = await froggi();
+		await f.play(online(1, 1)); // Mango
+		const recentGames = await f.games.getRecentGames(), [me] = f.live1();
+		const holds = (you: unknown, is: VisibilityToggle) => [1, 2, 3, 4, 5].filter((n) => svelte(`components/obs/overlays/element/animations/visibilityConditions/PostGame${n}SummaryVisibilityOptions.svelte`)
+			[`postGame${n}SummaryVisibilityOption`]({ [VisibilityOption[`PostGame${n as 1}SummaryCurrentPlayerWin`]]: is }, f.live1(), you, recentGames));
+		expect([holds(me, VisibilityToggle.True), holds(me, VisibilityToggle.False), holds(undefined, VisibilityToggle.True)]).toEqual([[1], [], []]);
+	});
+
+	it('statistics stay with their people while a game runs in which they changed ports', async () => {
+		const f = await froggi();
+		await f.startSet(5);
+		/** Mango wins with 3 edge cancels and 30 dash dances, Zain has 1 and 10. */
+		const counted = (port: number, other: number, more: object) => {
+			const g = game(port, { ...more, players: [mango(port), zain(other)] }), stats = g.replay.getStats();
+			const actionCounts = stats.actionCounts.map((a: { playerIndex: number }) => (a.playerIndex === port - 1 ? { ...a, edgeCancelCount: { success: 3, slow: 0 }, dashDanceCount: 30 } : { ...a, edgeCancelCount: { success: 1, slow: 0 }, dashDanceCount: 10 }));
+			g.replay.getStats = () => ({ ...stats, actionCounts });
+			return g;
+		};
+		const now = () => {
+			const props = { currentPlayers: f.live1(), currentPlayer: f.live1()[0], postGame: f.live.getGameStats(), matchStats: f.live.getMatchStats() };
+			const shown = (file: string, ...names: (keyof typeof CustomElement)[]) => names.map((name) => element(file, CustomElement[name], props).text()).join(' ');
+			return {
+				game: [shown('EdgeStats.svelte', 'PostGamePlayer1EdgeCancels', 'PostGamePlayer2EdgeCancels'), shown('RecentGame.svelte', 'PostGamePlayer1ActionCountDashDance', 'PostGamePlayer2ActionCountDashDance')],
+				set: [shown('EdgeStats.svelte', 'PostGameMatchPlayer1EdgeCancels', 'PostGameMatchPlayer2EdgeCancels'), shown('RecentMatch.svelte', 'PostGameMatchPlayer1ActionCountDashDance', 'PostGameMatchPlayer2ActionCountDashDance', 'PostGameMatchCurrentPlayerActionCountDashDance')],
+			};
+		};
+		await f.play(counted(1, 2, { id: DIRECT }));
+		const before = now(), next = counted(2, 1, { id: NEXT, stage: 8 });
+		await f.start(next);
+		const during = now();
+		await f.end(next);
+		const one = { game: ['3 1', '30 10'], set: ['3 1', '30 10 30'] };
+		expect([before, during, now()]).toEqual([one, one, { ...one, set: ['6 2', '60 20 60'] }]);
+	});
+
 	it('the statistics of a set are empty until its first game is over, also after another match', async () => {
 		const f = await froggi();
 		const sent: unknown[] = [];
@@ -228,6 +267,44 @@ describe('Readers: Every game has its own sides', () => {
 		const shown = [1, 2].map((n) => (['t1p1', 't2p1', 't1p2', 't2p2'] as const).map((playerSlot) =>
 			element(`RecentMatchSummary/Game${n}.svelte`, CustomElement[`CurrentSetGame${n as 1 | 2}Player1CharacterIcon`], props, {}, { playerSlot }).text()));
 		expect([f.stream(), shown]).toEqual([[1, 1], Array(2).fill([fox, marth, falco, sheik].map(String))]);
+	});
+
+	it('the score of a HUD counts games added by hand, also without stage striking; the score under "Stage striking" is only of a set from the Dashboard', async () => {
+		const f = await froggi();
+		const stores = () => ({ gameScore: f.stream(), gameSettings: undefined, assetPacks: [], isElectron: false, strikeSeconds: null, urls: {} });
+		const scores = () => [['RecentMatchSummary/RecentGame.svelte', CustomElement.CurrentSetGameRecentPlayer1Score, CustomElement.CurrentSetGameRecentPlayer2Score] as const, ['Striking.svelte', CustomElement.StrikePlayer1Score, CustomElement.StrikePlayer2Score] as const]
+			.map(([file, ...ids]) => ids.map((id) => element(file, id, { strikeState: f.set.getState() }, stores()).text()).join('-'));
+		await f.play(online(1, 1));
+		await f.addByHand(2);
+		expect(scores()).toEqual(['1-1', '0-0']);
+		await f.startSet(5);
+		await f.play(online(1, 2));
+		await f.addByHand(1);
+		expect(scores()).toEqual(['2-0', '2-0']);
+	});
+
+	it.each(['CurrentPlayer', 'Player1', 'Player2'])('statistics of a game and of a set are what their names say: %s', (who) => {
+		const of = (count: number, total: number) => ({ count, total, ratio: count / total });
+		// Three minutes: 27 openings for 4 kills, 1200 inputs, 18 of 32 neutral exchanges won. In slippi's ratios `total` is what `count` is divided by: kills, minutes.
+		const overall = [{ playerIndex: 0, openingsPerKill: of(27, 4), inputsPerMinute: of(1200, 3), digitalInputsPerMinute: of(945, 3), neutralWinRatio: of(18, 32), counterHitRatio: of(1, 3), beneficialTradeRatio: of(2, 3) }];
+		for (const [folder, name] of [['RecentGame', 'PostGame'], ['RecentMatch', 'PostGameMatch']]) {
+			const shown = (what: string) => element(`${folder}/${folder}${who}OverallStats.svelte`, CustomElement[`${name}${who}Overall${what}` as keyof typeof CustomElement], { playerIndex: 0, stats: { overall, stocks: [] } }).text();
+			const counts = { playerIndex: 0, ledgegrabCount: 7, dashDanceCount: 90, grabCount: { success: 17, fail: 12 }, groundTechCount: { in: 2, away: 3, neutral: 5, fail: 16 }, lCancelCount: { success: 77, fail: 9 } };
+			const counted = (what: string) => element(`${folder}/${folder}${who}ActionCount.svelte`, CustomElement[`${name}${who}ActionCount${what}` as keyof typeof CustomElement], { playerIndex: 0, stats: { actionCounts: [counts] } }).text();
+			expect(counted('LedgeGrab')).toBe('7');
+			expect(['Grab', 'GroundTech', 'LCancel'].map((what) => ['Success', 'Fail'].map((how) => counted(`${what}${how}Percent`)))).toEqual([['58.6%', '41.4%'], ['38.5%', '61.5%'], ['89.5%', '10.5%']]);
+			expect(['OpeningsTotal', 'OpeningsPerKill', 'InputsTotal', 'InputsPerMinute', 'InputsPerSecond', 'DigitalInputsTotal', 'DigitalInputsPerMinute', 'DigitalInputsPerSecond'].map(shown)).toEqual(['27', '6.8', '1200', '400', '6.67', '945', '315', '5.25']);
+			expect(['NeutralWinsRatio', 'CounterHitRatio', 'BeneficialTradeRatio'].map(shown)).toEqual(['56.3%', '33.3%', '66.7%']);
+			// Without a kill there is no such number: slippi has null, the set's sum 15 / 1.
+			const noKill = [{ ...overall[0], openingsPerKill: { count: 15, total: 0, ratio: name === 'PostGame' ? null : 15 } }];
+			expect(element(`${folder}/${folder}${who}OverallStats.svelte`, CustomElement[`${name}${who}OverallOpeningsPerKill` as keyof typeof CustomElement], { playerIndex: 0, stats: { overall: noKill, stocks: [] } }).text()).toBe('–');
+		}
+		// The editor has an example for it, also when Froggi doesn't know who you are.
+		expect(element('RecentMatch.svelte', CustomElement[`PostGameMatch${who}OverallOpeningsTotal` as keyof typeof CustomElement], { defaultPreview: true, currentPlayer: {}, matchStats: {} }).text()).toMatch(/^\d+$/);
+		// Won with two stocks left; the other player lost the last one too.
+		const stock = (playerIndex: number, count: number, endFrame: number | null) => ({ playerIndex, count, endFrame });
+		const stocks = [stock(0, 3, 900), stock(1, 2, 1500), stock(1, 1, 2700), stock(0, 2, null)];
+		expect([0, 1].map((playerIndex) => element(`RecentGame/RecentGame${who}OverallStats.svelte`, CustomElement[`PostGame${who}OverallStocksRemaining` as keyof typeof CustomElement], { playerIndex, stats: { overall, stocks } }).text())).toEqual(['2', '0']);
 	});
 
 	it('more than five games: the last five', async () => {

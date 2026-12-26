@@ -75,7 +75,7 @@ nodes.unshift({
 	position: { x: col(0), y: -150 },
 	data: {
 		type: 'note',
-		text: 'This flow decides which scene the overlays show. It must be on for scenes to change by themselves. Edit the cards to change timings or scenes. Deleted it? Flows → problems → "Restore Froggi\'s own scene flow".',
+		text: 'This flow decides which scene the overlays show. It must be on for scenes to change by themselves. Edit the cards to change timings or scenes. Deleted it? Open the problems on the Flows page and press "Restore Froggi\'s own scene flow".',
 	},
 });
 

@@ -93,7 +93,6 @@ export enum ElementCategory {
 	PlayerMatchActionCount = 'Set techniques',
 	EdgeStats = 'Edgeguards and edge cancels',
 	Highlights = 'Media and highlights',
-	PostSetStats = 'Finished set',
 	RecentGameSummary = 'Last game',
 	Game1Summary = 'Game 1',
 	Game2Summary = 'Game 2',

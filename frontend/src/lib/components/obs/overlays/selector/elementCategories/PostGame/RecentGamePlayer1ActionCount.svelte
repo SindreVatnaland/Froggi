@@ -26,11 +26,6 @@
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechSuccessPercent} {onselect}>Ground techs, %</SelectOption>
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFail} {onselect}>Missed ground techs</SelectOption>
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountGroundTechFailPercent} {onselect}>Missed ground techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechTotal} {onselect}>Wall tech chances</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccess} {onselect}>Wall techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechSuccessPercent} {onselect}>Wall techs, %</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFail} {onselect}>Missed wall techs</SelectOption>
-	<SelectOption value={CustomElement.PostGamePlayer1ActionCountWallTechFailPercent} {onselect}>Missed wall techs, %</SelectOption>
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelTotal} {onselect}>L-cancel chances</SelectOption>
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccess} {onselect}>L-cancels</SelectOption>
 	<SelectOption value={CustomElement.PostGamePlayer1ActionCountLCancelSuccessPercent} {onselect}>L-cancels, %</SelectOption>

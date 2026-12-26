@@ -12,7 +12,7 @@
 	] as const;
 
 	const groups = ([false, true] as const).map((match) => ({
-		title: match ? 'The whole set' : 'This game',
+		title: match ? 'The whole set' : 'The last game',
 		items: (['Player1', 'Player2'] as const).flatMap((who) =>
 			METRICS.map((m) => ({
 				value: CustomElement[`${match ? 'PostGameMatch' : 'PostGame'}${who}${m.key}`],

@@ -29,7 +29,8 @@
 	import { getContext } from 'svelte';
 	import { page } from '$lib/utils/pageStore';
 	import { isDisallowedInjectedElement } from '$lib/utils/disallowedElements';
-	import { shownScene } from '$lib/utils/overlayAssets';
+	import { drawnFont, shownScene } from '$lib/utils/overlayAssets';
+	import { ownFonts } from './CustomFontHandler.svelte';
 	import { isTournamentElement } from '$lib/utils/tournament';
 	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
 	import { hasNoStats, matchChances } from '$lib/utils/minigame';
@@ -109,11 +110,8 @@
 
 	const getFont = (id: string | undefined, font: Font | undefined, sceneFont: string | undefined) => {
 		if (!id || isNil($overlays[id])) return;
-		if (font?.family === 'default') {
-			if (sceneFont) return sceneFont;
-			return $overlays[id][shownScene($overlays[id], $statsScene) ?? $statsScene].font.family;
-		}
-		return font?.family;
+		const scene = sceneFont || $overlays[id][shownScene($overlays[id], $statsScene) ?? $statsScene]?.font?.family;
+		return drawnFont(id, dataItem.id, font?.family, scene, $ownFonts);
 	};
 
 	function toKebabCase(str: string) {

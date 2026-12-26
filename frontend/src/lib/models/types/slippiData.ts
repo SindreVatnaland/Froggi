@@ -135,6 +135,8 @@ export interface Match {
 }
 
 export interface MatchStats {
+    /** Those of the set's last game: `playerIndex` below is their port in it. */
+    players: PlayerType[];
     actionCounts: ActionCountsType[];
     overall: OverallType[];
 }

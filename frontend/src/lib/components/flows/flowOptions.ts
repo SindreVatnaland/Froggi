@@ -110,9 +110,9 @@ export const POST_BODIES: { value: string; label: string }[] = [
 ];
 
 const who = (p?: string) => (p === 'current' ? 'You' : p === 'p1' ? 'Player 1' : p === 'p2' ? 'Player 2' : 'Any player');
-/** "You lose" / "Player 1 loses", "Your stocks" / "Player 1 stocks". */
+/** "You lose" / "Player 1 loses", "Your stocks" / "Player 1's stocks". */
 const does = (p: string | undefined, you: string, other: string) => `${who(p)} ${p === 'current' ? you : other}`;
-const whose = (p?: string) => (p === 'current' ? 'Your' : who(p));
+const whose = (p?: string) => (p === 'current' ? 'Your' : `${who(p)}'s`);
 
 /** Comparisons as people read them: "is" between texts, = between numbers. */
 const OP: Record<string, string> = { '==': 'is', '!=': 'is not', '>=': '≥', '<=': '≤' };
@@ -131,7 +131,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const d = node.data as Record<string, any>;
 	switch (d.type) {
-		case 'sceneChange': return d.scene ? `Scene → ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}` : 'Any scene change';
+		case 'sceneChange': return d.scene ? `Scene changes to ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}` : 'Any scene change';
 		case 'controllerCombo': return `Hold ${BUTTONS.filter((b) => (d.buttons as Record<string, boolean>)?.[b.key]).map((b) => b.label).join(' + ') || '…'}`;
 		case 'gameStart': return 'Game starts';
 		case 'gameEnd': return 'Game ends';
@@ -166,7 +166,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsReplayBufferSettings': return `Replay buffer ${d.seconds ? `${d.seconds} s` : ''}${d.seconds && d.format ? ', ' : ''}${d.format ? (REPLAY_FORMATS[d.format as string] ?? d.format) : ''}`;
 		case 'strikeAction': return `Stage striking: ${STRIKE_EVENTS.find((e) => e.value === (d.event ?? 'any'))?.label ?? 'Any event'}`;
 		case 'dolphinConnection': return d.connected === undefined ? 'Dolphin connects or disconnects' : d.connected ? 'Dolphin connects' : 'Dolphin disconnects';
-		case 'setScene': return `Scene → ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
+		case 'setScene': return `Set Froggi scene to ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
 		case 'timer': return `Wait ${d.seconds ?? 0} s, named "${d.key || '…'}"`;
 		case 'cancelTimer': return `Cancel timer "${d.key || '…'}"`;
 		case 'gameMode': return `Mode is ${(d.modes as string[]).join(' / ')}`;
@@ -183,7 +183,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		// Host only: an address often has a private part (and the canvas may be on stream).
 		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}${(d.file as string)?.trim() && !hasNoBody(d.method as string) ? ', with a file' : ''}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
-		case 'obsVolume': return `Volume "${d.inputName || '…'}" → ${Math.round((d.volume as number) * 100)}%`;
+		case 'obsVolume': return `Set volume of "${d.inputName || '…'}" to ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save the replay buffer';
 		case 'overlayPicture': return `Picture of "${titleOf(d.overlay as string) || '…'}"${d.scene ? ` (${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene})` : ''}${savedIn(d.folder as string)}`;
 		case 'obsStartRecording': return 'Start recording';

@@ -6,9 +6,9 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.CurrentSetGameRecentStage} description="A picture of the stage that was played" {onselect}>Stage</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer1Score} description="Games won in the set, updated after each game" {onselect}>Player 1 score</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer2Score} description="Games won in the set, updated after each game" {onselect}>Player 2 score</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGameRecentStage} description="The stage of the most recent game, as a picture" {onselect}>Stage</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer1Score} description="Games won in the set, also those you added by hand" {onselect}>Player 1 score</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer2Score} description="Games won in the set, also those you added by hand" {onselect}>Player 2 score</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer1CharacterIcon} {onselect}>Player 1 character, icon</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer2CharacterIcon} {onselect}>Player 2 character, icon</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGameRecentPlayer1CharacterRenderLeft} {onselect}>Player 1 character, for the left side</SelectOption>

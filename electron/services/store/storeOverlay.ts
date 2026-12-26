@@ -243,10 +243,16 @@ export class ElectronOverlayStore {
 		const base = rawBase.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'font';
 		const saveDir = this.filesOf(overlayId, 'font');
 		fs.mkdirSync(saveDir, { recursive: true });
-		const finalName = `${base}${ext}`;
+		const finalName = this.freeName(saveDir, base, ext, buf);
 		fs.writeFileSync(path.join(saveDir, finalName), buf);
 		this.log.info('Downloaded overlay font', overlayId, finalName, `${buf.length}b`);
 		return { fileName: finalName };
+	}
+
+	/** A page that is open goes on showing the file it has under a name: another file gets a name of its own, the same one keeps it. */
+	private freeName(dir: string, base: string, ext: string, file: Buffer): string {
+		const there = path.join(dir, `${base}${ext}`);
+		return !fs.existsSync(there) || fs.readFileSync(there).equals(file) ? `${base}${ext}` : `${base}-${newId()}${ext}`;
 	}
 
 	/**
@@ -308,9 +314,10 @@ export class ElectronOverlayStore {
 			const base = (fileName ?? path.basename(filePath, ext)).replace(/[^a-zA-Z0-9_-]/g, '') || 'font';
 			const saveDir = this.filesOf(overlayId, 'font');
 			fs.mkdirSync(saveDir, { recursive: true });
-			fs.copyFileSync(filePath, path.join(saveDir, `${base}${ext}`));
-			this.log.info('Saved overlay font', overlayId, `${base}${ext}`);
-			return { fileName: `${base}${ext}` };
+			const finalName = this.freeName(saveDir, base, ext, fs.readFileSync(filePath));
+			fs.copyFileSync(filePath, path.join(saveDir, finalName));
+			this.log.info('Saved overlay font', overlayId, finalName);
+			return { fileName: finalName };
 		} catch (e) {
 			return { error: `Could not read font: ${(e as Error).message}` };
 		}
@@ -384,8 +391,7 @@ export class ElectronOverlayStore {
 		const base = baseName.replace(/\.[^.]*$/, '').replace(/[^a-zA-Z0-9_-]/g, '') || 'image';
 		const saveDir = this.filesOf(overlayId, 'image');
 		fs.mkdirSync(saveDir, { recursive: true });
-		let finalName = `${base}${ext}`;
-		if (fs.existsSync(path.join(saveDir, finalName))) finalName = `${base}-${newId()}${ext}`;
+		const finalName = this.freeName(saveDir, base, ext, buf);
 		fs.writeFileSync(path.join(saveDir, finalName), buf);
 		this.log.info('Saved overlay image', overlayId, finalName, `${buf.length}b`);
 		return { fileName: finalName };
@@ -552,11 +558,11 @@ export class ElectronOverlayStore {
 	/** A copy with its own id and its own files: they are named after the element. */
 	private copyItem(overlayId: string, item: GridContentItem): GridContentItem {
 		const id = newId();
-		const [from, to] = [item.id, id].map(kebabCase);
+		const [from, to] = [item.id, id].map(kebabCase), text = JSON.stringify(item.data);
 		for (const file of findFilesStartingWith(this.filesOf(overlayId), from)) {
-			fs.copyFileSync(file, path.join(path.dirname(file), path.basename(file).replace(from, to)));
+			if (text.includes(path.basename(file))) fs.copyFileSync(file, path.join(path.dirname(file), path.basename(file).replace(from, to))); // not the ones it had before
 		}
-		const data = JSON.stringify(item.data).split(from).join(to).split(item.id).join(id);
+		const data = text.split(from).join(to).split(item.id).join(id);
 		return { ...cloneDeep(item), id, data: JSON.parse(data) };
 	}
 

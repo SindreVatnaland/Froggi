@@ -81,7 +81,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /**
  * Where an effect is drawn (world space) and which way a blast points (degrees, 0 = right, 90 = up).
  * `ko.x / ko.y` = where the player crossed the line. Blast: there (kept inside the stage's blast zones `blast`,
- * else the view), aimed back at the stage: the death state says which side.
+ * else the view), aimed back at the stage: the death state says which side. It is long enough to reach the view from its
+ * line, but not from a corner above, below or beside the view: then it goes along the view's edge, or nobody would see it.
  * Star: where the player ended up after flying into the background, kept in view.
  */
 export function koPlacement(ko: Ko, view: Rect, blast?: Rect | null, margin = 0.06): { x: number; y: number; angle: number } {
@@ -91,6 +92,8 @@ export function koPlacement(ko: Ko, view: Rect, blast?: Rect | null, margin = 0.
 	if (ko.kind === 'star') return { x: clamp(ko.x, inside.xMin, inside.xMax), y: clamp(ko.y, inside.yMin, inside.yMax), angle: 0 };
 	const zone = blast ?? view;
 	const at = { x: clamp(ko.x, zone.xMin, zone.xMax), y: clamp(ko.y, zone.yMin, zone.yMax) };
+	if (ko.actionStateId === 1 || ko.actionStateId === 2) at.y = clamp(at.y, inside.yMin, inside.yMax);
+	else at.x = clamp(at.x, inside.xMin, inside.xMax);
 	return { ...at, angle: ko.actionStateId === 0 ? 90 : ko.actionStateId === 1 ? 0 : ko.actionStateId === 3 ? -90 : 180 };
 }
 

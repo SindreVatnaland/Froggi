@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import type { GameStats, MatchStats, OverallTypeExtended, Player } from '$lib/models/types/slippiData';
+	import { portIn } from '$lib/utils/gamePredicates';
 	import { EDGE_STAT_ELEMENTS, type EdgeStatMetric } from '../elementCategories';
 	import TextElement from '../element/TextElement.svelte';
 
@@ -35,7 +36,8 @@
 		if (!def) return '';
 		const side = def.subject === 'Player2' ? 1 : 0;
 		if (defaultPreview) return PREVIEW[def.match ? 'match' : 'game'][def.metric][side];
-		const playerIndex = players.at(side)?.playerIndex ?? side;
+		// They go by the ports of a game that is over: in the one that runs, people can sit on others.
+		const playerIndex = portIn(def.match ? match?.players : game?.settings?.players, players.at(side)) ?? side;
 		const stats = def.match ? match : game?.postGameStats;
 		const actions = stats?.actionCounts?.find((a) => a.playerIndex === playerIndex);
 		const edgeGuard = (stats?.overall?.find((o) => o.playerIndex === playerIndex) as OverallTypeExtended | undefined)?.edgeGuard;

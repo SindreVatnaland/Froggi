@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
+	import { portIn } from '$lib/utils/gamePredicates';
 	import PlayerActionCount from './RecentGame/RecentGameCurrentPlayerActionCount.svelte';
 	import PlayerAttackCount from './RecentGame/RecentGameCurrentPlayerAttackCount.svelte';
 	import PlayerOverallStats from './RecentGame/RecentGameCurrentPlayerOverallStats.svelte';
@@ -31,7 +32,11 @@
 		currentPlayers = []
 	}: Props = $props();
 
-	let currentPlayerIndex = $derived(currentPlayer?.playerIndex ?? 0);
+	// They go by the ports of the game that is over: in the one that runs, people can sit on others.
+	const portOf = (player: Player | undefined) => portIn(postGame?.settings?.players, player);
+	let currentPlayerIndex = $derived(portOf(currentPlayer) ?? 0);
+	let player1Index = $derived(portOf(currentPlayers[0]) ?? 0);
+	let player2Index = $derived(portOf(currentPlayers[1]) ?? 1);
 </script>
 
 <PlayerAttackCount
@@ -60,21 +65,21 @@
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[0]?.playerIndex ?? 0}
+	playerIndex={player1Index}
 	stats={postGame?.postGameStats}
 />
 <Player1ActionCount
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[0]?.playerIndex ?? 0}
+	playerIndex={player1Index}
 	stats={postGame?.postGameStats}
 />
 <Player1OverallStats
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[0]?.playerIndex ?? 0}
+	playerIndex={player1Index}
 	stats={postGame?.postGameStats}
 />
 
@@ -82,20 +87,20 @@
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[1]?.playerIndex ?? 1}
+	playerIndex={player2Index}
 	stats={postGame?.postGameStats}
 />
 <Player2ActionCount
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[1]?.playerIndex ?? 1}
+	playerIndex={player2Index}
 	stats={postGame?.postGameStats}
 />
 <Player2OverallStats
 	{dataItem}
 	{defaultPreview}
 	{style}
-	playerIndex={currentPlayers[1]?.playerIndex ?? 1}
+	playerIndex={player2Index}
 	stats={postGame?.postGameStats}
 />

@@ -81,6 +81,7 @@ const SHORTER: [RegExp, string][] = [
 	[/^InGamePlayerRadar$/, 'PlayerRadarDots'],
 	[/^InGamePlayerRadarAnimated$/, 'PlayerRadarCharacters'],
 	[/^(PostGameMatch|LiveMatch)(?=\w)/, 'Set'],
+	[/^CurrentSetGameRecent(?=Player\dScore)/, ''],
 	[/^CurrentSetGameRecent/, 'LastGame'],
 	[/^CurrentSet(?=Game)/, ''],
 	[/^(PostGame|InGame|Live)(?=[A-Z]\w)/, ''],

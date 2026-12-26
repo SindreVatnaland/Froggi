@@ -31,6 +31,8 @@
 	let url = $derived($isElectron ? $urls?.localResource : $urls?.externalResource);
 	let imageCss = $derived(dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : '');
 	let fit = $derived(dataItem?.data.image.objectFit ?? 'contain');
+	/** Its file is missing or no picture: on stream nothing is there then, and not the sign of a broken one. */
+	let broken = $state(false);
 </script>
 
 {#if dataItem?.elementId === CustomElement.CustomString}
@@ -56,30 +58,35 @@
 			dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''
 		}; `}
 	>
-		<!-- Own CSS may have put the picture anywhere in its box. -->
-		<Blurred blur={style.blur} fit={imageCss ? undefined : fit}>
-			{#if isVideoFile(dataItem?.data.image.name)}
-				<!-- Videos loop silently, like an animated image (OBS browser sources can't take audio from here anyway). -->
-				<video
-					class="w-full h-full"
-					style={`object-fit: ${fit}; ${imageCss};`}
-					src={`${url}/public/custom/${overlayId}/image/${encodeURI(dataItem?.data.image.name ?? '')}`}
-					autoplay
-					muted
-					loop
-					playsinline
-					disablepictureinpicture
-				></video>
-			{:else}
-				<img
-					use:colorOverlay={dataItem?.data.colorOverlay}
-					class="w-full h-full"
-					style={`object-fit: ${fit}; ${imageCss};`}
-					src={`${url}/public/custom/${overlayId}/image/${encodeURI(dataItem?.data.image.name ?? '')}`}
-					alt="custom"
-				/>
-			{/if}
-		</Blurred>
+		{#if dataItem.data.image.name}
+			<!-- Own CSS may have put the picture anywhere in its box. -->
+			<Blurred blur={style.blur} fit={imageCss ? undefined : fit}>
+				{#if isVideoFile(dataItem?.data.image.name)}
+					<!-- Videos loop silently, like an animated image (OBS browser sources can't take audio from here anyway). -->
+					<video
+						class="w-full h-full"
+						style={`object-fit: ${fit}; ${imageCss};`}
+						src={`${url}/public/custom/${overlayId}/image/${encodeURI(dataItem.data.image.name)}`}
+						autoplay
+						muted
+						loop
+						playsinline
+						disablepictureinpicture
+					></video>
+				{:else}
+					<img
+						use:colorOverlay={dataItem?.data.colorOverlay}
+						class="w-full h-full"
+						style={`object-fit: ${fit}; ${imageCss};`}
+						style:visibility={broken && !defaultPreview ? 'hidden' : undefined}
+						src={`${url}/public/custom/${overlayId}/image/${encodeURI(dataItem.data.image.name)}`}
+						alt="custom"
+						onload={() => (broken = false)}
+						onerror={() => (broken = true)}
+					/>
+				{/if}
+			</Blurred>
+		{/if}
 	</div>
 {:else if dataItem?.elementId === CustomElement.CustomBoxIframe}
 	<NonInteractiveIFrame

@@ -135,6 +135,27 @@ describe('Only the set\'s games count', () => {
 		await wait(30);
 		expect({ set: f.winners(), phase: f.set.getState().phase, startgg: reported(f), stream: f.stream() }).toEqual({ set: ['Mango'], phase: 'stageBan', startgg: ['Mango'], stream: [1, 0] });
 	});
+	it('"Run replay" while a real game is played, or one that starts: the editor is told, and closing it later ends nothing on stream', async () => {
+		const f = await froggi(), told: number[] = [];
+		f.stats['localEmitter'].on('SimulateGameEnd', () => told.push(1));
+		const [one, two] = [online(1, 1), online(1, 2, { stage: 8 })];
+		one.replay.getFrames = () => ({ 0: { frame: 0, players: {} }, 1: { frame: 1, players: {} }, 2: { frame: 2, players: {} } });
+		const over = () => f.live.getGameStats();
+		await f.start(one);
+		await f.emit('SimulateGameStart'); // "A game is being played."
+		const refused = told.length;
+		await f.end(one);
+		const first = over();
+		await f.emit('SimulateGameEnd');
+		expect([refused, over() === first]).toEqual([1, true]);
+		await f.emit('SimulateGameStart');
+		await f.start(two);
+		const stopped = told.length;
+		await f.end(two);
+		const second = over();
+		await f.emit('SimulateGameEnd');
+		expect([stopped, over() === second]).toEqual([2, true]);
+	});
 	it('"Run replay" with an online replay from before, offline friendlies are on stream', async () => {
 		const f = await froggi();
 		const old = elsewhere(1, UNRANKED);

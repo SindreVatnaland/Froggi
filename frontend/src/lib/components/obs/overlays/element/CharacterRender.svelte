@@ -25,11 +25,7 @@
 		direction
 	}: Props = $props();
 
-	let characterId = $derived(defaultPreview
-		? defaultPreviewId
-		: player?.characterId
-		? player.characterId
-		: 0);
+	let characterId = $derived(defaultPreview ? defaultPreviewId : player?.characterId);
 	let characterColorId = $derived(defaultPreview
 		? 0
 		: player?.characterColor ?? findSettingsPlayer($gameSettings?.players, player?.playerIndex ?? 0)?.characterColor ?? 0);

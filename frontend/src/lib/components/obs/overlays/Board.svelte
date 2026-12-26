@@ -4,7 +4,7 @@
 	import type { Layer, Overlay, Scene } from '$lib/models/types/overlay';
 	import { COL, ROW, SCENE_TRANSITION_DELAY } from '$lib/models/const';
 	import type { LiveStatsScene } from '$lib/models/enum';
-	import { shownScene, wholeBox } from '$lib/utils/overlayAssets';
+	import { shownScene, wholeBox, withPlaces } from '$lib/utils/overlayAssets';
 	import { placeOf } from '$lib/utils/grid';
 	import { provideSceneSides } from '$lib/utils/sceneSides.svelte';
 	import BoardContainer from '$lib/components/obs/overlays/BoardContainer.svelte';
@@ -59,11 +59,11 @@
 		updateFixedLayerItems(curOverlay[curStatsScene].layers, layerIds);
 	}
 
-	let fixedLayers: Layer[] = $state.raw([]);
+	let fixedLayers: ReturnType<typeof withPlaces<Layer>> = $state.raw([]);
 	/** How often everything went for "Nothing". The next scene gets a board of its own: one that is still leaving would take it along. */
 	let left = $state(0);
 	function updateFixedLayerItems(layers: Layer[], includedLayerIds: number[] | undefined) {
-		fixedLayers = layers
+		const shown = layers
 			?.filter(
 				(layer) => isNil(includedLayerIds) || includedLayerIds?.includes(layer?.id ?? -1),
 			)
@@ -80,15 +80,11 @@
 					],
 				};
 			});
+		fixedLayers = withPlaces(shown, fixedLayers);
 	}
 
-	const initializeFonts = async () => {
-		// A broken font must not blank the whole overlay.
-		await updateFont(curOverlay).catch(console.error);
-		setTimeout(() => (ready = true));
-	};
-
-	initializeFonts();
+	// Again with every change: a font can be chosen while this page is open. A broken one must not blank the whole overlay.
+	watch(() => curOverlay, (now) => void updateFont(now).catch(console.error).then(() => setTimeout(() => (ready = true))));
 
 	let innerHeight = $state(0);
 	let innerWidth = $state(0);
@@ -128,6 +124,13 @@
 	});
 
 	watch(() => [curOverlay, sceneOverride ?? $statsScene, layerIds] as const, (now) => void updateCurrentScene(...now));
+
+	/** The scene has come in: what is added to it from now on doesn't wait for a turn. */
+	let settled = $state(false);
+	watch(() => [overlayId, curStatsScene, left, ready, effectiveWidth, effectiveHeight, !fixedLayers.length].join(), () => {
+		settled = false;
+		void tick().then(() => (settled = true));
+	});
 </script>
 
 <svelte:window onerror={handleError} onresize={debounce(handleResize, 100)} />
@@ -145,8 +148,9 @@
 			scene={curScene}
 			boardHeight={effectiveHeight}
 			boardWidth={effectiveWidth}
+			late={settled}
 		/>
-		{#each fixedLayers.slice().reverse() as layer, i}
+		{#each fixedLayers.slice().reverse() as layer, i (layer.place)}
 			<div class="w-full h-full z-2 absolute" id={`layer-${layer.id}`}>
 				{#each layer.items as dataItem (dataItem.id)}
 					<div class="place" style={placeOf(dataItem[COL])}>
@@ -162,6 +166,7 @@
 									{designHeight}
 									{overlayId}
 									skipOut={resizing}
+									late={settled}
 									additionalDelay={SCENE_TRANSITION_DELAY +
 										curScene.animation.layerRenderDelay * i}
 								/>

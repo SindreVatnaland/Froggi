@@ -216,6 +216,7 @@ describe('the files of an overlay', () => {
 	it('a copied element has its own picture, video and font', async () => {
 		const { id, client, stored, element, send, file, files } = await froggi();
 		const scene = await stored(), from = element('ehero0001', 0), kebab = kebabCase(from.id);
+		file(`${kebab}-c0before.png`); // the picture it had before, for Undo: not the copy's
 		Object.assign(from.data, { image: { ...from.data.image, name: `${kebab}.png` }, video: { source: 'file', file: `${kebab}-media.mp4` }, font: { family: from.id, src: `${kebab}.ttf` }, rpsIcons: { rock: `${kebab}-rock.png` } });
 		[`${kebab}.png`, `${kebab}-media.mp4`, `${kebab}-rock.png`].forEach((name) => file(name));
 		scene.layers[0].items = [from];
@@ -223,7 +224,7 @@ describe('the files of an overlay', () => {
 		client.emit('SceneItemDuplicate', id, LIVE, 0, from.id);
 		const copy = (await stored()).layers[0].items.find((i) => i.id !== from.id)!, own = kebabCase(copy.id);
 		expect(copy.data).toMatchObject({ image: { name: `${own}.png` }, video: { file: `${own}-media.mp4` }, font: { family: copy.id, src: `${own}.ttf` }, rpsIcons: { rock: `${own}-rock.png` } });
-		expect(files()).toEqual([`${kebab}.png`, `${kebab}-media.mp4`, `${kebab}-rock.png`, `${own}.png`, `${own}-media.mp4`, `${own}-rock.png`].sort());
+		expect(files()).toEqual([`${kebab}-c0before.png`, `${kebab}.png`, `${kebab}-media.mp4`, `${kebab}-rock.png`, `${own}.png`, `${own}-media.mp4`, `${own}-rock.png`].sort());
 	});
 
 	it('the export has what the overlay shows, not what was deleted', async () => {

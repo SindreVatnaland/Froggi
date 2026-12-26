@@ -58,6 +58,8 @@
 	const ALL = Object.values(LiveStatsScene);
 	const IN_GAME = [LiveStatsScene.InGame];
 	const POST = [LiveStatsScene.PostGame, LiveStatsScene.PostSet];
+	/** The set's games that are over and what they add up to: there while the next one runs, too. */
+	const PLAYED = [...IN_GAME, ...POST];
 	const PLAYER_DATA = [LiveStatsScene.Menu, LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet];
 	// Every category and the scenes it is offered in. A player's elements are listed once: Content, Player chooses whose.
 	const CATEGORIES: { category: ElementCategory; scenes: LiveStatsScene[] }[] = [
@@ -76,18 +78,17 @@
 		{ category: ElementCategory.PlayerOverallStats, scenes: POST },
 		{ category: ElementCategory.PlayerAttackCount, scenes: POST },
 		{ category: ElementCategory.PlayerActionCount, scenes: POST },
-		{ category: ElementCategory.PlayerMatchOverallStats, scenes: POST },
-		{ category: ElementCategory.PlayerMatchAttackCount, scenes: POST },
-		{ category: ElementCategory.PlayerMatchActionCount, scenes: POST },
+		{ category: ElementCategory.PlayerMatchOverallStats, scenes: PLAYED },
+		{ category: ElementCategory.PlayerMatchAttackCount, scenes: PLAYED },
+		{ category: ElementCategory.PlayerMatchActionCount, scenes: PLAYED },
 		{ category: ElementCategory.EdgeStats, scenes: [...IN_GAME, ...POST] },
 		{ category: ElementCategory.Highlights, scenes: ALL },
-		{ category: ElementCategory.PostSetStats, scenes: [LiveStatsScene.PostSet] },
-		{ category: ElementCategory.RecentGameSummary, scenes: POST },
-		{ category: ElementCategory.Game1Summary, scenes: POST },
-		{ category: ElementCategory.Game2Summary, scenes: POST },
-		{ category: ElementCategory.Game3Summary, scenes: POST },
-		{ category: ElementCategory.Game4Summary, scenes: POST },
-		{ category: ElementCategory.Game5Summary, scenes: POST },
+		{ category: ElementCategory.RecentGameSummary, scenes: PLAYED },
+		{ category: ElementCategory.Game1Summary, scenes: PLAYED },
+		{ category: ElementCategory.Game2Summary, scenes: PLAYED },
+		{ category: ElementCategory.Game3Summary, scenes: PLAYED },
+		{ category: ElementCategory.Game4Summary, scenes: PLAYED },
+		{ category: ElementCategory.Game5Summary, scenes: PLAYED },
 		{ category: ElementCategory.StageStriking, scenes: ALL },
 		{ category: ElementCategory.Startgg, scenes: ALL },
 		{ category: ElementCategory.Minigames, scenes: ALL },

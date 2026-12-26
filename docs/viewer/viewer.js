@@ -6026,10 +6026,12 @@ function g_(e, t, n, r = .06) {
 		y: h_(e.y, o.yMin, o.yMax),
 		angle: 0
 	};
-	let s = n ?? t;
-	return {
+	let s = n ?? t, c = {
 		x: h_(e.x, s.xMin, s.xMax),
-		y: h_(e.y, s.yMin, s.yMax),
+		y: h_(e.y, s.yMin, s.yMax)
+	};
+	return e.actionStateId === 1 || e.actionStateId === 2 ? c.y = h_(c.y, o.yMin, o.yMax) : c.x = h_(c.x, o.xMin, o.xMax), {
+		...c,
 		angle: e.actionStateId === 0 ? 90 : e.actionStateId === 1 ? 0 : e.actionStateId === 3 ? -90 : 180
 	};
 }

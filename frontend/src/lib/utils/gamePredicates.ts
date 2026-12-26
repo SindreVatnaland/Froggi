@@ -15,6 +15,12 @@ export const findSettingsPlayer = <T extends { playerIndex: number }>(
     return players?.find((player) => player?.playerIndex === playerIndex) ?? undefined;
 }
 
+/** The port somebody who plays now had in the game that `players` are from: by connect code, else the same one. */
+export const portIn = (
+    players: ({ playerIndex: number; connectCode?: string | null } | null | undefined)[] | null | undefined,
+    who: { playerIndex: number; connectCode?: string | null } | null | undefined,
+): number | undefined => (who?.connectCode ? players?.find((player) => player?.connectCode === who.connectCode)?.playerIndex : undefined) ?? who?.playerIndex;
+
 /** Which player is "me" in a game that starts: my connect code (online), the only person (against a CPU), the port
  *  of my last game, else the first. The `CurrentPlayer` event comes after `GameSettings`, so its port is the last game's. */
 export const findLocalPlayer = <T extends { playerIndex: number; connectCode?: string | null; type?: number | null }>(

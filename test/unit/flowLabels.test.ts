@@ -136,8 +136,14 @@ describe('plain names for the values of flows', () => {
 			say('action', { type: 'httpPost', url: 'https://{{secret.homey}}.example.com/very/private' }),
 			say('action', { type: 'httpPost', url: 'https://' }),
 			say('action', { type: 'list', key: 'clips', op: 'sort', formula: '{{item.score}}', order: 'high' }),
+			say('trigger', { type: 'sequence', kind: 'punish', player: 'any' }),
+			say('condition', { type: 'playerPercent', player: 'p1', compare: '>=', value: 100 }),
+			say('trigger', { type: 'sceneChange', scene: 'inGame' }),
+			say('action', { type: 'setScene', scene: 'postSet' }),
+			say('action', { type: 'obsVolume', inputName: 'Music', volume: 0.5 }),
 		]).toEqual([
 			'If Did it kill is yes', 'If Player 1 percent ≥ 100', "If Players' link is not empty", 'If … > …', 'Your stocks = 1', 'Any player takes damage', 'POST discord_alerts', 'POST homey.example.com', 'POST …', 'clips: sort by Item score, highest first',
+			"Any player's punish ends", "Player 1's percent ≥ 100", 'Scene changes to In game', 'Set Froggi scene to Post set', 'Set volume of "Music" to 50%',
 		]);
 	});
 

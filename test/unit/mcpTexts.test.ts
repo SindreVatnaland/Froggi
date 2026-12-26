@@ -112,7 +112,7 @@ describe('what an AI app is told', () => {
 		expect(text.length).toBeLessThan(10_000);
 		const { flows } = JSON.parse(text);
 		expect(flows[0]).toEqual({ id: 'mine', name: secret.name, enabled: false, cards: 2, when: ['You lose a stock'], and: [], then: ['POST discord.com'], aiNote: 'For the living room' });
-		expect(flows.find((f: { id: string }) => f.id === 'demo-highlights')).toMatchObject({ cards: 128, when: expect.arrayContaining(['Any player punish ends']) });
+		expect(flows.find((f: { id: string }) => f.id === 'demo-highlights')).toMatchObject({ cards: 128, when: expect.arrayContaining(["Any player's punish ends"]) });
 	});
 
 	it('names only tools that exist', async () => {

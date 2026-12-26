@@ -6,7 +6,7 @@
 </script>
 
 <div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.CurrentSetGame5Stage} description="A picture of the stage that was played" {onselect}>Stage</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGame5Stage} description="The stage of one of the recent games, as a picture" {onselect}>Stage</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player1Score} {onselect}>Player 1 score</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player2Score} {onselect}>Player 2 score</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player1CharacterIcon} {onselect}>Player 1 character, icon</SelectOption>

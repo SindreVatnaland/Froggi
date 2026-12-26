@@ -49,6 +49,21 @@ describe('fillOverlayDefaults (imported overlays)', () => {
 		const doubled = fs.readdirSync(demos).filter((f) => f.endsWith('.json') && uniqueItemIds(JSON.parse(fs.readFileSync(path.join(demos, f), 'utf8'))));
 		expect(doubled).toEqual([]);
 	});
+
+	it('an own font is called after its element: a copy from beta.100, or one with a new id, gets its own and keeps the letters it is drawn with', () => {
+		const text = (id: string, family: string, src = '') => ({ id, elementId: 1000, data: { font: { family, src } } });
+		const items = [
+			text('cfirst001', 'cfirst001', 'cfirst-001.otf'),
+			text('ccopy0001', 'cfirst001', 'ccopy-0001.ttf'), // the first one got another file later: the copy was drawn with that one too
+			text('cfirst001', 'cfirst001', 'cfirst-001.otf'),
+			text('cplain001', 'Melee', 'cplain-001.ttf'),
+			text('cother001', 'Arial', 'cother-001.ttf'),
+		];
+		const o = fillOverlayDefaults({ id: 'x', title: 'Old', [LiveStatsScene.InGame]: { layers: [{ index: 0, items }] } } as unknown as Overlay);
+		const fonts = o.inGame.layers[0].items.map(({ id, data }) => [data.font.family === id ? 'its own' : data.font.family, data.font.src]);
+		expect(fonts).toEqual([['its own', 'cfirst-001.otf'], ['its own', 'cfirst-001.otf'], ['its own', 'cfirst-001.otf'], ['Melee', 'cplain-001.ttf'], ['Arial', 'cother-001.ttf']]);
+		expect(uniqueItemIds(o)).toBe(false);
+	});
 });
 
 it('a new element starts with the same shape in every overlay: words wide, pictures square', () => {

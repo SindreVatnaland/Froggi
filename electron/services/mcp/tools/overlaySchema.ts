@@ -64,6 +64,8 @@ const HIDDEN_ELEMENT_IDS = new Set<number>([
 	CustomElement.InGamePlayer2ControllerButtonL, CustomElement.InGamePlayer2ControllerButtonR,
 	// Legacy duplicates of CurrentSetGameRecentPlayerNScore (4200/4201) — still render, hidden from the picker.
 	CustomElement.MatchPlayer1Score, CustomElement.MatchPlayer2Score,
+	// Nothing draws the wall techs.
+	...Object.entries(CustomElement).filter(([name]) => name.includes('WallTech')).map(([, id]) => id as number),
 ]);
 const ALL_ELEMENTS = Object.entries(CustomElement)
 	.filter(([, v]) => typeof v === 'number')
@@ -374,8 +376,14 @@ Recipe — custom "READY" / "GO!" callouts: two centered CustomString elements, 
 Hide in-game HUD elements during the intro with \`Game Ready=False, Game Go=False\` (as the timer does).
 
 **Set score** — CurrentSetGameRecentPlayer1Score / 2Score (4200 / 4201) = games each player has won in
-the current set (updates after every game), in a match of Bingo or Iron Man the rounds. For a "1 - 0" scoreboard: score, a CustomString "-", score.
+the current set, also those added by hand (updates after every game), in a match of Bingo or Iron Man the rounds. For a "1 - 0" scoreboard: score, a CustomString "-", score.
 (MatchPlayer1Score/2Score 4422/4423 are older duplicates kept only so existing overlays still render.)
+
+**The set's games so far** — CurrentSetGameN… = game N of the set (1 to 5): Stage, Player1/2Score (after it), CharacterIcon,
+CharacterRenderLeft/Right, StocksRemaining. CurrentSetGameRecent… = the last one. They fill as each game ends and stay while the
+next one runs, so a HUD in inGame can show them. A game not played yet has no picture and 0 as its numbers: show its elements on
+"Post Game N Summary Completed", its winner on "Post Game N Summary Player P Win". The set's statistics (PostGameMatch…) add up the
+finished games as well; PostGame… are the last game's, so during a game they belong to the one before.
 
 **Players & doubles** — per-player elements are Player 1 / Player 2 / Current Player. In doubles (Slippi
 teams games) Team 1 is the team with the lowest port in the set's first game (color doesn't matter) and keeps its slot
@@ -394,9 +402,9 @@ player): Live{Player1|Player2|Team1|Team2}{Damage|Kos|AvgKoPercent|AvgDeathPerce
 (1940–1955) and LiveMatch… for the whole set (1960–1975) — damage dealt to opponents, KOs (last hitter),
 average percent of KO'd opponents, average own death percent. Win chance (1976–1979):
 WinChance{Game|Set}{Player1|Player2} — "64%" from stocks + percent (doubles: the team), set = this game's
-chance + set score with later games 50/50, in a match of Bingo or Iron Man the match (explain_topic win-chance); the game one is empty outside a game. Edge stats (Post game / Post set, update at
+chance + set score with later games 50/50, in a match of Bingo or Iron Man the match (explain_topic win-chance); the game one is empty outside a game. Edge stats (update at
 game end): {PostGame|PostGameMatch}{Player1|Player2}{EdgeCancels|EdgeCancelsSlow|Edgeguards|EdgeguardAttempts|
-EdgeguardPercent} (1980–1989 this game, 1990–1999 whole set; edgeguards = opponent knocked off stage in
+EdgeguardPercent} (1980–1989 the last game, 1990–1999 whole set; edgeguards = opponent knocked off stage in
 hitstun and lost the stock before getting back). Post-game Player 1/2 stats follow
 playerSlot too. The demo overlays "doubles" and "doubles-73-60" have a 4:3 or 73:60 game on the RIGHT of a 16:9 stream: one
 column on the left with both teams (camera or characters, name, score), percent, stocks and names along the bottom of the game.
@@ -463,7 +471,8 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - Picks: StrikePlayer1Character / StrikePlayer2Character (7200/7210) and, in doubles, each team's
   second player's pick StrikePlayer1PartnerCharacter / StrikePlayer2PartnerCharacter (7201/7211);
   names StrikePlayer1Name/2Name (7220/7230; team names in doubles); set score as striking counts it
-  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250); the round
+  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250), 0 without a set started on the
+  Dashboard, so a HUD uses 4200/4201; the round
   ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
 - StrikeBansRemaining (7310): stages the player whose turn it is still strikes or bans. StrikeTimerSeconds
   (7320): time left for this step (59, 1:30; 0 = up), if the host turned the timer on. Both empty otherwise.

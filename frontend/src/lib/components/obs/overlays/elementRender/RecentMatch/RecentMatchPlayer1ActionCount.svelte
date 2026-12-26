@@ -42,8 +42,8 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.PostGameMatchPlayer1ActionCountLedgeGrab}
 	<TextElement {style} {dataItem}>
-		{![actionCount?.dashDanceCount, playerIndex].some((e) => e === undefined || e === null)
-			? actionCount?.dashDanceCount
+		{![actionCount?.ledgegrabCount, playerIndex].some((e) => e === undefined || e === null)
+			? actionCount?.ledgegrabCount
 			: defaultPreview
 			? `${19 + playerIndex}`
 			: '0'}
@@ -101,10 +101,10 @@
 		{![actionCount?.grabCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						(actionCount?.grabCount.success ?? 0) /
+						100 * (actionCount?.grabCount.success ?? 0) /
 						((actionCount?.grabCount.success ?? 0) + (actionCount?.grabCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${64.2 + playerIndex}`
 			: '0'}%
@@ -122,10 +122,10 @@
 		{![actionCount?.grabCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						(actionCount?.grabCount.fail ?? 0) /
+						100 * (actionCount?.grabCount.fail ?? 0) /
 						((actionCount?.grabCount.success ?? 0) + (actionCount?.grabCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${37.8 - playerIndex}`
 			: '0'}%
@@ -156,15 +156,15 @@
 		{![actionCount?.groundTechCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						((actionCount?.groundTechCount.neutral ?? 0) +
+						100 * ((actionCount?.groundTechCount.neutral ?? 0) +
 							(actionCount?.groundTechCount.in ?? 0) +
 							(actionCount?.groundTechCount.away ?? 0)) /
 						((actionCount?.groundTechCount.fail ?? 0) +
 							(actionCount?.groundTechCount.neutral ?? 0) +
 							(actionCount?.groundTechCount.in ?? 0) +
 							(actionCount?.groundTechCount.away ?? 0))
-					).toFixed(),
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${95.6 + playerIndex}`
 			: '0'}%
@@ -206,13 +206,13 @@
 		{![actionCount?.groundTechCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						(actionCount?.groundTechCount.fail ?? 0) /
+						100 * (actionCount?.groundTechCount.fail ?? 0) /
 						((actionCount?.groundTechCount.fail ?? 0) +
 							(actionCount?.groundTechCount.neutral ?? 0) +
 							(actionCount?.groundTechCount.in ?? 0) +
 							(actionCount?.groundTechCount.away ?? 0))
-					).toFixed(),
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${4.4 - playerIndex}`
 			: '0'}%
@@ -238,11 +238,11 @@
 		{![actionCount?.lCancelCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						(actionCount?.lCancelCount.success ?? 0) /
+						100 * (actionCount?.lCancelCount.success ?? 0) /
 						((actionCount?.lCancelCount.success ?? 0) +
 							(actionCount?.lCancelCount.fail ?? 0))
-					).toFixed(1) ?? 0.0,
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${77.8 + playerIndex}`
 			: '0'}%
@@ -260,11 +260,11 @@
 		{![actionCount?.lCancelCount, playerIndex].some((e) => e === undefined || e === null)
 			? finite(
 					(
-						(actionCount?.lCancelCount.fail ?? 0) /
-						((actionCount?.lCancelCount.fail ?? 0) +
+						100 * (actionCount?.lCancelCount.fail ?? 0) /
+						((actionCount?.lCancelCount.success ?? 0) +
 							(actionCount?.lCancelCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${22.2 - playerIndex}`
 			: '0'}%

@@ -30,6 +30,7 @@ import { matchChances } from '../../frontend/src/lib/utils/minigame';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { asInformation, askAiCards, fieldsOf, mostInAnHour } from '../../frontend/src/lib/utils/askAi';
 import { showValue } from '../../frontend/src/lib/utils/flowLabels';
+import { SCENE_NAMES } from '../../frontend/src/lib/utils/flowProblems';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, yesNoField, type ListItem } from '../../frontend/src/lib/utils/flowList';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
@@ -897,7 +898,7 @@ export class FlowService {
 				});
 				this.setValue(flow, key, items);
 				event.tokens = { ...event.tokens, ...listTokens(key, items) };
-				return `${key}: ${action.op} → ${items.length} item(s)`;
+				return `${key} has ${items.length} item${items.length === 1 ? '' : 's'}`;
 			}
 			case 'calculate': {
 				const key = action.key.trim();
@@ -927,7 +928,7 @@ export class FlowService {
 			case 'setScene':
 				if (action.scene === LiveStatsScene.StrikePhase && this.storeLiveStats.getMatch()) return `Scene stays: no stage striking in a match of ${this.storeLiveStats.getMinigame()!.game === 'bingo' ? 'Bingo' : 'Iron Man'}`;
 				this.storeLiveStats.setStatsScene(action.scene);
-				return `Scene → ${action.scene}`;
+				return `Scene is now ${SCENE_NAMES[action.scene]}`;
 			case 'timer':
 				return `Timer "${action.key}" (${action.seconds} s): runs when the flow runs`;
 			case 'cancelTimer':

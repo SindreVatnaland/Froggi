@@ -2,6 +2,11 @@ import { CustomElement } from '../../frontend/src/lib/models/constants/customEle
 import { canonicalPlayerElement, playerOptions, playerVariants, selectedPlayerOption } from '../../frontend/src/lib/utils/playerVariants';
 
 describe('player variants (one element, a Player dropdown)', () => {
+	it('every element has a number of its own', () => {
+		const names = Object.keys(CustomElement).filter((name) => isNaN(Number(name)));
+		expect(names.filter((name) => CustomElement[CustomElement[name as keyof typeof CustomElement]] !== name)).toEqual([]);
+	});
+
 	it('finds the other players by name', () => {
 		const v = playerVariants(CustomElement.InGamePlayer2ControllerButtonA);
 		expect(v?.role).toBe('p2');

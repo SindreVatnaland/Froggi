@@ -102,11 +102,11 @@
 		{![actionCounts?.grabCount, playerIndex].some(isNil)
 			? finite(
 					(
-						(actionCounts?.grabCount.success ?? 0) /
+						100 * (actionCounts?.grabCount.success ?? 0) /
 						((actionCounts?.grabCount.success ?? 0) +
 							(actionCounts?.grabCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${64.2 + 1}`
 			: '0'}%
@@ -124,11 +124,11 @@
 		{![actionCounts?.grabCount, playerIndex].some(isNil)
 			? finite(
 					(
-						(actionCounts?.grabCount.fail ?? 0) /
+						100 * (actionCounts?.grabCount.fail ?? 0) /
 						((actionCounts?.grabCount.success ?? 0) +
 							(actionCounts?.grabCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${37.8 - playerIndex}`
 			: '0'}%
@@ -159,15 +159,15 @@
 		{![actionCounts?.groundTechCount, playerIndex].some(isNil)
 			? finite(
 					(
-						((actionCounts?.groundTechCount.neutral ?? 0) +
+						100 * ((actionCounts?.groundTechCount.neutral ?? 0) +
 							(actionCounts?.groundTechCount.in ?? 0) +
 							(actionCounts?.groundTechCount.away ?? 0)) /
 						((actionCounts?.groundTechCount.fail ?? 0) +
 							(actionCounts?.groundTechCount.neutral ?? 0) +
 							(actionCounts?.groundTechCount.in ?? 0) +
 							(actionCounts?.groundTechCount.away ?? 0))
-					).toFixed(),
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${95.6 + playerIndex}`
 			: '0'}%
@@ -209,13 +209,13 @@
 		{![actionCounts?.groundTechCount, playerIndex].some(isNil)
 			? finite(
 					(
-						(actionCounts?.groundTechCount.fail ?? 0) /
+						100 * (actionCounts?.groundTechCount.fail ?? 0) /
 						((actionCounts?.groundTechCount.fail ?? 0) +
 							(actionCounts?.groundTechCount.neutral ?? 0) +
 							(actionCounts?.groundTechCount.in ?? 0) +
 							(actionCounts?.groundTechCount.away ?? 0))
-					).toFixed(),
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${4.4 - playerIndex}`
 			: '0'}%
@@ -241,11 +241,11 @@
 		{![actionCounts?.lCancelCount, playerIndex].some(isNil)
 			? finite(
 					(
-						(actionCounts?.lCancelCount.success ?? 0) /
+						100 * (actionCounts?.lCancelCount.success ?? 0) /
 						((actionCounts?.lCancelCount.success ?? 0) +
 							(actionCounts?.lCancelCount.fail ?? 0))
-					).toFixed(1) ?? 0.0,
-			  ) * 100
+					).toFixed(1),
+			  )
 			: defaultPreview
 			? `${77.8 + playerIndex}`
 			: '0'}%
@@ -263,11 +263,11 @@
 		{![actionCounts?.lCancelCount, playerIndex].some(isNil)
 			? finite(
 					(
-						(actionCounts?.lCancelCount.fail ?? 0) /
-						((actionCounts?.lCancelCount.fail ?? 0) +
+						100 * (actionCounts?.lCancelCount.fail ?? 0) /
+						((actionCounts?.lCancelCount.success ?? 0) +
 							(actionCounts?.lCancelCount.fail ?? 0))
 					).toFixed(1),
-			  ) * 100
+			  )
 			: defaultPreview
 			? `${22.2 + playerIndex}`
 			: '0'}%

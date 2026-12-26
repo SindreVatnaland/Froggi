@@ -476,7 +476,7 @@ export enum CustomElement {
     PostGamePlayer2OverallDamagePerOpening = 4777,
     PostGameCurrentPlayerOverallDigitalInputsTotal = 4778,
     PostGamePlayer1OverallDigitalInputsTotal = 4779,
-    PostGamePlayer2OverallDigitalInputsTotal = 4780,
+    PostGamePlayer2OverallDigitalInputsTotal = 4808, // had 4780 before, the number of yours per minute
     PostGameCurrentPlayerOverallDigitalInputsPerMinute = 4780,
     PostGamePlayer1OverallDigitalInputsPerMinute = 4781,
     PostGamePlayer2OverallDigitalInputsPerMinute = 4782,
@@ -696,7 +696,7 @@ export enum CustomElement {
     PostGameMatchPlayer2OverallDamagePerOpening = 5177,
     PostGameMatchCurrentPlayerOverallDigitalInputsTotal = 5178,
     PostGameMatchPlayer1OverallDigitalInputsTotal = 5179,
-    PostGameMatchPlayer2OverallDigitalInputsTotal = 5180,
+    PostGameMatchPlayer2OverallDigitalInputsTotal = 5205, // had 5180 before, the number of yours per minute
     PostGameMatchCurrentPlayerOverallDigitalInputsPerMinute = 5180,
     PostGameMatchPlayer1OverallDigitalInputsPerMinute = 5181,
     PostGameMatchPlayer2OverallDigitalInputsPerMinute = 5182,

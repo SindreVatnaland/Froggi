@@ -366,6 +366,7 @@ export const RECENTGAME_ELEMENTS = new Set<CustomElement>([
 	CustomElement.PostGamePlayer2OverallInputsPerSecond,
 	CustomElement.PostGamePlayer2OverallNeutralWinsCount,
 	CustomElement.PostGamePlayer2OverallNeutralWinsRatio,
+	CustomElement.PostGamePlayer2OverallStocksRemaining,
 ]);
 
 export const RECENTMATCH_ELEMENTS = new Set<CustomElement>([

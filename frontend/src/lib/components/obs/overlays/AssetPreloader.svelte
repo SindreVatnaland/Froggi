@@ -45,11 +45,13 @@
 	};
 
 	let runId = 0;
+	let onScreen: LiveStatsScene | undefined;
 	async function run(o: Overlay, s: LiveStatsScene, b: string) {
 		const id = ++runId;
 		const { first, rest } = preloadPlan(o, s, b);
 		const pending = first.filter((u) => !loaded.has(u));
-		total = pending.length;
+		total = s === onScreen ? 0 : pending.length; // a picture chosen while its scene is on stream has no bar
+		onScreen = s;
 		done = 0;
 		await Promise.all(pending.map((u) => load(u).then(() => id === runId && done++)));
 		for (const url of rest) {

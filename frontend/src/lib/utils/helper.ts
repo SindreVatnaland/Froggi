@@ -1,12 +1,6 @@
 import type { ControllerButtons } from "../models/types/controller";
 import { MAX_BLUR } from "../models/const";
 
-export async function asyncForEach(array: any[], callback: Function) {
-	for (let index = 0; index < array.length; index++) {
-		await callback(array[index], index, array);
-	}
-}
-
 export function newId() {
 	return `c${Math.random().toString(36).slice(-8)}`;
 }

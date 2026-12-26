@@ -19,6 +19,8 @@
 		scene: Scene;
 		// Passed in for thumbnails/previews (the page param is only set on /obs/overlay/<id> routes).
 		overlayId?: string | undefined;
+		/** Chosen while its scene is on screen: it comes at once. */
+		late?: boolean;
 		children?: import('svelte').Snippet;
 	}
 
@@ -28,6 +30,7 @@
 		preview = false,
 		scene,
 		overlayId = $page.params.overlay,
+		late = false,
 		children
 	}: Props = $props();
 
@@ -37,13 +40,14 @@
 	const animateIn = (node: Element, args: { scene: Scene | undefined }): AnimationConfig => {
 		const { scene } = args;
 		if (!scene) return fly(node, { duration: 0 });
-		return createAnimation(
+		const animation = createAnimation(
 			node,
 			scene.background.animation.in,
 			boardHeight ?? innerHeight,
 			boardWidth ?? innerWidth,
 			SCENE_TRANSITION_DELAY,
 		);
+		return late ? { ...animation, delay: 0 } : animation;
 	};
 	const animateOut = (node: Element, args: { scene: Scene | undefined }): AnimationConfig => {
 		const { scene } = args;
@@ -92,7 +96,8 @@
 {#if preview}
 	<div class="w-full h-full bg-center absolute z-0" {style}>{@render inside()}</div>
 {:else}
-	{#key scene.background}
+	<!-- What it says, not the object: every change in the editor brings a new one, and the background would go for a second. -->
+	{#key `${scene.id} ${JSON.stringify(scene.background)}`}
 		<div in:animateIn|global={{ scene }} out:animateOut|global={{ scene }} class="w-full h-full bg-center absolute z-0" {style}>{@render inside()}</div>
 	{/key}
 {/if}

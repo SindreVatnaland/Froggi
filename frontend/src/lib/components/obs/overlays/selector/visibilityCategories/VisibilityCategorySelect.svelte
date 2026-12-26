@@ -90,23 +90,23 @@
 		},
 		{
 			category: VisibilityCategory.RecentGame1Summary,
-			visible: [LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.RecentGame2Summary,
-			visible: [LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.RecentGame3Summary,
-			visible: [LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.RecentGame4Summary,
-			visible: [LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.RecentGame5Summary,
-			visible: [LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.RankStats,
