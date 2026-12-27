@@ -242,6 +242,11 @@ export enum VisibilityOption {
     RankStatsAfterRankUpdated = "Rank Stats Post Update",
     RankStatsMatchWon = "Rank Stats Match Won",
 
+    // The kind of match and what it does to your rank (see utils/ratingAtStake.ts).
+    GameModeRanked = "Game Mode Ranked",
+    GameModeUnranked = "Game Mode Unranked",
+    GameModeDirect = "Game Mode Direct",
+    RankPredictionKnown = "Rank Prediction Known",
     RankPredictionIsPromotionGame = "Rank Prediction Promotion Game",
     RankPredictionIsDemotionGame = "Rank Prediction Demotion Game",
 
@@ -430,6 +435,7 @@ export enum VisibilityCategory {
     Session = 'Your session',
     InGameState = 'Game',
     InGameNumber = 'Game number',
+    GameMode = 'Game mode',
     MatchStats = 'Set',
     RecentGame = 'Last game',
     RecentGame1Summary = 'Game 1',

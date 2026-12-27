@@ -7,6 +7,7 @@
 	import InGamePlayer1StateVisibilitySelect from './InGamePlayer1StateVisibilitySelect.svelte';
 	import InGamePlayer2StateVisibilitySelect from './InGamePlayer2StateVisibilitySelect.svelte';
 	import DoublesVisibilitySelect from './DoublesVisibilitySelect.svelte';
+	import GameModeVisibilitySelect from './GameModeVisibilitySelect.svelte';
 	import RecentGameVisibilitySelect from './RecentGameVisibilitySelect.svelte';
 	import Game1SummaryVisibilitySelect from './Game1SummaryVisibilitySelect.svelte';
 	import Game2SummaryVisibilitySelect from './Game2SummaryVisibilitySelect.svelte';
@@ -74,6 +75,10 @@
 		{
 			category: VisibilityCategory.Doubles,
 			visible: true,
+		},
+		{
+			category: VisibilityCategory.GameMode,
+			visible: [LiveStatsScene.InGame, LiveStatsScene.PostGame, LiveStatsScene.PostSet].includes($statsScene),
 		},
 		{
 			category: VisibilityCategory.MatchStats,
@@ -167,6 +172,9 @@
 		{/if}
 		{#if shown === VisibilityCategory.Doubles}
 			<DoublesVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.GameMode}
+			<GameModeVisibilitySelect onselect={select} {selectedVisibilityOption} />
 		{/if}
 		{#if shown === VisibilityCategory.MatchStats}
 			<MatchStatsVisibilitySelect onselect={select} {selectedVisibilityOption} />

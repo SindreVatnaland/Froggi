@@ -19,6 +19,7 @@
 		tournament,
 	} from '$lib/utils/store.svelte';
 	import { startggVisibilityOption } from '$lib/utils/tournament';
+	import { withHostResult } from '$lib/utils/gamePredicates';
 	import { getSceneSides } from '$lib/utils/sceneSides.svelte';
 	import { inGameVisibilityOption } from './visibilityConditions/InGameVisibilityOptions.svelte';
 	import { inGamePlayer1VisibilityOption } from './visibilityConditions/InGamePlayer1VisibilityOptions.svelte';
@@ -33,7 +34,7 @@
 	import { sessionVisibilityOption } from './visibilityConditions/SessionVisibilityOptions.svelte';
 	import { matchStatsVisibilityOption } from './visibilityConditions/MatchStatsVisibilityOptions.svelte';
 	import { rankVisibilityOption } from './visibilityConditions/RankVisibilityOptions.svelte';
-	import { rankPredictionVisibilityOption } from './visibilityConditions/RankPredictionVisibilityOptions.svelte';
+	import { ratingVisibilityOption } from '$lib/utils/ratingAtStake';
 	import { strikeVisibilityOption } from './visibilityConditions/StrikeVisibilityOptions.svelte';
 	import { minigameVisibilityOption } from './visibilityConditions/MinigameVisibilityOptions.svelte';
 	import { controllerVisibilityOption } from './visibilityConditions/ControllerVisibilityOptions.svelte';
@@ -57,6 +58,7 @@
 	}: Props = $props();
 
 	const sides = getSceneSides();
+	const lastGame = $derived(withHostResult($postGame, sides.games));
 	/** Every condition holds. One without conditions always shows, and so does everything while it is built. */
 	const holds = () => {
 		const options = dataItem.data.visibility.selectedOptions;
@@ -75,7 +77,7 @@
 				inGamePlayer2VisibilityOption(option, $gameFrame, sides.players) ||
 				doublesVisibilityOption(option, $gameFrame, sides.players, !!$gameSettings?.isTeams, $gameSettings?.stageId) ||
 				matchStatsVisibilityOption(option, $gameScore) ||
-				postGameVisibilityOption(option, sides.players, $currentPlayer, $postGame, $strikeShown, sides.match) ||
+				postGameVisibilityOption(option, sides.players, $currentPlayer, lastGame, $strikeShown, sides.match) ||
 				postGame1SummaryVisibilityOption(
 					option,
 					sides.players,
@@ -107,7 +109,7 @@
 					sides.games,
 				) ||
 				rankVisibilityOption(option, $currentPlayer) ||
-				rankPredictionVisibilityOption(option, $currentPlayer, $gameSettings) ||
+				ratingVisibilityOption(option, $currentPlayer, sides.players, $gameSettings?.matchInfo?.mode) ||
 				sessionVisibilityOption(option, $sessionStats) ||
 				strikeVisibilityOption(option, $strikeShown) ||
 				minigameVisibilityOption(option, $bingoSession, $ironManSession, $minigame, friendPlays) ||

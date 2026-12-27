@@ -102,9 +102,9 @@ export class ElectronPlayersStore {
     setCurrentPlayerRankStats(player: RankedNetplayProfile) {
         const currentPlayer = this.players.find(p => p.connectCode === player.connectCode);
         if (!currentPlayer) return;
+        for (const p of this.players) if (p.rank) p.rank = { ...p.rank, predictedRating: undefined }; // the set is over, for both
         currentPlayer.rank = { current: player, predictedRating: undefined };
         this.messageHandler.sendMessage("CurrentPlayers", this.players as Player[]);
-
     }
 
     initEventListeners() {

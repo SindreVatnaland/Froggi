@@ -14,6 +14,13 @@
 </script>
 
 <SelectOption
+	description="For the box and the words beside it"
+	value={VisibilityOption.RankPredictionKnown}
+	selected={selectedVisibilityOption[VisibilityOption.RankPredictionKnown]}
+	{onselect}
+/>
+
+<SelectOption
 	value={VisibilityOption.RankPredictionIsPromotionGame}
 	selected={selectedVisibilityOption[VisibilityOption.RankPredictionIsPromotionGame]}
 	{onselect}
