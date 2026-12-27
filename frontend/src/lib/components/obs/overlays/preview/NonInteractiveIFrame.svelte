@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { urls } from '$lib/utils/store.svelte';
+	import { MUTED_PAGE } from '$lib/models/const';
 	import { pageScale } from '$lib/utils/pageZoom';
 	import Blurred from '$lib/components/Blurred.svelte';
 
@@ -13,6 +14,8 @@
 		box?: any;
 		zoom?: number | undefined;
 		blur?: number | undefined;
+		/** Web page element: false = no sound from this page (electron/utils/muteFrames.ts knows it by the frame's name). */
+		sound?: boolean | undefined;
 	}
 
 	let {
@@ -23,7 +26,8 @@
 		isElement = false,
 		box = { w: 1, h: 1 },
 		zoom = undefined,
-		blur = undefined
+		blur = undefined,
+		sound = undefined
 	}: Props = $props();
 
 	let isSameOrigin = $derived(!!$urls && (
@@ -48,18 +52,22 @@
 	>
 		{#if scale && src && !src.startsWith('undefined')}
 			<Blurred {blur} stay>
-				<!-- color-scheme: on a dark page (SecondaryOverlay) a see-through web page would get a white ground. -->
-				<iframe
-					class="absolute m-0"
-					style={`color-scheme: normal; transform: scale(${scale}) ;transform-origin: top left; width: ${
-						itemWidth / scale
-					}px; height: ${itemHeight / scale}px;`}
-					{src}
-					{title}
-					allowtransparency={true}
-					allow="autoplay; encrypted-media"
-					sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
-				></iframe>
+				<!-- Turned on or off, the page loads again. -->
+				{#key sound === false}
+					<!-- color-scheme: on a dark page (SecondaryOverlay) a see-through web page would get a white ground. -->
+					<iframe
+						class="absolute m-0"
+						style={`color-scheme: normal; transform: scale(${scale}) ;transform-origin: top left; width: ${
+							itemWidth / scale
+						}px; height: ${itemHeight / scale}px;`}
+						name={sound === false ? MUTED_PAGE : undefined}
+						{src}
+						{title}
+						allowtransparency={true}
+						allow="autoplay; encrypted-media"
+						sandbox="allow-storage-access-by-user-activation allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals"
+					></iframe>
+				{/key}
 			</Blurred>
 		{/if}
 		<div class="absolute inset-0 z-2"></div>

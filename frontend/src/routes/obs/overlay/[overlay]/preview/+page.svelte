@@ -2,7 +2,7 @@
 	import SecondaryOverlay from '$lib/components/obs/overlays/SecondaryOverlay.svelte';
 	import { page } from '$lib/utils/pageStore';
 	import { LiveStatsScene } from '$lib/models/enum';
-	import { overlays, currentMatch, recentGames, currentPlayers, gameFrame, gameScore, gameSettings, gameState, liveFightStats, postGame, previewFrozen, previewTestAnimation } from '$lib/utils/store.svelte';
+	import { isElectron, overlays, currentMatch, recentGames, currentPlayers, gameFrame, gameScore, gameSettings, gameState, liveFightStats, postGame, previewFrozen, previewTestAnimation } from '$lib/utils/store.svelte';
 	import { InGameState } from '$lib/models/enum';
 	import type { PreviewOption } from '$lib/models/types/overlay';
 	import type { PreviewState } from '$lib/models/types/slippiData';
@@ -51,11 +51,18 @@
 	let showControls = $derived($page.url.searchParams.has('controls'));
 	// ?bg=<HUD reference id> draws that game screenshot behind the overlay (centered cover = center crop).
 	let bgRef = $derived(HUD_REFERENCES.find((r) => r.id === (option?.background ?? $page.url.searchParams.get('bg'))));
-	let width = $derived(option ? innerWidth / option.focus.w : undefined);
-	let height = $derived(option ? innerHeight / option.focus.h : undefined);
-	let zoom = $derived(option && width && height ? `width: ${width}px; height: ${height}px; transform: translate(${-option.focus.x * width}px, ${-option.focus.y * height}px)` : '');
+	/** Opened in a browser ("Open live preview" in an AI app): it keeps its shape, on a dark ground, as on any other screen (SecondaryOverlay). A frame and a picture have its shape already. */
+	const alone = window === window.top && !$isElectron && !$page.url.searchParams.has('picture');
+	onMount(() => void (alone && (document.documentElement.style.colorScheme = 'dark')));
+	let shape = $derived($overlays?.[$page.params.overlay]?.aspectRatio ?? { width: 16, height: 9 });
+	let width = $derived(option ? innerWidth / option.focus.w : alone ? Math.min(innerWidth, (innerHeight * shape.width) / shape.height) : undefined);
+	let height = $derived(option ? innerHeight / option.focus.h : width && (width * shape.height) / shape.width);
+	let place = $derived(!width || !height ? [] : option ? [-option.focus.x * width, -option.focus.y * height] : [(innerWidth - width) / 2, (innerHeight - height) / 2]);
+	let zoom = $derived(place.length ? `width: ${width}px; height: ${height}px; transform: translate(${place[0]}px, ${place[1]}px)` : '');
 	watch(() => stateReady && !!$overlays?.[$page.params.overlay], (ready) => {
-		if (ready) setTimeout(() => ((window as unknown as { __froggiReady?: boolean }).__froggiReady = true), 1500);
+		if (!ready) return;
+		if (parent !== window) parent.postMessage('froggi-preview', '*'); // the view in an AI app (mcp/tools/overlayPreviewView.ts) shows this page once it answers
+		setTimeout(() => ((window as unknown as { __froggiReady?: boolean }).__froggiReady = true), 1500);
 	});
 </script>
 

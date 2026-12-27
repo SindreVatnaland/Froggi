@@ -4,11 +4,14 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { COL } from '$lib/models/const';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
-	import { flowTexts, isElectron, urls } from '$lib/utils/store.svelte';
+	import { flowTexts, isElectron, sharedValues, urls } from '$lib/utils/store.svelte';
 	import TextElement from '../element/TextElement.svelte';
 	import Blurred from '$lib/components/Blurred.svelte';
 	import NonInteractiveIFrame from '../preview/NonInteractiveIFrame.svelte';
 	import { textKey } from '$lib/utils/highlightReel';
+	import { keyWords } from '$lib/components/flows/keyText';
+	import { fillTemplate } from '$lib/utils/flowEngine';
+	import { sharedTokens, withoutBraces } from '$lib/utils/sharedValues';
 	import { isVideoFile } from '$lib/utils/overlayAssets';
 
 	interface Props {
@@ -28,6 +31,11 @@
 	let name = $derived(textKey(dataItem?.data.text?.key));
 	// In the editor its name stands in for a text no flow wrote yet.
 	let flowText = $derived($flowTexts[name] || dataItem?.data.string || (defaultPreview ? name : ''));
+	/** "Peak: {{state.me.peakRating}}" with the values of now (Stream → Automation → Values). In the editor their names stand in for a text without any. */
+	let text = $derived.by(() => {
+		const written = dataItem?.data.string ?? '';
+		return withoutBraces(fillTemplate(written, sharedTokens($sharedValues), '')) || (defaultPreview ? keyWords(written) : '');
+	});
 	let url = $derived($isElectron ? $urls?.localResource : $urls?.externalResource);
 	let imageCss = $derived(dataItem?.data.advancedStyling ? dataItem?.data.css.customImage : '');
 	let fit = $derived(dataItem?.data.image.objectFit ?? 'contain');
@@ -36,11 +44,11 @@
 </script>
 
 {#if dataItem?.elementId === CustomElement.CustomString}
-	<TextElement {style} {dataItem}>
-		{dataItem?.data.string}
-	</TextElement>
-{:else if dataItem?.elementId === CustomElement.FlowText}
 	<!-- Any length: each text is fitted anew. -->
+	{#key text}
+		<TextElement {style} {dataItem}>{text}</TextElement>
+	{/key}
+{:else if dataItem?.elementId === CustomElement.FlowText}
 	{#key flowText}
 		<TextElement {style} {dataItem}>{flowText}</TextElement>
 	{/key}
@@ -97,6 +105,7 @@
 		isElement={true}
 		box={dataItem[COL]}
 		zoom={dataItem.data.zoom}
+		sound={dataItem.data.sound}
 		blur={style.blur}
 	/>
 {/if}

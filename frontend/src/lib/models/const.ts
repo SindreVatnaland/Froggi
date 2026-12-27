@@ -19,5 +19,8 @@ export const MODAL_CLOSE_MS = 400;
 export const SCENE_TRANSITION_DELAY = 1000
 export const ELEMENT_TRANSITION_LIMIT = 5000
 
+/** The name of a frame whose page makes no sound: a Web page element with its sound off (electron/utils/muteFrames.ts). */
+export const MUTED_PAGE = 'froggi-muted';
+
 /** The most an element or a background picture can be blurred, in pixels of an overlay 1920 wide. */
 export const MAX_BLUR = 50;

@@ -100,6 +100,8 @@ export interface ElementPayload {
 	url: string | undefined;
 	/** Web page element, in percent: 100 = the page as in an OBS source of that size (utils/pageZoom.ts). Missing in older ones. */
 	zoom?: number;
+	/** Web page element: false = its page makes no sound in Froggi's own windows. Missing = on. */
+	sound?: boolean;
 	textStroke: Stroke;
 	transform: CssTransform;
 	visibility: VisibilityAnimations;
@@ -124,6 +126,8 @@ export interface ElementPayload {
 	text?: { key: string };
 	/** Highlight Replay element (2101): the flow list it plays (items with replay, startFrame, endFrame). */
 	replay?: { list: string };
+	/** Highlight Replay (2101): "stage" = a still picture of the whole stage, as far as the moving camera goes; unset = the camera follows the players. */
+	camera?: 'players' | 'stage';
 	/** Elements that draw the game (2101, 3201, 3202): what players hold, throw and do. "own" = the drawings' own colors
 	 *  (fire orange, bolts yellow); unset = the player's color. */
 	effectColors?: 'player' | 'own';

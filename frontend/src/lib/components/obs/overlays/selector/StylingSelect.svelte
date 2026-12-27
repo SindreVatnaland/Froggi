@@ -16,7 +16,7 @@
 	import CodeInput from '$lib/components/input/CodeInput.svelte';
 	import ShadowSelect from './ShadowSelect.svelte';
 	import BlurInput from './BlurInput.svelte';
-	import { assetPacks, electronEmitter, flows, overlays, previewTestAnimation, statsScene } from '$lib/utils/store.svelte';
+	import { assetPacks, electronEmitter, flows, overlays, previewTestAnimation, sharedValues, statsScene } from '$lib/utils/store.svelte';
 	import AnimationInput, { ANIMATION_NAMES } from '$lib/components/input/AnimationInput.svelte';
 	import FontSelect from './FontSelect.svelte';
 	import { getNewElementPayload } from '../edit/OverlayHandler.svelte';
@@ -33,6 +33,11 @@
 	import { page } from '$lib/utils/pageStore';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import { textKey } from '$lib/utils/highlightReel';
+	import KeyField from '$lib/components/flows/KeyField.svelte';
+	import StateKeysModal from '$lib/components/flows/StateKeysModal.svelte';
+	import { PLAIN_NAMES, type KeyNames } from '$lib/components/flows/keyText';
+	import { resolveIndexKey } from '$lib/utils/flowList';
+	import { sharedTokens } from '$lib/utils/sharedValues';
 	import WarningList from '../WarningList.svelte';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
 	import { STAGE_VIEWS, getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
@@ -152,7 +157,7 @@
 	const keysOf = (kind: 'media' | 'replay' | 'text', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors', 'stageBehind'];
+	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors', 'stageBehind', 'camera', 'sound'];
 	const saveStyle = () => {
 		// Your own font belongs to this element, so it stays here.
 		const family = payload.font.family === selectedItemId ? undefined : payload.font.family;
@@ -210,6 +215,17 @@
 	let overlay = $derived($overlays[$page.params.overlay]);
 	let scene = $derived(overlay?.[$statsScene]);
 	let filledKeys = $derived(flowVideoKeys($flows));
+	// A text can hold the values of the page Values.
+	let textField: KeyField = $state()!;
+	let valuesOpen = $state(false);
+	let valueNames: KeyNames = $derived.by(() => {
+		const tokens = sharedTokens($sharedValues);
+		return {
+			...PLAIN_NAMES,
+			known: (key) => resolveIndexKey(key, tokens) in tokens,
+			keyOf: (name) => Object.keys(tokens).find((key) => PLAIN_NAMES.label(key).toLowerCase() === name.toLowerCase()),
+		};
+	});
 	let itemWarnings = $derived(sceneWarnings(scene, filledKeys)[selectedItemId] ?? []);
 	let triggerElements = $derived([
 		{ value: SELF, label: 'This element' },
@@ -242,7 +258,9 @@
 {#if hasContent}
 	<Part name="Content" value={playerChoices.find((o) => o.value === playerChoice)?.label ?? ''} open>
 		{#if selectedElementId === CustomElement.CustomString}
-			<label class="prop"><span>Text</span><input class="field" type="text" bind:value={payload.string} /></label>
+			<div class="prop"><span>Text</span><KeyField bind:this={textField} bind:value={payload.string} names={valueNames} placeholder="Your text" /></div>
+			<button class="btn-quiet self-start" onclick={() => (valuesOpen = true)}>Insert a value</button>
+			<StateKeysModal bind:open={valuesOpen} sharedOnly names={valueNames} onpick={(key) => textField.field.insert(key)} onclose={() => textField.field.focus()} />
 		{:else if selectedElementId === CustomElement.FlowText}
 			<label class="prop"><span>Named</span><input class="field" list="text-keys" value={textKey(payload.text?.key)} onchange={(e) => (payload.text = { key: textKey(e.currentTarget.value) })} /></label>
 			<datalist id="text-keys">{#each keysOf('text', filledKeys) as key}<option value={key}></option>{/each}</datalist>
@@ -251,6 +269,8 @@
 			<!-- An alert box's address is a key to it: painted over in pictures. -->
 			<label class="prop"><span>Web page</span><input class="field" type="text" placeholder="https://" data-secret bind:value={payload.url} /></label>
 			<NumberInput label="Zoom, %" min={10} max={500} step={10} value={zoom} onchange={(zoom) => (payload.zoom = zoom)} />
+			<label class="prop"><span>Sound</span><input type="checkbox" class="switch" checked={payload.sound !== false} onchange={(e) => (payload.sound = e.currentTarget.checked)} /></label>
+			{#if payload.sound === false}<p class="note">In OBS, use its audio mixer.</p>{/if}
 		{:else if selectedElementId === CustomElement.PostGameHighlightVideo}
 			<div class="choices">
 				<button class="choice" aria-pressed={media.source !== 'file'} onclick={() => setMedia({ source: 'key' })}>From a flow</button>
@@ -267,7 +287,7 @@
 				{#if !media.file}<p class="note">A picture, or a video up to 50 MB</p>{/if}
 			{:else}
 				<label class="prop"><span>Named</span><input class="field" list="media-keys" value={media.key ?? 'game'} onchange={(e) => setMedia({ key: e.currentTarget.value.trim() || 'game' })} /></label>
-				<datalist id="media-keys">{#each keysOf('media', filledKeys) as key}<option value={key}></option>{/each}</datalist>
+				<datalist id="media-keys">{#each keysOf('media', filledKeys).filter((name) => !name.includes(',')) as key}<option value={key}></option>{/each}</datalist>
 			{/if}
 			<label class="prop">
 				<span>Fit</span>
@@ -286,6 +306,10 @@
 				<input class="field" list="flow-lists" value={payload.replay?.list ?? 'slippiReplayHighlights'} onchange={(e) => (payload.replay = { list: e.currentTarget.value.trim() || 'slippiReplayHighlights' })} />
 			</label>
 			<datalist id="flow-lists">{#each keysOf('replay', filledKeys) as key}<option value={key}></option>{/each}</datalist>
+			<Select label="Camera" selected={payload.camera ?? 'players'} onchange={(camera) => (payload.camera = camera)}>
+				<option value="players">Follows the players</option>
+				<option value="stage">Whole stage</option>
+			</Select>
 		{:else if selectedElementId === CustomElement.CustomImage}
 			<FileUpload fileName={selectedItemId} directory="image" label="Picture" acceptedExtensions={[...PICTURES, 'mp4', 'webm']} onchange={(name) => (payload.image.name = name)} />
 		{/if}

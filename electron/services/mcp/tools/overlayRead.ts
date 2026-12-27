@@ -9,8 +9,14 @@ import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay'
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
 import { GAME_HUD_GUIDES, HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
+import { nativeImage } from 'electron';
+import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { SCENE_NAMES } from '../../../../frontend/src/lib/utils/flowProblems';
+import { overlayPicture } from '../../../utils/overlayPicture';
+import type { McpCaller } from '../mcpTokens';
+import { PREVIEW_HTML } from './overlayPreviewView';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -22,44 +28,17 @@ const LOOPBACK_ORIGINS = [`http://127.0.0.1:${BACKEND_PORT}`, `http://localhost:
 const PREVIEW_UI_URI = 'ui://froggi/overlay-preview';
 const loopbackUrls = (overlayId: string, statsScene?: string, background?: string) => ({
 	previewUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}/preview?controls${statsScene ? `&scene=${statsScene}` : ''}${background ? `&bg=${background}` : ''}`,
-	editUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}?edit`,
+	editUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}?edit${statsScene ? `&scene=${statsScene}` : ''}`,
 });
 
-// MCP App (ui:// resource) for clients that render MCP Apps (e.g. Claude Desktop): a sandboxed view
-// that iframes the loopback preview page. Hand-rolled postMessage JSON-RPC — no SDK needed.
-const PREVIEW_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-html,body{margin:0;background:transparent;font:13px system-ui,sans-serif;color:#888}
-#wrap{position:relative;width:100%;background:#111;border-radius:6px;overflow:hidden}
-iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-#bar{display:flex;justify-content:space-between;align-items:center;padding:6px 2px}
-a{color:#4ade80;cursor:pointer}
-</style></head><body>
-<div id="wrap"><iframe id="f" title="Froggi overlay preview"></iframe></div>
-<div id="bar"><span id="t">Waiting for Froggi…</span><a id="e" hidden>Open in editor ↗</a></div>
-<script>
-let id = 0; const pending = {};
-const send = (m) => window.parent.postMessage(m, '*');
-const request = (method, params) => new Promise((res) => { const i = ++id; pending[i] = res; send({ jsonrpc: '2.0', id: i, method, params }); });
-const size = () => send({ jsonrpc: '2.0', method: 'ui/notifications/size-changed', params: { width: document.body.scrollWidth, height: document.body.scrollHeight } });
-function show(d) {
-	if (!d || !d.previewUrl) return;
-	const a = d.aspectRatio || { width: 16, height: 9 };
-	document.getElementById('wrap').style.aspectRatio = a.width + '/' + a.height;
-	document.getElementById('f').src = d.previewUrl;
-	document.getElementById('t').textContent = (d.title || 'Overlay') + (d.statsScene ? ' · ' + d.statsScene : '');
-	const e = document.getElementById('e'); e.hidden = false;
-	e.onclick = () => request('ui/open-link', { url: d.editUrl }).catch(() => window.open(d.editUrl, '_blank'));
-	setTimeout(size, 50);
+/** Claude hands a view an answer of up to about 150,000 characters; as base64 this is 120,000. */
+const MAX_PICTURE = 90_000;
+function smallJpeg(png: Buffer) {
+	const picture = nativeImage.createFromBuffer(png);
+	let jpeg = picture.toJPEG(85);
+	for (const quality of [70, 50, 30]) if (jpeg.length > MAX_PICTURE) jpeg = picture.toJPEG(quality);
+	return jpeg;
 }
-window.addEventListener('message', (ev) => {
-	const m = ev.data; if (!m || m.jsonrpc !== '2.0') return;
-	if (m.id && pending[m.id]) { pending[m.id](m.result); delete pending[m.id]; return; }
-	if (m.method === 'ui/notifications/tool-result') show(m.params && m.params.structuredContent);
-});
-window.addEventListener('resize', size);
-request('ui/initialize', { protocolVersion: '2025-06-18', appCapabilities: {}, appInfo: { name: 'froggi-overlay-preview', version: '1.0.0' } })
-	.then(() => { send({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }); size(); });
-</script></body></html>`;
 
 function summarizeOverlay(overlay: Record<string, unknown> & { id: string; title: string; isDemo: boolean; aspectRatio: unknown; deletedAt?: string | null; aiNote?: string | null }) {
 	const scenes: Record<string, { layers: number; items: number; active: boolean; fallback?: string; showsInstead?: string }> = {};
@@ -78,12 +57,12 @@ function summarizeOverlay(overlay: Record<string, unknown> & { id: string; title
 	return { id: overlay.id, title: overlay.title, isDemo: overlay.isDemo, aspectRatio: overlay.aspectRatio, deletedAt: overlay.deletedAt ?? undefined, aiNote: overlay.aiNote || undefined, scenes };
 }
 
-export function registerOverlayReadTools(server: McpServer) {
+export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 'app') {
 	const uiMeta = { ui: { csp: { frameDomains: LOOPBACK_ORIGINS }, prefersBorder: false } };
 	server.registerResource(
 		'overlay_preview',
 		PREVIEW_UI_URI,
-		{ description: 'Live preview of a Froggi overlay (loopback iframe)', mimeType: 'text/html;profile=mcp-app', _meta: uiMeta },
+		{ description: 'Preview of a Froggi overlay: a picture that renews itself, with links to the live preview and the editor', mimeType: 'text/html;profile=mcp-app', _meta: uiMeta },
 		async () => ({ contents: [{ uri: PREVIEW_UI_URI, mimeType: 'text/html;profile=mcp-app', text: PREVIEW_HTML, _meta: uiMeta }] }),
 	);
 
@@ -128,7 +107,6 @@ export function registerOverlayReadTools(server: McpServer) {
 				},
 			];
 			if (file) {
-				const { nativeImage } = await import('electron');
 				let img = nativeImage.createFromPath(file);
 				if (keep < 1) {
 					const { width, height } = img.getSize();
@@ -146,37 +124,53 @@ export function registerOverlayReadTools(server: McpServer) {
 	server.registerTool(
 		'test_overlay_animation',
 		{
-			description: 'Replay element animations in every open preview of an overlay (the show_overlay_preview view, or a preview page in a browser) — for the user\'s preview. Plays each element\'s animation-trigger out→in and, for elements with visibility animations, hides then shows them. Pass itemId to animate one element (ids from list_elements), or omit for all. Use it after adding animations so the user can see them; the preview also has a "▶ Test animations" button.',
+			description: 'Replay element animations in every open live preview of an overlay (in Froggi\'s own chat, or previewUrl of show_overlay_preview in a browser) — for the user\'s preview. Plays each element\'s animation-trigger out→in and, for elements with visibility animations, hides then shows them. Pass itemId to animate one element (ids from list_elements), or omit for all. Use it after adding animations so the user can see them; the preview also has a "▶ Test animations" button.',
 			inputSchema: { overlayId: z.string(), itemId: z.string().optional() },
 		},
 		async ({ overlayId, itemId }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
 			mcpContext.messageHandler!.sendMessage('PreviewTestAnimation', overlayId, itemId);
-			return text(`Replaying ${itemId ? `element ${itemId}` : 'all element'} animations in open previews of "${overlay.title}". If the user has no preview open, call show_overlay_preview first.`);
+			return text(`Replaying ${itemId ? `element ${itemId}` : 'all element'} animations in open previews of "${overlay.title}". If the user has none open, call show_overlay_preview and give them previewUrl first.`);
 		},
 	);
 
 	server.registerTool(
 		'show_overlay_preview',
 		{
-			description: 'Show a live preview of an overlay inside the chat (clients that support MCP Apps render it as an embedded view of Froggi on this machine). Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it follows the live game state, which shows the waiting/menu scene while Dolphin is idle. If the client cannot render the view, give the user editUrl (opens Froggi\'s editor in a browser on this machine) and previewUrl as links. Both are loopback-only. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-4x3-no-hud" when the overlay stands beside a 4:3 game or replaces the game HUD) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically.',
+			description: (caller === 'app'
+				? 'Show the user an overlay in the chat. Apps that show MCP Apps (Claude Desktop and others) draw a view with a picture of it that renews itself after every change, and buttons for the live preview and the editor; you get the same picture (black = nothing is there, the game or the stream shows through). The picture stands still: previewUrl is the live preview, with animations, and editUrl Froggi\'s editor. Both open only on this computer. If you have a browser pane of your own (Claude Code), open previewUrl in it; if the app shows no view, give the user both as links.'
+				: 'Show the user the live preview of an overlay in this chat, with its animations.')
+				+ ' Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it is the scene Froggi shows right now, the waiting/menu scene while Dolphin is idle. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-4x3-no-hud" when the overlay stands beside a 4:3 game or replaces the game HUD) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically. For a moment of a real game use capture_overlay_screenshot.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]).optional(),
 				background: z.string().optional().describe('HUD reference id to draw behind the overlay'),
+				known: z.string().optional().describe('Only for the view itself: the version it already shows. Leave it out.'),
 			},
-			_meta: { ui: { resourceUri: PREVIEW_UI_URI } },
+			_meta: { ui: { resourceUri: PREVIEW_UI_URI }, 'ui/resourceUri': PREVIEW_UI_URI }, // the second one is for older apps
 		},
-		async ({ overlayId, statsScene, background }) => {
+		async ({ overlayId, statsScene, background, known }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
 			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
-			const data = { overlayId, title: overlay.title, statsScene, aspectRatio: overlay.aspectRatio, ...loopbackUrls(overlayId, statsScene, background) };
-			return {
-				content: [{ type: 'text' as const, text: `Preview of "${overlay.title}"${statsScene ? ` (${statsScene})` : ''}: ${data.previewUrl}\nEdit in browser: ${data.editUrl}` }],
-				structuredContent: data,
-			};
+			const asked = (statsScene as LiveStatsScene | undefined) ?? mcpContext.storeLiveStats?.getStatsScene() ?? LiveStatsScene.Menu;
+			const scene = shownScene(overlay, asked) ?? asked; // as on stream
+			const caption = `${overlay.title}, ${SCENE_NAMES[scene]}`;
+			const data = { overlayId, title: overlay.title, caption, statsScene, background, aspectRatio: overlay.aspectRatio, ...loopbackUrls(overlayId, statsScene, background) };
+			const links = `Preview of "${overlay.title}" (${scene}): ${data.previewUrl}\nEdit in browser: ${data.editUrl}`;
+			const version = createHash('sha1').update(JSON.stringify([overlay, scene, background])).digest('hex').slice(0, 12);
+			// Froggi's own chat shows the live page.
+			if (caller !== 'app' || known === version) return { content: [{ type: 'text' as const, text: links }], structuredContent: { ...data, version } };
+			try {
+				const { png } = await overlayPicture(`${overlayId}/preview?${new URLSearchParams({ scene, ...(background && { bg: background }) })}`, overlay.aspectRatio, { longSide: 960, transparent: true });
+				return {
+					content: [{ type: 'text' as const, text: links }, { type: 'image' as const, data: smallJpeg(png).toString('base64'), mimeType: 'image/jpeg' }],
+					structuredContent: { ...data, version },
+				};
+			} catch (err) {
+				return { content: [{ type: 'text' as const, text: `${links}\nNo picture this time: ${(err as Error).message}` }], structuredContent: data };
+			}
 		},
 	);
 
