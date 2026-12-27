@@ -9,7 +9,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { electronEmitter, highlightFrames, replayLists, serverClockOffset } from '$lib/utils/store.svelte';
-	import { framesKey, type ReplayListItem } from '$lib/utils/highlightReel';
+	import { framesKey, type ReplayList, type ReplayListItem } from '$lib/utils/highlightReel';
 	import { SELF, hasTriggerAnimation, triggerAnimations } from '$lib/utils/elementTriggers';
 	import { toViewerState, type ViewerFrame, type ViewerPlayerState, type ViewerSettings } from '$lib/utils/viewer/renderData';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
@@ -24,14 +24,16 @@
 		style: GridContentItemStyle;
 		/** Overlay list / thumbnail renders: nothing. */
 		preview?: boolean;
+		/** Shown instead of a flow's list (the page Highlights). */
+		own?: ReplayList;
 	}
 
-	let { dataItem, style, preview = false }: Props = $props();
+	let { dataItem, style, preview = false, own }: Props = $props();
 
 	const AHEAD = 2;
 
 	let name = $derived((dataItem?.data?.replay?.list ?? '').trim() || 'slippiReplayHighlights');
-	let list = $derived($replayLists[name]);
+	let list = $derived(own ?? $replayLists[name]);
 	let items = $derived(list?.items ?? []);
 	/** An animation replays this element when what it shows changes (e.g. the default fade): then a copy
 	 *  keeps its own highlight to the end and the next copy shows the next one — a clean cross-fade. */
@@ -145,7 +147,7 @@
 		clearInterval(listRetry);
 	});
 
-	watch(() => name, () => { if (!preview) $electronEmitter.emit('ReplayListRequest', name); });
+	watch(() => name, () => { if (!preview && !own) $electronEmitter.emit('ReplayListRequest', name); });
 	// Also right away: a copy mounted by an animation shows the right highlight from its first render.
 	watch(() => [list, $highlightFrames], () => { if (!preview) update(); });
 </script>
@@ -156,7 +158,7 @@
 		<Blurred blur={style.blur}>
 		{#if stageBehind}<StageBehind stageId={settings.stageId} />{/if}
 		{#key shownKey}
-			<GameStateRender {settings} {frame} {getStateOnFrame} camera="live" fit="cover" ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:ending />
+			<GameStateRender {settings} {frame} {getStateOnFrame} camera={dataItem?.data?.camera === 'stage' ? 'still' : 'live'} ownColors={dataItem?.data?.effectColors === 'own'} lastFrame={frames.at(-1)?.frame ?? null} stageEdge={!!stageColor} bind:ending />
 		{/key}
 		<!-- Context for the moment: players centred with percent + stocks, the timer and its last-5-seconds countdown -->
 		<LiveHud {settings} {frame} showScore={false} showNames={false} />

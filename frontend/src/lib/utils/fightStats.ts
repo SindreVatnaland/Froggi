@@ -1,4 +1,4 @@
-import type { FrameEntryType } from '../models/types/slippiTypes';
+import type { FrameEntryType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { playerKey, type TeamsPlayer } from './teams';
 
 /**
@@ -8,6 +8,7 @@ import { playerKey, type TeamsPlayer } from './teams';
  *  - kos / koPercent: KOs scored and the victims' summed percent at death → avg KO %
  *  - deaths / deathPercent: own deaths (incl. SDs) and summed percent at death → avg death %
  * Game = current game; match = finished games of the set + the current game.
+ * Stocks that everybody throws away to get to the last one don't count (`playedFrom`).
  */
 export interface FightStats {
 	damage: number;
@@ -25,6 +26,9 @@ export interface LiveFightStats {
 }
 
 export const emptyFightStats = (): FightStats => ({ damage: 0, kos: 0, koPercent: 0, deaths: 0, deathPercent: 0 });
+
+/** Doubles: a teammate who was out took this stock (Start). Nobody scored it: its owner plays on. States up to 13 are dying and coming back. */
+export const gaveStock = (post: PostFrameUpdateType) => (post.actionStateId ?? 0) > 13;
 
 const add = (a: FightStats, b: FightStats): FightStats => ({
 	damage: a.damage + b.damage,
@@ -57,6 +61,9 @@ export class FightStatsTracker {
 	private lossFrame = new Map<number, number>();
 	private stockSeconds: number[] = [];
 	private finishedStockSeconds: number[] = [];
+	/** Offline a tie is often settled with an ordinary game, where only the last stock counts: everybody throws away the ones before it.
+	 *  The frame it began on. Not where somebody had dealt 50 % by then: these stocks were played. */
+	playedFrom: number | undefined;
 
 	/** Current game, keyed by player. */
 	get game(): FightStatsByPlayer {
@@ -69,12 +76,7 @@ export class FightStatsTracker {
 	startGame(players: (TeamsPlayer | null | undefined)[], isTeams: boolean, newSet: boolean) {
 		this.finished = newSet ? {} : this.match();
 		this.finishedStockSeconds = newSet ? [] : [...this.finishedStockSeconds, ...this.stockSeconds];
-		this.stockSeconds = [];
-		this.lossFrame.clear();
-		this.byIndex.clear();
-		this.last.clear();
-		this.lastAttacker.clear();
-		this.pending.clear();
+		this.clearGame();
 		this.teams = isTeams;
 		this.setPlayers(players);
 	}
@@ -86,11 +88,17 @@ export class FightStatsTracker {
 
 	/** Forget the current game (between games, after loading games into the set). */
 	clearGame() {
-		this.stockSeconds = [];
+		this.forget();
 		this.lossFrame.clear();
-		this.byIndex.clear();
 		this.players.clear();
 		this.last.clear();
+		this.playedFrom = undefined;
+	}
+
+	/** What was counted in the current game. */
+	private forget() {
+		this.stockSeconds = [];
+		this.byIndex.clear();
 		this.lastAttacker.clear();
 		this.pending.clear();
 	}
@@ -124,7 +132,7 @@ export class FightStatsTracker {
 
 	/** Feed a frame (frames may be skipped). Returns true when any stat changed. */
 	frame(frame: FrameEntryType | null | undefined): boolean {
-		let changed = false;
+		let changed = false, lost = false;
 		for (const [index, data] of Object.entries(frame?.players ?? {})) {
 			const post = data?.post;
 			if (!post || post.stocksRemaining == null) continue;
@@ -145,7 +153,7 @@ export class FightStatsTracker {
 			}
 			if (!prev) continue;
 
-			if (now.stocks < prev.stocks) {
+			if (now.stocks < prev.stocks && !(this.teams && gaveStock(post))) {
 				if (frame?.frame != null) {
 					this.stockSeconds.push(Math.max(0, frame.frame - (this.lossFrame.get(victim) ?? 0)) / 60);
 					this.lossFrame.set(victim, frame.frame);
@@ -164,7 +172,7 @@ export class FightStatsTracker {
 				}
 				this.pending.delete(victim);
 				this.lastAttacker.delete(victim);
-				changed = true;
+				changed = lost = true;
 			} else if (now.stocks === prev.stocks && now.percent > prev.percent) {
 				const delta = now.percent - prev.percent;
 				const attacker = this.attackerOf(victim, post.lastHitBy);
@@ -175,6 +183,10 @@ export class FightStatsTracker {
 					this.pending.set(victim, (this.pending.get(victim) ?? 0) + delta);
 				}
 			}
+		}
+		if (lost && [...this.last.values()].every((p) => p.stocks === 1) && [...this.byIndex.values()].every((s) => s.damage < 50)) {
+			this.forget();
+			this.playedFrom = frame?.frame ?? undefined;
 		}
 		return changed;
 	}
@@ -189,9 +201,11 @@ export class FightStatsTracker {
 }
 
 /** Fight stats of a finished game from its frames — the same rules as live (for games loaded into a set). */
-export function fightStatsFromFrames(players: (TeamsPlayer | null | undefined)[], isTeams: boolean, frames: Record<number, FrameEntryType>): FightStatsByPlayer {
+export const fightStatsFromFrames = (...game: Parameters<typeof trackGame>): FightStatsByPlayer => trackGame(...game).game;
+
+export function trackGame(players: (TeamsPlayer | null | undefined)[], isTeams: boolean, frames: Record<number, FrameEntryType>): FightStatsTracker {
 	const t = new FightStatsTracker();
 	t.startGame(players, isTeams, true);
 	for (const key of Object.keys(frames).map(Number).sort((a, b) => a - b)) t.frame(frames[key]);
-	return t.game;
+	return t;
 }

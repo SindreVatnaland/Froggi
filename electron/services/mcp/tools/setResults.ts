@@ -4,7 +4,7 @@ import { mcpContext } from '../mcpContext';
 import { CHARACTER_NAMES_BY_ID, STAGE_NAMES_BY_ID } from '../../webhookService';
 import type { StartggResult, StartggSet } from '../../../../frontend/src/lib/models/types/startgg';
 import { gameByHand, portsOnStream, settingsByHand } from '../../../../frontend/src/lib/utils/gameByHand';
-import { findSettingsPlayer, getWinnerSide } from '../../../../frontend/src/lib/utils/gamePredicates';
+import { findSettingsPlayer, gameKind, getWinnerSide } from '../../../../frontend/src/lib/utils/gamePredicates';
 import { sidesOf } from '../../../../frontend/src/lib/utils/sides';
 import { SET_CALLED, SET_DONE, SET_STARTED, plainTag, resultOf, resultWords } from '../../../../frontend/src/lib/utils/startgg';
 import { setWinnerOf } from '../../../../frontend/src/lib/utils/strikeStageStatus';
@@ -51,10 +51,10 @@ async function currentSet() {
 		},
 		...(set.phase === 'lobby' && { playersOnStream: two }),
 		games: list.map((game, i) => {
-			const side = getWinnerSide(game, list);
+			const side = getWinnerSide(game, list), kind = gameKind(list, i);
 			const [one, other] = sidesOf(game);
 			return {
-				game: i + 1, winner: side === undefined ? null : two[side], ...(side === undefined && { doesNotCount: true }),
+				game: i + 1, winner: side === undefined ? null : two[side], ...(side === undefined && { doesNotCount: true }), ...(kind && { kind }),
 				stage: STAGE_NAMES_BY_ID[game.settings?.stageId ?? -1] ?? null,
 				characters: [one, other].map((players) => (players ?? []).map((p) => CHARACTER_NAMES_BY_ID[p.characterId ?? -1] ?? null).join(' & ')),
 				...(game.isMock && { addedByHand: true }),
@@ -84,7 +84,7 @@ export function registerSetReadTools(server: McpServer) {
 		'get_current_set',
 		{
 			description:
-				'The set that is played in Froggi (players, score, best of, every game with its number, winner, stage and characters; minigameOnStream = a match of Bingo or Iron Man is on stream instead) and, when start.gg is connected, its next and its last finished matches with their matchId and result. player = only the matches of this person on start.gg, also older ones. Call it before correct_set and correct_startgg_result.',
+				'The set that is played in Froggi (players, score, best of, every game with its number, winner, stage and characters, and kind when it was a tie or the tiebreaker that settled it; minigameOnStream = a match of Bingo or Iron Man is on stream instead) and, when start.gg is connected, its next and its last finished matches with their matchId and result. player = only the matches of this person on start.gg, also older ones. Call it before correct_set and correct_startgg_result.',
 			inputSchema: { player: z.string().max(60).optional().describe('A part of a player\'s or team\'s name, to find their matches on start.gg') },
 		},
 		async ({ player }) => {

@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { at, closeAll, FALCO, FOX, froggi, game, mango, MARTH, SHEIK, stranger, zain } from './helpers/setHarness';
+import { gameKind } from '../../frontend/src/lib/utils/gamePredicates';
 import { gameData } from '../../frontend/src/lib/utils/startgg';
 import { winnersKnown } from '../../frontend/src/lib/utils/strikeSides';
 
@@ -306,7 +307,7 @@ describe('Who is Player 1', () => {
 describe('Doubles', () => {
 	const TEAMS = { names: ['Red Bulls', 'Blue Whales'], tags: { p1: ['Mango', 'Zain'], p2: ['Hbox', 'Plup'] } };
 	/** Red Bulls (Fox + Sheik) sit on ports 3 and 4. */
-	const doubles = (winner: number, stage = 31) => game(winner, { stage, players: [at(1, MARTH, 1), at(2, FALCO, 1), at(3, FOX, 0), at(4, SHEIK, 0)] });
+	const doubles = (winner: number, stage = 31, end?: 'warmup') => game(winner, { stage, end, players: [at(1, MARTH, 1), at(2, FALCO, 1), at(3, FOX, 0), at(4, SHEIK, 0)] });
 	const start = async () => {
 		const f = await froggi();
 		await f.emit('StartSet', 'Red Bulls', 'Blue Whales', 3, true, 'doubles', TEAMS, 'Winners Final');
@@ -325,6 +326,17 @@ describe('Doubles', () => {
 		expect([f.stream(), f.winners()]).toEqual([[1, 1], ['Red Bulls', 'Blue Whales']]);
 	});
 
+	it('a warm-up that somebody quits counts nowhere, as in singles: on stream, in the set, for start.gg', async () => {
+		const [two, four] = [await froggi(), await start()];
+		await two.startSet(3);
+		await two.strike(FOX, MARTH);
+		await two.play(game(1, { end: 'warmup' }));
+		await four.play(doubles(3, 31, 'warmup'));
+		for (const f of [two, four]) expect([f.stream(), f.score(), f.winners(), reported(f), f.set.getState().phase]).toEqual([[0, 0], [0, 0], [], [], 'playing']);
+		await four.play(doubles(3));
+		expect([leads(four), four.winners()]).toEqual(['Red Bulls', ['Red Bulls']]);
+	});
+
 	it('"Swap sides" turns all of it, the host\'s word changes who it was', async () => {
 		const f = await start();
 		await f.play(doubles(3));
@@ -333,6 +345,26 @@ describe('Doubles', () => {
 		expect([f.teams()[0] === first, leads(f), f.winners()]).toEqual([false, 'Red Bulls', ['Red Bulls']]);
 		await f.emit('StrikePeople', !f.set.getState().sidesSwapped);
 		expect([leads(f), f.winners()]).toEqual(['Blue Whales', ['Blue Whales']]);
+	});
+});
+
+describe('A tie, Melee\'s sudden death after it, and the game that settles it', () => {
+	it('the tie and the tiebreaker are stored and shown, each once; the sudden death counts nowhere', async () => {
+		const f = await froggi();
+		await f.startSet(3);
+		const shown = jest.spyOn(f.live, 'setGameStats');
+		const tie = game(1, { end: 'tie' }), bombs = game(1, { stage: 8, end: 'sudden death' }), last = game(2, { stage: 3 });
+		await f.play(tie);
+		await f.start(bombs);
+		const before = JSON.stringify(f.live.fightStats.match());
+		for (const percent of [300, 340]) f.live.trackFightStats({ frame: percent, players: { 0: { post: { stocksRemaining: 1, percent: 300 } }, 1: { post: { stocksRemaining: 1, percent, lastHitBy: 0 } } } } as never);
+		await f.end(bombs);
+		expect([f.stream(), JSON.stringify(f.live.fightStats.match())]).toEqual([[0, 0], before]);
+		await f.play(last);
+		const games = await f.games.getRecentGames();
+		expect(shown.mock.calls.map(([stats]) => stats?.settings?.stageId)).toEqual([31, 3]);
+		expect(games.map((g, i) => [g.settings?.stageId, gameKind(games, i)])).toEqual([[31, 'tie'], [3, 'tiebreaker']]);
+		expect([f.stream().slice().sort(), f.winners()]).toEqual([[0, 1], ['Zain']]);
 	});
 });
 

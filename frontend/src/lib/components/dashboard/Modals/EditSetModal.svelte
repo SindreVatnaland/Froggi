@@ -6,7 +6,7 @@
 	import { electronEmitter, recentGames, recentReplays } from '$lib/utils/store.svelte';
 	import AddGameModal from './AddGameModal.svelte';
 	import GameStage from './GameStage.svelte';
-	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
+	import { gameKind, gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { flip } from 'svelte/animate';
 	import { ArrowDown, ArrowUp } from 'lucide-svelte';
@@ -85,13 +85,14 @@
 			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
 				{@const side = gameWinnerSlot(games, i)}
+				{@const kind = gameKind(games, i)}
 				{@const player = side === undefined ? undefined : sidesOf(game)[side]?.[0]}
 				<div class="game" animate:flip={{ duration: 220 }}>
 					<div class="line">
 						<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
 						<span class="grow">
-							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side === undefined ? "Doesn't count" : `${names[side]} won`}</b>
-							<span class="note">Game {i + 1}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}</span>
+							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side !== undefined ? `${names[side]} won` : kind === 'tie' ? 'Tie' : "Doesn't count"}</b>
+							<span class="note">Game {i + 1}{kind === 'tiebreaker' ? ', tiebreaker' : ''}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}</span>
 						</span>
 						<span class="actions">
 							<button class="btn" aria-expanded={overrideIndex === i} onclick={() => openOverride(i)}>Edit</button>

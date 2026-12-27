@@ -119,10 +119,14 @@ export const getWinnerSide = (game: GameStats | undefined, setGames: (GameStats 
     if (!game) return undefined;
     if (game.resultOverride) return game.resultOverride.winnerSlot ?? undefined;
     if (isSettledByTiebreaker(game, setGames)) return undefined;
-    const team = getTeamWinnerIndex(game); // by port
+    const team = isHandwarmers(game) ? undefined : getTeamWinnerIndex(game); // by port
     const slot = !game.settings?.isTeams ? getPlayerSlot(game, getWinnerIndex(game)) : game.sides?.swapped && team !== undefined ? 1 - team : team;
     return slot === 0 || slot === 1 ? slot : undefined;
 }
+
+/** The game that just ended, with the result the host has given it in the set since ("Edit set"). */
+export const withHostResult = (game: GameStats, setGames: GameStats[]): GameStats =>
+    setGames.find((g) => g.resultOverride && g.replayPath && g.replayPath === game?.replayPath) ?? game;
 
 /** Which game overlays show as "game n" (1 to 5): of a longer list the last five. */
 export const shownGame = (games: unknown[], n: number) => Math.max(0, games.length - 5) + n - 1;
@@ -183,10 +187,8 @@ export const isPlayerEnteringOnHalo = (
     return (postFrame.actionStateId ?? 0) === 12;
 };
 
-export const hasGameBombRain = (game: GameStats): boolean => {
-    if (game.settings?.gameInfoBlock?.bombRainEnabled) return true
-    return false
-}
+/** Melee's own sudden death after a tie: nobody counts it, the next game does. */
+export const hasGameBombRain = (game: { settings?: Pick<GameStartType, 'gameInfoBlock'> | null }): boolean => !!game.settings?.gameInfoBlock?.bombRainEnabled
 
 export const getBlastZone = (stage: Stage) => {
     const stageData = STAGE_DATA[stage];
@@ -246,6 +248,8 @@ export const isHandwarmers = (gameStats: GameStats): boolean => {
     if (isNil(gameStats.postGameStats)) return false
     if (isNil(gameStats.lastFrame)) return false
     if (getGameMode(gameStats.settings) === "ranked") return false;
+    // From before Froggi counted anything in doubles: every number is 0, and it was played.
+    if (gameStats.settings.isTeams && !gameStats.postGameStats.stocks.length) return false;
 
     let weight = 0;
 
@@ -291,6 +295,15 @@ export const isHandwarmers = (gameStats: GameStats): boolean => {
 
     return weight >= 2;
 }
+/** What games[i] of a set was, if it wasn't an ordinary one. A tie scores for nobody, and the next game that somebody wins settles it. */
+export function gameKind(games: GameStats[], i: number): 'tie' | 'tiebreaker' | undefined {
+	const tied = (game: GameStats) => !game.resultOverride && (isSettledByTiebreaker(game, games) || (isTiedGame(game) && !isLrasEnding(game.gameEnd) && !isHandwarmers(game)));
+	const won = (game: GameStats) => getWinnerSide(game, games) !== undefined;
+	if (tied(games[i])) return 'tie';
+	const before = games.slice(0, i).reverse().find((game) => won(game) || tied(game));
+	return won(games[i]) && ((games[i].settings?.matchInfo?.tiebreakerNumber ?? 0) > 0 || (before && tied(before))) ? 'tiebreaker' : undefined;
+}
+
 /** Which set side (0 = Player/Team 1) won games[i], from the stored set scores (works for doubles too). */
 export function gameWinnerSlot(games: { score?: number[] | null }[], i: number): 0 | 1 | undefined {
 	const now = games[i]?.score;

@@ -3,6 +3,7 @@ import os from 'os';
 import path from 'path';
 import { type Db, openHistoryDb, openHistoryReader, runQuery, setMeta, storeReplay } from '../../electron/services/history/historyDb';
 import { readReplay } from '../../electron/services/history/historyRows';
+import { HighlightLibrary } from '../../electron/services/highlightLibrary';
 import { fillSql } from '../../frontend/src/lib/utils/flowEngine';
 import { CHARACTERS, columnsOf, LOOK_UPS, versus } from '../../frontend/src/lib/utils/lookUp';
 
@@ -26,7 +27,9 @@ beforeAll(() => {
 		}
 	}
 	setMeta(db, 'me_code', ME.toLowerCase()); // codes match case-insensitively
-	reader = openHistoryReader(path.join(dir, 'history.sqlite'));
+	const library = path.join(dir, 'highlights.sqlite');
+	new HighlightLibrary(library).save({ at: new Date().toISOString(), playerName: 'Nova', victimName: 'Kite', score: 40 });
+	reader = openHistoryReader(path.join(dir, 'history.sqlite'), library);
 }, 120_000);
 
 afterAll(() => {
@@ -54,6 +57,17 @@ describe('game history', () => {
 		expect(Number(doublesStats.kills)).toBeGreaterThan(0);
 		expect(Number(doublesStats.kills)).toBeLessThanOrEqual(Number(doublesStats.deaths));
 		expect(runQuery(reader, 'SELECT count(*) AS n FROM players WHERE character IS NULL OR port IS NULL', 10).rows[0].n).toBe(0);
+	});
+
+	it('kind: the tie, the sudden death that nobody counts and the tiebreaker, whatever came in first', () => {
+		const kinds = () => runQuery(reader, "SELECT DISTINCT path, kind FROM game_players WHERE path LIKE 'offline-set-1/%' ORDER BY path", 10).rows.map((row) => row.kind);
+		expect(kinds()).toEqual(['game', 'tie', 'sudden_death', 'tiebreaker']);
+		expect(runQuery(reader, "SELECT DISTINCT kind FROM game_players WHERE path NOT LIKE 'offline-set-1/%'", 10).rows).toEqual([{ kind: 'game' }]);
+		const tie = 'offline-set-1/Replay 2 [T].slp';
+		db.prepare('DELETE FROM games WHERE path = ?').run(tie);
+		expect(kinds()).toEqual(['game', 'sudden_death', 'game']);
+		storeReplay(db, readReplay(path.join(SAMPLES, tie), tie, 1));
+		expect(kinds()).toEqual(['game', 'tie', 'sudden_death', 'tiebreaker']);
 	});
 
 	it('re-importing a file replaces it', () => {

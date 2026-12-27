@@ -13,7 +13,7 @@ import { VisibilityOption, VisibilityToggle } from '../../frontend/src/lib/model
 import { CHARACTERS_EXTERNAL_INTERNAL } from '../../frontend/src/lib/models/constants/characterData';
 import { InGameState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import '../../frontend/src/lib/utils/finite'; // elements load it, Electron doesn't
-import { getWinnerSide } from '../../frontend/src/lib/utils/gamePredicates';
+import { gameKind, getWinnerSide, withHostResult } from '../../frontend/src/lib/utils/gamePredicates';
 import { sidesOf } from '../../frontend/src/lib/utils/sides';
 import { gameData } from '../../frontend/src/lib/utils/startgg';
 import { winnersKnown } from '../../frontend/src/lib/utils/strikeSides';
@@ -205,6 +205,28 @@ describe('Readers: Every game has its own sides', () => {
 		expect(now()).toEqual([['Zain', 'Mango'], [0, 2], [false, true], [true, false]]);
 	});
 
+	it('the condition "Player 1 won the last game" follows the result the host gives that game later', async () => {
+		const { postGameVisibilityOption: shows } = svelte('components/obs/overlays/element/animations/visibilityConditions/PostGameVisibilityOptions.svelte');
+		const f = await froggi();
+		await f.startSet(3);
+		await f.play(game(1), game(1)); // Mango twice
+		const now = async () => {
+			const last = withHostResult(f.live.getGameStats()!, await f.games.getRecentGames());
+			return [VisibilityOption.PostGamePlayer1Win, VisibilityOption.PostGamePlayer2Win].map((option) => !!shows({ [option]: VisibilityToggle.True }, f.live1(), undefined, last));
+		};
+		expect(await now()).toEqual([true, false]);
+		await f.emit('RecentGamesSetResult', 0, { winnerSlot: 1, note: 'another game of the set' });
+		expect(await now()).toEqual([true, false]);
+		await f.emit('RecentGamesSetResult', 1, { winnerSlot: 1, note: 'the wrong one left' });
+		expect(await now()).toEqual([false, true]);
+		await f.emit('SwapSides', 'sides'); // the result stays with its person
+		expect(await now()).toEqual([true, false]);
+		await f.emit('RecentGamesSetResult', 1, { winnerSlot: null, note: 'does not count' });
+		expect(await now()).toEqual([false, false]);
+		await f.emit('RecentGamesSetResult', 1, null);
+		expect(await now()).toEqual([false, true]);
+	});
+
 	it('the conditions "You won game 1" to "You won game 5": neither yes nor no before that game is over', async () => {
 		const f = await froggi();
 		await f.play(online(1, 1)); // Mango
@@ -329,7 +351,7 @@ describe('Readers: The same on Home', () => {
 		await f.startSet(5);
 		await f.play(game(1, { id: DIRECT }), game(1, { id: NEXT, stage: 8, players: [mango(2), zain(1)] }));
 		const games = await f.games.getRecentGames();
-		const { seen } = lines('lib/components/home/Home.svelte', ['seen'], { $currentPlayer: f.live1()[0], $recentGames: games, sidesOf, getWinnerSide });
+		const { seen } = lines('lib/components/home/Home.svelte', ['seen'], { $currentPlayer: f.live1()[0], $recentGames: games, sidesOf, getWinnerSide, gameKind });
 		expect([f.shown()[0], games.map((g) => seen(g)).map(({ mine, opponent }) => [mine, opponent.displayName])]).toEqual(['Mango', [[FOX, 'Zain'], [FOX, 'Zain']]]);
 	});
 });
@@ -428,7 +450,7 @@ describe('Readers: Names on stream', () => {
 		await f.startSet(5);
 		await f.play(online(2, 1), online(1, 2, { stage: 8 }), online(1, 3, { stage: 3 }), online(2, 4, { stage: 28 })); // Mango: lost, won, won, lost
 		const games = await f.games.getRecentGames();
-		const { seen } = lines('lib/components/home/Home.svelte', ['seen'], { $currentPlayer: f.live1()[0], $recentGames: games, sidesOf, getWinnerSide });
+		const { seen } = lines('lib/components/home/Home.svelte', ['seen'], { $currentPlayer: f.live1()[0], $recentGames: games, sidesOf, getWinnerSide, gameKind });
 		expect(games.map((g) => seen(g).result)).toEqual(['Lost', 'Won', 'Won', 'Lost']);
 	});
 });

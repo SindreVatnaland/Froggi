@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { SlippiGame } from '@slippi/slippi-js/node';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
-import { gameWinnerSlot, getGameScore, getWinnerIndex, hasGameBombRain, isSetComplete, isTiedGame } from '../../frontend/src/lib/utils/gamePredicates';
+import { gameKind, gameWinnerSlot, getGameScore, getWinnerIndex, hasGameBombRain, isSetComplete, isTiedGame } from '../../frontend/src/lib/utils/gamePredicates';
 import { getTeamWinnerIndex } from '../../frontend/src/lib/utils/teams';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
 
@@ -121,6 +121,22 @@ describe('offline: the sudden death (bomb rain) game never counts', () => {
 	});
 });
 
+describe('which game was the tie, and which the tiebreaker (Edit set, the AI)', () => {
+	const won = () => game([[0, 0, 60], [1, 1, 20]], { first: [1] }), tie = () => game([[0, 0, 100], [1, 0, 100]], { first: [0, 1] });
+	const quit = () => game([[0, 4, 0], [1, 4, 0]], { method: 7 });
+	const kinds = (...games: GameStats[]) => games.map((_, i) => gameKind(games, i));
+
+	it('the next game that somebody wins settles it, whatever was quit in between', () => {
+		expect(kinds(won(), tie(), quit(), won(), won())).toEqual([undefined, 'tie', undefined, 'tiebreaker', undefined]);
+		expect(kinds(tie(), tie(), won())).toEqual(['tie', 'tie', 'tiebreaker']);
+		expect(kinds(quit(), won())).toEqual([undefined, undefined]);
+	});
+
+	it('the host gave the tied game to somebody: nothing was left to settle', () => {
+		expect(kinds({ ...tie(), resultOverride: { winnerSlot: 0, note: 'x' } } as GameStats, won())).toEqual([undefined, undefined]);
+	});
+});
+
 describe('ranked: tie → 1-stock tiebreaker', () => {
 	const tie = game([[0, 0, 100], [1, 0, 100]], { code: true });
 	const tiebreakerP2 = game([[0, 0, 60], [1, 1, 20]], { first: [1], tiebreaker: 1, code: true });
@@ -164,6 +180,7 @@ describe('ranked: Slippi replays a tie as a tiebreaker game (same game number)',
 	it('the game the tiebreaker settles scores nothing; the tiebreaker winner gets the point', () => {
 		expect(getGameScore([timeout()])).toEqual([1, 0]); // no tiebreaker (yet): Froggi's rule
 		expect(getGameScore([timeout(), tiebreakerP2()])).toEqual([0, 1]);
+		expect([0, 1].map((i) => gameKind([timeout(), tiebreakerP2()], i))).toEqual(['tie', 'tiebreaker']);
 	});
 
 	it("per-game scores see the whole set (the store's prefixes): the tied game's own score is corrected", () => {

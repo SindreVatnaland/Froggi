@@ -37,6 +37,17 @@ describe('fight stats', () => {
 		expect(t.snapshot().stockSeconds).toEqual({ game: [], match: [] });
 	});
 
+	it('only the last stock counts when both throw away the ones before it (offline that settles a tie)', () => {
+		const t = new FightStatsTracker();
+		const play = (hit: number) => {
+			t.startGame(singles, false, true);
+			for (const [f, a, b] of [[0, [2, 0], [2, 0]], [60, [2, 0], [2, hit, 0]], [600, [1, 0], [2, hit, 0]], [700, [1, 0], [1, hit, 0]], [800, [1, 0], [1, 0]], [900, [1, 0], [1, 80, 0]], [1300, [1, 0], [0, 80, 0]]] as [number, P, P][]) t.frame({ ...frame({ 0: a, 1: b }), frame: f });
+			return [t.playedFrom, t.game['A#1'], t.snapshot().stockSeconds?.game];
+		};
+		expect(play(20)).toEqual([700, { damage: 80, kos: 1, koPercent: 80, deaths: 0, deathPercent: 0 }, [10]]);
+		expect(play(60)).toEqual([undefined, { damage: 140, kos: 2, koPercent: 140, deaths: 1, deathPercent: 0 }, [10, 700 / 60, 10]]); // these were played
+	});
+
 	it('damage, KO and death percent (singles)', () => {
 		const t = new FightStatsTracker();
 		t.startGame(singles, false, true);
@@ -63,6 +74,21 @@ describe('fight stats', () => {
 		expect(t.game['R1#1']).toEqual({ damage: 40, kos: 0, koPercent: 0, deaths: 1, deathPercent: 20 });
 		expect(t.game['R2#1'].damage).toBe(10);
 		expect(sumFightStats([t.game['R1#1'], t.game['R2#1']]).damage).toBe(50);
+	});
+
+	it('doubles: a stock that a teammate takes is no KO and no death: its owner plays on', () => {
+		const t = new FightStatsTracker();
+		const blue = (stocks: number, percent: number, actionStateId: number) => {
+			const now = frame({ 0: [4, 0], 1: [stocks, percent, 0], 2: [4, 0], 3: [0, 0] });
+			now.players[1].post.actionStateId = actionStateId;
+			t.frame(now);
+			return [t.game['R1#1'].kos, t.game['B1#1'].deaths];
+		};
+		t.startGame(doubles, true, true);
+		blue(4, 0, 14);
+		blue(4, 60, 75);
+		expect(blue(3, 60, 20)).toEqual([0, 0]); // running
+		expect(blue(2, 60, 2)).toEqual([1, 1]); // out at the side
 	});
 
 	it('match: finished games + current; a new set resets', () => {

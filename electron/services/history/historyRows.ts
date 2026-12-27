@@ -1,11 +1,11 @@
 import { characters, stages } from '@slippi/slippi-js';
 import { SlippiGame } from '@slippi/slippi-js/node';
 import { nulled } from '../../../frontend/src/lib/models/types/slippiTypes';
-import { fightStatsFromFrames, type FightStatsByPlayer } from '../../../frontend/src/lib/utils/fightStats';
 import type { GameStats } from '../../../frontend/src/lib/models/types/slippiData';
 import type { GameEndType, GameStartType, PostFrameUpdateType, StatsType } from '../../../frontend/src/lib/models/types/slippiTypes';
 import { getGameMode, getWinnerIndex, isHandwarmers, isTiedGame } from '../../../frontend/src/lib/utils/gamePredicates';
-import { getTeamWinnerIndex, orderTeams, playerKey } from '../../../frontend/src/lib/utils/teams';
+import { getTeamWinnerIndex, orderTeams } from '../../../frontend/src/lib/utils/teams';
+import { replayStats } from '../../utils/replayStats';
 import { enableTeamsStats } from './teamsStats';
 
 /**
@@ -31,25 +31,22 @@ export interface ReplayData {
 	gameEnd: GameEndType | null;
 	lastFrame: { players?: Record<number, { post?: PostFrameUpdateType | null } | null> } | null;
 	stats: Stats | null;
-	/** Teams only: damage / KOs per player (playerKey) from the frames — slippi-js has no doubles conversions. */
-	fight?: FightStatsByPlayer | null;
+	/** The frame the last stock began on, when all the ones before it were thrown away. */
+	playedFrom?: number;
 }
 
 /** Read a replay for the history (doubles get per-player stats too — enableTeamsStats). */
 export function readReplay(file: string, relPath: string, mtime: number): ReplayData {
 	enableTeamsStats();
 	const game = new SlippiGame(file);
-	const settings = nulled(game.getSettings());
-	const isTeams = !!settings?.isTeams && (settings.players?.length ?? 0) > 2;
 	return {
 		path: relPath,
 		mtime,
-		settings,
+		settings: nulled(game.getSettings()),
 		metadata: nulled(game.getMetadata()),
 		gameEnd: nulled(game.getGameEnd()),
 		lastFrame: nulled(game.getLatestFrame()) as ReplayData['lastFrame'],
-		stats: nulled(game.getStats()) as Stats | null,
-		fight: isTeams && settings ? fightStatsFromFrames(settings.players, true, nulled(game.getFrames())) : null,
+		...replayStats(game),
 	};
 }
 
@@ -96,7 +93,6 @@ interface PlayerInput {
 	won: number | null;
 	metaName: string | null;
 	metaCode: string | null;
-	fight: FightStatsByPlayer[string] | undefined;
 }
 
 const attack = (move: keyof Actions['attackCount'], label: string): PlayerColumn => ({
@@ -117,7 +113,7 @@ export const PLAYER_COLUMNS: PlayerColumn[] = [
 	{ name: 'start_stocks', type: 'INTEGER', description: 'Stocks at the start.', get: (p) => p.player.startStocks ?? null },
 	{ name: 'stocks_left', type: 'INTEGER', description: 'Stocks left at the end.', get: (p) => p.post?.stocksRemaining ?? null },
 	{ name: 'end_percent', type: 'INTEGER', description: 'Percent at the end (as shown).', get: (p) => pct(p.post?.percent) },
-	{ name: 'kills', type: 'INTEGER', description: 'Stocks this player took (teams: KOs credited by last hit).', get: (p) => (p.fight ? p.fight.kos : p.overall?.killCount ?? null) },
+	{ name: 'kills', type: 'INTEGER', description: 'Stocks this player took (teams: KOs credited by last hit).', get: (p) => p.overall?.killCount ?? null },
 	{ name: 'deaths', type: 'INTEGER', description: 'Stocks this player lost.', get: (p) => p.stocks.filter((s) => s.playerIndex === p.player.playerIndex && s.endFrame != null).length },
 	{
 		name: 'avg_death_percent', type: 'REAL', description: 'Average percent at which this player lost a stock (higher = lived longer).',
@@ -126,7 +122,7 @@ export const PLAYER_COLUMNS: PlayerColumn[] = [
 			return lost.length ? lost.reduce((sum, s) => sum + (s.endPercent ?? 0), 0) / lost.length : null;
 		},
 	},
-	{ name: 'damage_dealt', type: 'REAL', description: 'Total damage dealt to opponents (teams: credited by last hit, teammates excluded).', get: (p) => (p.fight ? p.fight.damage : p.overall?.totalDamage ?? null) },
+	{ name: 'damage_dealt', type: 'REAL', description: 'Total damage dealt to opponents (teams: credited by last hit, teammates excluded).', get: (p) => p.overall?.totalDamage ?? null },
 	{ name: 'conversions', type: 'INTEGER', singlesOnly: true, description: 'Openings turned into a punish (conversion count) — singles only (NULL in teams).', get: (p) => p.overall?.conversionCount ?? null },
 	{ name: 'successful_conversion_ratio', type: 'REAL', singlesOnly: true, description: 'Share of openings that became a punish (0–1) — singles only (NULL in teams).', get: (p) => ratio(p.overall?.successfulConversions) },
 	{ name: 'openings_per_kill', type: 'REAL', singlesOnly: true, description: 'Openings needed per kill (lower = better punishes) — singles only (NULL in teams).', get: (p) => ratio(p.overall?.openingsPerKill) },
@@ -175,12 +171,7 @@ export function historyRows(replay: ReplayData): { game: Record<string, unknown>
 	if (!settings || players.length < 2) return null;
 
 	const isTeams = !!settings.isTeams;
-	const fightOf = (p: (typeof players)[number]) => (isTeams ? replay.fight?.[playerKey(p)] : undefined);
-	// Teams: damage / KOs from the frames (slippi-js conversions are singles-only) — the warm-up check reads them.
-	const postGameStats = stats && isTeams
-		? { ...stats, overall: stats.overall.map((o) => { const f = fightOf(players.find((p) => p.playerIndex === o.playerIndex)!); return f ? { ...o, totalDamage: f.damage, killCount: f.kos } : o; }) }
-		: stats;
-	const asGame = { settings, gameEnd, lastFrame: replay.lastFrame, postGameStats } as unknown as GameStats;
+	const asGame = { settings, gameEnd, lastFrame: replay.lastFrame, postGameStats: stats } as unknown as GameStats;
 	const hasEnd = !!gameEnd && !!stats;
 	const handwarmer = hasEnd ? isHandwarmers(asGame) : false;
 	// Teams: getTeamWinnerIndex = index into orderTeams (Team 1 / Team 2).
@@ -222,11 +213,10 @@ export function historyRows(replay: ReplayData): { game: Record<string, unknown>
 			overall: stats?.overall?.find((o) => o.playerIndex === player.playerIndex),
 			actions: stats?.actionCounts?.find((a) => a.playerIndex === player.playerIndex),
 			post: replay.lastFrame?.players?.[player.playerIndex]?.post,
-			stocks: stats?.stocks ?? [],
+			stocks: (stats?.stocks ?? []).filter((s) => (s.endFrame ?? Infinity) > (replay.playedFrom ?? -Infinity)),
 			won,
 			metaName: meta?.names?.netplay ?? null,
 			metaCode: meta?.names?.code ?? null,
-			fight: fightOf(player),
 		};
 		return Object.fromEntries(PLAYER_COLUMNS.map((c) => [c.name, isTeams && c.singlesOnly ? null : c.get(input)]));
 	});

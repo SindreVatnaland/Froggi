@@ -15,6 +15,7 @@ import { roundNumber } from '../../../frontend/src/lib/utils/minigame';
 import { isNil, mergeWith } from 'lodash';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { FightStatsTracker } from '../../../frontend/src/lib/utils/fightStats';
+import { hasGameBombRain } from '../../../frontend/src/lib/utils/gamePredicates';
 import { Recording } from '../../../frontend/src/lib/utils/viewer/recording';
 import { slimSettings } from '../../../frontend/src/lib/utils/viewer/slimFrames';
 import { promisify } from 'util';
@@ -131,6 +132,7 @@ export class ElectronLiveStatsStore {
 	}
 
 	trackFightStats(frameEntry: FrameEntryType) {
+		if (hasGameBombRain({ settings: this.gameSettings })) return;
 		if (this.fightStats.frame(frameEntry)) this.messageHandler.sendMessage('LiveFightStats', this.fightStats.snapshot());
 	}
 

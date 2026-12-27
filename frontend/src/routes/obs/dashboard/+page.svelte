@@ -53,7 +53,7 @@
 		remoteAccess,
 	} from '$lib/utils/store.svelte';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
-	import { gameWinnerSlot } from '$lib/utils/gamePredicates';
+	import { gameKind, gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 	import { isPlayed } from '$lib/utils/strikeStageStatus';
 	import { hostSetup } from '$lib/utils/hostSetup';
@@ -338,9 +338,10 @@
 		<!-- Games of the set (one list, Edit set): winner from the set score, so overrides count. -->
 		{#each match ? [] : $recentGames as game, i}
 			{@const win = gameWinnerSlot($recentGames, i)}
+			{@const kind = gameKind($recentGames, i)}
 			{@const [first, second] = sidesOf(game).map(([player]) => player)}
 			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
-				<span class="note">Game {i + 1}{game.isMock ? ', added by hand' : ''}</span>
+				<span class="note">Game {i + 1}{kind ? `, ${kind}` : ''}{game.isMock ? ', added by hand' : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
 				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride ? ' (changed)' : ''}</span>
 				<img class:lost={win !== 1} src="/image/characters/{second?.characterId ?? 0}/{second?.characterColor ?? 0}/stock.png" alt={win === 1 ? `${p2Name} won` : ''} />
@@ -410,7 +411,7 @@
 
 	<div class="head">
 		<h2 class="heading">Automation</h2>
-		<a class="btn-quiet" href="/obs/flows">All flows</a>
+		<span class="flex gap-3"><a class="btn-quiet" href="/obs/values">Values</a><a class="btn-quiet" href="/obs/flows">All flows</a></span>
 	</div>
 	<div class="frame">
 		<label class="row">

@@ -115,8 +115,9 @@
 		showStage?: boolean;
 		/** Full-fidelity history accessor (start-of-action facing, rotations). Optional. */
 		getStateOnFrame?: RenderOptions['getStateOnFrame'] | undefined;
-		/** 'static' = fixed full-stage view (radar); 'live' = camera that follows + zooms on the players. */
-		camera?: 'static' | 'live';
+		/** 'static' = fixed full-stage view (radar); 'live' = camera that follows + zooms on the players; 'still' = one picture of
+		 *  all that the live one can show, whatever the shape of the box (Melee's own fixed camera). */
+		camera?: 'static' | 'live' | 'still';
 		/** Extra zoom multiplier applied on top of the live camera. */
 		zoom?: number;
 		/** 'contain' letterboxes to fit; 'cover' fills the container (crops overflow). The live camera always frames
@@ -159,17 +160,17 @@
 	const uid = Math.random().toString(36).slice(2, 8);
 	type Magnifier = { rd: RenderData; key: number; bx: number; by: number; r: number; m: number; cx: number; cy: number; angle: number };
 
-	let aspect = $derived(camera === 'live' || fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice');
+	let aspect = $derived(camera !== 'static' || fit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice');
 	let stageId = $derived(settings?.stageId ?? null);
 	let stageData = $derived(stageId != null ? STAGE_DATA[stageId] : undefined);
 	const rect = ([[xMin, yMin], [xMax, yMax]]: number[][]): Rect => ({ xMin, yMin, xMax, yMax });
 	// The stage's blast zones (blasts start there) and what is inside them (a star KO ends there).
 	let blastZone = $derived(stageData?.blastZones ? rect(stageData.blastZones) : null);
 	let offStage = $derived(rect(getOffStageZone(stageId ?? Stage.BATTLEFIELD) ?? getOffStageZone(Stage.BATTLEFIELD)!));
-	// Live camera uses a fixed viewBox and pans/zooms via a transform; static frames the whole stage.
-	let viewBox = $derived(camera === 'live' ? '-365 -300 730 600' : stageData?.viewbox ?? '-365 -300 730 600');
+	// The live and the still camera use a fixed viewBox and pan/zoom via a transform; static frames the whole stage.
+	let viewBox = $derived(camera !== 'static' ? '-365 -300 730 600' : stageData?.viewbox ?? '-365 -300 730 600');
 	let cameraTransform =
-		$derived(camera === 'live' && camCenter && camScale != null
+		$derived(camera !== 'static' && camCenter && camScale != null
 			? `scale(${camScale}) translate(${-camCenter[0]} ${-camCenter[1]})`
 			: '');
 	let renderOptions = $derived({
@@ -226,7 +227,7 @@
 	// What the camera shows, in world space (y up).
 	let viewNumbers = $derived(viewBox.split(' ').map(Number));
 	let visible = $derived(((): Rect => {
-		if (camera === 'live' && camCenter && camScale) {
+		if (camera !== 'static' && camCenter && camScale) {
 			// meet: the 730 × 600 frame fits the box; the rest of the box shows more world around it.
 			const fitScale = boxW && boxH ? Math.min(boxW / 730, boxH / 600) : 1;
 			const hw = (boxW && boxH ? boxW / fitScale / 2 : 365) / camScale;
@@ -248,7 +249,7 @@
 		return () => void art.then(unmount);
 	};
 	let magnifiers = $derived(((): Magnifier[] => {
-		if (camera !== 'live' || !camScale) return [];
+		if (camera === 'static' || !camScale) return [];
 		const r = MAG_RADIUS / camScale;
 		const inset = r * 1.25;
 		return renderDatas.flatMap((rd) => {
@@ -270,8 +271,15 @@
 		});
 	})());
 
-	watch(() => [camera, frame, stageId, zoom] as const, () => {
-		if (camera !== 'live' || !frame) return;
+	watch(() => [camera, frame, stageId, zoom, camera === 'still' && boxW / boxH] as const, () => {
+		if (camera === 'static' || !frame) return;
+		const zone = stageId != null ? getOffStageZone(stageId) : undefined;
+		if (camera === 'still' && zone && boxW && boxH) {
+			const [[left, bottom], [right, top]] = zone;
+			camCenter = [(left + right) / 2, (bottom + top) / 2];
+			camScale = Math.min(boxW / (right - left), boxH / (top - bottom)) / Math.min(boxW / 730, boxH / 600);
+			return;
+		}
 		// Reset smoothing when the game/stage changes.
 		if (camStageId !== (stageId ?? null)) {
 			camStageId = stageId ?? null;
@@ -319,7 +327,6 @@
 				// radar — utils/gamePredicates.ts getOffStageZone), never out at the blast zones.
 				// The centre's limits: the view's edges on the zone's edges.
 				let lim: { x: [number, number]; y: [number, number] } | null = null;
-				const zone = stageId != null ? getOffStageZone(stageId) : undefined;
 				if (zone) {
 					const [[left, bottom], [right, top]] = zone;
 					camScale = Math.max(camScale, 730 / (right - left), 600 / (top - bottom)); // never bigger than the zone

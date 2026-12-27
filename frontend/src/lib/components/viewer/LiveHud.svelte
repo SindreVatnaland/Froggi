@@ -53,7 +53,7 @@
 	const PORT_COLOR = ['#ef4444', '#3b82f6', '#facc15', '#22c55e'];
 	const TEAM_COLOR = ['#ef4444', '#3b82f6', '#22c55e'];
 	let players = $derived((settings?.players ?? [])
-		.filter((p): p is { playerIndex: number; characterId?: number | null; teamId?: number | null } => p?.playerIndex != null)
+		.filter((p): p is { playerIndex: number; characterId?: number | null; characterColor?: number | null; teamId?: number | null } => p?.playerIndex != null)
 		.map((p) => ({
 			...p,
 			port: p.playerIndex + 1,
@@ -99,7 +99,7 @@
 				<span class="hud-stocks">
 					{#each Array(4) as _, i}
 						{#if p.characterId != null}
-							<img class="stock-icon" class:stock-icon--lost={i >= stocks(p.post)} src={viewerAsset(`/image/characters/${p.characterId}/0/stock.png`)} alt="" />
+							<img class="stock-icon" class:stock-icon--lost={i >= stocks(p.post)} src={viewerAsset(`/image/characters/${p.characterId}/${p.characterColor ?? 0}/stock.png`)} alt="" />
 						{:else}
 							<span class="stock-dot" class:stock-dot--on={i < stocks(p.post)}></span>
 						{/if}

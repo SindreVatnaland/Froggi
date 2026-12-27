@@ -1,3 +1,5 @@
+import { existsSync } from 'fs';
+import path from 'path';
 import { GAME_COLUMNS, HISTORY_SCHEMA_VERSION, PLAYER_COLUMNS, type ReplayData, historyRows } from './historyRows';
 
 /** The bit of better-sqlite3 the history uses (the package ships no types). */
@@ -18,7 +20,7 @@ interface Stmt {
 	readonly readonly: boolean;
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const Database = require('better-sqlite3') as new (file: string, options?: { readonly?: boolean; fileMustExist?: boolean }) => Db;
+export const Database = require('better-sqlite3') as new (file: string, options?: { readonly?: boolean; fileMustExist?: boolean }) => Db;
 
 /** history.sqlite — separate from Froggi's main database (which holds webhook / OAuth secrets), so the AI's
  *  SQL can only ever see game history. */
@@ -29,7 +31,7 @@ export function openHistoryDb(file: string): Db {
 	db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
 	if (getMeta(db, 'schema_version') !== String(HISTORY_SCHEMA_VERSION)) {
 		// Columns changed: rebuild from the replays (the import sees every file as new).
-		db.exec('DROP VIEW IF EXISTS my_games; DROP VIEW IF EXISTS game_players; DROP TABLE IF EXISTS players; DROP TABLE IF EXISTS games; DROP TABLE IF EXISTS files;');
+		db.exec('DROP VIEW IF EXISTS my_games; DROP VIEW IF EXISTS game_players; DROP VIEW IF EXISTS kinds; DROP TABLE IF EXISTS players; DROP TABLE IF EXISTS games; DROP TABLE IF EXISTS files;');
 		setMeta(db, 'schema_version', String(HISTORY_SCHEMA_VERSION));
 	}
 	const cols = (list: { name: string; type: string }[]) => list.filter((c) => c.name !== 'id').map((c) => `${c.name} ${c.type}`).join(', ');
@@ -43,10 +45,22 @@ export function openHistoryDb(file: string): Db {
 	`);
 	// Views are rebuilt every start so they always match the columns.
 	const side = (alias: string, prefix: string) => PLAYER_COLUMNS.map((c) => `${alias}.${c.name} AS ${prefix}_${c.name}`).join(', ');
+	// `kind` is worked out from what is stored: also for games imported long ago, and in whatever order they came in.
+	// Slippi numbers a tiebreaker in ranked only. Else it is the next game after the tie that somebody won.
+	const kind = "(SELECT CASE WHEN k.kind = 'game' AND (SELECT b.kind FROM kinds b WHERE b.started_at < k.started_at AND b.started_at > strftime('%Y-%m-%dT%H:%M:%SZ', k.started_at, '-20 minutes') AND b.match_id IS k.match_id AND b.kind IN ('game', 'tie', 'tiebreaker') ORDER BY b.started_at DESC LIMIT 1) = 'tie' THEN 'tiebreaker' ELSE k.kind END FROM kinds k WHERE k.id = g.id) AS kind";
 	db.exec(`
+		DROP VIEW IF EXISTS kinds;
+		CREATE VIEW kinds AS
+			SELECT id, started_at, match_id, CASE
+				WHEN is_handwarmer THEN 'warm_up'
+				WHEN is_tie AND end_method <> 'no_contest' THEN iif(EXISTS (SELECT 1 FROM players WHERE game_id = games.id AND start_stocks = 1 AND end_percent >= 300), 'sudden_death', 'tie')
+				WHEN winner_port IS NULL AND winner_team IS NULL THEN 'no_result'
+				WHEN tiebreaker_number > 0 THEN 'tiebreaker'
+				ELSE 'game' END AS kind
+			FROM games;
 		DROP VIEW IF EXISTS my_games;
 		CREATE VIEW my_games AS
-			SELECT g.*, me.won AS won, ${side('me', 'my')}, ${side('op', 'opp')}
+			SELECT g.*, ${kind}, me.won AS won, ${side('me', 'my')}, ${side('op', 'opp')}
 			FROM games g
 			JOIN players me ON me.game_id = g.id AND upper(me.connect_code) = (SELECT upper(value) FROM meta WHERE key = 'me_code')
 			JOIN players op ON op.game_id = g.id AND op.id <> me.id
@@ -54,19 +68,30 @@ export function openHistoryDb(file: string): Db {
 		DROP VIEW IF EXISTS game_players;
 		CREATE VIEW game_players AS
 			SELECT p.*, g.started_at, g.mode, g.stage, g.stage_id, g.match_id, g.is_teams, g.player_count, g.duration_s, g.end_method,
-				g.is_handwarmer, g.is_tie, g.path,
+				g.is_handwarmer, g.is_tie, g.path, ${kind},
 				(p.connect_code IS NOT NULL AND upper(p.connect_code) = (SELECT upper(value) FROM meta WHERE key = 'me_code')) AS is_me
 			FROM players p JOIN games g ON g.id = p.game_id;
 	`);
 	return db;
 }
 
-/** A read-only connection for the AI's queries. */
-export function openHistoryReader(file: string): Db {
+/** A read-only connection for the AI's queries and the lookups of flows. `library`: highlights.sqlite, whose tables are read as if they were in here too. */
+export function openHistoryReader(file: string, library?: string): Db {
 	const db = new Database(file, { readonly: true, fileMustExist: true });
+	try {
+		if (library && existsSync(library)) db.prepare('ATTACH ? AS library').run(library);
+	} catch {
+		// Broken: the games can still be read.
+	}
 	db.pragma('query_only = ON');
 	return db;
 }
+
+/** A replay as games.path has it: from the replay folder on, when it is in there. */
+export const pathInHistory = (root: string | undefined, file: string) => {
+	const rel = root ? path.relative(root, file) : '';
+	return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : file;
+};
 
 export const getMeta = (db: Db, key: string) => db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value as string | undefined;
 export const setMeta = (db: Db, key: string, value: string | null) =>
