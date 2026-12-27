@@ -109,7 +109,7 @@ describe('what an AI app is told', () => {
 		const missing = window.filter((name) => !phone.includes(name));
 		expect(phone.filter((name) => !window.includes(name))).toEqual([]);
 		// Whatever changes one of these isn't there. What only looks, tries out or shows is.
-		const changes = /^(?!get_|list_|test_|show_|capture_|describe_).*(overlay|element|layer|scene_command|controller_command|scene_switch|flow|webhook|secret|asset_pack|inject|font)/;
+		const changes = /^(?!get_|list_|test_|show_|capture_|measure_|describe_).*(overlay|element|layer|scene_command|controller_command|scene_switch|flow|webhook|secret|asset_pack|inject|font)/;
 		expect(phone.filter((name) => changes.test(name))).toEqual(['obs_add_overlay_browser_source']);
 		expect(missing).toEqual(expect.arrayContaining(['save_flow', 'delete_flow', 'create_overlay', 'preview_overlay_options', 'undo_overlay_change', 'set_overlay_injection', 'add_scene_command', 'save_webhook', 'ask_for_secret', 'list_chats']));
 		expect(phone).toEqual(expect.arrayContaining(['correct_startgg_result', 'obs_enable_and_connect', 'submit_feature_request', 'list_overlays', 'get_flow', 'capture_overlay_screenshot', 'get_attached_file']));
@@ -120,6 +120,20 @@ describe('what an AI app is told', () => {
 		const { tools } = await (await connect()).listTools();
 		for (const { name, _meta } of tools) expect([name, _meta]).toEqual([name, expect.objectContaining(LONG_ANSWERS)]);
 		expect(tools.find((t) => t.name === 'show_overlay_preview')!._meta).toHaveProperty('ui.resourceUri'); // and what a tool says itself stays
+	});
+
+	it('the guides arrive whole in OpenCode too: it cuts an answer at 50 KB, and its AI in the chat can\'t open the rest', async () => {
+		const client = await connect();
+		for (const guide of ['describe_element_options', 'get_flow_schemas']) {
+			const { text } = await read(client, guide);
+			expect([guide, Buffer.byteLength(text) < 50 * 1024, text.split('\n').length < 2000]).toEqual([guide, true, true]);
+		}
+		// What it leaves out for that is there when asked for.
+		expect((await read(client, 'describe_element_options')).text).toContain('`about` "minigames" or "striking"');
+		expect((await read(client, 'describe_element_options', { about: 'minigames' })).text).toMatch(/^\*\*Minigames in an overlay/);
+		expect((await read(client, 'describe_element_options', { about: 'striking' })).text).toMatch(/^\*\*Stage striking overlays/);
+		expect((await read(client, 'get_flow_schemas')).text).toContain('{trigger: "state"}');
+		expect((await read(client, 'get_flow_schemas', { trigger: 'state' })).text).toContain('players.1.percent');
 	});
 
 	it('list_flows gives every flow in short: big ones stay small, and no address or token goes out', async () => {

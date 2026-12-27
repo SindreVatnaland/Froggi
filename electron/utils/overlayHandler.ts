@@ -33,7 +33,7 @@ const getDefaultScene = (active: boolean = true): Scene => {
     },
     fallback: LiveStatsScene.Menu,
     font: {
-      family: 'default',
+      family: 'Roboto Bold Italic', // clear numbers over a game; elements are "default" = this, so one choice changes them all
       src: '',
     },
     layers: [
@@ -77,6 +77,7 @@ export function fillOverlayDefaults(overlay: Overlay): Overlay {
   for (const scene of Object.values(LiveStatsScene)) {
     const { layers: defaultLayers, ...sceneDefaults } = template[scene];
     const imported = overlay[scene] as Partial<Scene> | undefined;
+    if (imported) sceneDefaults.font = { family: 'default', src: '' }; // one from before scenes had a font looks as it did, not as a new one
     const layers = imported?.layers?.length ? imported.layers : defaultLayers;
     for (const layer of layers) {
       layer.items = (layer.items ?? []).map((item) => ({

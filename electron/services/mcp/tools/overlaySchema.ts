@@ -74,6 +74,13 @@ const ALL_ELEMENTS = Object.entries(CustomElement)
 	.map(([name, id]) => ({ id: id as number, name, kind: getElementKind(id as number), category: labelFor(id as number) }));
 
 /** The catalog lists each player element ONCE (like the editor): name with <Player>, the id per player. */
+/** What a name doesn't tell. */
+const NOTES: Record<number, string> = {
+	[CustomElement.InGameTimerMilliseconds1]: 'Tenths: .0. One of these three, not side by side',
+	[CustomElement.InGameTimerMilliseconds2]: 'Hundredths: .00, as in Melee',
+	[CustomElement.InGameTimerMilliseconds3]: 'Thousandths: .000',
+};
+
 const CATALOG = (() => {
 	const seen = new Set<number>();
 	const out: { id: number; name: string; kind: ReturnType<typeof getElementKind>; category: string; players?: Partial<Record<'current' | 'p1' | 'p2', number>> }[] = [];
@@ -91,6 +98,90 @@ const CATALOG = (() => {
 	}
 	return out;
 })();
+
+/** Chapters of their own: with them the guide would be longer than OpenCode lets through (50 KB, mcpTexts.test.ts). */
+const CHAPTERS = {
+	minigames: `**Minigames in an overlay** — minigames are overlay elements, so they can sit in a custom layout, in
+OBS or injected into Dolphin (Windows, set_overlay_injection):
+- The demo "Minigames (4:3 game)" (id minigames; minigames-73-60 for a 73:60 game) has all of this in a column beside the
+  game, alone and against a friend. Copy it with duplicate_overlay before you build one from nothing.
+- Player 1 = this Froggi's player, Player 2 = the friend, whose elements are empty alone. Names: MatchPlayer1Tag / 2Tag (4420/4421).
+- BingoBoard (9000): the live board. Tiles in the accent color are the user's, the pale ones the friend's.
+- The board, rosters and bars have Froggi's colors, light or dark like the computer. For the overlay's own: advancedStyling true and
+  css.customParent "--primary-color: <paper>; --secondary-color: <ink>; --accent-color: <the user's>; --line-color: <the friend's>;", as the demo does.
+- How far each is in this round, the same for both games: MinigamePlayer1Progress / 2Progress (9020/9021) and MinigameGoal
+  (9022) are text, "3" and "5" (tiles, lines or characters; when one line wins, the tiles of the fullest line).
+  MinigamePlayer1ProgressBar / 2ProgressBar (9023/9024, box: background/border around the bar; accent color, Player 2 paler).
+- MinigameFriendLiveGame (9019, box, any size): the game the friend plays right now, as a simple drawing with percent and
+  stocks, the friend's name under theirs. css.background is behind it. Between their games it is gone completely: put a frame,
+  or what stands there meanwhile, on the condition "Minigame Friend Playing".
+- Iron Man: IronManPlayer1Roster / 2Roster (9011/9012), only the characters and which are out ("?" while the friend still chooses); the icons
+  fit the box (up to 96 px at 1080p, the grid reflows). IronManPlayer1/2CharacterTotal (9015/9016) and
+  IronManPlayer1/2CharactersRemaining (9017/9018) are text. The old IronManRoster (9010) and bars (9013/9014) still
+  render, but don't add them to new overlays.
+- Conditions (group "Minigames"): Bingo Active, Iron Man Active (also after a win, until the user stops it), Minigame Alone, Minigame
+  Friend (both off once a match is over and somebody plays on), Minigame Friend Playing, Minigame More Rounds (best of 3
+  or 5), Iron Man Mode Standard / Full Roster / Challenge, Iron Man Player 1 / 2 Won, Iron Man Carry-over Pending.
+- A match against a friend (best of 1, 3 or 5 rounds; a round = a whole board or a whole Iron Man) stands where a set
+  stands: the set score, MatchBestOf, the set's win chance and the conditions "Player N Score", "Player N Won The Set"
+  and "Post Game Player N Win" (the round) are about it, so existing scoreboards work as they are. In a scene with any of
+  these or a minigame element, Player 1 = the user and Player 2 = the friend for all elements (tag,
+  character…). Does the scene also show percent, stocks or controllers, Player 2 is the stranger the user plays: keep
+  those off a scene that is meant to show the match. Whole-set stats and the friend's stats are a dash in a match.
+In the editor they show a sample. On stream they show nothing until a game is running. The full-page
+alternative is the "Game preview" browser source (/obs/game-preview).`,
+	striking: `**Stage striking overlays** (the Stage striking scene, id strikePhase) — build them from elements + conditions:
+- Plain stage images StrikeStageImageFoD/BF/FD/DL/YS/PS (7600–7650, image kind) — just the picture.
+- Per stage exactly one state condition is true: "Strike: <Stage> Available / Locked / Struck Or
+  Banned / DSR Blocked / Picked" (Locked = counterpick during game 1 or not in the ruleset). Put the
+  images on a low layer and one layer per state above them with a CustomBox over each stage, shown on
+  that stage's state (gray #111111b3 locked, yellow #facc158c struck, red #ef44448c DSR, green
+  border picked).
+- Phases: "Strike Phase: Char Select / RPS / RPS Result / Striking / Stage Ban / Stage Pick /
+  Character Pick (game 2+) / Playing / Complete", "Strike: Game 1", "Strike: Stage Agreement
+  Pending"; turn: "Strike Player 1/2 Turn" (+ StrikeCurrentStriker 7030 text).
+- Picks: StrikePlayer1Character / StrikePlayer2Character (7200/7210) and, in doubles, each team's
+  second player's pick StrikePlayer1PartnerCharacter / StrikePlayer2PartnerCharacter (7201/7211);
+  names StrikePlayer1Name/2Name (7220/7230; team names in doubles); set score as striking counts it
+  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250), 0 without a set started on the
+  Dashboard, so a HUD uses 4200/4201; the round
+  ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
+- StrikeBansRemaining (7310): stages the player whose turn it is still strikes or bans. StrikeTimerSeconds
+  (7320): time left for this step (59, 1:30; 0 = up), if the host turned the timer on. Both empty otherwise.
+- Rock-paper-scissors: StrikeRpsPlayer1Icon / StrikeRpsPlayer2Icon (7001/7011) = the pick as a hand icon
+  (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text color, default) | "color" —
+  or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image
+  folder). Hidden until BOTH picked
+  (a ✓ shows a ready player); on the reveal it shuffles ~1.5 s, then lands on the pick (element triggers
+  see only the landing). After a draw the two equal hands stay ~1.5 s, then comes the next round, hidden while they pick. Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
+  StrikeRpsWinner (7020).
+- How many stages the player whose turn it is still strikes or bans: StrikeBansRemaining (7310). The turn's time left: StrikeTimerSeconds
+  (7320, only while the host uses a timer). Both are empty otherwise: put them where nothing is missing without them.
+- Demo "Stage striking" (id stage-striking) is exactly this — copy it with duplicate_overlay.
+
+**start.gg on overlays** (data as soon as a tournament is chosen on the dashboard, in every scene; every
+element is one text and empty without data):
+- Top players: TournamentStandingsName / Place / Record ("7-1", sets) / Seed (5410–5413), payload.row = 1 for
+  the best, 2 for the next… up to 32. Players share places: 5, 5, 7, 7.
+- Any top X: build line 1 (or start from a copy of the demo "Top 8"), then set_overlay_rows {rows: 16, columns: 2}. Don't
+  add the lines one by one.
+- A plate or a word of your own in a line: the condition "start.gg Row Filled" and the line's payload.row. Then it is there
+  only while somebody stands in that line (4 players in a top 8 = 4 plates).
+- The lines come in one after the other, in the order of their rows: the scene's animation.layerRenderDelay is the time
+  between two layers and between two rows (60 to 80 ms looks good).
+- The set started from start.gg: TournamentPlayer1Seed / 2Seed (5420/5421), sets the two won against each
+  other before TournamentPlayer1HeadToHead / 2HeadToHead (5430/5431, singles), these earlier sets
+  TournamentEarlierSetTournament / Round / Score (5440–5442, payload.row 1 = the latest; the score has
+  Player 1 first).
+- TournamentName, TournamentEvent, TournamentEntrants (5400–5402); the round is StrikeRound (7060).
+- Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
+  "start.gg Set", "start.gg Standings", "start.gg Row Filled" (this element's own payload.row), "start.gg Winner Known" (first place is decided). Boxes and words of your own
+  stay on stream without data: give them one.
+- Demo "Top 8" (id top-8) is the reference for standings: a big top 8 in two columns (scene menu, which the others fall back to).
+  inGame and postGame are off and show nothing, so the game has the whole picture. Copy it, then set_overlay_rows for another number.
+- Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head, the columns beside the game and the result. start.gg wants its name where its
+  data is shown: add a small CustomString "start.gg" to each scene with these elements, as the demo does.`,
+};
 
 const AUTHORING_GUIDE = `# Froggi overlay element authoring
 
@@ -136,7 +227,8 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
   the rest gets soft edges. 10 to 20 on a picture makes a calm ground for sharp text on a layer above it.
 - \`stageBehind\`: true | false, on the elements that draw a game (2101, 3200, 3201, 3202, 9019): the stage's own picture, blurred and
   dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
-- \`font\`: { family, src }. family = a built-in ("default" = the scene font, "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
+- \`font\`: { family, src }. Leave it at "default" = the scene font, so the user changes all of it with one choice; a new overlay's scenes
+  have "Roboto Bold Italic", good for numbers over a game. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
 - \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
   startColor (0%) toward endColor as the value rises. Default reddens (#ffffff → #6f1622).
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.
@@ -174,7 +266,8 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
   decimals, optional trailing %) — otherwise the value just switches. Use it with a trigger that fires on
   the change, e.g. elementTriggers [{source:"self", when:"change"}] on a percent / score / rating element.
 - AnimationSettings = { type: Animation, options: { delay, duration, easing, start, x, y } }.
-  x/y are used by fly/slide. duration/delay in ms.
+  Only fly MOVES an element (from x/y): "slide in from above" is a fly with a negative y. slide unfolds it from its top edge and takes no x/y.
+  duration/delay in ms.
 
 ## Player percent — which element to use
 There are two families of in-game percent element:
@@ -233,35 +326,8 @@ pair); a panel behind text goes on its own layer. Separate layers also animate
 independently (stock-loss vs percent punch). Name every layer you add (add_overlay_layer titles, or
 rename_overlay_layer) after what it holds — the user sees those names in the Layers panel.
 
-**Minigames in an overlay** — minigames are overlay elements, so they can sit in a custom layout, in
-OBS or injected into Dolphin (Windows, set_overlay_injection):
-- The demo "Minigames (4:3 game)" (id minigames; minigames-73-60 for a 73:60 game) has all of this in a column beside the
-  game, alone and against a friend. Copy it with duplicate_overlay before you build one from nothing.
-- Player 1 = this Froggi's player, Player 2 = the friend, whose elements are empty alone. Names: MatchPlayer1Tag / 2Tag (4420/4421).
-- BingoBoard (9000): the live board. Tiles in the accent color are the user's, the pale ones the friend's.
-- The board, rosters and bars have Froggi's colors, light or dark like the computer. For the overlay's own: advancedStyling true and
-  css.customParent "--primary-color: <paper>; --secondary-color: <ink>; --accent-color: <the user's>; --line-color: <the friend's>;", as the demo does.
-- How far each is in this round, the same for both games: MinigamePlayer1Progress / 2Progress (9020/9021) and MinigameGoal
-  (9022) are text, "3" and "5" (tiles, lines or characters; when one line wins, the tiles of the fullest line).
-  MinigamePlayer1ProgressBar / 2ProgressBar (9023/9024, box: background/border around the bar; accent color, Player 2 paler).
-- MinigameFriendLiveGame (9019, box, any size): the game the friend plays right now, as a simple drawing with percent and
-  stocks, the friend's name under theirs. css.background is behind it. Between their games it is gone completely: put a frame,
-  or what stands there meanwhile, on the condition "Minigame Friend Playing".
-- Iron Man: IronManPlayer1Roster / 2Roster (9011/9012), only the characters and which are out ("?" while the friend still chooses); the icons
-  fit the box (up to 96 px at 1080p, the grid reflows). IronManPlayer1/2CharacterTotal (9015/9016) and
-  IronManPlayer1/2CharactersRemaining (9017/9018) are text. The old IronManRoster (9010) and bars (9013/9014) still
-  render, but don't add them to new overlays.
-- Conditions (group "Minigames"): Bingo Active, Iron Man Active (also after a win, until the user stops it), Minigame Alone, Minigame
-  Friend (both off once a match is over and somebody plays on), Minigame Friend Playing, Minigame More Rounds (best of 3
-  or 5), Iron Man Mode Standard / Full Roster / Challenge, Iron Man Player 1 / 2 Won, Iron Man Carry-over Pending.
-- A match against a friend (best of 1, 3 or 5 rounds; a round = a whole board or a whole Iron Man) stands where a set
-  stands: the set score, MatchBestOf, the set's win chance and the conditions "Player N Score", "Player N Won The Set"
-  and "Post Game Player N Win" (the round) are about it, so existing scoreboards work as they are. In a scene with any of
-  these or a minigame element, Player 1 = the user and Player 2 = the friend for all elements (tag,
-  character…). Does the scene also show percent, stocks or controllers, Player 2 is the stranger the user plays: keep
-  those off a scene that is meant to show the match. Whole-set stats and the friend's stats are a dash in a match.
-In the editor they show a sample. On stream they show nothing until a game is running. The full-page
-alternative is the "Game preview" browser source (/obs/game-preview).
+**Minigames in an overlay** (Bingo, Iron Man, a friend's live game) and **stage striking and tournament overlays** have a chapter
+each: call this tool again with \`about\` "minigames" or "striking" before you build one.
 
 **Game HUD references** — before placing in-game elements, call get_game_hud_reference (list, then
 fetch the one matching the user's game + HUD setup, passing the overlay's aspectRatio — 4:3 / 73:60 are
@@ -319,10 +385,11 @@ overlay preloads its images and videos (current scene first, thin bar at the top
 (the original moves to layerIndex+1); turn the lower copy's elements into translucent boxes
 (CustomBox 3000, e.g. css.background "#00000080") so every element gets a matching backdrop.
 
-**Timer** — elements InGameTimerMinutes (4300), InGameTimerSeconds (4301), and the milliseconds/
-centisecond digits InGameTimerMilliseconds1/2/3 (4302/4303/4304). Placement differs by game:
-- **Melee**: timer CENTERED at the top, and INCLUDE the centisecond decimals (minutes:seconds + 2 ms
-  digits, e.g. 4302+4303).
+**Timer** — elements InGameTimerMinutes (4300), InGameTimerSeconds (4301), and ONE of
+InGameTimerMilliseconds1/2/3: 4302 is .0, 4303 is .00 (hundredths), 4304 is .000. They are alternatives, never side by side.
+Placement differs by game:
+- **Melee**: timer CENTERED at the top, and INCLUDE the hundredths (minutes:seconds + 4303, a
+  little smaller, on the same line and close to the seconds).
 - **Ultimate**: timer TOP-RIGHT, NO decimals (minutes + seconds only).
 Gate timer digits on \`Game Running=True, Game Paused=False, Game Countdown=False, Game Ready=False,
 Game Go=False\` so they hide during the intro/countdown.
@@ -463,60 +530,9 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   bottom (stocks above percent over the series emblem), no radar, READY → GO!. Ultimate: timer
   top-right, centered bottom panels (portrait + big percent with one decimal, name plate, stock heads
   below), side-aware radar, big mid-screen stocks after a KO. Details: get_game_hud_reference (hudGuide).
-- **Check it.** show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud"),
-  test animations, then show the user.
-
-**Stage striking overlays** (the Stage striking scene, id strikePhase) — build them from elements + conditions:
-- Plain stage images StrikeStageImageFoD/BF/FD/DL/YS/PS (7600–7650, image kind) — just the picture.
-- Per stage exactly one state condition is true: "Strike: <Stage> Available / Locked / Struck Or
-  Banned / DSR Blocked / Picked" (Locked = counterpick during game 1 or not in the ruleset). Put the
-  images on a low layer and one layer per state above them with a CustomBox over each stage, shown on
-  that stage's state (gray #111111b3 locked, yellow #facc158c struck, red #ef44448c DSR, green
-  border picked).
-- Phases: "Strike Phase: Char Select / RPS / RPS Result / Striking / Stage Ban / Stage Pick /
-  Character Pick (game 2+) / Playing / Complete", "Strike: Game 1", "Strike: Stage Agreement
-  Pending"; turn: "Strike Player 1/2 Turn" (+ StrikeCurrentStriker 7030 text).
-- Picks: StrikePlayer1Character / StrikePlayer2Character (7200/7210) and, in doubles, each team's
-  second player's pick StrikePlayer1PartnerCharacter / StrikePlayer2PartnerCharacter (7201/7211);
-  names StrikePlayer1Name/2Name (7220/7230; team names in doubles); set score as striking counts it
-  (Slippi games + games reported by hand) StrikePlayer1Score/2Score (7240/7250), 0 without a set started on the
-  Dashboard, so a HUD uses 4200/4201; the round
-  ("Winners Final", from start.gg or typed at Start set) StrikeRound (7060).
-- StrikeBansRemaining (7310): stages the player whose turn it is still strikes or bans. StrikeTimerSeconds
-  (7320): time left for this step (59, 1:30; 0 = up), if the host turned the timer on. Both empty otherwise.
-- Rock-paper-scissors: StrikeRpsPlayer1Icon / StrikeRpsPlayer2Icon (7001/7011) = the pick as a hand icon
-  (built-in Fluent Emoji hands — payload rpsIconStyle "outline" (element text color, default) | "color" —
-  or the user's own files: payload rpsIcons {rock, paper, scissors} = file names in the overlay's image
-  folder). Hidden until BOTH picked
-  (a ✓ shows a ready player); on the reveal it shuffles ~1.5 s, then lands on the pick (element triggers
-  see only the landing). After a draw the two equal hands stay ~1.5 s, then comes the next round, hidden while they pick. Text versions: StrikeRpsPlayer1Choice/2Choice (7000/7010), winner name
-  StrikeRpsWinner (7020).
-- How many stages the player whose turn it is still strikes or bans: StrikeBansRemaining (7310). The turn's time left: StrikeTimerSeconds
-  (7320, only while the host uses a timer). Both are empty otherwise: put them where nothing is missing without them.
-- Demo "Stage striking" (id stage-striking) is exactly this — copy it with duplicate_overlay.
-
-**start.gg on overlays** (data as soon as a tournament is chosen on the dashboard, in every scene; every
-element is one text and empty without data):
-- Top players: TournamentStandingsName / Place / Record ("7-1", sets) / Seed (5410–5413), payload.row = 1 for
-  the best, 2 for the next… up to 32. Players share places: 5, 5, 7, 7.
-- Any top X: build line 1 (or start from a copy of the demo "Top 8"), then set_overlay_rows {rows: 16, columns: 2}. Don't
-  add the lines one by one.
-- A plate or a word of your own in a line: the condition "start.gg Row Filled" and the line's payload.row. Then it is there
-  only while somebody stands in that line (4 players in a top 8 = 4 plates).
-- The lines come in one after the other, in the order of their rows: the scene's animation.layerRenderDelay is the time
-  between two layers and between two rows (60 to 80 ms looks good).
-- The set started from start.gg: TournamentPlayer1Seed / 2Seed (5420/5421), sets the two won against each
-  other before TournamentPlayer1HeadToHead / 2HeadToHead (5430/5431, singles), these earlier sets
-  TournamentEarlierSetTournament / Round / Score (5440–5442, payload.row 1 = the latest; the score has
-  Player 1 first).
-- TournamentName, TournamentEvent, TournamentEntrants (5400–5402); the round is StrikeRound (7060).
-- Conditions: "start.gg Upset" (the lower seed won), "start.gg Lower Seed Leads", "start.gg Played Before",
-  "start.gg Set", "start.gg Standings", "start.gg Row Filled" (this element's own payload.row), "start.gg Winner Known" (first place is decided). Boxes and words of your own
-  stay on stream without data: give them one.
-- Demo "Top 8" (id top-8) is the reference for standings: a big top 8 in two columns (scene menu, which the others fall back to).
-  inGame and postGame are off and show nothing, so the game has the whole picture. Copy it, then set_overlay_rows for another number.
-- Demo "Tournament (start.gg)" (id startgg) has a top 8, a head to head, the columns beside the game and the result. start.gg wants its name where its
-  data is shown: add a small CustomString "start.gg" to each scene with these elements, as the demo does.
+- **Check it.** measure_overlay gives the real boxes of what is drawn, uneven gaps, what is off the middle, cut off or on
+  top of something, and with animations: true how each element comes and goes. Fix that first. Then look at
+  capture_overlay_screenshot, and show it: show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud").
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
 A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic. Everything lies between
@@ -651,12 +667,12 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'describe_element_options',
 		{
-			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before building or editing an overlay. Includes current default payload values.',
-			inputSchema: {},
+			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before building or editing an overlay. Includes current default payload values. Minigames, and stage striking with tournaments, have a chapter each: about.',
+			inputSchema: { about: z.enum(Object.keys(CHAPTERS) as [keyof typeof CHAPTERS, ...(keyof typeof CHAPTERS)[]]).optional().describe('Only this chapter, which the guide leaves out') },
 		},
-		async () => text(
-			`${AUTHORING_GUIDE}\n\n## Options that apply per kind\n\`\`\`json\n${JSON.stringify(ELEMENT_KIND_OPTIONS, null, 2)}\n\`\`\`` +
-			`\n\n## Default payload (getDefaultElementPayload)\n\`\`\`json\n${JSON.stringify(getDefaultElementPayload(), null, 2)}\n\`\`\``,
+		async ({ about }) => text(about ? CHAPTERS[about] :
+			`${AUTHORING_GUIDE}\n\n## Options that apply per kind\n\`\`\`json\n${JSON.stringify(ELEMENT_KIND_OPTIONS)}\n\`\`\`` +
+			`\n\n## Default payload (getDefaultElementPayload)\n\`\`\`json\n${JSON.stringify(getDefaultElementPayload())}\n\`\`\``,
 		),
 	);
 
@@ -674,7 +690,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			}
 			// The names have "Rating" and "Predicted": people say elo and prediction.
 			const words = filter.toLowerCase().replace(/player ?[12]|current ?player/g, '<player>').replace(/\b(elo|mmr)\b/g, 'rating').replace(/\bpredict\w*/g, 'predict').split(/\s+/);
-			const matches = CATALOG.filter((e) => words.every((word) => e.name.toLowerCase().includes(word))).map(({ id, name, kind, players }) => ({ id, name, kind, ...(players ? { players } : {}) }));
+			const matches = CATALOG.filter((e) => words.every((word) => e.name.toLowerCase().includes(word))).map(({ id, name, kind, players }) => ({ id, name, kind, ...(players ? { players } : {}), ...(NOTES[id] && { note: NOTES[id] }) }));
 			return text(matches.length ? matches : `No element names match "${filter}".`);
 		},
 	);
@@ -690,10 +706,12 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			// Human-facing meanings — the stored `type` value stays the enum string (kept stable so
 			// existing overlays don't break); only the label shown to users is friendlier.
 			labels: {
+				[Animation.Fly]: 'Moves in from x/y (up = negative y) to its place, and out to there. This is what people mean by sliding in.',
+				[Animation.Slide]: 'Unfolds from its top edge. It stays where it is: no x/y.',
 				[Animation.FlyRandom]: 'Damage — a randomized fly that looks like the element getting knocked by a hit. Use this for damage/stock-loss effects.',
 			},
-			usesXY: [Animation.Fly, Animation.FlyRandom, Animation.FlyAutomatic, Animation.Slide],
-			options: { delay: 'ms before start', duration: 'ms', easing: 'CSS/svelte easing name, e.g. cubicOut', start: 'scale/blur start value', x: 'fly/slide x offset', y: 'fly/slide y offset' },
+			usesXY: [Animation.Fly, Animation.FlyRandom],
+			options: { delay: 'ms before start', duration: 'ms', easing: 'CSS/svelte easing name, e.g. cubicOut', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
 			note: 'in plays on appear/trigger, out on hide. Set on both visibility (condition-gated) and animationTrigger (event-gated). "fly random" is shown in the app as "Damage".',
 		}),
 	);

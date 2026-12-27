@@ -3,13 +3,56 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
-import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
+import { HUD_REFERENCES, regionsFor } from '../../../../frontend/src/lib/content/hudReferences';
+import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
+import { getElementKind } from '../../../../frontend/src/lib/utils/elementKind';
 import { shownScene } from '../../../../frontend/src/lib/utils/overlayAssets';
-import { overlayPicture } from '../../../utils/overlayPicture';
+import { measureOverlay, overlayPicture } from '../../../utils/overlayPicture';
+import { overlayReport } from '../../../utils/overlayMeasure';
 import { forReport } from '../reportPictures';
 import { previewStateFromReplay, storePreviewState } from '../../../utils/previewStates';
 
 const STATS_SCENES = Object.values(LiveStatsScene) as [string, ...string[]];
+
+/** Which scene, and at which moment: the same for the picture and for the numbers. */
+const WHAT = {
+	overlayId: z.string(),
+	statsScene: z.enum(STATS_SCENES).optional(),
+	background: z.string().optional().describe('HUD reference id (get_game_hud_reference)'),
+	replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
+	atSeconds: z.number().min(0).optional().describe('Seconds after GO (default 30; clamped to the game)'),
+};
+type What = { overlayId: string; statsScene?: string; background?: string; replay?: 'latest' | number; atSeconds?: number };
+const refuse = (text: string) => ({ isError: true as const, content: [{ type: 'text' as const, text }] });
+
+async function find({ overlayId, statsScene, background, replay, atSeconds }: What) {
+	const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
+	if (!overlay) return refuse(`No overlay with id "${overlayId}"`);
+	const reference = HUD_REFERENCES.find((r) => r.id === background);
+	if (background && !reference) return refuse(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
+
+	let stateId = '';
+	let note = 'placeholder data';
+	if (replay !== undefined) {
+		const files = (await mcpContext.statsDisplay?.latestReplayFiles()) ?? [];
+		const file = files[replay === 'latest' ? 0 : replay];
+		if (!file) return refuse('No replay found at that index — is the Slippi replay folder set in Slippi Launcher?');
+		const state = previewStateFromReplay(file, atSeconds ?? 30);
+		if (!state) return refuse(`Could not read ${path.basename(file)}`);
+		stateId = storePreviewState(state);
+		const who = state.currentPlayers.map((p) => p.displayName || p.connectCode || `Port ${p.port}`).join(' vs ');
+		note = `replay ${path.basename(file)} (${who}${state.gameSettings.isTeams ? ', doubles' : ''}) at ${atSeconds ?? 30}s`;
+	}
+
+	const asked = (statsScene as LiveStatsScene | undefined) ?? LiveStatsScene.InGame;
+	const shown = shownScene(overlay, asked); // as on stream
+	const scene = shown ?? asked;
+	if (!shown) note += `; ${asked} is off and nothing shows on stream then, this is what is in it`;
+	else if (scene !== asked) note += `; ${asked} is off, so Froggi shows ${scene}`;
+	const params = new URLSearchParams({ scene });
+	if (stateId) params.set('state', stateId);
+	return { overlay, scene, note, reference, params, frozen: !!stateId };
+}
 
 export function registerOverlayScreenshotTools(server: McpServer) {
 	server.registerTool(
@@ -17,43 +60,15 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 		{
 			description:
 				'Take a screenshot of an overlay so YOU can see it (returns a PNG image) — use it to check your work after building or changing an overlay, and to compare against a HUD reference. Pick the scene with statsScene (default inGame) and the game state: replay = "latest" or 0–9 (0 = newest of the 10 latest replays in the user\'s Slippi folder) shown at atSeconds after GO — players, characters, percent, stocks, timer, team data and fight stats are that game\'s at that moment; postGame/postSet scenes show its result. Omit replay to see the editor\'s placeholder data (same as the editor). Pass background = a get_game_hud_reference id to see the overlay over the game. Rendered in a hidden window: the user\'s OBS and live overlays are not affected. Takes ~2–5 s.',
-			inputSchema: {
-				overlayId: z.string(),
-				statsScene: z.enum(STATS_SCENES).optional(),
-				background: z.string().optional().describe('HUD reference id to draw behind the overlay'),
-				replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
-				atSeconds: z.number().min(0).optional().describe('Seconds after GO (default 30; clamped to the game)'),
-			},
+			inputSchema: WHAT,
 		},
-		async ({ overlayId, statsScene, background, replay, atSeconds }) => {
-			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
-			if (!overlay) return { isError: true, content: [{ type: 'text' as const, text: `No overlay with id "${overlayId}"` }] };
-			if (background && !HUD_REFERENCES.some((r) => r.id === background)) {
-				return { isError: true, content: [{ type: 'text' as const, text: `Unknown background "${background}" — use an id from get_game_hud_reference.` }] };
-			}
-
-			let stateId = '';
-			let note = 'placeholder data';
-			if (replay !== undefined) {
-				const files = (await mcpContext.statsDisplay?.latestReplayFiles()) ?? [];
-				const file = files[replay === 'latest' ? 0 : replay];
-				if (!file) return { isError: true, content: [{ type: 'text' as const, text: 'No replay found at that index — is the Slippi replay folder set in Slippi Launcher?' }] };
-				const state = previewStateFromReplay(file, atSeconds ?? 30);
-				if (!state) return { isError: true, content: [{ type: 'text' as const, text: `Could not read ${path.basename(file)}` }] };
-				stateId = storePreviewState(state);
-				const who = state.currentPlayers.map((p) => p.displayName || p.connectCode || `Port ${p.port}`).join(' vs ');
-				note = `replay ${path.basename(file)} (${who}${state.gameSettings.isTeams ? ', doubles' : ''}) at ${atSeconds ?? 30}s`;
-			}
-
-			const asked = (statsScene as LiveStatsScene | undefined) ?? LiveStatsScene.InGame;
-			const shown = shownScene(overlay, asked); // as on stream
-			const scene = shown ?? asked;
-			if (!shown) note += `; ${asked} is off and nothing shows on stream then, this is what is in it`;
-			else if (scene !== asked) note += `; ${asked} is off, so Froggi shows ${scene}`;
-			const params = new URLSearchParams({ scene });
-			if (background) params.set('bg', background);
-			if (stateId) params.set('state', stateId);
-			const { png, width, height, webPage, failed } = await overlayPicture(`${overlayId}/preview?${params}`, overlay.aspectRatio);
+		async (what) => {
+			const found = await find(what);
+			if ('content' in found) return found;
+			const { overlay, scene, params } = found;
+			let { note } = found;
+			if (what.background) params.set('bg', what.background);
+			const { png, width, height, webPage, failed } = await overlayPicture(`${overlay.id}/preview?${params}`, overlay.aspectRatio);
 			if (webPage) note += failed.length ? `; did not load: ${failed.join(', ')}` : '; its web pages loaded (a chat stays empty until somebody writes)';
 			return {
 				content: [
@@ -61,6 +76,31 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 					{ type: 'text' as const, text: `"${overlay.title}" — scene ${scene}, ${note}, ${width}×${height}.${forReport('An overlay', png)}` },
 				],
 			};
+		},
+	);
+
+	server.registerTool(
+		'measure_overlay',
+		{
+			description:
+				'Measure an overlay: numbers instead of a look, so you can place things exactly and check your work, also if you can\'t see pictures. Use it after you built or changed one, next to capture_overlay_screenshot, and put right what `problems` says before you show it. '
+				+ 'Froggi draws the scene in a hidden window (nothing on stream changes) and gives, on the grid of 512 × 288 as [x, y, w, h]: '
+				+ 'elements = each one\'s box, what is really `drawn` in it (without shadows; a text seldom fills its box), what it says and its text size. '
+				+ 'rows = texts beside each other: the gaps between what is drawn, where each ends at the bottom, and how far the row is from the middle. Even gaps and equal bottoms look right. '
+				+ 'problems = cut off, outside the picture, empty, text on text, almost mirrored. '
+				+ 'background = a HUD reference id: where the game\'s own HUD is and which of your elements lie on it, to keep clear of it or to cover it exactly. '
+				+ 'animations: true = how each element comes and goes, in words and for what moves in five moments [ms, x, y, w, h, opacity]. "Suddenly there" is a jump one sees. '
+				+ 'replay + atSeconds as in capture_overlay_screenshot: a real game\'s moment, conditions hold and `hidden` lists what doesn\'t show. Without replay everything shows at once with sample values. Takes 3 to 15 s.',
+			inputSchema: { ...WHAT, animations: z.boolean().optional() },
+		},
+		async ({ animations, ...what }) => {
+			const found = await find(what);
+			if ('content' in found) return found;
+			const { overlay, scene, note, reference, params, frozen } = found;
+			const names = (overlay[scene]?.layers ?? []).flatMap((l, layer) => l.items.map((i) => ({ id: i.id, name: CustomElement[i.elementId] ?? String(i.elementId), kind: getElementKind(i.elementId), layer, when: JSON.stringify(i.data?.visibility?.selectedOptions ?? []) })));
+			const { drawn, ways } = await measureOverlay(`${overlay.id}/preview?${params}`, overlay.aspectRatio, animations);
+			const game = (reference && regionsFor(reference, overlay.aspectRatio)?.regions.filter((r) => r.outsideCrop !== 'fully')) ?? [];
+			return { content: [{ type: 'text' as const, text: JSON.stringify({ overlay: overlay.title, scene, state: note, ...overlayReport(drawn, names, { frozen, game, ways }) }) }] };
 		},
 	);
 }

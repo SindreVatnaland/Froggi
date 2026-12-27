@@ -1,0 +1,65 @@
+import { inkOf, overlayReport, trimmed, type Box, type Drawn, type Moment, type Named } from '../../electron/utils/overlayMeasure';
+import { HUD_REFERENCES, regionsFor } from '../../frontend/src/lib/content/hudReferences';
+
+/** A text element whose words fill its box from `inset` in. */
+const words = (id: string, says: string, box: Box, inset = 0, when = ''): [Drawn, Named] => [
+	{ id, says, box, ink: [box[0] + inset, box[1] + inset, box[2] - 2 * inset, box[3] - 2 * inset], size: 12 },
+	{ id, name: 'CustomString', kind: 'text', layer: 0, when },
+];
+const report = (items: [Drawn, Named][], more = {}) => overlayReport(items.map(([d]) => d), items.map(([, n]) => n), more);
+
+describe('measure_overlay', () => {
+	it('finds what is seen in a picture, not its soft rim or the dot that tells pictures apart', () => {
+		const [w, h] = [64, 36];
+		const pixels = new Uint8Array(w * h * 4);
+		const dot = (x: number, y: number, solid: number) => (pixels[(y * w + x) * 4 + 3] = solid);
+		for (let x = 10; x < 20; x++) for (let y = 9; y < 18; y++) dot(x, y, 255);
+		dot(9, 9, 30); // a rim
+		dot(1, 1, 255);
+		expect(inkOf(pixels, w, h)).toEqual([80, 72, 80, 72]); // in units of the grid: 8 for each pixel
+		expect(inkOf(new Uint8Array(w * h * 4), w, h)).toBeNull();
+	});
+
+	it('says how a line of text sits: its gaps, its lower edges, how far from the middle', () => {
+		const { rows } = report([words('min', '7', [200, 10, 20, 20]), words('sec', '38', [224, 10, 30, 20]), words('ms', '50', [266, 16, 20, 14]), words('far', 'Nova', [10, 200, 60, 20])]);
+		expect(rows).toEqual([expect.objectContaining({ ids: ['min', 'sec', 'ms'], says: '7 38 50', gaps: [4, 12], bottoms: [30, 30, 30] })]);
+	});
+
+	it('names what is wrong: past an edge, empty, cut off, on top of each other', () => {
+		const [nova, name] = words('cut', 'Novanovanova', [10, 100, 40, 20]);
+		const { problems } = report([
+			words('out', 'A', [500, 10, 40, 20]),
+			[{ id: 'none', box: [10, 10, 40, 20], ink: null }, { id: 'none', name: 'Image', layer: 0 }],
+			[{ ...nova, clip: [10, 100, 40, 20], text: [10, 100, 72, 20] }, name],
+			words('one', 'Tie', [100, 100, 40, 20]), words('two', 'Go!', [110, 100, 40, 20]),
+		]);
+		expect(problems).toEqual([expect.stringContaining('28 past the right edge'), expect.stringContaining('draws nothing'), expect.stringContaining('cut off: 32 on the right'), expect.stringContaining('one (CustomString "Tie") and two (CustomString "Go!") lie on top of each other (75 %)')]);
+	});
+
+	it('what is never there together isn’t compared, unless the picture is a real moment', () => {
+		const both = [words('one', 'Tie', [100, 100, 40, 20], 0, '["Tie"]'), words('two', 'Go!', [100, 100, 40, 20], 0, '["Go"]')];
+		expect(report(both).problems).toEqual([]);
+		expect(report(both, { frozen: true }).problems).toHaveLength(1);
+	});
+
+	it('an animation in words: what moves, what only fades, and a jump', () => {
+		const at = (ms: number, x: number, w: number, opacity: number): Moment => [ms, x, 10, w, 20, opacity];
+		const way = (id: string, moments: Moment[]) => trimmed({ id, way: 'in', moments })!;
+		const { animations } = report([], { ways: [
+			way('flies', [at(0, -100, 50, 0), at(100, 50, 50, 0.7), at(200, 100, 50, 1), at(300, 100, 50, 1)]),
+			way('fades', [at(0, 0, 50, 0), at(150, 0, 50, 1)]), way('too', [at(0, 90, 50, 0), at(150, 90, 50, 1)]),
+			way('jumps', [at(0, 60, 50, 0.6), at(150, 100, 50, 1)]),
+		] });
+		expect(animations).toMatchObject([{ ids: ['flies'], does: 'moves 200, fades' }, { ids: ['fades', 'too'], does: 'fades' }, { ids: ['jumps'], does: expect.stringContaining('suddenly there') }]);
+		expect(trimmed({ id: 'still', way: 'in', moments: [at(0, 0, 50, 1), at(100, 0, 50, 1)] })).toBeNull();
+	});
+
+	it('knows where the game’s own HUD is on an overlay of another shape', () => {
+		const wide = HUD_REFERENCES.find((ref) => ref.aspectRatio.width / ref.aspectRatio.height > 1.7 && ref.regions.length)!;
+		expect(regionsFor(wide)!.regions).toEqual(wide.regions.map((r) => ({ ...r, x: Math.round(r.x), w: Math.round(r.w) })));
+		const narrow = regionsFor(wide, { width: 4, height: 3 })!;
+		expect(narrow.keep).toBeCloseTo(0.75);
+		expect(narrow.regions[0].w).toBe(Math.round(wide.regions[0].w / narrow.keep));
+		expect(regionsFor(wide, { width: 32, height: 9 })).toBeNull();
+	});
+});

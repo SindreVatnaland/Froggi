@@ -27,6 +27,21 @@ export interface HudReference {
 	regions: HudRegion[];
 }
 
+/** Where a reference's regions are on an overlay of another shape: a narrower one is its middle, at full height. null: a wider one has nothing to show at the sides. */
+export function regionsFor(ref: HudReference, shape: { width: number; height: number } = ref.aspectRatio): { keep: number; regions: (HudRegion & { outsideCrop?: 'fully' | 'partly' })[] } | null {
+	const keep = shape.width / shape.height / (ref.aspectRatio.width / ref.aspectRatio.height);
+	if (keep > 1.0001) return null;
+	const offset = ((1 - keep) / 2) * 512;
+	return {
+		keep,
+		regions: ref.regions.map((r) => {
+			const x = Math.round((r.x - offset) / keep);
+			const w = Math.round(r.w / keep);
+			return { ...r, x, w, ...(x < 0 || x + w > 512 ? { outsideCrop: x + w <= 0 || x >= 512 ? 'fully' as const : 'partly' as const } : {}) };
+		}),
+	};
+}
+
 export interface HudGuideItem {
 	/** What the game shows */
 	element: string;

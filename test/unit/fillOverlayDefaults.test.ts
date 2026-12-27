@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import fs from 'fs';
 import path from 'path';
-import { fillOverlayDefaults, uniqueItemIds } from '../../electron/utils/overlayHandler';
+import { fillOverlayDefaults, getNewOverlay, uniqueItemIds } from '../../electron/utils/overlayHandler';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
 import { blurPixels } from '../../frontend/src/lib/utils/helper';
@@ -26,6 +26,13 @@ describe('fillOverlayDefaults (imported overlays)', () => {
 		expect(data.font.family).toBe('default');
 		expect(o.inGame.layers[0].items[0].id).toBe('a');
 		expect(o.aspectRatio).toEqual({ width: 16, height: 9 });
+	});
+
+	it('a new overlay starts with a font made for numbers over a game; one from before scenes had a font keeps its look', () => {
+		const fonts = (o: Overlay) => [...new Set(Object.values(LiveStatsScene).map((scene) => o[scene].font?.family))];
+		expect(fonts(getNewOverlay())).toEqual(['Roboto Bold Italic']);
+		const old = fillOverlayDefaults({ id: 'x', title: 'Old', inGame: { layers: [] }, menu: { layers: [], font: { family: 'Melee', src: '' } } } as unknown as Overlay);
+		expect([old.inGame.font.family, old.menu.font.family]).toEqual(['default', 'Melee']);
 	});
 
 	it('a blur and the stage behind a game come along; an older overlay has neither', () => {

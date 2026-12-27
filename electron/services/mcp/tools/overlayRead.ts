@@ -8,7 +8,7 @@ import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
-import { GAME_HUD_GUIDES, HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
+import { GAME_HUD_GUIDES, HUD_REFERENCES, regionsFor } from '../../../../frontend/src/lib/content/hudReferences';
 import { nativeImage } from 'electron';
 import { createHash } from 'crypto';
 import fs from 'fs';
@@ -79,17 +79,12 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 			if (!id) return text({ references: HUD_REFERENCES.map(({ id, title, game, aspectRatio }) => ({ id, title, game, aspectRatio })), note: 'Fetch one by id for its screenshot, regions and the game\'s HUD guide.' });
 			const ref = HUD_REFERENCES.find((r) => r.id === id);
 			if (!ref) return error(`No HUD reference "${id}" — call without id to list them.`);
-			const { image, regions, ...info } = ref;
+			const { image, regions: _, ...info } = ref;
 
 			// Narrower targets are a centered crop of the reference (full height kept).
-			const keep = aspectRatio ? aspectRatio.width / aspectRatio.height / (ref.aspectRatio.width / ref.aspectRatio.height) : 1;
-			if (keep > 1.0001) return error(`Target ${aspectRatio!.width}:${aspectRatio!.height} is wider than the ${ref.aspectRatio.width}:${ref.aspectRatio.height} reference — only center crops of narrower ratios are supported.`);
-			const offset = ((1 - keep) / 2) * 512;
-			const mapped = regions.map((r) => {
-				const x = Math.round((r.x - offset) / keep);
-				const w = Math.round(r.w / keep);
-				return { ...r, x, w, ...(x < 0 || x + w > 512 ? { outsideCrop: x + w <= 0 || x >= 512 ? 'fully' : 'partly' } : {}) };
-			});
+			const mapped = regionsFor(ref, aspectRatio);
+			if (!mapped) return error(`Target ${aspectRatio!.width}:${aspectRatio!.height} is wider than the ${ref.aspectRatio.width}:${ref.aspectRatio.height} reference — only center crops of narrower ratios are supported.`);
+			const { keep, regions } = mapped;
 
 			// Built frontend (build/image/…) in production; frontend/static in dev before a build.
 			const root = path.join(__dirname, '../../../../..'); // build_electron/electron/services/mcp/tools → app root
@@ -101,7 +96,7 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 						...info,
 						overlayAspectRatio: aspectRatio ?? ref.aspectRatio,
 						grid: '512 columns × 288 rows on the overlay (any aspect ratio); x/y top-left, w/h size; approximate',
-						regions: mapped,
+						regions,
 						hudGuide: GAME_HUD_GUIDES[ref.game],
 					}, null, 2),
 				},
