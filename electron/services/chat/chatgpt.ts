@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
@@ -46,15 +46,15 @@ required = true
 ${OFF.map((name) => `${name} = false`).join('\n')}
 `;
 
-type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'rules'>>;
+type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'blind' | 'knows' | 'rules' | 'web'>>;
 /** A phone's answers and a flow's have rules of their own, and can be written at the same time as the window's. */
-const instructionsFile = (folder: string, { phone, rules }: RulesFor = {}) => path.join(home(folder), `instructions${rules ? '-flow' : phone ? '-phone' : ''}.md`);
+const instructionsFile = (folder: string, question: RulesFor = {}) => path.join(home(folder), `instructions${kindOf(question)}.md`);
 
 /** Looked at again every time: whatever an older Froggi or a login left there doesn't count. Without a question (a check, the login) the rules stay. */
 const prepareFolder = (folder: string, question?: RulesFor) => {
 	fs.mkdirSync(home(folder), { recursive: true });
 	const rules = instructionsFile(folder, question);
-	if (question || !fs.existsSync(rules)) keepFile(rules, question?.rules ?? chatInstructions(false, question?.servers, question?.phone, question?.small));
+	if (question || !fs.existsSync(rules)) keepFile(rules, question?.rules ?? chatInstructions(false, question?.servers, question?.phone, question?.small, question));
 	keepFile(path.join(home(folder), 'config.toml'), codexSettings(instructionsFile(folder)));
 };
 const environment = (program: Program, { key, folder }: ChatAccess, extra: Record<string, string> = {}) =>
@@ -62,13 +62,14 @@ const environment = (program: Program, { key, folder }: ChatAccess, extra: Recor
 
 const MODELS: ChatModel[] = [{ id: '', name: 'Standard', efforts: ['low', 'medium', 'high', 'xhigh'] }]; // the efforts every model has
 
-/** `file` = other instructions than the ones in its settings. A flow gets no tools: Froggi's own MCP server stays out. */
-export const codexArguments = ({ conversation, model, effort, rules }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'rules'>, file?: string) => [
+/** `file` = other instructions than the ones in its settings. A flow gets no tools: Froggi's own MCP server stays out. A search gets the web alone. */
+export const codexArguments = ({ conversation, model, effort, rules, web }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'rules' | 'web'>, file?: string) => [
 	'exec', '--json', '--skip-git-repo-check',
 	...(model ? ['--model', model] : []),
 	...(effort ? ['--config', `model_reasoning_effort="${effort}"`] : []),
 	...(file ? ['--config', `model_instructions_file=${JSON.stringify(file)}`] : []),
 	...(rules ? ['--config', 'mcp_servers.froggi.enabled=false', '--config', 'mcp_servers.froggi.required=false'] : []),
+	...(web ? ['--config', 'web_search="live"'] : []),
 	...(conversation ? ['resume', conversation] : []),
 	'-',
 ];
@@ -76,8 +77,8 @@ export const codexArguments = ({ conversation, model, effort, rules }: Pick<Chat
 /** What it may do on its own: anything else means a switch above no longer works. */
 const HARMLESS = ['agent_message', 'reasoning', 'error', 'tool_call', 'todo_list'];
 
-/** One line of its output (`codex exec --json`). It hands over whole paragraphs, never single words. */
-export function readCodex(line: string): ChatEvent[] {
+/** One line of its output (`codex exec --json`). It hands over whole paragraphs, never single words. `web` = it may search. */
+export function readCodex(line: string, web = false): ChatEvent[] {
 	let message: any;
 	try {
 		message = JSON.parse(line);
@@ -94,6 +95,7 @@ export function readCodex(line: string): ChatEvent[] {
 		const images = (item.result?.content ?? []).flatMap((c: any) => (c?.type === 'image' ? [`data:${c.mimeType};base64,${c.data}`] : []));
 		return [{ type: 'tool-done', id: item.id, failed: item.status === 'failed', images, text: wordsIn(item.result?.content) }];
 	}
+	if (web && item.type === 'web_search') return [];
 	if (!HARMLESS.includes(item.type)) return [{ type: 'unsafe', what: item.type === 'mcp_tool_call' ? `${item.server} ${item.tool}` : String(item.type) }];
 	if (message.type !== 'item.completed') return [];
 	if (item.type === 'agent_message') return [{ type: 'start', kind: 'text' }, { type: 'words', text: item.text }];
@@ -143,7 +145,7 @@ export const chatgpt: ChatEngine = {
 			};
 		};
 		let { conversation } = question;
-		const running = askProgram(() => findProgram('codex'), 'Codex', prepare, readCodex, (event) => {
+		const running = askProgram(() => findProgram('codex'), 'Codex', prepare, (line) => readCodex(line, question.web), (event) => {
 			if (event.type === 'conversation') conversation = event.id;
 			on(event);
 		});

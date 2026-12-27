@@ -40,6 +40,7 @@ interface Shared {
 	readonly mcpOn: boolean;
 	access(ai: ChatAi): ChatAccess;
 	picked(ai: ChatAi, models: ChatModel[]): Pick<ChatQuestion, 'model' | 'effort'>;
+	readonly memory: { words(): string | Promise<string> };
 }
 
 /**
@@ -95,6 +96,8 @@ export class PhoneChats {
 	keyChanged() {
 		for (const talk of this.talks.values()) talk.aiId = null;
 	}
+
+	everyTalk = () => [...this.talks.values()];
 
 	/** An AI was asked whether it can answer (null = no), also by the chat in the window: somebody signed in there, or typed in a key. */
 	saw(ai: ChatAi, models: ChatModel[] | null) {
@@ -214,11 +217,14 @@ export class PhoneChats {
 		if (!ai || talk.answer) return;
 		const attached = (Array.isArray(files) ? files : []).slice(0, MOST_ATTACHED).flatMap((file) => this.keep(phone.hash, file) ?? []);
 		if (!text && !attached.length) return;
+		const models = this.found.get(ai) ?? [];
+		const picked = this.shared.picked(ai, models);
 		const wrong = await talk.ask({
-			ai, ...this.shared.picked(ai, this.found.get(ai) ?? []), phone: true,
+			ai, ...picked, phone: true, blind: models.find((m) => m.id === picked.model)?.blind,
 			said: [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])],
 			hears: [attachedLine(attached, true), text].filter(Boolean).join('\n\n'),
 			access: () => ({ ...this.shared.access(ai), servers: [] }),
+			knows: () => this.shared.memory.words(),
 		});
 		if (!wrong) return;
 		this.lookedAt = 0; // maybe signed out, or the program is gone

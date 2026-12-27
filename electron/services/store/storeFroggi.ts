@@ -63,6 +63,15 @@ export class ElectronFroggiStore {
         this.store.set("settings.froggi.mcpWriteEnabled", enabled);
     }
 
+    /** The chat looks at the web without asking: the person pressed Always. */
+    getWebWithoutAsking(): boolean {
+        return this.getFroggiConfig().webWithoutAsking === true;
+    }
+
+    setWebWithoutAsking(on: boolean) {
+        this.store.set("settings.froggi.webWithoutAsking", on);
+    }
+
     getMcpTailscaleEnabled(): boolean {
         return this.getFroggiConfig().mcpTailscaleEnabled === true;
     }
@@ -156,6 +165,9 @@ export class ElectronFroggiStore {
         });
         this.clientEmitter.on('SetMcpWriteEnabled', (enabled: boolean) => {
             this.setMcpWriteEnabled(enabled);
+        });
+        this.clientEmitter.on('SetWebWithoutAsking', (on: boolean) => {
+            this.setWebWithoutAsking(on === true);
         });
         this.clientEmitter.on('SetMcpTailscaleEnabled', (enabled: boolean) => {
             this.setMcpTailscaleEnabled(enabled);

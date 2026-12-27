@@ -39,6 +39,8 @@ export interface StepToAllow {
 	server: string;
 	step: string;
 	input: Record<string, unknown>;
+	/** Not of a server: a look at the web, with one input. */
+	web?: true;
 }
 
 const KEY = 'chat.servers';

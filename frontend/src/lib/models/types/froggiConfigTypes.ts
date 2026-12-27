@@ -17,6 +17,8 @@ export interface Froggi {
   mcpWriteEnabled: boolean | undefined;
   /** Exposes the MCP over the user's Tailscale (tailnet-only HTTPS, never funnel). Off by default. */
   mcpTailscaleEnabled: boolean | undefined;
+  /** The chat looks at the web without asking first. */
+  webWithoutAsking?: boolean;
   /** Auto-inject the toggled overlay set into Dolphin when it connects. undefined = not yet asked. */
   autoInjectEnabled: boolean | undefined;
 }

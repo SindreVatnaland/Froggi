@@ -44,7 +44,12 @@ export interface ChatModel {
 	free?: boolean;
 	/** The person's own default in that program. */
 	theirs?: boolean;
+	/** It can't see pictures. */
+	blind?: true;
 }
+
+/** Which AIs' programs can search the web. */
+export const canSearch = (ai: ChatAi): boolean => ai !== 'lm-studio';
 
 /** Too small for big tasks, and it is told to say so before it starts (engine.ts): free ones, those on this computer, and the small ones by their names. */
 export const isSmallModel = (ai: ChatAi, model: string, free = false): boolean => free || ai === 'lm-studio' || /^(ollama|lmstudio|llama\.cpp)\/|(^|[^a-z])(free|mini|nano|lite|flash|small|haiku)([^a-z]|$)/i.test(model);
@@ -98,8 +103,8 @@ export type ChatPart =
 	| { kind: 'preview'; overlayId: string; scene?: string; background?: string }
 	/** A file the person attached. `about` = its facts in words. `picture` = what it looks like (data URL). */
 	| { kind: 'file'; name: string; about: string; picture?: string }
-	/** A step of an added server that waits for the person. `input` = everything it will be given, not saved. */
-	| { kind: 'ask'; id: string; server: string; step: string; input: string; state: 'open' | 'yes' | 'no' }
+	/** A step that waits for the person: of an added server, or (`web`) a look at the web, which they can allow for good. `input` = everything it will be given, not saved. */
+	| { kind: 'ask'; id: string; server: string; step: string; input: string; state: 'open' | 'yes' | 'no'; web?: true }
 	/** Live versions to choose from, not saved. `shape` = width : height. */
 	| { kind: 'options'; shape: number; options: { id: string; title: string }[] }
 	| { kind: 'error'; text: string };
@@ -133,6 +138,14 @@ export interface ChatServer {
 	tools: number;
 	/** Why it failed, in words. */
 	problem?: string;
+}
+
+/** Something the chat remembers about the person, in every chat (/memory). */
+export interface ChatNote {
+	id: string;
+	text: string;
+	/** Ms. */
+	at: number;
 }
 
 /** An earlier chat in the list behind the clock. */

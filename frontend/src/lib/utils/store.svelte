@@ -153,6 +153,8 @@
 	export const chatQuestion = writable('');
 	export const chatStatus = writable<import('$lib/models/types/chat').ChatStatus | undefined>(undefined);
 	export const chatMessages = writable<import('$lib/models/types/chat').ChatMessage[]>([]);
+	/** What the chat remembers about the person; undefined = not asked yet. */
+	export const chatNotes = writable<import('$lib/models/types/chat').ChatNote[] | undefined>();
 	export const chatServers = writable<{ servers: import('$lib/models/types/chat').ChatServer[]; problem?: string }>({ servers: [] });
 	export const chatHistory = writable<import('$lib/models/types/chat').ChatSummary[]>([]);
 	/** Host only: the phones that may use the chat, and those that ask to. */

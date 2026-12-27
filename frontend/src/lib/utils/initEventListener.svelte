@@ -73,7 +73,7 @@
 		chatDevices,
 		chatModels,
 		chatPhone,
-		chatServers,
+		chatNotes, chatServers,
 		chatMessages,
 		previewFrozen,
 		recentReplays,
@@ -453,6 +453,9 @@
 				break;
 			case 'ChatPhone':
 				chatPhone.set(payload[0] as Parameters<MessageEvents['ChatPhone']>[0]);
+				break;
+			case 'ChatNotes':
+				chatNotes.set(payload[0] as Parameters<MessageEvents['ChatNotes']>[0]);
 				break;
 			case 'ChatServers':
 				(() => {

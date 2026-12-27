@@ -26,6 +26,9 @@ const sceneOf = ({ statsScene }: any) => SCENE_NAMES[statsScene as LiveStatsScen
 const elementsOf = (added: any[]) => several(added.filter((e) => e.elementId).map((e) => elementName({ elementId: e.elementId, data: e.payload })));
 /** Steps that do something to a part of an overlay, a set or a flow: which part, in the app's own words. */
 const WORDS: Record<string, (input: any) => string | undefined> = {
+	search_web: ({ question }) => question,
+	look_at_link: ({ url }) => new URL(url).host,
+	remember: ({ note }) => note,
 	add_overlay_element: (input) => elementsOf([input]),
 	add_overlay_elements: ({ elements }) => elementsOf(elements),
 	add_overlay_layer: ({ titles }) => several(titles.filter(Boolean)),
@@ -37,7 +40,7 @@ const WORDS: Record<string, (input: any) => string | undefined> = {
 const aboutOf = (tool: string, input: Record<string, any>) => firstOf([orNothing(() => WORDS[tool]?.(input)), ...ABOUT.map((key) => input[key]), input.flow?.name, sceneOf(input)]);
 
 /** What only a step's answer tells: the name behind the id it was given, also of something that is gone now. */
-const SAID = ['element', 'layer', 'flow', 'webhook', 'asked'];
+const SAID = ['element', 'layer', 'flow', 'webhook', 'asked', 'forgot'];
 const saidIn = (answer: string) =>
 	orNothing(() => {
 		const said = JSON.parse(answer);
@@ -80,8 +83,8 @@ export function answerWriter(parts: ChatPart[], shrink: (image: string) => strin
 				if (!event.failed && tool.name === 'show_overlay_preview' && overlayId) return [index, ...add({ kind: 'preview', overlayId, scene: text(input.statsScene), background: text(input.background) })];
 				const choice = !event.failed && tool.name === 'preview_overlay_options' && optionsIn(event.text);
 				if (choice) return [index, ...add(choice)];
-				// Pictures of the AI's own work. HUD references and the like are only for the AI.
-				if (/screenshot|report_picture/.test(tool.name)) return [index, ...add(...event.images.map((image) => ({ kind: 'image' as const, src: shrink(image) })))];
+				// Pictures of the AI's own work, and what it saw on the web. HUD references and the like are only for the AI.
+				if (/screenshot|report_picture|look_at_link/.test(tool.name)) return [index, ...add(...event.images.map((image) => ({ kind: 'image' as const, src: shrink(image) })))];
 				return [index];
 			}
 			case 'error':

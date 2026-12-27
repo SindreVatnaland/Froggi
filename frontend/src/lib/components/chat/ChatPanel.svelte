@@ -40,6 +40,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$lib/utils/pageStore';
 	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
+	import ChatMemory from './ChatMemory.svelte';
 	import ChatServers from './ChatServers.svelte';
 	import ChatSetup from './ChatSetup.svelte';
 	import ChatText from './ChatText.svelte';
@@ -67,7 +68,8 @@
 	/** What is open under the header. */
 	let box: 'key' | 'history' | null = $state(null);
 	/** What is open above the message field. */
-	let sheet: 'usage' | 'servers' | null = $state(null);
+	const SHEETS = { usage: 'Usage', servers: 'MCP servers', memory: 'What this chat remembers' };
+	let sheet: keyof typeof SHEETS | null = $state(null);
 	let deleting: string | null = $state(null);
 	let input: HTMLTextAreaElement = $state()!;
 	let list: HTMLElement = $state()!;
@@ -126,6 +128,7 @@
 	/** Typed as "/mcp". Froggi does these itself, they never reach the AI. */
 	const COMMANDS: { name: string; about: string; run: () => void }[] = [
 		{ name: 'mcp', about: 'MCP servers this chat can use', run: () => (sheet = 'servers') },
+		{ name: 'memory', about: 'What this chat remembers about you', run: () => (sheet = 'memory') },
 		{ name: 'usage', about: 'How much you have used', run: () => (sheet = 'usage') },
 		{ name: 'model', about: 'Pick a model', run: () => modelPicker?.showPicker() },
 		{ name: 'effort', about: 'Pick how long it thinks', run: () => effortPicker?.showPicker() },
@@ -251,6 +254,7 @@
 	let ai = $derived(CHAT_AIS[status?.ai ?? 'claude']);
 	let ready = $derived(status?.setup === 'ready');
 	/** OpenCode's models can cost money for each question, so none is picked by itself (chatService.ts). */
+	let blind = $derived(!!status?.models.find(({ id }) => id === status?.model)?.blind);
 	let unpicked = $derived(ready && status?.ai === 'opencode' && !status.model);
 	let question = $derived($chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open'));
 	watch(() => (!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0), waits.set);
@@ -353,15 +357,16 @@
 						{:else if part.kind === 'ask'}
 							{#if part.state === 'open'}
 								<div class="frame ask" class:row-waits={$waits && part === question} role="alert">
-									<p>{part.server}: <b>{stepName({ name: part.step })}</b></p>
-									{#if part.input}<pre>{part.input}</pre>{/if}
+									<p>{#if !part.web}{part.server}: {/if}<b>{stepName({ name: part.step })}{part.web ? '?' : ''}</b></p>
+									{#if part.input}<pre class:words={part.web}>{part.input}</pre>{/if}
 									<div>
-										<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatAllow', part.id, true)}>Allow</button>
-										<button class="btn-quiet" onclick={() => $electronEmitter.emit('ChatAllow', part.id, false)}>Don't allow</button>
+										<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatAllow', part.id, true)}>{part.web ? 'Once' : 'Allow'}</button>
+										{#if part.web}<button class="btn" title="Never ask again. Settings, AI assistant takes it back." onclick={() => $electronEmitter.emit('ChatAllow', part.id, true, true)}>Always</button>{/if}
+										<button class="btn-quiet" onclick={() => $electronEmitter.emit('ChatAllow', part.id, false)}>{part.web ? 'No' : "Don't allow"}</button>
 									</div>
 								</div>
 							{:else}
-								<p class="note">{part.server}: {stepName({ name: part.step })}, {part.state === 'yes' ? 'allowed' : 'not allowed'}</p>
+								<p class="note">{#if !part.web}{part.server}: {/if}{stepName({ name: part.step })}, {part.state === 'yes' ? 'allowed' : 'not allowed'}</p>
 							{/if}
 						{:else if part.kind === 'image'}
 							<img class="frame picture" src={part.src} alt="Screenshot the AI took" onload={toEnd} />
@@ -433,12 +438,12 @@
 				{/each}
 			</ul>
 		{:else if sheet && status}
-			<section class="sheet" aria-label={sheet === 'usage' ? 'Usage' : 'MCP servers'}>
+			<section class="sheet" aria-label={SHEETS[sheet]}>
 				<div class="sheet-top">
-					<p class="font-bold">{sheet === 'usage' ? 'Usage' : 'MCP servers'}</p>
+					<p class="font-bold">{SHEETS[sheet]}</p>
 					<button class="btn btn-icon border-transparent" title="Close" aria-label="Close" onclick={() => (sheet = null)}><X size={16} strokeWidth={1.75} /></button>
 				</div>
-				{#if sheet === 'usage'}<ChatUsage {status} />{:else}<ChatServers />{/if}
+				{#if sheet === 'usage'}<ChatUsage {status} />{:else if sheet === 'memory'}<ChatMemory />{:else}<ChatServers />{/if}
 			</section>
 		{/if}
 
@@ -454,6 +459,7 @@
 					{/each}
 					{#if reading}<LoaderCircle size={16} class="running" aria-label="Reading the file" />{/if}
 					{#if fileNote}<p class="note wrong">{fileNote}</p>{/if}
+					{#if blind && files.some(({ picture }) => picture)}<p class="note">This model can't see pictures.</p>{/if}
 				</div>
 			{/if}
 			<textarea
@@ -541,6 +547,7 @@
 	figure img { max-width: 100%; max-height: 6.5rem; border-radius: 0.25rem; background: var(--checks); }
 	.ask { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.6rem 0; padding: 0.75rem 0.8rem; }
 	.ask pre { max-height: 14rem; overflow-y: auto; font: 0.75rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.ask pre.words { font: inherit; }
 	.ask div { display: flex; align-items: center; gap: 0.9rem; }
 	.error { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.5rem 0; padding: 0.35rem 0.8rem; }
 	.picture { display: block; width: 100%; margin: 0.6rem 0; }

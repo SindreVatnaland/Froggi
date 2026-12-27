@@ -4,7 +4,8 @@ import { CHAT_AIS, type ChatAi } from '../../../frontend/src/lib/models/types/ch
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
 import { aiRules, asInformation, HIGH_EFFORTS, readAiAnswer, type AiField, type AiPick } from '../../../frontend/src/lib/utils/askAi';
 import { ENGINES } from './conversation';
-import type { ChatQuestion, Running } from './engine';
+import type { ChatQuestion } from './engine';
+import { askAlone } from './web';
 
 /** How long a question may take in all, from the moment a flow asks. Later nobody wants the answer on a stream anymore. */
 const patience = (effort: AiPick['effort']) => (HIGH_EFFORTS.includes(effort) ? 300_000 : 90_000);
@@ -27,7 +28,7 @@ export type AskedAi = { ai: ChatAi } & Pick<ChatQuestion, 'key' | 'folder' | 'mo
  */
 export class FlowQuestions {
 	private line: Promise<unknown> = Promise.resolve();
-	private running: Running | null = null;
+	private running: ReturnType<typeof askAlone> | null = null;
 	private closing = false;
 
 	/** `pick` = who answers, for what a card says about it. Throws why nobody can, in words for the person. */
@@ -46,7 +47,7 @@ export class FlowQuestions {
 	/** Froggi closes: nobody asks anymore, also not those in the line, and no flow goes on at Error for it. */
 	stop() {
 		this.closing = true;
-		this.running?.stop();
+		this.running?.stop('Froggi closes');
 	}
 
 	private async answer(question: string, fields: AiField[], wish: AiPick, start: () => void, until: number): Promise<FlowTokens> {
@@ -67,31 +68,16 @@ export class FlowQuestions {
 	}
 
 	/** What the AI writes, without its thoughts. */
-	private async words({ ai, ...access }: AskedAi, rules: string, text: string, until: number): Promise<string> {
+	private async words(asked: AskedAi, rules: string, text: string, until: number): Promise<string> {
 		if (this.closing) return new Promise(() => {});
-		const { name } = CHAT_AIS[ai];
 		const started = Date.now();
-		let isAnswer = false;
-		let words = '';
-		let problem = '';
-		const stop = (why: string) => {
-			problem ||= why;
-			this.running?.stop();
-		};
-		this.running = ENGINES[ai].ask({ ...access, rules, text, servers: [], conversation: null, token: '' }, (event) => {
-			if (event.type === 'start') isAnswer = event.kind === 'text';
-			else if (event.type === 'words' && isAnswer) words += event.text;
-			else if (event.type === 'usage') this.store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now(), ...(event.free && { free: true }) });
-			else if (event.type === 'error') problem ||= event.text;
-			else if (event.type === 'unsafe' || event.type === 'tool') stop(`Stopped: ${name} has tools it should not have here (${event.type === 'tool' ? event.name : event.what}). Please report this under Settings, Feedback`);
-		});
-		const slow = setTimeout(() => stop(`${name} did not answer in time`), until - Date.now());
-		await this.running.done;
+		const question = (this.running = askAlone(this.store, asked, { rules, text }));
+		const slow = setTimeout(() => question.stop(`${CHAT_AIS[asked.ai].name} did not answer in time`), until - Date.now());
+		const problem = await question.words.then(() => '', (err: Error) => err.message);
 		clearTimeout(slow);
 		this.running = null;
 		if (this.closing) return new Promise(() => {});
-		this.log.info(`${[ai, access.model, access.effort].filter(Boolean).join(' ')} answered a flow in ${Math.round((Date.now() - started) / 1000)} s`, problem && `error: ${problem.slice(0, 200)}`);
-		if (problem || !words.trim()) throw new Error(problem || `No answer from ${name}`);
-		return words;
+		this.log.info(`${[asked.ai, asked.model, asked.effort].filter(Boolean).join(' ')} answered a flow in ${Math.round((Date.now() - started) / 1000)} s`, problem && `error: ${problem.slice(0, 200)}`);
+		return question.words;
 	}
 }

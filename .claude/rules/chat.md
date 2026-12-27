@@ -17,7 +17,7 @@ paths:
 
 # The AI chat inside Froggi
 
-**User decisions:** one neutral chat button (left bar), the AI is picked inside; Claude is the default. The AI gets ONLY Froggi's own tools, plus the MCP servers the person adds with `/mcp`: no commands, no file changes, no web. One list of servers for every AI; a step of theirs that changes or sends something is asked about first. It answers short and in everyday words, for people who aren't technical. Chats are kept in the database behind a clock beside the key; the AI looks into other chats only when asked. The chat stands BESIDE the app, never on top. In the app the AI is called "Claude", never "Claude Code", and there is no Anthropic logo. Other models (OpenRouter, Ollama, Gemini, …) come through the person's own OpenCode.
+**User decisions:** one neutral chat button (left bar), the AI is picked inside; Claude is the default. The AI gets ONLY Froggi's own tools, plus the MCP servers the person adds with `/mcp` and a web search the chat asks about (No / Once / Always, user 2026-12-27): no commands, no file changes. One list of servers for every AI; a step of theirs that changes or sends something is asked about first. It answers short and in everyday words, for people who aren't technical. Chats are kept in the database behind a clock beside the key; the AI looks into other chats only when asked. The chat stands BESIDE the app, never on top. In the app the AI is called "Claude", never "Claude Code", and there is no Anthropic logo. Other models (OpenRouter, Ollama, Gemini, …) come through the person's own OpenCode.
 
 **Signing in** (user, 2026-12-23): everybody uses their own account, in the AI's own program, in the release as in the dev version. `signInWith` (`program.ts`) runs `claude auth login` / `codex login` after a click (`ChatSignIn`, `false` = Cancel); the program opens the browser and keeps the login in its own place. What it writes is never read, logged or sent, and `check` takes only `loggedIn` from `claude auth status`. Never: a login of Froggi's own, reading the program's login files, a token in its environment (`cleanEnvironment`), somebody else's plan. That is what Anthropic allows (code.claude.com/docs/en/legal-and-compliance). The API key stays the other choice. Tests with a stand-in program, never the real one: `os.homedir` has to be mocked in Jest, a changed `HOME` alone starts the real `claude` (`chat.test.ts`).
 
@@ -47,6 +47,21 @@ paths:
 - **What a program tells the AI by itself** (tried with a made-up settings folder full of marks, Claude Code 2.1.353, OpenCode 1.19.6, 2.5.1 and 2.6.7): Claude Code its own memory, off with `CLAUDE_CODE_DISABLE_AUTO_MEMORY`, and with a plan the account's **email address**, which nothing turns off. A viewer could ask for it through a flow, so `claude.givesAway` refuses an answer that shows it; the address never leaves `claude.ts`. All of them name the folder they run in: a flow's runs in one without the computer's user name (`emptyFolder`).
 - **A step may take 10 minutes** (`TOOL_MINUTES`), because it can wait for the person's click. Measured with 400 s: Claude Code, Codex and OpenCode wait. How long LM Studio waits isn't known.
 - Keys: `safeStorage`, else only in memory; the window never gets one. The log has no words of a conversation (it can be sent with a bug report).
+
+### The web (`web.ts`, `utils/webPicture.ts`)
+
+- **`search_web`** (only the window's chat, and only where `canSearch`): the person is asked first, as an `ask` part with `web`. Once = for this answer (`Conversation.web`), Always = `webWithoutAsking`, taken back in Settings. A phone and the Ask AI card never search.
+- **The search is a question of its own** (`askAlone`): the same program and model, with nothing but its web search: no Froggi tools, no memory, no conversation. So a page that tries to give orders reaches a model that can't do anything, and the chat gets its answer as information. The chat's own model never has a web tool.
+- **How each one gets it:** Claude Code `--tools WebSearch` WITHOUT `--bare` (with it there is no search). Codex `web_search="live"` (from its docs, not tried). OpenCode `OPENCODE_ENABLE_EXA=1`; version 2 also needs `websearch.provider` in its settings, or it stops to ask which service. `exa` needs no account. Both OpenCode versions were tried for real, Claude Code with a made-up model.
+- **`look_at_link`** (`pictureBehind`): one picture behind an https link: an image, a page's `og:image`, a YouTube thumbnail. Asked about like a search. A link that neither the person nor a search named (`Conversation.named`) could carry words out of the chat, so it is shown to them even after a yes to a search; with Always it isn't. It must never reach this computer or its network: every address is checked when it is connected to (`isOwnNetwork`), also after a redirect. 10 MB, 50 million pixels (`pixelsOf`, before anything unfolds it), 20 s, 5 redirects. No frames out of videos.
+
+### Memory (`memory.ts`, `ChatNoteEntity`, `/memory`)
+
+- Short notes (50, at most 300 characters each) with `remember` and `forget`, the same for every AI. The chat shows the step, the person sees and forgets them under `/memory`. They stand in the rules as facts, never as instructions.
+- With them go a few things Froggi knows: the characters played most (`my_games`), the names of own overlays and flows. These are looked up ahead (when the chat opens, after an answer): reading them at the question made answers start later. The notes are always taken as they are now.
+- A conversation keeps the words it began with (the AI's program can then reuse them). A forgotten note is the exception: every running conversation, also on phones, goes on without it.
+- Only the window's chat writes. A phone's chat reads, the Ask AI card gets none.
+- **A model that can't see** (`ChatModel.blind`, from OpenCode's and LM Studio's own lists; unknown = it can): the chat says so when a picture is attached, and the rules tell the AI to measure instead of looking.
 
 ### Added MCP servers (`/mcp`)
 

@@ -37,7 +37,7 @@ interface Reader {
 	token: () => { token: string; end: () => void };
 }
 
-interface Asking extends Pick<ChatQuestion, 'model' | 'effort' | 'phone'> {
+interface Asking extends Pick<ChatQuestion, 'model' | 'effort' | 'phone' | 'blind'> {
 	ai: ChatAi;
 	/** The message as the person sees it. */
 	said: ChatPart[];
@@ -47,6 +47,8 @@ interface Asking extends Pick<ChatQuestion, 'model' | 'effort' | 'phone'> {
 	ready?: Promise<unknown>;
 	/** Looked up when it is started. */
 	access: () => Pick<ChatQuestion, 'key' | 'folder' | 'servers'>;
+	/** What the AI may know about the person. */
+	knows: () => string | Promise<string>;
 }
 
 /** What is said in one chat, and the answer that is being written. The window has one (chatService.ts), every phone its own (phoneChats.ts). */
@@ -58,7 +60,13 @@ export class Conversation {
 	private ai: ChatAi | null = null;
 	cost: number | null = null;
 	answer: Running | null = null;
-	/** Steps of added servers that wait for the person's click. */
+	/** Told to the AI with every message of a conversation. It stays the same in there: rules that change cost more. null = look again. */
+	knows: string | null = null;
+	/** What the person said when the AI wanted to look at the web. It counts for the whole answer. */
+	web: Promise<boolean> | null = null;
+	/** What the searches of this chat found. */
+	found = '';
+	/** Steps that wait for the person's click. */
 	private waiting = new Map<string, (yes: boolean) => void>();
 	askPerson: (step: StepToAllow, signal: AbortSignal) => Promise<boolean> = async () => false;
 
@@ -75,13 +83,21 @@ export class Conversation {
 		this.messages = messages;
 		this.aiId = null;
 		this.cost = null;
+		this.found = '';
+	}
+
+	/** The person sent this link, or a search found it. */
+	named(link: string) {
+		return this.found.includes(link) || this.messages.some(({ from, parts }) => from === 'user' && parts.some((part) => part.kind === 'text' && part.text.includes(link)));
 	}
 
 	/** Asks the AI and shows its answer while it is written. True = something went wrong with it. */
-	async ask({ ai, model, effort, phone, said, hears, ready, access }: Asking): Promise<boolean> {
+	async ask({ ai, model, effort, phone, blind, said, hears, ready, access, knows }: Asking): Promise<boolean> {
 		const { log, store, send: tell, changed: tellChanged } = this.reader;
 		if (ai !== this.ai) this.aiId = null;
+		if (!this.aiId) this.knows = null;
 		this.ai = ai;
+		this.web = null;
 		const before = !this.aiId && this.messages.length ? `[Earlier in this chat:\n\n${chatAsText(this.messages)}]` : '';
 		const parts: ChatPart[] = [];
 		const index = this.messages.push({ from: 'user', parts: said }, { from: 'ai', parts }) - 1;
@@ -118,7 +134,7 @@ export class Conversation {
 		this.askPerson = (step, signal) =>
 			new Promise((resolve) => {
 				if (signal.aborted || this.answer !== answer) return resolve(false);
-				const part: Extract<ChatPart, { kind: 'ask' }> = { kind: 'ask', id: randomUUID(), server: step.server, step: step.step, input: inputWords(step.input), state: 'open' };
+				const part: Extract<ChatPart, { kind: 'ask' }> = { kind: 'ask', id: randomUUID(), server: step.server, step: step.step, input: step.web ? String(Object.values(step.input)[0]) : inputWords(step.input), state: 'open', ...(step.web && { web: true }) };
 				const place = parts.push(part) - 1;
 				const decide = (yes: boolean) => {
 					if (!this.waiting.delete(part.id)) return;
@@ -133,10 +149,14 @@ export class Conversation {
 
 		const start = async () => {
 			if (ready) await Promise.race([ready, new Promise<void>((resolve) => (stopWaiting = resolve))]);
+			if (this.knows === null) {
+				const known = knows();
+				this.knows = typeof known === 'string' ? known : await known;
+			}
 			if (stopped) return;
 			const given = access();
 			const small = isSmallModel(ai, model, !given.key && !!(store.get(`chat.usage.${ai}`) as ChatUsage | undefined)?.free);
-			running = ENGINES[ai].ask({ ...given, small, text: [before, hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
+			running = ENGINES[ai].ask({ ...given, knows: this.knows, small, blind, text: [before, hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
 			await running.done;
 		};
 		const answer: Running = {

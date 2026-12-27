@@ -16,6 +16,7 @@ import { McpTokens } from '../mcp/mcpTokens';
 import { MessageHandler } from '../messageHandler';
 import { SqliteChats } from '../sqlite/sqliteChats';
 import { ElectronFroggiStore } from '../store/storeFroggi';
+import { pictureBehind } from '../../utils/webPicture';
 import { ChatWindow } from './chatWindow';
 import { Conversation, ENGINES, isAi } from './conversation';
 import type { ChatAccess, Running } from './engine';
@@ -24,7 +25,9 @@ import { FlowQuestions } from './flowQuestions';
 import { install, installCommand } from './install';
 import { chatAsText, forHistory, titleOf } from './history';
 import { PhoneChats } from './phoneChats';
+import { ChatMemory } from './memory';
 import { ChatServers, type StepToAllow } from './servers';
+import { searchWeb } from './web';
 
 /**
  * The chat inside Froggi: one conversation at a time with the AI the person picked. The AI is a program (or LM Studio)
@@ -41,6 +44,7 @@ export class ChatService {
 	private readonly talk: Conversation;
 	private readonly phones: PhoneChats;
 	private readonly flowQuestions: FlowQuestions;
+	readonly memory: ChatMemory;
 	private askPerson = (step: StepToAllow, signal: AbortSignal) => this.talk.askPerson(step, signal);
 	/** This chat in the database; null = nothing was said yet. */
 	private id: string | null = null;
@@ -91,6 +95,10 @@ export class ChatService {
 				return found && { read: () => fs.readFileSync(found.file), picture: found.picture, large: found.large };
 			}),
 		});
+		this.memory = new ChatMemory(this.chats, (notes, forgotten) => {
+			if (forgotten) for (const talk of [this.talk, ...this.phones.everyTalk()]) talk.knows = null; // the next message goes without it
+			this.messageHandler.sendHostMessage('ChatNotes', notes);
+		});
 		this.phones = new PhoneChats(this, this.log, store, tokens, messageHandler, clientEmitter, localEmitter);
 		this.flowQuestions = new FlowQuestions(this.log, store, async (wish) => {
 			const ai = wish.ai ?? this.ai;
@@ -105,7 +113,10 @@ export class ChatService {
 		const chatWindow = new ChatWindow(window);
 		this.clientEmitter.on('ChatOpen', (open) => chatWindow.show(open === true));
 		// The panel asks every few seconds until the AI is ready. A slow computer needs longer, so a running check goes on.
-		this.clientEmitter.on('ChatRequest', () => this.sendAll(Date.now() - this.checking > 45_000));
+		this.clientEmitter.on('ChatRequest', () => {
+			void this.memory.look();
+			this.sendAll(Date.now() - this.checking > 45_000);
+		});
 		this.clientEmitter.on('ChatModelsRequest', () => void this.sendModels());
 		this.clientEmitter.on('ChatSend', (text, open, files) => void this.ask(text, open, files));
 		this.clientEmitter.on('ChatStop', () => this.talk.answer?.stop());
@@ -125,7 +136,12 @@ export class ChatService {
 		this.clientEmitter.on('ChatServerTick', (id, on) => this.servers.tick(id, on === true));
 		this.clientEmitter.on('ChatServerSignIn', (id) => void this.servers.signIn(id));
 		this.clientEmitter.on('ChatServerRemove', (id) => this.servers.remove(id));
-		this.clientEmitter.on('ChatAllow', (id, yes) => this.talk.allow(id, yes === true));
+		this.clientEmitter.on('ChatAllow', (id, yes, always) => {
+			if (yes === true && always === true) this.froggiStore.setWebWithoutAsking(true);
+			this.talk.allow(id, yes === true);
+		});
+		this.clientEmitter.on('ChatNotesRequest', () => void this.memory.all().then((notes) => this.messageHandler.sendHostMessage('ChatNotes', notes)));
+		this.clientEmitter.on('ChatNoteForget', (id) => void this.memory.forget(String(id)).catch((err) => this.log.warn('Could not forget a note:', err)));
 		for (const topic of ['SetMcpReadEnabled', 'SetMcpWriteEnabled'] as const) this.clientEmitter.on(topic, () => {
 			this.sendStatus();
 			this.phones.switched();
@@ -397,6 +413,28 @@ export class ChatService {
 		return file ? { file, picture: this.files.look(this.id!, name), large: this.files.look(this.id!, name, 'large') } : null;
 	}
 
+	/** The window's AI wants to look at the web. The person's Once or No counts for this whole answer, Always until they switch it off in Settings. */
+	private async mayUseWeb(step: string, what: string, signal: AbortSignal, always = false): Promise<boolean> {
+		if (this.froggiStore.getWebWithoutAsking()) return true;
+		if (this.talk.web && !(always && (await this.talk.web))) return this.talk.web;
+		return (this.talk.web = this.talk.askPerson({ server: 'The web', step, input: { what }, web: true }, signal));
+	}
+
+	/** null = the person said no. */
+	async searchWeb(question: string, signal: AbortSignal): Promise<string | null> {
+		if (!(await this.mayUseWeb('Search the web', question, signal))) return null;
+		const { ai, models } = this;
+		const { model } = this.picked(ai, models);
+		const found = await searchWeb(this.store, { ai, ...this.access(ai), model, effort: models.find((m) => m.id === model)?.efforts.find((e) => e === 'low') ?? '' }, question, signal);
+		this.talk.found += `\n${found}`;
+		return found;
+	}
+
+	/** null = the person said no. A link the AI made itself could carry words out of this chat: they see it first, also after a yes to something else. */
+	async pictureBehind(link: string, signal: AbortSignal) {
+		return (await this.mayUseWeb('Open a picture from the web', link, signal, !this.talk.named(link))) ? pictureBehind(link, signal) : null;
+	}
+
 	private pick(ai: ChatAi, model?: string, effort?: string) {
 		if (!isAi(ai)) return;
 		if (typeof model === 'string') this.store.set(`chat.models.${ai}`, model);
@@ -438,12 +476,15 @@ export class ChatService {
 			this.save();
 			return this.messageHandler.sendHostMessage('ChatMessages', talk.messages); // a file didn't come along: the person sees why
 		}
+		const picked = this.picked(ai, this.models);
 		const wrong = await talk.ask({
-			ai, ...this.picked(ai, this.models), said,
+			ai, ...picked, blind: this.models.find((m) => m.id === picked.model)?.blind, said,
 			hears: [open, attachedLine(attached), text.trim()].filter(Boolean).join('\n\n'),
 			ready: this.servers.used ? this.servers.ready() : undefined,
 			access: () => ({ ...this.access(ai), servers: this.servers.forAi() }),
+			knows: () => this.memory.words(),
 		});
+		void this.memory.look(); // it can have made an overlay or a flow
 		if (wrong) void this.check(); // maybe signed out, or the program is gone
 	}
 }

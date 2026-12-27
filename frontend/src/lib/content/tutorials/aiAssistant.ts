@@ -31,6 +31,7 @@ export const aiAssistantTutorial: Tutorial = {
 				{ type: 'list', items: ['**Claude** and **ChatGPT**: the chat shows what to install. Then sign in with your own account, or add an API key.', '**OpenCode**: many models in one program. Those you connected there show up.', '**LM Studio**: free models that run on your own computer.', '**Effort**: how long it thinks. More for big builds, less for quick questions.'] },
 				{ type: 'text', text: 'It knows the page you have open, so *"make this bigger"* is enough. The **clock** at the top holds your earlier chats.' },
 				{ type: 'text', text: 'Hand it your own images, videos and fonts with **+**, or drag them in: *"put this logo top left"*.' },
+				{ type: 'text', text: 'It can **search the web** too, and asks you first. Tell it *"remember that I like dark red"*, and it knows next time. `/memory` shows its notes.' },
 				{ type: 'text', text: 'Type `/` for more. `/usage` shows how much you have used. `/mcp` adds other MCP servers, like your smart home or notes, and asks you before a step that changes something there.' },
 				{ type: 'text', text: 'On your phone too: tap **Chat** at the bottom, and say yes at the computer.' },
 			],

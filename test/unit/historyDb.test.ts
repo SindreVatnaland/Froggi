@@ -4,6 +4,7 @@ import path from 'path';
 import { type Db, openHistoryDb, openHistoryReader, runQuery, setMeta, storeReplay } from '../../electron/services/history/historyDb';
 import { readReplay } from '../../electron/services/history/historyRows';
 import { HighlightLibrary } from '../../electron/services/highlightLibrary';
+import { MAINS } from '../../electron/services/chat/memory';
 import { fillSql } from '../../frontend/src/lib/utils/flowEngine';
 import { CHARACTERS, columnsOf, LOOK_UPS, versus } from '../../frontend/src/lib/utils/lookUp';
 
@@ -88,6 +89,13 @@ describe('game history', () => {
 		}
 		// Teams games never show up in my_games.
 		expect(rows.some((r) => String(r.path).includes('teams'))).toBe(false);
+	});
+
+	it('the characters played most, for what the chat knows about the person', () => {
+		const rows = runQuery(reader, MAINS, 3).rows;
+		expect(rows.length).toBeGreaterThan(0);
+		expect(rows[0]).toEqual({ name: expect.any(String), n: expect.any(Number), every: expect.any(Number) });
+		expect(rows.reduce((sum, { n }) => sum + Number(n), 0)).toBeLessThanOrEqual(Number(rows[0].every));
 	});
 
 	it('every ready lookup of a flow runs on it, and a name is never read as SQL', () => {

@@ -116,7 +116,7 @@ export function groupSteps(parts: ChatPart[]): Shown[] {
 export const stepName = ({ name }: { name: string }) => (name.charAt(0).toUpperCase() + name.slice(1)).replace('__', ': ').replace(/_/g, ' ').replace(/ overlay (?=element|layer|scene)/, ' ').replace(/\bobs\b/i, 'OBS').replace(/\bstartgg\b/, 'start.gg');
 
 /** Does a step take or show a picture, look at something, or change something? */
-export const stepKind = ({ name }: ToolPart) => (/screenshot|preview/.test(name) ? 'picture' : /(^|__)(get|list|explain|describe|query|read|search|diagnose)(_|$)/.test(name) ? 'look' : 'change');
+export const stepKind = ({ name }: ToolPart) => (/screenshot|preview/.test(name) ? 'picture' : /(^|__)(get|list|explain|describe|query|read|search|look|measure|diagnose)(_|$)/.test(name) ? 'look' : 'change');
 
 /** One line for a group: what is running now, else what was done and how long it took. */
 export function stepsWords(tools: ToolPart[]): string {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { ChatEffort, ChatModel } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
@@ -12,6 +12,7 @@ import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, outpu
  * Anthropic allows (code.claude.com/docs/en/legal-and-compliance): no login of Froggi's own, no requests past the program.
  */
 const FROGGI_TOOL = 'mcp__froggi__';
+const SEARCH_TOOL = 'WebSearch';
 const efforts: ChatEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 const MODELS: ChatModel[] = [
 	{ id: 'opus', name: 'Opus', efforts },
@@ -37,15 +38,15 @@ const environment = (program: Program, { key, folder }: ChatAccess, extra: Recor
 	});
 
 /** No tools of its own, no personal settings, hooks, memory or other MCP servers: only Froggi's tools, and none for a flow (test/unit/chat.test.ts). */
-export const claudeArguments = ({ conversation, model, effort, key, rules }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'key' | 'rules'>, files: { mcp: string; instructions: string }, newId: string) => [
-	...(key ? ['--bare'] : []),
+export const claudeArguments = ({ conversation, model, effort, key, rules, web }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort' | 'key' | 'rules' | 'web'>, files: { mcp: string; instructions: string }, newId: string) => [
+	...(key && !web ? ['--bare'] : []), // without a web search (2.1.353). The key is used either way, and its folder is Froggi's
 	'-p',
 	'--output-format', 'stream-json', '--include-partial-messages', '--verbose',
-	'--tools', '',
+	'--tools', web ? SEARCH_TOOL : '',
 	'--strict-mcp-config', ...(rules ? [] : ['--mcp-config', files.mcp]),
 	'--setting-sources', '',
 	'--settings', '{"permissions":{"deny":["Read"]}}', // the same for versions before 2.1.299
-	'--permission-mode', 'dontAsk', ...(rules ? [] : ['--allowedTools', `${FROGGI_TOOL}*`]),
+	'--permission-mode', 'dontAsk', ...(web ? ['--allowedTools', SEARCH_TOOL] : rules ? [] : ['--allowedTools', `${FROGGI_TOOL}*`]),
 	'--disable-slash-commands', '--no-chrome',
 	'--system-prompt-file', files.instructions,
 	'--model', model,
@@ -59,8 +60,8 @@ const LIMITS: Record<string, string> = { five_hour: '5 hours', seven_day: 'Week'
 const imagesIn = (content: unknown): string[] =>
 	Array.isArray(content) ? content.flatMap((c) => (c?.type === 'image' && c.source?.type === 'base64' ? [`data:${c.source.media_type};base64,${c.source.data}`] : [])) : [];
 
-/** One line of its output (`--output-format stream-json`). */
-export function readClaude(line: string): ChatEvent[] {
+/** One line of its output (`--output-format stream-json`). `web` = it may search. */
+export function readClaude(line: string, web = false): ChatEvent[] {
 	let message: any;
 	try {
 		message = JSON.parse(line);
@@ -71,7 +72,7 @@ export function readClaude(line: string): ChatEvent[] {
 	switch (message.type) {
 		case 'system': {
 			if (message.subtype !== 'init') return [];
-			const foreign = [...(message.tools ?? []).filter((t: string) => !t.startsWith(FROGGI_TOOL)), ...(message.mcp_servers ?? []).map((s: any) => s.name).filter((n: string) => n !== 'froggi')];
+			const foreign = [...(message.tools ?? []).filter((t: string) => !(web ? t === SEARCH_TOOL : t.startsWith(FROGGI_TOOL))), ...(message.mcp_servers ?? []).map((s: any) => s.name).filter((n: string) => n !== 'froggi')];
 			if (foreign.length) return [{ type: 'unsafe', what: String(foreign[0]) }];
 			const froggi = message.mcp_servers?.find((s: any) => s.name === 'froggi');
 			if (['failed', 'needs-auth', 'disabled'].includes(froggi?.status)) return [{ type: 'error', text: "Claude can't reach Froggi's MCP server." }];
@@ -86,7 +87,7 @@ export function readClaude(line: string): ChatEvent[] {
 			return [];
 		}
 		case 'assistant':
-			return content.flatMap((c): ChatEvent[] => (c.type === 'tool_use' ? [{ type: 'tool', id: c.id, name: c.name.replace(FROGGI_TOOL, ''), input: c.input ?? {} }] : []));
+			return content.flatMap((c): ChatEvent[] => (c.type === 'tool_use' && !(web && c.name === SEARCH_TOOL) ? [{ type: 'tool', id: c.id, name: c.name.replace(FROGGI_TOOL, ''), input: c.input ?? {} }] : []));
 		case 'user':
 			return content.flatMap((c): ChatEvent[] => (c.type === 'tool_result' ? [{ type: 'tool-done', id: c.tool_use_id, failed: !!c.is_error, images: imagesIn(c.content), text: wordsIn(c.content) }] : []));
 		case 'rate_limit_event': { // with a plan only
@@ -142,13 +143,13 @@ export const claude: ChatEngine = {
 	ask(question, on) {
 		const id = question.conversation ?? randomUUID();
 		const prepare = (program: Program) => {
-			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, `claude-instructions${question.rules ? '-flow' : question.phone ? '-phone' : ''}.txt`) };
+			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, `claude-instructions${kindOf(question)}.txt`) };
 			// The token itself is only in the environment. --bare leaves an MCP server's own instructions out.
 			keepFile(files.mcp, JSON.stringify({ mcpServers: { froggi: { type: 'http', url: FROGGI_MCP_URL, timeout: TOOL_MINUTES * 60_000, headers: { Authorization: `Bearer \${${TOKEN_VARIABLE}}` } } } }));
-			keepFile(files.instructions, question.rules ?? chatInstructions(!!question.key, question.servers, question.phone, question.small));
+			keepFile(files.instructions, question.rules ?? chatInstructions(!!question.key, question.servers, question.phone, question.small, question));
 			const extra: Record<string, string> = question.rules ? { CLAUDE_CODE_SKIP_PROMPT_HISTORY: '1' } : { [TOKEN_VARIABLE]: question.token };
 			return { args: claudeArguments(question, files, id), options: { cwd: emptyFolder(question.folder, question.rules), env: environment(program, question, extra), input: question.text } };
 		};
-		return askProgram(() => findProgram('claude'), 'Claude Code', prepare, readClaude, on);
+		return askProgram(() => findProgram('claude'), 'Claude Code', prepare, (line) => readClaude(line, question.web), on);
 	},
 };

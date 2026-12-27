@@ -22,6 +22,7 @@ const ONLY_FROGGI = { ...NOTHING, [`${FROGGI_TOOL}*`]: 'allow' };
 const rule = (action: string, resource: string, effect: 'allow' | 'deny') => ({ action, resource, effect });
 const NOTHING_2 = [rule('*', '*', 'deny')];
 const ONLY_FROGGI_2 = [...NOTHING_2, rule(`${FROGGI_TOOL}*`, '*', 'allow')];
+const SEARCH_TOOL = 'websearch';
 
 /** With the wrong settings it could have its own tools again, so only versions whose settings are tested may answer:
  *  1, and 2 from 2.5 (before that it kept a tool of its own). null = another one. */
@@ -52,27 +53,30 @@ export function theirSettings(configHome = process.env.XDG_CONFIG_HOME || path.j
 }
 
 /** What the AI's rules depend on. With `rules` of its own (a flow's question) it has no tools. */
-type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'rules'>>;
+type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'blind' | 'knows' | 'rules' | 'web'>>;
 
 export function openCodeSettings(version: Version, { both, two }: TheirSettings, rules?: RulesFor): string {
-	const prompt = rules?.rules ?? chatInstructions(false, rules?.servers, rules?.phone, rules?.small); // it passes Froggi's MCP instructions on itself
+	const prompt = rules?.rules ?? chatInstructions(false, rules?.servers, rules?.phone, rules?.small, rules); // it passes Froggi's MCP instructions on itself
 	const tools = !rules?.rules;
+	const may = tools ? ONLY_FROGGI : rules.web ? { ...NOTHING, [SEARCH_TOOL]: 'allow' } : NOTHING;
+	const may2 = tools ? ONLY_FROGGI_2 : rules.web ? [...NOTHING_2, rule(SEARCH_TOOL, '*', 'allow')] : NOTHING_2;
 	const froggi = { type: 'remote', url: FROGGI_MCP_URL, oauth: false, headers: { Authorization: `Bearer {env:${TOKEN_VARIABLE}}` } };
 	const wait = TOOL_MINUTES * 60_000;
 	const always = { default_agent: 'froggi', share: 'disabled', lsp: false, formatter: false };
 	if (version === 1) return JSON.stringify({
 		...both, ...always,
-		agent: { froggi: { mode: 'primary', prompt, permission: tools ? ONLY_FROGGI : NOTHING } },
-		permission: tools ? ONLY_FROGGI : NOTHING,
+		agent: { froggi: { mode: 'primary', prompt, permission: may } },
+		permission: may,
 		mcp: tools ? { froggi: { ...froggi, timeout: wait, enabled: true } } : {},
 		autoupdate: false, snapshot: false,
 	});
 	return JSON.stringify({
 		...both, ...two, ...always,
-		agents: { froggi: { mode: 'primary', system: prompt, permissions: tools ? ONLY_FROGGI_2 : NOTHING_2 } },
-		permissions: tools ? ONLY_FROGGI_2 : NOTHING_2,
+		agents: { froggi: { mode: 'primary', system: prompt, permissions: may2 } },
+		permissions: may2,
+		...(rules?.web && { websearch: { provider: 'exa' } }), // without a name it asks which service. This one is version 1's, and needs no account
 		// What is denied here isn't even loaded or started.
-		policies: [...(two.policies ?? []), ...['mcp.use', 'plugin.use', 'skill.use', 'websearch.use'].map((action) => rule(action, '*', 'deny')), ...(tools ? [rule('mcp.use', 'froggi', 'allow')] : [])],
+		policies: [...(two.policies ?? []), ...['mcp.use', 'plugin.use', 'skill.use', 'websearch.use'].map((action) => rule(action, '*', 'deny')), ...(tools ? [rule('mcp.use', 'froggi', 'allow')] : rules.web ? [rule('websearch.use', '*', 'allow')] : [])],
 		mcp: { servers: tools ? { froggi: { ...froggi, codemode: false, protocol: 'legacy', timeout: { startup: 30_000, catalog: 30_000, execution: wait } } } : {} },
 		automations: false, experimental: { home_memory: false }, // both would run or ask an AI on their own
 		update: 'disable', snapshots: false,
@@ -86,6 +90,7 @@ export const openCodeEnvironment = (version: Version, program: Program, folder: 
 		// Froggi keeps the chats itself, and nothing of a flow's question. Version 2 has the sign-ins in there too, so there they go to its archive.
 		...(version === 1 ? { OPENCODE_DB: rules?.rules ? ':memory:' : path.join(own(folder), 'opencode.db') } : {}),
 		OPENCODE_CONFIG_CONTENT: openCodeSettings(version, theirSettings(), rules),
+		...(rules?.web && { OPENCODE_ENABLE_EXA: '1' }), // its search works with every provider then, without an account
 		OPENCODE_DISABLE_PROJECT_CONFIG: '1', OPENCODE_DISABLE_CLAUDE_CODE: '1', OPENCODE_DISABLE_EXTERNAL_SKILLS: '1',
 		OPENCODE_DISABLE_AUTOUPDATE: '1', OPENCODE_DISABLE_LSP_DOWNLOAD: '1', OPENCODE_DISABLE_SHARE: '1', OPENCODE_PURE: '1',
 		...extra,
@@ -102,9 +107,9 @@ export const openCodeArguments = ({ conversation, model, effort }: Pick<ChatQues
 
 /** A price of 0 says nothing: also models without a known price have it. */
 const FREE = /(^|[^a-z])free([^a-z]|$)/i;
-const asModel = (id: string, name: string, provider: string, efforts: string[]): ChatModel => {
+const asModel = (id: string, name: string, provider: string, efforts: string[], blind = false): ChatModel => {
 	const free = FREE.test(id) || FREE.test(name);
-	return { id, name: free ? `${name.replace(/ ?\(?\bfree\)?$/i, '')} (${provider}, free)` : `${name} (${provider})`, efforts: efforts.filter((e): e is ChatEffort => Object.hasOwn(CHAT_EFFORTS, e)), ...(free && { free }) };
+	return { id, ...(blind && { blind }), name: free ? `${name.replace(/ ?\(?\bfree\)?$/i, '')} (${provider}, free)` : `${name} (${provider})`, efforts: efforts.filter((e): e is ChatEffort => Object.hasOwn(CHAT_EFFORTS, e)), ...(free && { free }) };
 };
 /** OpenCode's own free models only answer with OpenCode's own tools (commands, files), and the chat never has those: "Free models work in OpenCode"
  *  (both versions, tried 2026-12-27). They work in OpenCode's own window with Froggi connected (Settings). */
@@ -123,7 +128,7 @@ export function readModels(text: string, preferred?: string): ChatModel[] {
 		}
 		if (model.capabilities?.toolcall === false || model.status === 'deprecated') continue; // it can't use Froggi's tools
 		if (onlyInOpenCode(model.providerID, model.cost?.input || model.cost?.output)) continue;
-		models.push(asModel(id, String(model.name ?? id), model.providerID, Object.keys(model.variants ?? {})));
+		models.push(asModel(id, String(model.name ?? id), model.providerID, Object.keys(model.variants ?? {}), model.capabilities?.input?.image === false));
 	}
 	return theirsFirst(models, preferred);
 }
@@ -133,12 +138,12 @@ export const readModels2 = (models: any[], preferred?: { providerID: string; id:
 	theirsFirst(
 		models
 			.filter((m) => (m.type ?? 'chat') === 'chat' && m.capabilities?.tools !== false && m.status !== 'deprecated' && !onlyInOpenCode(m.providerID, m.cost?.reduce((sum: number, c: any) => sum + (c.input || 0) + (c.output || 0), 0)))
-			.map((m) => asModel(`${m.providerID}/${m.id}`, String(m.name ?? m.id), m.providerID, (m.variants ?? []).map((v: any) => v.id))),
+			.map((m) => asModel(`${m.providerID}/${m.id}`, String(m.name ?? m.id), m.providerID, (m.variants ?? []).map((v: any) => v.id), Array.isArray(m.capabilities?.input) && !m.capabilities.input.includes('image'))),
 		preferred ? `${preferred.providerID}/${preferred.id}` : undefined,
 	);
 
-/** One line of its output (`opencode run --format json`), of both versions. A paragraph comes whole, a tool only when it is done. */
-export function readOpenCode(line: string): ChatEvent[] {
+/** One line of its output (`opencode run --format json`), of both versions. A paragraph comes whole, a tool only when it is done. `web` = it may search. */
+export function readOpenCode(line: string, web = false): ChatEvent[] {
 	let message: any;
 	try {
 		message = JSON.parse(line);
@@ -153,6 +158,7 @@ export function readOpenCode(line: string): ChatEvent[] {
 			return [{ type: 'start', kind: 'text' }, { type: 'words', text: String(part.text ?? '') }];
 		case 'tool_use': {
 			const { status, input, output, error, attachments, metadata } = part.state ?? {};
+			if (web && part.tool === SEARCH_TOOL) return [];
 			if (!String(part.tool).startsWith(FROGGI_TOOL)) return status === 'completed' ? [{ type: 'unsafe', what: String(part.tool) }] : []; // refused: it doesn't have it
 			const files: any[] = attachments ?? metadata?.content ?? [];
 			const images = files.flatMap((f) => (String(f?.mime).startsWith('image/') && String(f.url ?? f.uri).startsWith('data:') ? [f.url ?? f.uri] : []));
@@ -295,7 +301,7 @@ export const openCode: ChatEngine = {
 			return { args: openCodeArguments(question, await server.url), options: { cwd, env: openCodeEnvironment(2, program, folder, { OPENCODE_PASSWORD: server.password }), input } };
 		};
 		let { conversation } = question;
-		const answer = askProgram(() => findOpenCode(folder), 'OpenCode', prepare, readOpenCode, (event) => {
+		const answer = askProgram(() => findOpenCode(folder), 'OpenCode', prepare, (line) => readOpenCode(line, question.web), (event) => {
 			if (event.type === 'conversation') conversation = event.id;
 			on(event);
 		});

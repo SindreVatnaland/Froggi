@@ -73,7 +73,7 @@ import { registerAutomationComboTools } from './tools/automationCombo';
 import { registerAutomationSceneTriggerTools } from './tools/automationSceneTrigger';
 import { registerInjectionWriteTools } from './tools/injectionWrite';
 import { registerGameProgramReadTools, registerGameProgramWriteTools } from './tools/gamePrograms';
-import { registerAttachedFileTool, registerChatTools } from './tools/chats';
+import { registerAttachedFileTool, registerChatTools, registerMemoryTools, registerWebTools } from './tools/chats';
 import { registerSetReadTools, registerSetWriteTools } from './tools/setResults';
 import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } from './tools/crashDiagnosis';
 import { registerFeatureRequestWriteTools } from './tools/featureRequest';
@@ -293,6 +293,7 @@ export class McpServerService {
 			if (caller !== 'phone') registerGameProgramReadTools(server); // titles of windows stay on this computer
 			if (caller !== 'app') registerAttachedFileTool(server, asker);
 			if (ownChat) registerChatTools(server);
+			if (ownChat) registerWebTools(server);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
 			// The AI on a phone doesn't build or change overlays and automation yet (user, 2026-12-24).
@@ -309,6 +310,7 @@ export class McpServerService {
 				registerInjectionWriteTools(server);
 				registerGameProgramWriteTools(server);
 			}
+			if (ownChat) registerMemoryTools(server);
 			registerObsSetupTools(server);
 			registerObsAddSourceTools(server);
 			registerCrashDiagnosisWriteTools(server, asker);

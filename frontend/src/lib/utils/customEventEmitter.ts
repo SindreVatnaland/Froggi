@@ -1,4 +1,4 @@
-import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
+import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatNote, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import type { GameProgram, OpenProgram } from '../models/types/injectorTypes';
 import type {
@@ -69,6 +69,8 @@ export interface MessageEvents {
 	SetDiscordWatchLive: (enabled: boolean) => void;
 	SetMcpReadEnabled: (enabled: boolean) => void;
 	SetMcpWriteEnabled: (enabled: boolean) => void;
+	/** The chat looks at the web without asking first. */
+	SetWebWithoutAsking: (on: boolean) => void;
 	SetMcpTailscaleEnabled: (enabled: boolean) => void;
 	/** Settings → "Connect an AI app": makes a token for it and hands it over (extension, install link or clipboard). */
 	McpConnect: (app: McpApp) => void;
@@ -107,8 +109,12 @@ export interface MessageEvents {
 	/** In the person's browser. */
 	ChatServerSignIn: (id: string) => void;
 	ChatServerRemove: (id: string) => void;
-	/** A step that waits for the person (ChatPart 'ask'): may it run? */
-	ChatAllow: (id: string, yes: boolean) => void;
+	/** A step that waits for the person (ChatPart 'ask'): may it run? `always` = the chat never asks about the web again. */
+	ChatAllow: (id: string, yes: boolean, always?: boolean) => void;
+	/** What the chat remembers about the person: answers with ChatNotes. */
+	ChatNotesRequest: () => void;
+	ChatNotes: (notes: ChatNote[]) => void;
+	ChatNoteForget: (id: string) => void;
 	/** The next three go to Froggi's own window only. `problem` = why a server couldn't be added. */
 	ChatServers: (servers: ChatServer[], problem?: string) => void;
 	ChatStatus: (status: ChatStatus) => void;

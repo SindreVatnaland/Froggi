@@ -88,6 +88,7 @@
 	const toggleCrashReports = () => $electronEmitter.emit('SetCrashReportsEnabled', !($froggiSettings?.crashReportsEnabled === true));
 	const toggleMcpRead = () => $electronEmitter.emit('SetMcpReadEnabled', !($froggiSettings?.mcpReadEnabled === true));
 	const toggleMcpWrite = () => $electronEmitter.emit('SetMcpWriteEnabled', !($froggiSettings?.mcpWriteEnabled === true));
+	const toggleWeb = () => $electronEmitter.emit('SetWebWithoutAsking', !($froggiSettings?.webWithoutAsking === true));
 	const toggleMcpTailscale = () => $electronEmitter.emit('SetMcpTailscaleEnabled', !($froggiSettings?.mcpTailscaleEnabled === true));
 	const toggleAutoInject = () => $electronEmitter.emit('SetAutoInjectEnabled', !($froggiSettings?.autoInjectEnabled === true));
 	// Injection is Windows-only (the Electron renderer's user agent names the OS).
@@ -339,6 +340,10 @@
 				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpWriteEnabled === true} onchange={toggleMcpWrite} />
 			</label>
 			{#if $froggiSettings?.mcpReadEnabled === true || $froggiSettings?.mcpWriteEnabled === true}
+				<label class="row">
+					<span class="grow"><b>Search the web without asking</b><span class="note">Off: the chat asks you first</span></span>
+					<input type="checkbox" class="switch" checked={$froggiSettings?.webWithoutAsking === true} onchange={toggleWeb} />
+				</label>
 				<McpConnections />
 				<div class="row">
 					<span class="grow"><b>Instructions for your AI</b><span class="note">Paste them into its custom instructions</span></span>
