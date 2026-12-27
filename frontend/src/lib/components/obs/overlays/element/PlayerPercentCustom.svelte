@@ -92,6 +92,7 @@
 	});
 </script>
 
+<!-- data-trigger-value: every digit stands in its own box, triggers need the number. -->
 <div class="w-full h-full relative" bind:clientWidth bind:clientHeight>
 	{#if $gameShown || defaultPreview}
 		{#key clientHeight * clientWidth}
@@ -103,6 +104,7 @@
 					)} flex aspect-[23/9] max-h-full w-full items-end justify-end; `}
 					style={`${style.cssValue}; transform: translate(0,25%); ${dataItem?.data.advancedStyling}; color: ${percentageColor}; ${style.textStroke}`}
 					bind:this={parent}
+					data-trigger-value={defaultPreview ? '300%' : `${framePercent}${numberOfDecimals ? `.${decimals}` : ''}%`}
 				>
 					{#if parent}
 						{#key framePercent}

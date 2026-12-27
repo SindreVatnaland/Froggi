@@ -2,7 +2,7 @@ import { parentPort, workerData } from 'worker_threads';
 import fs from 'fs';
 import path from 'path';
 import type { HistoryStatus } from '../../../frontend/src/lib/models/types/history';
-import { type Db, getMeta, markFile, openHistoryDb, setMeta, storeReplay } from '../history/historyDb';
+import { type Db, getMeta, markFile, openHistoryDb, pathInHistory, setMeta, storeReplay } from '../history/historyDb';
 import { readReplay } from '../history/historyRows';
 
 /**
@@ -43,10 +43,6 @@ let pending: number | null = null;
 let backfilling = false;
 
 const gameCount = () => Number(db.prepare('SELECT count(*) AS n FROM games').get()?.n ?? 0);
-const relative = (root: string, file: string) => {
-	const rel = path.relative(root, file);
-	return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : file;
-};
 
 function sendStatus(force = false) {
 	const now = Date.now();
@@ -84,7 +80,7 @@ function findNew(root: string) {
 		} catch {
 			continue;
 		}
-		const rel = relative(root, abs);
+		const rel = pathInHistory(root, abs);
 		if (known.get(rel) === mtime || queued.has(rel) || now - mtime < SETTLE_MS) continue;
 		found.push({ abs, rel, mtime });
 	}
@@ -172,7 +168,7 @@ parentPort?.on('message', (msg: HistoryWorkerIn) => {
 				post({ type: 'gameIsIn' });
 				break;
 			}
-			const rel = relative(msg.root, msg.file);
+			const rel = pathInHistory(msg.root, msg.file);
 			queue = queue.filter((q) => q.rel !== rel);
 			if (!queue.length) {
 				total = 0;

@@ -1,6 +1,6 @@
 // Relative imports: the tests use this file too.
 import type { Flow } from '../../models/types/flow';
-import { foundNames, KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
+import { foundNames, KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, listShown, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore } from '../../utils/flowEngine';
 import { inShort, keyInfo } from '../../utils/flowKeys';
 import { keyLabel, stateAbout, words } from '../../utils/flowLabels';
 
@@ -11,6 +11,8 @@ export interface KeyNames {
 	known: (key: string) => boolean;
 	/** The key of a name somebody typed: {{Player name}}. */
 	keyOf?: (name: string) => string | undefined;
+	/** The list of the flow a text is, when it is just that: {{gameList}}. */
+	list?: (text: string | undefined) => string | undefined;
 }
 
 type WhenCards = Parameters<typeof keyLabel>[1];
@@ -44,6 +46,7 @@ export function flowNames(flow: Pick<Flow, 'nodes' | 'edges'>): (nodeId: string)
 			label: plain.label,
 			about: (key) => (origins ??= keyOrigins(flow, nodeId))[key]?.meaning ?? plain.about(key),
 			known: (key) => card?.kind === 'note' || (key.startsWith('secret.') ? secrets : known(key)),
+			list: (text) => listShown(flow, text),
 			// As under Insert: all When cards' values while no card leads here.
 			keyOf: (name) =>
 				[...keysBefore(flow, nodeId), ...triggersBefore(flow, nodeId).flatMap((t) => TRIGGER_TOKENS[t] ?? []), ...Object.keys(SAMPLE_TOKENS).filter((key) => key.startsWith('state.'))].find((key) => plain.label(key).toLowerCase() === name.toLowerCase()),

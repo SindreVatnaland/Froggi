@@ -336,20 +336,35 @@ describe('flows while a game is played', () => {
 	});
 });
 
+/** What the flow's own cards make of a punish. */
+const cardsSay = async (flow: Flow, tokens: Record<string, unknown>, message = '{{total}}') => {
+	const cards = flow.nodes.slice(0, flow.nodes.findIndex((n) => n.id === 'calc-total') + 1).filter((n) => n.id.startsWith('calc-'));
+	const run = flows(await froggi(), '', chain(node('t', 'trigger', { type: 'sequence', kind: 'punish' }), ...cards, node('n', 'action', { type: 'notify', message })));
+	run.service['handle']({ type: 'sequence', kind: 'punish', tokens: { ...SAMPLE_TOKENS, ...tokens } } as never);
+	await wait(20);
+	return run.said[0];
+};
+
+describe('the points of the Highlights flow', () => {
+	const points = (rule: string, punishes: Record<string, number>[]) => Promise.all(punishes.map(async (tokens) => Number(await cardsSay(HIGHLIGHTS_FLOW, tokens, `{{${rule}}}`))));
+	it('damage: half of it, up to 60, so a long combo without a KO gets in (40)', async () => {
+		expect(await points('damagePoints', [{ damage: 20 }, { damage: 80 }, { damage: 120 }, { damage: 200 }])).toEqual([10, 40, 60, 60]);
+	});
+	it('speed: from three hits on, one quick hit is no combo', async () => {
+		expect(await points('speed', [1, 2, 3, 6].map((hits) => ({ hits, hitsPerSecond: 2 })))).toEqual([0, 0, 16, 16]);
+	});
+	it('slow ones lose 3 a second after 8 s, a combo with many hits after 2 s a hit', async () => {
+		expect((await points('long', [[2, 8], [2, 12], [4, 12], [6, 12], [6, 14]].map(([hits, seconds]) => ({ hits, seconds })))).map((n) => n || 0)).toEqual([0, -12, -12, 0, -6]);
+	});
+});
+
 describe('the Highlights flow up to beta.100', () => {
 	const old = (more: Partial<FlowNode['data']> = {}): Flow => {
 		const back = JSON.parse(JSON.stringify(HIGHLIGHTS_FLOW).replace(/damagePoints/g, 'damage')) as Flow;
 		Object.assign(back.nodes.find((n) => n.data.type === 'calculate' && n.data.key === 'damage')!.data, more);
 		return back;
 	};
-	/** The score a punish gets from the flow's own cards. */
-	const score = async (flow: Flow, damage: number) => {
-		const cards = flow.nodes.slice(0, flow.nodes.findIndex((n) => n.id === 'calc-total') + 1).filter((n) => n.id.startsWith('calc-'));
-		const run = flows(await froggi(), '', chain(node('t', 'trigger', { type: 'sequence', kind: 'punish' }), ...cards, node('n', 'action', { type: 'notify', message: '{{total}}' })));
-		run.service['handle']({ type: 'sequence', kind: 'punish', tokens: { ...SAMPLE_TOKENS, damage } } as never);
-		await wait(20);
-		return Number(run.said[0]);
-	};
+	const score = async (flow: Flow, damage: number) => Number(await cardsSay(flow, { damage }));
 	it('damage counts for the score (it did not)', async () => {
 		expect((await score(HIGHLIGHTS_FLOW, 100)) - (await score(HIGHLIGHTS_FLOW, 0))).toBeGreaterThan(5);
 		expect((await score(old(), 100)) - (await score(old(), 0))).toBe(0);
@@ -370,7 +385,7 @@ describe('the Highlights flow up to beta.100', () => {
 		expect(data('clear').keys).toBe('kill, damagePoints');
 		const copy = { ...old(), id: 'my-own' };
 		expect(await score(upgradeHighlightsFlow(copy), 100)).toBe(await score(HIGHLIGHTS_FLOW, 100));
-		const more = upgradeHighlightsFlow(old({ formula: 'min({{damage}}, 150) / 3.5' } as never)); // other numbers in it
+		const more = upgradeHighlightsFlow(old({ formula: 'min({{damage}}, 150) / 1.5' } as never)); // other numbers in it
 		expect((await score(more, 100)) - (await score(more, 0))).toBeGreaterThan(await score(HIGHLIGHTS_FLOW, 100) - await score(HIGHLIGHTS_FLOW, 0));
 	});
 });

@@ -87,7 +87,7 @@ describe('media files + keys (store)', () => {
 		const mkv = path.join(dir, 'replay.mkv');
 		fs.writeFileSync(mkv, 'x');
 		await expect(store.setMedia('game', mkv)).rejects.toThrow(/MP4/);
-		expect(fs.existsSync(file)).toBe(true); // Froggi never deletes files
+		expect(fs.existsSync(file)).toBe(true); // a new clip never costs an old one
 
 		const reel = store.current().game;
 		store.started('game', 'some-other');

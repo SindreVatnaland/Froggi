@@ -2,7 +2,7 @@ import { MELEE_CHARACTER_SKINS } from '../models/constants/meleeCharacterSkins';
 import { CALC_KEY, type FlowAction } from '../models/types/flow';
 
 /**
- * The flow card "Look up in my games": one SELECT over the game history. The columns of the first row it finds become
+ * The flow card "Look up in my games": one SELECT over the game history and the library of highlights. The columns of the first row it finds become
  * values for the cards after it. People pick a ready one, their AI writes any other.
  */
 export type LookUp = Extract<FlowAction, { type: 'lookUp' }>;
@@ -17,8 +17,24 @@ const EXAMPLE = 'Falco';
 const VERSUS = { label: 'Win rate against a character', about: `Win rate against ${EXAMPLE}`, sql: `SELECT ${RECORD}\nFROM my_games\nWHERE opp_character = '${EXAMPLE}'` };
 export const versus = (character: string) => ({ about: VERSUS.about.replace(EXAMPLE, character), sql: VERSUS.sql.replace(EXAMPLE, character) });
 
-/** What the card offers ready-made, the one with a character to pick first. */
-export const LOOK_UPS: { label: string; about: string; sql: string }[] = [
+/** The library of highlights. Its columns are named as a flow's lists are, so all it finds plays as it is. */
+const BEST = {
+	Today: "\nWHERE date(at, 'localtime') = date('now', 'localtime')",
+	'This week': "\nWHERE at > strftime('%Y-%m-%dT%H:%M', 'now', '-7 days')",
+	'All time': '',
+	Starred: '\nWHERE starred',
+};
+export type BestOf = keyof typeof BEST;
+export const BEST_OF = Object.keys(BEST) as BestOf[];
+export const best = (of: BestOf) => ({
+	about: `Best highlights, ${of.toLowerCase()}`, key: 'bestHighlights',
+	sql: `SELECT playerName, character, victimName, victimCharacter, score, replay, startFrame, endFrame, file, start, end\nFROM highlights${BEST[of]}\nORDER BY score DESC\nLIMIT 10`,
+});
+/** Of when a "Best highlights" lookup is. */
+export const bestIn = (sql: string): BestOf | undefined => BEST_OF.find((of) => best(of).sql === sql);
+
+/** What the card offers ready-made, the one with a character to pick first. `key`: the list it keeps its rows in. */
+export const LOOK_UPS: { label: string; about: string; sql: string; key?: string }[] = [
 	VERSUS,
 	{
 		label: 'Wins against who you play now', about: 'Wins and losses against this opponent',
@@ -33,6 +49,7 @@ export const LOOK_UPS: { label: string; about: string; sql: string }[] = [
 		label: 'L-cancels in your last 20 games', about: 'L-cancels in the last 20 games',
 		sql: 'SELECT round(100.0 * sum(hit) / sum(hit + missed)) AS percent\nFROM (SELECT my_l_cancel_success AS hit, my_l_cancel_fail AS missed FROM my_games ORDER BY started_at DESC LIMIT 20)',
 	},
+	{ label: 'Best highlights', ...best('This week') },
 ];
 
 /** A ready one behind a card that hands on the same names would take the place of its values: it gets a number ({{percent_2}}). */
@@ -48,7 +65,7 @@ export const CHARACTERS = MELEE_CHARACTER_SKINS.map(({ name }) => name).sort();
 /** The character a ready lookup is about. */
 export const characterIn = (sql: string): string | undefined => CHARACTERS.find((name) => versus(name).sql === withoutNumber(sql));
 /** Which of LOOK_UPS this SQL is. -1 = somebody's own. */
-export const readyOf = (sql: string): number => (characterIn(sql) ? 0 : LOOK_UPS.findIndex((ready) => ready.sql === withoutNumber(sql)));
+export const readyOf = (sql: string): number => (characterIn(sql) ? 0 : LOOK_UPS.findIndex((ready) => (bestIn(sql) ? !!ready.key : ready.sql === withoutNumber(sql))));
 
 /** The names a SELECT gives its columns, before it has ever run. '' = one that has none ("count(*)", "*"). */
 export function columnsOf(sql: unknown): string[] {

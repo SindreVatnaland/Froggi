@@ -81,7 +81,8 @@ describe('the names a lookup gives its columns', () => {
 		expect([characterIn(second), flowNames(flowWith(card({ sql: second })))('next').label('percent_2')]).toEqual(['Fox', 'Percent 2']);
 		expect(columnsOf(beside(versus('Marth').sql, [...first, 'won_2']))).toEqual(['games_3', 'won_3', 'percent_3']);
 		expect(LOOK_UPS.map(({ sql }) => readyOf(beside(sql, columnsOf(sql))))).toEqual(LOOK_UPS.map((_, i) => i));
-		expect(LOOK_UPS.filter(({ sql }) => beside(sql, ['stage', 'mode']) !== sql || columnsOf(beside(sql, columnsOf(sql))).some((name) => columnsOf(sql).includes(name)))).toEqual([]);
+		// The columns of one with a list are its items' values: they keep their names.
+		expect(LOOK_UPS.filter(({ key }) => !key).filter(({ sql }) => beside(sql, ['stage', 'mode']) !== sql || columnsOf(beside(sql, columnsOf(sql))).some((name) => columnsOf(sql).includes(name)))).toEqual([]);
 	});
 });
 

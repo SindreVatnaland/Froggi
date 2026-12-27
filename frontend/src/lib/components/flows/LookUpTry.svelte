@@ -45,7 +45,7 @@
 	});
 </script>
 
-{#if $historyStatus && !$historyStatus.games}
+{#if $historyStatus && !$historyStatus.games && !/\bhighlights\b/i.test(sql)}
 	<p class="note">No games yet. <a class="underline" href="/settings#game-history">Import your replays</a></p>
 {:else}
 	<button class="btn self-start" disabled={asking || !sql.trim()} onclick={tryIt}>Try it</button>
@@ -63,7 +63,7 @@
 		</div>
 		{#if all && rows.length > SHOWN}<p class="note">and {rows.length - SHOWN} more</p>{/if}
 	{/if}
-	{#if $historyStatus?.pending}
+	{#if $historyStatus?.pending && !/\bhighlights\b/i.test(sql)}
 		<p class="note">{$historyStatus.pending.toLocaleString()} replays aren't counted yet.{#if $historyStatus.state === 'idle'} <a class="underline" href="/settings#game-history">Import them</a>{/if}</p>
 	{/if}
 {/if}

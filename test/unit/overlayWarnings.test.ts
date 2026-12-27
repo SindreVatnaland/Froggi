@@ -27,6 +27,12 @@ describe('overlay warnings (editor + AI)', () => {
 		const on = { ...HIGHLIGHTS_FLOW, enabled: true };
 		const off2 = { ...HIGHLIGHTS_FLOW, enabled: false, name: 'My copy' };
 		for (const flows of [[on], [on, off2], [off2, on]]) expect(overlayWarnings(overlay, flows)).toEqual({});
+		// One "Set media" for several names; a name from before can have a comma in it.
+		const sets = (key: string) => ({ ...on, nodes: [{ id: 'm', kind: 'action' as const, position: { x: 0, y: 0 }, data: { type: 'setHighlightVideo' as const, key, path: 'x.mp4' } }], edges: [] });
+		const missing = (key: string) => [...new Set(all(overlayWarnings(overlay, [sets(key)])).flatMap((w) => w.text.match(/sets "(.+?)"/)?.[1] ?? []))];
+		expect([missing('game, set, daily'), missing('game, set'), missing('game')]).toEqual([[], ['daily'], ['daily', 'set']]);
+		for (const s of [LiveStatsScene.Menu, LiveStatsScene.PostGame, LiveStatsScene.PostSet]) for (const item of overlay[s].layers.flatMap((l) => l.items)) if (item.data.video) item.data.video.key = 'Top, best';
+		expect(missing('Top, best')).toEqual([]);
 	});
 
 	it('an image without a file: nothing is on stream, the editor says so', () => {

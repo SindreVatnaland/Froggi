@@ -64,6 +64,10 @@ describe('flow lists', () => {
 		expect(['{{won ?? no}}', '{{won??Yes}}', 'no', '{{who ?? nobody}}', '{{won ?? no}} way'].map(yesNoField)).toEqual(['{{won ?? false}}', '{{won??true}}', 'no', '{{who ?? nobody}}', '{{won ?? no}} way']);
 	});
 
+	it('a file\'s id that looks like a number stays as it is, a number stays a number', () => {
+		expect(['012345678901', '12e456789012', '1791753170000', '179175317000', '0.25'].map(fieldValue)).toEqual(['012345678901', '12e456789012', 1791753170000, 179175317000, 0.25]);
+	});
+
 	it('items by position: .1 (1-based), first / last, and brackets [0] / [-1]', () => {
 		const tokens = listTokens('gameList', [{ id: 'h1', score: 30 }, { id: 'h2', score: 90 }, { id: 'h3', score: 60 }]);
 		expect(fillTemplate('{{gameList.1.id}} {{gameList.last.score}} {{gameList.first.score}}', tokens)).toBe('h1 60 30');

@@ -1,10 +1,17 @@
-import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, stepsAfter, stepsToRun, compareValues, conditionPasses, fillBody, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import fs from 'fs';
+import path from 'path';
+import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, listShown, listsOf, ownNames, stepsAfter, stepsToRun, compareValues, conditionPasses, fillBody, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
 import type { Flow, FlowAction, FlowContext, FlowEventWithTokens } from '../../frontend/src/lib/models/types/flow';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { flowProblems } from '../../frontend/src/lib/utils/flowProblems';
+import { describe as describeCard } from '../../frontend/src/lib/components/flows/flowOptions';
+import { flowNames, keyWords } from '../../frontend/src/lib/components/flows/keyText';
+
+/** The 88 cards Froggi came with up to beta.105: whoever had them on keeps them. */
+const OLD_HIGHLIGHTS = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'test/fixtures/highlights-beta105.json'), 'utf8')) as Flow;
 
 const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({
 	scene: LiveStatsScene.InGame,
@@ -224,7 +231,7 @@ describe('flow engine', () => {
 		expect(problems('{{playerName ?? {{percent}}}}')).toEqual(['"{{percent}}" after ?? is used as a text, not as a value']);
 		expect(problems('{{secret.homey ?? x}}')).toEqual(["A secret can't have a text after ??"]);
 		// Not read as a key, so the site would get it word for word.
-		for (const text of ['{"last": {{percent ?? {}}}}', '{{percent ?? {"none": true}}}', '{{percent ?? a\nb}}']) expect(problems(text)).toEqual(["What comes after ?? can't have {, } or a line break in it"]);
+		for (const text of ['{"last": {{percent ?? {}}}}', '{{percent ?? {"none": true}}}', '{{percent ?? a\nb}}', '{{shared.Mål ?? {}}}']) expect(problems(text)).toEqual(["What comes after ?? can't have {, } or a line break in it"]);
 		f.nodes[2].data = { type: 'calculate', key: 'left', formula: '{{percent ?? state.players.1.percent}} + (nope ?? 1)' };
 		expect(validateFlow(f)).toEqual(['Unknown value: {{nope}}']);
 		const calculate = (formula: string) => ((f.nodes[2].data = { type: 'calculate', key: 'left', formula }), validateFlow(f));
@@ -479,26 +486,76 @@ describe('keys a card can use (editor chips)', () => {
 		expect(at('calc-kill')).toEqual(expect.arrayContaining(['didKill', 'damage', 'kill']));
 		expect(at('calc-kill')).not.toContain('total'); // set later in the chain
 		expect(at('calc-total')).toEqual(expect.arrayContaining(['kill', 'damage', 'speed', 'swing', 'multi', 'long']));
-		expect(at('replay-add-Game')).toEqual(expect.arrayContaining(['total', 'fromFrame', 'toFrame']));
-		expect(at('replay-add-Game')).not.toContain('file'); // only after OBS: save replay
-		expect(at('video-add-Game')).toEqual(expect.arrayContaining(['file', 'fileSeconds', 'savedAt', 'clipStart', 'clipEnd']));
-		expect(at('replay-add-Game')).not.toContain('newSet'); // a Game starts key — not on this path
+		expect(at('replay-add')).toEqual(expect.arrayContaining(['total', 'fromFrame', 'toFrame']));
+		expect(at('replay-add')).not.toContain('file'); // only after OBS: save replay
+		expect(at('video-add')).toEqual(expect.arrayContaining(['file', 'fileSeconds', 'savedAt', 'clipStart', 'clipEnd']));
+		expect(at('replay-add')).not.toContain('newSet'); // a Game starts key — not on this path
 		expect(at('new-set')).toContain('newSet');
-		expect(at('save-failed')).toContain('error');
 		expect(at('save')).not.toContain('error');
-		expect(at('slippiReplay-game-sort')).toEqual(expect.arrayContaining(['item.replay', 'item.startFrame', 'item.score', 'item.added'])); // its list's item fields
-		expect(at('replayBuffer-daily-sort')).toEqual(expect.arrayContaining(['item.file', 'item.seconds'])); // fields come along with addList
-		expect(at('game-wait')).toEqual(expect.arrayContaining(['replayBufferGame.count', 'iGame'])); // the loop's timer reads the list + index
+		expect(at('game-sort')).toEqual(expect.arrayContaining(['item.replay', 'item.startFrame', 'item.file', 'item.score', 'item.added'])); // the fields of each list it names
+		expect(at('daily-sort')).toEqual(expect.arrayContaining(['item.file', 'item.start'])); // fields come along with addList
+		expect(at('game-show')).toEqual(expect.arrayContaining(['slippiReplayGame', 'replayBufferGame', 'replayBufferGame.count']));
+		// The loops of the flow that came before it.
+		const before = (id: string) => keysBefore(OLD_HIGHLIGHTS, id);
+		expect(before('save-failed')).toContain('error');
+		expect(before('game-wait')).toEqual(expect.arrayContaining(['replayBufferGame.count', 'iGame'])); // the loop's timer reads the list + index
 	});
 
 	it('tooltips name the card that makes a key and what it means (nearest before)', () => {
-		const origins = keyOrigins(HIGHLIGHTS_FLOW, 'video-add-Game');
+		const origins = keyOrigins(HIGHLIGHTS_FLOW, 'video-add');
 		expect(origins.total).toMatchObject({ kind: 'action', type: 'calculate', detail: expect.stringMatching(/^total = /) });
 		expect(origins.file).toMatchObject({ type: 'obsSaveReplay', meaning: expect.stringMatching(/video OBS saved/) });
 		expect(origins.didKill).toEqual({ kind: 'trigger', type: 'sequence' }); // When keys: meaning from KEY_INFO
-		expect(keyOrigins(HIGHLIGHTS_FLOW, 'slippiReplay-game-sort')['item.score'].meaning).toMatch(/Each item's "score"/);
+		expect(keyOrigins(HIGHLIGHTS_FLOW, 'game-sort')['item.score'].meaning).toMatch(/Each item's "score"/);
+		expect(keyOrigins(HIGHLIGHTS_FLOW, 'game-show')['replayBufferGame.count'].meaning).toBe('How many items "replayBufferGame" has');
 		expect(keyOrigins(HIGHLIGHTS_FLOW, 'calc-kill').total).toBeUndefined();
 		const described = { ...HIGHLIGHTS_FLOW, nodes: HIGHLIGHTS_FLOW.nodes.map((n) => (n.id === 'calc-total' && n.kind === 'action' && n.data.type === 'calculate' ? { ...n, data: { ...n.data, description: 'How good the moment is' } } : n)) };
-		expect(keyOrigins(described, 'replay-add-Game').total.meaning).toBe('How good the moment is');
+		expect(keyOrigins(described, 'replay-add').total.meaning).toBe('How good the moment is');
+	});
+});
+
+describe('one card for several lists, and a whole list on a Media element', () => {
+	const card = (id: string, data: object) => ({ id, kind: 'action', position: { x: 0, y: 0 }, data }) as unknown as Flow['nodes'][number];
+	const f = (...nodes: Flow['nodes']): Flow => ({ id: 'x', name: 'x', enabled: true, nodes: [{ id: 't', kind: 'trigger', position: { x: 0, y: 0 }, data: { type: 'gameEnd' } }, ...nodes], edges: nodes.map((n, i) => ({ id: `e${i}`, source: i ? nodes[i - 1].id : 't', target: n.id })) });
+	const add = (key: string) => card('add', { type: 'list', op: 'add', key, fields: [{ name: 'file', value: '1' }] });
+
+	it('names every list, and says which name is wrong', () => {
+		expect(listsOf(add(' a, b ,,c'))).toEqual(['a', 'b', 'c']);
+		expect(validateFlow(f(add('a, b')))).toEqual([]);
+		expect(ownNames(f(add('a, b')))).toEqual(['a', 'b']);
+		for (const key of ['', ' , ', 'a, my list', 'a, 1b']) expect(validateFlow(f(add(key)))).toEqual([expect.stringMatching(/^List needs a name/)]);
+		expect(validateFlow(f(add('a, secret')))).toEqual([expect.stringMatching(/"secret" is taken/)]);
+	});
+
+	it('"Set media" plays a list only when Show is just that', () => {
+		const flow = f(add('a, b'), card('n', { type: 'calculate', key: 'total', formula: '1' }));
+		expect(['{{a}}', ' {{ b }} ', '{{c}}', '{{total}}', '{{a.1.file}}', '{{a[0].file}}', '{{a}}{{b}}', 'a', '', undefined].map((path) => listShown(flow, path))).toEqual(['a', 'b', ...Array(8).fill(undefined)]);
+	});
+
+	it('the flow says it in words, a value stays as it was', () => {
+		const say = (path: string, key = 'game') => { const media = card('m', { type: 'setHighlightVideo', key, path }), names = flowNames(f(add('a'), media))('m'); return keyWords(describeCard(media, undefined, names), names); };
+		expect(say('{{a}}')).toBe('Media "game" plays the list a');
+		expect(say('{{a}}', 'game, set')).toBe('Media "game, set" plays the list a');
+		expect(say('{{a.1.file}}')).toBe('Media "game" shows Number 1 in a: file');
+		expect(say('')).toBe('Clear media "game"');
+	});
+});
+
+describe('the Highlights flow Froggi comes with', () => {
+	it('is valid, as the one before it still is', () => {
+		expect(validateFlow(HIGHLIGHTS_FLOW)).toEqual([]);
+		expect(validateFlow(migrateFlow(OLD_HIGHLIGHTS))).toEqual([]);
+		expect([OLD_HIGHLIGHTS, HIGHLIGHTS_FLOW].map((flow) => flow.nodes.filter((n) => n.kind !== 'note').length)).toEqual([88, 51]);
+	});
+
+	it('nothing lies on top of anything, also with a wider font than ours', () => {
+		// As in FlowNodeView: a line is 19.5 high, a card up to 256 wide, a note 320. Fewer letters to a line than there are with our font.
+		const box = (n: Flow['nodes'][number]) => {
+			const names = flowNames(HIGHLIGHTS_FLOW)(n.id), lines = (letters: number) => Math.ceil(keyWords(describeCard(n, undefined, names), names).length / letters);
+			return { id: n.id, ...n.position, w: n.kind === 'note' ? 320 : 256, h: n.kind === 'note' ? 40 + 19.5 * lines(38) : 52 + 19.5 * lines(29) };
+		};
+		const boxes = HIGHLIGHTS_FLOW.nodes.map(box);
+		const over = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).map((b) => `${a.id} on ${b.id}`));
+		expect(over).toEqual([]);
 	});
 });

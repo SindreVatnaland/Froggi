@@ -1,5 +1,5 @@
 import { TRIGGER_TOKENS } from '../../frontend/src/lib/utils/flowEngine';
-import { FIRES_WHEN, KEY_INFO, keyInfo, sampleObject, strikeStateSchema, triggerSchema } from '../../frontend/src/lib/utils/flowKeys';
+import { actionSchema, FIRES_WHEN, KEY_INFO, keyInfo, sampleObject, strikeStateSchema, triggerSchema } from '../../frontend/src/lib/utils/flowKeys';
 import { SAMPLE_TOKENS } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, SAMPLE_GAME_STATE } from '../../frontend/src/lib/utils/flowState';
 import type { FlowTrigger } from '../../frontend/src/lib/models/types/flow';
@@ -16,6 +16,14 @@ describe('flow key descriptions', () => {
 		expect(keyInfo('item.score', [])).toMatch(/Field "score"/);
 		expect(keyInfo('gameList.count', [])).toMatch(/How many items list "gameList"/);
 		expect(keyInfo('error', [])).toMatch(/failed/);
+	});
+
+	it('a List card with several names hands on each list with its own fields', () => {
+		const fields: Record<string, string[]> = { clips: ['file', 'added'], games: ['replay', 'added'] };
+		expect(actionSchema({ type: 'list', key: 'clips, games' }, (list) => fields[list]).map((r) => r.key)).toEqual([
+			'clips.count', 'clips.1.file', 'clips.1.added', 'clips.first.file', 'clips.last.file', 'clips[0].file',
+			'games.count', 'games.1.replay', 'games.1.added', 'games.first.replay', 'games.last.replay', 'games[0].replay',
+		]);
 	});
 
 	it('every When card says what fires it; schemas give a sample object', () => {

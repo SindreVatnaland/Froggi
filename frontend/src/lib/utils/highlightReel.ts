@@ -1,7 +1,8 @@
 /**
- * Media keys and highlight replays. A flow's "Set media" card puts ONE thing on a key: a file (served by id at
- * /media/<id>, never by path) or a web link, with an optional window (seconds into the video). Every client
- * plays the same position: (server now − startedAt) mod the window length. The Highlight Replay element plays
+ * Media keys and highlight replays. A flow's "Set media" card puts something on a key: a file (served by id at
+ * /media/<id>, never by path) or a web link, with an optional window (seconds into the video), or a whole flow list
+ * of those (`clips`, one after the other). Every client plays the same position: (server now − startedAt) mod the
+ * length of them all. The Highlight Replay element plays
  * a flow list of {replay, startFrame, endFrame} items, redrawn from frames Froggi reads from the .slp.
  */
 

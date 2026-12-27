@@ -31,7 +31,7 @@
 		<Handle type="target" position={Position.Left} />
 	{/if}
 	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}</span>
-	<span class="text">{@html keyHtml(describe(data.node, (id) => $overlays[id]?.title), $names(data.node.id))}</span>
+	<span class="text">{@html keyHtml(describe(data.node, (id) => $overlays[id]?.title, $names(data.node.id)), $names(data.node.id))}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
 	{/if}
