@@ -60,7 +60,7 @@ describe('looking for the game', () => {
 		expect([rows().melee, connect.mock.calls.length]).toEqual(['open', 1]);
 		await wait(5000);
 		expect(rows().melee).toBe('noData');
-		expect(injector.setGame).toHaveBeenLastCalledWith({ name: 'melee', live: false });
+		expect(injector.setGame).toHaveBeenLastCalledWith({ pid: melee.pid, name: 'melee', kind: 'added', live: false });
 		expect(injector.showSwitchedOn).toHaveBeenCalledTimes(1);
 		const [lines, before] = [log.info.mock.calls.length, states.length];
 		for (let i = 0; i < 3; i++) {

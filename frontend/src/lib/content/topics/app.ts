@@ -31,7 +31,7 @@ export const appTopics: ContentTopic[] = [
 					'Start the game itself. A launcher alone is not the game.',
 					'Settings → Game shows what Froggi looks for. "Connected": everything works. "Open": the program runs, and in Dolphin Melee is not started yet.',
 					'It is not in the list: "Add a game", then click its window. Froggi remembers the program and looks for it from then on. "Remove" takes it out again. The AI can do it too: list_open_programs, ask which one is their game, then set_game_program.',
-					'"Shares no live data": this game tells other programs nothing, so there is no score, no stats and no flows from it. On Windows overlays without live values (Twitch chat, a picture, a web page) can still be shown in it.',
+					'"Shares no live data": this game tells other programs nothing, so there is no score, no stats and no flows from it. On Windows and Linux overlays without live values (Twitch chat, a picture, a web page) can still be shown in it.',
 				],
 			},
 			{
@@ -40,7 +40,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					"Slippi's Dolphin, started from Slippi Launcher: everything. Controller buttons as a trigger work only here (Windows).",
 					'Melee Unlocked: score, stats and flows, as long as spectating is on in its settings (it is from the start). In its YouGame modes since version 1.0.73, so update an older one. With compressed replays (.slpz) there are no stats after the game: turn that off in its launcher.',
-					'melee-pc (melee.exe): nothing. Added as a game, it can show overlays without live values on Windows.',
+					'melee-pc (melee.exe): nothing. Added as a game, it can show overlays without live values on Windows and Linux.',
 					'One game at a time: Froggi stays with the one it found until that one closes.',
 					'In flows "Dolphin connects or disconnects" means whichever game is connected.',
 				],
@@ -112,7 +112,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'Overlay editor: build custom HUDs from elements you drag and resize on a canvas',
 					'OBS integration: connect via obs-websocket, embed overlays as browser sources, automate scene switching',
-					'Overlays inside the game (Windows only): an overlay on top of the game, not just in OBS',
+					'Overlays inside the game (Windows and Linux): an overlay on top of the game, not just in OBS',
 					'Minigames: Bingo and Iron Man, alone, with two at one computer (Iron Man), or online with a friend by a short code',
 					'Remote access: Tailscale or ngrok let you reach Froggi from outside your local network',
 					'Game history: your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game history)',
@@ -126,15 +126,19 @@ export const appTopics: ContentTopic[] = [
 		id: 'os-limitations',
 		title: 'Platform differences (Windows / macOS / Linux)',
 		category: 'app',
-		summary: 'Overlays inside the game window and controller buttons as a trigger need Windows. Everything else (overlays in OBS, minigames, remote access) works on all three platforms.',
+		summary: 'Controller buttons as a trigger need Windows, overlays inside the game window need Windows or Linux. Everything else (overlays in OBS, minigames, remote access) works on all three platforms.',
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'Froggi runs on Windows, macOS, and Linux. Two things only work on Windows: showing an overlay inside the game window (see "show-inside-the-game", also for what to do instead), and controller buttons as a trigger (only with Slippi\'s Dolphin). Everything else works on all three: overlays in OBS, minigames, remote access, flows and the AI chat.',
+				text: 'Froggi runs on Windows, macOS, and Linux. Two things don\'t work everywhere: controller buttons as a trigger need Windows (and Slippi\'s Dolphin), and showing an overlay inside the game window needs Windows or Linux (see "show-inside-the-game", also for what to do instead on macOS). Everything else works on all three: overlays in OBS, minigames, remote access, flows and the AI chat.',
 			},
 			{
 				type: 'note',
 				text: '"Overlays in the game do not work on this computer" on Windows: the part of Froggi that draws in the game did not load. The log has the reason (read_recent_logs, or main.log); often an antivirus blocks the file.',
+			},
+			{
+				type: 'note',
+				text: '"Turn on the effects of your desktop to see overlays in the game" on Linux: this desktop shows no see-through windows at the moment. Turn on its effects (the compositor), or start one, for example picom.',
 			},
 		],
 	},

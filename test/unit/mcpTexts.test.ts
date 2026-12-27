@@ -51,9 +51,11 @@ describe('what an AI app is told', () => {
 
 	it('knows the computer: only Windows can show something inside the game', async () => {
 		expect(mcpInstructions('win32')).toContain('Yes: offer to make an overlay');
-		expect(mcpInstructions('darwin')).toMatch(/on macOS\. [\s\S]*Not here: only Windows can do that/);
+		expect(mcpInstructions('darwin')).toMatch(/on macOS\. [\s\S]*Not here: only Windows and Linux can/);
 		expect(inGameHelp('win32')).toMatchObject({ supported: true, steps: expect.any(Array) });
-		expect(inGameHelp('linux')).toMatchObject({ supported: false, why: expect.stringContaining('This computer runs Linux'), offerInstead: expect.any(Array) });
+		expect(inGameHelp('linux')).toMatchObject({ supported: true, limits: expect.stringContaining('Desktop Mode') });
+		expect(JSON.stringify(inGameHelp('win32'))).not.toContain('Linux');
+		expect(inGameHelp('darwin')).toMatchObject({ supported: false, why: expect.stringContaining('This computer runs macOS'), offerInstead: expect.any(Array) });
 
 		const here = process.platform;
 		const setOverlayInjection = jest.fn().mockResolvedValue(false);

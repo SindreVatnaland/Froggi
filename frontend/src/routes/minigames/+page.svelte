@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+	import { canDrawInGame } from '$lib/utils/inGame';
 	import { prevent } from '$lib/utils/prevent';
 	import {
 		bingoSession, bingoLobby, electronEmitter, currentPlayer,
@@ -1094,10 +1095,10 @@
 					{#if $isElectron}
 						<div class="row">
 							<b class="grow">Inside the game</b>
-							{#if $froggiSettings?.platform === 'win32'}
+							{#if canDrawInGame($froggiSettings?.platform)}
 								<button class="btn inline-flex items-center gap-1" onclick={() => askChat(`Put ${selectedGame === 'bingo' ? 'the Bingo board' : 'my Iron Man characters'} inside my game`)}><ChatIcon size={16} /> Ask your AI</button>
 							{:else}
-								<span class="tag">Windows only</span>
+								<span class="tag">Windows and Linux</span>
 							{/if}
 						</div>
 					{/if}

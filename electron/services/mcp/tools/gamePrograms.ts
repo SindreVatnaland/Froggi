@@ -8,7 +8,7 @@ const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typ
 const STATES = {
 	connected: 'connected: its score, stats and flows work',
 	open: 'open, not connected yet (Dolphin connects when Melee is started in it)',
-	noData: 'open, but it shares no data: no score, stats or flows from it. On Windows overlays without live values can be shown in it',
+	noData: 'open, but it shares no data: no score, stats or flows from it. On Windows and Linux overlays without live values can be shown in it',
 };
 /** For get_app_status and get_injection_status: the game that was found. None: what is open that looks like Melee, and what to do. */
 export const gameStatus = async () => {
@@ -36,7 +36,7 @@ export function registerGameProgramWriteTools(server: McpServer) {
 	server.registerTool(
 		'set_game_program',
 		{
-			description: 'Add a program that is open as the person\'s game (add: true), or take an added one out again (false). The same as Settings → Game → Add a game. Froggi then looks for it every time, connects if it shares its data, and on Windows shows overlays in it. Ask the person first which program is their game, and only add that one, never a guess. Not for games with anti-cheat: to show an overlay in a game Froggi loads something into it. The name comes from list_open_programs.',
+			description: 'Add a program that is open as the person\'s game (add: true), or take an added one out again (false). The same as Settings → Game → Add a game. Froggi then looks for it every time, connects if it shares its data, and on Windows and Linux shows overlays in it. Ask the person first which program is their game, and only add that one, never a guess. Not for games with anti-cheat: to show an overlay in a game Froggi loads something into it. The name comes from list_open_programs.',
 			inputSchema: { name: z.string().max(200), add: z.boolean() },
 		},
 		async ({ name, add }) => {

@@ -200,7 +200,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 			{
 				id: 'game-window',
 				title: 'On the game window',
-				card: 'Overlays right on the Dolphin game window, on Windows.',
+				card: 'Overlays right on the Dolphin game window, on Windows and Linux.',
 				film: [
 					{ at: 0, title: 'Overlays inside your game', note: 'Right in the Dolphin window.' },
 					{ at: 3.3, title: 'Flip one switch', note: 'Open an overlay in Froggi and turn on "Show inside the game".' },

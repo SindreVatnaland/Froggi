@@ -185,7 +185,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		id: 'overlay-injection',
 		title: 'Overlays inside the game window',
 		category: 'overlays',
-		summary: 'On Windows, Froggi draws your overlays right inside the game window.',
+		summary: 'On Windows and Linux, Froggi draws your overlays right inside the game window.',
 		blocks: [
 			{
 				type: 'list',
@@ -202,11 +202,11 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		id: 'show-inside-the-game',
 		title: 'How to show the Bingo board, Twitch chat or anything else inside the game',
 		category: 'overlays',
-		summary: 'Windows only: make an overlay with it and turn on "Show inside the game". On macOS and Linux it goes over the game on stream, in a window beside the game or on your phone.',
+		summary: 'Windows and Linux: make an overlay with it and turn on "Show inside the game". On macOS it goes over the game on stream, in a window beside the game or on your phone.',
 		blocks: [
 			{
 				type: 'list',
-				text: 'On Windows:',
+				text: 'On Windows and Linux:',
 				items: [
 					'Ask the AI, for example "Put the Bingo board inside my game", or do it yourself: make an overlay in the shape of your game window and add what you want to see to its "In game" scene. The Bingo board, Iron Man and your friend\'s live game are under Minigames, a web page like Twitch chat is the Web page element.',
 					'Click the overlay on the Overlays page and turn on "Show inside the game". It appears at once when the game is running, otherwise as soon as it starts. A game Froggi doesn\'t find is added once under Settings → Game. Froggi asks once whether it should come back every time; without that it goes off when the game closes. Settings → In the game changes it.',
@@ -225,7 +225,18 @@ export const overlayBasicsTopics: ContentTopic[] = [
 			},
 			{
 				type: 'list',
-				text: 'On macOS and Linux nothing can be drawn inside the game window. Instead:',
+				text: 'On Linux:',
+				items: [
+					'It is a see-through window that lies on the game\'s picture and follows it, in a window and in full screen. Clicks go to the game.',
+					'It goes away while another program is in front of the game, and comes back with the game.',
+					'The desktop has to show see-through windows. KDE and GNOME do.',
+					'Steam Deck: in Desktop Mode.',
+					'OBS that captures only the game\'s window doesn\'t record it: add the overlay in OBS too.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'On macOS nothing can be drawn inside the game window. Instead:',
 				items: [
 					'On stream it looks the same: add the overlay in OBS, on top of the game.',
 					'For yourself: at the bottom of the Minigames page, "Open window" at "Game preview" is a small window beside the game, and "Another device" gives a QR code and the address for your phone or another screen. Twitch chat has a window of its own: https://www.twitch.tv/popout/<channel>/chat?popout=',
@@ -320,7 +331,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Add the Web page element and paste the address in its settings → Content → Web page (AI: payload.url). It is display-only: viewers cannot click into it. "Zoom" below it makes the page bigger or smaller (AI: payload.zoom, 100 = as in an OBS source of that size).',
 					'Twitch chat: https://giambaj.it/twitch/jchat/v2/?channel=<channel>&size=1 (jChat, a free chat page made for OBS: no background, big outlined text, new messages at the bottom). A box about as wide as a black bar beside the game is enough. Twitch\'s own chat page shows a cookie notice nobody can close in an overlay.',
 					'Alerts (subs, follows, donations): paste the alert-box URL from StreamElements / Streamlabs, the same URL you would give OBS. Keep it private: it identifies your account.',
-					'Inside the game window, to read chat or see alerts while playing: Windows only, see "show-inside-the-game".',
+					'Inside the game window, to read chat or see alerts while playing: Windows and Linux, see "show-inside-the-game".',
 				],
 			},
 			{

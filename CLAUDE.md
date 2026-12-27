@@ -75,7 +75,7 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 | `remote-access.md` | Tailscale / ngrok, the host password, which events a remote device may send or get (read it before adding an event) |
 | `game-history.md` | the replay import and the AI's SQL |
 | `viewer.md` | the replay / live game drawing, camera, KO effects |
-| `injection.md` | which program is the game (Dolphin, Melee Unlocked, added ones), asdf-overlay, surfaces, position (Windows) |
+| `injection.md` | which program is the game (Dolphin, Melee Unlocked, added ones), asdf-overlay, surfaces, position (Windows), the see-through window over the game (Linux) |
 | `website.md` | landing page, feature pages, screenshots, download counter |
 | `app-shell.md` | the start, menus, links, Buy Me a Coffee, OBS polling, updates, native modules |
 

@@ -2,6 +2,8 @@
  * What Froggi starts with. An installed one shows the updater's window first and opens Froggi (main.ts) after it. When Froggi doesn't open,
  * that is written down (start.json) and a new process waits in that window, with a way to a version that works. So nothing here may need
  * the rest of Froggi: only Electron, Node and electron/update/.
+ *
+ * On Linux Froggi also starts this program for the overlays in the game: then it is only their window (linuxOverlay.ts).
  */
 /* eslint-disable @typescript-eslint/no-require-imports -- main.ts is loaded when it is its turn */
 import { app, dialog, shell } from 'electron';
@@ -16,10 +18,12 @@ const FAILED = '--froggi-did-not-open';
 /** Not open after so many seconds = it won't. Counted: the time a computer sleeps is none of them. */
 const OPEN_SECONDS = 60;
 
-const early = beforeReady();
+const inGame = process.argv.includes('--froggi-overlay');
+const early = inGame ? ({} as ReturnType<typeof beforeReady>) : beforeReady();
 const { log } = early;
 
-if (early.first && early.dev) require('./main');
+if (inGame) require('./linuxOverlay');
+else if (early.first && early.dev) require('./main');
 else if (early.first) void start();
 
 async function start() {

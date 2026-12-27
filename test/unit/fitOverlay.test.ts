@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { fitOverlay } from '../../electron/services/injectOverlay';
+import { fitOverlay } from '../../electron/utils/fitOverlay';
 
 const W169 = { width: 16, height: 9 };
 

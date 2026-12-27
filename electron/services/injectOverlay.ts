@@ -5,34 +5,28 @@ import { app, BrowserWindow } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import readline from 'readline';
+import { spawn, type ChildProcess } from 'child_process';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
 import { debounce } from 'lodash';
+import { fitOverlay, type Area } from '../utils/fitOverlay';
 import { listWindows, pickProcess } from '../utils/gamePrograms';
+import type { FollowedGame } from '../utils/gameWindow';
 import { scopedLog } from '../utils/logger';
 import { BACKEND_PORT } from '../../frontend/src/lib/models/const';
 import { ErrorReporter } from './errorReporter';
 import { ElectronOverlayStore } from './store/storeOverlay';
 import { ElectronFroggiStore } from './store/storeFroggi';
+import { canDrawInGame } from './mcp/computer';
 import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { AspectRatio } from '../../frontend/src/lib/models/types/overlay';
 // Type-only imports — erased at compile time, no runtime module load on macOS
 import type { Overlay, SurfaceInfo } from '@asdf-overlay/core';
 import type { ElectronOverlaySurface } from '@asdf-overlay/electron/surface';
+import type { Said, Wanted } from '../linuxOverlay';
 
 const DEFAULT_ASPECT_RATIO: AspectRatio = { width: 16, height: 9 };
-
-export type FitRect = { width: number; height: number; x: number; y: number };
-
-/**
- * Where the overlay sits on the game surface (physical px; x may be negative = overflow, cropped).
- * Always fills the game height and centres horizontally — narrower games (4:3, square, portrait)
- * crop the sides evenly, wider games get side margins. Never crops vertically.
- */
-export function fitOverlay(gameWidth: number, gameHeight: number, aspect: AspectRatio): FitRect {
-	const width = Math.round((gameHeight * aspect.width) / aspect.height);
-	return { width, height: gameHeight, x: Math.round((gameWidth - width) / 2), y: 0 };
-}
 
 @singleton()
 export class OverlayInjector {
@@ -53,7 +47,9 @@ export class OverlayInjector {
 	// instead of skipping — two parallel Overlay.attach calls hit ERROR_PIPE_BUSY (os error 231).
 	private attachPromise: Promise<void> | null = null;
 	/** The game that runs (slippi.ts). `live: false`: it doesn't share its data. */
-	private game: { name: string; live: boolean } | null = null;
+	private game: (FollowedGame & { live: boolean }) | null = null;
+	/** Linux: the process with the see-through window over the game (electron/linuxOverlay.ts). Only there while an overlay is in the game. */
+	private follower: ChildProcess | null = null;
 
 	constructor(
 		@inject('Dev') private isDev: boolean,
@@ -68,13 +64,14 @@ export class OverlayInjector {
 		this.log = scopedLog(this.log, 'Injection');
 		this.log.info('Initializing Overlay Injection Service');
 		// Listeners run on every platform so the inject TOGGLE + auto-inject setting persist and
-		// broadcast even on macOS/Linux — the actual DLL injection stays win32-guarded further down.
+		// broadcast even on macOS — the drawing itself is guarded further down.
 		this.initEventListeners();
 	}
 
-	setGame = (game: { name: string; live: boolean } | null) => {
+	setGame = (game: (FollowedGame & { live: boolean }) | null) => {
 		const changed = this.game?.live !== game?.live;
 		this.game = game;
+		if (game) void this.lead();
 		if (game && changed && this.window && !this.window.isDestroyed()) void this.window.loadURL(this.pageUrl());
 	};
 
@@ -85,6 +82,7 @@ export class OverlayInjector {
 	};
 
 	stopInjection = async () => {
+		this.endFollower();
 		await this.disconnectSurface();
 		if (this.overlay) {
 			try {
@@ -129,11 +127,12 @@ export class OverlayInjector {
 		return DEFAULT_ASPECT_RATIO;
 	};
 
-	private computeFitRect = async (gameWidth: number, gameHeight: number): Promise<FitRect> =>
+	private computeFitRect = async (gameWidth: number, gameHeight: number): Promise<Area> =>
 		fitOverlay(gameWidth, gameHeight, await this.getReferenceAspectRatio());
 
 	/** Resize the offscreen window to the fit and centre it on the game surface (physical px offset). */
 	private applyFit = async (): Promise<void> => {
+		if (this.follower) return this.lead();
 		const { overlay, window, surfaceId } = this;
 		if (!overlay || !window || window.isDestroyed() || surfaceId === null) return;
 		if (!this.gameWidth || !this.gameHeight) return;
@@ -174,11 +173,56 @@ export class OverlayInjector {
 	};
 
 	injectIntoGame = (): Promise<void> => {
-		if (os.platform() !== 'win32' || this.overlay || !this.game) return Promise.resolve();
+		if (!this.game || this.overlay || this.follower) return Promise.resolve();
+		if (os.platform() === 'linux' && this.storeFroggi.getAutoInjectOverlayIds().length) this.follow();
+		if (os.platform() !== 'win32') return Promise.resolve();
 		this.attachPromise ??= this.attach(this.game.name).finally(() => {
 			this.attachPromise = null;
 		});
 		return this.attachPromise;
+	};
+
+	/** Linux: nothing can be drawn in the game itself, so a see-through window lies on its picture. Why it is a process of its own: linuxOverlay.ts. */
+	private follow = () => {
+		const options = ['--froggi-overlay', '--ozone-platform=x11', '--force-device-scale-factor=1']; // 1 = its sizes are the screen's own pixels
+		if (process.argv.includes('--no-sandbox')) options.push('--no-sandbox'); // an AppImage where the system allows no other way
+		const follower = spawn(process.execPath, [...(this.isDev ? [path.join(__dirname, '../start.js')] : []), ...options], { stdio: ['pipe', 'pipe', 'ignore'] });
+		this.follower = follower;
+		this.log.info(`The window over the game starts: pid=${follower.pid}`);
+		const over = (why: string) => {
+			if (this.follower !== follower) return; // Froggi ended it
+			this.follower = null;
+			this.log.error('The window over the game is gone:', why);
+			void this.errorReporter.report(new Error(why), 'Window over the game');
+			this.closeAllOverlays();
+			this.tellFailure('The overlay could not be added to the game');
+		};
+		follower.on('error', (err) => over(err.message));
+		follower.on('exit', (code) => over(`it ended (${code})`));
+		follower.stdin.on('error', () => {}); // "exit" says it
+		readline.createInterface({ input: follower.stdout }).on('line', (line) => {
+			if (!line.startsWith('{"overlay"')) return; // the browser engine has its own to say
+			const said = JSON.parse(line) as Said;
+			this.log.info(`The window over the game: ${said.overlay}${said.why ? `, ${said.why}` : ''}`);
+			if (said.overlay === 'notSeeThrough') this.tellFailure('Turn on the effects of your desktop to see overlays in the game');
+		});
+		void this.lead();
+	};
+
+	/** Says to the window which game it follows and what it shows. Again with every change. */
+	private lead = async () => {
+		const { follower } = this;
+		if (!follower) return;
+		const aspect = await this.getReferenceAspectRatio();
+		if (!this.game || follower !== this.follower) return;
+		const { pid, name, kind } = this.game;
+		follower.stdin?.write(`${JSON.stringify({ game: { pid, name, kind }, url: this.pageUrl(), aspect } satisfies Wanted)}\n`);
+	};
+
+	private endFollower = () => {
+		const { follower } = this;
+		this.follower = null;
+		follower?.kill();
 	};
 
 	/** Froggi gets ready in every game that starts: only worth a message when an overlay is switched on. */
@@ -342,22 +386,22 @@ export class OverlayInjector {
 		this.storeFroggi.setAutoInjectOverlayIds([...persisted, overlayId]);
 		this.emitAutoInjectOverlays();
 
-		if (os.platform() !== 'win32') {
-			this.messageHandler.sendMessage('Notification', 'Overlays inside the game need Windows', NotificationType.Info);
+		if (!canDrawInGame(os.platform())) {
+			this.messageHandler.sendMessage('Notification', 'Overlays inside the game need Windows or Linux', NotificationType.Info);
 			return;
 		}
 		await this.injectNow(overlayId);
 	};
 
-	// Injects a single overlay into the attached game right now (win32). If no game is attached it
+	// Injects a single overlay into the attached game right now. If no game is attached it
 	// attempts to attach first; if still none, the toggle stays on and it'll auto-inject on connect.
 	private injectNow = async (overlayId: string) => {
-		if (os.platform() !== 'win32') return;
-		if (!this.overlay) {
+		if (!canDrawInGame(os.platform())) return;
+		if (!this.overlay && !this.follower) {
 			this.log.info('No overlay attached yet — attempting attach before injecting');
 			await this.injectIntoGame();
 		}
-		if (!this.overlay) {
+		if (!this.overlay && !this.follower) {
 			this.messageHandler.sendMessage(
 				'Notification',
 				'The overlay shows up when the game starts',
@@ -376,7 +420,7 @@ export class OverlayInjector {
 
 	// The game connects, or runs without sharing its data: every overlay that is switched on is shown. The switch says so ("Waiting for the game").
 	showSwitchedOn = debounce(async () => {
-		if (os.platform() !== 'win32') return;
+		if (!canDrawInGame(os.platform())) return;
 		const ids = this.storeFroggi.getAutoInjectOverlayIds();
 		if (!ids.length) return;
 		this.log.info('Auto-injecting overlays:', ids);
@@ -423,9 +467,11 @@ export class OverlayInjector {
 
 	private closeOverlay = (overlayId: string) => {
 		this.injectedOverlayIds = this.injectedOverlayIds.filter((id) => id !== overlayId);
+		if (!this.injectedOverlayIds.length) this.endFollower();
 	};
 
 	closeAllOverlays = () => {
+		this.endFollower();
 		this.injectedOverlayIds = [];
 		this.emitInjectedOverlays();
 	};

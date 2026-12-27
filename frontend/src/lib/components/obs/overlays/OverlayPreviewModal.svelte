@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canDrawInGame } from '$lib/utils/inGame';
 	import { prevent } from '$lib/utils/prevent';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import OverlayPreviewScaled from './preview/OverlayPreviewScaled.svelte';
@@ -107,7 +108,7 @@
 		if (e.key === 'Escape') { e.preventDefault(); draftName = overlay?.title ?? ''; editingName = false; } // the window stays
 	};
 
-	let inGame = $derived($froggiSettings?.platform === 'win32');
+	let inGame = $derived(canDrawInGame($froggiSettings?.platform));
 
 	watch(() => [overlay, editingName], () => { if (overlay && !editingName) draftName = overlay.title ?? ''; });
 </script>
@@ -151,7 +152,7 @@
 						<!-- The switch follows what Froggi says: the first time a question comes before it. -->
 						<input type="checkbox" class="switch" checked={isInjectToggled} onclick={prevent(() => injectOverlay(overlay?.id))} />
 					{:else}
-						<span class="tag">Windows only</span>
+						<span class="tag">Windows and Linux</span>
 					{/if}
 				</label>
 			</div>

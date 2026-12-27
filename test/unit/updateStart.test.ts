@@ -23,10 +23,11 @@ describe('the start file needs nothing of Froggi', () => {
 			ts.forEachChild(node, (child) => look(child, atOnce && !ts.isFunctionLike(node)));
 		};
 		look(ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true), true);
-		for (const { name } of asks) if (name.startsWith('.') && name !== './main') walk(require.resolve(path.resolve(path.dirname(file), name)), seen);
+		for (const { name } of asks) if (name.startsWith('.') && !['./main', './linuxOverlay'].includes(name)) walk(require.resolve(path.resolve(path.dirname(file), name)), seen);
 		return seen;
 	};
 
+	// linuxOverlay.ts is another program in the same file: only started with --froggi-overlay, and never on the way to Froggi.
 	test('it asks only for Electron, Node and electron/update/, and for main.ts in the end', () => {
 		const files = walk(path.join(electron, 'start.js'));
 		expect([...files.keys()].map((file) => path.relative(electron, file)).filter((file) => file !== 'start.js' && !file.startsWith(`update${path.sep}`))).toEqual([]);

@@ -1,9 +1,13 @@
+import { canDrawInGame as drawsInGame } from '../../../frontend/src/lib/utils/inGame';
+
 /** The computer Froggi runs on, for everything an AI is told about what works here. */
 const NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
 export const computerName = (platform = process.platform) => NAMES[platform] ?? platform;
 
-/** Drawing an overlay inside the game window only exists on Windows (services/injectOverlay.ts). */
-export const canDrawInGame = (platform = process.platform) => platform === 'win32';
+export const canDrawInGame = (platform: NodeJS.Platform = process.platform) => drawsInGame(platform);
+
+const LIMITS = 'Only for looking, no clicks or typing. All injected overlays share the shape of the first one; a narrower window cuts off the sides. The minigame elements show what runs in Minigames.';
+const LINUX_LIMITS = `${LIMITS} On Linux it is a see-through window that lies on the game's picture and follows it, in a window and in full screen. It goes away while another program is in front of the game. The desktop has to show see-through windows: KDE and GNOME do, others need a compositor (picom). On a Steam Deck in Desktop Mode, not in Gaming Mode. OBS that captures only the game's window doesn't get it: for the stream add the overlay in OBS too (obs_add_overlay_browser_source).`;
 
 /** How to answer "can I have … inside the game?" here: what to do, or why not and what works instead. */
 export const inGameHelp = (platform = process.platform) =>
@@ -18,11 +22,11 @@ export const inGameHelp = (platform = process.platform) =>
 					'To keep it up in the menus and between games too: configure_overlay_scene for menu, postGame, postSet, rankChange and strikePhase with active: false, fallback: "inGame".',
 					'Look at it with capture_overlay_screenshot, show it with show_overlay_preview, then set_overlay_injection enabled: true. Its answer says whether it is in the game now or appears when the game starts. It stays until that game window closes: offer set_auto_inject, which brings it back every time.',
 				],
-				limits: 'Only for looking, no clicks or typing. All injected overlays share the shape of the first one; a narrower window cuts off the sides. The minigame elements show what runs in Minigames.',
+				limits: platform === 'linux' ? LINUX_LIMITS : LIMITS,
 			}
 		: {
 				supported: false,
-				why: `Froggi can only draw inside the game window on Windows. This computer runs ${computerName(platform)}, so nothing can be placed inside the game here, whatever the settings say.`,
+				why: `Froggi can draw inside the game window on Windows and Linux. This computer runs ${computerName(platform)}, so nothing can be placed inside the game here, whatever the settings say.`,
 				offerInstead: [
 					'For the player: in a small window beside the game. Bingo and Iron Man: at the bottom of the Minigames page, "Open window" at "Game preview". Twitch chat: link https://www.twitch.tv/popout/<channel>/chat?popout= (only the chat, in their browser).',
 					'On their phone or a second screen, best when they play full screen: the "QR code" beside "Open window" (Bingo and Iron Man), or the Twitch app for the chat.',

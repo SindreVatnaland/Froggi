@@ -94,7 +94,7 @@ export function registerDiagnosticsTools(server: McpServer) {
 
 	server.registerTool(
 		'get_injection_status',
-		{ description: 'Showing things INSIDE the game window (Bingo board, Twitch chat, alerts, any overlay): whether this computer can do it (Windows only), the steps, and what to offer when it can\'t. Also: which game was found, which overlays are switched on for the game, which are in it now, and whether they come back every time.', inputSchema: {} },
+		{ description: 'Showing things INSIDE the game window (Bingo board, Twitch chat, alerts, any overlay): whether this computer can do it (Windows and Linux), the steps, and what to offer when it can\'t. Also: which game was found, which overlays are switched on for the game, which are in it now, and whether they come back every time.', inputSchema: {} },
 		async () => text({
 			...inGameHelp(),
 			computer: computerName(),

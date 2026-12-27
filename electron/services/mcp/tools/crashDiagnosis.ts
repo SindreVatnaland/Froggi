@@ -49,7 +49,7 @@ const KNOWN_ISSUES: { id: string; match: RegExp; verdict: Verdict; title: string
 		match: /Failed to load overlay injection module/i,
 		verdict: 'dev',
 		title: 'Overlay injection native module failed to load',
-		fix: 'Expected on macOS/Linux. On Windows this is a packaging problem (or antivirus quarantining the DLL) — report it.',
+		fix: 'Only Windows uses it: there this is a packaging problem (or antivirus quarantining the DLL) — report it.',
 	},
 	{
 		id: 'native-abi-mismatch',

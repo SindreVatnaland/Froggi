@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** Settings → Game: the programs Froggi looks for (electron/services/slippi.ts), and "Add a game" for one it doesn't know. */
+	import { canDrawInGame } from '$lib/utils/inGame';
 	import { onMount } from 'svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
@@ -25,7 +26,7 @@
 		<div class="row">
 			<span class="grow">
 				<b>{label}</b>
-				{#if state === 'noData'}<span class="note">Shares no live data{$froggiSettings?.platform === 'win32' ? '. Overlays without live values can be shown in it' : ''}</span>{/if}
+				{#if state === 'noData'}<span class="note">Shares no live data{canDrawInGame($froggiSettings?.platform) ? '. Overlays without live values can be shown in it' : ''}</span>{/if}
 			</span>
 			{#if state === 'connected'}<span class="tag tag-ok">Connected</span>{:else if state === 'open'}<span class="tag">Open</span>{/if}
 			{#if added}<button class="btn-quiet" onclick={() => $electronEmitter.emit('GameProgramRemove', name)}>Remove</button>{/if}

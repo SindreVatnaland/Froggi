@@ -1,0 +1,79 @@
+name: Try the overlay window on Linux
+
+# Only for branches called try/…: nothing is built or published here.
+on:
+    push:
+        branches: ['try/**']
+
+permissions:
+    contents: read
+
+jobs:
+    linux:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        env:
+            TRY: node scripts/ci/overGame.mjs node_modules/electron/dist/electron . --no-sandbox
+            SCREEN: -screen 0 1280x800x24
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Froggi
+              run: |
+                  npm ci --legacy-peer-deps --no-audit --ignore-scripts
+                  npm ci --legacy-peer-deps --no-audit --prefix ./frontend
+                  node node_modules/electron/install.js || node node_modules/electron/install.js
+                  npm run compile:electron
+
+            - name: Desktops
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -yqq --no-install-recommends openbox picom kwin-x11 kwin-wayland xwayland dbus-daemon python3-dbus libgl1-mesa-dri libegl-mesa0 libglx-mesa0
+
+            # KWin's Wayland gives out pictures only when it draws with OpenGL, and for that it wants a graphics card: the kernel has a made-up one.
+            - name: A graphics card for KDE
+              run: sudo modprobe vgem && sudo udevadm settle && sudo chmod a+rw /dev/dri/* && ls -l /dev/dri
+
+            - name: openbox and picom
+              run: xvfb-run -a -s "$SCREEN" $TRY
+
+            - name: openbox and picom, the packed Froggi
+              if: '!cancelled()'
+              run: |
+                  npx electron-builder -l dir --config build.config.json --publish=never
+                  xvfb-run -a -s "$SCREEN" node scripts/ci/overGame.mjs dist/linux-unpacked/Froggi --no-sandbox
+
+            - name: Effects that are turned on later
+              if: '!cancelled()'
+              env:
+                  DESKTOP: openbox
+                  LATER: picom --config /dev/null --backend xrender
+              run: xvfb-run -a -s "$SCREEN" $TRY
+
+            - name: KDE, X11
+              if: '!cancelled()'
+              env:
+                  DESKTOP: kwin_x11
+                  LIBGL_ALWAYS_SOFTWARE: 1
+                  KWIN_COMPOSE: O2
+              run: dbus-run-session -- xvfb-run -a -s "$SCREEN +extension GLX" $TRY
+
+            # KWin draws on no screen here and gives out its picture (SHOT). It ends with the script it starts.
+            - name: KDE, Wayland
+              if: '!cancelled()'
+              env:
+                  DESKTOP: ''
+                  SHOT: /usr/bin/python3 scripts/ci/kwinShot.py
+                  LIBGL_ALWAYS_SOFTWARE: 1
+                  KWIN_SCREENSHOT_NO_PERMISSION_CHECKS: 1
+              run: |
+                  export XDG_RUNTIME_DIR=$(mktemp -d)
+                  printf '#!/bin/bash\n%s\necho $? > %s/result\n' "$TRY" "$XDG_RUNTIME_DIR" > "$XDG_RUNTIME_DIR/session.sh"
+                  chmod +x "$XDG_RUNTIME_DIR/session.sh"
+                  timeout 180 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --xwayland --no-lockscreen --exit-with-session "$XDG_RUNTIME_DIR/session.sh" || true
+                  exit "$(cat "$XDG_RUNTIME_DIR/result" || echo 1)"

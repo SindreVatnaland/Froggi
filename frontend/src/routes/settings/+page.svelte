@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canDrawInGame } from '$lib/utils/inGame';
 	import { prevent } from '$lib/utils/prevent';
 	import { copyText } from '$lib/utils/copyText';
 	import { ChevronDown } from 'lucide-svelte';
@@ -248,10 +249,10 @@
 		<div class="frame">
 			<label class="row">
 				<span class="grow"><b>Overlays in the game come back every time</b></span>
-				{#if $froggiSettings?.platform === 'win32'}
+				{#if canDrawInGame($froggiSettings?.platform)}
 					<input type="checkbox" class="switch" checked={$froggiSettings?.autoInjectEnabled === true} onchange={toggleAutoInject} />
 				{:else}
-					<span class="tag">Windows only</span>
+					<span class="tag">Windows and Linux</span>
 				{/if}
 			</label>
 		</div>

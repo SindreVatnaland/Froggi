@@ -133,7 +133,7 @@ export class SlippiJs {
 		if (!game || this.game) return;
 		this.log.info(`Game found: ${game.name}`);
 		this.game = game;
-		this.overlayInjection.setGame({ name: game.name, live: true });
+		this.overlayInjection.setGame({ ...game, live: true });
 		this.setState('open');
 		this.storeDolphin.setDolphinConnectionState(ConnectionState.Connecting);
 		if (game.kind !== 'dolphin') this.noAnswer = setTimeout(() => this.sharesNothing(game), ANSWER_MS);
@@ -150,7 +150,7 @@ export class SlippiJs {
 		this.log.info(`${game.name} shares no data`);
 		this.setState('noData');
 		this.storeDolphin.setDolphinConnectionState(ConnectionState.Searching);
-		this.overlayInjection.setGame({ name: game.name, live: false });
+		this.overlayInjection.setGame({ ...game, live: false });
 		void this.overlayInjection.showSwitchedOn();
 	}
 
@@ -199,7 +199,7 @@ export class SlippiJs {
 		}
 		this.log.info(`Connected to ${game.name}`);
 		this.setState('connected');
-		this.overlayInjection.setGame({ name: game.name, live: true });
+		this.overlayInjection.setGame({ ...game, live: true });
 		this.messageHandler.sendMessage('Notification', `${game.kind === 'added' ? game.name : LABELS[game.kind]} connected`, NotificationType.Success);
 		const startedAs = game.kind === 'dolphin' ? '' : await commandLineOf(game.pid);
 		this.storeDolphin.replayFolder = startedWith(startedAs, '--replay-dir');

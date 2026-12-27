@@ -67,7 +67,7 @@ export const buildOverlayTutorial: Tutorial = {
 		{
 			title: 'Put it on stream',
 			blocks: [
-				{ type: 'list', items: ['**Add to OBS** (at the top of the editor) puts it in your current OBS scene, or gives you the address for a Browser source.', '**Windows:** Froggi can also draw the overlay directly in the game window (overlay injection).'] },
+				{ type: 'list', items: ['**Add to OBS** (at the top of the editor) puts it in your current OBS scene, or gives you the address for a Browser source.', '**Windows and Linux:** Froggi can also draw the overlay directly in the game window (overlay injection).'] },
 				{ type: 'text', text: 'Next: the [Integrate with OBS](/obs/tutorial/integrate-obs) tutorial connects OBS so this is one click.' },
 			],
 		},
