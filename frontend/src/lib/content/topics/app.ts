@@ -208,10 +208,11 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'What each AI needs (the chat shows the next step by itself):',
 				items: [
+					'The chat says which plan the picked AI takes and what comes next. Its program is missing? "Install" runs its maker\'s own installer, or copy the command under it, or use the download page',
 					'Claude: Claude Code on this computer, then "Sign in to Claude Code" and finish in the browser, with the person\'s own account and plan. Or an API key from platform.claude.com. If the browser doesn\'t open: run "claude auth login" in a terminal',
 					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser, or an API key',
 					'Everybody signs in with their own account, in the AI\'s own program. Froggi never sees, keeps or passes on a login',
-					'OpenCode: many models in one program. It starts with free ones (they may keep what you write), and /connect in OpenCode adds your own providers, like OpenRouter or Ollama. Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
+					'OpenCode: many models in one program. /connect in OpenCode adds your providers, like OpenRouter or Ollama, and their models show up here. Its own free models only answer in OpenCode itself (topic ai-plans). Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
 					'LM Studio: free models on this computer. Start its server under Developer, turn on "Allow per-request MCPs" in the Server Settings, and download a model with tool use',
 					'The AI assistant switches in Settings decide what it may do: "Read & explain" and "Allow edits"',
 				],
@@ -223,6 +224,7 @@ export const appTopics: ContentTopic[] = [
 					'With a Claude or ChatGPT plan: how much of the 5-hour and weekly limit is used and when it starts again, as of the last answer in this chat',
 					'With an API key, and with OpenCode: what this chat has cost. OpenAI shows the cost of a key only on its own page, /usage links to it',
 					'LM Studio is free',
+					'A free model or a free plan has the word "Free" beside it: it is limited, and small things go best',
 				],
 			},
 			{
@@ -253,6 +255,42 @@ export const appTopics: ContentTopic[] = [
 		],
 	},
 	{
+		id: 'ai-plans',
+		title: 'Which AI works with which account, and what is free',
+		category: 'app',
+		summary: 'Claude, ChatGPT, OpenCode, LM Studio and desktop apps: the account each one takes, the free ways to start, and what free models are good for.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'In the chat beside the app:',
+				items: [
+					'ChatGPT: a free or paid ChatGPT plan, or an API key. OpenAI decides what a free plan gets and may change it',
+					'Claude: a paid Claude plan (Pro, Max, Team or Enterprise) or an API key. A free Claude account can\'t sign in here, it works in the Claude desktop app',
+					'OpenCode: every model connected there with /connect, with the person\'s own key or plan. OpenCode\'s own free models aren\'t in this chat: they only answer in OpenCode itself',
+					'LM Studio: free. The model runs on this computer',
+				],
+			},
+			{
+				type: 'list',
+				text: 'In the AI app they already have (Settings → AI assistant → "Connect an AI app"):',
+				items: [
+					'Claude Desktop: also with a free Claude account',
+					'OpenCode in its own window: also with its free models, without an account. Press "Copy command", run it in a terminal, then start opencode there and ask it to use Froggi',
+					'Cursor, VS Code and every other app that speaks MCP, with whatever plan that app needs',
+				],
+			},
+			{
+				type: 'list',
+				text: 'Free and small models are limited, so tell the person:',
+				items: [
+					'Good for them: questions, one overlay with a few elements, a change to something that is there, a simple flow',
+					'Too big: several overlays or scenes, building a drawing, a flow with many steps, going through many games. Say so before you start, offer the part that goes well, and name a bigger model',
+					'After many questions they stop for a while, and some makers keep what is written. No private things there',
+				],
+			},
+		],
+	},
+	{
 		id: 'connect-ai-app',
 		title: 'Connecting an AI app to Froggi',
 		category: 'app',
@@ -264,6 +302,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'Claude Desktop: "Add to Claude Desktop" installs the local Froggi extension (.mcpb) with its token inside; nothing to paste, and the connection stays on this computer',
 					'Claude Code: "Copy command" copies a `claude mcp add` command with the token in the address (it first removes an older froggi entry; "No MCP server named froggi" there is fine). Run it in a terminal, then /mcp',
+					'OpenCode: "Copy command" copies `opencode mcp add froggi` with the address. Run it in a terminal, then start opencode. Works with its free models too',
 					'Cursor / VS Code: opens the app and asks you to confirm adding the Froggi server',
 					'Other app: "Copy config" copies the server config (HTTP URL with the token) to paste into any app that supports MCP',
 					'Link: "Copy link" copies just the address with its token, for apps that ask for a URL',

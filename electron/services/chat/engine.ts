@@ -17,7 +17,7 @@ export type ChatEvent =
 	/** US dollars of the whole conversation so far, or of one `step` of it. */
 	| { type: 'cost'; dollars: number; step?: boolean }
 	/** How much of the person's plan is used. */
-	| { type: 'usage'; limits: ChatUsage['limits'] }
+	| ({ type: 'usage' } & Pick<ChatUsage, 'limits' | 'free'>)
 	| { type: 'error'; text: string }
 	/** It has or used something that isn't one of Froggi's tools: the chat stops it at once. */
 	| { type: 'unsafe'; what: string };
@@ -52,6 +52,8 @@ export interface ChatQuestion extends ChatAccess {
 	token: string;
 	/** It is asked from a phone (phoneChats.ts): other rules. */
 	phone?: boolean;
+	/** A free or small model: it says when a task is too big for it. */
+	small?: boolean;
 	/** A flow asks it (flowQuestions.ts): these rules instead of the chat's, no tools at all, also not Froggi's, and nothing of it is kept. */
 	rules?: string;
 }
@@ -130,8 +132,10 @@ What you have here:
 - Pictures you take with capture_overlay_screenshot, sketches (show_report_picture) and overlays you show with show_overlay_preview appear in this chat.
 - Photos and files they attach (+) stand in a line in [brackets]: look at each with get_attached_file first. A photo of their screen, or the replay of a game that was counted wrong, can go along with a bug report (submit_crash_report). They can't add MCP servers here, and you don't see other chats.`;
 
+const SMALL_MODEL = `You are a free or small model, so know what fits you: questions, one overlay with a few elements, a change to something that is there, a flow with a few cards.
+- Bigger than that (several overlays or scenes, building a drawing, a flow with many steps, going through many games)? Say it in one sentence BEFORE you start: this is big for the model they picked, a bigger one does it better, and what part of it you can do well now. Then wait for their yes.
+- The same step failed twice? Stop, say what works and what doesn't, and that a bigger model helps.`;
+
 /** `withMcp`: also Froggi's own MCP instructions, for the AIs that don't pass them on themselves. */
-export const chatInstructions = (withMcp: boolean, servers: ServerForAi[] = [], phone = false) => {
-	const rules = phone ? phoneRules() : chatRules(servers);
-	return withMcp ? `${rules}\n\n${MCP_INSTRUCTIONS}` : rules;
-};
+export const chatInstructions = (withMcp: boolean, servers: ServerForAi[] = [], phone = false, small = false) =>
+	[phone ? phoneRules() : chatRules(servers), small && SMALL_MODEL, withMcp && MCP_INSTRUCTIONS].filter(Boolean).join('\n\n');

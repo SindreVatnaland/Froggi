@@ -1,9 +1,10 @@
 /** What a connection was made for. `link` = just the address, `tailscale` = an address for another own device. */
-export type McpApp = 'claude-desktop' | 'claude-code' | 'cursor' | 'vscode' | 'other' | 'link' | 'tailscale';
+export type McpApp = 'claude-desktop' | 'claude-code' | 'opencode' | 'cursor' | 'vscode' | 'other' | 'link' | 'tailscale';
 
 export const MCP_APP_LABELS: Record<McpApp, string> = {
 	'claude-desktop': 'Claude Desktop',
 	'claude-code': 'Claude Code',
+	opencode: 'OpenCode',
 	cursor: 'Cursor',
 	vscode: 'VS Code',
 	other: 'Other app',

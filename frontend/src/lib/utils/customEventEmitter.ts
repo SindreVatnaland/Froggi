@@ -98,6 +98,7 @@ export interface MessageEvents {
 	ChatKey: (key: string) => void;
 	/** Starts the sign-in of the AI's own program, or (false) stops waiting for it. */
 	ChatSignIn: (on?: boolean) => void;
+	ChatInstall: () => void;
 	/** The MCP servers behind /mcp: connects what is ticked, answers with ChatServers. */
 	ChatServersRequest: () => void;
 	/** `place` = an address, a command, or the JSON other AI apps use. `key` = for an address that wants one. */

@@ -6,7 +6,7 @@ import readline from 'readline';
 import { stripVTControlCharacters } from 'util';
 import type { ChatEvent, Running } from './engine';
 
-const WINDOWS = process.platform === 'win32';
+export const WINDOWS = process.platform === 'win32';
 
 /** A program on this computer. `before` goes before its arguments, `path` is where it finds its helpers (node). */
 export interface Program {
@@ -19,7 +19,7 @@ export interface Program {
 function folders(): string[] {
 	const home = os.homedir();
 	const own = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
-	if (WINDOWS) return [path.join(home, '.local', 'bin'), path.join(home, '.opencode', 'bin'), path.join(process.env.APPDATA ?? home, 'npm'), path.join(process.env.LOCALAPPDATA ?? home, 'Microsoft', 'WinGet', 'Links'), path.join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'nodejs'), ...own];
+	if (WINDOWS) return [path.join(home, '.local', 'bin'), path.join(home, '.opencode', 'bin'), path.join(process.env.LOCALAPPDATA ?? home, 'Programs', 'OpenAI', 'Codex', 'bin'), path.join(process.env.APPDATA ?? home, 'npm'), path.join(process.env.LOCALAPPDATA ?? home, 'Microsoft', 'WinGet', 'Links'), path.join(process.env.PROGRAMFILES ?? 'C:\\Program Files', 'nodejs'), ...own];
 	const nvm = path.join(home, '.nvm', 'versions', 'node');
 	const nodes = fs.existsSync(nvm) ? fs.readdirSync(nvm).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((v) => path.join(nvm, v, 'bin')) : [];
 	const own_ = ['.local/bin', '.opencode/bin', '.npm-global/bin', '.bun/bin', '.volta/bin', '.local/share/pnpm', 'Library/pnpm'].map((f) => path.join(home, f));
@@ -88,6 +88,8 @@ export interface RunOptions {
 	/** null = keep its input open until it is stopped. */
 	input?: string | null;
 	onLine?: (line: string) => void;
+	/** A line it writes about an error. True = dealt with: it isn't why the program stopped. */
+	onProblem?: (line: string) => boolean;
 }
 /** `code` null = it was stopped or never started; `problem` = the end of what it wrote about errors. */
 export interface Result {
@@ -96,7 +98,7 @@ export interface Result {
 }
 
 /** Starts a program, gives it `input` and hands over each line it writes. */
-export function run(program: Program, args: string[], { cwd, env, input = '', onLine }: RunOptions): { done: Promise<Result>; stop: () => void } {
+export function run(program: Program, args: string[], { cwd, env, input = '', onLine, onProblem }: RunOptions): { done: Promise<Result>; stop: () => void } {
 	let child: ChildProcessWithoutNullStreams;
 	try {
 		child = spawn(program.file, [...program.before, ...args], { cwd, env, windowsHide: true });
@@ -108,7 +110,9 @@ export function run(program: Program, args: string[], { cwd, env, input = '', on
 		child.once('error', (err) => resolve({ code: null, problem: err.message }));
 		child.once('close', (code) => resolve({ code, problem: stripVTControlCharacters(problem).trim() }));
 	});
-	child.stderr.setEncoding('utf8').on('data', (text: string) => (problem = (problem + text).slice(-2000)));
+	readline.createInterface({ input: child.stderr }).on('line', (line) => {
+		if (!onProblem?.(line)) problem = `${problem}${line}\n`.slice(-2000);
+	});
 	readline.createInterface({ input: child.stdout }).on('line', (line) => onLine?.(line));
 	child.stdin.on('error', () => {}); // it ended before it read everything
 	if (input !== null) child.stdin.end(input);

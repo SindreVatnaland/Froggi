@@ -37,6 +37,8 @@ jest.mock('../../electron/services/chat/claude', () => ({ claude: mockAi }));
 jest.mock('../../electron/services/chat/openCode', () => ({ openCode: mockAi }));
 jest.mock('../../electron/services/chat/chatgpt', () => ({ chatgpt: mockAi }));
 jest.mock('../../electron/services/chat/lmStudio', () => ({ lmStudio: mockAi }));
+const mockInstall = jest.fn(async (_command: string) => 'no internet');
+jest.mock('../../electron/services/chat/install', () => ({ installCommand: () => 'get it', install: mockInstall }));
 import { ChatService } from '../../electron/services/chat/chatService';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAssetPackWriteTools } from '../../electron/services/mcp/tools/assetPacks';
@@ -251,6 +253,49 @@ describe('the chat', () => {
 		expect(data).toEqual({}); // nothing is kept or written down about it
 		expect(JSON.stringify([log.info.mock.calls, log.warn.mock.calls])).not.toMatch(/sign|login/i);
 		delete (mockAi as { signIn?: unknown }).signIn;
+	});
+
+	it('installs a missing program after a click, once, and says how it went', async () => {
+		const { client, seen } = await start();
+		mockAi.setup = 'not-installed';
+		client.emit('ChatRequest');
+		await wait();
+		expect(seen.status).toMatchObject({ setup: 'not-installed', install: { command: 'get it', running: false, problem: '' } });
+		expect(mockInstall).not.toHaveBeenCalled();
+		client.emit('ChatInstall');
+		client.emit('ChatInstall');
+		expect(seen.status!.install!.running).toBe(true);
+		await wait();
+		expect(mockInstall.mock.calls.map(([command]) => command)).toEqual(['get it']);
+		expect(seen.status!.install).toEqual({ command: 'get it', running: false, problem: 'no internet' });
+		mockInstall.mockImplementationOnce(async () => ''); // installed where Froggi doesn't look
+		client.emit('ChatInstall');
+		await wait();
+		expect(seen.status!.install!.problem).toMatch(/installed, but/);
+		mockInstall.mockImplementationOnce(async () => ((mockAi.setup = 'ready'), ''));
+		client.emit('ChatInstall');
+		await wait();
+		expect(seen.status!.setup).toBe('ready');
+		expect(seen.status!.install).toBeUndefined();
+	});
+
+	it('knows a free ChatGPT plan after its first answer: the chat shows it, and the model learns that it is small', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatPick', 'chatgpt');
+		await wait();
+		expect(seen.status!.free).toBe(false);
+		for (const small of [false, true]) {
+			client.emit('ChatSend', 'hello', '', []);
+			await wait();
+			expect(asked.at(-1)!.question.small).toBe(small);
+			asked.at(-1)!.on({ type: 'usage', limits: [], free: true });
+			asked.at(-1)!.finish();
+			await wait();
+			expect(seen.status!.free).toBe(true);
+		}
+		client.emit('ChatKey', 'sk-test');
+		await wait();
+		expect(seen.status!.free).toBe(false); // a key is paid per use
 	});
 
 	it('says so when nothing came back', async () => {

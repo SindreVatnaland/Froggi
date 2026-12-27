@@ -12,6 +12,7 @@
 	const apps: { value: McpApp; hint: string; action: string }[] = [
 		{ value: 'claude-desktop', hint: '', action: 'Add to Claude Desktop' },
 		{ value: 'claude-code', hint: 'Run it in a terminal, then /mcp in Claude Code', action: 'Copy command' },
+		{ value: 'opencode', hint: 'Run it in a terminal, then start opencode', action: 'Copy command' },
 		{ value: 'cursor', hint: '', action: 'Add to Cursor' },
 		{ value: 'vscode', hint: 'For Copilot in agent mode', action: 'Add to VS Code' },
 		{ value: 'other', hint: 'For any app that supports MCP', action: 'Copy config' },

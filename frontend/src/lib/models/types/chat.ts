@@ -1,19 +1,22 @@
 /** The AIs the chat can use; the person picks one inside the chat. */
 export type ChatAi = 'claude' | 'chatgpt' | 'opencode' | 'lm-studio';
 
-/** `program` = what has to be on this computer. `keyPage` = where an API key is made (LM Studio needs none), `costPage` =
+/** `program` = what has to be on this computer. `needs` = the account or plan it takes, `elsewhere` = the free way to it outside the chat (Settings,
+ *  "Connect an AI app"): the chat says both when the AI is picked. `keyPage` = where an API key is made (LM Studio needs none), `costPage` =
  *  what it cost, `usagePage` = how much of a plan is used. */
-export const CHAT_AIS: Record<ChatAi, { name: string; program: string; installPage: string; keyPage?: string; costPage?: string; usagePage?: string }> = {
+export const CHAT_AIS: Record<ChatAi, { name: string; program: string; needs: string; elsewhere?: string; installPage: string; keyPage?: string; costPage?: string; usagePage?: string }> = {
 	claude: {
-		name: 'Claude', program: 'Claude Code', installPage: 'https://code.claude.com/docs/en/setup',
+		name: 'Claude', program: 'Claude Code', needs: 'Works with a paid Claude plan or an API key.', elsewhere: 'Free account? Use the Claude desktop app', installPage: 'https://code.claude.com/docs/en/setup',
 		keyPage: 'https://platform.claude.com/settings/keys', costPage: 'https://platform.claude.com/cost', usagePage: 'https://claude.ai/settings/usage',
 	},
 	chatgpt: {
-		name: 'ChatGPT', program: 'Codex', installPage: 'https://developers.openai.com/codex/cli',
+		name: 'ChatGPT', program: 'Codex', needs: 'Works with a free or paid ChatGPT plan, or an API key. A free plan is limited: small things go best.', installPage: 'https://developers.openai.com/codex/cli',
 		keyPage: 'https://platform.openai.com/api-keys', costPage: 'https://platform.openai.com/usage', usagePage: 'https://chatgpt.com/settings/usage',
 	},
-	opencode: { name: 'OpenCode', program: 'OpenCode', installPage: 'https://opencode.ai/docs' },
-	'lm-studio': { name: 'LM Studio', program: 'LM Studio', installPage: 'https://lmstudio.ai/download' },
+	opencode: {
+		name: 'OpenCode', program: 'OpenCode', needs: 'Works with the models you connect in OpenCode.', elsewhere: 'Free models? Use OpenCode itself', installPage: 'https://opencode.ai/docs',
+	},
+	'lm-studio': { name: 'LM Studio', program: 'LM Studio', needs: 'Free: the model runs on this computer. Small models are limited: small things go best.', installPage: 'https://lmstudio.ai/download' },
 };
 
 /** What the person has to do before the picked AI can answer. `mcp-off` = AI access is off in Settings. `unsupported` = a version the chat can't keep to Froggi's tools. */
@@ -36,7 +39,12 @@ export interface ChatModel {
 	name: string;
 	/** What can be picked instead of the model's own standard. */
 	efforts: ChatEffort[];
+	/** Its provider gives it away. */
+	free?: boolean;
 }
+
+/** Too small for big tasks, and it is told to say so before it starts (engine.ts): free ones, those on this computer, and the small ones by their names. */
+export const isSmallModel = (ai: ChatAi, model: string, free = false): boolean => free || ai === 'lm-studio' || /(^|[^a-z])(free|mini|nano|lite|flash|small|haiku)([^a-z]|$)/i.test(model);
 
 export interface ChatStatus {
 	ai: ChatAi;
@@ -55,6 +63,10 @@ export interface ChatStatus {
 	cost: number | null;
 	/** How much of the person's plan is used; null without a plan, or before its first answer. */
 	usage: ChatUsage | null;
+	/** Answers cost nothing: a free model, a free plan, or one on this computer. The chat shows it, and that it is limited. */
+	free?: boolean;
+	/** While the program is missing or too old: its maker's own installer, whether it runs now, and why it didn't work. */
+	install?: { command: string; running: boolean; problem: string };
 }
 
 /** One of the AIs and what it has now, for the "Ask AI" cards of flows. */
@@ -64,6 +76,8 @@ export type AiAtHand = Pick<ChatStatus, 'ai' | 'setup' | 'models' | 'hasKey'>;
 export interface ChatUsage {
 	/** `used` in percent. `resetsAt` in ms: then it starts again at 0. */
 	limits: { name: string; used: number; resetsAt: number }[];
+	/** It is a free plan. */
+	free?: boolean;
 	/** Ms. */
 	at: number;
 }

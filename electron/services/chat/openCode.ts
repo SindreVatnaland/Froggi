@@ -52,10 +52,10 @@ export function theirSettings(configHome = process.env.XDG_CONFIG_HOME || path.j
 }
 
 /** What the AI's rules depend on. With `rules` of its own (a flow's question) it has no tools. */
-type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'rules'>>;
+type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'rules'>>;
 
 export function openCodeSettings(version: Version, { both, two }: TheirSettings, rules?: RulesFor): string {
-	const prompt = rules?.rules ?? chatInstructions(false, rules?.servers, rules?.phone); // it passes Froggi's MCP instructions on itself
+	const prompt = rules?.rules ?? chatInstructions(false, rules?.servers, rules?.phone, rules?.small); // it passes Froggi's MCP instructions on itself
 	const tools = !rules?.rules;
 	const froggi = { type: 'remote', url: FROGGI_MCP_URL, oauth: false, headers: { Authorization: `Bearer {env:${TOKEN_VARIABLE}}` } };
 	const wait = TOOL_MINUTES * 60_000;
@@ -94,18 +94,21 @@ export const openCodeEnvironment = (version: Version, program: Program, folder: 
 /** A new conversation gets a fixed title: otherwise OpenCode asks a model for one, a second request per message.
  *  `server` = version 2's own server that answers (startServer). */
 export const openCodeArguments = ({ conversation, model, effort }: Pick<ChatQuestion, 'conversation' | 'model' | 'effort'>, server?: string) => [
-	'run', '--format', 'json', ...(server ? ['--server', server] : ['--pure']), '--agent', 'froggi',
+	'run', '--format', 'json', ...(server ? ['--server', server] : ['--pure', '--print-logs', '--log-level', 'ERROR']), '--agent', 'froggi',
 	...(model ? ['--model', server && effort ? `${model}#${effort}` : model] : []),
 	...(!server && effort ? ['--variant', effort] : []),
 	...(conversation ? ['--session', conversation] : [...(server ? ['--archived'] : []), '--title', 'Froggi']),
 ];
 
-const asModel = (id: string, name: string, provider: string, free: boolean, efforts: string[]): ChatModel => ({
-	id,
-	// Free models change often, and some keep or learn from what is written (opencode.ai/docs/zen).
-	name: free ? `${name.replace(/ free$/i, '')} (free, may keep what you write)` : `${name} (${provider})`,
-	efforts: efforts.filter((e): e is ChatEffort => Object.hasOwn(CHAT_EFFORTS, e)),
-});
+/** A price of 0 says nothing: also models without a known price have it. */
+const FREE = /(^|[^a-z])free([^a-z]|$)/i;
+const asModel = (id: string, name: string, provider: string, efforts: string[]): ChatModel => {
+	const free = FREE.test(id) || FREE.test(name);
+	return { id, name: free ? `${name.replace(/ ?\(?\bfree\)?$/i, '')} (${provider}, free)` : `${name} (${provider})`, efforts: efforts.filter((e): e is ChatEffort => Object.hasOwn(CHAT_EFFORTS, e)), ...(free && { free }) };
+};
+/** OpenCode's own free models only answer with OpenCode's own tools (commands, files), and the chat never has those: "Free models work in OpenCode"
+ *  (both versions, tried 2026-12-27). They work in OpenCode's own window with Froggi connected (Settings). */
+const onlyInOpenCode = (provider: string, price: number | undefined) => provider === 'opencode' && !price;
 const theirsFirst = (models: ChatModel[], preferred?: string) => models.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
 
 /** Version 1, `opencode models --verbose`: a "provider/model" line, then that model as JSON. Their default model comes first. */
@@ -119,7 +122,8 @@ export function readModels(text: string, preferred?: string): ChatModel[] {
 			continue;
 		}
 		if (model.capabilities?.toolcall === false || model.status === 'deprecated') continue; // it can't use Froggi's tools
-		models.push(asModel(id, String(model.name ?? id), model.providerID, model.providerID === 'opencode' && !model.cost?.input && !model.cost?.output, Object.keys(model.variants ?? {})));
+		if (onlyInOpenCode(model.providerID, model.cost?.input || model.cost?.output)) continue;
+		models.push(asModel(id, String(model.name ?? id), model.providerID, Object.keys(model.variants ?? {})));
 	}
 	return theirsFirst(models, preferred);
 }
@@ -128,8 +132,8 @@ export function readModels(text: string, preferred?: string): ChatModel[] {
 export const readModels2 = (models: any[], preferred?: { providerID: string; id: string } | null): ChatModel[] =>
 	theirsFirst(
 		models
-			.filter((m) => (m.type ?? 'chat') === 'chat' && m.capabilities?.tools !== false && m.status !== 'deprecated')
-			.map((m) => asModel(`${m.providerID}/${m.id}`, String(m.name ?? m.id), m.providerID, m.providerID === 'opencode' && !m.cost?.some((c: any) => c.input || c.output), (m.variants ?? []).map((v: any) => v.id))),
+			.filter((m) => (m.type ?? 'chat') === 'chat' && m.capabilities?.tools !== false && m.status !== 'deprecated' && !onlyInOpenCode(m.providerID, m.cost?.reduce((sum: number, c: any) => sum + (c.input || 0) + (c.output || 0), 0)))
+			.map((m) => asModel(`${m.providerID}/${m.id}`, String(m.name ?? m.id), m.providerID, (m.variants ?? []).map((v: any) => v.id))),
 		preferred ? `${preferred.providerID}/${preferred.id}` : undefined,
 	);
 
@@ -169,6 +173,9 @@ export function readOpenCode(line: string): ChatEvent[] {
 	}
 }
 
+/** Version 1 says nothing while it tries again (a limit, no internet), only its log does. */
+export const refusal = (logLine: string): string | undefined => (logLine.includes('message="stream error"') ? /error\.error="(?:\w+: )?([^"]+)/.exec(logLine)?.[1].split(/(?<=[.!?]) /)[0].slice(0, 160) : undefined);
+
 /** Version 2 wherever it is installed, else version 1. */
 async function findOpenCode(folder: string): Promise<(Program & { version: Version | null }) | null> {
 	fs.mkdirSync(path.join(own(folder), 'config'), { recursive: true });
@@ -179,6 +186,13 @@ async function findOpenCode(folder: string): Promise<(Program & { version: Versi
 		if (!found?.version) found = { ...program, version };
 	}
 	return found;
+}
+
+/** Gives OpenCode itself Froggi's tools, whatever folder it is opened in. Version 1 always does that, and refuses the option. */
+export const addFroggi = (url: string, version?: Version | null): string => `opencode mcp add froggi${version === 1 ? '' : ' --global'} --url "${url}"`;
+export async function openCodeVersion(folder: string): Promise<Version | null | undefined> {
+	fs.mkdirSync(path.join(folder, 'empty'), { recursive: true });
+	return (await findOpenCode(folder))?.version;
 }
 
 async function listModels(program: Program, folder: string): Promise<ChatModel[]> {
@@ -253,13 +267,19 @@ export const openCode: ChatEngine = {
 		const token = { [TOKEN_VARIABLE]: question.token };
 		let server: Server | null = null;
 		let asked = false;
+		let refused = 0;
+		const onProblem = (line: string) => {
+			const why = refusal(line);
+			if (why && ++refused === 2) [{ type: 'start', kind: 'note' } as const, { type: 'words', text: `Trying again: ${why}` } as const].forEach(on);
+			return line.startsWith('timestamp=');
+		};
 		const prepare = async ({ version, ...program }: Program & { version: Version | null }) => {
 			if (!version) throw new Error('The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.');
 			const before = listing;
 			listing = before.then(() => new Promise((resolve) => setTimeout(resolve, HEAD_START_MS))); // the window and a phone can ask at once
 			await before;
 			const cwd = emptyFolder(folder, question.rules);
-			if (version === 1) return { args: openCodeArguments(question), options: { cwd, env: openCodeEnvironment(1, program, folder, token, question), input } };
+			if (version === 1) return { args: openCodeArguments(question), options: { cwd, env: openCodeEnvironment(1, program, folder, token, question), input, onProblem } };
 			server = startServer(program, folder, token, question);
 			// It would quietly start a new one: the person updated OpenCode or deleted the chat there.
 			if (question.conversation && !(await server.get(`session/${question.conversation}`))) throw new Error(`OpenCode no longer has this chat. ${question.phone ? 'Start a new one' : 'Type /resume and open it again'} to go on.`);

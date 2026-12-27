@@ -3,7 +3,7 @@ import { nativeImage } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { DEMO_FLOWS } from '../../../frontend/src/lib/content/demoFlows';
-import { CHAT_AIS, type ChatAi, type ChatMessage, type ChatPart } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, isSmallModel, type ChatAi, type ChatMessage, type ChatPart, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
 import type { MessageEvents } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { mcpContext } from '../mcp/mcpContext';
 import { answerWriter, hasContent } from './answer';
@@ -107,7 +107,7 @@ export class Conversation {
 			if (this.answer !== answer) return; // a new chat was started
 			if (event.type === 'conversation') this.aiId = event.id;
 			else if (event.type === 'cost') this.cost = event.dollars + ((event.step && this.cost) || 0);
-			else if (event.type === 'usage') store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now() });
+			else if (event.type === 'usage') store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now(), ...(event.free && { free: true }) });
 			else if (event.type === 'unsafe') {
 				log.error(`${ai} has something that isn't one of Froggi's tools:`, event.what);
 				running?.stop();
@@ -134,7 +134,9 @@ export class Conversation {
 		const start = async () => {
 			if (ready) await Promise.race([ready, new Promise<void>((resolve) => (stopWaiting = resolve))]);
 			if (stopped) return;
-			running = ENGINES[ai].ask({ ...access(), text: [before, hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
+			const given = access();
+			const small = isSmallModel(ai, model, !given.key && !!(store.get(`chat.usage.${ai}`) as ChatUsage | undefined)?.free);
+			running = ENGINES[ai].ask({ ...given, small, text: [before, hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
 			await running.done;
 		};
 		const answer: Running = {

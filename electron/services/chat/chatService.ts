@@ -7,7 +7,7 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage, type ChatStatus } from '../../../frontend/src/lib/models/types/chat';
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
 import { aiMissing, effortOf, type AiPick, type AiField } from '../../../frontend/src/lib/utils/askAi';
 import { scopedLog } from '../../utils/logger';
@@ -21,6 +21,7 @@ import { Conversation, ENGINES, isAi } from './conversation';
 import type { ChatAccess, Running } from './engine';
 import { attachedLine, ChatFiles } from './files';
 import { FlowQuestions } from './flowQuestions';
+import { install, installCommand } from './install';
 import { chatAsText, forHistory, titleOf } from './history';
 import { PhoneChats } from './phoneChats';
 import { ChatServers, type StepToAllow } from './servers';
@@ -54,6 +55,8 @@ export class ChatService {
 	/** When the newest check began, 0 = done. */
 	private checking = 0;
 	private signingIn: Running | null = null;
+	/** Installers the person started, and how that went. */
+	private installs = new Map<ChatAi, { running: boolean; problem: string }>();
 	/** Keys that can't be stored safely on this computer, for as long as Froggi is open. */
 	private unsavedKeys = new Map<ChatAi, string>();
 
@@ -113,6 +116,7 @@ export class ChatService {
 		this.clientEmitter.on('ChatPick', (ai, model, effort) => this.pick(ai, model, effort));
 		this.clientEmitter.on('ChatKey', (key) => this.setKey(key));
 		this.clientEmitter.on('ChatSignIn', (on) => (on === false ? this.signingIn?.stop() : void this.signIn()));
+		this.clientEmitter.on('ChatInstall', () => void this.install());
 		this.clientEmitter.on('ChatServersRequest', () => {
 			this.sendServers();
 			void this.servers.ready();
@@ -218,10 +222,40 @@ export class ChatService {
 		return this.found === 'ready' && !this.mcpOn ? 'mcp-off' : this.found;
 	}
 
+	/** A free plan is known after its first answer. */
+	private get free(): boolean {
+		const { ai, models } = this;
+		if (ai === 'chatgpt') return !this.hasKey && !!(this.store.get('chat.usage.chatgpt') as ChatUsage | undefined)?.free;
+		return ai === 'lm-studio' || !!models.find((m) => m.id === this.picked(ai, models).model)?.free;
+	}
+
+	private get installer(): ChatStatus['install'] {
+		const command = installCommand(this.ai);
+		return command && ['not-installed', 'unsupported'].includes(this.found) ? { command, running: false, problem: '', ...this.installs.get(this.ai) } : undefined;
+	}
+
+	/** The person pressed Install. */
+	private async install() {
+		const { ai } = this;
+		const command = installCommand(ai);
+		if (!command || this.installs.get(ai)?.running) return;
+		this.log.info('Installing:', command);
+		this.installs.set(ai, { running: true, problem: '' });
+		this.sendStatus();
+		const problem = await install(command, path.join(this.folder, 'empty'));
+		this.log.info(`${CHAT_AIS[ai].program}:`, problem || 'installed');
+		this.installs.set(ai, { running: false, problem });
+		if (ai !== this.ai) return;
+		await this.check();
+		if (problem || !this.installer) return;
+		this.installs.set(ai, { running: false, problem: "it is installed, but Froggi doesn't see it yet. Close Froggi and open it again" });
+		this.sendStatus();
+	}
+
 	private sendStatus() {
-		const { ai, setup, models, hasKey, usage, talk } = this;
+		const { ai, setup, models, hasKey, usage, talk, free, installer } = this;
 		const cost = hasKey || ai === 'opencode' ? talk.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, cost, usage });
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, cost, usage, free, install: installer });
 	}
 
 	private sendServers(problem?: string) {

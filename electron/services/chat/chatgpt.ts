@@ -46,7 +46,7 @@ required = true
 ${OFF.map((name) => `${name} = false`).join('\n')}
 `;
 
-type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'rules'>>;
+type RulesFor = Partial<Pick<ChatQuestion, 'servers' | 'phone' | 'small' | 'rules'>>;
 /** A phone's answers and a flow's have rules of their own, and can be written at the same time as the window's. */
 const instructionsFile = (folder: string, { phone, rules }: RulesFor = {}) => path.join(home(folder), `instructions${rules ? '-flow' : phone ? '-phone' : ''}.md`);
 
@@ -54,7 +54,7 @@ const instructionsFile = (folder: string, { phone, rules }: RulesFor = {}) => pa
 const prepareFolder = (folder: string, question?: RulesFor) => {
 	fs.mkdirSync(home(folder), { recursive: true });
 	const rules = instructionsFile(folder, question);
-	if (question || !fs.existsSync(rules)) keepFile(rules, question?.rules ?? chatInstructions(false, question?.servers, question?.phone));
+	if (question || !fs.existsSync(rules)) keepFile(rules, question?.rules ?? chatInstructions(false, question?.servers, question?.phone, question?.small));
 	keepFile(path.join(home(folder), 'config.toml'), codexSettings(instructionsFile(folder)));
 };
 const environment = (program: Program, { key, folder }: ChatAccess, extra: Record<string, string> = {}) =>
@@ -103,17 +103,18 @@ export function readCodex(line: string): ChatEvent[] {
 
 const limitName = (minutes: number) => (minutes === 10080 ? 'Week' : minutes % 1440 ? `${Math.round(minutes / 60)} hours` : `${minutes / 1440} days`);
 
-/** How much of the plan is used: only in the file Codex keeps of a conversation, not in its output. With an API key it is empty. */
-export function readCodexUsage(session: string): ChatUsage['limits'] {
+/** How much of the plan is used, and whether it is a free one: only in the file Codex keeps of a conversation, not in its output. With an API key it is empty. */
+export function readCodexUsage(session: string): Pick<ChatUsage, 'limits' | 'free'> {
 	const line = session.split('\n').findLast((l) => l.includes('"token_count"'));
-	const { primary, secondary } = (line && JSON.parse(line).payload?.rate_limits) || {};
-	return [primary, secondary].flatMap((l) => (l?.window_minutes && l.resets_at ? [{ name: limitName(l.window_minutes), used: Math.round(l.used_percent), resetsAt: l.resets_at * 1000 }] : []));
+	const { primary, secondary, plan_type } = (line && JSON.parse(line).payload?.rate_limits) || {};
+	const limits = [primary, secondary].flatMap((l) => (l?.window_minutes && l.resets_at ? [{ name: limitName(l.window_minutes), used: Math.round(l.used_percent), resetsAt: l.resets_at * 1000 }] : []));
+	return { limits, ...(plan_type === 'free' && { free: true }) };
 }
 
-function usageOf(folder: string, conversation: string): ChatUsage['limits'] {
+function usageOf(folder: string, conversation: string): ReturnType<typeof readCodexUsage> {
 	const sessions = path.join(home(folder), 'sessions');
 	const file = fs.readdirSync(sessions, { recursive: true, encoding: 'utf8' }).find((name) => name.endsWith(`${conversation}.jsonl`));
-	return file ? readCodexUsage(fs.readFileSync(path.join(sessions, file), 'utf8')) : [];
+	return file ? readCodexUsage(fs.readFileSync(path.join(sessions, file), 'utf8')) : { limits: [] };
 }
 
 export const chatgpt: ChatEngine = {
@@ -147,8 +148,8 @@ export const chatgpt: ChatEngine = {
 			on(event);
 		});
 		const tellUsage = () => {
-			const limits = conversation && !question.key ? usageOf(question.folder, conversation) : [];
-			if (limits.length) on({ type: 'usage', limits });
+			const usage = conversation && !question.key ? usageOf(question.folder, conversation) : null;
+			if (usage?.limits.length || usage?.free) on({ type: 'usage', ...usage });
 		};
 		return { ...running, done: running.done.then(tellUsage).catch(() => {}) }; // no numbers is no reason to fail
 	},

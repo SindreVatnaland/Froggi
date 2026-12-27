@@ -41,6 +41,7 @@
 	import { page } from '$lib/utils/pageStore';
 	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
 	import ChatServers from './ChatServers.svelte';
+	import ChatSetup from './ChatSetup.svelte';
 	import ChatText from './ChatText.svelte';
 	import ChatUsage from './ChatUsage.svelte';
 	import { CHAT_AIS, CHAT_EFFORTS, type ChatAi, type ChatFile, type ChatPart } from '$lib/models/types/chat';
@@ -409,51 +410,12 @@
 				<p class="note">One moment</p>
 			{:else if !ready}
 				<div class="frame setup" class:row-waits={$waits}>
-					{#if status.setup === 'mcp-off'}
-						<p class="font-bold">Let {ai.name} into Froggi</p>
-						<p>It can look at your overlays, flows, stats and Froggi's window, and change things when you ask.</p>
-						<button class="btn btn-main" onclick={turnOn}>Turn on</button>
-					{:else if status.setup === 'not-installed'}
-						<p class="font-bold">Install {ai.program}</p>
-						<p>{ai.name === ai.program ? '' : `${ai.name} answers through ${ai.program} on this computer. `}The chat starts by itself when it is installed.</p>
-						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Install page</button>
-					{:else if status.setup === 'unsupported'}
-						<p class="font-bold">Update {ai.program}</p>
-						<p>The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.</p>
-						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Install page</button>
-					{:else if status.setup === 'not-running'}
-						<p class="font-bold">Start LM Studio</p>
-						<p>In LM Studio, open <b>Developer</b> and start the server. In its <b>Server Settings</b>, turn on <b>Allow per-request MCPs</b>.</p>
-						<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Get LM Studio</button>
-					{:else if status.setup === 'no-model'}
-						<p class="font-bold">Get a model</p>
-						{#if status.ai === 'opencode'}
-							<p>In OpenCode, connect a provider with <b>/connect</b>. Its models show up here.</p>
-						{:else}
-							<p>Download a model with tool use in LM Studio. The bigger it is, the better it builds.</p>
-						{/if}
-					{:else}
-						<p class="font-bold">Connect {ai.name}</p>
-						{#if ai.program !== ai.name}
-							{#if status.signingIn}
-								<p>Finish in your browser.</p>
-								<button class="btn" onclick={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
-							{:else}
-								<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatSignIn')}>{status.ai === 'chatgpt' ? 'Sign in with ChatGPT' : `Sign in to ${ai.program}`}</button>
-							{/if}
-							<p class="note">With your own account. Froggi never sees your login.</p>
-							<p class="note">Or use an API key:</p>
-						{/if}
-						<form class="flex w-full gap-2" onsubmit={prevent(() => saveKey(key))}>
-							<input class="field flex-1" type="password" autocomplete="off" placeholder="API key" aria-label="API key" bind:value={key} />
-							<button class="btn" disabled={!key.trim()}>Save</button>
-						</form>
-						{#if ai.keyPage}<button class="btn-quiet" onclick={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
-					{/if}
+					<ChatSetup {status} {turnOn} {saveKey} {openPage} />
 				</div>
 			{:else if !$chatMessages.length}
 				<div class="start">
 					<p class="font-bold">Ask {ai.name}, or let it build</p>
+					{#if status.free}<p class="note">This is free, so it is limited. Small things go best.</p>{/if}
 					<div class="frame">
 						{#each examples as example}<button class="row" onclick={() => fill(example)}>{example}</button>{/each}
 					</div>
@@ -512,6 +474,7 @@
 						<ChevronDown size={14} />
 					</span>
 				{/if}
+				{#if ready && status?.free}<span class="tag" title="Free models are limited: small things go best">Free</span>{/if}
 				{#if status && efforts.length}
 					<span class="pick shrink-0" title="More effort: it thinks longer and uses more">
 						<select aria-label="Effort" value={status.effort} onchange={pickEffort} bind:this={effortPicker}>

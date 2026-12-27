@@ -61,6 +61,7 @@ import { registerOverlayHistoryReadTools, registerOverlayHistoryWriteTools } fro
 import { changeContext } from '../../utils/overlayHistory';
 import { blockFunnel } from './blockFunnel';
 import { froggiMcpServer } from './instructions';
+import { addFroggi, openCodeVersion } from '../chat/openCode';
 import { addServerTools } from '../chat/servers';
 import { extensionWithToken, McpTokens, requireToken, type Asker } from './mcpTokens';
 import { MCP_APP_LABELS, type McpApp } from '../../../frontend/src/lib/models/types/mcp';
@@ -127,6 +128,7 @@ export class McpServerService {
 		@inject(delay(() => SlippiJs)) slippi: SlippiJs,
 		@inject(McpTokens) private tokens: McpTokens,
 		@inject('BrowserWindow') mainWindow: BrowserWindow,
+		@inject('AppDir') private appDir: string,
 	) {
 		this.log = scopedLog(this.log, 'MCP');
 		this.log.info('Initializing MCP Server Service');
@@ -202,6 +204,7 @@ export class McpServerService {
 		if (target === 'vscode') return this.openExternal(`vscode:mcp/install?${encodeURIComponent(JSON.stringify({ name: 'froggi', type: 'http', url }))}`);
 		// Claude Code refuses to add a name it already has, so connecting again has to remove the old one first.
 		if (target === 'claude-code') clipboard.writeText(`claude mcp remove froggi; claude mcp add --transport http froggi ${url}`);
+		else if (target === 'opencode') clipboard.writeText(addFroggi(url, await openCodeVersion(path.join(this.appDir, 'chat'))));
 		else if (target === 'other') clipboard.writeText(JSON.stringify({ mcpServers: { froggi: { type: 'http', url } } }, null, 2));
 		else clipboard.writeText(url);
 		this.messageHandler.sendHostMessage('McpConnectCopied', target);

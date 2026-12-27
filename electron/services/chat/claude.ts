@@ -145,7 +145,7 @@ export const claude: ChatEngine = {
 			const files = { mcp: path.join(question.folder, 'claude-mcp.json'), instructions: path.join(question.folder, `claude-instructions${question.rules ? '-flow' : question.phone ? '-phone' : ''}.txt`) };
 			// The token itself is only in the environment. --bare leaves an MCP server's own instructions out.
 			keepFile(files.mcp, JSON.stringify({ mcpServers: { froggi: { type: 'http', url: FROGGI_MCP_URL, timeout: TOOL_MINUTES * 60_000, headers: { Authorization: `Bearer \${${TOKEN_VARIABLE}}` } } } }));
-			keepFile(files.instructions, question.rules ?? chatInstructions(!!question.key, question.servers, question.phone));
+			keepFile(files.instructions, question.rules ?? chatInstructions(!!question.key, question.servers, question.phone, question.small));
 			const extra: Record<string, string> = question.rules ? { CLAUDE_CODE_SKIP_PROMPT_HISTORY: '1' } : { [TOKEN_VARIABLE]: question.token };
 			return { args: claudeArguments(question, files, id), options: { cwd: emptyFolder(question.folder, question.rules), env: environment(program, question, extra), input: question.text } };
 		};

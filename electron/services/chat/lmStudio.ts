@@ -120,7 +120,7 @@ export const lmStudio: ChatEngine = {
 				body: JSON.stringify({
 					model,
 					input: text,
-					system_prompt: rules ?? chatInstructions(true, servers, phone),
+					system_prompt: rules ?? chatInstructions(true, servers, phone, true),
 					stream: true,
 					context_length: contextFor(typeof models === 'string' ? undefined : models.find((m) => m.key === model), Math.ceil(servers.reduce((sum, { size }) => sum + size, 0) / 3)),
 					...(rules ? { store: false } : { integrations: [{ type: 'ephemeral_mcp', server_label: 'froggi', server_url: FROGGI_MCP_URL, headers: { Authorization: `Bearer ${token}` } }] }),

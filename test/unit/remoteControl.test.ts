@@ -39,7 +39,7 @@ describe('what another device may do', () => {
 	});
 
 	it('nothing gives out or takes back AI access, uses the chat or changes a secret, not even with the password', () => {
-		expect(HOST_ONLY_TOPICS).toEqual(expect.arrayContaining(['McpConnect', 'McpConnectionRevoke', 'McpConnectionsRequest', 'SetMcpReadEnabled', 'SetMcpWriteEnabled', 'SetMcpTailscaleEnabled', 'ChatRequest', 'ChatOpen', 'ChatSend', 'ChatStop', 'ChatNew', 'ChatPick', 'ChatKey', 'ChatSignIn', 'ChatHistoryRequest', 'ChatShow', 'ChatDelete', 'ChatServersRequest', 'ChatServerAdd', 'ChatServerTick', 'ChatServerSignIn', 'ChatServerRemove', 'ChatAllow', 'ChatAccessAnswer', 'ChatAccessTake', 'SecretSave', 'SecretAllow', 'SecretDelete']));
+		expect(HOST_ONLY_TOPICS).toEqual(expect.arrayContaining(['ChatInstall', 'McpConnect', 'McpConnectionRevoke', 'McpConnectionsRequest', 'SetMcpReadEnabled', 'SetMcpWriteEnabled', 'SetMcpTailscaleEnabled', 'ChatRequest', 'ChatOpen', 'ChatSend', 'ChatStop', 'ChatNew', 'ChatPick', 'ChatKey', 'ChatSignIn', 'ChatHistoryRequest', 'ChatShow', 'ChatDelete', 'ChatServersRequest', 'ChatServerAdd', 'ChatServerTick', 'ChatServerSignIn', 'ChatServerRemove', 'ChatAllow', 'ChatAccessAnswer', 'ChatAccessTake', 'SecretSave', 'SecretAllow', 'SecretDelete']));
 		for (const topic of HOST_ONLY_TOPICS) expect(goesThrough('secret', 'secret', topic, ['link'])).toBe(false);
 		// The public address too: the players' link is made with it.
 		for (const topic of ['RemoteAccessStatus', 'NgrokStatus']) expect(HOST_ONLY_TOPICS).toContain(topic);
