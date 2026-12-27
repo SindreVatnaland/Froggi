@@ -104,4 +104,4 @@ export function gameButtons(game: GameOnDiscord): DiscordButton[] {
 
 /** "Diamond 2, 2104". Without a rank: nothing. */
 export const rankLine = (rank: { rank?: string | null; rating?: number | null } | null | undefined): string | undefined =>
-	!rank?.rank ? undefined : `${startCase(toLower(rank.rank))}${rank.rating ? `, ${rank.rating.toFixed(0)}` : ''}`;
+	!rank?.rank || rank.rank === 'UNRANKED' ? undefined : `${startCase(toLower(rank.rank))}${rank.rating ? `, ${rank.rating.toFixed(0)}` : ''}`;

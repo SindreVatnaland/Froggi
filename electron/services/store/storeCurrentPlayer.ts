@@ -12,6 +12,7 @@ import { ElectronSettingsStore } from './storeSettings';
 import { MessageHandler } from '../messageHandler';
 import { ElectronSessionStore } from './storeSession';
 import { isMatch } from 'lodash';
+import { isNewSeason } from '../../../frontend/src/lib/utils/playerRankHelper';
 import { SqliteCurrentPlayer } from './../../services/sqlite/sqliteCurrentPlayer';
 import { ElectronPlayersStore } from './storePlayers';
 
@@ -74,6 +75,12 @@ export class ElectronCurrentPlayerStore {
 
 	async setCurrentPlayerNewRankStats(rankStats: RankedNetplayProfile | undefined) {
 		if (!rankStats) return;
+		// Their first set of a new season, and Froggi still has the last one: the change is counted from where a season starts.
+		if (isNewSeason(await this.getCurrentPlayerCurrentRankStats(), rankStats)) {
+			const start = { ...rankStats, rating: 1100, rank: 'UNRANKED', wins: 0, losses: 0, totalSets: 0, totalGames: 0 };
+			await this.storeSession.updateSessionStats(start);
+			await this.sqliteCurrentPlayer.addOrUpdateCurrentPlayerCurrentRankStats(start);
+		}
 		this.playersStore.setCurrentPlayerRankStats(rankStats);
 		const player = await this.sqliteCurrentPlayer.addOrUpdateCurrentPlayerNewRankStats(rankStats);
 

@@ -8,6 +8,7 @@ import { dateTimeNow, getHoursDifference } from '../../utils/functions';
 import { ElectronCurrentPlayerStore } from './storeCurrentPlayer';
 import { ElectronSettingsStore } from './storeSettings';
 import { isNil } from 'lodash';
+import { isNewSeason } from '../../../frontend/src/lib/utils/playerRankHelper';
 
 
 @singleton()
@@ -30,10 +31,11 @@ export class ElectronSessionStore {
         return this.store.get(`player.${player.connectCode}.session`) as SessionStats;
     }
 
-    async resetSessionStats() {
+    /** `now`: what Slippi says at this moment. What was stored can be from days ago, or from the season before. */
+    async resetSessionStats(now?: RankedNetplayProfile) {
         const player = await this.storeCurrentPlayer.getCurrentPlayer();
         if (!player) return;
-        const currentRankedStats = player.rank?.current;
+        const currentRankedStats = now ?? player.rank?.current;
         if (!currentRankedStats) return;
         const session: SessionStats = {
             startRankStats: currentRankedStats,
@@ -45,12 +47,12 @@ export class ElectronSessionStore {
         return session;
     }
 
-    async checkAndResetSessionStats(): Promise<boolean> {
+    async checkAndResetSessionStats(now?: RankedNetplayProfile): Promise<boolean> {
         const session = await this.getSessionStats();
         const hoursSinceLastUpdate = session && getHoursDifference(new Date(session?.latestUpdate), dateTimeNow());
-        if (!session || isNil(hoursSinceLastUpdate) || (hoursSinceLastUpdate >= 6)) {
+        if (!session || isNil(hoursSinceLastUpdate) || (hoursSinceLastUpdate >= 6) || isNewSeason(session.currentRankStats, now)) {
             this.log.info(`Resetting session stats (last update ${hoursSinceLastUpdate?.toFixed(1) ?? 'n/a'}h ago)`);
-            await this.resetSessionStats();
+            await this.resetSessionStats(now);
             return true;
         }
         return false;
@@ -58,7 +60,7 @@ export class ElectronSessionStore {
 
     async updateSessionStats(rankStats: RankedNetplayProfile | undefined) {
         this.log.verbose(`Updating session stats: ${rankStats?.connectCode ?? 'unknown'} rating=${rankStats?.rating?.toFixed(1) ?? 'n/a'}`);
-        if (await this.checkAndResetSessionStats()) return;
+        if (await this.checkAndResetSessionStats(rankStats)) return;
         if (!rankStats) return;
         const player = await this.storeCurrentPlayer.getCurrentPlayer();
         if (!player) return;

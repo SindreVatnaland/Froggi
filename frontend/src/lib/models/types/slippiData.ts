@@ -183,6 +183,7 @@ export interface RankedNetplaySeason {
     wins: number;
     ratingOrdinal: number;
     rank: string;
+    season?: { id: string; name: string; startedAt: string; endedAt: string | null; status: string } | null;
 }
 
 export interface RankedNetplayProfile {
@@ -206,6 +207,8 @@ export interface RankedNetplayProfile {
     wins: number;
     winsPercent: number;
     isMock?: boolean | undefined;
+    /** Froggi's own forecast right after a ranked set, until Slippi says it. */
+    isPredicted?: boolean | undefined;
     userId: string;
     timestamp: Date;
 }

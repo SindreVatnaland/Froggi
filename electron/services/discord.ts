@@ -349,7 +349,7 @@ const OTHER = { plainImage: undefined, imageUrl: undefined, scoreInList: undefin
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 const rankImageKey = (rank: string | undefined): string | undefined => {
-	if (!rank) return undefined;
+	if (!rank || rank === 'UNRANKED') return undefined;
 	return rank.toLowerCase().replace(/ /g, '_');
 };
 

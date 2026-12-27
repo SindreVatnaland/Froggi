@@ -56,6 +56,7 @@ import type {
 	Player,
 	RankedNetplayProfile,
 } from '../../frontend/src/lib/models/types/slippiData';
+import { ratingOf } from '../../frontend/src/lib/utils/playerRankHelper';
 
 interface FrameState {
 	percent: number;
@@ -440,7 +441,7 @@ export class WebhookService {
 			characterColor: player.characterColor,
 			connectCode: player.connectCode,
 			displayName: player.displayName,
-			rank: rank ? this.stripRankProfile(rank) : null,
+			rank: rank ? { ...this.stripRankProfile(rank), rating: ratingOf(rank) ?? null } : null,
 		};
 	}
 

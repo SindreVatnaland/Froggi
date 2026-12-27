@@ -1,6 +1,7 @@
 import { SENT_KEY } from './appCall';
-import { flattenState, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
+import { flattenState, SAMPLE_GAME_STATE, type FlowGameState, type FlowMe } from './flowState';
 import type { FlowTrigger } from '../models/types/flow';
+import { isShared, sharedName } from './sharedValues';
 
 /**
  * Plain names for the {{keys}} of flows. A flow keeps {{state.players.1.percent}}; the editor and its cards show
@@ -73,7 +74,18 @@ const side = (p: 'p1' | 'p2', n: 1 | 2): Row[] => [
 	[`strike.${p}.rps`, `Stage striking/Player ${n}`, 'Rock paper scissors', `Player ${n} rock paper scissors`],
 	[`strike.${p}.dsr`, `Stage striking/Player ${n}`, 'Stages already won', `Stages Player ${n} already won`],
 ];
+/** The group of the values Froggi keeps for you, as the page Values calls them. */
+export const READY_MADE = 'Ready-made';
 const ROWS: Row[] = [
+	['me.rating', READY_MADE, 'Rating', 'Your rating', 'On Slippi, this season'],
+	['me.peakRating', READY_MADE, 'Peak rating', 'Your peak rating', 'You can correct it under Values'],
+	['me.rank', READY_MADE, 'Rank', 'Your rank', 'From your fifth ranked set of a season on'],
+	['me.winsToday', READY_MADE, 'Wins today', 'Your wins today', 'Games, in singles on Slippi'],
+	['me.lossesToday', READY_MADE, 'Losses today', 'Your losses today', 'Games, in singles on Slippi'],
+	['me.winRateToday', READY_MADE, 'Win rate today', 'Your win rate today', 'In percent'],
+	['me.winStreak', READY_MADE, 'Win streak', 'Your win streak', 'Games won in a row'],
+	['me.bestWinStreak', READY_MADE, 'Best win streak', 'Your best win streak', 'The most games won in a row'],
+
 	['players.#.name', 'Player $1', 'Name'],
 	['players.#.character', 'Player $1', 'Character'],
 	['players.#.percent', 'Player $1', 'Percent'],
@@ -230,10 +242,11 @@ export const words = (key: string) => {
 	return text ? text[0].toUpperCase() + text.slice(1) : key;
 };
 
-/** One item of a list the flow made: gameList.count, gameList.1.score, gameList.last.score, gameList[-1].score, gameList[i].score. */
+/** One item of a list the flow made: gameList.count, gameList.1.score, gameList.last.score, gameList[-1].score, gameList[i].score.
+ *  One in the answer of a web request has a longer name: drive.files.1.id. */
 function listLabel(key: string, own: string[]): string | null {
-	const [, list, dot, index, field] = key.match(/^(\w+)(?:\.(count|first|last|\d+)|\[(-?\d+|\w+)\])(?:\.([\w.]+))?$/) ?? [];
-	if (!list || !own.includes(list)) return null;
+	const [, list, dot, index, field] = key.match(/^([\w.]+?)(?:\.(count|first|last|\d+)|\[(-?\d+|\w+)\])(?:\.([\w.]+))?$/) ?? [];
+	if (!list || !own.includes(list.split('.')[0])) return null;
 	if (dot === 'count') return `How many in ${list}`;
 	const n = dot ?? index;
 	const where =
@@ -248,10 +261,11 @@ function listLabel(key: string, own: string[]): string | null {
 
 /**
  * The name of a key. `triggers` = the When cards it can come from (when they disagree on whose it is, the plain word:
- * "Player name"), `own` = the names of the flow's Calculate and List cards. Those, and a key nobody knows: as typed.
+ * "Player name"), `own` = the names of the flow's Calculate, List and web request cards. Those, and a key nobody knows: as typed.
  */
 export function keyLabel(key: string, triggers: FlowTrigger['type'][] = [], own: string[] = []): string {
 	if (key.startsWith('secret.')) return key.slice('secret.'.length);
+	if (isShared(key)) return sharedName(key);
 	if (own.includes(key) || key in {}) return key; // "constructor": a name every object has
 	const listed = listLabel(key, own);
 	if (listed) return listed;
@@ -261,7 +275,9 @@ export function keyLabel(key: string, triggers: FlowTrigger['type'][] = [], own:
 		const names = [...new Set(types.flatMap((t) => TRIGGER_NAMES[t]?.[key] ?? []))];
 		return names.length > 1 ? words(key) : names[0];
 	};
-	return named(triggers) ?? RUN_NAMES[key] ?? place(key)?.label ?? named(Object.keys(TRIGGER_NAMES) as FlowTrigger['type'][]) ?? key;
+	const [name, ...part] = key.split('.');
+	const answered = part.length && own.includes(name) ? `${name}: ${part.join('.').replace(/^statusCode$/, 'status code')}` : undefined; // by a web request
+	return named(triggers) ?? RUN_NAMES[key] ?? place(key)?.label ?? named(Object.keys(TRIGGER_NAMES) as FlowTrigger['type'][]) ?? answered ?? key;
 }
 
 /** The names of the game's values for the AI, one of each kind (players.1 for all four, p1 for both, battlefield for every stage). */
@@ -304,7 +320,10 @@ export function triggerValues(schema: { key: string; label: string; meaning: str
 	return { rows: rows.slice(0, shown), groups: rows.length > shown ? [{ name: 'More', hint: '', rows: rows.slice(shown), groups: [] }] : [] };
 }
 
-const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS'];
+const TOP = ['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS', READY_MADE];
+
+/** The values Froggi keeps for you, by the names they have together. */
+export const readyMade = (me: FlowMe): ValueGroup => stateValues({ ...SAMPLE_GAME_STATE, me }).find((g) => g.name === READY_MADE)!;
 
 /** The whole game state in groups for "Insert a value". Every value is there, also the ones that are empty right now. */
 export function stateValues(state?: FlowGameState): ValueGroup[] {
@@ -327,8 +346,9 @@ export function stateValues(state?: FlowGameState): ValueGroup[] {
 		g.rows.push({ key, name, label, about, value: now[key] ?? null });
 	}
 	const hint = (...parts: unknown[]) => parts.filter((p) => p !== null && p !== undefined && p !== '').join(', ');
-	const { stage, match, score, startgg, strike, minigame, time } = state ?? SAMPLE_GAME_STATE;
+	const { stage, match, score, startgg, strike, minigame, time, me } = state ?? SAMPLE_GAME_STATE;
 	const hints: Record<string, string> = {
+		[READY_MADE]: hint(me.rank, me.rating),
 		Game: hint(stage?.name, match.gameNumber && `game ${match.gameNumber}`),
 		Set: hint(`${score[1] ?? 0}-${score[2] ?? 0}`, match.bestOf && `best of ${match.bestOf}`),
 		'Bingo and Iron Man': minigame ? hint(`${minigame.mine} of ${minigame.goal} ${minigame.unit}`) : '',

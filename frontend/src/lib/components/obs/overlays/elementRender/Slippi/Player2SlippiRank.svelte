@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ratingOf } from '$lib/utils/playerRankHelper';
 	import { CHARACTERS } from '$lib/models/constants/characterData';
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
@@ -40,7 +41,7 @@
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Rating}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? `1100.0` : player?.rank?.current?.rating.toFixed(1) ?? '-'}
+		{defaultPreview ? `1100.0` : ratingOf(player?.rank?.current)?.toFixed(1) ?? '-'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Continent}
 	<TextElement {style} {dataItem}>

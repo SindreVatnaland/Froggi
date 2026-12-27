@@ -50,6 +50,7 @@ const CONDITION_GROUPS: [RegExp, string][] = [
 	[/^session/i, 'Session'],
 	[/^dolphin/i, 'Dolphin'],
 	[/^game \d/i, 'Game Number'],
+	[/^game mode/i, 'Game Mode'],
 	[/^(game|radar)/i, 'Game State'],
 ];
 const conditionGroup = (label: string) => CONDITION_GROUPS.find(([re]) => re.test(label))?.[1] ?? 'Other';
@@ -282,32 +283,34 @@ the backdrop's color over a panel for a "hole punch" look.
 alerts (the StreamElements / Streamlabs alert-box URL — the same one OBS takes; it identifies the account, keep it private),
 Twitch chat (https://giambaj.it/twitch/jchat/v2/?channel=<channel>&size=1; Twitch's own chat page shows a cookie notice), now-playing widgets or another tool's
 scoreboard. Display-only (no clicks). Injected into Dolphin (Windows) it is drawn in-game — alerts and chat while playing,
-no second monitor; its sound plays from Froggi (OBS desktop audio picks it up). explain_topic overlay-embed-url.
+no second monitor; its sound plays from Froggi (OBS desktop audio picks it up). \`"sound":false\` silences this one page in Froggi and
+in the game; in OBS only OBS's own audio mixer can. explain_topic overlay-embed-url.
 **Images** — store the image first with add_overlay_image (url, local filePath, base64, or picker:true
 to let the user choose a file in Froggi), then use the returned fileName: a CustomImage element (2000)
 with payload \`{"image":{"name":fileName,"objectFit":"contain"}}\`, or a scene background via
 configure_overlay_scene \`background {type:"Custom Image", customImage:{name:fileName, objectFit:"cover"}}\` (\`blur\` 0 to 50 beside
 \`opacity\` makes any background picture or stage soft).
 **Media** (2100, any scene) — payload \`{"video":{"key":"game","volume":0,"fit":"cover"}}\` shows what a flow's
-setHighlightVideo ("Set media") puts on \`key\`: ONE thing at a time — a video or image file, a web link, or a highlight's
-OBS replay-buffer clip (with an optional start/end). Or \`{"video":{"source":"file","file":fileName}}\` shows an uploaded
+setHighlightVideo ("Set media") puts on \`key\`: a video or image file, a web link, a highlight's OBS replay-buffer clip
+(with an optional start/end), or a whole flow LIST of clips, one after the other, over and over, with no gap. Or \`{"video":{"source":"file","file":fileName}}\` shows an uploaded
 file (the user uploads it in the element settings, ≤ 50 MB; stored in the overlay, shared with it) on loop. volume 0–100
 (0 = muted; flow card setVideoVolume overrides it in key mode), fit cover | contain. Every screen plays the same
-position (shared clock). Empty (also in the editor) until a flow sets its key; a new element fades when it changes. The
-installed, off-by-default flow "highlights" loops keys "game" (best 5 of the game), "set" (best 15 of the set) and "daily"
-(today's top) clip by clip.
+position (shared clock). Empty (also in the editor) until a flow sets its key; a new element fades when its
+key gets something else (inside a list the next clip is loaded already and comes at once). The installed, off-by-default flow
+"highlights" plays its lists on the keys "game" (best 5 of the game), "set" (best 15 of the set) and "daily" (today's top, shuffled).
 Old elements' \`{"highlight":{key, sound}}\` still read.
 **Text from a flow** (FlowText 1100, any scene) — payload \`{"text":{"key":"title"},"string":""}\`: shows the newest text a flow's
 setText card ("Set text") wrote on that name, \`string\` (or nothing) while there is none. The card can keep it up to date with the
 game, with the trigger appCall another program sends the words, and a stat from the user's own games keeps itself up to date
 (get_flow "demo-win-rate"). Styled like any text; animationTrigger source "self", when
 "change" plays with every new text. Empty after Froggi restarts, until the flow runs again.
+**Values in a text** — a CustomString's \`string\` can hold {{state.me.peakRating}} (the user's rating, peak, rank, wins and streaks) and
+{{shared.<name>}} (the user's own values, e.g. a goal), live and between other words: "Goal: {{shared.Goal}}". list_values has them all. No other key works there.
 **Highlight Replay** (2101, any scene) — payload \`{"replay":{"list":"slippiReplayGame"}}\`: plays a flow LIST by name
-(any List card's list; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no
-video, no OBS needed), one after another, looping, with the stage's picture blurred and dark behind it (\`stageBehind\`: false = see-through);
-a new element fades between highlights.
-Empty while the list is empty. The "highlights" flow fills slippiReplayGame / slippiReplaySet / slippiReplayDaily. Demo
-overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
+(any List card's list, or a lookup's; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no
+video, no OBS needed), one after another, looping, with the stage's picture blurred and dark behind it (\`stageBehind\`: false = see-through).
+The camera follows the players; \`"camera":"stage"\` = a still picture of the whole stage, as far as the moving camera can go (smaller players: give it a large box). Empty while the list is empty. The "highlights" flow fills slippiReplayGame / slippiReplaySet / slippiReplayDaily. Demo
+overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. The best of the week or of all time: get_flow "demo-best-highlights" (key "best", list bestHighlights). Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
 **Videos** — an .mp4/.webm stored the same way plays muted on a loop in a CustomImage element (not as a
 scene background: for a moving background use a full-size CustomImage on the bottom layer). The live
 overlay preloads its images and videos (current scene first, thin bar at the top while loading).
@@ -591,13 +594,26 @@ rank-change-inject, small and dark) and "Rank Change Card - Inject" (id rank-cha
 is a card for every scene. Elements (read them with get_overlay):
 - SlippiRankCurrentPlayerRankIcon (6000), SlippiRankCurrentPlayerRankText (4006),
   SlippiRankCurrentPlayerRating (4009), SlippiRankCurrentPlayerConnectCode (4012),
-  SlippiRankCurrentPlayerTag (4000) — badge/name/rating, animated in/out with \`fly\`.
+  SlippiRankCurrentPlayerTag (4000) — badge/name/rating, animated in/out with \`fly\`. As on Slippi the rank is UNRANKED until the
+  fifth set of a season, and the rating is "-" before the first.
 - SlippiRankChangeRatingDifference (4140) — the +/- rating delta, gated visible on BOTH
   \`Rank Stats Pre Update\` and \`Rank Stats Post Update\`.
 Conditions/triggers: \`Rank Stats Pre Update\` / \`Rank Stats Post Update\` gate each phase;
 to animate when the rating changes, give the rating element an element trigger
 \`{source:"self", when:"change"}\` (the old named "Rating Change" triggers are legacy). With animation type
 \`count\` the number runs from the old rating to the new one, as in "Rank Change Card - Inject".
+
+## What a win and a loss bring (during a ranked match, scene \`inGame\`)
+Froggi works it out from both players' ratings, about a second after the match begins, for the whole set. Ids as you (the
+connect code in Settings) / Player 1 / Player 2:
+- the change: win 4180 / 4183 / 4185, loss 4181 / 4184 / 4186. It comes with its sign ("+18.5", "-9.9"): never put a "+" or "-" beside it.
+- the rating after it: win 4163 / 4164 / 4165, loss 4169 / 4170 / 4171. The rank after it, as text: win 4160 / 4161 / 4162,
+  loss 4166 / 4167 / 4168, as an icon: win 6050 / 6051 / 6052, loss 6060 / 6061 / 6062.
+They are EMPTY in every match that isn't ranked, until both ratings are known, and as soon as the new rating is there. What stands round
+them (a box, the words "Win" and "Lose") needs the condition \`Rank Prediction Known\`, or it stands there without numbers.
+\`Rank Prediction Promotion Game\` / \`Rank Prediction Demotion Game\`: a win raises / a loss lowers your RANK (not only the rating).
+Something for one kind of match only: \`Game Mode Ranked\`, \`Game Mode Unranked\`, \`Game Mode Direct\` (offline games and watched replays
+are none of the three; doubles is \`Doubles Game\`).
 
 ## Player state, techniques & frame (in-game live data)
 Froggi tracks each player's live action state and detects techniques from the action-state sequence
@@ -647,17 +663,18 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_element_types',
 		{
-			description: 'Catalog of CustomElement types (the elementId for add_overlay_element). Player elements are listed ONCE as "…<Player>…" with `players` = the elementId per player (current = you / the connect code in Settings, p1, p2 — in doubles each team\'s first player; a team\'s second player = the p1 id + payload.playerSlot "t1p2" / "t2p2"). Pass a filter substring (e.g. "percent", "controller", "stock", "timer") to narrow; names are self-describing. Omit filter to get the category legend + counts.',
+			description: 'Catalog of CustomElement types (the elementId for add_overlay_element). Player elements are listed ONCE as "…<Player>…" with `players` = the elementId per player (current = you / the connect code in Settings, p1, p2 — in doubles each team\'s first player; a team\'s second player = the p1 id + payload.playerSlot "t1p2" / "t2p2"). Pass a filter to narrow, one or more words that must all be in the name (e.g. "percent", "stock", "rating difference", "predicted win"); names are self-describing. Omit filter to get the category legend + counts.',
 			inputSchema: { filter: z.string().optional() },
 		},
 		async ({ filter }) => {
 			if (!filter) {
 				const byCat: Record<string, number> = {};
 				for (const e of CATALOG) byCat[e.category] = (byCat[e.category] ?? 0) + 1;
-				return text({ hint: 'Pass a filter substring to list matching elements.', categories: byCat, total: CATALOG.length });
+				return text({ hint: 'Pass a filter (one or more words) to list matching elements.', categories: byCat, total: CATALOG.length });
 			}
-			const f = filter.toLowerCase().replace(/player ?[12]|currentplayer/g, '<player>');
-			const matches = CATALOG.filter((e) => e.name.toLowerCase().includes(f)).map(({ id, name, kind, players }) => ({ id, name, kind, ...(players ? { players } : {}) }));
+			// The names have "Rating" and "Predicted": people say elo and prediction.
+			const words = filter.toLowerCase().replace(/player ?[12]|current ?player/g, '<player>').replace(/\b(elo|mmr)\b/g, 'rating').replace(/\bpredict\w*/g, 'predict').split(/\s+/);
+			const matches = CATALOG.filter((e) => words.every((word) => e.name.toLowerCase().includes(word))).map(({ id, name, kind, players }) => ({ id, name, kind, ...(players ? { players } : {}) }));
 			return text(matches.length ? matches : `No element names match "${filter}".`);
 		},
 	);

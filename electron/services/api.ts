@@ -4,7 +4,7 @@ import { inject, injectable } from 'tsyringe';
 import { Character, Player, RankedNetplayProfile, SlippiCharacter } from '../../frontend/src/lib/models/types/slippiData';
 import type { PlayerType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { CHARACTERS } from '../../frontend/src/lib/models/constants/characterData';
-import { getPlayerRank } from '../../frontend/src/lib/utils/playerRankHelper';
+import { getPlayerRank, isNewSeason } from '../../frontend/src/lib/utils/playerRankHelper';
 import { dateTimeNow } from '../utils/functions';
 
 @injectable()
@@ -17,7 +17,7 @@ export class Api {
 		try {
 			const rankData = await this.getPlayerRankStats(player.connectCode);
 			if (!rankData) return;
-			return { ...player, rank: { current: this.enrichData(rankData), predictedRating: undefined } }
+			return { ...player, rank: { current: rankData, predictedRating: undefined } }
 		} catch (err) {
 			this.log.error(err);
 			return
@@ -127,7 +127,7 @@ export class Api {
 			dailyRegionalPlacement: player.rankedNetplayProfile.dailyRegionalPlacement,
 			wins: player.rankedNetplayProfile.wins ?? 0,
 			losses: player.rankedNetplayProfile.losses ?? 0,
-			rating: Number(player.rankedNetplayProfile.ratingOrdinal.toFixed(1)),
+			rating: player.rankedNetplayProfile.ratingOrdinal, // rounded in enrichData, after the rank is known
 
 			continent: player?.rankedNetplayProfile?.continent ?? '',
 			leaderboardPlacement: 0,
@@ -153,7 +153,8 @@ export class Api {
 		const rank = getPlayerRank(
 			playerRank.rating,
 			playerRank.dailyRegionalPlacement,
-			playerRank.dailyGlobalPlacement
+			playerRank.dailyGlobalPlacement,
+			totalSets
 		);
 		const characters = playerRank.characters.map(character => {
 			return {
@@ -167,12 +168,12 @@ export class Api {
 			...playerRank,
 			continentInitials: continentInitials,
 			characters: characters,
-			lossesPercent: Number(lossesPercent.toFixed(2)),
+			lossesPercent: Number((lossesPercent * 100).toFixed(1)),
 			rank: rank,
 			rating: Number(playerRank.rating.toFixed(1)),
 			totalSets: totalSets,
 			totalGames: totalGames,
-			winsPercent: Number(winsPercent.toFixed(2)),
+			winsPercent: Number((winsPercent * 100).toFixed(1)),
 		}
 	}
 
@@ -188,7 +189,7 @@ export class Api {
 
 				if (!newRank) {
 					this.log.warn(`Attempt ${attempt}: No rank data found, retrying...`);
-				} else if (newRank.totalSets > oldRank.totalSets) {
+				} else if (newRank.totalSets > (isNewSeason(oldRank, newRank) ? 0 : oldRank.totalSets)) {
 					this.log.info(`New rank detected after ${attempt} attempts.`);
 					return newRank;
 				} else {

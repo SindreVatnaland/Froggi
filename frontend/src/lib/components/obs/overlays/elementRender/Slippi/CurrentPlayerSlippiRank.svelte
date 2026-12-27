@@ -8,6 +8,7 @@
 	import RankedCharacterIcon from '../../element/RankedCharacterIcon.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 	import RankGraph from '../../element/RankGraph.svelte';
+	import { ratingHistory, ratingOf } from '$lib/utils/playerRankHelper';
 
 	interface Props {
 		dataItem: GridContentItem;
@@ -60,9 +61,7 @@
 	<TextElement {style} {dataItem}>
 		{defaultPreview
 			? `1429.3`
-			: player.rank?.current?.rating.toFixed(1)
-			? player.rank?.current?.rating.toFixed(1)
-			: '-'}
+			: ratingOf(player.rank?.current)?.toFixed(1) ?? '-'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerContinent}
 	<TextElement {style} {dataItem}>
@@ -132,7 +131,7 @@
 			? `74.3%`
 			: $currentPlayer?.rank?.current?.characters.at(0)?.gameCountPercent
 			? `${$currentPlayer?.rank?.current?.characters.at(0)?.gameCountPercent}%`
-			: ''}%
+			: ''}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter1Icon}
 	<RankedCharacterIcon
@@ -190,14 +189,11 @@
 		defaultPreviewId={Number(CHARACTERS['falco'])}
 	/>
 {:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerRatingGraph}
-	{@const seasons = $currentPlayer?.rank?.current?.seasons ?? []}
-	{@const pts = seasons.map(s => s.ratingOrdinal).filter(r => r > 0)}
-	{@const hasGames = ($currentPlayer?.rank?.current?.wins ?? 0) + ($currentPlayer?.rank?.current?.losses ?? 0) > 0}
-	{@const allPts = hasGames && $currentPlayer?.rank?.current?.rating ? [...pts, $currentPlayer.rank.current.rating] : pts}
+	{@const points = ratingHistory($currentPlayer?.rank?.current)}
 	<div class="w-full h-full {style.classValue}" style="{style.cssValue}; {dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}">
 		<RankGraph
-			points={allPts}
-			preview={defaultPreview || allPts.length < 2}
+			{points}
+			preview={defaultPreview || points.length < 2}
 		/>
 	</div>
 {/if}

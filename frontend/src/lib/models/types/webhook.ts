@@ -174,7 +174,8 @@ export interface PlayerInfoEntry {
 	characterColor: number | null;
 	connectCode: string;
 	displayName: string;
-	rank: StrippedRankProfile | null;
+	/** rating: null without a ranked set this season. */
+	rank: (Omit<StrippedRankProfile, 'rating'> & { rating: number | null }) | null;
 }
 
 export interface PlayerInfoPayload {
