@@ -8,7 +8,7 @@ import { ElectronObsStore } from './store/storeObs';
 import { ObsAuth, ObsInputs, ObsItem, ObsScenes } from '../../frontend/src/lib/models/types/obsTypes';
 import { MessageHandler } from './messageHandler';
 import { NotificationType, ConnectionState } from '../../frontend/src/lib/models/enum';
-import { enableObsWebsocket, getObsWebsocketConfig, isObsRunning } from '../utils/obsProcess';
+import { enableObsWebsocket, getObsWebsocketConfig, isObsRunning, OBS_BY_HAND } from '../utils/obsProcess';
 import { scopedLog } from '../utils/logger';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { AspectRatio } from '../../frontend/src/lib/models/types/overlay';
@@ -318,6 +318,7 @@ export class ObsWebSocket {
 			// "OBS: save replay" cards waiting for their file get it (timed by Froggi's save request), then flows: "OBS saved a replay".
 			if (event?.savedReplayPath) {
 				this.storeHighlights.saved(event.savedReplayPath);
+				void this.obs.call('GetRecordDirectory').then(({ recordDirectory }) => this.storeHighlights.savedIn(event.savedReplayPath, recordDirectory)).catch((err) => this.log.warn('OBS did not say where it records:', err));
 				this.messageHandler.sendMessage('ObsReplaySaved', event.savedReplayPath);
 			}
 			this.messageHandler.sendMessage(
@@ -527,7 +528,7 @@ export class ObsWebSocket {
 			if (this.storeObs.getConnectionState() === ConnectionState.Connected) return;
 			const config = getObsWebsocketConfig();
 			if (!config) {
-				this.messageHandler.sendMessage('Notification', 'OBS not found. Make sure OBS is running.', NotificationType.Warning);
+				this.messageHandler.sendMessage('Notification', (await isObsRunning()) ? OBS_BY_HAND : "OBS isn't open", NotificationType.Warning);
 				return;
 			}
 			if (!config.server_enabled) {

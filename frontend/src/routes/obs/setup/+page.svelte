@@ -44,7 +44,7 @@
 	const waits = waitingRow();
 	let headline = $derived(connected ? 'Connected to OBS' : connecting ? 'Connecting…' : running ? 'OBS is open, but not connected yet' : $isElectron ? 'OBS is not running' : 'Not connected');
 	let detail = $derived(connected || connecting ? ''
-		: running ? (websocketEnabled === false ? "OBS's WebSocket server is off" : 'OBS may need a restart')
+		: running ? (websocketEnabled === false ? "OBS's WebSocket server is off" : websocketEnabled ? 'OBS may need a restart' : 'Type its port and password below')
 		: $isElectron ? 'Open OBS, and Froggi connects by itself' : '');
 
 	watch(() => websocketEnabled, (on) => {
@@ -70,8 +70,8 @@
 		</div>
 	</div>
 
-	<h2 class="heading">OBS on another computer</h2>
-	<p class="note mb-3">In that OBS: Tools, WebSocket Server Settings</p>
+	<h2 class="heading">{running && websocketEnabled === undefined ? 'Connect by hand' : 'OBS on another computer'}</h2>
+	<p class="note mb-3">In that OBS: Tools, WebSocket Server Settings, Show Connect Info</p>
 	<form class="address" onsubmit={prevent(connect)}>
 		<label>
 			<span>IP address {#if !isValidIp(auth.ipAddress)}<span class="dot dot-danger"></span>{/if}</span>

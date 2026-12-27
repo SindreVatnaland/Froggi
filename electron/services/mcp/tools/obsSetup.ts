@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { ConnectionState } from '../../../../frontend/src/lib/models/enum';
-import { enableObsWebsocket, getObsWebsocketConfig } from '../../../utils/obsProcess';
+import { enableObsWebsocket, getObsWebsocketConfig, isObsRunning, OBS_BY_HAND } from '../../../utils/obsProcess';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -27,7 +27,8 @@ export function registerObsSetupTools(server: McpServer) {
 			return text({
 				connectionState: connection.state,
 				scenes: connection.scenes,
-				obsRunning: config !== undefined,
+				obsRunning: await isObsRunning(),
+				obsSettingsFound: config !== undefined,
 				obsWebsocketEnabled: config?.server_enabled ?? false,
 				obsWebsocketPort: config?.server_port,
 			});
@@ -44,7 +45,7 @@ export function registerObsSetupTools(server: McpServer) {
 			if (mcpContext.storeObs!.getConnectionState() === ConnectionState.Connected) return text({ ok: true, alreadyConnected: true });
 
 			const config = getObsWebsocketConfig();
-			if (!config) return error('OBS not found. Make sure OBS is running.');
+			if (!config) return error((await isObsRunning()) ? OBS_BY_HAND : "OBS isn't open. Open it, then try again.");
 
 			if (!config.server_enabled) {
 				const enabled = enableObsWebsocket();

@@ -145,7 +145,7 @@ export class ElectronSettingsStore {
 		const username = os.userInfo().username;
 		if (this.isWindows) return `C:/Users/${username}/Documents/Slippi`;
 		if (this.isMac) return `/Users/${username}/Slippi`;
-		if (this.isLinux) return `/Users/${username}/Slippi`;
+		if (this.isLinux) return path.join(os.homedir(), 'Slippi');
 		throw new Error('No valid OS');
 	}
 

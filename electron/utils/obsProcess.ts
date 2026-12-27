@@ -74,19 +74,29 @@ const writeIniConfig = (basePath: string, enabled: boolean): boolean => {
 	} catch { return false; }
 };
 
-const getObsBasePaths = (): string[] => {
-	const appDataPath = getAppDataPath('obs-studio');
-	if (os.platform() === 'darwin') {
-		return [
-			appDataPath,
-			path.join(os.homedir(), 'Library/Containers/com.obsproject.obs-studio/Data/Library/Application Support/obs-studio'),
-		];
-	}
-	return [appDataPath];
+const lastStart = (folder: string): number => {
+	try { return fs.statSync(path.join(folder, 'logs')).mtimeMs; } catch { return 0; }
 };
 
-export const enableObsWebsocket = (): boolean => {
-	for (const basePath of getObsBasePaths()) {
+/** Where OBS can keep its settings on this computer. OBS writes a new log at every start, so with more than one OBS (a package and a Flatpak) the one that was opened last comes first. */
+export const obsFolders = (platform: string = os.platform(), home = os.homedir(), xdgConfig = process.env.XDG_CONFIG_HOME): string[] => {
+	const folders = platform === 'linux'
+		? [
+			path.join(xdgConfig || path.join(home, '.config'), 'obs-studio'),
+			path.join(home, '.var/app/com.obsproject.Studio/config/obs-studio'), // Flatpak, as on a Steam Deck
+			path.join(home, 'snap/obs-studio/current/.config/obs-studio'),
+		]
+		: platform === 'darwin'
+			? [
+				getAppDataPath('obs-studio'),
+				path.join(home, 'Library/Containers/com.obsproject.obs-studio/Data/Library/Application Support/obs-studio'),
+			]
+			: [getAppDataPath('obs-studio')];
+	return folders.map((folder) => ({ folder, at: lastStart(folder) })).sort((a, b) => b.at - a.at).map(({ folder }) => folder);
+};
+
+export const enableObsWebsocket = (folders = obsFolders()): boolean => {
+	for (const basePath of folders) {
 		// prefer JSON config (used by obs-websocket plugin and OBS 28+ on all platforms)
 		const jsonCfg = readJsonConfig(basePath);
 		if (jsonCfg !== undefined) {
@@ -98,8 +108,8 @@ export const enableObsWebsocket = (): boolean => {
 	return false;
 };
 
-export const getObsWebsocketConfig = (): ObsWebsocketConfig | undefined => {
-	for (const basePath of getObsBasePaths()) {
+export const getObsWebsocketConfig = (folders = obsFolders()): ObsWebsocketConfig | undefined => {
+	for (const basePath of folders) {
 		const jsonCfg = readJsonConfig(basePath);
 		if (jsonCfg !== undefined) return jsonCfg;
 
@@ -108,3 +118,6 @@ export const getObsWebsocketConfig = (): ObsWebsocketConfig | undefined => {
 	}
 	return undefined;
 }
+
+/** Said when OBS is open, but its settings are nowhere Froggi knows. */
+export const OBS_BY_HAND = "Froggi can't find OBS's settings. In OBS: Tools, WebSocket Server Settings, Show Connect Info. Type the port and password on Stream, OBS connection.";
