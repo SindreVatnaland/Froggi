@@ -135,6 +135,9 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 .then::before { content: ''; position: absolute; top: 50%; right: calc(100% + 3px); width: 1.75rem; border-top: 1px solid var(--muted); }
 
 /* What there is to choose: the app's list in two columns. */
+.features .more { margin-top: 1.5rem; }
+.more h3 { font-size: 1.0625rem; }
+.features .more ul { margin-top: 0.625rem; }
 .more ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 0.875rem; }
 .more .row + .row { border-top: 0; }
 .more .row:nth-child(n + 3) { border-top: 1px solid var(--line); }

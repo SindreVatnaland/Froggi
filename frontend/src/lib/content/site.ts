@@ -101,6 +101,8 @@ export interface SiteFeature {
 	ideas?: [when: string, then: string][];
 	/** What there is to choose or to show here: a heading and rows of a name and one short line. */
 	more?: { title: string; rows: [name: string, note: string][] };
+	/** How to connect an AI (user, 2026-12-27): on its page, and under the chats on the landing page. */
+	connect?: SiteFeature['more'];
 	/** All there is to do, in order, right under the headline. The front page shows the names only. */
 	steps?: [name: string, note: string][];
 	/** Chats with what came out: the whole page, and the landing page's list with the feature's section. */
@@ -334,6 +336,15 @@ export const SITE_SECTIONS: SiteSection[] = [
 					{ at: 41.84, title: 'See what you play for', note: 'The rating you win or lose, right as a ranked match starts.' },
 					{ at: 54.15, title: 'More than overlays', note: 'Press your buttons after a KO, and the clip is on Discord.' },
 				],
+				connect: {
+					title: 'Connect your AI',
+					rows: [
+						['Sign in with your free or paid ChatGPT plan', 'Open the chat, pick ChatGPT and sign in.'],
+						['Sign in with your paid Claude plan', 'Open the chat, pick Claude and sign in.'],
+						['Use any model through OpenCode', 'Pick OpenCode in the chat. The models you connected there show up.'],
+						['Use a desktop app with the local MCP server', 'Claude Desktop, Cursor, VS Code and more. Connect them in Settings.'],
+					],
+				},
 				more: {
 					title: 'It fits how you work',
 					rows: [
