@@ -44,7 +44,7 @@ describe('showing an overlay inside the game', () => {
 	it('just this time, switched on before Dolphin starts: it appears once, then the switch is off again', async () => {
 		const { injector, settings, messages, start, stop } = setup(false);
 		expect(await injector.setOverlayInjection('board', true)).toBe(false);
-		expect(messages).toEqual(['The overlay shows up when Dolphin starts']);
+		expect(messages).toEqual(['The overlay shows up when the game starts']);
 		await start();
 		expect(injector.injectedOverlayIds).toEqual(['board']);
 		await stop();

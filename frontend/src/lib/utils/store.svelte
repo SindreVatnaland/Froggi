@@ -27,6 +27,8 @@
 	import type { DirectState } from '$lib/models/types/direct';
 	import type { ViewerFrame, ViewerSettings } from '$lib/utils/viewer/renderData';
 	import { handsShown } from '$lib/utils/strikeStageStatus';
+	import { NOBODY } from '$lib/utils/flowState';
+	import type { SharedValues } from '$lib/utils/sharedValues';
 
 	export const localEmitter = writable<TypedEmitter>(new TypedEmitter());
 	export const electronEmitter = writable<TypedEmitter>(new TypedEmitter());
@@ -141,6 +143,10 @@
 		...$addresses, tailscale: $tailscale?.funnelActive ? $addresses.tailscale : undefined,
 	}));
 	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
+	/** Settings → Game. */
+	export const gamePrograms = writable<import('$lib/models/types/injectorTypes').GameProgram[]>([]);
+	/** What is open right now, for "Add a game". Undefined until Froggi has looked. */
+	export const openPrograms = writable<import('$lib/models/types/injectorTypes').OpenProgram[] | undefined>(undefined);
 	/** The chat inside Froggi (components/chat). Electron holds the conversation, these mirror it. */
 	export const chatOpen = writable(false);
 	/** A question another part of the app puts in the chat's message field (askChat). */
@@ -205,6 +211,7 @@
 	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
 	/** What flows wrote on overlays ("Set text"): name → text. */
 	export const flowTexts = writable<Record<string, string>>({});
+	export const sharedValues = writable<SharedValues>({ me: NOBODY, own: {} });
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});
 	/** Replay windows Highlight Replay elements asked for ("<file id>:<from>:<to>" → frames, null = no replay). */
 	export const highlightFrames = writable<Record<string, import('$lib/utils/highlightReel').HighlightFrames | null>>({});

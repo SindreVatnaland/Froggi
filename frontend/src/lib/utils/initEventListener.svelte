@@ -55,6 +55,7 @@
 		flowGameState,
 		flowFailures,
 		flowTexts,
+		sharedValues,
 		highlightReels,
 		highlightFrames,
 		replayLists,
@@ -65,6 +66,8 @@
 		continueSetAcrossSessions,
 		historyStatus,
 		mcpConnections,
+		gamePrograms,
+		openPrograms,
 		chatStatus,
 		chatHistory,
 		chatDevices,
@@ -424,6 +427,12 @@
 			case 'TailscaleStatus':
 				tailscaleStatus.set(payload[0] as Parameters<MessageEvents['TailscaleStatus']>[0]);
 				break;
+			case 'GamePrograms':
+				gamePrograms.set(payload[0] as Parameters<MessageEvents['GamePrograms']>[0]);
+				break;
+			case 'OpenPrograms':
+				openPrograms.set(payload[0] as Parameters<MessageEvents['OpenPrograms']>[0]);
+				break;
 			case 'McpConnections':
 				mcpConnections.set((payload[0] as Parameters<MessageEvents['McpConnections']>[0]) ?? []);
 				break;
@@ -490,6 +499,9 @@
 				break;
 			case 'FlowTexts':
 				flowTexts.set(payload[0] as Parameters<MessageEvents['FlowTexts']>[0]);
+				break;
+			case 'SharedValues':
+				sharedValues.set(payload[0] as Parameters<MessageEvents['SharedValues']>[0]);
 				break;
 			case 'HighlightReels':
 				highlightReels.set(payload[0] as Parameters<MessageEvents['HighlightReels']>[0]);

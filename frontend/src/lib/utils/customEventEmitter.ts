@@ -1,5 +1,6 @@
 import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
+import type { GameProgram, OpenProgram } from '../models/types/injectorTypes';
 import type {
 	Obs,
 	ObsAuth,
@@ -127,6 +128,14 @@ export interface MessageEvents {
 	/** To that one phone. */
 	ChatPhone: (state: ChatPhone) => void;
 	SetAutoInjectEnabled: (enabled: boolean) => void;
+	/** The games Froggi looks for (Settings → Game). This and OpenPrograms go to Froggi's own window only, as they are asked for there. */
+	GameProgramsRequest: () => void;
+	GamePrograms: (programs: GameProgram[]) => void;
+	/** What could be added as a game, with the titles of the windows. */
+	OpenProgramsRequest: () => void;
+	OpenPrograms: (programs: OpenProgram[]) => void;
+	GameProgramAdd: (name: string) => void;
+	GameProgramRemove: (name: string) => void;
 	/** The persisted set of overlays toggled for injection (auto-injected on Dolphin connect). */
 	AutoInjectOverlays: (overlayIds: string[]) => void;
 	CurrentPlayer: (player: CurrentPlayer | undefined) => void;
@@ -326,10 +335,17 @@ export interface MessageEvents {
 	/** "Try it" on a "Look up in my games" card, saved or not: what its SQL finds now, or why nothing. `device` as in HighlightFramesRequest. */
 	FlowLookUp: (flowId: string, sql: string, device?: string) => void;
 	FlowLookedUp: (found: { sql: string; rows?: Record<string, import('./flowList').ListValue>[]; problem?: string }) => void;
+	/** The same on a web request that saves its answer: it is really sent. `shape` = the names for the card (flowAnswer.ts). */
+	FlowRequestTry: (flowId: string, card: Extract<import('../models/types/flow').FlowAction, { type: 'httpPost' }>, device?: string) => void;
+	FlowRequestTried: (tried: { name: string; shape?: string[]; rows?: import('./flowLabels').ValueRow[]; groups?: import('./flowLabels').ValueGroup[]; problem?: string }) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
 	/** What flows wrote for "Text from a flow" elements (card "Set text"): name → text. */
 	FlowTexts: (texts: Record<string, string>) => void;
+	/** The values all flows and overlays share (utils/sharedValues.ts): everybody gets them, a device with the host password may change them. */
+	SharedValues: (values: import('./sharedValues').SharedValues) => void;
+	SharedValueSet: (key: string, value: import('./sharedValues').SharedValue) => void;
+	SharedValueDelete: (key: string) => void;
 	/** Videos by key (utils/highlightReel.ts — a reel or one whole file), the server clock (ms) so clients
 	 *  play in sync, and volumes set by flows (key → 0–100, overrides the element's volume). */
 	HighlightReels: (reels: import('./highlightReel').HighlightReels, serverNow: number, volumes: Record<string, number>) => void;
@@ -342,6 +358,15 @@ export interface MessageEvents {
 	/** `device` = who asked, set by messageHandler; the window has none. */
 	HighlightFramesRequest: (id: string, from: number, to: number, device?: string) => void;
 	HighlightFrames: (key: string, frames: import('./highlightReel').HighlightFrames | null) => void;
+	/** The library of highlights, for its page. `device`: where Froggi answers (a device's own id, none = its window). */
+	HighlightsRequest: (query: import('../models/types/highlight').LibraryQuery, device?: string) => void;
+	Highlights: (page: import('../models/types/highlight').LibraryPage | null) => void;
+	/** Something in it is new, starred or gone: ask again. */
+	HighlightsChanged: () => void;
+	HighlightStar: (id: number, starred: boolean) => void;
+	HighlightRemove: (id: number) => void;
+	/** Its clip in Finder / Explorer. */
+	HighlightShowFile: (file: string) => void;
 	/** A game started in a different set than the last one (statsDisplay: recent games are cleared). */
 	NewSetDetected: () => void;
 	/** Electron-internal: OBS saved its replay buffer to this file. */

@@ -38,10 +38,11 @@ export const at = (port: number, character: number, team: number | null = null) 
 const REPLAYS = '/replays';
 const keyOf = (s: any) => (s?.matchInfo?.matchId ? `${s.matchInfo.matchId}|${s.matchInfo.gameNumber}` : `seed${s?.randomSeed}`);
 let seed = 1000;
-type Options = { players?: P[]; id?: string; n?: number; stage?: number; ago?: number; end?: 'warmup' | 'quits' };
+type Options = { players?: P[]; id?: string; n?: number; stage?: number; ago?: number; end?: 'warmup' | 'quits' | 'tie' | 'sudden death' };
 export type Game = { live: () => any; replay: any; file: string };
 
-/** A game that `winner` (a port) wins. Offline with Fox on port 1 and Marth on port 2, or `id` + `n` = game n of a Slippi match. `ago` = seconds. */
+/** A game that `winner` (a port) wins. Offline with Fox on port 1 and Marth on port 2, or `id` + `n` = game n of a Slippi match. `ago` = seconds.
+ *  `end`: the loser quits after 7 seconds, in a warm-up (some hits, all stocks left) or a stock behind; both lose their last stock; Melee's own sudden death. */
 export function game(winner: number, { players, id = '', n = 1, stage = 31, ago = 0, end }: Options = {}): Game {
 	const randomSeed = ++seed;
 	const list = (players ?? (id ? [mango(1), zain(2)] : [at(1, FOX), at(2, MARTH)])).sort((a, b) => a.port - b.port);
@@ -49,11 +50,12 @@ export function game(winner: number, { players, id = '', n = 1, stage = 31, ago 
 	const wins = (p: P) => (isTeams ? p.teamId === list.find((q) => q.port === winner)?.teamId : p.port === winner);
 	const live = () => ({
 		slpVersion: '3.16.0', isTeams, isPAL: false, stageId: stage, randomSeed, startingTimerSeconds: 480, scene: 8, gameMode: 8, language: 1,
-		gameInfoBlock: { gameBitfield1: 50, gameBitfield2: 134, gameBitfield3: 100, bombRainEnabled: false },
+		gameInfoBlock: { gameBitfield1: 50, gameBitfield2: 134, gameBitfield3: 100, bombRainEnabled: end === 'sudden death' },
 		matchInfo: { matchId: id || null, sessionId: id || null, gameNumber: id ? n : null, tiebreakerNumber: id ? 0 : null },
 		players: list.map((p) => ({ ...p })),
 	});
-	const stocks = (p: P) => (end === 'warmup' ? 4 : end === 'quits' ? (wins(p) ? 4 : 3) : wins(p) ? 2 : 0);
+	const quit = end === 'warmup' || end === 'quits', tie = end === 'tie';
+	const stocks = (p: P) => (tie ? 0 : end === 'warmup' ? 4 : end === 'quits' ? (wins(p) ? 4 : 3) : wins(p) ? 2 : 0);
 	const loser = list.find((p) => !wins(p))!.playerIndex;
 	const ratio = { count: 1, total: 2, ratio: 0.5 };
 	const attacks = Object.fromEntries(['jab1', 'jab2', 'jab3', 'jabm', 'dash', 'ftilt', 'utilt', 'dtilt', 'fsmash', 'usmash', 'dsmash', 'nair', 'fair', 'bair', 'uair', 'dair'].map((move) => [move, 0]));
@@ -61,18 +63,18 @@ export function game(winner: number, { players, id = '', n = 1, stage = 31, ago 
 	const replay = {
 		key: keyOf(live()),
 		getSettings: live,
-		getGameEnd: () => (end ? { gameEndMethod: 7, lrasInitiatorIndex: loser, placements: [] } : { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: list.map((p) => ({ playerIndex: p.playerIndex, position: wins(p) ? 0 : 1 })) }),
-		getLatestFrame: () => ({ frame: end ? 300 : 9000, players: Object.fromEntries(list.map((p) => [p.playerIndex, { pre: {}, post: { playerIndex: p.playerIndex, stocksRemaining: stocks(p), percent: 10, actionStateId: 14 } }])) }),
+		getGameEnd: () => (quit ? { gameEndMethod: 7, lrasInitiatorIndex: loser, placements: [] } : { gameEndMethod: 2, lrasInitiatorIndex: -1, placements: list.map((p) => ({ playerIndex: p.playerIndex, position: tie || wins(p) ? 0 : 1 })) }),
+		getLatestFrame: () => ({ frame: quit ? 300 : 9000, players: Object.fromEntries(list.map((p) => [p.playerIndex, { pre: {}, post: { playerIndex: p.playerIndex, stocksRemaining: stocks(p), percent: 10, actionStateId: 14 } }])) }),
 		getFrames: () => ({}),
 		getStats: () => ({
 			gameComplete: true, lastFrame: 9000, playableFrameCount: 9000, conversions: [], combos: [],
-			stocks: list.flatMap((p) => [0, 1, 2, 3].map((i) => ({ playerIndex: p.playerIndex, startFrame: i * 100, endFrame: null, startPercent: 0, currentPercent: 0, endPercent: null, count: 4 - i, deathAnimation: null }))),
+			stocks: list.flatMap((p) => (end === 'warmup' ? [0] : [0, 1, 2, 3]).map((i) => ({ playerIndex: p.playerIndex, startFrame: i * 100, endFrame: null, startPercent: 0, currentPercent: 0, endPercent: null, count: 4 - i, deathAnimation: null }))),
 			actionCounts: list.map((p) => ({
 				playerIndex: p.playerIndex, attackCount: attacks, edgeCancelCount: { success: 0, slow: 0 }, grabCount: tries, groundTechCount: { in: 0, away: 0, neutral: 0, fail: 0 }, lCancelCount: tries, wallTechCount: tries,
 				throwCount: { up: 0, down: 0, forward: 0, back: 0 }, airDodgeCount: 0, dashDanceCount: 0, ledgegrabCount: 0, rollCount: 0, spotDodgeCount: 0, wavedashCount: 0, wavelandCount: 0,
 			})),
 			overall: list.map((p) => ({
-				playerIndex: p.playerIndex, inputCounts: { buttons: 1, triggers: 1, joystick: 1, cstick: 1, total: 4 }, conversionCount: 3, totalDamage: 400, killCount: 3, successfulConversions: ratio, inputsPerMinute: ratio,
+				playerIndex: p.playerIndex, inputCounts: { buttons: 1, triggers: 1, joystick: 1, cstick: 1, total: 4 }, conversionCount: 3, totalDamage: end === 'warmup' ? 20 : 400, killCount: end === 'warmup' ? 0 : 3, successfulConversions: ratio, inputsPerMinute: ratio,
 				digitalInputsPerMinute: ratio, openingsPerKill: ratio, damagePerOpening: ratio, neutralWinRatio: ratio, counterHitRatio: ratio, beneficialTradeRatio: ratio,
 			})),
 		}),
@@ -107,7 +109,7 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 	const settings = stub({ getReplayRootPath: () => REPLAYS, getSlippiLauncherSettings: () => ({}), getCurrentPlayerConnectCode: () => '' });
 	const me = stub({ getCurrentPlayer: async () => ({ connectCode: '', rank: {} }), setCurrentPlayerBaseData: async () => undefined });
 	const api = stub({ getPlayerWithRankStats: async (p: object) => ({ ...p, rank: {} }) });
-	const stats = new StatsDisplay(quiet, client as never, { on() {} } as never, { on() {} } as never, api, games, live, players, me, settings, stub({ checkAndResetSessionStats: async () => undefined }), messages, stub(), set, stub(), local as never);
+	const stats = new StatsDisplay(quiet, client as never, { on() {} } as never, { on() {} } as never, api, games, live, players, me, settings, stub({ checkAndResetSessionStats: async () => undefined }), messages, stub(), set, stub(), local as never, {} as never);
 	await orm.initializing;
 	const files: string[] = [];
 	stats['findGameFromSettings'] = (async (s: unknown) => files.map((file) => mockReplays.get(file)).find((replay) => replay.key === keyOf(s))) as never;

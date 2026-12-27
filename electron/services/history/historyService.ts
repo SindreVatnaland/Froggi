@@ -104,7 +104,7 @@ export class HistoryService {
 	/** One after the other, each with its own time: they never take more than one core from the game. */
 	private turn: Promise<unknown> = Promise.resolve();
 
-	/** One read-only SELECT against history.sqlite (rows capped), `values` for its ?. Rejects with the SQL error or a timeout. */
+	/** One read-only SELECT against history.sqlite and the library of highlights (rows capped), `values` for its ?. Rejects with the SQL error or a timeout. */
 	query(...asked: [sql: string, limit: number, values?: SqlValue[]]) {
 		const answer = this.turn.then(() => this.ask(asked));
 		this.turn = answer.catch(() => {});
@@ -113,7 +113,7 @@ export class HistoryService {
 
 	/** In a process of its own: a runaway query in a thread goes on for good, and Froggi can't close any more. */
 	private async ask(asked: unknown[]): Promise<ReturnType<typeof runQuery>> {
-		const host = utilityProcess.fork(path.join(__dirname, '../workers/historyQuery.js'), [path.join(this.appDir, 'history.sqlite')], { serviceName: 'froggi-history' });
+		const host = utilityProcess.fork(path.join(__dirname, '../workers/historyQuery.js'), ['history.sqlite', 'highlights.sqlite'].map((file) => path.join(this.appDir, file)), { serviceName: 'froggi-history' });
 		let timer: NodeJS.Timeout | undefined;
 		try {
 			return await new Promise((resolve, reject) => {
@@ -191,11 +191,11 @@ export class HistoryService {
 		});
 		this.localEmitter.on('GameEndWithoutReplay', () => this.gameIsIn());
 		this.localEmitter.on('PostGameStats', (game: GameStats | undefined) => {
-			const root = this.root();
-			if (!game?.replayPath || !root || !this.importOnGameEnd()) return this.gameIsIn();
+			const root = this.root() ?? ''; // without Slippi's folder it is a whole path, and stays one
+			if (!game?.replayPath || !this.importOnGameEnd()) return this.gameIsIn();
 			this.waitForGame(); // a game that somebody quit has no End
 			const file = path.isAbsolute(game.replayPath) ? game.replayPath : path.join(root, game.replayPath);
-			setTimeout(() => this.post({ type: 'importFile', root, file }), GAME_END_DELAY_MS);
+			setTimeout(() => this.post({ type: 'importFile', root: root || file, file }), GAME_END_DELAY_MS);
 		});
 		this.store.onDidChange('settings.currentPlayer.connectCode' as never, (code: unknown) => {
 			this.post({ type: 'setMe', code: (code as string) || null });

@@ -22,6 +22,7 @@ import { ElectronCommandStore } from '../store/storeCommands';
 import { ElectronSettingsStore } from '../store/storeSettings';
 import { ElectronLiveStatsStore } from '../store/storeLiveStats';
 import { ElectronDolphinStore } from '../store/storeDolphin';
+import { SlippiJs } from '../slippi';
 import { ElectronRouteStore } from '../store/storeRoute';
 import { NgrokService } from '../ngrokService';
 import { OverlayInjector } from '../injectOverlay';
@@ -48,10 +49,12 @@ import { AssetPackService } from '../assetPackService';
 import { registerAssetPackReadTools, registerAssetPackWriteTools } from './tools/assetPacks';
 import { registerWebhookReadTools, registerWebhookWriteTools } from './tools/webhooks';
 import { registerSecretReadTools, registerSecretWriteTools } from './tools/secrets';
+import { registerValueReadTools, registerValueWriteTools } from './tools/values';
 import { registerGameHistoryReadTools, registerGameHistoryWriteTools } from './tools/gameHistory';
 import { HistoryService } from '../history/historyService';
 import { registerFlowReadTools, registerFlowWriteTools } from './tools/flows';
 import { FlowService } from '../flowService';
+import { SharedValuesService } from '../sharedValues';
 import { ElectronWebhookStore } from '../store/storeWebhook';
 import { SecretService } from '../secretService';
 import { registerOverlayHistoryReadTools, registerOverlayHistoryWriteTools } from './tools/overlayHistory';
@@ -68,6 +71,7 @@ import { registerAutomationReadTools } from './tools/automationRead';
 import { registerAutomationComboTools } from './tools/automationCombo';
 import { registerAutomationSceneTriggerTools } from './tools/automationSceneTrigger';
 import { registerInjectionWriteTools } from './tools/injectionWrite';
+import { registerGameProgramReadTools, registerGameProgramWriteTools } from './tools/gamePrograms';
 import { registerAttachedFileTool, registerChatTools } from './tools/chats';
 import { registerSetReadTools, registerSetWriteTools } from './tools/setResults';
 import { registerCrashDiagnosisReadTools, registerCrashDiagnosisWriteTools } from './tools/crashDiagnosis';
@@ -116,9 +120,11 @@ export class McpServerService {
 		@inject(delay(() => AssetPackService)) private assetPackService: AssetPackService,
 		@inject(delay(() => ElectronWebhookStore)) private webhookStore: ElectronWebhookStore,
 		@inject(delay(() => SecretService)) private secretService: SecretService,
+		@inject(delay(() => SharedValuesService)) sharedValues: SharedValuesService,
 		@inject(delay(() => FlowService)) private flowService: FlowService,
 		@inject(delay(() => StatsDisplay)) private statsDisplay: StatsDisplay,
 		@inject(delay(() => HistoryService)) private historyService: HistoryService,
+		@inject(delay(() => SlippiJs)) slippi: SlippiJs,
 		@inject(McpTokens) private tokens: McpTokens,
 		@inject('BrowserWindow') mainWindow: BrowserWindow,
 	) {
@@ -135,6 +141,7 @@ export class McpServerService {
 		mcpContext.storeSettings = this.storeSettings;
 		mcpContext.storeLiveStats = this.storeLiveStats;
 		mcpContext.storeDolphin = this.storeDolphin;
+		mcpContext.slippi = slippi;
 		mcpContext.routeStore = this.routeStore;
 		mcpContext.froggiStore = this.froggiStore;
 		mcpContext.messageHandler = this.messageHandler;
@@ -153,6 +160,7 @@ export class McpServerService {
 		mcpContext.assetPackService = this.assetPackService;
 		mcpContext.webhookStore = this.webhookStore;
 		mcpContext.secretService = this.secretService;
+		mcpContext.sharedValues = sharedValues;
 		mcpContext.flowService = this.flowService;
 		mcpContext.historyService = this.historyService;
 
@@ -265,7 +273,7 @@ export class McpServerService {
 			registerExplainTools(server);
 			registerDiagnosticsTools(server);
 			registerCrashDiagnosisReadTools(server);
-			registerOverlayReadTools(server);
+			registerOverlayReadTools(server, caller);
 			registerOverlayScreenshotTools(server);
 			registerOverlaySchemaTools(server);
 			registerAutomationReadTools(server);
@@ -273,11 +281,13 @@ export class McpServerService {
 			registerAssetPackReadTools(server);
 			registerWebhookReadTools(server);
 			registerSecretReadTools(server);
+			registerValueReadTools(server);
 			registerGameHistoryReadTools(server);
 			registerOverlayHistoryReadTools(server);
 			registerFlowReadTools(server);
 			registerObsReadTools(server);
 			registerSetReadTools(server);
+			if (caller !== 'phone') registerGameProgramReadTools(server); // titles of windows stay on this computer
 			if (caller !== 'app') registerAttachedFileTool(server, asker);
 			if (ownChat) registerChatTools(server);
 		}
@@ -287,12 +297,14 @@ export class McpServerService {
 				registerFlowWriteTools(server, caller);
 				registerWebhookWriteTools(server);
 				registerSecretWriteTools(server);
+				registerValueWriteTools(server);
 				registerOverlayWriteTools(server, caller);
 				registerOverlayHistoryWriteTools(server);
 				registerAssetPackWriteTools(server, caller);
 				registerAutomationComboTools(server);
 				registerAutomationSceneTriggerTools(server);
 				registerInjectionWriteTools(server);
+				registerGameProgramWriteTools(server);
 			}
 			registerObsSetupTools(server);
 			registerObsAddSourceTools(server);

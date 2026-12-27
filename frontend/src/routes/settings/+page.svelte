@@ -10,6 +10,7 @@
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import FeedbackForm from '$lib/components/settings/FeedbackForm.svelte';
 	import GameHistorySettings from '$lib/components/settings/GameHistorySettings.svelte';
+	import GamePrograms from '$lib/components/settings/GamePrograms.svelte';
 	import McpConnections from '$lib/components/settings/McpConnections.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import { changePassword } from '$lib/components/auth/access';
@@ -241,6 +242,8 @@
 	</div>
 
 	{#if $isElectron}
+		<GamePrograms />
+
 		<h2 class="heading">In the game</h2>
 		<div class="frame">
 			<label class="row">

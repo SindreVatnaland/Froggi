@@ -18,7 +18,8 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake",
     "SecretSave", "SecretAllow", "SecretDelete",
     "StartggConnect", "StartggDisconnect",
-    "FolderChoose", // opens a window on this computer
+    "FolderChoose", "HighlightShowFile", // opens a window on this computer
+    "GameProgramsRequest", "OpenProgramsRequest", "GameProgramAdd", "GameProgramRemove", // what is open here, and what Froggi may draw in
     "RemoteAccessStatus", "NgrokStatus", // the public address: the players' link is made with it
 ] satisfies (keyof MessageEvents)[];
 
@@ -29,12 +30,13 @@ export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "Ch
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
 export const HOST_DATA_TOPICS: string[] = [
-    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowLookedUp", "FlowState", "WebhookProfiles", "Secrets",
+    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowLookedUp", "FlowRequestTried", "FlowState", "WebhookProfiles", "Secrets",
     "DirectState", // with the code a stranger could join
     "StartggState",
     "StrikePlayerTokens", // the players' links
     "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
     "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
+    "Highlights", "HighlightsChanged", // years of who played whom
     "OBSPreview", // a picture of OBS every second
     "ChatPhone", "ChatMessages", "ChatPart", // a phone's own chat
 ] satisfies (keyof MessageEvents)[];

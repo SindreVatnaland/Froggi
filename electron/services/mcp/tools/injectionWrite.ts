@@ -12,7 +12,7 @@ export function registerInjectionWriteTools(server: McpServer) {
 	server.registerTool(
 		'set_auto_inject',
 		{
-			description: 'Windows only. The overlays switched on with set_overlay_injection come back inside the game every time Dolphin connects. The same setting as Settings → In the game.',
+			description: 'Windows only. The overlays switched on with set_overlay_injection come back inside the game every time it starts. The same setting as Settings → In the game.',
 			inputSchema: { enabled: z.boolean() },
 		},
 		async ({ enabled }) => {
@@ -25,7 +25,7 @@ export function registerInjectionWriteTools(server: McpServer) {
 	server.registerTool(
 		'set_overlay_injection',
 		{
-			description: 'Windows only: show one overlay INSIDE the game window (enabled: true, right away when Dolphin is running, otherwise as soon as it starts) or take it out again (false). Until that game window closes, unless set_auto_inject is on. For a Bingo board, Twitch chat or alerts in the game: get_injection_status has the steps, and what to offer on macOS and Linux. The same switch as "Show inside the game" on the overlay.',
+			description: 'Windows only: show one overlay INSIDE the game window (enabled: true, right away when the game is running, otherwise as soon as it starts) or take it out again (false). Until that game window closes, unless set_auto_inject is on. For a Bingo board, Twitch chat or alerts in the game: get_injection_status has the steps, and what to offer on macOS and Linux. The same switch as "Show inside the game" on the overlay.',
 			inputSchema: { overlayId: z.string(), enabled: z.boolean() },
 		},
 		async ({ overlayId, enabled }) => {
@@ -39,7 +39,7 @@ export function registerInjectionWriteTools(server: McpServer) {
 				overlayId,
 				enabled,
 				inTheGameNow,
-				...(!inTheGameNow && { next: 'It appears as soon as Dolphin starts.' }),
+				...(!inTheGameNow && { next: 'It appears as soon as the game starts.' }),
 				comesBackEveryTime: mcpContext.froggiStore!.getAutoInjectEnabled(), // false: only for this one game (set_auto_inject)
 			});
 		},

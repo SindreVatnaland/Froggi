@@ -145,7 +145,7 @@
 				<label class="row">
 					<span class="grow">
 						<b>Show inside the game</b>
-						{#if inGame && isInjectToggled && !isInjected}<span class="note">Waiting for Dolphin</span>{/if}
+						{#if inGame && isInjectToggled && !isInjected}<span class="note">Waiting for the game</span>{/if}
 					</span>
 					{#if inGame}
 						<!-- The switch follows what Froggi says: the first time a question comes before it. -->
@@ -172,7 +172,7 @@
 	</div>
 	<Modal open={autoInjectPromptOpen} onclose={() => (autoInjectPromptOpen = false)}>
 		<div class="dialog">
-			<p class="dialog-title">Show it every time Dolphin starts?</p>
+			<p class="dialog-title">Show it every time the game starts?</p>
 			<div class="dialog-actions">
 				<button class="btn" onclick={() => resolveAutoInjectPrompt(false)}>
 					Just this time

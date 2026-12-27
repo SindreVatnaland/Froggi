@@ -27,7 +27,7 @@ export const buildOverlayTutorial: Tutorial = {
 			title: 'Scenes',
 			blocks: [
 				{ type: 'text', text: 'An overlay has one **scene** per game state, and Froggi switches between them by itself:' },
-				{ type: 'list', items: ['**Waiting**: Dolphin isn\'t connected', '**Menu**: between games', '**In game**: a game is running', '**Post game** and **Post set**: after a game, and after the set is won', '**Rank change**: after a ranked game', '**Stage striking**: while players strike stages for a set'] },
+				{ type: 'list', items: ['**Waiting**: no game is connected', '**Menu**: between games', '**In game**: a game is running', '**Post game** and **Post set**: after a game, and after the set is won', '**Rank change**: after a ranked game', '**Stage striking**: while players strike stages for a set'] },
 				{ type: 'text', text: 'Pick a scene with the tabs above the canvas. A dot means that the scene has elements. With no element selected, the panel on the right holds the scene\'s settings: its font, its background, how it animates in and out, and what to show instead when you leave a scene out.' },
 				{ type: 'note', text: 'Ask yourself first where the overlay goes: on the stream (16:9, with the 4:3 or 73:60 game in the middle and room beside it), or the game window itself. That decides the aspect ratio.' },
 			],
@@ -67,7 +67,7 @@ export const buildOverlayTutorial: Tutorial = {
 		{
 			title: 'Put it on stream',
 			blocks: [
-				{ type: 'list', items: ['**Add to OBS** (at the top of the editor) puts it in your current OBS scene, or gives you the address for a Browser source.', '**Windows:** Froggi can also draw the overlay directly in the Dolphin game window (overlay injection).'] },
+				{ type: 'list', items: ['**Add to OBS** (at the top of the editor) puts it in your current OBS scene, or gives you the address for a Browser source.', '**Windows:** Froggi can also draw the overlay directly in the game window (overlay injection).'] },
 				{ type: 'text', text: 'Next: the [Integrate with OBS](/obs/tutorial/integrate-obs) tutorial connects OBS so this is one click.' },
 			],
 		},

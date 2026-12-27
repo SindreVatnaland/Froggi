@@ -1,12 +1,13 @@
 <script lang="ts">
+	import { ratingHistory, ratingOf } from '$lib/utils/playerRankHelper';
 	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile, urls } from '$lib/utils/store.svelte';
 	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { ConnectionState } from '$lib/models/enum';
 	import type { GameStats } from '$lib/models/types/slippiData';
-	import { getWinnerSide } from '$lib/utils/gamePredicates';
+	import { gameKind, getWinnerSide } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 	import { characterNameByExternalId, stageNameByExternalId } from '$lib/models/constants/ids';
-	import { Settings, Gamepad2, BookOpen, ChevronRight, Layers, Lock, Monitor, Radio } from 'lucide-svelte';
+	import { Settings, Gamepad2, BookOpen, ChevronRight, Clapperboard, Layers, Lock, Monitor, Radio } from 'lucide-svelte';
 	import { needsPassword, PHONE_PAGES } from '$lib/utils/pages';
 	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
@@ -29,13 +30,7 @@
 	let sessionLosses = $derived(sessionCurrent && sessionStart ? sessionCurrent.losses - sessionStart.losses : null);
 
 	// Rank history sparkline
-	let sparkPoints = $derived((() => {
-		const seasons = player?.seasons ?? [];
-		const pts = seasons.map(s => s.ratingOrdinal).filter(r => r > 0);
-		const hasCurrentGames = (player?.wins ?? 0) + (player?.losses ?? 0) > 0;
-		if (hasCurrentGames && player?.rating) pts.push(player.rating);
-		return pts;
-	})());
+	let sparkPoints = $derived(ratingHistory(player));
 	function buildSparkPath(pts: number[]): string {
 		if (pts.length < 2) return '';
 		const W = 80, H = 28, pad = 2;
@@ -58,8 +53,8 @@
 		const code = $currentPlayer?.connectCode;
 		const at = sides.findIndex((p) => (code && p?.connectCode ? p.connectCode === code : p?.playerIndex === $currentPlayer?.playerIndex));
 		const mine = at < 0 ? 0 : at;
-		const winner = getWinnerSide(game, $recentGames);
-		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost' };
+		const winner = getWinnerSide(game, $recentGames), tie = gameKind($recentGames, $recentGames.indexOf(game)) === 'tie';
+		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: tie ? 'Tie' : at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost' };
 	});
 	const MODE_LABEL: Record<string, string> = { ranked: 'Ranked', unranked: 'Unranked', direct: 'Direct', local: 'Local' };
 	const stageName = (id: number | null | undefined) => id == null ? '' : (stageNameByExternalId[id] ?? `Stage ${id}`);
@@ -78,10 +73,11 @@
 		{ label: 'Minigames',  icon: Gamepad2, path: '/minigames',     desc: 'Bingo and Iron Man' },
 		{ label: 'Stream',     icon: Monitor,  path: '/obs',           desc: 'Overlays, dashboard, automation' },
 		{ label: 'Overlays',   icon: Layers,   path: '/obs/overlay',   desc: 'How they look now' },
+		{ label: 'Highlights', icon: Clapperboard, path: '/obs/highlights', desc: 'Your best moments' },
 		{ label: 'Share live game', icon: Radio, path: '',             desc: 'Friends watch in their browser' },
 		{ label: 'Tutorials',  icon: BookOpen, path: '/obs/tutorial',  desc: 'Step by step' },
 		{ label: 'Settings',   icon: Settings, path: '/settings',      desc: $isMobile ? 'Password and updates' : 'Password, updates, AI' },
-	].filter(({ path }) => !path || ($isMobile ? PHONE_PAGES.some((p) => p.path === path) : path !== '/obs/overlay'));
+	].filter(({ path }) => !path || ($isMobile ? PHONE_PAGES.some((p) => p.path === path) : !['/obs/overlay', '/obs/highlights'].includes(path)));
 
 	// Live game modal
 	let showLive = $state(false);
@@ -97,9 +93,9 @@
 			<img class="rank" src="/image/rank-icons/{rankIcon}.svg" alt={rankIcon} />
 			<span class="who"><b>{player.displayName ?? ''}</b><span class="note">{player.connectCode ?? ''}</span></span>
 			<dl>
-				<div><dt>Rating</dt><dd>{player.rating?.toFixed(0) ?? '?'}</dd></div>
+				<div><dt>Rating</dt><dd>{ratingOf(player)?.toFixed(0) ?? '-'}</dd></div>
 				<div><dt>Rank</dt><dd>{player.rank ?? '?'}</dd></div>
-				<div><dt>All time</dt><dd>{player.wins ?? 0}W {player.losses ?? 0}L</dd></div>
+				<div><dt>This season</dt><dd>{player.wins ?? 0}W {player.losses ?? 0}L</dd></div>
 				{#if sessionWins !== null}<div><dt>Session</dt><dd>{sessionWins}W {sessionLosses}L</dd></div>{/if}
 				{#if ratingDelta !== null}<div><dt>This session</dt><dd>{ratingDelta > 0 ? '+' : ''}{ratingDelta}</dd></div>{/if}
 				{#if sparkPath}
@@ -111,7 +107,7 @@
 			</dl>
 		{:else}
 			<span class="dot" class:dot-ok={connected}></span>
-			<span class="note">{connected ? 'Loading player data…' : $isElectron ? 'Waiting for Dolphin…' : 'Waiting for the host to start a game…'}</span>
+			<span class="note">{connected ? 'Connected' : $isElectron ? 'Waiting for the game…' : 'Waiting for the host to start a game…'}</span>
 		{/if}
 	</header>
 
@@ -197,6 +193,12 @@
 	.games img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
 	.result { display: flex; align-items: center; gap: 0.5rem; width: 3.5rem; }
 	.when { min-width: 5rem; text-align: right; }
+	.games .grow { overflow-wrap: anywhere; }
+	@media (max-width: 480px) { /* the names get what is left on a phone */
+		.games .row { gap: 0.375rem; }
+		.result { gap: 0.25rem; width: 2.5rem; }
+		.when { min-width: 0; }
+	}
 
 	nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.5rem; }
 	.below { margin-top: auto; padding-top: 1.25rem; }

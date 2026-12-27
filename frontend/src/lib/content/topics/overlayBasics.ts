@@ -89,6 +89,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Avg KO %: on average, at what percent this player KOs opponents.',
 					'Avg death %: on average, at what percent this player dies (self-destructs included).',
 					'Team versions add up both players; in singles a team is just that player.',
+					'Only what counts is in it: when both jump off to settle a tie on the last stock, the stats start with that stock, live and after the game.',
 					'Edgeguards count on the opponent (doubles: the other team\'s first player) and are there when a game has ended.',
 				],
 			},
@@ -114,8 +115,10 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				items: [
 					'Static content: custom text, images (or a short MP4/WebM video, which plays muted on a loop, handy for animated backgrounds), boxes/shapes. The overlay in OBS loads its images and videos ahead of time: the scene on screen first (a thin bar at the top shows progress), then the rest, so scene changes don\'t pop in.',
 					'Live Slippi data: player name/tag, rank, rating, stocks, percent, character, stage',
+					'Rank prediction: what a win and a loss do to the rating ("+18.5", "-9.9"), and the rating and rank after it, for you, Player 1 and Player 2. They come about a second after a ranked match begins, stay for the set and are empty in every other match. Shown when → Rank prediction → "The rating at stake is known" is for the box and the words around them.',
+					'Something for one kind of match: Shown when → Game mode has ranked, unranked and direct.',
 					'The set so far: the score, its statistics, and every game that is over ("Game 1" to "Game 5" and "Last game") with its stage, score, characters and stocks left. They stay while the next game runs, so a HUD can show them.',
-					'The game itself, drawn as it happens: "Live camera" follows the players, "Player radar, characters" shows the whole stage ("Player radar, dots" is the simple one: a dot for each player in the color of their port, in doubles their team, and no items). "Highlight replay" plays the best moments again. Content → "Blurred stage behind" fills the box behind the game with the stage\'s own picture, soft and dark: on for new elements, off = see-through. Content → "Stage" is the color of the stage\'s lines. What a player holds, throws and does (a blaster, a boomerang, thunder, flames) has that player\'s color: the port\'s, in teams the team\'s. So does the explosion when they die. For orange fire and yellow thunder choose "Own colors" under Content → "Items and effects" in the element\'s settings.',
+					'The game itself, drawn as it happens: "Live camera" follows the players, "Player radar, characters" shows the whole stage ("Player radar, dots" is the simple one: a dot for each player in the color of their port, in doubles their team, and no items). "Highlight replay" plays the best moments again: Content → "Camera" follows the players or shows the whole stage. Content → "Blurred stage behind" fills the box behind the game with the stage\'s own picture, soft and dark: on for new elements, off = see-through. Content → "Stage" is the color of the stage\'s lines. What a player holds, throws and does (a blaster, a boomerang, thunder, flames) has that player\'s color: the port\'s, in teams the team\'s. So does the explosion when they die. For orange fire and yellow thunder choose "Own colors" under Content → "Items and effects" in the element\'s settings.',
 					'Minigames: the Bingo board, Iron Man rosters, how far you and your friend are, and your friend\'s live game (minigames-on-stream)',
 					'Your rating as a graph',
 					'Custom styling per element: colors, borders, fonts, opacity, blur, shadows, animations for how it enters/exits',
@@ -182,7 +185,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		id: 'overlay-injection',
 		title: 'Overlays inside the game window',
 		category: 'overlays',
-		summary: 'On Windows, Froggi draws your overlays right inside the Dolphin game window.',
+		summary: 'On Windows, Froggi draws your overlays right inside the game window.',
 		blocks: [
 			{
 				type: 'list',
@@ -190,7 +193,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'The Bingo board or your Iron Man characters, while you play.',
 					'Twitch chat, alerts or what is playing, without a second monitor.',
 					'Your own percent, stocks and set score, or a whole new HUD.',
-					'It follows the game window, also in full screen, and comes back every time Dolphin starts.',
+					'It follows the game window, also in full screen, and comes back every time the game starts.',
 				],
 			},
 		],
@@ -206,7 +209,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				text: 'On Windows:',
 				items: [
 					'Ask the AI, for example "Put the Bingo board inside my game", or do it yourself: make an overlay in the shape of your game window and add what you want to see to its "In game" scene. The Bingo board, Iron Man and your friend\'s live game are under Minigames, a web page like Twitch chat is the Web page element.',
-					'Click the overlay on the Overlays page and turn on "Show inside the game". It appears at once when Dolphin is running, otherwise as soon as Dolphin starts. Froggi asks once whether it should come back every time; without that it goes off when the game closes. Settings → In the game changes it.',
+					'Click the overlay on the Overlays page and turn on "Show inside the game". It appears at once when the game is running, otherwise as soon as it starts. A game Froggi doesn\'t find is added once under Settings → Game. Froggi asks once whether it should come back every time; without that it goes off when the game closes. Settings → In the game changes it.',
 					'Best place: full screen on a wide monitor, Melee leaves black bars to the left and right. A board or chat there covers nothing.',
 				],
 			},
@@ -323,6 +326,10 @@ export const overlayBasicsTopics: ContentTopic[] = [
 			{
 				type: 'note',
 				text: 'Audio: in OBS, an embed plays through the browser source (tick "Control audio via OBS" to mix it). When injected, sound from the embed plays from Froggi itself on the default audio device (not through the game), without a click. OBS picks it up with the desktop audio. Its level is set per app in the OS volume mixer (Froggi), not in OBS; suggest one test alert.',
+			},
+			{
+				type: 'note',
+				text: 'Silence one page: the element\'s switch "Sound" under Content (AI: payload.sound false) turns off the sound of this page only, in Froggi, in the editor and inside the game. The page goes on: alerts still show, a video still plays, other pages keep their sound. In OBS and on other devices the page plays in a browser that Froggi can\'t silence: there use OBS → the overlay\'s source → "Control audio via OBS", then its mute button in the Audio Mixer (it silences the whole overlay). For one page alone in OBS, give it an overlay and a source of its own.',
 			},
 		],
 	},

@@ -1,3 +1,4 @@
+import { gameStatus } from './gamePrograms';
 import { z } from 'zod';
 import { obsStatus } from '../../../../frontend/src/lib/utils/obsStatus';
 import { isObsRunning } from '../../../utils/obsProcess';
@@ -27,11 +28,11 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, Dolphin/OBS connection, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
-				dolphinConnection: mcpContext.storeDolphin!.getDolphinConnectionState(),
+				...(await gameStatus()),
 				obsConnection: mcpContext.storeObs!.getConnectionState(),
 				// connected / connecting / openNotConnected / closed (set up before) / notSetUp (never connected)
 				obsStatus: obsStatus(mcpContext.storeObs!.getConnection(), await isObsRunning()),
@@ -57,7 +58,7 @@ export function registerDiagnosticsTools(server: McpServer) {
 		'read_recent_logs',
 		{
 			description:
-				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Dolphin\" → was Dolphin found / CONNECTED, \"Flows\" → flow runs, \"OBS\", \"Slippi\", \"replay\"), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
+				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Slippi\" → which game was found, and whether it connected, \"Flows\" → flow runs, \"OBS\", \"replay\"), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
 			inputSchema: {
 				search: z.string().optional(),
 				level: z.enum(['all', 'warn', 'error']).default('all'),
@@ -93,11 +94,11 @@ export function registerDiagnosticsTools(server: McpServer) {
 
 	server.registerTool(
 		'get_injection_status',
-		{ description: 'Showing things INSIDE the game window (Bingo board, Twitch chat, alerts, any overlay): whether this computer can do it (Windows only), the steps, and what to offer when it can\'t. Also: is Dolphin connected, which overlays are switched on for the game, which are in it now, and whether they come back every time.', inputSchema: {} },
+		{ description: 'Showing things INSIDE the game window (Bingo board, Twitch chat, alerts, any overlay): whether this computer can do it (Windows only), the steps, and what to offer when it can\'t. Also: which game was found, which overlays are switched on for the game, which are in it now, and whether they come back every time.', inputSchema: {} },
 		async () => text({
 			...inGameHelp(),
 			computer: computerName(),
-			dolphinConnected: mcpContext.storeDolphin!.getDolphinConnectionState(),
+			...(await gameStatus()),
 			switchedOn: mcpContext.froggiStore!.getAutoInjectOverlayIds(),
 			inTheGameNow: mcpContext.overlayInjector!.injectedOverlayIds,
 			comeBackEveryTime: mcpContext.froggiStore!.getAutoInjectEnabled(), // false: only for the one game (set_auto_inject)

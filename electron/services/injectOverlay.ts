@@ -8,13 +8,13 @@ import os from 'os';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
 import { MessageHandler } from './messageHandler';
 import { debounce } from 'lodash';
-import { getProcessByName } from '../utils/windowManager';
+import { listWindows, pickProcess } from '../utils/gamePrograms';
 import { scopedLog } from '../utils/logger';
 import { BACKEND_PORT } from '../../frontend/src/lib/models/const';
 import { ErrorReporter } from './errorReporter';
 import { ElectronOverlayStore } from './store/storeOverlay';
 import { ElectronFroggiStore } from './store/storeFroggi';
-import { ConnectionState } from '../../frontend/src/lib/models/enum';
+import { ConnectionState, LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { AspectRatio } from '../../frontend/src/lib/models/types/overlay';
 // Type-only imports — erased at compile time, no runtime module load on macOS
 import type { Overlay, SurfaceInfo } from '@asdf-overlay/core';
@@ -52,6 +52,8 @@ export class OverlayInjector {
 	// In-flight attach, shared so concurrent callers (Dolphin connect + auto-inject) wait for it
 	// instead of skipping — two parallel Overlay.attach calls hit ERROR_PIPE_BUSY (os error 231).
 	private attachPromise: Promise<void> | null = null;
+	/** The game that runs (slippi.ts). `live: false`: it doesn't share its data. */
+	private game: { name: string; live: boolean } | null = null;
 
 	constructor(
 		@inject('Dev') private isDev: boolean,
@@ -69,6 +71,18 @@ export class OverlayInjector {
 		// broadcast even on macOS/Linux — the actual DLL injection stays win32-guarded further down.
 		this.initEventListeners();
 	}
+
+	setGame = (game: { name: string; live: boolean } | null) => {
+		const changed = this.game?.live !== game?.live;
+		this.game = game;
+		if (game && changed && this.window && !this.window.isDestroyed()) void this.window.loadURL(this.pageUrl());
+	};
+
+	/** Without data Froggi waits for the game, and there overlays are empty: they show what they show in a game. */
+	private pageUrl = () => {
+		const port = this.isDev ? '5173' : `${BACKEND_PORT}`;
+		return `http://localhost:${port}/obs/overlay/inject${this.game?.live === false ? `?scene=${LiveStatsScene.InGame}` : ''}`;
+	};
 
 	stopInjection = async () => {
 		await this.disconnectSurface();
@@ -159,9 +173,9 @@ export class OverlayInjector {
 		return true;
 	};
 
-	injectIntoGame = (processName: string = 'dolphin'): Promise<void> => {
-		if (os.platform() !== 'win32' || this.overlay) return Promise.resolve();
-		this.attachPromise ??= this.attach(processName).finally(() => {
+	injectIntoGame = (): Promise<void> => {
+		if (os.platform() !== 'win32' || this.overlay || !this.game) return Promise.resolve();
+		this.attachPromise ??= this.attach(this.game.name).finally(() => {
 			this.attachPromise = null;
 		});
 		return this.attachPromise;
@@ -175,10 +189,7 @@ export class OverlayInjector {
 	private attach = async (processName: string): Promise<void> => {
 		this.log.info(`Searching for game process: ${processName}`);
 
-		const proc = await getProcessByName(processName.split('.')[0]).catch((e) => {
-			this.log.error('Failed to find process:', e);
-			return null;
-		});
+		const proc = pickProcess(await listWindows().catch(() => []), processName);
 
 		if (!proc) {
 			this.log.warn('No matching game process found');
@@ -206,12 +217,12 @@ export class OverlayInjector {
 			return;
 		}
 
-		this.log.info(`Found process: pid=${proc.Id} name=${proc.ProcessName}`);
+		this.log.info(`Found process: pid=${proc.pid} name=${proc.program}`);
 
 		let overlay: Overlay;
 		try {
 			const dllDir = core.defaultDllDir().replace('app.asar', 'app.asar.unpacked');
-			overlay = await core.Overlay.attach(dllDir, proc.Id, 15000);
+			overlay = await core.Overlay.attach(dllDir, proc.pid, 15000);
 			this.log.info('Overlay DLL attached to process');
 		} catch (err) {
 			this.log.error('Failed to attach overlay:', err);
@@ -220,9 +231,6 @@ export class OverlayInjector {
 			return;
 		}
 		this.overlay = overlay;
-
-		const port = this.isDev ? '5173' : `${BACKEND_PORT}`;
-		const overlayUrl = `http://localhost:${port}/obs/overlay/inject`;
 
 		const connectSurface = async (id: bigint, width: number, height: number, info: SurfaceInfo) => {
 			this.log.info(`Game surface detected: id=${id} ${width}x${height} type=${info.ty.type} keyedMutex=${info.keyedMutex}`);
@@ -261,7 +269,7 @@ export class OverlayInjector {
 				if (this.calibrateTextureScale(e)) window.webContents.off('paint', onPaint);
 			};
 			window.webContents.on('paint', onPaint);
-			void window.loadURL(overlayUrl);
+			void window.loadURL(this.pageUrl());
 
 			const surface = ElectronOverlaySurface.connect({ overlay, id, info }, window.webContents);
 			surface.events.on('error', (e: unknown) => this.log.error('Overlay surface copy failed:', e));
@@ -352,7 +360,7 @@ export class OverlayInjector {
 		if (!this.overlay) {
 			this.messageHandler.sendMessage(
 				'Notification',
-				'The overlay shows up when Dolphin starts',
+				'The overlay shows up when the game starts',
 				NotificationType.Info,
 			);
 			return;
@@ -366,12 +374,12 @@ export class OverlayInjector {
 		this.emitInjectedOverlays();
 	};
 
-	// Dolphin connects: every overlay that is switched on is shown. The switch says so ("Waiting for Dolphin").
-	private autoInjectOnConnect = debounce(async () => {
+	// The game connects, or runs without sharing its data: every overlay that is switched on is shown. The switch says so ("Waiting for the game").
+	showSwitchedOn = debounce(async () => {
 		if (os.platform() !== 'win32') return;
 		const ids = this.storeFroggi.getAutoInjectOverlayIds();
 		if (!ids.length) return;
-		this.log.info('Auto-injecting overlays on Dolphin connect:', ids);
+		this.log.info('Auto-injecting overlays:', ids);
 		for (const id of ids) await this.injectNow(id);
 	}, 500);
 
@@ -444,7 +452,7 @@ export class OverlayInjector {
 		this.clientEmitter.on('CloseInjectedOverlay', this.closeOverlay.bind(this));
 		// Auto-inject the toggled set when Dolphin connects (localEmitter mirrors sendMessage events).
 		this.localEmitter.on('DolphinConnectionState', (state: ConnectionState | undefined) => {
-			if (state === ConnectionState.Connected) void this.autoInjectOnConnect();
+			if (state === ConnectionState.Connected) void this.showSwitchedOn();
 		});
 	}
 }

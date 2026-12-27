@@ -29,9 +29,11 @@ import { ElectronGamesStore } from './store/storeGames';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { ElectronCurrentPlayerStore } from './store/storeCurrentPlayer';
 import { ElectronSettingsStore } from './store/storeSettings';
+import { ElectronDolphinStore } from './store/storeDolphin';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { dateTimeNow } from '../utils/functions';
 import { analyzeMatch } from '../utils/analyzeMatch';
+import { replayStats } from '../utils/replayStats';
 import { createPlayer } from '../utils/playerHelp';
 import { assignKeys, continuesSet as continuesSetAcrossSessions, type KeyedPlayer } from '../../frontend/src/lib/utils/playerIdentity';
 import os from 'os';
@@ -45,8 +47,8 @@ import { scopedLog } from '../utils/logger';
 import { ElectronSessionStore } from './store/storeSession';
 import { retryFunctionAsync } from './../utils/retryHelper';
 import { predictNewRating } from './../utils/rankPrediction';
-import { getPlayerRank } from '../../frontend/src/lib/utils/playerRankHelper';
-import { didPlayerWin, getGameMode, getGameScore, isDisconnectEnding, isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
+import { getPlayerRank, SETS_FOR_A_RANK } from '../../frontend/src/lib/utils/playerRankHelper';
+import { didPlayerWin, getGameMode, getGameScore, hasGameBombRain, isDisconnectEnding, isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { decideSides, shownPlayers, sidesOf, turned } from '../../frontend/src/lib/utils/sides';
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
 import { ElectronHighlightStore } from './store/storeHighlights';
@@ -122,6 +124,7 @@ export class StatsDisplay {
 		@inject(delay(() => ElectronSetService)) private setService: ElectronSetService,
 		@inject(delay(() => ElectronHighlightStore)) private storeHighlights: ElectronHighlightStore,
 		@inject('LocalEmitter') private localEmitter: TypedEmitter,
+		@inject(delay(() => ElectronDolphinStore)) private storeDolphin: ElectronDolphinStore,
 	) {
 		this.log = scopedLog(this.log, 'Stats');
 		this.initStatDisplay();
@@ -388,9 +391,11 @@ export class StatsDisplay {
 		const list = this.storeGames.getRecentGameId(), ofSet = this.storeGames.isSetList();
 		const live = this.storeLiveStats.getGameSettings() ?? settings;
 		const counts = !simulated && (!ofSet || this.setService.takes(live));
-		const played = await this.findCurrentGameStats(settings, gameEnd);
+		// Not of a sudden death: the stats of the tie before it stay on screen.
+		const suddenDeath = !simulated && hasGameBombRain({ settings });
+		const played = suddenDeath ? undefined : await this.findCurrentGameStats(settings, gameEnd);
 		if (!played) {
-			this.log.info("Did not find the recently played game.")
+			this.log.info(suddenDeath ? "A sudden death counts for nobody." : "Did not find the recently played game.")
 			// Still a game end for flows (no stats to show) — the scene flow moves on from In Game.
 			this.messageHandler.sendMessage('GameEndWithoutReplay', gameEnd);
 			return this.leaveGame();
@@ -446,9 +451,9 @@ export class StatsDisplay {
 		const player = await this.storeCurrentPlayer.getCurrentPlayer();
 
 		if (!player) {
-			this.log.error("Player not found. Cannot handle post game scene.")
+			this.log.info('Nobody is logged in to Slippi: no rank to follow');
 			return;
-		};
+		}
 
 		const prevRank = { ...player?.rank } as Rank;
 
@@ -479,10 +484,10 @@ export class StatsDisplay {
 		}
 	}
 
-	/** After a disconnect: show the rank change if Slippi counted the set (totalSets went up). */
+	/** After a disconnect: show the rank change if Slippi counted the set. */
 	private async checkRankAfterDisconnect(prevRank: RankedNetplayProfile, connectCode: string) {
 		const newRank = await this.api.getNewRankWithBackoff(prevRank, connectCode);
-		if (newRank.totalSets <= prevRank.totalSets) {
+		if (newRank === prevRank) {
 			this.log.info('Ranked game ended by a disconnect; the set was not counted (yet)');
 			return;
 		}
@@ -498,9 +503,11 @@ export class StatsDisplay {
 		prevRank.totalGames += game.score.reduce((a, b) => a + b, 0);
 		prevRank.wins += didWin ? 1 : 0;
 		prevRank.losses += didWin ? 0 : 1;
-		prevRank.rank = getPlayerRank(prevRank.rating, prevRank.dailyRegionalPlacement, prevRank.dailyGlobalPlacement);
+		prevRank.totalSets += 1;
+		prevRank.rank = getPlayerRank(prevRank.rating, prevRank.dailyRegionalPlacement, prevRank.dailyGlobalPlacement, prevRank.totalSets);
 		prevRank.ratingMu = prediction.mu ?? prevRank.ratingMu;
 		prevRank.ratingSigma = prediction.sigma ?? prevRank.ratingSigma;
+		prevRank.isPredicted = true;
 
 		this.log.info("Handling predicted rank:", prevRank)
 
@@ -516,12 +523,14 @@ export class StatsDisplay {
 		const didWin = Math.random() > 0.5;
 		const ratingChange = (didWin ? 1 : -1) * Math.random() * 500;
 		const newMockRating = Number((currentPlayerRankStats.rating + ratingChange).toFixed(1));
-		const newMockRank = getPlayerRank(newMockRating, 0, 0);
+		const totalSets = Math.max(currentPlayerRankStats.totalSets + 1, SETS_FOR_A_RANK); // made up: always with a rank to look at
+		const newMockRank = getPlayerRank(newMockRating, 0, 0, totalSets);
 		const prevRank = await this.storeCurrentPlayer.getCurrentPlayerCurrentRankStats();
 		const currentPlayerNewRankStats = {
 			...currentPlayerRankStats,
 			rating: newMockRating,
 			rank: newMockRank,
+			totalSets,
 			wins: currentPlayerRankStats.wins + (didWin ? 1 : 0),
 			losses: currentPlayerRankStats.losses + (didWin ? 0 : 1),
 			isMock: true,
@@ -582,9 +591,12 @@ export class StatsDisplay {
 			});
 		}
 
+		// What a win or a loss brings belongs to its own ranked set, not to the match after it.
+		const sameSet = !isNewGame && getGameMode(settings) === 'ranked';
 		return currentPlayers.map((now) => {
 			const known = previousPlayers?.find((prev) => prev.connectCode === now.connectCode);
-			return { ...known, ...now, displayName: now.displayName || known?.displayName, rank: known?.rank } as Player;
+			const rank = known?.rank && !sameSet ? { ...known.rank, predictedRating: undefined } : known?.rank;
+			return { ...known, ...now, displayName: now.displayName || known?.displayName, rank } as Player;
 		});
 	}
 
@@ -593,8 +605,10 @@ export class StatsDisplay {
 		if (settings.isTeams || currentPlayers.some((player) => !player.connectCode)) return;
 		if (!isNewGame && currentPlayers.every((player) => player.rank)) return;
 		const currentPlayer = await this.storeCurrentPlayer.getCurrentPlayer();
-		const newCurrentPlayer = currentPlayers.find((player) => player.connectCode === currentPlayer?.connectCode);
+		const isMe = (player: Player) => player.connectCode === currentPlayer?.connectCode;
+		const newCurrentPlayer = currentPlayers.find(isMe);
 		const mode = getGameMode(settings);
+		const others = Promise.all(currentPlayers.map((player) => (isMe(player) ? undefined : this.api.getPlayerWithRankStats(player)))); // at the same time as mine
 
 		let currentPlayerNewSlippiData: Player | undefined;
 		if (mode === "ranked" && newCurrentPlayer) {
@@ -603,24 +617,27 @@ export class StatsDisplay {
 			await this.storeCurrentPlayer.setCurrentPlayerCurrentRankStats(currentPlayerNewSlippiData?.rank?.current);
 		}
 
-		const ranked = await Promise.all(
-			currentPlayers.map(async (player) => {
-				if (player.connectCode === currentPlayer?.connectCode)
-					return currentPlayerNewSlippiData ?? { ...player, rank: currentPlayer?.rank };
-				return (await this.api.getPlayerWithRankStats(player)) ?? player;
-			}),
-		);
+		const theirs = await others;
+		const ranked: Player[] = currentPlayers.map((player, i) => (isMe(player) ? currentPlayerNewSlippiData ?? { ...player, rank: currentPlayer?.rank } : theirs[i] ?? player));
+		// What a win or a loss brings: only while a ranked set is played, and once both ratings are known.
 		const [one, two] = ranked;
-		if (one?.rank && two?.rank) {
-			one.rank.predictedRating = predictNewRating(one, two);
-			two.rank.predictedRating = predictNewRating(two, one);
-		}
+		const isOpen = mode === 'ranked' && !(settings as GameStartTypeExtended).isReplay && !isSetComplete(this.storeGames.getGameScore(), this.storeLiveStats.getBestOf(mode));
+		const isKnown = isOpen && !!one?.rank?.current && !!two?.rank?.current;
+		for (const player of ranked)
+			if (player.rank) player.rank = { ...player.rank, predictedRating: isKnown ? predictNewRating(player, player === one ? two : one) : undefined };
 		this.storePlayers.setRanks(ranked);
 	}
 
 	private async getGameFiles(): Promise<string[] | undefined> {
 		const re = new RegExp('^.*Game.*\\.slp$');
+		// A game with a folder of its own (Melee Unlocked): first, its game is in there.
+		const own = this.storeDolphin.replayFolder ? await this.getReplayDirs({ rootSlpPath: this.storeDolphin.replayFolder } as SlippiLauncherSettings, './') : [];
+		const slippis = await this.getSlippiFiles();
+		if (!own.length && !slippis) return;
+		return [own, slippis ?? []].flatMap((files) => files.filter((f) => re.test(f)).sort((a, b) => (a > b ? -1 : 1)));
+	}
 
+	private async getSlippiFiles(): Promise<string[] | undefined> {
 		const slippiSettings = this.storeSettings.getSlippiLauncherSettings();
 		this.log.debug('Settings:', slippiSettings);
 
@@ -646,13 +663,7 @@ export class StatsDisplay {
 				.at(0) ?? './'
 			: './';
 
-		const replaysDirContent = await this.getReplayDirs({ ...slippiSettings, rootSlpPath }, subFolder);
-
-		const replayFiles = replaysDirContent
-			.filter((f: string) => re.test(f))
-
-
-		return replayFiles.sort((a, b) => (a > b ? -1 : 1));
+		return this.getReplayDirs({ ...slippiSettings, rootSlpPath }, subFolder);
 	}
 
 	private getReplayDirs = async (slippiLauncherSettings: SlippiLauncherSettings, subFolder: string | undefined) => {
@@ -787,7 +798,7 @@ export class StatsDisplay {
 
 	private enrichPostGameStats(game: SlippiGame | null): StatsTypeExtended | null {
 		if (!game) return null;
-		const stats = nulled(game.getStats());
+		const { stats } = replayStats(game);
 		if (!stats) return null;
 
 		const settings = nulled(game.getSettings());
@@ -935,7 +946,7 @@ export class StatsDisplay {
 			try {
 				const slp = new SlippiGame(file);
 				const settings = slp.getSettings();
-				if (!settings) continue;
+				if (!settings || hasGameBombRain({ settings: nulled(settings) })) continue;
 				const winners = new Set((slp.getGameEnd()?.placements ?? []).filter((pl) => pl.position === 0).map((pl) => pl.playerIndex));
 				const winnerTeam = settings.isTeams ? settings.players.find((p) => winners.has(p.playerIndex))?.teamId : undefined;
 				const last = slp.getLatestFrame();

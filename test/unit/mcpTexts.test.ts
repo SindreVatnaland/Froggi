@@ -40,6 +40,15 @@ describe('what an AI app is told', () => {
 		for (const computer of ['win32', 'darwin', 'linux'] as const) expect(mcpInstructions(computer).length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
 	});
 
+	it('finds an element by the words people say', async () => {
+		const client = await connect();
+		const found = async (filter: string) => (JSON.parse((await read(client, 'list_element_types', { filter })).text) as { name: string }[]).map((e) => e.name);
+		expect(await found('rating change')).toEqual(expect.arrayContaining(['SlippiRankChangeRatingDifference', 'Slippi<Player>RankChangePredictedWinRatingDifference']));
+		expect((await found('prediction')).every((name) => name.includes('Predicted'))).toBe(true);
+		expect(await found('elo')).toEqual(await found('rating'));
+		expect(await found('current player stocks')).toEqual(await found('player 1 stocks'));
+	});
+
 	it('knows the computer: only Windows can show something inside the game', async () => {
 		expect(mcpInstructions('win32')).toContain('Yes: offer to make an overlay');
 		expect(mcpInstructions('darwin')).toMatch(/on macOS\. [\s\S]*Not here: only Windows can do that/);
@@ -57,7 +66,7 @@ describe('what an AI app is told', () => {
 			expect(JSON.parse(no.text)).toMatchObject({ ok: false, supported: false });
 			expect(setOverlayInjection).not.toHaveBeenCalled();
 			Object.defineProperty(process, 'platform', { value: 'win32' });
-			expect(JSON.parse((await read(client, 'set_overlay_injection', { overlayId: 'o', enabled: true })).text)).toMatchObject({ ok: true, inTheGameNow: false, next: expect.stringContaining('Dolphin starts'), comesBackEveryTime: false });
+			expect(JSON.parse((await read(client, 'set_overlay_injection', { overlayId: 'o', enabled: true })).text)).toMatchObject({ ok: true, inTheGameNow: false, next: expect.stringContaining('the game starts'), comesBackEveryTime: false });
 		} finally {
 			Object.defineProperty(process, 'platform', { value: here });
 		}
@@ -67,6 +76,15 @@ describe('what an AI app is told', () => {
 		const { long_description } = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../mcp-extension/manifest.json'), 'utf8'));
 		expect(long_description).toContain('The connection stays on your machine.');
 		expect(long_description).not.toMatch(/nothing leaves/i);
+	});
+
+	it('an AI may write several names as an array: the card gets them as text', async () => {
+		const saveFlow = jest.fn(async (flow) => ({ ok: true, problems: [], flow }));
+		Object.assign(mcpContext, { flowService: { saveFlow, getFlow: () => undefined }, secretService: { list: () => [] } });
+		const position = { x: 0, y: 0 }, card = (id: string, data: object) => ({ id, kind: 'action', position, data });
+		const nodes = [{ id: 't', kind: 'trigger', position, data: { type: 'gameEnd' } }, card('a', { type: 'setHighlightVideo', key: ['game', 'set'], path: '{{clips}}' }), card('b', { type: 'clearValues', keys: ['clips', 'day'] }), card('c', { type: 'list', op: 'shuffle', key: 'day' })];
+		expect((await read(await connect(), 'save_flow', { flow: { name: 'Clips', enabled: false, nodes, edges: [] } })).isError).toBe(false);
+		expect(saveFlow.mock.calls[0][0].nodes.map((n: { data: object }) => n.data)).toEqual([{ type: 'gameEnd' }, { type: 'setHighlightVideo', key: 'game, set', path: '{{clips}}' }, { type: 'clearValues', keys: 'clips, day' }, { type: 'list', op: 'shuffle', key: 'day' }]);
 	});
 
 	const names = async (client: Client) => (await client.listTools()).tools.map((t) => t.name);
@@ -112,7 +130,7 @@ describe('what an AI app is told', () => {
 		expect(text.length).toBeLessThan(10_000);
 		const { flows } = JSON.parse(text);
 		expect(flows[0]).toEqual({ id: 'mine', name: secret.name, enabled: false, cards: 2, when: ['You lose a stock'], and: [], then: ['POST discord.com'], aiNote: 'For the living room' });
-		expect(flows.find((f: { id: string }) => f.id === 'demo-highlights')).toMatchObject({ cards: 128, when: expect.arrayContaining(["Any player's punish ends"]) });
+		expect(flows.find((f: { id: string }) => f.id === 'demo-highlights')).toMatchObject({ cards: 84, when: expect.arrayContaining(["Any player's punish ends"]) });
 	});
 
 	it('names only tools that exist', async () => {

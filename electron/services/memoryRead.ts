@@ -8,7 +8,7 @@ import DolphinMemory from 'dolphin-memory-reader';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
 import { InGameState } from '../../frontend/src/lib/models/enum';
 import { isNil } from 'lodash';
-import { isDolphinRunning } from './../utils/dolphinProcess';
+import { isDolphinRunning } from './../utils/gamePrograms';
 import { MenuState } from '../../frontend/src/lib/models/constants/memoryReadMapper';
 import { ByteSize } from 'dolphin-memory-reader/dist/types/enum';
 
@@ -56,8 +56,7 @@ export class MemoryRead {
 			await this.memory.init();
 		} catch (error) {
 			this.log.error('Failed to initialize memory:', error);
-			this.isReading = false;
-			this.stopMemoryRead();
+			this.searchAgain();
 			return;
 		}
 		this.log.info('Memory Read Initialized');
@@ -73,8 +72,7 @@ export class MemoryRead {
 				this.handleMenuState(this.memory);
 			} catch (err) {
 				this.log.error('Error during memory read interval:', err);
-				this.stopMemoryRead();
-				this.memory = null;
+				this.searchAgain();
 			}
 		}, 64);
 	}
@@ -101,15 +99,18 @@ export class MemoryRead {
 	}
 
 
+	/** Until the next Dolphin connects: other games have no memory to read, and nothing should look for it while they are played. */
 	stopMemoryRead() {
-		this.log.warn('Stopping memory read');
 		this.memory = null;
-		if (this.memoryReadInterval) {
-			clearInterval(this.memoryReadInterval);
-			this.memoryReadInterval = null;
-		}
+		if (this.memoryReadInterval) clearInterval(this.memoryReadInterval);
+		if (this.dolphinProcessInterval) clearInterval(this.dolphinProcessInterval);
+		this.memoryReadInterval = this.dolphinProcessInterval = null;
 		this.isReading = false;
-		this.startProcessSearchInterval();
+	}
+
+	private searchAgain() {
+		this.stopMemoryRead();
+		void this.startProcessSearchInterval();
 	}
 
 	private async startProcessSearchInterval() {

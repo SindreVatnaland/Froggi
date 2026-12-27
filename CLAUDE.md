@@ -64,7 +64,9 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 | `design.md` | the look of every page: colours, text, the shared classes, `Page.svelte`, dialogs, the editor's panels (read it before you touch a page) |
 | `overlays.md` | editor, saving, layers, warnings, edit history + undo, the AI's notes and screenshots, asset packs, .froggi files, fonts, HUD references, demo overlays |
 | `overlay-elements.md` | animation triggers, count animation, controller graphics + conditions, the Player dropdown, remounting |
-| `flows.md` | the WHEN / AND / THEN cards, scenes, timers, lists, formulas, highlights from the replay buffer, Media elements, webhooks, secrets (`{{secret.name}}`), where automation is stored |
+| `flows.md` | the WHEN / AND / THEN cards, scenes, timers, lists, formulas, webhooks, secrets (`{{secret.name}}`), where automation is stored |
+| `highlights.md` | punishes and combos, clips from OBS's replay buffer, "Set media", the Media and Highlight Replay elements, win chance, the Highlights flow, the library of highlights, cleaning up clips |
+| `shared-values.md` | what all flows and overlays share: the person's own values (`{{shared.name}}`) and the ready-made ones (`{{state.me.…}}`: rating, peak, wins, streaks) |
 | `sets-and-striking.md` | who is Player 1, ties, who won, doubles teams, which games count for a set, fight stats, the striking steps, the setup's QR code and phone links |
 | `startgg.md` | start.gg: the token, how often it is asked, sides, what is sent when, the tournament on overlays and in flows |
 | `minigames.md` | Bingo + Iron Man rules and looks, a match in rounds and how it stands in the place of a set, playing with a friend by a short code (ngrok or Tailscale as backup), invites, Discord presence |
@@ -73,9 +75,9 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 | `remote-access.md` | Tailscale / ngrok, the host password, which events a remote device may send or get (read it before adding an event) |
 | `game-history.md` | the replay import and the AI's SQL |
 | `viewer.md` | the replay / live game drawing, camera, KO effects |
-| `injection.md` | asdf-overlay, surfaces, position (Windows) |
+| `injection.md` | which program is the game (Dolphin, Melee Unlocked, added ones), asdf-overlay, surfaces, position (Windows) |
 | `website.md` | landing page, feature pages, screenshots, download counter |
-| `app-shell.md` | menus, links, Buy Me a Coffee, OBS polling, updates, native modules |
+| `app-shell.md` | the start, menus, links, Buy Me a Coffee, OBS polling, updates, native modules |
 
 ## Architecture
 
@@ -83,6 +85,7 @@ Froggi is an Electron + SvelteKit desktop app that reads Slippi (Super Smash Bro
 
 ### Process boundaries
 
+- **Start file** (`electron/start.ts`, "main" in package.json): what Froggi starts with. Shows the updater's window, then loads `main.ts`. Needs only Electron, Node and `electron/update/`, so a broken Froggi can still be updated (`.claude/rules/app-shell.md`)
 - **Electron main** (`electron/main.ts`): bootstraps everything, registers tsyringe DI container, resolves all services after `dom-ready`
 - **Preload** (`electron/preload.ts`): exposes `window.electron` to renderer via `contextBridge` — single `message` channel using JSON payloads
 - **SvelteKit renderer** (`frontend/`): UI, runs in Electron renderer or standalone browser/PWA
@@ -152,7 +155,7 @@ All Electron services use tsyringe `@singleton()` + `@inject()`. Services are re
 
 ### Navigation
 
-**Navigation:** the OBS hub is labelled **Stream** (URLs stay `/obs/...` — OBS browser sources depend on them). Stream → Overlays, Tournament dashboard, OBS connection (`/obs/setup`: status, one-click setup, WebSocket address — the old `/obs/settings/websocket` route is gone), Automation (`/obs/automation`: Scene commands, Controller commands, Flows, Webhooks, Secrets), Tutorial. Back buttons are `components/navigation/BackButton.svelte` (in-app trail from `utils/navHistory.ts`, else the page's parent — add new pages to `PAGES`). QR codes of links to this machine use `QrReveal.svelte` (hidden until clicked, black-on-white); Tailscale (`*.ts.net`) and ngrok URLs render through `SecretUrl.svelte` (hidden until clicked; Copy buttons still copy).
+**Navigation:** the OBS hub is labelled **Stream** (URLs stay `/obs/...` — OBS browser sources depend on them). Stream → Overlays, Tournament dashboard, Highlights (`/obs/highlights`, the library), OBS connection (`/obs/setup`: status, one-click setup, WebSocket address — the old `/obs/settings/websocket` route is gone), Automation (`/obs/automation`: Scene commands, Controller commands, Flows, Webhooks, Values, Secrets), Tutorial. Back buttons are `components/navigation/BackButton.svelte` (in-app trail from `utils/navHistory.ts`, else the page's parent — add new pages to `PAGES`). QR codes of links to this machine use `QrReveal.svelte` (hidden until clicked, black-on-white); Tailscale (`*.ts.net`) and ngrok URLs render through `SecretUrl.svelte` (hidden until clicked; Copy buttons still copy).
 
 ### Keep the MCP server truthful
 
