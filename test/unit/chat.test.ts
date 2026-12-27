@@ -14,7 +14,7 @@ import { chatInstructions, type ChatEvent } from '../../electron/services/chat/e
 import { chatAsText, forHistory, titleOf } from '../../electron/services/chat/history';
 import { install, installCommand } from '../../electron/services/chat/install';
 import { contextFor, effortsOf, eventsOf, lmStudioProblem, lmStudioReader } from '../../electron/services/chat/lmStudio';
-import { addFroggi, openCodeArguments, openCodeEnvironment, openCodeSettings, readModels, readModels2, readOpenCode, refusal, theirSettings, versionOf } from '../../electron/services/chat/openCode';
+import { addFroggi, openCode, openCodeArguments, openCodeEnvironment, openCodeSettings, readModels, readModels2, readOpenCode, refusal, theirSettings, versionOf } from '../../electron/services/chat/openCode';
 import { cleanEnvironment, emptyFolder, findProgram, output, readCmdShim } from '../../electron/services/chat/program';
 import { MCP_INSTRUCTIONS } from '../../electron/services/mcp/instructions';
 import { getNewOverlay } from '../../electron/utils/overlayHandler';
@@ -258,7 +258,7 @@ describe('getting started, also for free', () => {
 		expect(chatInstructions(true, [], false, true)).toContain(rule);
 		expect(chatInstructions(true, [], true, true)).toContain(rule);
 		expect(chatInstructions(true)).not.toContain(rule);
-		expect([['claude', 'claude-haiku-5-5'], ['opencode', 'openrouter/some/chat:free'], ['chatgpt', 'gpt-6-mini'], ['lm-studio', 'qwen-120b']].map(([ai, model]) => isSmallModel(ai as ChatAi, model))).toEqual([true, true, true, true]);
+		expect([['claude', 'claude-haiku-5-5'], ['opencode', 'openrouter/some/chat:free'], ['opencode', 'ollama/llama3.2:3b'], ['chatgpt', 'gpt-6-mini'], ['lm-studio', 'qwen-120b']].every(([ai, model]) => isSmallModel(ai as ChatAi, model))).toBe(true);
 		expect([['claude', 'opus'], ['chatgpt', ''], ['opencode', 'google/gemini-4-pro'], ['opencode', 'a/minimax-m3']].map(([ai, model]) => isSmallModel(ai as ChatAi, model))).toEqual([false, false, false, false]);
 		expect(isSmallModel('chatgpt', '', true)).toBe(true); // a free plan
 	});
@@ -272,6 +272,9 @@ describe('getting started, also for free', () => {
 		if (process.platform === 'win32') return expect(await install("throw 'no internet'", folder)).toBe('no internet');
 		expect(await install('echo "no internet" >&2; exit 6', folder)).toBe('no internet');
 		expect(await install('(exit 6) | cat', folder)).toBe('the installer stopped'); // the download failed, not what came after it
+		const began = Date.now();
+		expect(await install('echo "sleep 3" | bash', folder, 150)).toBe('it took too long'); // also when what it started hangs
+		expect(Date.now() - began).toBeLessThan(2000);
 	});
 });
 
@@ -397,6 +400,12 @@ describe('OpenCode only gets Froggi’s tools', () => {
 		expect(readOpenCode(line({ type: 'error', error: { type: 'provider.auth', message: 'Wrong key' } }))).toEqual([{ type: 'error', text: 'Wrong key' }]);
 	});
 
+	it('asks nothing before a model is picked: each question can cost money', async () => {
+		const heard: ChatEvent[] = [];
+		await openCode.ask({ model: '', text: 'hello', folder: '/nowhere' } as never, (event) => heard.push(event)).done;
+		expect(heard).toEqual([{ type: 'error', text: 'Pick a model for OpenCode first.' }]);
+	});
+
 	it('adds Froggi to OpenCode itself for every folder, in both versions', () => {
 		expect(addFroggi('http://x/y', 1)).toBe('opencode mcp add froggi --url "http://x/y"');
 		expect([2, null, undefined].map((version) => addFroggi('http://x/y', version as 2))).toEqual(Array(3).fill('opencode mcp add froggi --global --url "http://x/y"'));
@@ -405,7 +414,8 @@ describe('OpenCode only gets Froggi’s tools', () => {
 	it('says why version 1 tries again, which only its log does', () => {
 		const log = (message: string, why: string) => `timestamp=2026-12-27T21:12:00.399Z level=ERROR run=08726736 message="${message}" providerID=openrouter mode=primary error.error="${why}"`;
 		expect(refusal(log('stream error', 'AI_APICallError: Rate limit exceeded: free-models-per-day. Add credits to go on'))).toBe('Rate limit exceeded: free-models-per-day.');
-		expect(refusal(log('something else', 'AI_APICallError: No'))).toBeUndefined();
+		expect(refusal(log('failed', 'AI_APICallError: {\\"error\\":{\\"message\\":\\"No credits left\\"}}'))).toBe('No credits left');
+		expect(refusal(log('failed', 'Error: \\"openai/gpt\\" is overloaded'))).toBe('"openai/gpt" is overloaded');
 		expect(refusal('Error: no such model')).toBeUndefined();
 	});
 
@@ -416,7 +426,7 @@ describe('OpenCode only gets Froggi’s tools', () => {
 			model('openrouter/some/chat:free', 'Some Chat (free)'), model('lmstudio/openai/gpt-oss-20b', 'GPT-OSS', { variants: { low: {}, high: {}, thinking: {} } }),
 		].join('');
 		expect(readModels(text, 'lmstudio/openai/gpt-oss-20b')).toEqual([
-			{ id: 'lmstudio/openai/gpt-oss-20b', name: 'GPT-OSS (lmstudio)', efforts: ['low', 'high'] },
+			{ id: 'lmstudio/openai/gpt-oss-20b', name: 'GPT-OSS (lmstudio)', efforts: ['low', 'high'], theirs: true },
 			{ id: 'opencode/paid', name: 'Paid (opencode)', efforts: [] },
 			{ id: 'openrouter/some/chat:free', name: 'Some Chat (openrouter, free)', efforts: [], free: true },
 		]);

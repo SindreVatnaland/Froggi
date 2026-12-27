@@ -6,6 +6,7 @@ import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { Overlay } from '../../frontend/src/lib/models/types/overlay';
 import { blurPixels } from '../../frontend/src/lib/utils/helper';
 import { newElementSize } from '../../frontend/src/lib/utils/overlayElementDefaults';
+import { percentColor } from '../../frontend/src/lib/utils/percentColor';
 
 describe('fillOverlayDefaults (imported overlays)', () => {
 	it('adds missing scenes, scene settings and element payload fields, keeps imported values', () => {
@@ -86,4 +87,12 @@ it('a blur is the same part of the overlay in every size, and nonsense is none',
 	expect(blurPixels(20, 1920, 1080) / 1920).toBeCloseTo(blurPixels(20, 480, 270) / 480);
 	expect([undefined, null, NaN, 'much', {}, -5].map((blur) => blurPixels(blur, 1080, 1920))).toEqual([0, 0, 0, 0, 0, 0]);
 	expect(blurPixels(1e9, 1080, 1920)).toBe(50);
+});
+
+it('a percent gets its color however the two are written: an AI also writes them short or see-through', () => {
+	const at = (startColor: string, endColor: string, percent: number) => percentColor({ startColor, endColor }, percent);
+	expect(at('#ffffff', '#6f1622', 0)).toBe('#ffffff');
+	expect(at('#ffffff', '#6f1622', 999)).toBe('#6f1622');
+	expect(at('#FFD400FF', '#FFD400FF', 120)).toBe('#ffd400'); // was purple
+	expect(at('#fd0', '#fd0f', 120)).toBe('#ffdd00');
 });

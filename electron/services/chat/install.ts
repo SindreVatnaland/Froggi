@@ -9,18 +9,18 @@ const INSTALLERS: Partial<Record<ChatAi, { unix: string; windows?: string }>> = 
 };
 export const installCommand = (ai: ChatAi, windows = WINDOWS): string => INSTALLERS[ai]?.[windows ? 'windows' : 'unix'] ?? '';
 
-const LONGEST_MS = 15 * 60_000;
-
 /** Runs a command from above, exactly as the person sees it beside the button. Gives why it didn't work, '' = installed. */
-export async function install(command: string, cwd: string): Promise<string> {
+export async function install(command: string, cwd: string, longest = 15 * 60_000): Promise<string> {
 	const path = searchPath();
 	// PowerShell writes ten lines about one error: only its sentence. And a shell counts a failed download as done: `pipefail`.
 	const [file, args] = WINDOWS
 		? ['powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `try { ${command} } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`]]
 		: ['/bin/bash', ['-c', `set -o pipefail; ${command}`]];
 	const { done, stop } = run({ file: file as string, before: [], path }, args as string[], { cwd, env: cleanEnvironment({ path }, { CODEX_NON_INTERACTIVE: '1' }) });
-	const slow = setTimeout(stop, LONGEST_MS);
-	const { code, problem } = await done;
-	clearTimeout(slow);
+	// What a shell started goes on without it and keeps its output open, so this doesn't wait for the end.
+	let slow: NodeJS.Timeout;
+	const late = new Promise<Awaited<typeof done>>((resolve) => (slow = setTimeout(() => (stop(), resolve({ code: null, problem: 'it took too long' })), longest)));
+	const { code, problem } = await Promise.race([done, late]);
+	clearTimeout(slow!);
 	return code === 0 ? '' : problem.split('\n').at(-1)?.trim() || 'the installer stopped';
 }

@@ -279,6 +279,19 @@ describe('the chat', () => {
 		expect(seen.status!.install).toBeUndefined();
 	});
 
+	it('never moves somebody to another OpenCode model by itself: each question can cost money', async () => {
+		const { client, seen } = await start();
+		client.emit('ChatPick', 'opencode');
+		await wait();
+		expect([seen.status!.setup, seen.status!.model]).toEqual(['ready', '']); // none of them is their own default
+		client.emit('ChatPick', 'opencode', 'opus');
+		await wait();
+		expect(seen.status!.model).toBe('opus');
+		client.emit('ChatPick', 'opencode', 'opencode/gone-free');
+		await wait();
+		expect(seen.status!.model).toBe('');
+	});
+
 	it('knows a free ChatGPT plan after its first answer: the chat shows it, and the model learns that it is small', async () => {
 		const { client, seen } = await start();
 		client.emit('ChatPick', 'chatgpt');
@@ -622,7 +635,8 @@ describe('an Ask AI card asks', () => {
 		expect(await ask({ ai: 'claude', model: 'haiku' })).toBe('haiku low');
 		expect(await ask({ effort: 'high' })).toBe('opus high');
 		expect(await ask({ model: 'haiku', effort: 'high' })).toBe('haiku low'); // Haiku has no high here
-		expect(await ask({ ai: 'opencode', model: 'gone' })).toBe('opus low'); // the model isn't there any more
+		expect(await ask({ ai: 'chatgpt', model: 'gone' })).toBe('opus low'); // the model isn't there any more
+		expect(await ask({ ai: 'opencode', model: 'gone' })).toBe(' '); // there another one can cost money: OpenCode's engine says to pick one
 		expect(seen.status).toMatchObject({ ai: 'claude', model: 'opus', effort: '' }); // the chat stays as it is
 	});
 

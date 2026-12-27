@@ -1,12 +1,13 @@
+import type { McpApp } from './mcp';
 /** The AIs the chat can use; the person picks one inside the chat. */
 export type ChatAi = 'claude' | 'chatgpt' | 'opencode' | 'lm-studio';
 
 /** `program` = what has to be on this computer. `needs` = the account or plan it takes, `elsewhere` = the free way to it outside the chat (Settings,
  *  "Connect an AI app"): the chat says both when the AI is picked. `keyPage` = where an API key is made (LM Studio needs none), `costPage` =
  *  what it cost, `usagePage` = how much of a plan is used. */
-export const CHAT_AIS: Record<ChatAi, { name: string; program: string; needs: string; elsewhere?: string; installPage: string; keyPage?: string; costPage?: string; usagePage?: string }> = {
+export const CHAT_AIS: Record<ChatAi, { name: string; program: string; needs: string; elsewhere?: { text: string; app: McpApp }; installPage: string; keyPage?: string; costPage?: string; usagePage?: string }> = {
 	claude: {
-		name: 'Claude', program: 'Claude Code', needs: 'Works with a paid Claude plan or an API key.', elsewhere: 'Free account? Use the Claude desktop app', installPage: 'https://code.claude.com/docs/en/setup',
+		name: 'Claude', program: 'Claude Code', needs: 'Works with a paid Claude plan or an API key.', elsewhere: { text: 'Free account? Connect the MCP to Claude Desktop here', app: 'claude-desktop' }, installPage: 'https://code.claude.com/docs/en/setup',
 		keyPage: 'https://platform.claude.com/settings/keys', costPage: 'https://platform.claude.com/cost', usagePage: 'https://claude.ai/settings/usage',
 	},
 	chatgpt: {
@@ -14,7 +15,7 @@ export const CHAT_AIS: Record<ChatAi, { name: string; program: string; needs: st
 		keyPage: 'https://platform.openai.com/api-keys', costPage: 'https://platform.openai.com/usage', usagePage: 'https://chatgpt.com/settings/usage',
 	},
 	opencode: {
-		name: 'OpenCode', program: 'OpenCode', needs: 'Works with the models you connect in OpenCode.', elsewhere: 'Free models? Use OpenCode itself', installPage: 'https://opencode.ai/docs',
+		name: 'OpenCode', program: 'OpenCode', needs: 'Works with the models you connect in OpenCode.', elsewhere: { text: 'Free models? Connect the MCP to OpenCode itself here', app: 'opencode' }, installPage: 'https://opencode.ai/docs',
 	},
 	'lm-studio': { name: 'LM Studio', program: 'LM Studio', needs: 'Free: the model runs on this computer. Small models are limited: small things go best.', installPage: 'https://lmstudio.ai/download' },
 };
@@ -41,10 +42,12 @@ export interface ChatModel {
 	efforts: ChatEffort[];
 	/** Its provider gives it away. */
 	free?: boolean;
+	/** The person's own default in that program. */
+	theirs?: boolean;
 }
 
 /** Too small for big tasks, and it is told to say so before it starts (engine.ts): free ones, those on this computer, and the small ones by their names. */
-export const isSmallModel = (ai: ChatAi, model: string, free = false): boolean => free || ai === 'lm-studio' || /(^|[^a-z])(free|mini|nano|lite|flash|small|haiku)([^a-z]|$)/i.test(model);
+export const isSmallModel = (ai: ChatAi, model: string, free = false): boolean => free || ai === 'lm-studio' || /^(ollama|lmstudio|llama\.cpp)\/|(^|[^a-z])(free|mini|nano|lite|flash|small|haiku)([^a-z]|$)/i.test(model);
 
 export interface ChatStatus {
 	ai: ChatAi;

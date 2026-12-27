@@ -88,8 +88,8 @@ export interface RunOptions {
 	/** null = keep its input open until it is stopped. */
 	input?: string | null;
 	onLine?: (line: string) => void;
-	/** A line it writes about an error. True = dealt with: it isn't why the program stopped. */
-	onProblem?: (line: string) => boolean;
+	/** A line it writes about an error. Gives what of it can be the reason why the program stopped, '' = nothing. */
+	onProblem?: (line: string) => string;
 }
 /** `code` null = it was stopped or never started; `problem` = the end of what it wrote about errors. */
 export interface Result {
@@ -111,7 +111,8 @@ export function run(program: Program, args: string[], { cwd, env, input = '', on
 		child.once('close', (code) => resolve({ code, problem: stripVTControlCharacters(problem).trim() }));
 	});
 	readline.createInterface({ input: child.stderr }).on('line', (line) => {
-		if (!onProblem?.(line)) problem = `${problem}${line}\n`.slice(-2000);
+		const reason = onProblem ? onProblem(line) : line;
+		if (reason) problem = `${problem}${reason}\n`.slice(-2000);
 	});
 	readline.createInterface({ input: child.stdout }).on('line', (line) => onLine?.(line));
 	child.stdin.on('error', () => {}); // it ended before it read everything
@@ -202,7 +203,7 @@ export function askProgram<P extends Program>(
 		running = started;
 		const { code, problem } = await started.done;
 		if (stopped || failed || code === 0) return;
-		const tooOld = /unknown option|unexpected argument|unrecognized/i.test(problem);
+		const tooOld = /unknown option|unexpected argument|unrecognized subcommand/i.test(problem);
 		on({ type: 'error', text: tooOld ? `This ${label} is too old for the chat. Update it and try again.` : problem.split('\n').at(-1) || `${label} stopped without an answer.` });
 	};
 	return {

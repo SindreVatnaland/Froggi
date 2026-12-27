@@ -7,10 +7,11 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { MCP_APP_LABELS, type McpApp, type McpConnection } from '$lib/models/types/mcp';
 	import { electronEmitter, localEmitter, mcpConnections } from '$lib/utils/store.svelte';
+	import { page } from '$lib/utils/pageStore';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	const apps: { value: McpApp; hint: string; action: string }[] = [
-		{ value: 'claude-desktop', hint: '', action: 'Add to Claude Desktop' },
+		{ value: 'claude-desktop', hint: 'Also with a free Claude account', action: 'Add to Claude Desktop' },
 		{ value: 'claude-code', hint: 'Run it in a terminal, then /mcp in Claude Code', action: 'Copy command' },
 		{ value: 'opencode', hint: 'Run it in a terminal, then start opencode', action: 'Copy command' },
 		{ value: 'cursor', hint: '', action: 'Add to Cursor' },
@@ -19,6 +20,11 @@
 		{ value: 'link', hint: 'The address with its token', action: 'Copy link' },
 	];
 	let app: McpApp = $state('claude-desktop');
+	/** The chat sent the person here for this app (ChatSetup.svelte). */
+	let asked = $derived($page.url.searchParams.get('connect'));
+	watch(() => asked, (now) => {
+		app = apps.find((a) => a.value === now)?.value ?? app;
+	});
 	let selected = $derived(apps.find((a) => a.value === app) ?? apps[0]);
 
 	let copied = $state(false);
@@ -69,7 +75,7 @@
 	});
 </script>
 
-<div class="row wrap">
+<div class="row wrap" class:asked={asked === app} id="connect-ai-app">
 	<span class="grow"><b>Connect an AI app</b>{#if selected.hint}<span class="note">{selected.hint}</span>{/if}</span>
 	<select class="field" aria-label="AI app" bind:value={app}>
 		{#each apps as a}
@@ -95,5 +101,6 @@
 
 <style>
 	.app { padding-left: 1.75rem; }
+	.asked { scroll-margin-top: 6rem; border-left: 0.25rem solid var(--accent-color); background: var(--tint-color); }
 	b .note { font-weight: 400; }
 </style>

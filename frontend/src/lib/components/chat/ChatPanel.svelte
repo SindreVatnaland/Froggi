@@ -250,6 +250,8 @@
 	let status = $derived($chatStatus);
 	let ai = $derived(CHAT_AIS[status?.ai ?? 'claude']);
 	let ready = $derived(status?.setup === 'ready');
+	/** OpenCode's models can cost money for each question, so none is picked by itself (chatService.ts). */
+	let unpicked = $derived(ready && status?.ai === 'opencode' && !status.model);
 	let question = $derived($chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open'));
 	watch(() => (!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0), waits.set);
 	let efforts = $derived(status?.models.find((m) => m.id === status?.model)?.efforts ?? []);
@@ -466,15 +468,16 @@
 					<button class="btn-quiet tabular-nums" type="button" title={limit ? `${limit.name}: ${used} used` : 'What this chat has cost'} onclick={() => (sheet = sheet === 'usage' ? null : 'usage')}>{used}</button>
 				{/if}
 				<span class="flex-1"></span>
-				{#if status && status.models.length > 1}
+				{#if status && (status.models.length > 1 || unpicked)}
 					<span class="pick" title={status.models.find((m) => m.id === status?.model)?.name}>
 						<select aria-label="Model" value={status.model} onchange={pickModel} bind:this={modelPicker}>
+							{#if unpicked}<option value="" disabled>Pick a model</option>{/if}
 							{#each status.models as { id, name }}<option value={id}>{name}</option>{/each}
 						</select>
 						<ChevronDown size={14} />
 					</span>
 				{/if}
-				{#if ready && status?.free}<span class="tag" title="Free models are limited: small things go best">Free</span>{/if}
+				{#if ready && status?.free}<span class="tag" title="Free models are limited: small things go best{status.ai === 'opencode' ? '. Some keep what you write' : ''}">Free</span>{/if}
 				{#if status && efforts.length}
 					<span class="pick shrink-0" title="More effort: it thinks longer and uses more">
 						<select aria-label="Effort" value={status.effort} onchange={pickEffort} bind:this={effortPicker}>

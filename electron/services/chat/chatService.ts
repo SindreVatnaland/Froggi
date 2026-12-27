@@ -98,7 +98,7 @@ export class ChatService {
 			const { setup, models } = ai === this.ai ? { setup: this.found, models: this.models } : await this.atHand(ai);
 			const missing = aiMissing(ai, setup);
 			if (missing) throw new Error(`${missing}. Open the chat in Froggi to set it up`);
-			const model = models.find((m) => m.id === wish.model) ?? models.find((m) => m.id === this.picked(ai, models).model);
+			const model = models.find((m) => m.id === wish.model) ?? (wish.model && ai === 'opencode' ? undefined : models.find((m) => m.id === this.picked(ai, models).model)); // as in `picked`
 			return { ai, ...this.access(ai), model: model?.id ?? '', effort: effortOf(model?.efforts ?? [], wish.effort) };
 		});
 		this.prepareFolder();
@@ -168,7 +168,10 @@ export class ChatService {
 
 	/** What is picked for an AI, out of the models it has now. */
 	picked(ai: ChatAi, models: ChatModel[]): { model: string; effort: ChatEffort | '' } {
-		const model = models.find((m) => m.id === this.store.get(`chat.models.${ai}`)) ?? models[0];
+		const wish = this.store.get(`chat.models.${ai}`);
+		// OpenCode's models can cost money for each question: only the person's own default is used without being picked, and nothing takes the place of a pick that is gone.
+		const standard = ai === 'opencode' ? models.find((m) => m.theirs && !wish) : models[0];
+		const model = models.find((m) => m.id === wish) ?? standard;
 		const effort = this.store.get(`chat.efforts.${ai}`);
 		return { model: model?.id ?? '', effort: model?.efforts.find((e) => e === effort) ?? '' };
 	}
@@ -247,7 +250,7 @@ export class ChatService {
 		this.installs.set(ai, { running: false, problem });
 		if (ai !== this.ai) return;
 		await this.check();
-		if (problem || !this.installer) return;
+		if (!this.installer || this.installs.get(ai)!.problem) return;
 		this.installs.set(ai, { running: false, problem: "it is installed, but Froggi doesn't see it yet. Close Froggi and open it again" });
 		this.sendStatus();
 	}
@@ -298,6 +301,7 @@ export class ChatService {
 	private look(ai: ChatAi): Promise<Pick<AiAtHand, 'setup' | 'models'>> {
 		return ENGINES[ai].check(this.access(ai)).catch((err) => {
 			this.log.warn(`Check of ${ai} failed:`, err);
+			if (!this.installs.get(ai)?.running) this.installs.set(ai, { running: false, problem: `${CHAT_AIS[ai].program} didn't start: ${err?.message ?? err}` });
 			return { setup: 'not-installed' as const, models: [] };
 		});
 	}
@@ -408,10 +412,12 @@ export class ChatService {
 	private async signIn() {
 		const engine = ENGINES[this.ai];
 		if (this.signingIn || !engine.signIn) return;
-		const signingIn = (this.signingIn = engine.signIn(this.access(this.ai)));
+		const { ai } = this;
+		const signingIn = (this.signingIn = engine.signIn(this.access(ai)));
 		this.sendStatus();
 		await signingIn.done;
 		this.signingIn = null;
+		this.store.delete(`chat.usage.${ai}` as never); // maybe another account
 		void this.check();
 	}
 

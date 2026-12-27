@@ -81,7 +81,7 @@ export class FlowQuestions {
 		this.running = ENGINES[ai].ask({ ...access, rules, text, servers: [], conversation: null, token: '' }, (event) => {
 			if (event.type === 'start') isAnswer = event.kind === 'text';
 			else if (event.type === 'words' && isAnswer) words += event.text;
-			else if (event.type === 'usage') this.store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now() });
+			else if (event.type === 'usage') this.store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now(), ...(event.free && { free: true }) });
 			else if (event.type === 'error') problem ||= event.text;
 			else if (event.type === 'unsafe' || event.type === 'tool') stop(`Stopped: ${name} has tools it should not have here (${event.type === 'tool' ? event.name : event.what}). Please report this under Settings, Feedback`);
 		});

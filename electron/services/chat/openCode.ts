@@ -7,9 +7,9 @@ import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type Ch
 import { askProgram, cleanEnvironment, emptyFolder, findPrograms, output, run, type Program } from './program';
 
 /**
- * OpenCode = the person's own OpenCode, started once per message. It brings the models they set up there: its free
- * ones, keys and sign-ins they made with /connect, their own providers (Ollama and the like). Its settings folder is
- * Froggi's own, so their plugins, MCP servers, agents and rules stay out; only their providers come along. Its own
+ * OpenCode = the person's own OpenCode, started once per message. It brings the models they set up there:
+ * keys and sign-ins they made with /connect, their own providers (Ollama and the like). Its own free ones are left out
+ * (`onlyInOpenCode`). Its settings folder is Froggi's own, so their plugins, MCP servers, agents and rules stay out; only their providers come along. Its own
  * tools are denied, Froggi's allowed (test/unit/chat.test.ts). A Claude plan can't be used there (Anthropic's rule).
  *
  * Version 2 is used when it is on this computer, else version 1. They share the command, not their settings.
@@ -109,7 +109,7 @@ const asModel = (id: string, name: string, provider: string, efforts: string[]):
 /** OpenCode's own free models only answer with OpenCode's own tools (commands, files), and the chat never has those: "Free models work in OpenCode"
  *  (both versions, tried 2026-12-27). They work in OpenCode's own window with Froggi connected (Settings). */
 const onlyInOpenCode = (provider: string, price: number | undefined) => provider === 'opencode' && !price;
-const theirsFirst = (models: ChatModel[], preferred?: string) => models.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+const theirsFirst = (models: ChatModel[], preferred?: string) => models.map((m) => (m.id === preferred ? { ...m, theirs: true } : m)).sort((a, b) => Number(!!b.theirs) - Number(!!a.theirs));
 
 /** Version 1, `opencode models --verbose`: a "provider/model" line, then that model as JSON. Their default model comes first. */
 export function readModels(text: string, preferred?: string): ChatModel[] {
@@ -174,7 +174,10 @@ export function readOpenCode(line: string): ChatEvent[] {
 }
 
 /** Version 1 says nothing while it tries again (a limit, no internet), only its log does. */
-export const refusal = (logLine: string): string | undefined => (logLine.includes('message="stream error"') ? /error\.error="(?:\w+: )?([^"]+)/.exec(logLine)?.[1].split(/(?<=[.!?]) /)[0].slice(0, 160) : undefined);
+export function refusal(logLine: string): string | undefined {
+	const said = /error\.error="(?:\w+: )?((?:\\.|[^"\\])+)/.exec(logLine)?.[1].replace(/\\(.)/g, '$1');
+	return (said && (/"message": ?"([^"]+)/.exec(said)?.[1] ?? said))?.split(/(?<=[.!?]) /)[0].slice(0, 160);
+}
 
 /** Version 2 wherever it is installed, else version 1. */
 async function findOpenCode(folder: string): Promise<(Program & { version: Version | null }) | null> {
@@ -264,14 +267,18 @@ export const openCode: ChatEngine = {
 
 	ask(question, on) {
 		const { folder, text: input } = question;
+		if (!question.model) {
+			on({ type: 'error', text: 'Pick a model for OpenCode first.' });
+			return { done: Promise.resolve(), stop: () => {} };
+		}
 		const token = { [TOKEN_VARIABLE]: question.token };
 		let server: Server | null = null;
 		let asked = false;
 		let refused = 0;
 		const onProblem = (line: string) => {
 			const why = refusal(line);
-			if (why && ++refused === 2) [{ type: 'start', kind: 'note' } as const, { type: 'words', text: `Trying again: ${why}` } as const].forEach(on);
-			return line.startsWith('timestamp=');
+			if (why && line.includes('message="stream error"') && ++refused === 2) [{ type: 'start', kind: 'note' } as const, { type: 'words', text: `Trying again: ${why}` } as const].forEach(on);
+			return why ?? (line.startsWith('timestamp=') ? '' : line);
 		};
 		const prepare = async ({ version, ...program }: Program & { version: Version | null }) => {
 			if (!version) throw new Error('The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.');

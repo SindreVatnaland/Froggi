@@ -9,6 +9,7 @@
 	let { status, turnOn, saveKey, openPage }: { status: ChatStatus; turnOn: () => void; saveKey: (key: string) => void; openPage: (page?: string) => void } = $props();
 	let ai = $derived(CHAT_AIS[status.ai]);
 	let old = $derived(status.setup === 'unsupported');
+	let tooOld = $derived(ai.program === 'OpenCode' ? 'The chat works with OpenCode 2 (2.5 or newer) and OpenCode 1.' : `The ${ai.program} on this computer is too old for the chat.`);
 	let key = $state('');
 	let copied = $state(false);
 
@@ -27,7 +28,7 @@
 	<p class="font-bold">Connect {ai.name}</p>
 	<p>{ai.needs}</p>
 	{#if status.setup === 'not-installed' || old}
-		<p>{old ? `The ${ai.program} on this computer is too old for the chat.` : ai.name === ai.program ? 'It has to be on this computer.' : `It answers through ${ai.program} on this computer.`}</p>
+		<p>{old ? tooOld : ai.name === ai.program ? 'It has to be on this computer.' : `It answers through ${ai.program} on this computer.`}</p>
 		{#if status.install}
 			{@const { command, running, problem } = status.install}
 			<button class="btn btn-main" disabled={running} onclick={() => $electronEmitter.emit('ChatInstall')}>{running ? 'Installing' : old ? 'Update' : 'Install'} {ai.program}</button>
@@ -67,7 +68,7 @@
 		</form>
 		{#if ai.keyPage}<button class="btn-quiet" onclick={() => openPage(ai.keyPage)}>Get an API key</button>{/if}
 	{/if}
-	{#if ai.elsewhere}<a class="btn-quiet" href="/settings#ai-assistant">{ai.elsewhere}</a>{/if}
+	{#if ai.elsewhere}<a class="btn-quiet" href="/settings?connect={ai.elsewhere.app}#connect-ai-app">{ai.elsewhere.text}</a>{/if}
 {/if}
 
 <style>
