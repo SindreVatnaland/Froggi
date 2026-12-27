@@ -7,7 +7,8 @@ import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { scopedLog } from '../utils/logger';
 import { App } from 'electron';
 import { ElectronFroggiStore } from './store/storeFroggi';
-import { configureUpdateFeed, releaseDownloadUrl } from '../update/updateFeed';
+import { configureUpdateFeed, keepAppImage, releaseDownloadUrl } from '../update/updateFeed';
+import { readNotes } from '../update/startFiles';
 
 @singleton()
 export class AutoUpdater {
@@ -40,6 +41,7 @@ export class AutoUpdater {
 		autoUpdater.autoRunAppAfterInstall = true;
 		autoUpdater.autoDownload = false;
 		autoUpdater.disableDifferentialDownload = true;
+		keepAppImage(autoUpdater);
 		this.log.verbose('Current Version:', autoUpdater.currentVersion);
 		this.messageHandler.sendMessage('AutoUpdaterVersion', autoUpdater.currentVersion.version);
 
@@ -57,6 +59,8 @@ export class AutoUpdater {
 		});
 
 		autoUpdater.on('update-available', (info: UpdateInfo) => {
+			// It was here before and didn't open: somebody went back from it.
+			if (readNotes(this.app.getPath('userData')).broken.includes(info.version)) return this.handleUpdateNotAvailable();
 			this.log.verbose(`Update Available: ${info.version}`);
 			this.messageHandler.sendMessage(
 				'Notification',
@@ -135,7 +139,7 @@ export class AutoUpdater {
 
 	/** Re-pick the update feed before each check (a release may have finished building meanwhile). */
 	private async withFeed<T>(check: () => Promise<T>): Promise<T> {
-		await configureUpdateFeed(autoUpdater.allowPrerelease, this.log);
+		await configureUpdateFeed(autoUpdater, autoUpdater.allowPrerelease, this.log);
 		return check();
 	}
 

@@ -9,12 +9,45 @@ export const appTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'list',
-				text: 'Check in this order (nothing is written to the error log for these, so diagnose_errors will not show them; read_recent_logs with search "Dolphin" shows whether Dolphin was found and reached "Connection State: CONNECTED"):',
+				text: 'Check in this order (nothing is written to the error log for these, so diagnose_errors will not show them; read_recent_logs with search "Slippi" shows "Game found" and "Connected to"):',
 				items: [
-					'Dolphin started outside Slippi Launcher (a standalone Dolphin, an old shortcut, or opening the .app/.exe directly): Froggi can find and connect to the process, but that Dolphin does not send Slippi game data. Fix: close Dolphin and start it from Slippi Launcher (Play / Watch). The log then shows "Dolphin Found" and "Connection State: CONNECTED", and game start appears when a game begins.',
+					'Dolphin started outside Slippi Launcher (a standalone Dolphin, an old shortcut, or opening the .app/.exe directly): Froggi can find and connect to the process, but that Dolphin does not send Slippi game data. Fix: close Dolphin and start it from Slippi Launcher (Play / Watch). The log then shows "Game found" and "Connected to", and game start appears when a game begins.',
 					'Replay folder: post-game stats and rank changes are read from the replays. If Slippi Launcher → Settings → Replays points at a folder that does not exist (on Windows often OneDrive\\Documents\\Slippi instead of Documents\\Slippi), live data works but post-game stats do not. Set the real folder and restart Froggi.',
 					'Still nothing: restart Dolphin from Slippi Launcher after Froggi is open, then start a game (menus alone send no game data).',
 				],
+			},
+		],
+	},
+	{
+		id: 'melee-not-found',
+		title: "My Melee isn't found",
+		category: 'app',
+		summary: "Froggi finds Slippi's Dolphin and Melee Unlocked by itself. Any other Melee is added once: Settings → Game → Add a game.",
+		blocks: [
+			{
+				type: 'list',
+				text: 'In this order:',
+				items: [
+					'Start the game itself. A launcher alone is not the game.',
+					'Settings → Game shows what Froggi looks for. "Connected": everything works. "Open": the program runs, and in Dolphin Melee is not started yet.',
+					'It is not in the list: "Add a game", then click its window. Froggi remembers the program and looks for it from then on. "Remove" takes it out again. The AI can do it too: list_open_programs, ask which one is their game, then set_game_program.',
+					'"Shares no live data": this game tells other programs nothing, so there is no score, no stats and no flows from it. On Windows overlays without live values (Twitch chat, a picture, a web page) can still be shown in it.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'What each Melee shares:',
+				items: [
+					"Slippi's Dolphin, started from Slippi Launcher: everything. Controller buttons as a trigger work only here (Windows).",
+					'Melee Unlocked: score, stats and flows, as long as spectating is on in its settings (it is from the start). In its YouGame modes since version 1.0.73, so update an older one. With compressed replays (.slpz) there are no stats after the game: turn that off in its launcher.',
+					'melee-pc (melee.exe): nothing. Added as a game, it can show overlays without live values on Windows.',
+					'One game at a time: Froggi stays with the one it found until that one closes.',
+					'In flows "Dolphin connects or disconnects" means whichever game is connected.',
+				],
+			},
+			{
+				type: 'note',
+				text: 'Only for games without anti-cheat: to show an overlay in a game, Froggi loads something into it.',
 			},
 		],
 	},
@@ -79,7 +112,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'Overlay editor: build custom HUDs from elements you drag and resize on a canvas',
 					'OBS integration: connect via obs-websocket, embed overlays as browser sources, automate scene switching',
-					'Overlays inside the game (Windows only): an overlay on top of the Dolphin window, not just in OBS',
+					'Overlays inside the game (Windows only): an overlay on top of the game, not just in OBS',
 					'Minigames: Bingo and Iron Man, alone, with two at one computer (Iron Man), or online with a friend by a short code',
 					'Remote access: Tailscale or ngrok let you reach Froggi from outside your local network',
 					'Game history: your replays in a local database the AI assistant can query (records, matchups, tech skill; Settings → Game history)',
@@ -97,11 +130,53 @@ export const appTopics: ContentTopic[] = [
 		blocks: [
 			{
 				type: 'paragraph',
-				text: 'Froggi runs on Windows, macOS, and Linux. Two things only work on Windows: showing an overlay inside the Dolphin game window (see "show-inside-the-game", also for what to do instead), and controller buttons as a trigger. Everything else works on all three: overlays in OBS, minigames, remote access, flows and the AI chat.',
+				text: 'Froggi runs on Windows, macOS, and Linux. Two things only work on Windows: showing an overlay inside the game window (see "show-inside-the-game", also for what to do instead), and controller buttons as a trigger (only with Slippi\'s Dolphin). Everything else works on all three: overlays in OBS, minigames, remote access, flows and the AI chat.',
 			},
 			{
 				type: 'note',
 				text: '"Overlays in the game do not work on this computer" on Windows: the part of Froggi that draws in the game did not load. The log has the reason (read_recent_logs, or main.log); often an antivirus blocks the file.',
+			},
+		],
+	},
+	{
+		id: 'updates',
+		title: 'Updating Froggi, and when it doesn\'t open',
+		category: 'app',
+		summary: 'Froggi looks for a new version when it starts. When a version doesn\'t open, the first window offers one that works: a newer one, or back to the last one that opened on this computer.',
+		blocks: [
+			{
+				type: 'list',
+				text: 'A new version:',
+				items: [
+					'When Froggi starts, a small window looks for one. "Update" gets it, installs it and opens Froggi again. "Not now" opens the version you have',
+					'While Froggi is open, the version in the left bar becomes a button: Update, then Install. Settings has the same button in the row "Version"',
+					'Betas come more often: Settings → "Get beta releases"',
+					'Without internet, or when no answer comes, Froggi opens by itself after a few seconds',
+				],
+			},
+			{
+				type: 'list',
+				text: '"Froggi didn\'t open": the small window came back, because the last start failed. It offers what helps:',
+				items: [
+					'"Update" when a newer version is out',
+					'"Go back" when there is none: to the last version that opened on this computer. The one that didn\'t open isn\'t offered again, the next one is',
+					'"Open Froggi" tries the same version once more, for example after a power cut',
+					'"Download page" has all versions, to install one by hand',
+					'"Froggi can\'t open yet" names a port that another program uses: close that program or restart the computer. The version is fine',
+					'"Move Froggi to your Applications folder first": on a Mac, Froggi can\'t update itself where it was downloaded',
+				],
+			},
+			{
+				type: 'paragraph',
+				text: 'Before it goes back, Froggi copies the settings, overlays and game history: an older version removes what it doesn\'t know yet. The copy lies beside Froggi\'s own folder and is called froggi-backup, with the version and the date (Windows: %APPDATA%, macOS: ~/Library/Application Support, Linux: ~/.config). Froggi never deletes it.',
+			},
+			{
+				type: 'paragraph',
+				text: '"Froggi started with new settings": the settings file could not be read. Froggi put it aside in its folder as config.broken with the date. Overlays and game history are in other files and are still there.',
+			},
+			{
+				type: 'note',
+				text: 'On Linux, Froggi can only update itself when it was started from the AppImage.',
 			},
 		],
 	},
@@ -183,7 +258,7 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Turn on "Read & explain" in Settings → AI assistant (and "Allow edits" if it may change things), then pick your app and press its button. Each button makes a new token (that app\'s own access) and puts it in for you:',
 				items: [
-					'Claude Desktop: "Add to Claude Desktop" installs the local Froggi extension (.mcpb) with its token inside; nothing to paste, nothing leaves this computer',
+					'Claude Desktop: "Add to Claude Desktop" installs the local Froggi extension (.mcpb) with its token inside; nothing to paste, and the connection stays on this computer',
 					'Claude Code: "Copy command" copies a `claude mcp add` command with the token in the address (it first removes an older froggi entry; "No MCP server named froggi" there is fine). Run it in a terminal, then /mcp',
 					'Cursor / VS Code: opens the app and asks you to confirm adding the Froggi server',
 					'Other app: "Copy config" copies the server config (HTTP URL with the token) to paste into any app that supports MCP',
@@ -207,6 +282,10 @@ export const appTopics: ContentTopic[] = [
 			{
 				type: 'note',
 				text: 'The assistant keeps short notes for itself on the overlays, elements and flows it builds or changes (what they are for, what you asked for) so it understands them next time. They are hidden in Froggi and travel with exported overlays and flows. Ask it to show or change them.',
+			},
+			{
+				type: 'note',
+				text: 'In Claude Desktop, and other apps that can show it, an overlay appears in the conversation as a picture that keeps itself up to date. "Open live preview" opens it in your browser with its animations, "Open in editor" opens Froggi\'s editor there. Claude asks before it opens a link. Both work on this computer.',
 			},
 			{
 				type: 'note',
@@ -236,7 +315,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'Ask the assistant things like "what is my record vs ABC#123 in friendlies", "which matchup do I lose most in ranked", "how is my L-cancel rate this month", "my best stage as Falco". It reads the history with read-only queries (get_game_history_schema → query_game_history); with edits allowed it can also start or stop an import (import_replays). Doubles games are included: stocks, KOs, damage, tech skill and inputs per player; punish / neutral stats are singles-only (Slippi computes them for two players).',
+				text: 'Ask the assistant things like "what is my record vs ABC#123 in friendlies", "which matchup do I lose most in ranked", "how is my L-cancel rate this month", "my best stage as Falco". It reads the history with read-only queries (get_game_history_schema → query_game_history); with edits allowed it can also start or stop an import (import_replays). Doubles games are included: stocks, KOs, damage, tech skill and inputs per player; punish / neutral stats are singles-only (Slippi computes them for two players). Every game says what it was: a game, a tie, the tiebreaker that settled it, a sudden death or a warm-up.',
 			},
 			{
 				type: 'paragraph',

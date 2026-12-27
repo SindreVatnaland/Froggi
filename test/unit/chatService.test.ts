@@ -203,10 +203,11 @@ describe('the chat', () => {
 	});
 
 	it('the AI can look into other chats, not the open one, and only Froggi’s own chat can', async () => {
-		const { say, client, tokens } = await start();
+		const { say, client, tokens, history } = await start();
 		await say('Make a stock counter', 'Done, it pops.');
 		client.emit('ChatNew');
 		const { token } = await say('What did we do yesterday?', 'Let me look.', 'c2');
+		await history(); // stored
 		const chat = mcpContext.chatService!;
 		expect((await chat.otherChats()).map((c) => c.title)).toEqual(['Make a stock counter']);
 		expect(await chat.otherChats('POPS counter')).toHaveLength(1);

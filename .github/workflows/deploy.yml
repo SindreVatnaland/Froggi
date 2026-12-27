@@ -128,7 +128,11 @@ jobs:
 
             - name: Test
               if: runner.os == 'Linux'
-              run: npm run test
+              # Electron's program first, and once: with --ignore-scripts it isn't there yet, and the test
+              # workers would all fetch it at the same moment.
+              run: |
+                  node node_modules/electron/install.js || node node_modules/electron/install.js
+                  npm run test
 
             - name: build
               run: npm run build
@@ -144,6 +148,18 @@ jobs:
                   # Public lobby invites + Discord Rich Presence app id. Empty if unset.
                   DISCORD_PUBLIC_GAME_WEBHOOK: ${{ secrets.DISCORD_PUBLIC_GAME_WEBHOOK }}
                   DISCORD_FROGGI_CLIENT_ID: ${{ secrets.DISCORD_FROGGI_CLIENT_ID }}
+
+            # Before anybody can download it: Froggi has to open on Windows and Linux, and Windows has to be able to name its programs (that is how Slippi's Dolphin is found).
+            - name: Froggi opens (Windows)
+              if: runner.os == 'Windows'
+              run: |
+                  npx jest gamePrograms
+                  if ($LASTEXITCODE) { exit 1 }
+                  node scripts/ci/opens.mjs dist/win-unpacked/Froggi.exe "$env:APPDATA/froggi/main.log"
+
+            - name: Froggi opens (Linux)
+              if: runner.os == 'Linux'
+              run: xvfb-run -a node scripts/ci/opens.mjs dist/linux-unpacked/Froggi "$HOME/.config/froggi/main.log" --no-sandbox
 
             - uses: softprops/action-gh-release@v1
               env:

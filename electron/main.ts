@@ -2,10 +2,7 @@ import 'reflect-metadata';
 import { app, BrowserWindow, dialog, IpcMain, ipcMain, Menu, nativeImage, Tray, Notification, powerSaveBlocker, session, shell } from 'electron';
 import contextMenu from 'electron-context-menu';
 import { container } from 'tsyringe';
-import getAppDataPath from 'appdata-path';
-import log from 'electron-log';
 import type { ElectronLog } from 'electron-log';
-import serve from 'electron-serve';
 import windowStateManager from 'electron-window-state';
 import path from 'path';
 import os from 'os';
@@ -26,18 +23,21 @@ import { FileHandler } from './services/fileUpload';
 import { BACKEND_PORT, VITE_PORT } from '../frontend/src/lib/models/const';
 import { FrontendLogger } from './services/frontendLogger';
 import { createBackgroundNotification, createErrorNotification } from './utils/notifications';
+import { muteFrames } from './utils/muteFrames';
 import { SqliteOverlay } from './services/sqlite/sqliteOverlay';
 import { SqliteOverlayHistory } from './services/sqlite/sqliteOverlayHistory';
 import { ElectronCurrentPlayerStore } from './services/store/storeCurrentPlayer';
 import { ElectronRouteStore } from './services/store/storeRoute';
 import { McpServerService } from './services/mcp/mcpServerService';
 import { PacketCapture } from './services/packetCapture';
-import { performUpdate } from './update/updateWindow';
+import { beforeReady } from './update/early';
+import { putAsideBrokenSettings } from './update/startFiles';
 import { ElectronSettingsStore } from './services/store/storeSettings';
 import { ElectronSetService } from './services/setService';
 import { NgrokService } from './services/ngrokService';
 import { ElectronWebhookStore } from './services/store/storeWebhook';
 import { SecretService } from './services/secretService';
+import { SharedValuesService } from './services/sharedValues';
 import { WebhookService } from './services/webhookService';
 import { ActionStateService } from './services/actionStateService';
 import { ErrorReporter, reportStartupError } from './services/errorReporter';
@@ -54,55 +54,22 @@ import { HistoryService } from './services/history/historyService';
 import { ChatService } from './services/chat/chatService';
 import { TwitchChatService } from './services/twitchChatService';
 
-let mainLog: ElectronLog = log
+// What has to happen before Electron is ready. start.ts did it already, except when main.ts is started by itself (tests).
+const early = beforeReady();
+const { dev, log } = early;
+const mainLog: ElectronLog = log;
 let isQuitting = false;
 
-function setLoggingPath(log: ElectronLog, appName: string, dev: boolean): ElectronLog {
-	try {
-		const appDataPath = getAppDataPath(appName);
-		log.transports.file.resolvePath = () => path.join(`${appDataPath}/main.log`);
-
-		// File: full detail in dev, trim verbose/debug noise in production.
-		log.transports.file.level = dev ? 'verbose' : 'info';
-		// Console: visible while developing, off in packaged builds.
-		log.transports.console.level = dev ? 'debug' : false;
-
-		// Scope label so every line shows which service emitted it.
-		// Padded to a fixed width so columns line up in the log file.
-		log.scope.labelPadding = 14;
-
-		// [HH:MM:SS.mmm] [level] [scope] message
-		const fileFormat = '[{y}-{m}-{d} {h}:{i}:{s}.{ms}] [{level}] {scope} {text}';
-		const consoleFormat = '{h}:{i}:{s}.{ms} {scope} {text}';
-		log.transports.file.format = fileFormat;
-		log.transports.console.format = consoleFormat;
-
-		// Keep the log file from growing without bound (5 MB → rotates to .old).
-		log.transports.file.maxSize = 5 * 1024 * 1024;
-	} catch (err) {
-		log.error(err);
-	}
-
-	return log;
-}
-
 try {
-	const dev = !app.isPackaged;
-	// Dev only: FROGGI_PROFILE=<name> runs on its own, fresh data folder (settings, database, logs) — the site
-	// screenshots (scripts/site/screenshots.mjs) use FROGGI_PROFILE=site so no personal setup can show up.
-	const profile = dev ? (process.env.FROGGI_PROFILE ?? '').replace(/[^a-z0-9-]/gi, '') : '';
-	const appName = dev ? (profile ? `Electron-${profile}` : "Electron") : "froggi";
-	if (profile) app.setPath('userData', getAppDataPath(appName));
-	mainLog = setLoggingPath(log, appName, dev);
-	mainLog.info('Starting app');
-	handleMultipleInstances();
-
 	const isMac = os.platform() === 'darwin';
 	const isWindows = os.platform() === 'win32';
 	const isLinux = os.platform() === 'linux';
 	mainLog.info('mac:', isMac, 'win:', isWindows, 'linux', isLinux);
 
+	const brokenSettings = putAsideBrokenSettings(app.getPath('userData'));
 	const store = new Store(migrateStore(log));
+	// Which versions this person gets was in there too.
+	if (brokenSettings && app.getVersion().includes('-')) store.set('settings.froggi.betaOptIn', true);
 
 	const slpParser = new SlpParser();
 	const slpStream = new SlpStream();
@@ -112,7 +79,6 @@ try {
 	localEmitter.setMaxListeners(30);
 	clientEmitter.setMaxListeners(30);
 
-	const serveURL = serve({ directory: 'build' });
 	const port = dev ? `${VITE_PORT}` : `${BACKEND_PORT}`;
 
 	let mainWindow: BrowserWindow;
@@ -123,9 +89,6 @@ try {
 	// via the protocol on macOS), so queue it and flush once LobbyService is resolved.
 	let servicesReady = false;
 	let pendingDeepLink: string | null = null;
-
-	app.commandLine.appendSwitch("disable-background-timer-throttling")
-	app.commandLine.appendSwitch('disable-renderer-backgrounding')
 
 	// Register the froggi:// protocol so public-invite deep links open the app.
 	if (process.defaultApp && process.argv.length >= 2) {
@@ -174,6 +137,7 @@ try {
 		});
 
 		const mainWindow = new BrowserWindow({
+			show: !early.shown, // the updater's window stays until this one has something to show
 			backgroundColor: 'whitesmoke',
 			titleBarStyle: 'default',
 			minHeight: 600,
@@ -195,12 +159,13 @@ try {
 		const menu = Menu.buildFromTemplate(createMenu());
 		Menu.setApplicationMenu(menu);
 
-		windowState.manage(mainWindow);
-
 		mainWindow.once('ready-to-show', () => {
 			mainWindow.show();
 			mainWindow.focus();
+			windowState.manage(mainWindow); // as large as it was: that needs a window that is shown
+			early.shown?.();
 		});
+		mainWindow.webContents.on('render-process-gone', (_event, { reason }) => early.failed?.(new Error(`The page ended: ${reason}`)));
 
 		mainWindow.on('close', () => {
 			windowState.saveState(mainWindow);
@@ -236,14 +201,6 @@ try {
 			editMenu,
 		];
 		return [editMenu];
-	}
-
-	function handleMultipleInstances() {
-		const isOnlyInstance = app.requestSingleInstanceLock();
-
-		if (!isOnlyInstance) {
-			app.quit();
-		}
 	}
 
 	/** Handle a froggi:// deep link. Currently only `froggi://join/<code>` (join a public lobby). */
@@ -354,13 +311,13 @@ try {
 		createTray();
 
 		if (dev) loadVite(port);
-		if (!dev) serveURL(mainWindow);
+		if (!dev) void early.serveURL!(mainWindow);
 
-		mainWindow.webContents.once('dom-ready', async () => {
+		mainWindow.webContents.once('dom-ready', () => void (async () => {
 			container.register<ElectronLog>('ElectronLog', { useValue: mainLog });
 
 			container.register<string>('AppDir', {
-				useValue: getAppDataPath(appName),
+				useValue: early.folder,
 			});
 			container.register<Electron.App>('App', { useValue: app });
 			container.register<BrowserWindow>('BrowserWindow', { useValue: mainWindow });
@@ -399,6 +356,7 @@ try {
 			container.resolve(NgrokService);
 			container.resolve(AssetPackService);
 			container.resolve(SecretService);
+			container.resolve(SharedValuesService);
 			// Before the flows and webhooks: "Game ends" has the round that the game decided.
 			container.resolve(TwitchChatService);
 			container.resolve(BingoService);
@@ -424,9 +382,26 @@ try {
 				handleDeepLink(link);
 			}
 
+			// Froggi is open when its page speaks too.
+			clientEmitter.once('InitElectron', () => {
+				if (early.shown) mainWindow.emit('ready-to-show'); // it doesn't come by itself on every Linux
+				early.opened?.();
+			});
+
 			// Notify the frontend of any missing spectate configuration now that
 			// MessageHandler is ready and listening for Notification events.
 			container.resolve(ElectronSettingsStore).notifyMissingSpectateConfig();
+
+			// The questions below belong to a window that is there.
+			if (!mainWindow.isVisible()) await new Promise<void>((shown) => mainWindow.once('show', () => shown()));
+			if (brokenSettings) {
+				await dialog.showMessageBox(mainWindow, {
+					type: 'info',
+					title: 'Froggi',
+					message: 'Froggi started with new settings',
+					detail: `The old ones could not be read. They are still there: ${brokenSettings} in ${app.getPath('userData')}`,
+				});
+			}
 
 			// First-run crash-report consent. Ask once on the very first launch (when no
 			// choice has been stored yet) regardless of whether a webhook is configured —
@@ -447,7 +422,7 @@ try {
 				});
 				store.set('settings.froggi.crashReportsEnabled', response === 0);
 			}
-		});
+		})().catch(cannotOpen));
 
 		// Migrate legacy top-level closeAction key
 		const legacyClose = store.get('closeAction');
@@ -502,10 +477,7 @@ try {
 		}
 	}
 
-	const gotTheLock = app.requestSingleInstanceLock();
-	if (!gotTheLock) {
-		app.quit();
-	} else {
+	if (early.first) {
 		app.on('second-instance', (_event, argv) => {
 			// Windows/Linux deliver the deep link as an argv entry on the second launch.
 			const link = argv.find((a) => a.startsWith('froggi://'));
@@ -530,16 +502,16 @@ try {
 			}
 			return { action: 'deny' };
 		});
+		muteFrames(contents);
 	});
 
-	app.on('ready', async () => {
-		if (!dev) await performUpdate(app, mainLog);
+	early.ready.then(() => {
 		setPriority();
 		createMainWindow();
-		// Windows/Linux cold start via protocol: the link is in argv. Queue until services are ready.
-		const linkArg = process.argv.find((a) => a.startsWith('froggi://'));
-		if (linkArg) handleDeepLink(linkArg);
-	});
+		// A link from before this file was there. Windows/Linux cold start via protocol: it is in argv. Queue until services are ready.
+		const link = early.link ?? process.argv.find((a) => a.startsWith('froggi://'));
+		if (link) handleDeepLink(link);
+	}).catch(cannotOpen);
 
 	app.on('activate', () => {
 		mainWindow?.show();
@@ -558,16 +530,22 @@ try {
 	process.listeners('uncaughtException').filter((listener) => String(listener).includes('ExitStatus')).forEach((listener) => process.off('uncaughtException', listener));
 	process.on('uncaughtException', (error) => {
 		mainLog.error('Uncaught Exception:', error);
+		if (early.failed) return; // not open yet: start.ts takes care of it
 		const notification = createErrorNotification(mainWindow, "Error", error.message)
 		notification.show();
 		setTimeout(() => app.exit(), 15000)
 	});
 } catch (err) {
+	cannotOpen(err);
+}
+
+function cannotOpen(err: unknown) {
 	mainLog.error("Main application crashed", err);
-	// Bootstrap failed before the DI ErrorReporter existed — report directly.
+	// The DI ErrorReporter doesn't exist yet, or doesn't hear of this — report directly.
 	try {
 		const webhook = process.env.DISCORD_USER_CRASH_REPORT_WEBHOOK?.trim() || BUILD_CRASH_WEBHOOK || undefined;
 		const consented = new Store().get('settings.froggi.crashReportsEnabled') === true;
 		reportStartupError(webhook, consented, err);
 	} catch { /* ignore */ }
+	early.failed?.(err);
 }

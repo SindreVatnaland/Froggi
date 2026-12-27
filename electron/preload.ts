@@ -18,15 +18,4 @@ contextBridge.exposeInMainWorld('electron', {
 	// Dedicated channel for the MCP server's route-awareness — deliberately bypasses the
 	// generic 'message'/clientEmitter pipeline (see storeRoute.ts for why).
 	routeChange: (path: string) => ipcRenderer.send('route-change', path),
-
-	autoUpdater: {
-		checkForUpdates: () => ipcRenderer.send('autoUpdater:check'),
-		downloadUpdate: () => ipcRenderer.send('autoUpdater:download'),
-		skipUpdate: () => ipcRenderer.send('autoUpdater:skipUpdate'),
-		onStatus: (callback: (status: string) => void) =>
-			ipcRenderer.on('autoUpdater:status', (_, status) => callback(status)),
-		onProgress: (callback: (progress: number) => void) =>
-			ipcRenderer.on('autoUpdater:progress', (_, progress) => callback(progress)),
-	},
-
 });
