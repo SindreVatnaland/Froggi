@@ -168,6 +168,13 @@ jobs:
                   sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends openbox picom
                   xvfb-run -a -s '-screen 0 1280x800x24' node scripts/ci/overGame.mjs dist/linux-unpacked/Froggi --no-sandbox
 
+            # People get a file of their own: GitHub counts it apart from the one with the version in its name, which Froggi's updater
+            # takes (download-count.yml). The Mac's updater takes the .zip, so its .dmg is for people already.
+            - name: The installer for people
+              if: runner.os != 'macOS'
+              shell: bash
+              run: cp dist/Froggi-*.${{ runner.os == 'Windows' && 'exe' || 'AppImage' }} dist/Froggi-${{ runner.os }}.${{ runner.os == 'Windows' && 'exe' || 'AppImage' }}
+
             - uses: softprops/action-gh-release@v1
               env:
                   GITHUB_TOKEN: ${{ secrets.PAT }}

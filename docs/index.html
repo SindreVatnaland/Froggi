@@ -205,7 +205,8 @@
         const dmgs = assets.filter((a) => a.name.endsWith('.dmg'));
         return dmgs.find((a) => (isArm ? /arm64/i : /x64/i).test(a.name)) || dmgs[0];
       }
-      return assets.find((a) => a.name.endsWith(os === 'win' ? '.exe' : '.AppImage'));
+      const files = assets.filter((a) => a.name.endsWith(os === 'win' ? '.exe' : '.AppImage'));
+      return files.find((a) => !/\d/.test(a.name)) || files[0]; // the one for people has no version in its name
     };
     const ask = (path) => fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     // "latest" = the newest stable one: with this many betas it can be missing in the list.
@@ -231,7 +232,7 @@
 </script>
 
 <script>
-  // Installer downloads (.exe + .dmg + .AppImage, every release, auto-updates included), counted every 6 hours by
+  // How many people downloaded Froggi (every release, without robots and the updater), counted every 6 hours by
   // .github/workflows/download-count.yml into the `stats` branch: the file the README's badge reads. Only the total (user, 2026-12-26).
   (async function () {
     const total = await fetch('https://raw.githubusercontent.com/SindreVatnaland/Froggi/stats/downloads.json').then((r) => (r.ok ? r.json() : null)).then((j) => j?.message).catch(() => null);

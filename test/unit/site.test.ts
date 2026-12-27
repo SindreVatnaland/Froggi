@@ -16,7 +16,7 @@ import { TUTORIAL_SHOTS } from '../../scripts/site/tutorialShots';
 
 // GitHub Pages feature pages (docs/features, generated on every compile from content/site.ts).
 const ROOT = path.join(__dirname, '../../..');
-const PAGES = ['docs/index.html', 'docs/join.html', 'docs/privacy.html', ...fs.readdirSync(path.join(ROOT, 'docs/features')).map((f) => `docs/features/${f}`)];
+const PAGES = ['README.md', 'docs/index.html', 'docs/join.html', 'docs/privacy.html', ...fs.readdirSync(path.join(ROOT, 'docs/features')).map((f) => `docs/features/${f}`)];
 const read = (file: string) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
 describe('site feature pages', () => {
@@ -191,6 +191,10 @@ describe('the download buttons', () => {
 
 	it('the main one gives the stable version, the other one the newest beta', async () => {
 		expect(await visit(WINDOWS, [BETA, OLDER])).toEqual({ stable: 'v1.0.17.exe', beta: 'v2.0.0-beta.102.exe', betaNote: 'A test version, beta.102', betaHidden: false });
+	});
+
+	it('a release with a file for people beside the updater\'s: the buttons give that one', async () => {
+		expect((await visit(WINDOWS, [release('v2.0.0-beta.109', '2027-01-02', ['-2.0.0-win-x64.exe', '-Windows.exe']), OLDER])).beta).toBe('v2.0.0-beta.109-Windows.exe');
 	});
 
 	it("a beta that still lacks this system's file: the one before it", async () => {
