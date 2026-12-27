@@ -356,7 +356,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 				},
 				shots: [],
 				examples: [
-					{ id: 'drawing', ai: 'Claude', talk: ['Can you build what I drew?', 'Here it is, with live names, stocks, percent and score.'], file: '/image/site/ai-chat/sketch.png', result: 'Your drawing as a real overlay', picture: '/image/site/ai-chat/drawing.jpg' },
+					{ id: 'drawing', ai: 'Claude', talk: ['Can you build what I drew?', 'Here it is, with live characters, names, score and controllers.'], file: '/image/site/ai-chat/sketch.png', result: 'Your drawing as a real overlay', picture: '/image/site/ai-chat/drawing.jpg' },
 					{ id: 'colors', ai: 'Claude', talk: ['Make me a scoreboard in purple and mint.', 'Done. Characters, names and score stand beside your game.'], result: 'A scoreboard in your colors', picture: '/image/site/ai-chat/colors.jpg' },
 					{ id: 'discord', ai: 'ChatGPT', talk: ['Post our result on Discord after every set.', 'Done. Your channel gets the score and a picture of the stats.'], result: 'A flow that posts for you', picture: '/image/site/ai-chat/discord.png' },
 					{ id: 'fix', ai: 'Claude', talk: ['My overlay is empty after a game. Can you fix that?', 'It had nothing for that moment. Now it shows the stats of the game.'], result: 'Quick fixes', picture: '/image/site/ai-chat/fix.jpg' },
