@@ -2,7 +2,7 @@ import { delay, inject, singleton } from 'tsyringe';
 import { safeStorage } from 'electron';
 import type Store from 'electron-store';
 import type { ElectronLog } from 'electron-log';
-import { debounce, escape, escapeRegExp } from 'lodash';
+import { debounce, escape, escapeRegExp, isPlainObject, mapKeys } from 'lodash';
 import { scopedLog } from '../utils/logger';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
@@ -11,12 +11,23 @@ import { fillSecrets, looksRandom, nameFor, needWords, secretKey, secretProblem,
 import { MessageHandler } from './messageHandler';
 
 const KEY = 'secrets';
+/** The longest answer a flow saves. */
+const MOST_BYTES = 1_000_000;
 
 interface Secret {
 	value: string;
 	sites: string[];
 	own?: string | null;
 }
+/** A value however a site writes its signs: as they are, in an address (%2F, + for a space, and a space for a +), in JSON, also twice
+ *  (\/, \u002f), or in HTML (&#47;, &quot;). */
+const inAnyForm = (value: string) =>
+	new RegExp([...value].map((sign) => {
+		if (/\w/.test(sign)) return sign;
+		const code = sign.codePointAt(0)!, inJson = sign.split('').map((unit) => `\\\\{1,3}u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`).join('');
+		const forms = [`\\\\{0,3}${escapeRegExp(sign)}`, inJson, Buffer.from(sign).toString('hex').replace(/../g, '%$&'), escapeRegExp(escape(sign)), `&#0*${code};`, `&#x0*${code.toString(16)};`];
+		return `(?:${[...forms, ...(sign === ' ' ? ['\\+'] : sign === '+' ? [' '] : [])].join('|')})`;
+	}).join(''), 'gi');
 /** An address, with what `secret` gives in the place of each of its secrets. */
 type Address = (secret: (name: string) => string) => string;
 interface Login {
@@ -201,10 +212,11 @@ export class SecretRequest {
 		return this.inAddress(name);
 	};
 
-	/** Returns the answer in short. Throws when it isn't a good one. */
+	/** Returns the answer in short. Throws when it isn't a good one. `answered` gets all of it first, a bad one too: JSON as it
+	 *  is, else text, and null when it is neither (a picture, a file, nothing). */
 	async send(
 		to: Address,
-		{ method, headers = {}, body, bearerToken, oauth, seconds = 5 }: { method: string; headers?: Record<string, string>; body?: string | FormData; bearerToken?: string; oauth?: FlowOAuth; seconds?: number },
+		{ method, headers = {}, body, bearerToken, oauth, seconds = 5, answered }: { method: string; headers?: Record<string, string>; body?: string | FormData; bearerToken?: string; oauth?: FlowOAuth; seconds?: number; answered?: (status: number, value: unknown) => void },
 	): Promise<string> {
 		const address = to(this.inAddress);
 		const other = to(() => 'x');
@@ -222,8 +234,11 @@ export class SecretRequest {
 			let res = await call(false);
 			// The access token ran out or was taken back: a new one, and once more.
 			if (res.status === 401 && oauth) res = await call(true);
+			const whole = (answered ? await textOf(res) : await res.text().catch(() => '')) ?? '';
+			const value = answered || this.values().length ? this.read(whole) : whole;
+			answered?.(res.status, value === '' ? null : value);
 			if (!follow && res.status >= 300 && res.status < 400) throw new Error(`${res.status} ${res.statusText}: this address sends on to another one. Use that one instead.`);
-			const text = this.clean(await res.text().catch(() => '')).slice(0, 500);
+			const text = (typeof value === 'string' ? value : JSON.stringify(value)).slice(0, 500);
 			const answer = `${res.status} ${this.clean(res.statusText)}${text ? `: ${text}` : ''}`;
 			if (!res.ok) throw new Error(answer);
 			return answer;
@@ -281,13 +296,49 @@ export class SecretRequest {
 		}
 	}
 
-	private clean(text: string): string {
-		const values = [...this.used].flatMap(([name, { value }]) => [value, ...partsOf(value)].map((v) => [v, secretKey(name)]));
-		values.push(...this.made.map((v) => [v, '•••']));
-		for (const [value, name] of values.sort((a, b) => b[0].length - a[0].length))
-			for (const form of [value, encodeURIComponent(value), JSON.stringify(value).slice(1, -1), escape(value)]) text = text.replace(new RegExp(escapeRegExp(form), 'gi'), () => name);
+	private clean(text: string, values = this.values()): string {
+		for (const [value, name] of values) text = text.replace(value, () => name);
 		return text;
 	}
+
+	/** Every way a site may write a secret, and what stands there instead. */
+	private values(): [RegExp, string][] {
+		const values = [...this.used].flatMap(([name, { value }]) => [value, ...partsOf(value)].map((v) => [v, secretKey(name)]));
+		values.push(...this.made.map((v) => [v, '•••']));
+		return values
+			.sort((a, b) => b[0].length - a[0].length)
+			.map(([value, name]) => [inAnyForm(value), name]);
+	}
+
+	/** An answer as values. JSON is read before it is cleaned: a secret can stand in it as \u0061\u0062 or with \/, as a number and in a name. */
+	private read(text: string): unknown {
+		const values = this.values(), clean = (part: string) => this.clean(part, values);
+		try {
+			return JSON.parse(text, (_, value) => {
+				if (typeof value === 'string') return clean(value);
+				if (typeof value === 'number') return clean(String(value)) === String(value) ? value : clean(String(value));
+				return isPlainObject(value) ? mapKeys(value, (_v, key) => clean(key)) : value;
+			});
+		} catch {
+			return clean(text).trim(); // no JSON
+		}
+	}
+}
+
+/** What a site sends back, if it is text. null = a picture, a file. */
+async function textOf(res: Response): Promise<string | null> {
+	if (/^(image|audio|video)\//i.test(res.headers.get('content-type') ?? '')) {
+		void res.body?.cancel().catch(() => undefined);
+		return null;
+	}
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	for await (const part of (res.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+		parts.push(part);
+		if ((size += part.length) > MOST_BYTES) throw new Error('The answer is too long (over 1 MB)');
+	}
+	const bytes = Buffer.concat(parts);
+	return bytes.includes(0) ? null : new TextDecoder().decode(bytes);
 }
 
 /** What a site may repeat of a secret that is a whole address: the way without the site, and its private parts. */

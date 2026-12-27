@@ -1,7 +1,7 @@
 import { LiveStatsScene } from '../models/enum';
 import type { Flow } from '../models/types/flow';
 import { WebhookEvent } from '../models/types/webhook';
-import { versus } from '../utils/lookUp';
+import { best, versus } from '../utils/lookUp';
 import { SCENE_SWITCHING_FLOW } from './sceneFlow';
 import { HIGHLIGHTS_FLOW } from './highlightsFlow';
 
@@ -199,6 +199,19 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		edges: [{ id: 'e1', source: 't', target: 'l' }, { id: 'e2', source: 'l', target: 'a' }],
 	},
 	{
+		id: 'demo-best-highlights',
+		name: 'Play the best highlights of the week',
+		description: 'One after the other, from your library',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 5 } },
+			{ id: 'l', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'lookUp', ...best('This week') } },
+			{ id: 'm', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setHighlightVideo', key: 'best', path: '{{bestHighlights}}' } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Add a Media element named "best" to your overlay: it plays the clips.\n\nNo OBS clips? Add a Highlight Replay element with the list bestHighlights: it draws them from your replays.\n\nToday, all time or your starred ones? Choose it on the second card.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'l' }, { id: 'e2', source: 'l', target: 'm' }],
+	},
+	{
 		id: 'demo-sponsors',
 		name: 'Change the sponsor every 5 minutes',
 		description: 'Shows your pictures one after the other',
@@ -210,6 +223,21 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Save your pictures as 1.png, 2.png and 3.png in the folder C:\\sponsors. Another folder? Write it on the last card.\n\nThen add a Media element named "sponsor" to your overlay. More than three pictures? Change the 3 on the second card.' } },
 		],
 		edges: [{ id: 'e1', source: 't', target: 'c' }, { id: 'e2', source: 'c', target: 'm' }],
+	},
+	{
+		id: 'demo-drive-pictures',
+		name: 'Show the pictures of a Google Drive folder',
+		description: 'One after the other, and new ones come by themselves',
+		enabled: false,
+		nodes: [
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 10 } },
+			{ id: 'g', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'httpPost', method: 'GET', url: "https://www.googleapis.com/drive/v3/files?q='FOLDER' in parents and mimeType contains 'image/' and trashed = false&orderBy=name&fields=files(id,name)&key={{secret.google_key}}", body: 'trigger', key: 'drive', answer: ['files[]', 'files[].id', 'files[].name'] } },
+			{ id: 'c', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'calculate', key: 'number', formula: '({{number}} + 1) % {{drive.files.count}}', description: 'The next picture, and the first one after the last' } },
+			{ id: 'm', kind: 'action', position: { x: 980, y: 120 }, data: { type: 'setHighlightVideo', key: 'pictures', path: 'https://drive.google.com/thumbnail?id={{drive.files[number].id}}&sz=w1920' } },
+			{ id: 'w', kind: 'action', position: { x: 980, y: 330 }, data: { type: 'timer', key: 'next picture', seconds: 10 } },
+			{ id: 'n', kind: 'note', position: { x: 40, y: 290 }, data: { type: 'note', text: 'Share the folder with everyone who has the link. Its address ends with its id: write that in place of FOLDER on the second card.\n\nGoogle wants a key: make one at console.cloud.google.com, turn on the Google Drive API there, and add it on the same card.\n\nThen add a Media element named "pictures" to your overlay.' } },
+		],
+		edges: [{ id: 'e1', source: 't', target: 'g' }, { id: 'e2', source: 'g', target: 'c' }, { id: 'e3', source: 'c', target: 'm' }, { id: 'e4', source: 'm', target: 'w' }, { id: 'e5', source: 'w', target: 'c' }],
 	},
 	{
 		id: 'demo-ai-line',

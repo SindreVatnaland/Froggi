@@ -1,14 +1,14 @@
 <script lang="ts">
 	import { ChevronRight } from 'lucide-svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
-	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets } from '$lib/utils/store.svelte';
+	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets, sharedValues } from '$lib/utils/store.svelte';
 	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
-	import { exampleOf, hasNoBody, isJson, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
+	import { exampleOf, hasNoBody, isJson, KEY_RE, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
 	import { SENT_KEY } from '$lib/utils/appCall';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { AI_KINDS, ASKS_AN_HOUR, MOST_AN_HOUR, type AiField } from '$lib/utils/askAi';
-	import { beside, CHARACTERS, characterIn, LOOK_UPS, readyOf, versus } from '$lib/utils/lookUp';
+	import { beside, best, BEST_OF, bestIn, CHARACTERS, characterIn, LOOK_UPS, readyOf, versus, type BestOf } from '$lib/utils/lookUp';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
 	import { showValue } from '$lib/utils/flowLabels';
 	import FlowOutputModal from './FlowOutputModal.svelte';
@@ -17,6 +17,7 @@
 	import AiPick from './AiPick.svelte';
 	import AppAddress from './AppAddress.svelte';
 	import LookUpTry from './LookUpTry.svelte';
+	import RequestTry from './RequestTry.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
 	import { keyHtml, keyWords, type KeyNames } from './keyText';
 	import StateKeysModal from './StateKeysModal.svelte';
@@ -24,6 +25,7 @@
 	import { askChat } from '$lib/components/chat/ChatPanel.svelte';
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { siteOf } from '$lib/utils/secrets';
+	import { isShared, sharedKey, sharedName } from '$lib/utils/sharedValues';
 	import { watch } from '$lib/utils/watch.svelte';
 	import { opens } from '$lib/utils/opens';
 
@@ -37,8 +39,10 @@
 		/** The values it gets from the cards before it, the nearest first (keysBefore), and which card makes each (keyOrigins). */
 		available?: string[];
 		origins?: Record<string, import('$lib/utils/flowEngine').KeyOrigin>;
-		/** List cards: the fields of their list's items. */
-		listItemFields?: string[];
+		/** List cards: the fields of a list's items. */
+		listItemFields?: (list: string) => string[];
+		/** A web request, before "Try it": its secrets may go where the person wrote them. */
+		allow?: () => void;
 		/** A flow keeps at least one When card. */
 		canRemove?: boolean;
 		onchange: () => void;
@@ -51,7 +55,8 @@
 		triggers = [],
 		available = [],
 		origins = {},
-		listItemFields = [],
+		listItemFields = () => [],
+		allow = () => {},
 		canRemove = true,
 		onchange,
 		ondelete
@@ -108,6 +113,13 @@
 		changed();
 	};
 	const changed = () => onchange();
+	/** "Share with all flows": the value gets another key, and a formula that counts on with it ("{{wins}} + 1") too. */
+	const share = () => {
+		const before = d.key, now = isShared(before) ? before.slice(7) : sharedKey(before ?? '');
+		if (before && d.formula) d.formula = d.formula.replace(KEY_RE, (whole: string, key: string) => (key === before ? whole.replace(key, now) : whole));
+		d.key = now;
+		changed();
+	};
 
 	let choices: { type: string; group: string; label: string; make: () => unknown }[] = $derived(node.kind === 'trigger' ? TRIGGERS : node.kind === 'condition' ? CONDITIONS : node.kind === 'action' ? ACTIONS : []);
 	const setType = (type: string) => {
@@ -143,8 +155,9 @@
 		$electronEmitter.emit('FolderChoose', d.folder ?? '');
 	};
 
-	const setLookUp = ({ about, sql } = { about: '', sql: '' }) => {
-		Object.assign(d, { about, sql: beside(sql, available) });
+	/** One that finds many comes with a list for them. */
+	const setLookUp = ({ about, sql, key }: { about: string; sql: string; key?: string } = { about: '', sql: '' }) => {
+		Object.assign(d, { about, sql: beside(sql, available), key: key ? d.key || key : LOOK_UPS.some((look) => look.key === d.key) ? undefined : d.key });
 		changed();
 	};
 
@@ -160,7 +173,7 @@
 	let ofTriggers = $derived(triggers.flatMap((t) => TRIGGER_TOKENS[t] ?? []));
 	let own = $derived(available.filter((k) => origins[k]?.kind !== 'trigger')); // a Calculate card can be named like a When value
 	let sent = $derived(available.filter((k) => SENT_KEY.test(k))); // what another app sends is on its card, not the same for all
-	let keys = $derived([...new Set([...own, ...sent, ...ofTriggers])].filter((k) => !k.includes('.') || sent.includes(k) || k.endsWith('.count') || k.startsWith('item.')).slice(0, 8));
+	let keys = $derived([...new Set([...own, ...sent, ...ofTriggers])].filter((k) => !k.includes('.') || isShared(k) || sent.includes(k) || k.endsWith('.count') || k.startsWith('item.') || origins[k]?.type === 'httpPost').slice(0, 8));
 	// Loose view of the config so one form covers every type (fields only render for matching types).
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	let d = $derived(node.data as any);
@@ -169,8 +182,10 @@
 	let showsSql = $state(false);
 	let site = $derived(d.type === 'httpPost' ? siteOf(d.url, $secrets) : null);
 	// Node types with {{key}} fields show the key chips.
-	let hasKeys = $derived(['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op)) || (d.type === 'lookUp' && showsSql));
+	let hasKeys = $derived(['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer', 'saveHighlight'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op)) || (d.type === 'lookUp' && showsSql));
 	let listFormulaError = $derived(d.type === 'list' && d.formula?.trim() ? formulaProblem(d.formula, names.known) : null);
+	/** "Set media" with a whole list in Show: its items say from where to where. */
+	let playsList = $derived(d.type === 'setHighlightVideo' && !!names.list?.(d.path));
 	let formulaError = $derived(d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null);
 	let pretty = $derived(d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null);
 	let output = $derived(node.kind === 'trigger' ? triggerSchema(node.data.type, d.type === 'appCall' ? exampleOf(d) : SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : []);
@@ -197,6 +212,17 @@
 		if (d.type === 'list' && typeof d.count === 'number') d.count = String(d.count);
 	});
 </script>
+
+{#snippet several(label: string, field: 'key' | 'keys', placeholder: string)}
+	<label>{label}<textarea class="field names" rows={Math.ceil((d[field]?.length || 1) / 34)} bind:value={d[field]} onkeydown={(e) => e.key === 'Enter' && e.preventDefault()} onchange={changed} {placeholder}></textarea></label>
+{/snippet}
+
+<!-- Its own name, or one under Values: every flow and every overlay has that one. -->
+{#snippet saveAs(label: string, placeholder: string)}
+	<label>{isShared(d.key) ? 'Name' : label}<input class="field" list={isShared(d.key) ? 'shared-names' : undefined} value={sharedName(d.key)} onchange={(e) => { d.key = isShared(d.key) ? sharedKey(e.currentTarget.value) : e.currentTarget.value; changed(); }} {placeholder} /></label>
+	<datalist id="shared-names">{#each Object.keys($sharedValues.own) as name (name)}<option value={sharedName(`shared.${name}`)}></option>{/each}</datalist>
+	<label class="live">Share with all flows<input type="checkbox" class="switch" checked={isShared(d.key)} onchange={share} /></label>
+{/snippet}
 
 <div class="config">
 	<div class="flex items-center justify-between">
@@ -345,24 +371,28 @@
 	{/if}
 
 	{#if d.type === 'setHighlightVideo'}
-		<label>On the Media elements named<input class="field" bind:value={d.key} onchange={changed} placeholder="game" /></label>
-		<KeyField label="Show" bind:value={d.path} {names} placeholder={'{{file}} or a link'} onchange={changed} />
-		<div class="pair">
-			<div>
-				<KeyField label="From second" bind:value={d.start} {names} placeholder="start" onchange={changed} />
+		{@render several('On the Media elements named', 'key', 'game, set')}
+		<KeyField label="Show" ifEmpty={!playsList} bind:value={d.path} {names} placeholder={'{{file}}, a list or a link'} onchange={changed} />
+		{#if playsList}
+			<p class="note">Plays the whole list, over and over: each "file", from "start" to "end".</p>
+		{:else}
+			<div class="pair">
+				<div>
+					<KeyField label="From second" bind:value={d.start} {names} placeholder="start" onchange={changed} />
+				</div>
+				<div>
+					<KeyField label="To second" bind:value={d.end} {names} placeholder="end" onchange={changed} />
+				</div>
 			</div>
-			<div>
-				<KeyField label="To second" bind:value={d.end} {names} placeholder="end" onchange={changed} />
-			</div>
-		</div>
+		{/if}
 	{/if}
 	{#if d.type === 'setText'}
-		<label>On the texts named<input class="field" bind:value={d.key} onchange={changed} placeholder="title" /></label>
+		{@render saveAs('On the texts named', 'title')}
 		<KeyField label="Text" bind:value={d.text} {names} onchange={changed} />
-		{#if d.isLive || /\{\{\s*state\./.test(d.text)}
+		{#if !isShared(d.key) && (d.isLive || /\{\{\s*(state|shared)\./.test(d.text))}
 			<label class="live">Keep it up to date<input type="checkbox" class="switch" bind:checked={d.isLive} onchange={changed} /></label>
 		{/if}
-		{#if d.isLive}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
+		{#if d.isLive && !isShared(d.key)}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
 	{/if}
 	{#if d.type === 'askAi'}
 		<KeyField label="Question" multiline rows={5} bind:value={d.question} {names} placeholder={'Write one funny line about how {{state.players.1.name}} is doing.'} onchange={changed} />
@@ -397,6 +427,13 @@
 					{#each CHARACTERS as name (name)}<option>{name}</option>{/each}
 				</select>
 			</label>
+		{:else if bestIn(d.sql)}
+			<label>Which ones
+				<select class="field" value={bestIn(d.sql)} onchange={(e) => setLookUp(best(e.currentTarget.value as BestOf))}>
+					{#each BEST_OF as of (of)}<option>{of}</option>{/each}
+				</select>
+			</label>
+			{#if d.key}<p class="note">"Set media" and Highlight Replay play its list {d.key}</p>{/if}
 		{:else if ready < 0}
 			<label>Name<input class="field" bind:value={d.about} onchange={changed} placeholder="Win rate on Battlefield" /></label>
 			{#if $isElectron}<button class="btn inline-flex items-center gap-1 self-start" onclick={() => askChat(`Write the SQL for my "Look up in my games" card. It should look up: ${d.about}`)}><ChatIcon size={16} /> Let your AI write it</button>{/if}
@@ -408,8 +445,27 @@
 			<label class="mt-2">Keep all rows in a list named<input class="field" bind:value={d.key} onchange={changed} placeholder="Optional" /></label>
 		</details>
 	{/if}
+	{#if d.type === 'saveHighlight'}
+		<KeyField label="Points" bind:value={d.score} {names} placeholder={'{{total}}'} onchange={changed} />
+		<div class="pair">
+			<div><KeyField label="First frame" bind:value={d.from} {names} placeholder={'{{startFrame}}'} onchange={changed} /></div>
+			<div><KeyField label="Last frame" bind:value={d.to} {names} placeholder={'{{endFrame}}'} onchange={changed} /></div>
+		</div>
+		<KeyField label="Clip" bind:value={d.file} {names} placeholder={'{{file}}'} onchange={changed} />
+		{#if d.file?.trim()}
+			<div class="pair">
+				<div><KeyField label="From second" bind:value={d.start} {names} placeholder="start" onchange={changed} /></div>
+				<div><KeyField label="To second" bind:value={d.end} {names} placeholder="end" onchange={changed} /></div>
+			</div>
+		{/if}
+		<a class="btn-quiet self-start" href="/obs/highlights">All highlights</a>
+	{/if}
+	{#if d.type === 'cleanUpClips'}
+		<label>Keep them for (days)<input class="field" type="number" min="1" bind:value={d.days} onchange={changed} /></label>
+		<p class="note">Never one with a star, in a list or on an overlay</p>
+	{/if}
 	{#if d.type === 'calculate'}
-		<label>Name<input class="field" bind:value={d.key} onchange={changed} placeholder="total" /></label>
+		{@render saveAs('Name', 'total')}
 		<KeyField label="Formula" bind:value={d.formula} {names} placeholder={'{{damage}} * 2 + 50'} onchange={changed} />
 		{#if formulaError}<p class="note error">{@html keyHtml(formulaError, names)}</p>{/if}
 		<label>What it means<input class="field" bind:value={d.description} onchange={changed} placeholder="Optional" /></label>
@@ -419,7 +475,7 @@
 		<label>Volume ({d.volume ?? 0}%)<input type="range" min="0" max="100" step="5" bind:value={d.volume} onchange={changed} /></label>
 	{/if}
 	{#if d.type === 'list'}
-		<label>List<input class="field" bind:value={d.key} onchange={changed} placeholder="gameList" /></label>
+		{@render several('List', 'key', 'gameList, setList')}
 		<label>Do
 			<select class="field" bind:value={d.op} onchange={changed}>
 				{#each LIST_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
@@ -459,7 +515,7 @@
 		<label>What it holds<input class="field" bind:value={d.description} onchange={changed} placeholder="Optional" /></label>
 	{/if}
 	{#if d.type === 'clearValues'}
-		<label>Names<input class="field" bind:value={d.keys} onchange={changed} placeholder="gameList, total" /></label>
+		{@render several('Names', 'keys', 'gameList, total')}
 	{/if}
 	{#if d.type === 'obsStopRecording'}
 		<KeyField label="Name of the file" bind:value={d.fileName} {names} placeholder="As OBS names it" onchange={changed} />
@@ -552,6 +608,8 @@
 			<KeyField label="File" bind:value={file} {names} placeholder="Optional" oninput={setFile} onchange={() => { setFile(); changed(); }} />
 			<p class="note">A picture, clip or recording from a card before.</p>
 		{/if}
+		<label>Save the answer as<input class="field" bind:value={d.key} onchange={changed} placeholder="Optional" /></label>
+		{#if d.key?.trim()}<RequestTry card={d} {names} {allow} onanswer={(shape) => { d.answer = shape; changed(); }} />{/if}
 	{/if}
 
 	{#if hasKeys}
@@ -622,7 +680,7 @@
 </div>
 
 <StateKeysModal bind:open={stateOpen} {names} {triggers} own={[...own, ...sent]} onpick={insertKey} onclose={() => ($activeKeyField ?? firstKeyField())?.focus()} />
-<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
+<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf, names), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
 
 <style>
 	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }
@@ -635,6 +693,7 @@
 	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 	.error { color: var(--danger-color); }
 	.field-name { width: 6.5rem; flex: none; }
+	.names { padding-block: 0.3rem; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 	.answer { display: flex; flex-direction: column; gap: 0.4rem; padding-left: 0.6rem; border-left: 1px solid var(--line-color); }
 	.method { width: 7rem; }
 	.method-custom { width: 6rem; }

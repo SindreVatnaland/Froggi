@@ -9,7 +9,7 @@
 	import { electronEmitter, flowFailures, flows, flowTestResult, isElectron, secrets } from '$lib/utils/store.svelte';
 	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
 	import { ownSites, type WebRequest } from '$lib/utils/secrets';
-	import { keyOrigins, keysBefore, listFields, listOf, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
+	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
 	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
@@ -58,22 +58,26 @@
 		edges.set(f.edges.map((e) => ({ ...e })));
 		if (selectedId && !f.nodes.some((n) => n.id === selectedId)) selectedId = null;
 	}
-	/** What matters for "unsaved edits": name, on/off, cards and connections. */
+	/** What matters for "unsaved edits": name, on/off, cards and connections. Not the names in an answer: a test writes those. */
 	const snap = (f: Flow | undefined) =>
 		f
 			? JSON.stringify({
 					name: f.name,
 					enabled: f.enabled,
-					nodes: f.nodes.map((n) => ({ ...n, position: { x: Math.round(n.position.x), y: Math.round(n.position.y) } })),
+					nodes: f.nodes.map((n) => ({ ...n, data: { ...n.data, answer: undefined }, position: { x: Math.round(n.position.x), y: Math.round(n.position.y) } })),
 					edges: f.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}) })),
 				})
 			: '';
 	function storedChanged(s: Flow) {
 		const edited = baseline !== null && draft !== undefined && snap(draft) !== baseline;
 		if (edited && snap(s) === baseline) {
-			// The own save comes back and more was typed since, or an AI only wrote its note.
+			// The own save comes back and more was typed since, or an AI only wrote its note, or a test what a site answers.
 			loadedAt = s.updatedAt;
 			if (flow) flow.aiNote = s.aiNote;
+			for (const { data } of $nodes) {
+				const card = data.node as FlowNode, tested = s.nodes.find((n) => n.id === card.id);
+				if (tested?.data.type === 'httpPost' && tested.data.answer && card.data.type === 'httpPost') card.data.answer = tested.data.answer;
+			}
 		} else if (!edited || snap(s) === snap(draft)) load(s);
 		else {
 			loadedAt = s.updatedAt;
@@ -158,13 +162,18 @@
 		refreshSelected();
 	};
 
+	/** A secret may go where the person wrote it themselves. */
+	const allowOwn = (f: Flow | undefined) => {
+		if ($isElectron && f) for (const { name, site } of ownSites(webRequests(f), before, $secrets ?? [])) $electronEmitter.emit('SecretAllow', name, site);
+	};
+
 	const save = () => {
 		formatJson();
 		const f = current();
 		if (!f) return;
 		const issues = validateFlow(f);
 		if (issues.length) return notifications.warning(keyWords(issues.join('. '), wholeFlow(f)), 4000);
-		if ($isElectron) for (const { name, site } of ownSites(webRequests(f), before, $secrets ?? [])) $electronEmitter.emit('SecretAllow', name, site);
+		allowOwn(f);
 		// What the last test asked for was about the requests before.
 		if (stored && JSON.stringify(webRequests(stored)) !== JSON.stringify(webRequests(f))) flowTestResult.set(undefined);
 		$electronEmitter.emit('FlowSave', f);
@@ -296,7 +305,8 @@
 							triggers={triggersBefore(draft, selectedId)}
 							available={keysBefore(draft, selectedId)}
 							origins={keyOrigins(draft, selectedId)}
-							listItemFields={listOf(selected) ? listFields(draft, listOf(selected)) : []}
+							listItemFields={(list) => listFields(draft!, list)}
+							allow={() => allowOwn(draft)}
 							canRemove={selected.kind !== 'trigger' || triggerCount > 1}
 							onchange={refreshSelected}
 							ondelete={removeSelected}

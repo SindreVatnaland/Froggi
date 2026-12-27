@@ -2,7 +2,10 @@ import type { FlowTrigger } from '../models/types/flow';
 import { SENT_KEY } from './appCall';
 import { choicesOf, fieldNames, fieldsOf } from './askAi';
 import { keyLabel, words } from './flowLabels';
+import { namesIn } from './flowList';
 import { columnsOf } from './lookUp';
+import { answerKeys, answerLists } from './flowAnswer';
+import { isShared } from './sharedValues';
 
 /**
  * What every {{key}} means. The first sentence is for people: the editor shows only that one, so it is short and has no
@@ -40,7 +43,7 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 	gameEnd: {
 		stage: 'Where the game was played. The stage name, e.g. "Battlefield".',
 		method: 'game (by stocks), time, no_contest (somebody quit) or resolved (doubles). "unresolved" when Slippi can\'t tell.',
-		score: 'Games won after this game. E.g. "1-0"; rounds won, yours first, in a match of Bingo or Iron Man.',
+		score: 'Games won after this game. E.g. "1-0"; rounds won, yours first, in a match of Bingo or Iron Man. Empty after a sudden death, which counts for nobody.',
 	},
 	damageTaken: {
 		playerName: `Who took the damage. ${NAME}`,
@@ -230,10 +233,18 @@ export function triggerSchema(type: FlowTrigger['type'], samples: Record<string,
 	return [...sent, ...Object.entries(KEY_INFO[type] ?? {})].map(([key, meaning]) => ({ key, label: keyLabel(key, [type]), meaning, example: own[key] ?? null, type: typeOf(own[key]) }));
 }
 
-/** What an action card hands to the cards after it (none for most). */
-export function actionSchema(action: { type: string; key?: string; fields?: unknown; sql?: unknown; about?: string }, itemFields: string[] = []): SchemaRow[] {
+/** What a value in the answer of a web request is. */
+export const answerAbout = (key: string, card: { key?: string; answer?: string[] }): string =>
+	key === card.key?.trim() ? 'All of the answer. As text; the parts of JSON have their own names.'
+	: key.endsWith('.statusCode') ? 'What the site said to the request, 200 = fine. 404 = nothing there, 500 = the site has a problem…'
+	: key in answerLists(card) ? 'A list in the answer. For "Set media", a List card and formulas like count(…).'
+	: key.endsWith('.count') ? 'How many items the list has.'
+	: 'From the answer. Behind a list 1 is the first item, 2, 3… the others.';
+
+/** What an action card hands to the cards after it (none for most). `itemFields`: what the items of a list have. */
+export function actionSchema(action: { type: string; key?: string; answer?: string[]; fields?: unknown; sql?: unknown; about?: string }, itemFields: (list: string) => string[] = () => []): SchemaRow[] {
 	const k = action.key?.trim() ?? '';
-	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [k, ...fieldNames(action)]), type, meaning, example });
+	const row = (key: string, type: string, meaning: string, example: unknown = null): SchemaRow => ({ key, label: keyLabel(key, [], [...namesIn(k), ...fieldNames(action)]), type, meaning, example });
 	if (action.type === 'askAi')
 		return fieldsOf(action).flatMap((f) => {
 			const example = { text: 'What a game!', number: 7, yesNo: true, choice: choicesOf(f)[0] ?? null }[f.kind];
@@ -250,18 +261,18 @@ export function actionSchema(action: { type: string; key?: string; fields?: unkn
 		return [row('picture', 'text', RUN_KEY_INFO.picture, '8b2e4d90c1fa'), row('picturePath', 'text', RUN_KEY_INFO.picturePath, 'C:/Pictures/Froggi/Tournament 2026-10-30 19.42.10.png')];
 	if (action.type === 'obsStopRecording')
 		return [row('recording', 'text', RUN_KEY_INFO.recording, '5d7c1b9e20af'), row('recordingPath', 'text', RUN_KEY_INFO.recordingPath, 'C:/Videos/Nova vs Kite.mp4')];
-	if (action.type === 'calculate' && k) return [row(k, 'number', 'The result of the formula. Stays until a Clear values card clears it.', 42)];
-	const found = action.type === 'lookUp' ? columnsOf(action.sql).filter(Boolean).map((c) => ({ ...row(c, 'value', action.about ?? ''), label: words(c) })) : [];
-	if ((action.type === 'list' || action.type === 'lookUp') && k) {
-		const field = itemFields.find((f) => f !== 'added') ?? 'score';
-		return [
-			...found,
-			row(`${k}.count`, 'number', 'How many items the list has.', 5),
-			...itemFields.map((f) => row(`${k}.1.${f}`, f === 'added' ? 'number (ms)' : 'value', f === 'added' ? 'When the 1st item was added, in milliseconds. 2, 3… for the others.' : 'From the 1st item. 2, 3… for the others.', f === 'added' ? 1791753170000 : null)),
-			row(`${k}.first.${field}`, 'value', 'From the first item.'),
-			row(`${k}.last.${field}`, 'value', 'From the last item.'),
-			row(`${k}[0].${field}`, 'value', 'By position from 0. [-1] = the last, [-2] = the one before, [i] = the position a Calculate card made.'),
-		];
+	if (action.type === 'httpPost') return answerKeys(action).map((key) => row(key, key.endsWith('.statusCode') || key.endsWith('.count') ? 'number' : 'value', answerAbout(key, action)));
+	if (action.type === 'calculate' && k) return [row(k, 'number', isShared(k) ? 'The result of the formula. All flows and overlays have it, also after a restart.' : 'The result of the formula. Stays until a Clear values card clears it.', 42)];
+	const found: SchemaRow[] = action.type === 'lookUp' ? columnsOf(action.sql).filter(Boolean).map((c) => ({ ...row(c, 'value', action.about ?? ''), label: words(c) })) : [];
+	for (const list of action.type === 'list' || action.type === 'lookUp' ? namesIn(k) : []) {
+		const fields = itemFields(list), field = fields.find((f) => f !== 'added') ?? 'score';
+		found.push(
+			row(`${list}.count`, 'number', 'How many items the list has.', 5),
+			...fields.map((f) => row(`${list}.1.${f}`, f === 'added' ? 'number (ms)' : 'value', f === 'added' ? 'When the 1st item was added, in milliseconds. 2, 3… for the others.' : 'From the 1st item. 2, 3… for the others.', f === 'added' ? 1791753170000 : null)),
+			row(`${list}.first.${field}`, 'value', 'From the first item.'),
+			row(`${list}.last.${field}`, 'value', 'From the last item.'),
+			row(`${list}[0].${field}`, 'value', 'By position from 0. [-1] = the last, [-2] = the one before, [i] = the position a Calculate card made.'),
+		);
 	}
 	return found;
 }

@@ -1,5 +1,6 @@
 import type { FlowTokens } from '../models/types/flow';
 import { itemTokens, resolveIndexKey, type ListItem } from './flowList';
+import { isShared } from './sharedValues';
 
 /**
  * Flow formulas (Calculate, Timer seconds, List sort / filter / map / count, Set media From / To). Two ways to write the same:
@@ -32,7 +33,8 @@ export interface FormulaOptions {
 export const oneStage = (text: string) => text.replace(/\bdream land n64\b/i, 'Dream Land');
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
-const IDENT = /^[A-Za-z_$][\w$]*(?:\.(?:[A-Za-z_$][\w$]*|\d+)|\[(?:-?\d+|[A-Za-z_$][\w$]*)\])*/;
+/** After a dot letters of every language: shared.Mål. */
+const IDENT = /^[A-Za-z_$][\w$]*(?:\.(?:[A-Za-z_$\u00C0-\u1FFF\u3040-\uFFEF][\w$\u00C0-\u1FFF\u3040-\uFFEF]*|\d+)|\[(?:-?\d+|[A-Za-z_$][\w$]*)\])*/;
 const LAMBDA = /^\s*(?:\(\s*([A-Za-z_$][\w$]*)\s*\)|([A-Za-z_$][\w$]*))\s*=>/;
 
 /** `lists`: the flow's lists by name (undefined = only check the syntax; list functions give 0). */
@@ -71,15 +73,18 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 	const truthy = (v: Val) => v !== '' && v !== 0 && v !== null;
 	const asNumber = (text: string): Val => (text.trim() !== '' && !Number.isNaN(Number(text)) ? Number(text) : text);
 
+	/** A part of what a web request answered (flowAnswer.ts): every site leaves something out now and then. */
+	const isAnswer = (key: string) => own(tokens, `${key.split('.')[0]}.statusCode`);
 	const keyValue = (raw: string, canMiss = false): Val => {
 		let key = resolveIndexKey(raw, tokens);
 		if (key.endsWith('.length') && own(tokens, `${key.slice(0, -7)}.count`)) key = `${key.slice(0, -7)}.count`;
 		opts.collect?.add(key);
 		if (unused) return 1;
 		if (canMiss && opts.empty) return null;
-		// A list position that doesn't exist (yet): empty, like an unset value.
-		if (!own(tokens, key) && own(tokens, `${key.split('.')[0]}.count`)) return null;
-		if (!own(tokens, key)) return opts.anyKey ? 1 : canMiss ? null : fail(`there is no {{${raw}}} here`);
+		// A list position that doesn't exist (yet), or what a site didn't answer: empty, like an unset value.
+		if (!own(tokens, key) && (own(tokens, `${key.split('.')[0]}.count`) || isAnswer(key))) return null;
+		// A shared value that nobody saved yet is empty: a counter starts at 0 by itself.
+		if (!own(tokens, key)) return opts.anyKey ? 1 : canMiss || isShared(key) ? null : fail(`there is no {{${raw}}} here`);
 		const v = tokens[key];
 		if (v === null || v === undefined || v === '') return null;
 		if (typeof v === 'boolean') return v ? 1 : 0;
@@ -94,7 +99,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 		if (/^(true|yes)$/i.test(word)) return 1;
 		if (/^(false|no)$/i.test(word)) return 0;
 		const key = resolveIndexKey(word, tokens), [list, position] = key.split('.');
-		if (own(tokens, key) || (position && own(tokens, `${list}.count`)) || /^(state|item)\./.test(word) || opts.isKey?.(word)) return keyValue(word, canMiss);
+		if (own(tokens, key) || (position && own(tokens, `${list}.count`)) || /^(state|item|shared)\./.test(word) || opts.isKey?.(word)) return keyValue(word, canMiss);
 		return word ? asNumber(word) : null;
 	};
 	const FUNCS: Record<string, (...a: number[]) => number> = {
@@ -138,7 +143,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 	const listFunction = (fn: string): Val => {
 		if (!eat('(')) fail(`${fn} needs (list, …)`);
 		space();
-		const name = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))?.[0] ?? fail(`${fn} needs a list name first`);
+		const name = /^[A-Za-z_]\w*(\.\w+)*/.exec(src.slice(i))?.[0] ?? fail(`${fn} needs a list name first`);
 		i += name.length;
 		const args: string[] = [];
 		while (eat(',')) args.push(rawArg());
@@ -150,7 +155,7 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			args.forEach((a) => evaluateFormula(a, tokens, undefined, { ...opts, anyKey: true })); // syntax only
 			return opts.empty && fn !== 'count' && fn !== 'sum' ? null : 0;
 		}
-		const items = (own(lists, name) ? lists[name] : undefined) ?? fail(`unknown list ${name}`);
+		const items = (own(lists, name) ? lists[name] : isAnswer(name) ? [] : undefined) ?? fail(`unknown list ${name}`);
 		const per = (f: string, item: ListItem) => evaluateFormula(f, { ...tokens, ...itemTokens(item) } as FlowTokens, lists, opts);
 		switch (fn) {
 			case 'count':
@@ -236,7 +241,10 @@ export function evaluateFormula(formula: string, tokens: FlowTokens = {}, lists?
 			else if (eat('/')) {
 				const d = num(unary());
 				v = d === 0 ? 0 : num(v) / d; // ponytail: x/0 = 0 so a missing count doesn't break a score
-			} else if (eat('%')) v = num(v) % num(unary());
+			} else if (eat('%')) {
+				const d = num(unary());
+				v = d === 0 ? 0 : num(v) % d; // the same: going round a list that is empty stays at its start
+			}
 			else return v;
 		}
 	};

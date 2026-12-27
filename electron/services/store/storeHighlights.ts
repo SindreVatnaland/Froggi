@@ -3,10 +3,11 @@ import type { ElectronLog } from 'electron-log';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { omit } from 'lodash';
+import { isEqual, omit } from 'lodash';
 import { MessageHandler } from '../messageHandler';
 import { videoDuration } from '../../utils/videoDuration';
-import { MAX_REPLAY_FRAMES, MEDIA_ID, type HighlightFrames, type HighlightReel, type HighlightReels } from '../../../frontend/src/lib/utils/highlightReel';
+import { MAX_REPLAY_FRAMES, MEDIA_ID, type HighlightClip, type HighlightFrames, type HighlightReel, type HighlightReels } from '../../../frontend/src/lib/utils/highlightReel';
+import { HighlightLibrary } from '../highlightLibrary';
 import { SqliteOrm } from '../sqlite/initiSqlite';
 import { MediaFileEntity } from '../sqlite/entities/media/mediaFileEntity';
 import { SlippiGame } from '@slippi/slippi-js/node';
@@ -46,8 +47,9 @@ const realPath = (file: string) => {
 
 /**
  * Files flows use, by id (/media/<id>, replay windows): OBS replay-buffer clips, the games' .slp files and
- * anything Set media shows. Also what each media key shows and the "OBS: save replay" hand-over. Files stay
- * where they are — Froggi never deletes them — and only registered ids are served.
+ * anything Set media shows. Also what each media key shows, the "OBS: save replay" hand-over and the library of
+ * highlights. Files stay where they are, only registered ids are served, and only a clip that a flow asked OBS for can
+ * go to the trash (cleanUp).
  */
 @singleton()
 export class ElectronHighlightStore {
@@ -69,7 +71,17 @@ export class ElectronHighlightStore {
 		// Optional: without it (unit tests) ids live in memory only.
 		@inject(delay(() => SqliteOrm)) private sqlite?: SqliteOrm,
 		@inject('AppDir') private appDir?: string,
-	) {}
+	) {
+		if (!appDir) return;
+		try {
+			this.library = new HighlightLibrary(path.join(appDir, 'highlights.sqlite'));
+		} catch (err) {
+			this.log.error('Could not open the library of highlights:', err);
+		}
+	}
+
+	/** Every highlight, for good. None when its file can't be opened: everything else goes on without it. */
+	library?: HighlightLibrary;
 
 	private async repo() {
 		if (!this.sqlite) return null;
@@ -80,7 +92,7 @@ export class ElectronHighlightStore {
 	// ── Files by id ──────────────────────────────────────────────────────────────────────────────
 	/** The file's id (the same path always gets the same id), kept in SQLite. */
 	register(file: string): string {
-		const id = crypto.createHash('sha1').update(path.resolve(file)).digest('hex').slice(0, 12);
+		const id = this.idOf(file);
 		if (this.paths.get(id) === file) return id;
 		this.paths.set(id, file);
 		// upsert = one INSERT … ON CONFLICT, no transaction: a save() transaction started while a game is being
@@ -91,7 +103,9 @@ export class ElectronHighlightStore {
 		return id;
 	}
 
-	/** Files Froggi made or OBS just wrote for it. */
+	private idOf = (file: string) => crypto.createHash('sha1').update(path.resolve(file)).digest('hex').slice(0, 12);
+
+	/** Files Froggi made or OBS just wrote for it. The library knows OBS's clips after a restart too. */
 	private own = new Set<string>();
 
 	made(file: string): string {
@@ -102,7 +116,7 @@ export class ElectronHighlightStore {
 	/** Froggi or OBS made it, or it is in Froggi's public folder. */
 	private isOwn(file: string): boolean {
 		const real = realPath(file), inPublic = this.appDir ? path.relative(realPath(path.join(this.appDir, 'public')), real) : '..';
-		return this.own.has(real) || !(/^\.\.($|[\\/])/.test(inPublic) || path.isAbsolute(inPublic));
+		return this.own.has(real) || !!this.library?.hasClip(this.idOf(file)) || !(/^\.\.($|[\\/])/.test(inPublic) || path.isAbsolute(inPublic));
 	}
 
 	/**
@@ -119,6 +133,13 @@ export class ElectronHighlightStore {
 		if (size === null) throw new Error(`The file "${name}" is gone`);
 		if (size > MAX_SENT_MB * 1e6) throw new Error(`"${name}" is too big to send: ${Math.ceil(size / 1e6)} MB, at most ${MAX_SENT_MB} MB`);
 		return { name, data: new Blob([await fs.promises.readFile(file)], { type: TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream' }) };
+	}
+
+	/** The id of a clip or recording that OBS made, by path or id: anybody with the link can see a file that has one. */
+	async ownVideo(source: string): Promise<string> {
+		const file = (MEDIA_ID.test(source) && (await this.path(source))) || source;
+		if (!this.isOwn(file)) throw new Error('Only a clip that OBS made can be saved with a highlight');
+		return this.register(file);
 	}
 
 	/** The file behind an id, or undefined (unknown ids are refused). */
@@ -152,9 +173,62 @@ export class ElectronHighlightStore {
 		this.pendingSaves = this.pendingSaves.filter((at) => Date.now() - at < 60000);
 		// ponytail: a save Froggi didn't ask for (OBS hotkey) is timed by this event, ~0.6 s late per 20 MB.
 		const requestedAt = this.pendingSaves.shift() ?? Date.now();
-		this.made(file);
+		const id = this.made(file);
 		this.saves = [...this.saves, { file, requestedAt }].slice(-50);
 		this.saveWaiters.splice(0).forEach((done) => done());
+		this.library?.wrote(id);
+	}
+
+	/** The folder OBS records into: the ones between it and the file go with the last clip in them. */
+	savedIn(file: string, folder: string) {
+		const between = path.relative(folder, path.dirname(file));
+		if (between && !between.startsWith('..') && !path.isAbsolute(between)) this.library?.inside(this.idOf(file), between.split(path.sep).length);
+	}
+
+	/**
+	 * "Clean up clips": the clips OBS saved because a card of `flow` asked for them, before `before`, go to the computer's trash unless
+	 * something needs them: a star, a list, a Media element or a card (`held`: all of that as text), a highlight that can't be drawn
+	 * (no replay, or it is gone), or somebody changed the file since.
+	 * Anything else is left alone, whatever folder it is in. Its highlight stays and is drawn from then on. Returns how many went.
+	 */
+	async cleanUp(flow: string, before: number, held: string, trash: (file: string) => Promise<void>): Promise<number> {
+		// Windows: OBS writes C:/Videos, people paste C:\Videos, and the trash takes only the second.
+		const asOne = (json: string) => json.replace(/\\\\/g, '/').toLowerCase(), inUse = asOne(held + JSON.stringify(this.reels));
+		let gone = 0, stayed = 0, problem: unknown;
+		for (const { id, savedAt, depth } of this.library?.olderClips(flow, before) ?? []) {
+			const file = await this.path(id);
+			if (!file || /\.slp$/i.test(file) || inUse.includes(id) || inUse.includes(asOne(JSON.stringify(file).slice(1, -1)))) continue;
+			const replays = await Promise.all(this.library!.replaysOf(id).map((replay) => this.path(replay ?? '')));
+			if (!replays.every((replay) => replay && fs.existsSync(replay))) continue;
+			const now = await fs.promises.stat(file).catch(() => null); // not there: moved by hand, or on a drive that isn't connected
+			if (!now?.isFile() || now.mtimeMs > savedAt + 60_000) continue;
+			try {
+				await trash(path.resolve(file));
+			} catch (err) {
+				stayed++;
+				problem ??= err;
+				continue;
+			}
+			this.library!.clipIsGone(id);
+			gone++;
+			await this.removeEmpty(path.dirname(file), depth);
+		}
+		if (stayed) this.log.warn(`${stayed} clips could not go to the trash and stay where they are:`, problem);
+		return gone;
+	}
+
+	/** A folder with nothing in it any more, and the ones above it, `depth` in all: never the one OBS records into. */
+	private async removeEmpty(folder: string, depth: number) {
+		try {
+			for (let dir = folder, left = depth; left > 0; left--, dir = path.dirname(dir)) {
+				const inside = await fs.promises.readdir(dir);
+				if (inside.some((name) => name !== '.DS_Store')) return;
+				if (inside.length) await fs.promises.unlink(path.join(dir, '.DS_Store')); // Finder's
+				await fs.promises.rmdir(dir);
+			}
+		} catch (err) {
+			this.log.warn('Could not remove an empty folder', folder, err);
+		}
 	}
 
 	/** The file of the save Froggi requested at or after `since` (waits for OBS). Null when none comes. */
@@ -182,24 +256,91 @@ export class ElectronHighlightStore {
 
 	// ── Media keys ───────────────────────────────────────────────────────────────────────────────
 	/**
-	 * Put ONE thing on media key `key` (the flow card "Set media"): a file id ({{file}}), a file path or a web
+	 * Put one thing on media key `key` (the flow card "Set media"): a file id ({{file}}), a file path or a web
 	 * link, with `start` / `end` = seconds into the video (empty = all of it). Images show as images.
 	 * Nothing → the key is cleared. Throws with a readable reason. `onlyOwn`: no file somebody else made.
 	 */
 	async setMedia(key: string, source: string, range: { start?: number | null; end?: number | null } = {}, onlyOwn = false): Promise<HighlightReel | null> {
 		const src = source.trim();
-		if (!src) {
-			this.reels = Object.fromEntries(Object.entries(this.reels).filter(([k]) => k !== key));
-			this.emit();
-			return null;
+		if (!src) return this.put(key, []);
+		const { kind, ...clip } = await this.clipOf(src, range, onlyOwn), turn = (this.turns[key] = Symbol());
+		const isImage = kind === 'image' || (await this.isPicture(clip.url));
+		if (this.turns[key] !== turn) return this.reels[key] ?? null; // changed again meanwhile
+		return this.put(key, [clip], isImage ? 'image' : 'video');
+	}
+
+	/** A web link that doesn't end like a file says nothing about what it is (Google Drive): its site does. */
+	private async isPicture(url: string): Promise<boolean> {
+		if (!/^https?:/i.test(url) || PLAYABLE.includes(path.extname(url.split(/[?#]/)[0]).toLowerCase())) return false;
+		const known = this.pictures.get(url);
+		if (known !== undefined) return known;
+		try {
+			const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+			void res.body?.cancel().catch(() => undefined);
+			if (!res.ok) return false;
+			if (this.pictures.size > 500) this.pictures.clear();
+			const isPicture = /^image\//i.test(res.headers.get('content-type') ?? '');
+			this.pictures.set(url, isPicture);
+			return isPicture;
+		} catch {
+			return false; // as a video, which says itself that it can't be loaded
 		}
-		const window = { start: range.start ?? null, end: range.end ?? null };
-		const set = (url: string, kind: 'video' | 'image') => {
-			const reel: HighlightReel = { id: crypto.randomUUID(), key, kind, clips: [{ url, ...window }], startedAt: null };
-			this.reels = { ...this.reels, [key]: reel };
+	}
+	private pictures = new Map<string, boolean>();
+
+	/**
+	 * A flow list on a media key, one after the other, over and over: each item's `file` (as for setMedia) from its `start` to
+	 * its `end`. One that can't play is left out; throws when that leaves nothing. The same list again changes nothing, and one
+	 * that only got longer keeps its id and plays on where it is: the videos on screen stay.
+	 */
+	async setMediaList(key: string, items: Record<string, unknown>[], onlyOwn = false): Promise<HighlightReel | null> {
+		const seconds = (v: unknown) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+		const clips: HighlightClip[] = [], turn = (this.turns[key] = Symbol());
+		let problem: unknown;
+		for (const item of items) {
+			if (item.file === null) continue; // a highlight without a clip, from a lookup
+			try {
+				const src = String(item.file ?? '').trim();
+				if (!src) throw new Error('The items of this list have no "file"');
+				const { kind, ...clip } = await this.clipOf(src, { start: seconds(item.start), end: seconds(item.end) }, onlyOwn);
+				if (kind !== 'video') throw new Error('A list plays videos, no pictures');
+				// How long each one plays has to be known before the first one starts.
+				const start = clip.start ?? 0, end = clip.end ?? (/^https?:/i.test(clip.url) ? null : videoDuration((await this.path(clip.url.slice(7)))!));
+				if (end === null) throw new Error('Froggi can\'t tell how long this video is. Give the items an "end"');
+				if (end <= start) throw new Error('"end" has to be more than "start"');
+				clips.push({ ...clip, start, end });
+			} catch (err) {
+				problem ??= err;
+			}
+		}
+		if (this.turns[key] !== turn) return this.reels[key] ?? null; // changed again meanwhile
+		const now = this.reels[key];
+		if (now && isEqual(now.clips, clips)) return now;
+		if (now && now.clips.length < clips.length && isEqual(now.clips, clips.slice(0, now.clips.length))) {
+			const round = now.clips.reduce((sum, c) => sum + c.end! - c.start!, 0) * 1000;
+			this.reels = { ...this.reels, [key]: { ...now, clips, startedAt: now.startedAt && Date.now() - ((Date.now() - now.startedAt) % round) } };
 			this.emit();
-			return reel;
-		};
+			return this.reels[key];
+		}
+		const reel = this.put(key, clips);
+		if (!clips.length && problem) throw problem;
+		return reel;
+	}
+	/** Per key: the change that came last. */
+	private turns: Record<string, symbol> = {};
+
+	private put(key: string, clips: HighlightClip[], kind: 'video' | 'image' = 'video'): HighlightReel | null {
+		delete this.turns[key];
+		const { [key]: _, ...others } = this.reels;
+		const reel: HighlightReel | null = clips.length ? { id: crypto.randomUUID(), key, kind, clips, startedAt: null } : null;
+		this.reels = reel ? { ...others, [key]: reel } : others;
+		this.emit();
+		return reel;
+	}
+
+	/** One thing to show. Throws with a readable reason. */
+	private async clipOf(src: string, range: { start?: number | null; end?: number | null }, onlyOwn: boolean): Promise<HighlightClip & { kind: 'video' | 'image' }> {
+		const set = (url: string, kind: 'video' | 'image') => ({ url, start: range.start ?? null, end: range.end ?? null, kind });
 		const kindOf = (name: string) => (IMAGE.includes(path.extname(name.split('?')[0]).toLowerCase()) ? 'image' : 'video');
 		if (/^https?:\/\//i.test(src)) return set(src, kindOf(src));
 		const file = MEDIA_ID.test(src) ? await this.path(src) : src;

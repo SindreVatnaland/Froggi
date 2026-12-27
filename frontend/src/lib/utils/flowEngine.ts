@@ -1,11 +1,13 @@
 import { LiveStatsScene } from '../models/enum';
 import { flattenState, isStateKey, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
 import { formulaKeys, formulaProblem, oneStage } from './formula';
-import { fieldValue, resolveIndexKey } from './flowList';
+import { fieldValue, namesIn, resolveIndexKey } from './flowList';
+import { isShared, isSharedKey, sharedName } from './sharedValues';
 import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
-import { inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
+import { answerAbout, inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
 import { askAiProblems, fieldNames, fieldsOf } from './askAi';
 import { columnsOf, lookUpProblems } from './lookUp';
+import { answerKeys, answerLists, answerProblems } from './flowAnswer';
 import type { WebhookProfile } from '../models/types/webhook';
 import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
 import { CALC_KEY, FLOW_ERROR_ACTIONS, FLOW_RUN_KEYS, FLOW_TOKEN_ACTIONS, HANDS_ON, type Flow, type FlowAction, type FlowCompare, type FlowCompareOp, type FlowCondition, type FlowContext, type FlowEdge, type FlowEvent, type FlowEventWithTokens, type FlowNode, type FlowPlayer, type FlowTokens, type FlowTrigger } from '../models/types/flow';
@@ -117,7 +119,7 @@ export type FlowOutcome = 'continue' | 'error';
 /** Must the walk wait for this action's result before going on? (Timer: its time; yes/no and
  *  failing actions: their result; Calculate cards: their new {{key}}.) */
 export const waitsForResult = (action: FlowAction) =>
-	action.type === 'timer' || FLOW_ERROR_ACTIONS.includes(action.type) || FLOW_TOKEN_ACTIONS.includes(action.type);
+	action.type === 'timer' || (action.type === 'setText' && isShared(action.key)) || FLOW_ERROR_ACTIONS.includes(action.type) || FLOW_TOKEN_ACTIONS.includes(action.type);
 
 /**
  * Walk the graph from the given nodes' outputs: condition cards follow Yes or No, action cards are
@@ -152,12 +154,12 @@ function walkFrom(flow: Flow, starts: { id: string; filter: EdgeFilter }[], ctx:
 	return [...steps.values()];
 }
 
-/** What this event runs: the flow must be enabled, then from every matching When card.
- *  (Legacy flow.format is migrated to a condition by migrateFlow.) */
-export function stepsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowContext): FlowStep[] {
+/** What this event runs: the flow must be enabled, then from every matching When card. `tokens` = what its And cards read,
+ *  only asked for when one matches. (Legacy flow.format is migrated to a condition by migrateFlow.) */
+export function stepsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowContext, tokens = (): FlowTokens => event.tokens ?? {}): FlowStep[] {
 	if (!flow.enabled) return [];
 	const triggers = flow.nodes.filter((n) => n.kind === 'trigger' && (!event.card || n.id === event.card) && triggerMatches(n.data, event)).map((n) => ({ id: n.id, filter: () => true }));
-	return walkFrom(flow, triggers, ctx, event.tokens ?? {});
+	return triggers.length ? walkFrom(flow, triggers, ctx, tokens()) : [];
 }
 
 /** What runs after an action that waited: a Timer fired (outcome undefined → its Continue), or the
@@ -179,7 +181,7 @@ const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<
 	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1 },
 	action: {
 		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, askAi: 1, lookUp: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
-		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1,
+		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1, saveHighlight: 1, cleanUpClips: 1,
 	},
 };
 const WORDS = { trigger: 'When', condition: 'And', action: 'Then' };
@@ -208,28 +210,33 @@ export function validateFlow(flow: Flow): string[] {
 		if (n.kind === 'action' && n.data.type === 'cancelTimer' && !n.data.key?.trim()) problems.push('Cancel timer needs the name of a timer');
 		if (n.kind === 'action' && n.data.type === 'overlayPicture' && !n.data.overlay) problems.push('Choose the overlay to take a picture of');
 		if (n.kind === 'action' && 'folder' in n.data && n.data.folder?.trim() && !/^(\/|\\\\|[a-z]:[\\/])/i.test(n.data.folder.trim())) problems.push('The folder for the picture needs its whole path');
-		if (n.kind === 'action' && (n.data.type === 'calculate' || n.data.type === 'list') && n.data.key?.trim() === 'secret') problems.push('The name "secret" is taken by stored passwords and tokens');
-		if (n.kind === 'action' && n.data.type === 'calculate' && !CALC_KEY.test(n.data.key ?? '')) problems.push(`Calculate needs a name (letters, digits, _): "${n.data.key ?? ''}"`);
-		if (n.kind === 'action' && n.data.type === 'calculate' && !n.data.formula?.trim()) problems.push(`Calculate ${n.data.key || ''} needs a formula`);
+		if (n.kind === 'action' && ((n.data.type === 'calculate' && n.data.key?.trim() === 'secret') || (n.data.type === 'list' && listsOf(n).includes('secret')))) problems.push('The name "secret" is taken by stored passwords and tokens');
+		if (n.kind === 'action' && [n.data.type === 'calculate' ? n.data.key?.trim() : '', ...listsOf(n)].includes('shared')) problems.push('The name "shared" is taken by the values all flows share');
+		if (n.kind === 'action' && n.data.type === 'setText' && isShared(n.data.key) && !isSharedKey(n.data.key)) problems.push(`Set text needs a name for all flows (letters, digits, _): "${sharedName(n.data.key)}"`);
+		if (n.kind === 'action' && n.data.type === 'calculate' && !(isShared(n.data.key) ? isSharedKey(n.data.key) : CALC_KEY.test(n.data.key ?? ''))) problems.push(`Calculate needs a name (letters, digits, _): "${sharedName(n.data.key)}"`);
+		if (n.kind === 'action' && n.data.type === 'calculate' && !n.data.formula?.trim()) problems.push(`Calculate ${sharedName(n.data.key)} needs a formula`);
 		if (n.kind === 'action' && n.data.type === 'list') {
 			const d = n.data;
-			if (!CALC_KEY.test(d.key ?? '')) problems.push(`List needs a name (letters, digits, _): "${d.key ?? ''}"`);
+			if (!listsOf(n).length || listsOf(n).some((key) => !CALC_KEY.test(key))) problems.push(`List needs a name (letters, digits, _), or several with commas: "${d.key ?? ''}"`);
 			if (d.op === 'add' && !(d.fields ?? []).some((f) => f.name?.trim())) problems.push(`List ${d.key}: add needs at least one field`);
 			for (const f of d.op === 'add' ? d.fields ?? [] : []) if (f.name?.trim() && !CALC_KEY.test(f.name.trim())) problems.push(`List ${d.key}: field name "${f.name}" (letters, digits, _)`);
-			if (d.op === 'addList' && !CALC_KEY.test(d.from ?? '')) problems.push(`List ${d.key}: name the list to add from`);
+			if (d.op === 'addList' && !/^[A-Za-z_]\w*(\.\w+)*$/.test(d.from ?? '')) problems.push(`List ${d.key}: name the list to add from`);
 			if ((d.op === 'limit' || d.op === 'limitPer') && !String(d.count ?? '').trim()) problems.push(`List ${d.key}: how many to keep`);
 			if (d.op === 'limitPer' && !d.field?.trim()) problems.push(`List ${d.key}: name the field to group by`);
 			if (d.op === 'map' && !CALC_KEY.test(d.field ?? '')) problems.push(`List ${d.key}: name the field to set`);
 			if ((d.op === 'sort' || d.op === 'filter' || d.op === 'map') && !d.formula?.trim()) problems.push(`List ${d.key}: ${d.op} needs a formula`);
 		}
+		if (n.kind === 'action' && n.data.type === 'saveHighlight' && !n.data.file?.trim() && !(String(n.data.from ?? '').trim() && String(n.data.to ?? '').trim())) problems.push('Save highlight needs its first and last frame, or its clip');
+		if (n.kind === 'action' && n.data.type === 'cleanUpClips' && !(Number.isInteger(n.data.days) && n.data.days >= 1)) problems.push('Clean up clips keeps them for a whole number of days, at least 1');
 		if (n.kind === 'action' && n.data.type === 'askAi') problems.push(...askAiProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'lookUp') problems.push(...lookUpProblems(n.data, calcKeys(flow)));
+		if (n.kind === 'action' && n.data.type === 'httpPost') problems.push(...answerProblems(n.data, [...calcKeys(flow), ...flow.nodes.flatMap((o) => (o.kind === 'trigger' ? tokensOf(o.data).map((k) => k.split('.')[0]) : o.kind === 'action' && o.data.type !== 'httpPost' ? handsOn(o.data) : []))]));
 		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Every … minutes can be a whole number from 1 to 1440');
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
-			const keys = clearKeys(n.data.keys);
+			const keys = namesIn(n.data.keys);
 			if (!keys.length) problems.push('Clear values needs the names to clear');
 			const known = new Set(calcKeys(flow));
-			for (const k of keys) if (!known.has(k)) problems.push(`Clear values: no Calculate or List card in this flow sets "${k}"`);
+			for (const k of keys) if (!known.has(k) && !isShared(k)) problems.push(`Clear values: no Calculate or List card in this flow sets "${k}"`);
 		}
 		for (const f of n.kind === 'action' ? formulasOf(n.data) : []) {
 			const problem = f.trim() ? formulaProblem(f, isKnown) : null;
@@ -254,7 +261,7 @@ export function validateFlow(flow: Flow): string[] {
 		const isValue = (t = '') => t.includes('.') && isKnown(t) && (/^\w+(\.(\d+|first|last)\.|\.count$|\[)/.test(t) || !isKnown(`${t.split('.')[0]}.-`));
 		const asText = texts.map((t) => t.match(/\{\{[^{}]*\?\?\s*(\{\{[^{}]*\}\})/)?.[1]).find(Boolean) ?? texts.flatMap((t) => [...t.matchAll(KEY_RE)].map((m) => m[2]?.trim())).find(isValue);
 		if (asText) problems.push(`"${asText}" after ?? is used as a text, not as a value`);
-		else if (texts.some((t) => /\{\{\s*(?!secret\.)[\w.]+(\[-?\w+\][\w.]*)?\s*\?\?/.test(t.replace(KEY_RE, '')))) problems.push("What comes after ?? can't have {, } or a line break in it");
+		else if (texts.some((t) => /\{\{\s*(?!secret\.)[\w.\u00C0-\u1FFF\u3040-\uFFEF]+(\[-?\w+\][\w.]*)*\s*\?\?/.test(t.replace(KEY_RE, '')))) problems.push("What comes after ?? can't have {, } or a line break in it");
 		if (n.kind !== 'note' && /\{\{\s*secret\.\w+\s*\?\?/.test(JSON.stringify(n.data))) problems.push("A secret can't have a text after ??");
 		if (unknown.length) problems.push(`Unknown value${new Set(unknown).size > 1 ? 's' : ''}: ${[...new Set(unknown)].map((k) => `{{${k}}}`).join(', ')}`);
 	}
@@ -275,6 +282,7 @@ const formulasOf = (d: FlowAction): string[] => {
 	if (d.type === 'calculate') return [d.formula ?? ''];
 	if (d.type === 'timer') return [String(d.seconds ?? '')];
 	if (d.type === 'setHighlightVideo') return [String(d.start ?? ''), String(d.end ?? '')];
+	if (d.type === 'saveHighlight') return [d.score, d.from, d.to, d.start, d.end].map((formula) => String(formula ?? ''));
 	if (d.type !== 'list') return [];
 	return ['sort', 'filter', 'map'].includes(d.op) ? [d.formula ?? ''] : ['limit', 'limitPer'].includes(d.op) ? [String(d.count ?? '')] : [];
 };
@@ -282,9 +290,9 @@ const formulasOf = (d: FlowAction): string[] => {
 /** Methods that never carry a body. */
 export const hasNoBody = (method: string | undefined) => /^(GET|HEAD)$/i.test(method ?? 'POST');
 
-/** {{key}}, {{a.b.1}}, and list positions {{list[-1].score}}. The second part of {{key ?? text}} is used while the key is
+/** {{key}}, {{a.b.1}}, {{shared.Mål}}, and list positions {{list[-1].score}}. The second part of {{key ?? text}} is used while the key is
  *  empty. A secret has none: without its value nothing may be sent. */
-export const KEY_RE = /\{\{\s*(?!secret\.\w+\s*\?\?)([\w.]+(?:\[(?:-?\d+|[A-Za-z_]\w*)\][\w.]*)?)\s*(?:\?\?([^{}\r\n]*))?\}\}/g;
+export const KEY_RE = /\{\{\s*(?!secret\.\w+\s*\?\?)([\w.\u00C0-\u1FFF\u3040-\uFFEF]+(?:\[(?:-?\d+|[A-Za-z_]\w*)\][\w.]*)*)\s*(?:\?\?([^{}\r\n]*))?\}\}/g;
 /** The two parts of a KEY_RE match as they are stored. */
 export const keyInside = (key: string, other?: string) => (other === undefined ? key : `${key} ?? ${other.trim()}`);
 
@@ -378,19 +386,25 @@ const nodeTexts = (n: FlowNode): string[] => {
 	if (d.type === 'list') return d.op === 'add' ? ((d.fields as { value: string }[] | undefined) ?? []).map((f) => f.value) : formulasOf(n.data as FlowAction);
 	if (d.type === 'obsReplayBufferSettings' || d.type === 'obsStopRecording') return [d.fileName as string];
 	if (d.type === 'compare') return [String(d.left ?? ''), String(d.right ?? '')];
+	if (d.type === 'saveHighlight') return [String(d.file ?? ''), ...formulasOf(n.data as FlowAction)];
 	return [];
 };
 
 /** What a lookup finds: the columns of its SQL that have a name. */
 const foundBy = (d: Extract<FlowAction, { type: 'lookUp' }>): string[] => columnsOf(d.sql).filter(Boolean);
 /** The values a card hands on besides a Calculate or List card's own. */
-const handsOn = (d: FlowAction): string[] => (d.type === 'askAi' ? fieldNames(d) : d.type === 'lookUp' ? foundBy(d) : HANDS_ON[d.type] ?? []);
-/** The list a card fills: a List card's, or the one a lookup keeps its rows in. */
-export const listOf = (n: FlowNode): string => (n.kind === 'action' && (n.data.type === 'list' || n.data.type === 'lookUp') && n.data.key?.trim()) || '';
+const handsOn = (d: FlowAction): string[] => (d.type === 'askAi' ? fieldNames(d) : d.type === 'lookUp' ? foundBy(d) : d.type === 'httpPost' ? answerKeys(d) : HANDS_ON[d.type] ?? []);
+/** The lists a card fills: a List card's (one, or several with commas), or the one a lookup keeps its rows in. */
+export const listsOf = (n: FlowNode): string[] => (n.kind === 'action' && (n.data.type === 'list' || n.data.type === 'lookUp') ? namesIn(n.data.key) : []);
+/** The list a "Set media" card plays: its Show is the {{name}} of one, and nothing else. `answered` = the lists that web requests got. */
+export const listShown = (flow: Pick<Flow, 'nodes'>, path: string | undefined, answered: string[] = []): string | undefined => {
+	const name = /^\s*\{\{\s*([\w.]+)\s*\}\}\s*$/.exec(path ?? '')?.[1];
+	return name && (answered.includes(name) || flow.nodes.some((n) => listsOf(n).includes(name) || (n.kind === 'action' && n.data.type === 'httpPost' && name in answerLists(n.data)))) ? name : undefined;
+};
 
 /**
  * The keys a card can use, from the cards before it (its ancestors): the When cards' keys, the values of
- * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, what a lookup finds, {{file}} etc. after OBS: save replay, {{picture}} after a
+ * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, what a lookup finds or a web request answered, {{file}} etc. after OBS: save replay, {{picture}} after a
  * picture card, {{error}} behind an Error output. A Calculate card also sees its own key (its value from the last run).
  */
 export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string): string[] {
@@ -398,16 +412,15 @@ export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 	const keys = new Set<string>();
 	const produced = (n: FlowNode | undefined) => {
 		if (!n) return;
-		const list = listOf(n);
 		if (n.kind === 'trigger') tokensOf(n.data).forEach((k) => keys.add(k));
 		else if (n.kind === 'action' && n.data.type === 'calculate' && n.data.key) keys.add(n.data.key.trim());
 		else if (n.kind === 'action') handsOn(n.data).forEach((k) => keys.add(k));
-		if (list) (keys.add(list), keys.add(`${list}.count`));
+		for (const list of listsOf(n)) (keys.add(list), keys.add(`${list}.count`));
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') produced(self);
 	// A List card that sorts / filters / maps: the fields of its list's items ({{item.<field>}}).
-	if (self?.kind === 'action' && self.data.type === 'list') listFields(flow, self.data.key).forEach((f) => keys.add(`item.${f}`));
+	if (self?.kind === 'action' && self.data.type === 'list') listsOf(self).flatMap((list) => listFields(flow, list)).forEach((f) => keys.add(`item.${f}`));
 	const seen = new Set([nodeId]);
 	const queue = [nodeId];
 	while (queue.length) {
@@ -440,7 +453,8 @@ export function listFields(flow: Pick<Flow, 'nodes'>, list: string, seen = new S
 	seen.add(list);
 	const fields = new Set(['added']);
 	for (const n of flow.nodes) {
-		if (n.kind !== 'action' || listOf(n) !== list.trim()) continue;
+		if (n.kind === 'action' && n.data.type === 'httpPost') answerLists(n.data)[list.trim()]?.forEach((f) => fields.add(f));
+		if (n.kind !== 'action' || !listsOf(n).includes(list.trim())) continue;
 		if (n.data.type === 'lookUp') foundBy(n.data).forEach((f) => fields.add(f));
 		if (n.data.type !== 'list') continue;
 		if (n.data.op === 'add') (n.data.fields ?? []).forEach((f) => f.name?.trim() && fields.add(f.name.trim()));
@@ -477,23 +491,22 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 		if (n.kind !== 'action') return;
 		const d = n.data;
 		if (d.type === 'calculate' && d.key) {
-			put(d.key.trim(), { kind: 'action', type: 'calculate', detail: `${d.key.trim()} = ${d.formula || '…'}`, meaning: d.description?.trim() || 'The result of this formula' });
+			put(d.key.trim(), { kind: 'action', type: 'calculate', detail: `${sharedName(d.key.trim())} = ${d.formula || '…'}`, meaning: d.description?.trim() || 'The result of this formula' });
 		}
 		if (d.type === 'lookUp') for (const k of foundBy(d)) put(k, { kind: 'action', type: 'lookUp', meaning: d.about });
-		const list = listOf(n);
-		if (list) {
+		for (const list of listsOf(n)) {
 			put(list, { kind: 'action', type: d.type, detail: `"${list}"`, meaning: (d.type === 'list' && d.description?.trim()) || 'A list this flow keeps' });
 			put(`${list}.count`, { kind: 'action', type: d.type, detail: `"${list}"`, meaning: `How many items "${list}" has` });
 		}
 		if (d.type === 'askAi') for (const f of fieldsOf(d)) if (f.name) put(f.name, { kind: 'action', type: 'askAi', meaning: f.about || 'What the AI answered' });
+		if (d.type === 'httpPost') for (const k of answerKeys(d)) put(k, { kind: 'action', type: 'httpPost', meaning: inShort(answerAbout(k, d)) });
 		for (const k of HANDS_ON[d.type] ?? []) put(k, { kind: 'action', type: d.type, meaning: inShort(RUN_KEY_INFO[k]) });
 	};
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') made(self);
-	if (self?.kind === 'action' && self.data.type === 'list' && self.data.key) {
-		const list = self.data.key.trim();
+	for (const list of self?.kind === 'action' && self.data.type === 'list' ? listsOf(self) : []) {
 		for (const n of flow.nodes) {
-			if (n.kind !== 'action' || n.data.type !== 'list' || n.data.key?.trim() !== list) continue;
+			if (n.kind !== 'action' || n.data.type !== 'list' || !listsOf(n).includes(list)) continue;
 			if (n.data.op === 'add')
 				for (const f of n.data.fields ?? []) if (f.name?.trim()) put(`item.${f.name.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", add`, meaning: `Each item's "${f.name.trim()}"` });
 			if (n.data.op === 'map' && n.data.field) put(`item.${n.data.field.trim()}`, { kind: 'action', type: 'list', detail: `"${list}", set a field`, meaning: `Each item's "${n.data.field.trim()}"` });
@@ -516,29 +529,29 @@ export function keyOrigins(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string):
 	return out;
 }
 
-/** Names a Clear values card lists. */
-export const clearKeys = (text: string | undefined): string[] => (text ?? '').split(',').map((k) => k.trim()).filter(Boolean);
+/** What a flow's web requests save their answers as. */
+export const answerNames = (flow: Pick<Flow, 'nodes'>): string[] => flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'httpPost' ? answerKeys(n.data).slice(0, 1) : []));
 
-/** The names a flow's Calculate, List and Ask AI cards make. */
+/** The names a flow's Calculate, List, Ask AI and web request cards make. */
 export const ownNames = (flow: Pick<Flow, 'nodes'>): string[] =>
-	[...new Set(flow.nodes.flatMap((n) => (n.kind !== 'action' ? [] : n.data.type === 'askAi' ? fieldNames(n.data) : n.data.type === 'calculate' && n.data.key ? [n.data.key.trim()] : listOf(n) || [])))];
+	[...new Set([...flow.nodes.flatMap((n) => (n.kind !== 'action' ? [] : n.data.type === 'askAi' ? fieldNames(n.data) : n.data.type === 'calculate' && n.data.key ? [n.data.key.trim()] : listsOf(n))), ...answerNames(flow)])];
 
 /** What a flow's lookups find. Somebody else named those (count(won) AS games), so people see words. */
 export const foundNames = (flow: Pick<Flow, 'nodes'>): string[] => [...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'lookUp' ? foundBy(n.data) : [])))];
 
 export const calcKeys = (flow: Pick<Flow, 'nodes'>): string[] =>
-	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && n.data.key ? [n.data.key] : listOf(n) ? [listOf(n), `${listOf(n)}.count`] : [])))];
+	[...new Set(flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && n.data.key ? [n.data.key] : listsOf(n).flatMap((list) => [list, `${list}.count`]))))];
 
 /** Whether a {{key}} can be filled in this flow: one of its triggers' keys, or a game-state path. */
 export function knownKeyCheck(flow: Pick<Flow, 'nodes'>): (key: string) => boolean {
 	const triggers = new Set(flow.nodes.flatMap((n) => (n.kind === 'trigger' ? TRIGGER_TOKENS[n.data.type] ?? [] : [])));
 	const isCalled = flow.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'appCall');
 	const made = [...calcKeys(flow), ...ownNames(flow), ...foundNames(flow)];
-	const lists = flow.nodes.map(listOf).filter(Boolean);
+	const lists = [...flow.nodes.flatMap(listsOf), ...answerNames(flow)];
 	// {{item.<field>}}: one list item inside List formulas / list functions; a list item by position:
-	// {{gameList.1.score}}, {{gameList.last.score}}, {{gameList[-1].score}}.
+	// {{gameList.1.score}}, {{gameList.last.score}}, {{gameList[-1].score}}. And whatever a site can answer: {{weather.current.temp}}.
 	const listItem = (key: string) => lists.some((l) => key.startsWith(`${l}.`) || key.startsWith(`${l}[`));
-	return (key) => triggers.has(key) || (isCalled && SENT_KEY.test(key)) || made.includes(key) || FLOW_RUN_KEYS.includes(key) || key.startsWith('item.') || listItem(key) || isStateKey(key);
+	return (key) => triggers.has(key) || (isCalled && SENT_KEY.test(key)) || made.includes(key) || FLOW_RUN_KEYS.includes(key) || key.startsWith('item.') || isShared(key) || listItem(key) || isStateKey(key);
 }
 
 /** Game-start keys taken from the game state (players in slot order, rules). */
@@ -686,6 +699,8 @@ export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[]): 
 /** A flow made safe to share: secrets go along as names only, also those that are still typed out. */
 export function flowForSharing(flow: Flow): Flow {
 	flow = withoutFolders(flow);
+	// What a site calls its values can be somebody's name ("users.nova").
+	flow = { ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' && n.data.answer ? { ...n, data: { ...n.data, answer: undefined } } : n)) };
 	const names = new Map<string, string>();
 	const named: PutAway = (value, [site]) => {
 		if (!names.has(value)) names.set(value, nameFor(site, [...secretsIn(webRequests(flow)), ...names.values()]));

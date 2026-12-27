@@ -38,6 +38,7 @@ import { ElectronStrikeStore } from './store/storeStrike';
 import { NgrokService, NGROK_DOWN_AFTER_MISSES } from './ngrokService';
 import { ElectronWebhookStore } from './store/storeWebhook';
 import { SecretService } from './secretService';
+import { SharedValuesService } from './sharedValues';
 import { DirectService } from './directService';
 import { StartggService } from './startggService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
@@ -51,7 +52,7 @@ import { IronManService } from './ironmanService';
 
 /** Messages that don't need the client's state sent again (answer). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
-const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'FlowLookUp', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
+const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'HighlightsRequest', 'HighlightStar', 'HighlightRemove', 'FlowLookUp', 'FlowRequestTry', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
 
 /** A device that doesn't read what it gets is cut off, before all of it is in Froggi's memory. One that is alive connects again. */
 const sendTo = (socket: WebSocket, message: string) => {
@@ -360,7 +361,9 @@ export class MessageHandler {
 			else if (topic === 'StationSeat') this.seat(socketId, args[0], args[1]);
 			else if (topic === 'FlowSave' || topic === 'FlowTest') this.clientEmitter.emit(topic, args[0] as never, this.access.hashOf(socketId) ?? ''); // may it use the AI?
 			else if (topic === 'HighlightFramesRequest') this.clientEmitter.emit(topic, args[0] as string, args[1] as number, args[2] as number, socketId);
+			else if (topic === 'HighlightsRequest') this.clientEmitter.emit(topic, args[0] as never, socketId);
 			else if (topic === 'FlowLookUp') this.clientEmitter.emit(topic, args[0] as string, args[1] as string, socketId);
+			else if (topic === 'FlowRequestTry') this.clientEmitter.emit(topic, args[0] as string, args[1] as Parameters<MessageEvents['FlowRequestTry']>[1], socketId);
 			else if (topic === 'StrikePlayerConnect' || topic === 'StrikePlayerLeave') this.clientEmitter.emit(topic, args[0] as 1 | 2, args[1] as string | undefined, socketId);
 			else this.clientEmitter.emit(topic as keyof MessageEvents, ...(args as never));
 			// A phone asks whether its link still plays (the host's own pages have none).
@@ -498,6 +501,7 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'ContinueSetAcrossSessions', this.storeGames.getContinueSetAcrossSessions());
 		const highlights = container.resolve(ElectronHighlightStore);
 		this.sendInitMessage(socketId, 'FlowTexts', highlights.currentTexts());
+		this.sendInitMessage(socketId, 'SharedValues', container.resolve(SharedValuesService).current());
 		this.sendInitMessage(socketId, 'HighlightReels', highlights.current(), Date.now(), highlights.currentVolumes());
 		this.sendInitMessage(socketId, 'CurrentPlayer', await this.storeCurrentPlayer.getCurrentPlayer());
 		this.sendInitMessage(socketId, 'CurrentPlayers', this.storePlayers.getCurrentPlayers());

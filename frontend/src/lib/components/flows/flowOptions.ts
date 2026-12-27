@@ -5,9 +5,12 @@ import { WebhookEvent } from '../../models/types/webhook';
 import { SENT_EXAMPLE } from '../../utils/appCall';
 import { ASKS_AN_HOUR } from '../../utils/askAi';
 import { hasNoBody } from '../../utils/flowEngine';
+import { namesIn } from '../../utils/flowList';
 import { textKey } from '../../utils/highlightReel';
 import { versus } from '../../utils/lookUp';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
+import { isShared, sharedName } from '../../utils/sharedValues';
+import type { KeyNames } from './keyText';
 
 /** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
 export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string; when: string; make: () => FlowTrigger }[] = [
@@ -59,6 +62,8 @@ export const ACTIONS: { type: FlowAction['type']; group: string; label: string; 
 	{ type: 'setHighlightVideo', group: 'Media', label: 'Set media', make: () => ({ type: 'setHighlightVideo', key: 'game', path: '{{file}}', start: '', end: '' }) },
 	{ type: 'setText', group: 'Media', label: 'Set text', make: () => ({ type: 'setText', key: 'title', text: '{{state.players.1.name}} vs {{state.players.2.name}}' }) },
 	{ type: 'setVideoVolume', group: 'Media', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
+	{ type: 'saveHighlight', group: 'Highlights', label: 'Save highlight', make: () => ({ type: 'saveHighlight', score: '{{damage}}', from: '{{startFrame}} - 150', to: '{{endFrame}} + 60', file: '' }) },
+	{ type: 'cleanUpClips', group: 'Highlights', label: 'Clean up clips', make: () => ({ type: 'cleanUpClips', days: 1 }) },
 	{ type: 'setScene', group: 'Froggi', label: 'Set Froggi scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) },
 	{ type: 'overlayPicture', group: 'Froggi', label: 'Take a picture of an overlay', make: () => ({ type: 'overlayPicture', overlay: '' }) },
 	{ type: 'lookUp', group: 'Froggi', label: 'Look up in my games', make: () => ({ type: 'lookUp', ...versus('Falco') }) },
@@ -129,8 +134,8 @@ const savedIn = (folder?: string) => (folder?.trim() ? `, saved in "${folder.spl
 const inShort = (text: string) => (text.length > 140 ? `${text.slice(0, 140).replace(/(\{\{[^{}]*|\s\S*)$/, '')}…` : text);
 
 /** What a card does, in one line. {{keys}} stay in it: the canvas shows their names (keyHtml), the AI reads them as they are.
- *  A card knows an overlay by its id: `titleOf` gives the name people see. */
-export function describe(node: FlowNode, titleOf: (overlayId: string) => string | undefined = (id) => id): string {
+ *  A card knows an overlay by its id: `titleOf` gives the name people see. `names`: which of the flow's values are lists. */
+export function describe(node: FlowNode, titleOf: (overlayId: string) => string | undefined = (id) => id, names?: KeyNames): string {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const d = node.data as Record<string, any>;
 	switch (d.type) {
@@ -147,13 +152,15 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsReplaySaved': return 'OBS saved a replay';
 		case 'appCall': return 'Another app calls';
 		case 'every': return d.minutes === 1 ? 'Every minute' : `Every ${d.minutes ?? '…'} minutes`;
-		case 'setHighlightVideo': return d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
-		case 'setText': return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
+		case 'setHighlightVideo': return d.path && names?.list?.(d.path) ? `Media "${d.key || 'game'}" plays the list ${d.path}` : d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
+		case 'setText': if (isShared(d.key)) return `${sharedName(d.key) || '…'} = ${d.text || 'empty'}`; return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
 		case 'askAi': return `Ask AI: ${inShort(String(d.question ?? '')) || '…'}`;
 		case 'lookUp': return `Look up: ${d.about || '…'}`;
-		case 'calculate': return `${d.key || '…'} = ${d.formula || '…'}`;
-		case 'clearValues': return `Clear ${d.keys || '…'}`;
+		case 'saveHighlight': return `Save highlight${d.score ? `, ${d.score} points` : ''}${d.from && d.to ? `, frames ${d.from} to ${d.to}` : ''}${d.file ? `, clip ${d.file}${d.start || d.end ? ` from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : ''}`;
+		case 'cleanUpClips': return `Clips nobody uses go to the trash ${d.days > 1 ? `after ${d.days} days` : 'the next day'}`;
+		case 'calculate': return `${sharedName(d.key) || '…'} = ${d.formula || '…'}`;
+		case 'clearValues': return `Clear ${namesIn(d.keys).map(sharedName).join(', ') || '…'}`;
 		case 'sequence': return `${whose(d.player as string)} ${d.kind === 'combo' ? 'combo' : 'punish'} ends`;
 		case 'list': {
 			const fields = ((d.fields as { name: string; value: string }[] | undefined) ?? []).filter((f) => f.name).map((f) => `${f.name}: ${f.value}`).join(', ');
@@ -186,7 +193,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsScene': return node.kind === 'condition' ? `OBS scene is "${d.sceneName || '…'}"` : `Switch to "${d.sceneName || '…'}"`;
 		case 'obsReplayBuffer': return `Replay buffer is ${d.active ? 'on' : 'off'}`;
 		// Host only: an address often has a private part (and the canvas may be on stream).
-		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}${(d.file as string)?.trim() && !hasNoBody(d.method as string) ? ', with a file' : ''}`;
+		case 'httpPost': return `${(d.method || 'POST').toUpperCase()} ${(d.url as string)?.match(/^https?:\/\/((?:\{\{[^{}]*\}\}|[^/?#])+)|^\s*\{\{\s*secret\.\w+\s*\}\}/)?.slice(0, 2).reverse().find(Boolean)?.trim() || '…'}${(d.file as string)?.trim() && !hasNoBody(d.method as string) ? ', with a file' : ''}${(d.key as string)?.trim() ? `, saved as "${(d.key as string).trim()}"` : ''}`;
 		case 'obsToggleSource': return `Toggle "${d.sourceName || '…'}"`;
 		case 'obsVolume': return `Set volume of "${d.inputName || '…'}" to ${Math.round((d.volume as number) * 100)}%`;
 		case 'obsSaveReplay': return 'Save the replay buffer';

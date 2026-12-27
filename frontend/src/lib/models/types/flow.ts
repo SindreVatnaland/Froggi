@@ -85,17 +85,19 @@ export type FlowTokens = Record<string, string | number | boolean | null>;
 
 export type FlowAction =
 	/** HTTP request (type name kept from when it was POST-only). method: POST (default), GET, or any
-	 *  other (PUT, PATCH, DELETE…). GET/HEAD send no body; {{keys}} in the URL are filled. */
-	| { type: 'httpPost'; method?: string; url: string; bearerToken?: string; oauth?: FlowOAuth; headers?: FlowHeader[]; body: FlowPostBody; template?: string; file?: string }
-	/** "Set media": ONE thing on media key `key` — `path` = a file id ({{file}} from OBS: save replay), a file
+	 *  other (PUT, PATCH, DELETE…). GET/HEAD send no body; {{keys}} in the URL are filled. `key` = "Save the answer as"
+	 *  (utils/flowAnswer.ts), `answer` = the names in the last one that was tried ("current.temp", "files[].id"), never a value. */
+	| { type: 'httpPost'; method?: string; url: string; bearerToken?: string; oauth?: FlowOAuth; headers?: FlowHeader[]; body: FlowPostBody; template?: string; file?: string; key?: string; answer?: string[] }
+	/** "Set media": on media key `key` (several, separated by commas) — `path` = a file id ({{file}} from OBS: save replay), a file
 	 *  path or a web link (http/https); `start` / `end` = seconds into the video (empty = all; numbers or
-	 *  formulas). Empty path = clear the key. Images show as images. `onlyOwn` (set by Froggi) = the AI on a phone wrote it, or
+	 *  formulas). Or `path` = {{list}} and nothing else: the whole list, over and over, each item's file from its start to its end;
+	 *  the key follows the list. Empty path = clear the key. Images show as images. `onlyOwn` (set by Froggi) = the AI on a phone wrote it, or
 	 *  it came in a shared flow: of this computer it shows only what Froggi and OBS made. */
 	| { type: 'setHighlightVideo'; key?: string; path: string; start?: string | number; end?: string | number; onlyOwn?: boolean }
 	/** "Set text": what the "Text from a flow" elements named `key` show ({{keys}} filled). Empty = clear it.
 	 *  isLive: the {{state.…}} in it follow the game until another text comes on the name or the flow is off. */
 	| { type: 'setText'; key: string; text: string; isLive?: boolean }
-	/** List card (utils/flowList.ts): change list `key` — add an item (`fields`, {{keys}} filled), add all of
+	/** List card (utils/flowList.ts): change list `key` (several, separated by commas: the same with each) — add an item (`fields`, {{keys}} filled), add all of
 	 *  list `from`, sort by / keep where (`formula` over {{item.<field>}}, sort `order`), set `field` of
 	 *  every item to `formula` (map), keep the first `count`, or shuffle. Lists stay until Clear values. */
 	| { type: 'list'; key: string; op: import('../../utils/flowList').ListOp; fields?: import('../../utils/flowList').ListField[]; from?: string; formula?: string; order?: import('../../utils/flowList').ListOrder; field?: string; /** A number or a formula. */ count?: number | string; /** What the list holds — shown when hovering its key in later cards. */ description?: string }
@@ -139,7 +141,13 @@ export type FlowAction =
 	| { type: 'obsStopRecording'; fileName?: string }
 	/** "Look up in my games": one SELECT over the game history ({{keys}} in it are bound values, never text). The columns of the
 	 *  first row are values for the cards after it (utils/lookUp.ts), with a `key` all rows are that list. `about`: what the card is called. */
-	| { type: 'lookUp'; about: string; sql: string; key?: string };
+	| { type: 'lookUp'; about: string; sql: string; key?: string }
+	/** "Save highlight": the moment goes into the library of highlights for good, with who did it to whom. `from` / `to`: its frames
+	 *  in the game's replay. `file`, `start`, `end`: its clip, and the seconds it is in there. All but the file are numbers or
+	 *  formulas. Saved again (its clip comes later) it gets what is new. */
+	| { type: 'saveHighlight'; score?: string | number; from?: string | number; to?: string | number; file?: string; start?: string | number; end?: string | number }
+	/** "Clean up clips": what this flow's "OBS: save replay" cards had OBS save and nothing uses any more goes to the computer's trash. Kept for `days`: 1 = today's stay. */
+	| { type: 'cleanUpClips'; days: number };
 
 export type FlowNode =
 	| { id: string; kind: 'trigger'; position: { x: number; y: number }; data: FlowTrigger }
@@ -230,8 +238,8 @@ export type FlowEvent =
 /** Event + the keys it exposes to actions. */
 /** One run of a flow (a trigger firing): its own copy of the keys, and the Calculate keys this run set itself
  *  — those stay the run's own across timers; other values are read as they are now. `steps`: how many cards ran since it began
- *  or a Timer let it go on. `card`: only this When card fired. `slow`: what the run still waits for beside its other cards. */
-export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; card?: string; slow?: Promise<void>[] };
+ *  or a Timer let it go on. `at`: when it began. `card`: only this When card fired. `slow`: what the run still waits for beside its other cards. */
+export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; at?: number; card?: string; slow?: Promise<void>[] };
 
 /** Game state the conditions read. Players are Player 1 / Player 2 (slot order). */
 export interface FlowContext {
