@@ -5,13 +5,16 @@ import { LiveStatsScene } from '../models/enum';
 import { COL } from '../models/const';
 import type { Flow } from '../models/types/flow';
 import type { GridContentItem, Overlay, Scene } from '../models/types/overlay';
+import { listsOf } from './flowEngine';
+import { namesIn } from './flowList';
 import { textKey } from './highlightReel';
+import { isShared } from './sharedValues';
 import { SELF, triggerAnimations } from './elementTriggers';
 
 /**
  * Things an overlay points at that don't exist — e.g. after importing someone else's overlay:
  *  - a Media element (key mode) whose key no ENABLED flow sets (Set media), or a Highlight Replay element
- *    whose list no enabled flow has (a List card with that name);
+ *    whose list no enabled flow has (a List card with that name, or a lookup that keeps its rows in it);
  *  - a "Text from a flow" element whose name no enabled flow writes to (Set text);
  *  - a Custom image element without a file: nothing is drawn on stream;
  *  - an element trigger watching an element that is no longer in the scene.
@@ -23,7 +26,7 @@ export type OverlayWarning = {
 	flow?: Pick<Flow, 'id' | 'name'>;
 };
 
-/** What the flows fill: "media:<key>" (Set media), "text:<name>" (Set text), "replay:<list>" (any List card's list) → null when a flow that is on
+/** What the flows fill: "media:<key>" (Set media), "text:<name>" (Set text), "replay:<list>" (a List card's list, or a lookup's) → null when a flow that is on
  *  does it, else the flow to turn on for it (Froggi's own first: several may do the same, and only one should run). */
 export type FilledKeys = Map<string, Flow | null>;
 export function flowVideoKeys(flows: Flow[]): FilledKeys {
@@ -31,8 +34,9 @@ export function flowVideoKeys(flows: Flow[]): FilledKeys {
 	for (const f of sortBy(flows, (f) => (f.enabled ? 0 : f.id === HIGHLIGHTS_FLOW_ID ? 1 : 2))) {
 		for (const n of f.nodes) {
 			if (n.kind !== 'action') continue;
-			const key = n.data.type === 'setText' ? `text:${textKey(n.data.key)}` : n.data.type === 'setHighlightVideo' ? `media:${n.data.key?.trim() || 'game'}` : n.data.type === 'list' && n.data.key?.trim() ? `replay:${n.data.key.trim()}` : null;
-			if (key && !keys.has(key)) keys.set(key, f.enabled ? null : f);
+			const media = (n.data.type === 'setHighlightVideo' && n.data.key?.trim()) || 'game';
+			const filled = n.data.type === 'setText' && !isShared(n.data.key) ? [`text:${textKey(n.data.key)}`] : n.data.type === 'setHighlightVideo' ? [media, ...namesIn(media)].map((key) => `media:${key}`) : listsOf(n).map((key) => `replay:${key}`);
+			for (const key of filled) if (!keys.has(key)) keys.set(key, f.enabled ? null : f);
 		}
 	}
 	return keys;

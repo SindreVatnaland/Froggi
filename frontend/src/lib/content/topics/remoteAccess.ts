@@ -78,6 +78,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 					'Your live game from its first second, recent games and stats, with names, connect codes and ranks, also of the people you play',
 					'All your overlays with their texts, pictures and clips, not only the one you shared',
 					'The set, the tournament and the minigame you are in. While your minigame waits for a friend, they can join it',
+					'Your values (shared-values), like a goal, with your peak rating and your wins today',
 					'The names of your OBS scenes and sources, your scene and controller commands, your Twitch name, and your computer\'s address on your own network',
 				],
 			},
@@ -106,7 +107,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 				text: 'How it works:',
 				items: [
 					'On the host PC: Froggi → Settings → Host password. Type one and press Save, or press Generate, which saves it too. Without one, no other device can control Froggi.',
-					'On the other device, what needs the password is grayed out with a lock: Minigames, the Tournament dashboard, OBS connection, Automation, the scene buttons and most of the Settings, and on a phone the chat, which also needs your yes at the computer (froggi-on-a-phone). Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is remembered on that device.',
+					'On the other device, what needs the password is grayed out with a lock: Minigames, the Tournament dashboard, Highlights, OBS connection, Automation, the scene buttons and most of the Settings, and on a phone the chat, which also needs your yes at the computer (froggi-on-a-phone). Open one of those pages, or that device\'s Settings → Host password, type the password and press Unlock. It is remembered on that device.',
 					'Guessing is slow: Froggi looks at one password every two seconds per person, and one a second for everybody together. "Checking…" means it waits its turn. Nobody is locked out, and a device that had access doesn\'t wait. Generate makes a good password; a short one, like four digits, can still be guessed in a few hours.',
 					'Without the password a device can still see a lot: overlays, the live game, OBS browser sources, and more (public-link). Players\' stage-striking phone links work without it (they carry their own token).',
 					'Your flows and webhooks only go to devices with the host password, and their secrets by name only. The OBS password never leaves the host PC.',

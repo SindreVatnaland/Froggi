@@ -58,6 +58,20 @@ export const minigameFlowState = ({ game, names: [me, friend], progress, match }
 	roundWinner: match?.roundWinner === 'local' ? me : match?.roundWinner === 'opponent' ? friend : match?.roundWinner ?? null,
 });
 
+/** The person at this computer, kept by Froggi (electron/services/sharedValues.ts). Null while nobody knows: not signed in to
+ *  Slippi, no ranked set this season, no game in the history yet. */
+export interface FlowMe {
+	rating: number | null;
+	peakRating: number | null;
+	rank: string | null;
+	winsToday: number | null;
+	lossesToday: number | null;
+	winRateToday: number | null;
+	winStreak: number | null;
+	bestWinStreak: number | null;
+}
+export const NOBODY: FlowMe = { rating: null, peakRating: null, rank: null, winsToday: null, lossesToday: null, winRateToday: null, winStreak: null, bestWinStreak: null };
+
 export interface FlowGameState {
 	scene: string | null;
 	mode: string | null;
@@ -98,6 +112,8 @@ export interface FlowGameState {
 	/** This computer's public addresses (Tailscale Funnel = permanent, ngrok = temporary), null when off. `players` = the setup's QR code
 	 *  as a link, while a set runs and one of the two is on. Its code lets anybody pick for a player, so Froggi never sends it by itself. */
 	links: { tailscale: string | null; ngrok: string | null; players: string | null };
+	/** The ready-made values (Stream → Automation → Values). */
+	me: FlowMe;
 	/** This computer's time. For texts and to compare: `date` "2026-12-26", `clock` "13:05", `dateTime` both. To calculate, in ms: `now` and
 	 *  `today` (midnight), e.g. keep list items added today: item.added >= state.time.today. */
 	time: { date: string; clock: string; dateTime: string; now: number; today: number };
@@ -181,6 +197,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 	obs: { scene: 'Game', replayBuffer: true },
 	odds: { game: { 1: 64, 2: 36 }, set: { 1: 82, 2: 18 }, secondsLeft: 214, stockSeconds: { avg: 38.5, min: 12.3, max: 71.0, count: 5 } },
 	replay: { file: '3f9a1c27b0e4' },
+	me: { rating: 1651.4, peakRating: 1723.8, rank: 'Platinum 2', winsToday: 7, lossesToday: 3, winRateToday: 70, winStreak: 4, bestWinStreak: 11 },
 	time: timeOf(1791753170000),
 	links: { tailscale: 'https://my-pc.tail1234.ts.net', ngrok: 'https://abc123.ngrok-free.app', players: 'https://my-pc.tail1234.ts.net/set/station?k=example' },
 };
