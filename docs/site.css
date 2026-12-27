@@ -120,6 +120,12 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
 .film button.row:hover, .film .row[aria-current] { background: var(--tint); }
 .film .row::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; background: var(--ink); transform: scaleX(var(--done, 0)); transform-origin: left; }
 
+/* A reel: the game in the page's whole width, its moments side by side below it. */
+.reel { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.reel ol { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+.reel li + li { border-top: 0; border-left: 1px solid var(--line); }
+.reel button.row { height: 100%; align-items: start; }
+
 /* A flow's cards as in the app: when this, then that. */
 .ideas ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 2.5rem; margin-top: 0.875rem; list-style: none; }
 .ideas li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
@@ -191,6 +197,7 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
   .share { gap: 1.25rem; }
   .film, .ideas ul { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .screen { top: 0; z-index: 1; width: min(100%, 27rem); margin-inline: auto; padding-block: 0.625rem; background: var(--paper); }
+  .screen button { top: calc(0.625rem + 1px); }
   a.row.on { background: none; }
 }
 @media (max-width: 40rem) {
@@ -200,6 +207,9 @@ figure img, figure video { width: 100%; border: 1px solid var(--line); border-ra
   .shots, .split, .examples, .more ul { grid-template-columns: minmax(0, 1fr); }
   .more .row + .row { border-top: 1px solid var(--line); border-left: 0; }
   .steps.frame { grid-template-columns: minmax(0, 1fr); }
+  .reel ol { display: block; }
+  .reel li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .reel button.row { min-height: 3.5rem; }
   .steps.frame li { padding: 0.625rem 0.875rem; }
   .steps.frame li + li { border-left: 0; border-top: 1px solid var(--line); }
   .split-side { width: min(100%, 18rem); margin-inline: auto; }

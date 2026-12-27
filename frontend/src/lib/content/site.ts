@@ -71,6 +71,9 @@ export interface FilmStep {
 	note: string;
 }
 
+/** A part of a game that is worth seeing again, and the points the shipped Highlights flow gives it. */
+export interface Moment { from: number; to: number; title: string; points: number }
+
 export interface SiteFeature {
 	id: string;
 	title: string;
@@ -84,8 +87,8 @@ export interface SiteFeature {
 	 * by `npm run site:viewer`); `discordCards` = Discord profile cards showing what Froggi's Rich Presence sends.
 	 */
 	embed?: 'liveViewer' | 'discordCards';
-	/** What the live viewer plays of its game, in frames: the whole game from `start` on, or `only` a moment. */
-	plays?: { start: number } | { only: [number, number] };
+	/** What the live viewer plays, in frames: its game from `start` on, or a `reel` of moments of another one, with a list below that says which it is and takes it there. */
+	plays?: { start: number } | { reel: Moment[] };
 	/** The live part stands in a browser with this made-up address, and has a part of its own on the landing page. */
 	address?: string;
 	/** What stands under the live part. */
@@ -110,6 +113,19 @@ export interface SiteSection {
 }
 
 export const siteShotSrc = (feature: SiteFeature, shot: SiteShot) => `/image/site/${feature.id}/${shot.id}.png`;
+
+/** The film on the landing page (docs/film/froggi.mp4): Froggi's five big parts. */
+export const HOME_FILM: { id: string; title: string; film: FilmStep[] } = {
+	id: 'froggi',
+	title: 'Froggi in a minute',
+	film: [
+		{ at: 0, title: 'Build overlays in real time', note: 'Add the score, percents and controllers while the game runs.' },
+		{ at: 12.92, title: 'Automate your stream', note: 'The game ends, and score, bracket and scene follow by themselves.' },
+		{ at: 22.15, title: 'Manage it from anywhere', note: 'Start the next set from your phone, at home or at the venue.' },
+		{ at: 29.54, title: 'Run tournaments', note: 'Players pick and strike on their phones, and the stream follows.' },
+		{ at: 40.62, title: 'Build your own flows', note: 'When a set is over, a picture of the result is posted on Discord.' }
+	]
+};
 
 export const SITE_SECTIONS: SiteSection[] = [
 	{
@@ -153,24 +169,88 @@ export const SITE_SECTIONS: SiteSection[] = [
 				intro: [{ tutorial: 'integrate-obs', pages: ['What it gives you'] }],
 			},
 			{
+				id: 'any-screen',
+				title: 'On any screen',
+				card: 'Your phone, a TV or a big screen at the venue: if it has a browser, it shows your overlay.',
+				cover: '/image/site/any-screen/screens.jpg',
+				film: [
+					{ at: 0, title: 'Build one for your phone', note: 'Pick a character, percent and stocks, and it is ready.' },
+					{ at: 6.14, title: 'Scan it with your phone', note: 'The overlay opens in the browser.' },
+					{ at: 8.85, title: 'Your stats while you play', note: 'Your character, percent, stocks and damage, live.' },
+					{ at: 13.77, title: 'Your Bingo board', note: 'The tile marks itself.' },
+					{ at: 19.67, title: 'Your Iron Man', note: 'Each win checks one character off.' },
+					{ at: 25.57, title: 'Stats on big screens', note: 'A page for each player at the venue.' },
+					{ at: 31.47, title: 'The whole game on a TV', note: 'Simple graphics with names, timer, percents and stocks.' },
+					{ at: 35.42, title: 'All at once', note: 'Every screen follows the same game in the same moment.' },
+				],
+				more: {
+					title: 'An overlay for every screen',
+					rows: [
+						['Beside you', 'Your own numbers on a phone while you play.'],
+						['For the audience', 'A page for each player on the big screens.'],
+						['For the commentators', 'Score, stats and recent games on a tablet.'],
+						['In the living room', 'The whole game drawn live on your TV.'],
+						['Each in its own shape', 'It keeps its shape and fills as much as it can.'],
+						['Near or far', 'On the same network, or from anywhere.'],
+					],
+				},
+				shots: [],
+				intro: [],
+			},
+			{
 				id: 'game-window',
 				title: 'On the game window',
 				card: 'Overlays right on the Dolphin game window, on Windows.',
+				film: [
+					{ at: 0, title: 'Overlays inside your game', note: 'Right in the Dolphin window.' },
+					{ at: 3.3, title: 'Flip one switch', note: 'Open an overlay in Froggi and turn on "Show inside the game".' },
+					{ at: 6.5, title: 'Your own HUD', note: 'Names, score, percents and controllers while you play.' },
+					{ at: 12, title: 'A Bingo board', note: 'Your KOs fill the tiles.' },
+					{ at: 19.1, title: 'Your Twitch chat', note: 'Read along without looking away from the game.' },
+					{ at: 24, title: 'All of it at once', note: 'Everything you turn on stands in the game together.' },
+				],
+				more: {
+					title: 'What you can put in your game',
+					rows: [
+						['Win chance', 'Who is ahead, as the game goes.'],
+						['A player radar', 'It comes up when somebody is off stage.'],
+						['Iron Man', 'The characters you have left, beside the game.'],
+						['Ranks and ratings', 'Yours and your opponent\'s.'],
+						['Any web page', 'Your chat, your alerts or a timer.'],
+						['Your own look', 'Your fonts, colors and pictures.'],
+					],
+				},
 				shots: [
 					{ id: 'hud', caption: 'An overlay on the game itself: percent, stocks, names and timer in your own look.', overlay: { id: 'hud', scene: 'inGame', background: 'melee-4x3-no-hud', replay: 'latest', atSeconds: 40 } },
 				],
-				intro: [{ topic: 'overlay-injection' }],
+				intro: [],
 			},
 			{
 				id: 'highlights',
 				title: 'Highlights',
 				card: 'The best moments of each game, set and day, as video or redrawn from the replay.',
 				embed: 'liveViewer',
-				plays: { only: [10690, 11250] }, // two KOs, one by each
-				embedCaption: 'A moment drawn from the replay, as your viewers see it between games.',
-				cover: '/image/site/highlights/moment.png',
+				// What the shipped flow keeps of "unranked-set-1/Replay 4" (docs/viewer/highlights.txt); site.test.ts asks it again.
+				plays: { reel: [
+					{ from: 1794, to: 2132, title: 'Raptor Boost into Knee', points: 65 },
+					{ from: 3280, to: 3644, title: 'Up throw into Knee', points: 70 },
+					{ from: 5599, to: 6106, title: 'Up air off the stage', points: 65 },
+					{ from: 6946, to: 7438, title: 'Four hits and a Knee', points: 97 },
+					{ from: 9409, to: 9949, title: 'Eight hits for the game', points: 185 }, // the game's last frame
+				] },
+				embedCaption: 'The best five moments of one game, picked by Froggi and drawn from the replay.',
+				more: {
+					title: 'It is a flow, so make it yours',
+					rows: [
+						['What counts', 'KOs give the most points. Damage, speed and a turned game count too.'],
+						['How many', 'The best five of a game, fifteen of a set, and the top of the day.'],
+						['How they look', 'Drawn from the replay, or as OBS clips of the real game.'],
+						['Your own rules', 'Every rule is a card. Change it yourself, or ask your AI to.'],
+					],
+				},
+				cover: '/image/site/highlights/moment.jpg',
 				shots: [],
-				intro: [{ topic: 'highlights' }],
+				intro: [],
 			},
 			{
 				id: 'singles-doubles',
@@ -213,9 +293,17 @@ export const SITE_SECTIONS: SiteSection[] = [
 					['Play Slippi like usual', 'They see every game while you play it.'],
 				],
 				embed: 'liveViewer',
-				address: 'nova.example/live',
+				address: 'froggi.example/live',
+				film: [
+					{ at: 0, title: 'Your friends can watch you live', note: 'The same game, in the same moment.' },
+					{ at: 3.7, title: 'Open Froggi', note: 'It follows your game by itself.' },
+					{ at: 6.5, title: 'Share your link', note: 'Press Copy and send it to a friend.' },
+					{ at: 11.1, title: 'Play Slippi like usual', note: 'They see every game while you play it.' },
+					{ at: 16.6, title: 'They watch in their browser', note: 'Percents and stocks, and your rank and rating in ranked.' },
+					{ at: 21.2, title: 'Missed it? Go 15 seconds back', note: 'See the KO again, and one tap brings you back to live.' },
+				],
 				plays: { start: 8390 }, // 10 s before the first KO
-				embedCaption: 'A whole game, drawn as it was played. Your friend sees yours while you play it.',
+				embedCaption: 'A real game, drawn as it was played. Your friend sees yours while you play it.',
 				shots: [],
 				intro: [],
 				more: {
@@ -237,6 +325,14 @@ export const SITE_SECTIONS: SiteSection[] = [
 				id: 'ai-chat',
 				title: 'AI chat',
 				card: 'Claude, ChatGPT and others right beside the app. Ask in your own words.',
+				film: [
+					{ at: 0, title: 'Send your drawing', note: 'A quick sketch shows Claude what you want.' },
+					{ at: 4.92, title: 'Claude helps you build it', note: 'Score, timer, stocks and more, piece by piece.' },
+					{ at: 12.31, title: 'Ask for more', note: 'A player radar, only when somebody is off stage.' },
+					{ at: 29.54, title: 'Try a wild idea', note: 'Both characters fill the screen before every game.' },
+					{ at: 41.84, title: 'See what you play for', note: 'The rating you win or lose, right as a ranked match starts.' },
+					{ at: 54.15, title: 'More than overlays', note: 'Press your buttons after a KO, and the clip is on Discord.' },
+				],
 				more: {
 					title: 'It fits how you work',
 					rows: [
@@ -322,10 +418,11 @@ export const SITE_SECTIONS: SiteSection[] = [
 				title: 'Remote tournament control',
 				card: 'Run your sets from your phone, at the venue or from anywhere.',
 				film: [
-					{ at: 0, title: 'Change scenes from your phone', note: 'Press Break, and your viewers see the break.' },
-					{ at: 6.00, title: 'Fix the score in seconds', note: 'A game had a technical issue? Take it out, and the stream is right again.' },
-					{ at: 18.00, title: 'Or online, from home', note: 'The same page in a browser, wherever you are.' },
-					{ at: 23.14, title: 'Everything follows along', note: 'Your phone, your computer and your stream always show the same.' },
+					{ at: 0, title: 'Pick the next match', note: 'One press on your phone, and the stream shows who plays.' },
+					{ at: 15, title: 'Turn up the game', note: 'The volume of the game is a slider on your phone.' },
+					{ at: 23.1, title: 'The game disconnects', note: 'Chat goes wild, and the wrong player gets the point.' },
+					{ at: 28.9, title: 'Fix it from your phone', note: 'Say who won, and the score on stream is right again.' },
+					{ at: 37.7, title: 'And you are back', note: 'The next game starts with the right score.' },
 				],
 				more: {
 					title: 'All of it in your pocket',

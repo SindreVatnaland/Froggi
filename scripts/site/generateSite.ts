@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { SITE_FEATURES, SITE_SECTIONS, siteShotSrc, type ChatExample, type SiteFeature, type SiteSection, type SiteSource } from '../../frontend/src/lib/content/site';
+import { HOME_FILM, SITE_FEATURES, SITE_SECTIONS, siteShotSrc, type ChatExample, type SiteFeature, type SiteSection, type SiteSource } from '../../frontend/src/lib/content/site';
 import { TUTORIALS } from '../../frontend/src/lib/content/tutorials';
 import { ALL_TOPICS } from '../../frontend/src/lib/content';
 import { formatInline } from '../../frontend/src/lib/content/tutorials/format';
@@ -109,10 +109,16 @@ const head = (title: string, description: string) => `<!DOCTYPE html>
   <link rel="stylesheet" href="../site.css" />
 </head>`;
 
-/** The live viewer: the app's ReplayDemo (SlippiLab port) playing a whole game or a moment of it (docs/viewer, npm run site:viewer), in a browser when it has an address. */
+/** The live viewer: the app's ReplayDemo (SlippiLab port) playing a game or a reel of moments (docs/viewer, npm run site:viewer), in a browser when it has an address. */
 const viewer = ({ address, plays }: SiteFeature) => {
-	const what = !plays ? '' : 'only' in plays ? ` data-only="${plays.only.join('-')}"` : ` data-start="${plays.start}"`;
+	const reel = plays && 'reel' in plays ? plays.reel : null;
+	const what = reel ? ` data-reel="${reel.map((m) => `${m.from}-${m.to}`).join(' ')}"` : plays && 'start' in plays ? ` data-start="${plays.start}"` : '';
 	const live = `<div class="viewer" data-froggi-viewer${what}></div>`;
+	if (reel) return `<div class="film reel" data-film>${live}
+    <ol class="frame">
+${reel.map((m) => `      <li><button type="button" class="row"><span class="grow"><b>${esc(m.title)}</b><span class="note">${m.points} points</span></span></button></li>`).join('\n')}
+    </ol>
+  </div>`;
 	return address ? `<div class="browser"><p class="bar"><span class="address">${esc(address)}</span></p>${live}</div>` : live;
 };
 /** The message that brings the link. */
@@ -129,13 +135,13 @@ const example = (e: ChatExample, root: string) => `<div class="chat"><p class="a
 	.join('')}</div></div><img class="result" src="${picture(e.picture, root)}" alt="${esc(e.result)}" loading="lazy" />`;
 
 /** The film with its steps (docs/film.js marks the one it shows, and a click on one takes it there). Without scripts: the film with the browser's own buttons, and the steps to read. */
-const film = (feature: SiteFeature) => `<div class="film" data-film>
-    <div class="screen"><video src="../film/${feature.id}.mp4" poster="../film/${feature.id}.jpg" width="720" height="900" muted loop playsinline controls preload="metadata" aria-label="${esc(feature.title)}, step by step"></video></div>
+const film = (feature: Pick<SiteFeature, 'id' | 'title' | 'film'>, root = '../') => `<div class="film" data-film>
+    <div class="screen"><video src="${root}film/${feature.id}.mp4" poster="${root}film/${feature.id}.jpg" width="720" height="900" muted loop playsinline controls preload="metadata" aria-label="${esc(feature.title)}, step by step"></video></div>
     <ol class="frame">
 ${feature.film!.map((s) => `      <li><button type="button" class="row" data-at="${s.at}"><span class="grow"><b>${esc(s.title)}</b><span class="note">${inline(s.note)}</span></span></button></li>`).join('\n')}
     </ol>
   </div>
-  <script src="../film.js" defer></script>`;
+  <script src="${root}film.js" defer></script>`;
 /** What else one can build: two joined cards each, as a flow looks in the app (FlowNodeView.svelte). */
 const ideas = (feature: SiteFeature) => `<section class="ideas"><h2>More you can build</h2><ul>
 ${feature.ideas!.map(([when, then]) => `      <li><p class="card"><span>When</span>${esc(when)}</p><p class="card then"><span>Then</span>${esc(then)}</p></li>`).join('\n')}
@@ -181,7 +187,7 @@ function featurePage(feature: SiteFeature): string {
 	const examples = feature.examples?.map((e) => `<section id="${e.id}"><h2>${esc(e.result)}</h2><div class="frame example">${example(e, '../')}</div></section>`).join('\n    ');
 	const body = phoneOnly
 		? `<div class="split"><div class="split-main">${intro}</div><div class="split-side">${figures}</div></div>`
-		: [feature.steps && steps(feature.steps, true), feature.film && film(feature), feature.ideas && ideas(feature), live, feature.more && more(feature.more), opener && tutorialBlock(opener), figures && `<div class="shots">${figures}</div>`, examples && `<div class="examples">\n    ${examples}\n  </div>`, intro].filter(Boolean).join('\n  ');
+		: [feature.steps && !feature.film && steps(feature.steps, true), feature.film && film(feature), feature.ideas && ideas(feature), live, feature.more && more(feature.more), opener && tutorialBlock(opener), figures && `<div class="shots">${figures}</div>`, examples && `<div class="examples">\n    ${examples}\n  </div>`, intro].filter(Boolean).join('\n  ');
 	return `${head(`${feature.title} in Froggi`, feature.card)}
 <body>
 <!-- Generated by scripts/site/generateSite.ts from frontend/src/lib/content/site.ts. Edit those, not this file. -->
@@ -262,7 +268,7 @@ export function generateSite() {
 	const index = fs.readFileSync(indexPath, 'utf8');
 	const a = index.indexOf(START), b = index.indexOf(END);
 	if (a === -1 || b === -1) throw new Error('site: docs/index.html is missing the features markers');
-	fs.writeFileSync(indexPath, index.slice(0, a + START.length) + '\n' + SITE_SECTIONS.map(section).join('\n\n') + '\n  ' + index.slice(b));
+	fs.writeFileSync(indexPath, index.slice(0, a + START.length) + `\n  <section class="features">\n    <h2>${esc(HOME_FILM.title)}</h2>\n    ${film(HOME_FILM, '')}\n  </section>\n\n` + SITE_SECTIONS.map(section).join('\n\n') + '\n  ' + index.slice(b));
 
 	// The live viewer is a SlippiLab port: its MIT notice goes with it.
 	fs.mkdirSync(path.join(DOCS, 'licenses'), { recursive: true });

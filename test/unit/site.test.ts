@@ -1,10 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import vm from 'vm';
-import { SITE_FEATURES, siteShotSrc } from '../../frontend/src/lib/content/site';
+import { SlippiGame } from '@slippi/slippi-js/node';
+import { SequenceTracker } from '../../electron/utils/sequenceTracker';
+import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { HOME_FILM, SITE_FEATURES, siteShotSrc, type Moment } from '../../frontend/src/lib/content/site';
 import { CHAT_AIS } from '../../frontend/src/lib/models/types/chat';
 import { TUTORIALS } from '../../frontend/src/lib/content/tutorials';
+import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
+import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { Recording } from '../../frontend/src/lib/utils/viewer/recording';
+import { winChances } from '../../frontend/src/lib/utils/winProbability';
 import { renderSource } from '../../scripts/site/generateSite';
 import { TUTORIAL_SHOTS } from '../../scripts/site/tutorialShots';
 
@@ -31,14 +37,42 @@ describe('site feature pages', () => {
 		expect(Object.keys(TUTORIAL_SHOTS).filter((name) => !used.includes(`/image/tutorial/${name}.jpg`))).toEqual([]);
 	});
 
-	it('the live viewer plays a whole game, without the names of who played it', () => {
+	it('the live viewer plays a real game from its first hit on, without the names of who played it', () => {
 		const game = new Recording(), { players, source } = game.fill(read('docs/viewer/sample-game.txt'));
-		expect([game.first, game.last > 3 * 3600]).toEqual([-123, true]);
+		const hurt = (frame: number) => Object.values(game.frame(frame)!.players).some((p) => p!.post!.percent);
+		expect([hurt(game.first), hurt(game.first + 240), game.last - game.first > 2 * 3600]).toEqual([false, true, true]);
 		expect(players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
 		expect(source).toMatch(/^Replay \d \[[WL]\]\.slp$/);
-		const plays = SITE_FEATURES.flatMap(({ plays: p }) => (!p ? [] : 'only' in p ? p.only : [p.start]));
-		expect(plays.length && plays.every((at) => at > -123 && at < game.last)).toBe(true);
+		const starts = SITE_FEATURES.flatMap(({ plays: p }) => (p && 'start' in p ? [p.start] : []));
+		expect(starts.length && starts.every((at) => at > game.first && at < game.last)).toBe(true);
 		expect(SITE_FEATURES.filter((x) => x.embed === 'liveViewer' && !x.plays)).toEqual([]);
+	});
+
+	it('the highlight reel is what the shipped Highlights flow keeps of that game, with its points', () => {
+		const { plays } = SITE_FEATURES.find((x) => x.id === 'highlights')!, { reel } = plays as { reel: Moment[] };
+		const game = new Recording(), { source, players } = game.fill(read('docs/viewer/highlights.txt'));
+		expect(reel.every((m) => [m.from - 120, m.from, m.to].every((f) => game.frame(f)!.frame === f))).toBe(true);
+		expect(players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
+		const slp = new SlippiGame(path.join(ROOT, 'test/sample-games/unranked-set-1', source)), frames = nulled(slp.getFrames()) as any, order = Object.keys(frames).map(Number).sort((a, b) => a - b);
+		const found: Moment[] = [], cards = HIGHLIGHTS_FLOW.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'calculate' && /^calc-(?!end|start|seconds)/.test(n.id) ? [n.data] : []));
+		const tracker = new SequenceTracker((e) => {
+			if (e.kind !== 'punish') return;
+			const chance = (now: typeof e.before) => {
+				const side = (i: number) => [{ stocks: now[i].stocks, percent: now === e.after && e.didKill && i === e.victimIndex ? 0 : now[i].percent }];
+				return Math.round(winChances(side(0), side(1), [0, 0], 3, null).game[e.attackerIndex] * 100);
+			};
+			const seconds = Math.round((e.endFrame - e.startFrame) / 6) / 10;
+			const values: Record<string, any> = {
+				...e, seconds, hitsPerSecond: Math.round((e.hits / Math.max(seconds, 0.5)) * 10) / 10, gameEnding: e.didKill && !e.after[e.victimIndex].stocks,
+				gameStocksLeft: e.after[0].stocks + e.after[1].stocks, gameStocksTotal: 8, winChanceSwing: chance(e.after) - chance(e.before), 'state.match.gameNumber': 1, 'state.match.bestOf': 3,
+			};
+			for (const card of cards) values[card.key] = evaluateFormula(card.formula, values as never);
+			found.push({ from: values.fromFrame, to: Math.min(values.toFrame, order.at(-1)!), title: '', points: Math.round(values.total) });
+		}, () => 0);
+		tracker.start(nulled(slp.getSettings()) as never);
+		for (const f of order) tracker.frame(frames[f]);
+		const best = found.filter((m) => m.points >= 40).sort((a, b) => b.points - a.points).slice(0, 5).sort((a, b) => a.from - b.from);
+		expect(best).toEqual(reel.map((m) => ({ ...m, title: '' })));
 	});
 
 	it('the live viewer page has its build and the SlippiLab license', () => {
@@ -59,8 +93,8 @@ describe('site feature pages', () => {
 	});
 
 	it("a film's steps begin with it and come in order, all of them inside it", () => {
-		const films = SITE_FEATURES.filter((f) => f.film);
-		expect(films.length).toBeGreaterThan(0);
+		const films = [HOME_FILM, ...SITE_FEATURES.filter((f) => f.film)];
+		expect(films.length).toBeGreaterThan(1);
 		for (const f of films) {
 			const file = fs.readFileSync(path.join(ROOT, 'docs/film', `${f.id}.mp4`));
 			const head = file.indexOf('mvhd') + 4; // version 0: made, changed, units a second, length

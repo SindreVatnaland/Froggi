@@ -31,8 +31,10 @@
 		stageBehind?: boolean;
 		/** The game's frame it begins at. After the end it goes on from the first. */
 		start?: number;
-		/** Only these frames, again and again. */
-		only?: [number, number];
+		/** Only these parts of it, one after the other, again and again. */
+		only?: [number, number][];
+		/** Which part is seen now, and how far it is (0 to 1). */
+		onpart?: (part: number, done: number) => void;
 	}
 
 	let {
@@ -46,13 +48,18 @@
 		stageEdge = false,
 		stageBehind = true,
 		start,
-		only
+		only,
+		onpart
 	}: Props = $props();
 
 	let data = $state.raw<{ settings: ViewerSettings; game: Recording }>();
-	let [from, to] = $derived(only ?? [data?.game.first ?? 0, data?.game.last ?? 0]);
+	let parts = $derived(only ?? [[data?.game.first ?? 0, data?.game.last ?? 0]]);
+	let part = $state(0);
+	let [from, to] = $derived(parts[part]);
 	/** The frame that is seen. */
 	let at = $state(0);
+	/** A KO goes on after a part's last frame: what comes next waits until it is done. */
+	let ending = $state(false);
 	let playing = $state(false);
 	let wide = $state(16);
 	let high = $state(9);
@@ -71,16 +78,11 @@
 		last = now;
 		while (acc >= FRAME_MS) {
 			acc -= FRAME_MS;
-			at++;
-			if (at > to) {
-				if (loop) at = from;
-				else {
-					at = to;
-					stop();
-					return;
-				}
-			}
+			if (at < to) at++;
+			else if (loop && !ending) show((part + 1) % parts.length);
+			else if (!loop) return stop();
 		}
+		onpart?.(part, (at - from) / (to - from));
 		raf = requestAnimationFrame(tick);
 	}
 
@@ -95,6 +97,13 @@
 		playing = false;
 		if (raf != null) cancelAnimationFrame(raf);
 		raf = null;
+	}
+	/** Goes to a part. */
+	export function show(next: number) {
+		part = next;
+		at = parts[next][0];
+		ending = false;
+		play();
 	}
 	function toggle() {
 		playing ? stop() : play();
@@ -120,7 +129,7 @@
 	<div class="replay-stage" class:dark={stageBehind} bind:clientWidth={wide} bind:clientHeight={high}>
 		{#if stageBehind}<StageBehind stageId={data?.settings.stageId} />{/if}
 		{#if data && current}
-			<GameStateRender settings={data.settings} frame={current} getStateOnFrame={data.game.stateOn} {camera} {ownColors} stageEdge={stageEdge || stageBehind} />
+			<GameStateRender settings={data.settings} frame={current} getStateOnFrame={data.game.stateOn} {camera} {ownColors} stageEdge={stageEdge || stageBehind} lastFrame={to} bind:ending seeks />
 			{#if hud}
 				<LiveHud
 					settings={data.settings}

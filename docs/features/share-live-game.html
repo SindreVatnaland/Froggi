@@ -18,9 +18,20 @@
     <h1>Share your live game</h1>
     <p class="lead">Send a friend a link and they watch your game live in their browser.</p>
   </div>
-  <ol class="steps frame"><li><span class="number">1</span><span><b>Open Froggi</b><span class="note">It follows your game by itself.</span></span></li><li><span class="number">2</span><span><b>Share your link</b><span class="note">Press Copy and send it to a friend.</span></span></li><li><span class="number">3</span><span><b>Play Slippi like usual</b><span class="note">They see every game while you play it.</span></span></li></ol>
-  <figure><p class="sent">Watch me play! <u>nova.example/live</u></p><div class="browser"><p class="bar"><span class="address">nova.example/live</span></p><div class="viewer" data-froggi-viewer data-start="8390"></div></div>
-  <figcaption>A whole game, drawn as it was played. Your friend sees yours while you play it. Viewer based on <a href="https://github.com/frankborden/slippilab">SlippiLab</a> (<a href="../licenses/slippilab.txt">MIT license</a>).</figcaption></figure>
+  <div class="film" data-film>
+    <div class="screen"><video src="../film/share-live-game.mp4" poster="../film/share-live-game.jpg" width="720" height="900" muted loop playsinline controls preload="metadata" aria-label="Share your live game, step by step"></video></div>
+    <ol class="frame">
+      <li><button type="button" class="row" data-at="0"><span class="grow"><b>Your friends can watch you live</b><span class="note">The same game, in the same moment.</span></span></button></li>
+      <li><button type="button" class="row" data-at="3.7"><span class="grow"><b>Open Froggi</b><span class="note">It follows your game by itself.</span></span></button></li>
+      <li><button type="button" class="row" data-at="6.5"><span class="grow"><b>Share your link</b><span class="note">Press Copy and send it to a friend.</span></span></button></li>
+      <li><button type="button" class="row" data-at="11.1"><span class="grow"><b>Play Slippi like usual</b><span class="note">They see every game while you play it.</span></span></button></li>
+      <li><button type="button" class="row" data-at="16.6"><span class="grow"><b>They watch in their browser</b><span class="note">Percents and stocks, and your rank and rating in ranked.</span></span></button></li>
+      <li><button type="button" class="row" data-at="21.2"><span class="grow"><b>Missed it? Go 15 seconds back</b><span class="note">See the KO again, and one tap brings you back to live.</span></span></button></li>
+    </ol>
+  </div>
+  <script src="../film.js" defer></script>
+  <figure><p class="sent">Watch me play! <u>froggi.example/live</u></p><div class="browser"><p class="bar"><span class="address">froggi.example/live</span></p><div class="viewer" data-froggi-viewer data-start="8390"></div></div>
+  <figcaption>A real game, drawn as it was played. Your friend sees yours while you play it. Viewer based on <a href="https://github.com/frankborden/slippilab">SlippiLab</a> (<a href="../licenses/slippilab.txt">MIT license</a>).</figcaption></figure>
   <link rel="stylesheet" href="../viewer/style.css" />
   <script type="module" src="../viewer/viewer.js"></script>
   <section class="more"><h2>Nobody misses a thing</h2><ul class="frame">
