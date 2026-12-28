@@ -37,14 +37,15 @@ describe('site feature pages', () => {
 		expect(Object.keys(TUTORIAL_SHOTS).filter((name) => !used.includes(`/image/tutorial/${name}.jpg`))).toEqual([]);
 	});
 
-	it('the live viewer plays a real game from its first hit on, without the names of who played it', () => {
+	it('the live viewer plays a whole real game, without the names of who played it', () => {
 		const game = new Recording(), { players, source } = game.fill(read('docs/viewer/sample-game.txt'));
-		const hurt = (frame: number) => Object.values(game.frame(frame)!.players).some((p) => p!.post!.percent);
-		expect([hurt(game.first), hurt(game.first + 240), game.last - game.first > 2 * 3600]).toEqual([false, true, true]);
+		const stocks = (frame: number) => Object.values(game.frame(frame)!.players).map((p) => p!.post!.stocksRemaining ?? 0);
+		expect([game.first, stocks(game.first), Math.min(...stocks(game.last))]).toEqual([0, [4, 4], 0]);
+		expect(game.last - game.first).toBeGreaterThan(60 * 60);
 		expect(players.map((p: object) => Object.keys(p).sort())).toEqual([['characterId', 'playerIndex', 'teamId'], ['characterId', 'playerIndex', 'teamId']]);
 		expect(source).toMatch(/^Replay \d \[[WL]\]\.slp$/);
 		const starts = SITE_FEATURES.flatMap(({ plays: p }) => (p && 'start' in p ? [p.start] : []));
-		expect(starts.length && starts.every((at) => at > game.first && at < game.last)).toBe(true);
+		expect(starts.length && starts.every((at) => at >= game.first && at < game.last)).toBe(true);
 		expect(SITE_FEATURES.filter((x) => x.embed === 'liveViewer' && !x.plays)).toEqual([]);
 	});
 

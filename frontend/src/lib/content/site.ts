@@ -305,7 +305,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 					{ at: 16.6, title: 'They watch in their browser', note: 'Percents and stocks, and your rank and rating in ranked.' },
 					{ at: 21.2, title: 'Missed it? Go 15 seconds back', note: 'See the KO again, and one tap brings you back to live.' },
 				],
-				plays: { start: 8390 }, // 10 s before the first KO
+				plays: { start: 0 }, // the whole game, from GO
 				embedCaption: 'A real game, drawn as it was played. Your friend sees yours while you play it.',
 				shots: [],
 				intro: [],

@@ -20,8 +20,8 @@ const copy = (rel, to = rel) => {
 const root = path.join(here, '../..'), { SITE_FEATURES } = createRequire(import.meta.url)('../../build_electron/frontend/src/lib/content/site.js');
 const reel = SITE_FEATURES.find((f) => f.id === 'highlights').plays.reel;
 const GAMES = {
-	// Captain Falcon against Peach on Battlefield. They greet each other for a minute and a half first: it begins 3 s before the first hit.
-	'sample-game.txt': ['direct-set-2/Replay 2 [W].slp', '5550-'],
+	// Mewtwo against Captain Falcon on Battlefield: a whole game by good players, from GO to the last KO.
+	'sample-game.txt': ['direct-set-3/Replay 2 [W].slp', '0-'],
 	// Two Captain Falcons on Final Destination. 2 s before each moment too: what somebody does at its start began there.
 	'highlights.txt': ['unranked-set-1/Replay 4 [W].slp', ...reel.map((m) => `${m.from - 120}-${m.to}`)],
 };
