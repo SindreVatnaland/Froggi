@@ -343,6 +343,59 @@ describe('the chat', () => {
 		expect(seen.status).toMatchObject({ hasKey: false, cost: null });
 	});
 
+	it('OpenCode has a key per provider: only their names reach the window', async () => {
+		const { client, seen, data } = await start();
+		client.emit('ChatPick', 'opencode');
+		client.emit('ChatKey', 'sk-nobody');
+		client.emit('ChatKey', 'sk-nobody', 'constructor' as any);
+		await wait();
+		expect(seen.status).toMatchObject({ hasKey: false, providers: [] });
+		client.emit('ChatKey', ' sk-deep ', 'deepseek');
+		client.emit('ChatKey', 'sk-open', 'openrouter');
+		await wait();
+		expect(seen.status).toMatchObject({ hasKey: true, providers: ['deepseek', 'openrouter'] });
+		expect(JSON.stringify([data, seen])).not.toMatch(/sk-deep|sk-open/);
+		client.emit('ChatPick', 'opencode', 'opus');
+		client.emit('ChatSend', 'Hello');
+		expect(JSON.parse(asked[0].question.key!)).toEqual({ deepseek: 'sk-deep', openrouter: 'sk-open' });
+		asked[0].finish();
+		await wait();
+		client.emit('ChatKey', '', 'deepseek');
+		await wait();
+		expect(seen.status!.providers).toEqual(['openrouter']);
+		client.emit('ChatKey', '', 'openrouter');
+		await wait();
+		expect(seen.status).toMatchObject({ hasKey: false, providers: [] });
+	});
+
+	it('asks for the newest usage when the chat or /usage opens', async () => {
+		const later = Date.now() + 60_000;
+		let used = 87;
+		const usage = jest.fn(async () => (used < 0 ? [] : [{ name: 'Week', used, resetsAt: later }]));
+		Object.assign(mockAi, { usage });
+		try {
+			const { client, seen } = await start();
+			client.emit('ChatRequest');
+			await wait();
+			expect(seen.status!.usage!.limits[0].used).toBe(87);
+			used = 97;
+			client.emit('ChatUsageRequest');
+			await wait();
+			expect(seen.status!.usage!.limits[0].used).toBe(97);
+			used = -1; // offline: the last number stays
+			client.emit('ChatUsageRequest');
+			await wait();
+			expect(seen.status!.usage!.limits[0].used).toBe(97);
+			usage.mockClear();
+			client.emit('ChatKey', 'sk-secret');
+			client.emit('ChatUsageRequest');
+			await wait();
+			expect(usage).not.toHaveBeenCalled(); // with a key it is about money
+		} finally {
+			Object.assign(mockAi, { usage: undefined });
+		}
+	});
+
 	it('shows how much of the plan is used until that starts again, also after a restart', async () => {
 		const { client, seen, data } = await start();
 		expect(seen.status!.usage).toBeNull();

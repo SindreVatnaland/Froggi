@@ -7,7 +7,7 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage, type ChatStatus, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, CHAT_PROVIDERS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatProvider, type ChatSetup, type ChatUsage, type ChatStatus, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
 import { aiMissing, effortOf, type AiPick, type AiField } from '../../../frontend/src/lib/utils/askAi';
 import { scopedLog } from '../../utils/logger';
@@ -126,7 +126,8 @@ export class ChatService {
 		this.clientEmitter.on('ChatShow', (id) => void this.showChat(id));
 		this.clientEmitter.on('ChatDelete', (id) => void this.deleteChat(id));
 		this.clientEmitter.on('ChatPick', (ai, model, effort) => this.pick(ai, model, effort));
-		this.clientEmitter.on('ChatKey', (key) => this.setKey(key));
+		this.clientEmitter.on('ChatKey', (key, provider) => this.setKey(key, provider));
+		this.clientEmitter.on('ChatUsageRequest', () => void this.freshUsage());
 		this.clientEmitter.on('ChatSignIn', (on) => (on === false ? this.signingIn?.stop() : void this.signIn()));
 		this.clientEmitter.on('ChatInstall', () => void this.install());
 		this.clientEmitter.on('ChatServersRequest', () => {
@@ -202,6 +203,21 @@ export class ChatService {
 		return known && limits.length ? { limits, at: known.at } : null;
 	}
 
+	/** The plan is used outside Froggi too, so the numbers of the last answer get old (user, 2026-12-28). Claude's program tells the newest. */
+	private async freshUsage() {
+		const { ai } = this;
+		if (this.hasKey || this.found !== 'ready') return;
+		const limits = await ENGINES[ai].usage?.(this.access(ai)).catch(() => []);
+		if (!limits?.length) return;
+		this.store.set(`chat.usage.${ai}`, { limits, at: Date.now() });
+		this.sendStatus();
+	}
+
+	/** OpenCode takes a key for each provider: kept together, as JSON. */
+	private get providerKeys(): Partial<Record<ChatProvider, string>> {
+		return JSON.parse(this.readKey('opencode') ?? '{}');
+	}
+
 	access(ai: ChatAi): ChatAccess {
 		return { key: this.readKey(ai), folder: this.folder };
 	}
@@ -217,8 +233,15 @@ export class ChatService {
 		}
 	}
 
-	private setKey(key: string) {
+	private setKey(typed: string, provider?: ChatProvider) {
 		const { ai } = this;
+		let key = typed;
+		if (ai === 'opencode') {
+			if (!provider || !Object.hasOwn(CHAT_PROVIDERS, provider)) return;
+			const { [provider]: _, ...others } = this.providerKeys;
+			const keys = { ...others, ...(typed.trim() && { [provider]: typed.trim() }) };
+			key = Object.keys(keys).length ? JSON.stringify(keys) : '';
+		}
 		this.unsavedKeys.delete(ai);
 		this.store.delete(`chat.keys.${ai}`);
 		if (key.trim() && safeStorage.isEncryptionAvailable()) this.store.set(`chat.keys.${ai}`, safeStorage.encryptString(key.trim()).toString('base64'));
@@ -269,7 +292,7 @@ export class ChatService {
 	private sendStatus() {
 		const { ai, setup, models, hasKey, usage, talk, free, installer } = this;
 		const cost = hasKey || ai === 'opencode' ? talk.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, signInPage: this.signInPage, cost, usage, free, install: installer });
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, ...(ai === 'opencode' && { providers: Object.keys(this.providerKeys) as ChatProvider[] }), busy: !!talk.answer, signingIn: !!this.signingIn, signInPage: this.signInPage, cost, usage, free, install: installer });
 	}
 
 	private sendServers(problem?: string) {
@@ -304,6 +327,7 @@ export class ChatService {
 			this.found = setup;
 			this.phones.saw(this.ai, setup === 'ready' ? models : null);
 			this.sendStatus();
+			void this.freshUsage();
 		});
 		return this.checked;
 	}
@@ -312,7 +336,7 @@ export class ChatService {
 	private look(ai: ChatAi): Promise<Pick<AiAtHand, 'setup' | 'models'>> {
 		return ENGINES[ai].check(this.access(ai)).catch((err) => {
 			this.log.warn(`Check of ${ai} failed:`, err);
-			if (!this.installs.get(ai)?.running) this.installs.set(ai, { running: false, problem: `${CHAT_AIS[ai].program} didn't start: ${err?.message ?? err}` });
+			if (!this.installs.get(ai)?.running) this.installs.set(ai, { running: false, problem: /did not start/.test(err?.message) ? err.message : `${CHAT_AIS[ai].program} didn't start: ${err?.message ?? err}` });
 			return { setup: 'not-installed' as const, models: [] };
 		});
 	}

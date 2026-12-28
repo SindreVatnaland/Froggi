@@ -45,6 +45,7 @@
 	import ChatServers from './ChatServers.svelte';
 	import ChatSetup from './ChatSetup.svelte';
 	import ChatText from './ChatText.svelte';
+	import ChatProviders from './ChatProviders.svelte';
 	import ChatUsage from './ChatUsage.svelte';
 	import { CHAT_AIS, CHAT_EFFORTS, type ChatAi, type ChatFile, type ChatPart } from '$lib/models/types/chat';
 	import { BACKEND_PORT, CHAT_WIDTH } from '$lib/models/const';
@@ -128,6 +129,7 @@
 
 	/** Typed as "/mcp". Froggi does these itself, they never reach the AI. */
 	const COMMANDS: { name: string; about: string; run: () => void }[] = [
+		{ name: 'connect', about: 'Sign in, or add a key', run: () => connect() },
 		{ name: 'mcp', about: 'MCP servers this chat can use', run: () => (sheet = 'servers') },
 		{ name: 'memory', about: 'What this chat remembers about you', run: () => (sheet = 'memory') },
 		{ name: 'usage', about: 'How much you have used', run: () => (sheet = 'usage') },
@@ -136,6 +138,9 @@
 		{ name: 'clear', about: 'New chat', run: () => newChat() },
 		{ name: 'resume', about: 'Earlier chats', run: () => box !== 'history' && toggle('history') },
 	];
+	let setupCard: HTMLElement | undefined = $state();
+	/** Until the AI is ready, what it needs stands in the chat already: then the first thing to do there is marked. */
+	const connect = () => (ready ? (box = 'key') : setupCard?.querySelector<HTMLElement>('select, input, button, a')?.focus());
 	let marked = $state(0);
 	const run = (command: (typeof COMMANDS)[number]) => {
 		text = '';
@@ -269,7 +274,7 @@
 		void tick().then(() => input?.focus());
 	});
 	let typed = $derived(/^\/(\w*)$/.exec(text)?.[1].toLowerCase());
-	let commands = $derived(typed === undefined ? [] : COMMANDS.filter(({ name }) => name.startsWith(typed ?? '') && (name !== 'model' || modelPicker) && (name !== 'effort' || effortPicker)));
+	let commands = $derived(typed === undefined ? [] : COMMANDS.filter(({ name }) => name.startsWith(typed ?? '') && (name !== 'connect' || status?.ai !== 'lm-studio') && (name !== 'model' || modelPicker) && (name !== 'effort' || effortPicker)));
 	watch(() => commands.length, (n) => {
 		marked = Math.min(marked, Math.max(0, n - 1));
 	});
@@ -293,7 +298,7 @@
 				<ChevronDown size={14} />
 			</span>
 			<span class="flex-1"></span>
-			{#if ready && ai.keyPage}
+			{#if ready && status?.ai !== 'lm-studio'}
 				<button class="btn btn-icon border-transparent" title="API key" aria-label="API key" aria-expanded={box === 'key'} onclick={() => toggle('key')}><KeyRound size={15} strokeWidth={1.75} /></button>
 			{/if}
 			<button class="btn btn-icon border-transparent" title="Earlier chats" aria-label="Earlier chats" aria-expanded={box === 'history'} onclick={() => toggle('history')}><History size={16} strokeWidth={1.75} /></button>
@@ -320,7 +325,9 @@
 			</ul>
 		{:else if box === 'key' && ready && status}
 			<div class="access">
-				{#if status.hasKey}
+				{#if status.ai === 'opencode'}
+					<ChatProviders {status} {openPage} />
+				{:else if status.hasKey}
 					<p>{ai.name} uses your API key.</p>
 					<button class="btn" onclick={() => saveKey('')}>Remove key</button>
 				{:else}
@@ -401,7 +408,7 @@
 			{#if !status || status.setup === 'checking'}
 				<p class="note">One moment</p>
 			{:else if !ready}
-				<div class="frame setup" class:row-waits={$waits}>
+				<div class="frame setup" class:row-waits={$waits} bind:this={setupCard}>
 					<ChatSetup {status} {turnOn} {saveKey} {openPage} />
 				</div>
 			{:else if !$chatMessages.length}

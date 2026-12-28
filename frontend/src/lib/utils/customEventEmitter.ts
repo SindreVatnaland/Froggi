@@ -1,4 +1,4 @@
-import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatNote, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary, PhoneAbility } from '../models/types/chat';
+import type { AiAtHand, ChatAi, ChatProvider, ChatDevice, ChatFile, ChatMessage, ChatNote, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary, PhoneAbility } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import type { GameProgram, OpenProgram } from '../models/types/injectorTypes';
 import type {
@@ -98,8 +98,10 @@ export interface MessageEvents {
 	ChatDelete: (id: string) => void;
 	/** Another AI starts a new chat, another model or effort goes on with this one. */
 	ChatPick: (ai: ChatAi, model?: string, effort?: string) => void;
-	/** API key of the picked AI; '' removes it. */
-	ChatKey: (key: string) => void;
+	/** API key of the picked AI, for OpenCode the one of a provider; '' removes it. */
+	ChatKey: (key: string, provider?: ChatProvider) => void;
+	/** /usage is open: ask the AI's program for the newest numbers. */
+	ChatUsageRequest: () => void;
 	/** Starts the sign-in of the AI's own program, or (false) stops waiting for it. */
 	ChatSignIn: (on?: boolean) => void;
 	ChatInstall: () => void;

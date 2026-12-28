@@ -79,6 +79,8 @@ export interface Running {
 export interface ChatEngine {
 	check(access: ChatAccess): Promise<{ setup: ChatSetup; models: ChatModel[] }>;
 	ask(question: ChatQuestion, on: (event: ChatEvent) => void): Running;
+	/** How much of the person's plan is used right now, from a program that tells it without a question to the AI. */
+	usage?(access: ChatAccess): Promise<ChatUsage['limits']>;
 	/** Whether an answer shows what the program told the AI about the person by itself, and the question didn't. */
 	givesAway?(answer: string, question: string, rules: string): boolean;
 	/** Starts the program's own sign-in for the person's own plan, in their browser. `onPage`: that page's address, from a program that says it. */

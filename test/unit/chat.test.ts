@@ -9,12 +9,12 @@ import { groupSteps, openPageLine, parseChatText, stepKind, stepName, stepsWords
 import { AT_THE_COMPUTER, PAGES, pageParent, pageTitle, PHONE_PAGES, PHONE_SETTINGS } from '../../frontend/src/lib/utils/pages';
 import { answerWriter, hasContent } from '../../electron/services/chat/answer';
 import { chatgpt, codexArguments, codexSettings, readCodex, readCodexUsage } from '../../electron/services/chat/chatgpt';
-import { claude, claudeArguments, readClaude } from '../../electron/services/chat/claude';
+import { claude, claudeArguments, readClaude, readClaudeUsage } from '../../electron/services/chat/claude';
 import { chatInstructions, type ChatEvent } from '../../electron/services/chat/engine';
 import { chatAsText, forHistory, titleOf } from '../../electron/services/chat/history';
 import { install, installCommand } from '../../electron/services/chat/install';
 import { contextFor, effortsOf, eventsOf, lmStudioProblem, lmStudioReader } from '../../electron/services/chat/lmStudio';
-import { addFroggi, openCode, openCodeArguments, openCodeEnvironment, openCodeSettings, readModels, readModels2, readOpenCode, refusal, theirSettings, versionOf } from '../../electron/services/chat/openCode';
+import { addFroggi, openCode, openCodeArguments, openCodeEnvironment, openCodeSettings, providerKeys, readModels, readModels2, readOpenCode, refusal, theirSettings, versionOf } from '../../electron/services/chat/openCode';
 import { cleanEnvironment, emptyFolder, findProgram, output, readCmdShim } from '../../electron/services/chat/program';
 import { MCP_INSTRUCTIONS } from '../../electron/services/mcp/instructions';
 import { getNewOverlay } from '../../electron/utils/overlayHandler';
@@ -638,6 +638,20 @@ describe('LM Studio', () => {
 });
 
 describe('programs', () => {
+	it('Claude’s own /usage gives the newest numbers of the plan', () => {
+		const says = 'You are currently using your subscription to power your Claude Code usage\n\nCurrent session: 25% used · resets Dec 28 at 1:20pm (Europe/Oslo)\nCurrent week (all models): 97% used · resets Jan 1, 2027 at 7pm (Europe/Oslo)\nCurrent week (something new): 3% used · resets Jan 1, 2027 at 7pm (Europe/Oslo)';
+		expect(readClaudeUsage(says, new Date(2026, 11, 28))).toEqual([
+			{ name: '5 hours', used: 25, resetsAt: new Date(2026, 11, 28, 13, 20).getTime() },
+			{ name: 'Week', used: 97, resetsAt: new Date(2027, 0, 1, 19).getTime() },
+		]);
+		expect(readClaudeUsage('Estimated cost: $0.0000')).toEqual([]);
+	});
+
+	it('OpenCode gets the keys pasted in Froggi as its providers’ own variables', () => {
+		expect(providerKeys(JSON.stringify({ deepseek: 'a', openrouter: 'b' }))).toEqual({ DEEPSEEK_API_KEY: 'a', OPENROUTER_API_KEY: 'b' });
+		expect(providerKeys(null)).toEqual({});
+	});
+
 	it('get no keys or settings from Froggi’s own environment', () => {
 		const desktop = { XDG_CURRENT_DESKTOP: 'KDE', XDG_DATA_DIRS: '/usr/share:/var/lib/flatpak/exports/share' }; // where a sign-in finds the browser on Linux
 		const before = { ...process.env };
@@ -652,12 +666,14 @@ describe('programs', () => {
 
 	it('ChatGPT’s sign-in hands over its page, for when no browser opens', async () => {
 		const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-')), before = process.env.PATH, pages: string[] = [];
+		const folder = path.join(bin, 'chat');
+		fs.mkdirSync(path.join(folder, 'empty'), { recursive: true });
 		const says = ['Starting local login server on http://localhost:1455.', 'If your browser did not open, navigate to this URL to authenticate:', '', 'https://auth.openai.com/oauth/authorize?state=a&b=c'];
 		fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/sh\n${says.map((line) => `echo '${line}' >&2`).join('\n')}\n`, { mode: 0o755 });
 		process.env.PATH = `${bin}${path.delimiter}${before}`;
 		try {
 			expect((await findProgram('codex'))!.file).toBe(path.join(bin, 'codex')); // never the real one
-			await chatgpt.signIn!({ key: null, folder: bin }, (page) => pages.push(page)).done;
+			await chatgpt.signIn!({ key: null, folder }, (page) => pages.push(page)).done;
 		} finally {
 			process.env.PATH = before;
 		}

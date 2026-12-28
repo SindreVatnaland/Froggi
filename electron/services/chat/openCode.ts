@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { CHAT_EFFORTS, type ChatEffort, type ChatModel } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_EFFORTS, CHAT_PROVIDERS, type ChatEffort, type ChatModel, type ChatProvider } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findPrograms, output, run, type Program } from './program';
 
@@ -204,8 +204,12 @@ export async function openCodeVersion(folder: string): Promise<Version | null | 
 	return (await findOpenCode(folder))?.version;
 }
 
-async function listModels(program: Program, folder: string): Promise<ChatModel[]> {
-	const { text } = await output(program, ['models', '--verbose'], { cwd: path.join(folder, 'empty'), env: openCodeEnvironment(1, program, folder) });
+/** The keys pasted in Froggi, the way OpenCode takes them. */
+export const providerKeys = (key: string | null): Record<string, string> =>
+	Object.fromEntries(Object.entries(JSON.parse(key ?? '{}') as Record<string, string>).map(([id, value]) => [CHAT_PROVIDERS[id as ChatProvider].variable, value]));
+
+async function listModels(program: Program, folder: string, keys: Record<string, string>): Promise<ChatModel[]> {
+	const { text } = await output(program, ['models', '--verbose'], { cwd: path.join(folder, 'empty'), env: openCodeEnvironment(1, program, folder, keys) });
 	return readModels(text, String(theirSettings().both.model));
 }
 
@@ -232,8 +236,8 @@ type Server = ReturnType<typeof startServer>;
 const soon = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 /** Only its server tells what the models cost and which effort levels they have. */
-async function listModels2(program: Program, folder: string): Promise<ChatModel[]> {
-	const server = startServer(program, folder);
+async function listModels2(program: Program, folder: string, keys: Record<string, string>): Promise<ChatModel[]> {
+	const server = startServer(program, folder, keys);
 	const slow = setTimeout(server.stop, 60_000);
 	try {
 		for (let i = 0; i < 200 && !(await server.get('plugin'))?.length; i++) await soon(); // its providers come a moment later
@@ -261,13 +265,13 @@ let listing: Promise<unknown> = Promise.resolve();
 const HEAD_START_MS = 1500;
 
 export const openCode: ChatEngine = {
-	async check({ folder }) {
+	async check({ folder, key }) {
 		const program = await findOpenCode(folder);
 		if (!program) return { setup: 'not-installed', models: [] };
 		if (!program.version) return { setup: 'unsupported', models: [] };
-		const listed = listing.then(() => (program.version === 2 ? listModels2 : listModels)(program, folder));
+		const listed = listing.then(() => (program.version === 2 ? listModels2 : listModels)(program, folder, providerKeys(key)));
 		listing = listed.catch(() => {});
-		const models = await listed;
+		const models = (await listed).sort((a, b) => Number(!!b.free) - Number(!!a.free)); // OpenRouter alone has hundreds: the free ones first
 		return { setup: models.length ? 'ready' : 'no-model', models };
 	},
 
@@ -277,7 +281,7 @@ export const openCode: ChatEngine = {
 			on({ type: 'error', text: 'Pick a model for OpenCode first.' });
 			return { done: Promise.resolve(), stop: () => {} };
 		}
-		const token = { [TOKEN_VARIABLE]: question.token };
+		const token = { ...providerKeys(question.key), [TOKEN_VARIABLE]: question.token };
 		let server: Server | null = null;
 		let asked = false;
 		let refused = 0;

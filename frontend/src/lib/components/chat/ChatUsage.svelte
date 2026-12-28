@@ -1,5 +1,6 @@
 <script lang="ts">
-	/** What /usage shows: how much of the person's plan is used, or what this chat cost. The AI tells it with its answers. */
+	/** What /usage shows: how much of the person's plan is used, or what this chat cost. The AI tells it with its answers, Claude's program also when this opens. */
+	import { onMount } from 'svelte';
 	import { CHAT_AIS, type ChatStatus } from '$lib/models/types/chat';
 	import { electronEmitter } from '$lib/utils/store.svelte';
 
@@ -10,6 +11,7 @@
 	let { status }: Props = $props();
 
 	let ai = $derived(CHAT_AIS[status.ai]);
+	onMount(() => void $electronEmitter.emit('ChatUsageRequest'));
 	let details = $derived(status.hasKey ? ai.costPage : ai.usagePage);
 	/** "17:52" today, else "Thu 24 Dec, 09:00". */
 	const at = (ms: number) => {
@@ -27,7 +29,7 @@
 			<span class="note">Starts again {at(resetsAt)}</span>
 		</div>
 	{/each}
-	<span class="note">From {ai.name}'s answer, {at(status.usage.at)}</span>
+	<span class="note">{status.ai === 'claude' ? 'Updated' : `From ${ai.name}'s answer,`} {at(status.usage.at)}</span>
 {:else if status.ai === 'lm-studio'}
 	<p>Free: {ai.name} runs on this computer.</p>
 {:else if status.cost !== null}

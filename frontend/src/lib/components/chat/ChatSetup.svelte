@@ -5,6 +5,7 @@
 	import { copyText } from '$lib/utils/copyText';
 	import { prevent } from '$lib/utils/prevent';
 	import { electronEmitter } from '$lib/utils/store.svelte';
+	import ChatProviders from './ChatProviders.svelte';
 
 	let { status, turnOn, saveKey, openPage }: { status: ChatStatus; turnOn: () => void; saveKey: (key: string) => void; openPage: (page?: string) => void } = $props();
 	let ai = $derived(CHAT_AIS[status.ai]);
@@ -47,14 +48,14 @@
 		<button class="btn btn-main" onclick={() => openPage(ai.installPage)}>Get LM Studio</button>
 	{:else if status.setup === 'no-model'}
 		{#if status.ai === 'opencode'}
-			<p>In OpenCode, connect a provider with <b>/connect</b>. Its models show up here.</p>
+			<ChatProviders {status} {openPage} />
 		{:else}
 			<p>Download a model with tool use in LM Studio. The bigger it is, the better it builds.</p>
 		{/if}
 	{:else}
 		{#if ai.program !== ai.name}
 			{#if status.signingIn}
-				<p>Finish in your browser.{#if status.signInPage} Nothing opened?{/if}</p>
+				<p>Finish in your browser.{status.signInPage ? ' Nothing opened?' : ''}</p>
 				{#if status.signInPage}<button class="btn" onclick={() => openPage(status.signInPage ?? '')}>Open the page</button>{/if}
 				<button class="btn" onclick={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
 			{:else}

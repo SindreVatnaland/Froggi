@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
-import type { ChatEffort, ChatModel } from '../../../frontend/src/lib/models/types/chat';
+import type { ChatEffort, ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
 import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
@@ -56,6 +56,17 @@ export const claudeArguments = ({ conversation, model, effort, key, rules, web }
 
 /** The limits of a plan it can report. Others are about paying extra. */
 const LIMITS: Record<string, string> = { five_hour: '5 hours', seven_day: 'Week', seven_day_opus: 'Week, Opus', seven_day_sonnet: 'Week, Sonnet' };
+
+/** What its own /usage writes: "Current week (all models): 97% used · resets Jan 1, 2027 at 7pm (Europe/Oslo)". */
+export function readClaudeUsage(text: string, now = new Date()): ChatUsage['limits'] {
+	const names: Record<string, string> = { session: LIMITS.five_hour, 'week (all models)': LIMITS.seven_day, 'week (Opus only)': LIMITS.seven_day_opus, 'week (Sonnet only)': LIMITS.seven_day_sonnet };
+	return [...text.matchAll(/^Current (.+?): (\d+)% used · resets (\w+ \d+)(?:, (\d{4}))? at (\d+)(?::(\d+))?([ap]m)/gm)].flatMap(([, id, used, day, year, hour, minute, half]) => {
+		const resetsAt = Date.parse(`${day}, ${year ?? now.getFullYear()} ${hour}:${minute ?? '00'} ${half}`);
+		return names[id] && resetsAt ? [{ name: names[id], used: Number(used), resetsAt }] : [];
+	});
+}
+/** From this version on "/usage" is known to be answered by the program itself. An older one could send it to the AI as a question. */
+const TELLS_USAGE = '2.1.353';
 
 const imagesIn = (content: unknown): string[] =>
 	Array.isArray(content) ? content.flatMap((c) => (c?.type === 'image' && c.source?.type === 'base64' ? [`data:${c.source.media_type};base64,${c.source.data}`] : [])) : [];
@@ -121,6 +132,19 @@ export const claude: ChatEngine = {
 		} catch { /* an old version without this command */ }
 		address = String(status.email ?? '');
 		return { setup: status.loggedIn === true ? 'ready' : 'not-signed-in', models: MODELS };
+	},
+
+	/** Costs nothing: the program asks for the numbers itself, no AI answers. */
+	async usage(access) {
+		const program = await findProgram('claude');
+		if (!program || access.key) return [];
+		// The limits count as traffic it can do without, so that switch is off here, and its reports and updates each on their own.
+		const env = environment(program, access, { CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1' });
+		const options = { cwd: path.join(access.folder, 'empty'), env };
+		const version = /\d+\.\d+\.\d+/.exec((await output(program, ['--version'], options)).text)?.[0] ?? '';
+		if (version.localeCompare(TELLS_USAGE, 'en', { numeric: true }) < 0) return [];
+		const { text } = await output(program, ['-p', '/usage', '--output-format', 'json', '--no-session-persistence', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-chrome'], options);
+		return readClaudeUsage(String(JSON.parse(text).result));
 	},
 
 	/** Also as "n o v a (at) example". A viewer whose words are in a flow's question could ask for it. */

@@ -15,10 +15,19 @@ export const CHAT_AIS: Record<ChatAi, { name: string; program: string; needs: st
 		keyPage: 'https://platform.openai.com/api-keys', costPage: 'https://platform.openai.com/usage', usagePage: 'https://chatgpt.com/settings/usage',
 	},
 	opencode: {
-		name: 'OpenCode', program: 'OpenCode', needs: 'Works with the models you connect in OpenCode.', elsewhere: { text: 'Free models? Connect the MCP to OpenCode itself here', app: 'opencode' }, installPage: 'https://opencode.ai/docs',
+		name: 'OpenCode', program: 'OpenCode', needs: 'Works with many models, with a key of your own.', elsewhere: { text: 'Free models? Connect the MCP to OpenCode itself here', app: 'opencode' }, installPage: 'https://opencode.ai/docs',
 	},
 	'lm-studio': { name: 'LM Studio', program: 'LM Studio', needs: 'Free: the model runs on this computer. Small models are limited: small things go best.', installPage: 'https://lmstudio.ai/download' },
 };
+
+/** Where OpenCode's models can come from with only a key, pasted in the chat (/connect). `variable` = how OpenCode gets it. What the person
+ *  connected in OpenCode itself works beside them. */
+export const CHAT_PROVIDERS = {
+	openrouter: { name: 'OpenRouter', about: 'Hundreds of models with one key, DeepSeek too. Some are free.', keyPage: 'https://openrouter.ai/settings/keys', variable: 'OPENROUTER_API_KEY' },
+	deepseek: { name: 'DeepSeek', about: 'You pay DeepSeek for what you use.', keyPage: 'https://platform.deepseek.com/api_keys', variable: 'DEEPSEEK_API_KEY' },
+	google: { name: 'Google Gemini', about: 'With a Google account.', keyPage: 'https://aistudio.google.com/apikey', variable: 'GEMINI_API_KEY' },
+};
+export type ChatProvider = keyof typeof CHAT_PROVIDERS;
 
 /** What the person has to do before the picked AI can answer. `mcp-off` = AI access is off in Settings. `unsupported` = a version the chat can't keep to Froggi's tools. */
 export type ChatSetup = 'checking' | 'ready' | 'not-installed' | 'unsupported' | 'not-signed-in' | 'not-running' | 'no-model' | 'mcp-off';
@@ -69,6 +78,8 @@ export interface ChatStatus {
 	signInPage?: string;
 	/** An API key is stored. The key itself never leaves Electron. */
 	hasKey: boolean;
+	/** OpenCode: the providers with a key in Froggi. */
+	providers?: ChatProvider[];
 	/** US dollars this chat has cost so far; null when it isn't paid per use, or the AI doesn't say. */
 	cost: number | null;
 	/** How much of the person's plan is used; null without a plan, or before its first answer. */
