@@ -87,6 +87,10 @@ export const minigamesTopics: ContentTopic[] = [
 				type: 'paragraph',
 				text: '"Carry stocks over" (Standard, off by default, you turn it on in the setup): the winner keeps the stocks they lost, so at the start of the next game they SD down to the stocks they kept. The overlay condition "Carry-over is pending" is on from the win until they have.',
 			},
+			{
+				type: 'paragraph',
+				text: '"When time runs out" (Iron Man, in the setup): "Stocks, then percent" gives the game to who has more stocks, then to who has the lower percent. Decimals don\'t count, and the same percent is a rematch. "Rematch" plays every such game again. With stocks carried over, a rematch starts like the game before it: the winner SDs down again.',
+			},
 		],
 	},
 	{

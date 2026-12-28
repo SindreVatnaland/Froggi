@@ -63,6 +63,7 @@ export const getDuelWinner = (game: GameStats, a: number, b: number): number | u
 }
 
 const TIME = 1 // GameEndMethod.TIME
+export const isTimeout = (game: GameStats) => game.gameEnd?.gameEndMethod === TIME;
 
 /** Timeout: more stocks wins, then the lower percent as the game SHOWS it (decimals cut off). Equal = tie.
  *  Melee's own placements are ignored here: offline it calls equal stocks a tie whatever the percent

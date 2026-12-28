@@ -58,6 +58,8 @@ export interface IronManSettings {
 	randomSync: IronManRandomSync;
 	/** Standard: the winner keeps the stocks they lost — next game they SD that many first. Off when unset. */
 	carryOver?: boolean;
+	/** Time runs out: always a rematch. Off when unset: more stocks wins, then the lower percent as the game shows it, and only the same is a rematch. */
+	timeoutRematch?: boolean;
 	/** Rounds of a match against a friend. 1 when unset. */
 	bestOf?: MinigameBestOf;
 }

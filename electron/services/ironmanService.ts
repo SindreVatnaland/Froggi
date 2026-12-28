@@ -6,7 +6,7 @@ import type { App } from 'electron';
 import crypto from 'crypto';
 import { isEqual } from 'lodash';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
-import { findLocalPlayer, getDuelWinner } from '../../frontend/src/lib/utils/gamePredicates';
+import { findLocalPlayer, getDuelWinner, isTimeout } from '../../frontend/src/lib/utils/gamePredicates';
 import { countsForMinigame, flippedMatch, isMatch, MATCH_LENGTHS, newMatch, nextRound, roundWon } from '../../frontend/src/lib/utils/minigame';
 import { scopedLog } from '../utils/logger';
 import { isSomebodyElse, PeerLink } from '../utils/peerLink';
@@ -51,6 +51,9 @@ interface IronManPeerMessage {
 }
 
 /** The running game, from its start: which port is whose, and who they play. */
+/** Carry-over: the last winner SDs down to the stocks they kept. */
+type Carry = { winner: 'my' | 'opp'; stocks: number } | null;
+
 interface CurrentGame {
 	my: number;
 	opp: number | null;
@@ -59,6 +62,8 @@ interface CurrentGame {
 	/** The opponent is the friend we are connected to (their connect code), or P2 in a local game. */
 	againstFriend: boolean;
 	counts: boolean;
+	/** What was to be carried over when it started: a rematch starts with the same. */
+	carry: Carry;
 }
 
 /** A roster from the other Froggi: checked, because it comes from outside. */
@@ -95,8 +100,7 @@ export class IronManService {
 
 	private game: CurrentGame | null = null;
 	private gameStartId: string | undefined;
-	/** Carry-over: the last winner SDs down to the stocks they kept. */
-	private carry: { winner: 'my' | 'opp'; stocks: number } | null = null;
+	private carry: Carry = null;
 	private wins = 0;
 
 	constructor(
@@ -480,6 +484,7 @@ export class IronManService {
 			oppChar: other?.characterId ?? null,
 			againstFriend: local || (!!this.peerCode && other?.connectCode === this.peerCode),
 			counts: true,
+			carry: this.carry,
 		};
 		const reason = this.whyNotCounted(this.game);
 		if (reason) {
@@ -515,16 +520,21 @@ export class IronManService {
 		const stocksOf = (index: number | null | undefined) => result.lastFrame?.players?.[index ?? -1]?.post?.stocksRemaining ?? 0;
 		// Who quits a game has lost it (getDuelWinner), also when they play alone.
 		const alone = result.gameEnd?.lrasInitiatorIndex !== game.my && stocksOf(game.my) > 0 ? game.my : null;
-		const winner = game.opp == null ? alone : getDuelWinner(result, game.my, game.opp);
+		const { settings, localRoster, opponentRoster } = this.session;
+		const timeout = isTimeout(result);
+		const winner = timeout && settings.timeoutRematch ? undefined : game.opp == null ? alone : getDuelWinner(result, game.my, game.opp);
 		if (winner === undefined) {
 			this.log.info('Game does not count: no winner');
+			this.carry = game.carry;
+			this.session.pendingCarryStocks = game.carry && settings.stocksPerChar - game.carry.stocks;
+			this.emitState();
+			if (timeout) this.notify(settings.timeoutRematch ? 'Time ran out. Play a rematch.' : 'Time ran out with the same stocks and percent. Play a rematch.');
 			return;
 		}
 		const didWin = winner === game.my;
 		if (didWin) this.wins++;
 		const kept = stocksOf(winner);
 
-		const { settings, localRoster, opponentRoster } = this.session;
 		// Online, the friend's Froggi sends their roster after the same game. Without a connection it is kept here.
 		const theirs = game.againstFriend || !this.peerCode ? (this.link.open ? null : opponentRoster) : null;
 		if (settings.variant === 'standard') {

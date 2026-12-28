@@ -379,6 +379,7 @@
 		{ value: 'full_roster', label: 'Full roster', rule: 'Win a game with every character' },
 		{ value: 'challenge', label: 'Challenge', rule: 'Win with every character in a row. One loss, and you start over' },
 	];
+	const imTimeoutOptions = [{ value: false, label: 'Stocks, then percent' }, { value: true, label: 'Rematch' }];
 	const imOrderOptions: { value: IronManSettings['charOrder']; label: string }[] = [
 		{ value: 'free', label: 'Free' },
 		{ value: 'fixed', label: 'Fixed' },
@@ -907,6 +908,16 @@
 					</div>
 				</div>
 				{@render matchLength(imSettings.bestOf, (bestOf) => (imSettings = { ...imSettings, bestOf }))}
+				<div class="option">
+					<span>When time runs out</span>
+					<div class="choices">
+						{#each imTimeoutOptions as { value, label } (label)}
+							<button class="choice" aria-pressed={!!imSettings.timeoutRematch === value}
+								onclick={() => (imSettings = { ...imSettings, timeoutRematch: value })}>{label}</button>
+						{/each}
+					</div>
+					{#if !imSettings.timeoutRematch}<span class="note">Both the same is a rematch</span>{/if}
+				</div>
 				{#if imRandomChars && (mode === 'host' || mode === 'guest')}
 					<div class="option">
 						<span>You both get</span>

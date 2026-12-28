@@ -201,6 +201,43 @@ describe('IronManService', () => {
 			expect(lastState()!.pendingCarryStocks).toBeNull();
 		});
 
+		describe('time runs out', () => {
+			const timeUp = (stocks: [number, number], percent: [number, number]) => {
+				const post = (i: number) => ({ post: { playerIndex: i, stocksRemaining: stocks[i], percent: percent[i] } });
+				return { ...makePostGame(...stocks), gameEnd: { gameEndMethod: 1, lrasInitiatorIndex: -1, placements: [] }, lastFrame: { players: { 0: post(0), 1: post(1) } } } as any;
+			};
+			const play = (result: any, rules = {}) => {
+				startSession(session(rules));
+				localEmitter.emit('GameSettings', makeGameSettings(1, 4));
+				localEmitter.emit('PostGameStats', result);
+				const { localRoster, opponentRoster } = lastState()!;
+				return [localRoster, opponentRoster].map((roster) => !!roster?.slots.some((slot) => slot.depleted));
+			};
+
+			it('more stocks wins, then the lower percent', () => {
+				expect(play(timeUp([2, 1], [150, 3]))).toEqual([false, true]);
+				expect(play(timeUp([2, 2], [41, 40.9]))).toEqual([true, false]);
+			});
+
+			it('the same percent without decimals is a rematch', () => {
+				expect(play(timeUp([2, 2], [40.9, 40.1]))).toEqual([false, false]);
+			});
+
+			it('"Rematch" plays it again whatever the stocks are', () => {
+				expect(play(timeUp([4, 1], [0, 150]), { timeoutRematch: true })).toEqual([false, false]);
+				expect(play(makePostGame(2, 0), { timeoutRematch: true })).toEqual([false, true]); // only when time ran out
+			});
+
+			it('a rematch starts with the same stocks to SD', () => {
+				play(makePostGame(2, 0), { carryOver: true, timeoutRematch: true });
+				localEmitter.emit('GameSettings', makeGameSettings(1, 5));
+				localEmitter.emit('GameFrame', { players: { [LOCAL_IDX]: { post: { stocksRemaining: 2 } } } } as any);
+				expect(lastState()!.pendingCarryStocks).toBeNull(); // they did
+				localEmitter.emit('PostGameStats', timeUp([1, 2], [10, 10]));
+				expect(lastState()!.pendingCarryStocks).toBe(2);
+			});
+		});
+
 		it('win stores remaining stocks for carry-over', () => {
 			startSession(session({ carryOver: true }));
 			localEmitter.emit('GameSettings', makeGameSettings(1, 4));
