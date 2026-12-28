@@ -4,7 +4,7 @@
 	import type { ElementPayload, GridContentItem } from '$lib/models/types/overlay';
 	import { electronEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
-	import { STAGE_VIEWS } from '$lib/utils/overlayElementDefaults';
+	import { STAGE_BEHIND } from '$lib/utils/overlayElementDefaults';
 	import { cloneDeep } from 'lodash';
 	import { onDestroy } from 'svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
@@ -67,7 +67,7 @@
 	watch(() => elementId, () => {
 		if (item.elementId === elementId) return;
 		if (elementId === CustomElement.CustomBoxIframe) payload.zoom ??= 100;
-		if (STAGE_VIEWS.has(elementId) && !STAGE_VIEWS.has(item.elementId)) payload.stageBehind ??= true;
+		if (STAGE_BEHIND.has(elementId) && !STAGE_BEHIND.has(item.elementId)) payload.stageBehind ??= true;
 	});
 	watch(() => [item.elementId, item.data], draft.incoming);
 	watch(() => $state.snapshot([elementId, payload]), draft.changed);

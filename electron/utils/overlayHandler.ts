@@ -1,8 +1,10 @@
-import { AnimationSettings, AspectRatio, ElementPayload, Overlay, Scene } from "../../frontend/src/lib/models/types/overlay";
+import { replaceElement } from '../../frontend/src/lib/utils/replacedElements';
+import { AnimationSettings, AspectRatio, ElementPayload, GridContentItem, Layer, Overlay, Scene } from "../../frontend/src/lib/models/types/overlay";
 import { getDefaultElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
-import { merge } from 'lodash';
+import { isEqual, merge, pick } from 'lodash';
 import { Animation, LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
-import { SCENE_TRANSITION_DELAY } from "../../frontend/src/lib/models/const";
+import { COL, SCENE_TRANSITION_DELAY } from "../../frontend/src/lib/models/const";
+import { layerOverlaps } from "../../frontend/src/lib/utils/overlayWarnings";
 import { newId } from "./functions";
 
 const getDefaultScene = (active: boolean = true): Scene => {
@@ -89,8 +91,51 @@ export function fillOverlayDefaults(overlay: Overlay): Overlay {
     (overlay as any)[scene] = { ...merge(sceneDefaults, { ...imported, layers: undefined }), layers };
   }
   overlay.aspectRatio ??= template.aspectRatio;
+  replaceElements(overlay);
   uniqueItemIds(overlay);
   return overlay;
+}
+
+/**
+ * An element somebody just moved, resized or typed onto another one goes to a layer above it: the nearest with room there, else one of its own.
+ * The other one stays where it is (user, 2026-12-28; before that the editor pushed it away, and the arrow keys were refused). Mutates;
+ * false = both moved, or none: then nobody can say which one lies on top.
+ */
+export function ontoFreeLayers(scene: Scene, stored: Scene | null | undefined): boolean {
+  const before = layerOverlaps(stored);
+  const boxOf = (item?: GridContentItem) => item && pick(item[COL], ['x', 'y', 'w', 'h']);
+  const was = new Map((stored?.layers ?? []).flatMap((layer) => layer.items.map((item) => [item.id, boxOf(item)] as const)));
+  for (let round = 0; round < 50; round++) {
+    const pair = [...layerOverlaps(scene)].find((p) => !before.has(p));
+    if (!pair) return true;
+    const from = scene.layers.findIndex((layer) => pair.split('|').every((id) => layer.items.some((item) => item.id === id)));
+    const moved = scene.layers[from].items.filter((item) => pair.split('|').includes(item.id) && !isEqual(boxOf(item), was.get(item.id)));
+    if (moved.length !== 1) return false;
+    const { x, y, w, h } = moved[0][COL];
+    const free = (layer: Layer) => layer.preview !== false && !layer.items.some(({ [COL]: b }) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h);
+    let to = from - 1;
+    while (to >= 0 && !free(scene.layers[to])) to--;
+    scene.layers[from].items = scene.layers[from].items.filter((item) => item !== moved[0]);
+    if (to >= 0) scene.layers[to].items.push(moved[0]);
+    else scene.layers.splice(from, 0, { index: 0, items: moved, id: undefined, preview: true, title: undefined } as unknown as Layer);
+  }
+  return false;
+}
+
+/** A layer whose last element just went to another one goes with it. One with a name stays, and so does one that is empty for another reason. Mutates. */
+export function dropEmptied(scene: Scene, stored: Scene | null | undefined) {
+  const here = new Set(scene.layers.flatMap((layer) => layer.items.map((item) => item.id)));
+  const left = scene.layers.filter((layer) => {
+    const was = !layer.items.length && !layer.title && stored?.layers.find((own) => own.id === layer.id);
+    return !was || !was.items.length || !was.items.every((item) => here.has(item.id));
+  });
+  if (left.length) scene.layers = left;
+}
+
+/** Elements that are gone become the ones that took over (utils/replacedElements.ts). Mutates; true = something changed. */
+export function replaceElements(overlay: Overlay): boolean {
+  const items = Object.values(LiveStatsScene).flatMap((scene) => overlay[scene]?.layers?.flatMap((layer) => layer.items ?? []) ?? []);
+  return items.filter((item) => replaceElement(item, overlay.aspectRatio)).length > 0;
 }
 
 /**

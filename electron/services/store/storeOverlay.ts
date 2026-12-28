@@ -19,7 +19,8 @@ import { ElectronFroggiStore } from './storeFroggi';
 import { SqliteOverlay } from './../sqlite/sqliteOverlay';
 import semver from 'semver'
 import { OverlayEntity } from 'services/sqlite/entities/overlay/overlayEntity';
-import { fillOverlayDefaults, getNewOverlay, uniqueItemIds } from './../../utils/overlayHandler';
+import { fillOverlayDefaults, dropEmptied, getNewOverlay, ontoFreeLayers, replaceElements, uniqueItemIds } from './../../utils/overlayHandler';
+import { replaceElement } from '../../../frontend/src/lib/utils/replacedElements';
 import { migrateOverlayTriggers } from '../../../frontend/src/lib/utils/elementTriggers';
 import { extensionsOf, fileProblem } from '../../../frontend/src/lib/utils/overlayFiles';
 import { layerOverlaps } from '../../../frontend/src/lib/utils/overlayWarnings';
@@ -115,6 +116,8 @@ export class ElectronOverlayStore {
 	/** setScene + the history entry ids the save recorded (utils/overlayHistory.ts). */
 	private async saveScene(overlayId: string, statsScene: LiveStatsScene, scene: Scene): Promise<{ scene?: Scene; entryIds: number[] }> {
 		this.log.info("Update scene", overlayId, statsScene, scene.id);
+		// Undo can bring back one from before.
+		for (const item of scene.layers.flatMap((l) => l.items)) replaceElement(item);
 		const { source, record } = currentChangeSource();
 		this.sceneRejection = undefined;
 		const stored = scene.id ? await this.sqliteOverlay.getScene(scene.id) : null;
@@ -134,8 +137,10 @@ export class ElectronOverlayStore {
 		// Only NEW overlaps are refused, so older overlays that already have some stay editable.
 		const before = layerOverlaps(stored);
 		const added = [...layerOverlaps(scene)].filter((p) => !before.has(p));
-		if (added.length) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
+		// In the editor the moved one goes to a free layer. An AI hears it, and has a tool of its own for it.
+		if (added.length && !(source === 'manual' && record !== false && ontoFreeLayers(scene, stored))) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
 
+		if (source === 'manual' && record !== false) dropEmptied(scene, stored);
 		for (const [index, layer] of scene.layers.entries()) {
 			layer.index = index;
 		};
@@ -1061,6 +1066,7 @@ export class ElectronOverlayStore {
 				}
 			}
 
+			if (replaceElements(overlay)) needsSave = true;
 			// Legacy "value changed" triggers → element triggers (utils/elementTriggers.ts).
 			if (migrateOverlayTriggers(overlay)) needsSave = true;
 			if (uniqueItemIds(overlay)) needsSave = true;

@@ -3,13 +3,14 @@
 	import { currentOverlayEditor, electronEmitter, flows, isElectron, localEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
 	import Page from '$lib/components/Page.svelte';
 	import BoardEdit from './BoardEdit.svelte';
+	import ElementMenu from './ElementMenu.svelte';
 	import ElementPanel from './ElementPanel.svelte';
 	import EmbedModal from './EmbedModal.svelte';
 	import LayerPanel from './LayerPanel.svelte';
 	import PreviewModal from './PreviewModal.svelte';
 	import ScenePanel from './ScenePanel.svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
-	import { changeItem, changeLayers, generateNewItem, getNewElementPayload, select, updateScene } from './OverlayHandler.svelte';
+	import { changeItem, changeLayers, changeScene, generateNewItem, getNewElementPayload, select, updateScene } from './OverlayHandler.svelte';
 	import { CONTROLLER_PREVIEW, controllerPreviewStore } from '../element/controllerPreview';
 	import { fixTransition } from './fixTransition';
 	import { panelDraft, saveNow } from './panelDraft';
@@ -22,7 +23,7 @@
 	import { offText } from '$lib/utils/overlayAssets';
 	import { editorPath } from '$lib/utils/overlayPath';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
-	import type { GridContentItem } from '$lib/models/types/overlay';
+	import type { GridContentItem, Layer } from '$lib/models/types/overlay';
 	import { clamp, isEqual, pick } from 'lodash';
 	import { MonitorSmartphone, PanelLeft, PanelRight, Redo2, Undo2 } from 'lucide-svelte';
 	import { onDestroy, onMount, setContext } from 'svelte';
@@ -95,6 +96,21 @@
 		changeLayers(overlayId, $statsScene, (layer, i) => (i === layerIndex ? { ...layer, items: layer.items.filter((at) => at.id !== itemId) } : layer));
 		saveScene();
 		select(layerIndex);
+	};
+
+	let menu: { x: number; y: number } | undefined = $state();
+	const openMenu = (e: MouseEvent) => { if (!fixed) menu = { x: e.clientX, y: e.clientY }; };
+	/** It keeps its place, on another layer. A new one lies right above the one it was on. */
+	const moveTo = (to: number | 'new') => {
+		if (!item || fixed) return;
+		saveNow();
+		const moved = item, from = layerIndex;
+		changeScene(overlayId, $statsScene, ({ layers }) => {
+			const rest = layers.map((l, i) => (i === from ? { ...l, items: l.items.filter((at) => at.id !== moved.id) } : l));
+			if (to === 'new') return { layers: [...rest.slice(0, from), { id: undefined, index: from, items: [moved], preview: true, title: undefined } as unknown as Layer, ...rest.slice(from)] };
+			return { layers: rest.map((l, i) => (i === to ? { ...l, items: [...l.items, moved] } : l)) };
+		});
+		saveScene();
 	};
 
 	let adding = $state(false);
@@ -198,8 +214,10 @@
 	let editorWidth = $state(0);
 	let overlay = $derived($overlays[overlayId]);
 	let scene = $derived(overlay[$statsScene]);
-	let layerIndex = $derived(clamp($currentOverlayEditor?.layerIndex ?? 0, 0, Math.max(0, (scene?.layers.length ?? 1) - 1)));
 	let itemId = $derived($currentOverlayEditor?.itemId);
+	/** The selected element's own layer, also after Froggi moved it to a free one. */
+	let itsLayer = $derived(scene?.layers.findIndex((l) => l.items.some((i) => i.id === itemId)) ?? -1);
+	let layerIndex = $derived(itsLayer >= 0 ? itsLayer : clamp($currentOverlayEditor?.layerIndex ?? 0, 0, Math.max(0, (scene?.layers.length ?? 1) - 1)));
 	let item = $derived(scene?.layers[layerIndex]?.items.find((i) => i.id === itemId));
 	let warnings = $derived(sceneWarnings(scene, flowVideoKeys($flows)));
 	// Froggi's examples can be looked at, not changed. A copy opens by itself as soon as it is there.
@@ -236,7 +254,7 @@
 	<div class="editor frame" class:narrow class:no-left={!panels.left} class:no-right={!panels.right} bind:clientWidth={editorWidth}>
 		{#if panels.left}
 			<aside class="left">
-				<LayerPanel {overlay} {layerIndex} {itemId} {warnings} {fixed} />
+				<LayerPanel {overlay} {layerIndex} {itemId} {warnings} {fixed} onmenu={openMenu} />
 				<div class="add"><button class="btn btn-main" disabled={fixed || !scene.layers.length} onclick={() => (adding = true)}>Add element</button></div>
 			</aside>
 		{/if}
@@ -260,7 +278,7 @@
 			</div>
 			<div class="stage" bind:clientWidth={areaWidth} bind:clientHeight={areaHeight}>
 				{#if width > 0 && height > 0}
-					<BoardEdit {overlayId} {width} {height} {layerIndex} {itemId} {picture} light={backdrop === 'light'} showReplay={replay} />
+					<BoardEdit {overlayId} {width} {height} {layerIndex} {itemId} {picture} light={backdrop === 'light'} showReplay={replay} onmenu={openMenu} />
 				{/if}
 			</div>
 			<div class="foot">
@@ -300,6 +318,10 @@
 <ElementSelectModal bind:selectedElementId={picked} bind:open={adding} />
 <PreviewModal bind:open={elsewhere} />
 <EmbedModal bind:open={sharing} />
+
+{#if menu && item}
+	<ElementMenu {...menu} layers={scene?.layers ?? []} {layerIndex} {item} onmove={moveTo} onduplicate={duplicate} onremove={remove} onclose={() => (menu = undefined)} />
+{/if}
 
 <style>
 	.editor { display: grid; grid-template: 'left middle right' minmax(0, 1fr) / 14rem minmax(0, 1fr) 17.5rem; flex: 1; min-height: 0; overflow: hidden; }

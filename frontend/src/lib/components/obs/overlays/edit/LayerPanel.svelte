@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { prevent } from '$lib/utils/prevent';
+	import { inside } from '$lib/utils/inside';
 	import type { Layer, Overlay } from '$lib/models/types/overlay';
 	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
 	import { overlays, statsScene } from '$lib/utils/store.svelte';
@@ -19,6 +19,8 @@
 		warnings?: Record<string, OverlayWarning[]>;
 		/** An example from Froggi: only for looking. */
 		fixed?: boolean;
+		/** Right click on an element, which is selected then. */
+		onmenu?: (at: MouseEvent) => void;
 	}
 
 	let {
@@ -26,13 +28,15 @@
 		layerIndex,
 		itemId,
 		warnings = {},
-		fixed = false
+		fixed = false,
+		onmenu
 	}: Props = $props();
 
 	let scene = $derived(overlay[$statsScene]);
 	let layers = $derived(scene?.layers ?? []);
 
-	let menu: number | undefined = $state();
+	/** A layer's menu: at its button, or where somebody clicked right. */
+	let menu: { id: number | undefined; x: number; y: number } | undefined = $state();
 	let renaming: number | undefined = $state();
 	let deleting: Layer | undefined = $state();
 	let deleteOpen = $state(false);
@@ -72,7 +76,7 @@
 		{@const problems = (layer.items ?? []).flatMap((item) => warnings[item.id] ?? [])}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<section class="layer" class:on={i === layerIndex} animate:flip={{ duration: 120 }} oncontextmenu={prevent(() => !fixed && (menu = layer.id))}>
+		<section class="layer" class:on={i === layerIndex} animate:flip={{ duration: 120 }} oncontextmenu={(e) => { e.preventDefault(); if (!fixed) menu = { id: layer.id, x: e.clientX, y: e.clientY }; }}>
 			<div class="head">
 				<button
 					class="icon"
@@ -101,12 +105,12 @@
 				{:else}
 					<button class="name" onclick={() => select(i)} ondblclick={() => !fixed && rename(layer)}>{name}</button>
 				{/if}
-				<button class="icon" disabled={fixed} title="More" aria-label="More for {name}" aria-expanded={menu === layer.id} onclick={(e) => { e.stopPropagation(); menu = menu === layer.id ? undefined : layer.id; }}>
+				<button class="icon" disabled={fixed} title="More" aria-label="More for {name}" aria-expanded={menu?.id === layer.id} onclick={(e) => { e.stopPropagation(); const { left, bottom } = e.currentTarget.getBoundingClientRect(); menu = menu?.id === layer.id ? undefined : { id: layer.id, x: left, y: bottom }; }}>
 					<Ellipsis size={15} />
 				</button>
 			</div>
-			{#if menu === layer.id}
-				<div class="menu">
+			{#if menu?.id === layer.id && menu}
+				<div class="menu" style="left:{menu.x}px;top:{menu.y}px" use:inside>
 					<button onclick={() => rename(layer)}>Rename</button>
 					<button disabled={i === 0} onclick={() => move(i, -1)}>Move up</button>
 					<button disabled={i === layers.length - 1} onclick={() => move(i, 1)}>Move down</button>
@@ -122,7 +126,7 @@
 			{/if}
 			{#if problems.length}<div class="problems"><WarningList warnings={problems} /></div>{/if}
 			{#each layer.items ?? [] as item (item.id)}
-				<button class="element" class:on={item.id === itemId} use:reveal={item.id === itemId} onclick={() => select(i, item.id)}>{elementName(item)}</button>
+				<button class="element" class:on={item.id === itemId} use:reveal={item.id === itemId} onclick={() => select(i, item.id)} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); menu = undefined; select(i, item.id); onmenu?.(e); }}>{elementName(item)}</button>
 			{/each}
 		</section>
 	{/each}
@@ -158,7 +162,7 @@
 	.element:hover { background-color: var(--tint-color); }
 	.element.on { background-color: var(--accent-color); color: var(--secondary-color); font-weight: 600; }
 	.problems { padding: 0 0.5rem 0.375rem; color: var(--danger-color); }
-	.menu { position: absolute; top: 1.875rem; right: 0.25rem; z-index: 10; display: flex; flex-direction: column; min-width: 8rem; border: 1px solid var(--secondary-color); border-radius: 0.25rem; background-color: var(--primary-color); }
+	.menu { position: fixed; z-index: 60; display: flex; flex-direction: column; min-width: 8rem; border: 1px solid var(--secondary-color); border-radius: 0.25rem; background-color: var(--primary-color); }
 	.menu button { padding: 0.375rem 0.75rem; text-align: left; }
 	.menu button:hover:not(:disabled) { background-color: var(--tint-color); }
 	.menu button:disabled { opacity: 0.45; }

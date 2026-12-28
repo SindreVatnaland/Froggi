@@ -144,16 +144,15 @@ describe('changes from the editor', () => {
 		expect((await stored()).layers.map((layer) => [layer.title ?? '', layer.items.length])).toEqual([['Timer', 0], ['', 1], ['', 1]]);
 	});
 
-	it('an overlap goes back, and says why', async () => {
+	it('an element moved onto another goes to a free layer, the other stays; undo is one step', async () => {
 		const { stored, element, send, messages } = await froggi();
 		const scene = await stored();
 		scene.layers[0].items = [element('ea0000001', 0), element('eb0000001', 40)];
 		send(scene);
 		scene.layers[0].items[1][COL].x = 10;
 		send(scene);
-		expect((await stored()).layers[0].items.map((i) => i[COL].x)).toEqual([0, 40]);
-		expect(messages.filter(([topic]) => topic === 'SceneUpdate').at(-1)![3]).toMatchObject({ layers: [{ items: [{}, { [COL]: { x: 40 } }] }] });
-		expect(messages.filter(([topic]) => topic === 'Notification').map(([, text]) => text)).toEqual(['Elements can only overlap when they are on different layers.']);
+		expect((await stored()).layers.slice(0, 2).map((layer) => layer.items.map((i) => [i.id, i[COL].x]))).toEqual([[['eb0000001', 10]], [['ea0000001', 0]]]);
+		expect(messages.filter(([topic]) => topic === 'Notification')).toEqual([]);
 	});
 
 	it('an example that comes with Froggi stays, whatever anybody sends; an old one that was deleted can come back', async () => {

@@ -5,14 +5,14 @@
 	import { COL, MIN, ROW } from '$lib/models/const';
 	import BoardContainer from '../BoardContainer.svelte';
 	import { updateFont } from '../CustomFontHandler.svelte';
-	import { changeLayers, select } from './OverlayHandler.svelte';
+	import { changeItem, select } from './OverlayHandler.svelte';
 	import { saveNow } from './panelDraft';
 	import { clamp, isEqual, uniqBy } from 'lodash';
 	import { tick } from 'svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import { wholeBox } from '$lib/utils/overlayAssets';
-	import { makeRoom, placeOf, type Box } from '$lib/utils/grid';
+	import { placeOf, type Box } from '$lib/utils/grid';
 	import { elementName } from '$lib/utils/elementKind';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -27,6 +27,8 @@
 		picture?: string;
 		light?: boolean;
 		showReplay?: boolean;
+		/** Right click on the selected element. */
+		onmenu?: (at: MouseEvent) => void;
 	}
 
 	let {
@@ -37,7 +39,8 @@
 		itemId,
 		picture = '',
 		light = false,
-		showReplay = false
+		showReplay = false,
+		onmenu
 	}: Props = $props();
 
 	let overlay = $derived($overlays[overlayId]);
@@ -78,16 +81,14 @@
 		const { id, from, box } = hold;
 		hold = null;
 		if (isEqual(box, from) || !scene?.layers[layerIndex]) return; // only selected
-		const moved = makeRoom(items, id, box);
-		changeLayers(overlayId, $statsScene, (layer, i) => (i === layerIndex ? { ...layer, items: moved } : layer));
+		// On another element? Froggi puts it on a free layer, the other one stays.
+		changeItem(overlayId, $statsScene, id, (at) => ({ ...at, [COL]: { ...at[COL], ...box } }));
 		$electronEmitter.emit('SceneUpdate', overlayId, $statsScene, $overlays[overlayId][$statsScene]);
 	}
 
 	let canvas: HTMLElement = $state()!;
 	/** The element under the pointer, from any layer you can see. The selected one keeps the pointer, even under another. */
-	function pick(e: PointerEvent) {
-		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
-		if (e.button !== 0 || (e.target as HTMLElement).closest('.handle')) return;
+	function under(e: MouseEvent) {
 		const area = canvas.getBoundingClientRect();
 		const x = ((e.clientX - area.left) / area.width) * COL;
 		const y = ((e.clientY - area.top) / area.height) * ROW;
@@ -98,7 +99,19 @@
 						.filter(({ [COL]: b }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
 						.map(({ id }) => ({ index, id })),
 		);
-		const hit = hits.find((h) => h.id === itemId) ?? hits[0]; // layer 0 is drawn on top
+		return hits.find((h) => h.id === itemId) ?? hits[0]; // layer 0 is drawn on top
+	}
+	function menu(e: MouseEvent) {
+		e.preventDefault();
+		const hit = under(e);
+		if (!hit) return;
+		select(hit.index, hit.id);
+		onmenu?.(e);
+	}
+	function pick(e: PointerEvent) {
+		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
+		if (e.button !== 0 || (e.target as HTMLElement).closest('.handle')) return;
+		const hit = under(e);
 		if (hit?.index === layerIndex) grab(e, hit.id);
 		const other = hit?.id !== itemId;
 		void tick().then(() => (other ? select(hit?.index ?? layerIndex, hit?.id) : saveNow()));
@@ -125,6 +138,7 @@
 		bind:this={canvas}
 		style="width:{width}px;height:{height}px;background-image:url('{picture}')"
 		onpointerdowncapture={pick}
+		oncontextmenu={menu}
 	>
 		{#if showReplay}
 			<!-- The ground's opposite, whatever look the app has. -->
