@@ -394,16 +394,21 @@
 			<ColorInput label="At 0%" bind:value={payload.percent.startColor} />
 			<ColorInput label="At 300%" bind:value={payload.percent.endColor} />
 		{/if}
-		{#if stringSettings}
+		{#if stringSettings || percentSettings}
+			{@const align = percentSettings ? (payload.percent.align ?? 'justify-end') : (payload.class.alignment ?? 'justify-center')}
 			<div class="prop">
 				<span>Align</span>
 				<div class="choices">
 					{#each ALIGN as { value, label, icon } (value)}
 						{@const SvelteComponent = icon}
-						<button class="choice" title={label} aria-label={label} aria-pressed={(payload.class.alignment ?? 'justify-center') === value} onclick={() => (payload.class.alignment = value)}><SvelteComponent size={16} /></button>
+						<button class="choice" title={label} aria-label={label} aria-pressed={align === value} onclick={() => (percentSettings ? (payload.percent.align = value) : (payload.class.alignment = value))}><SvelteComponent size={16} /></button>
 					{/each}
 				</div>
 			</div>
+			<NumberInput label="Spacing" min={-50} max={200} value={payload.letterSpacing ?? 0} onchange={(percent) => (payload.letterSpacing = percent)} />
+		{/if}
+		{#if stringSettings}
+			<label class="prop"><span>Capitals</span><input type="checkbox" class="switch" checked={!!payload.capitals} onchange={(e) => (payload.capitals = e.currentTarget.checked)} /></label>
 		{/if}
 		{#if stringSettings || percentSettings}
 			<ColorInput label="Outline" bind:valueConcat={payload.textStroke.color} opacity />

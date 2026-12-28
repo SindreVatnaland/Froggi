@@ -30,6 +30,22 @@
 		return () => document.fonts?.removeEventListener('loadingdone', again);
 	});
 
+	// Its box got another size (somebody pulls its corner): it measures again, without being drawn anew. The first size is the one it was measured for.
+	let box = $state('');
+	const follow = (node: HTMLElement) => {
+		let size = '';
+		const watch = new ResizeObserver(() => {
+			const now = `${node.clientWidth} ${node.clientHeight}`;
+			if (size && now !== size) box = now;
+			size = now;
+		});
+		watch.observe(node);
+		return { destroy: () => watch.disconnect() };
+	};
+
+	/** Another box or another style (its letter spacing, its outline): a new object, so the fit runs again. */
+	let fit = $derived.by(() => (void box, void style, { parent, mode: 'multi' as const, max: maxFont }));
+
 	// An empty text fits at the largest size: words that come later (a name, once there is a game) would be huge.
 	const firstWords = (node: HTMLElement) => {
 		if (node.textContent?.trim()) return;
@@ -53,14 +69,12 @@
 					class={`w-full max-w-full whitespace-nowrap m-0 font-medium flex items-center ${_class}`}
 					style={`${style}`}
 					bind:this={parent}
+					use:follow
 				>
 					<h1
-						use:textfit={{
-							parent,
-							mode: 'multi',
-							max: maxFont,
-						}}
+						use:textfit={fit}
 						use:firstWords
+						class="words"
 					>
 						{@render children?.()}
 					</h1>
@@ -71,6 +85,8 @@
 {/key}
 
 <style>
+	/* In parts of the letters, so it is said here, where their size is. The last letter has no gap behind it. */
+	.words { margin-right: calc(var(--letter-spacing, 0em) * -1); letter-spacing: var(--letter-spacing, normal); }
 	*::-webkit-autobar {
 		display: none;
 	}

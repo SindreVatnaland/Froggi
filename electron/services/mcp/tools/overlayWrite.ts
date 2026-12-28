@@ -55,7 +55,7 @@ const newPayloadBase = (payload: unknown, elementId?: number) => {
 	return (payload as { animationTrigger?: unknown } | undefined)?.animationTrigger ? { ...base, animationTrigger: getDefaultElementPayload().animationTrigger } : base;
 };
 const blurSchema = z.number().min(0).max(MAX_BLUR).optional().describe(`0 = sharp, ${MAX_BLUR} = the most`);
-const partialPayloadSchema = z.object({ blur: blurSchema, stageBehind: z.boolean().optional(), camera: z.enum(['players', 'stage']).optional(), sound: z.boolean().optional(), dotSize: z.number().min(2).max(40).optional() }).passthrough().optional();
+const partialPayloadSchema = z.object({ blur: blurSchema, stageBehind: z.boolean().optional(), camera: z.enum(['players', 'stage']).optional(), sound: z.boolean().optional(), dotSize: z.number().min(2).max(40).optional(), letterSpacing: z.number().min(-50).max(200).optional(), capitals: z.boolean().optional() }).passthrough().optional();
 
 // Grid placement. The overlay grid is 512 columns × 288 rows (COL × ROW) for EVERY aspect ratio — it
 // stretches to the overlay; x/y is the top-left, w/h the size.

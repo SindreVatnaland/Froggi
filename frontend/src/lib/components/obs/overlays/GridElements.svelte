@@ -139,7 +139,8 @@
 	let strokeSize = $derived(getRelativePixelSize(dataItem.data.textStroke.size, scaleH, scaleW));
 	let style: GridContentItemStyle = $derived({
 		classValue: Object.values(dataItem?.data.class ?? {}).join(' '),
-		cssValue: Object.entries(dataItem?.data.css ?? {}).map(relativeBoarderSize).map(([key, value]) => `${toKebabCase(key)}: ${value}`).join('; '),
+		cssValue: Object.entries(dataItem?.data.css ?? {}).map(relativeBoarderSize).map(([key, value]) => `${toKebabCase(key)}: ${value}`)
+			.concat(dataItem?.data.letterSpacing ? `--letter-spacing: ${dataItem.data.letterSpacing / 100}em` : [], dataItem?.data.capitals ? 'text-transform: uppercase' : []).join('; '),
 		shadow: `filter: ${shadow};`,
 		blur: isPicture ? blur : 0,
 		textStroke: `-webkit-text-stroke-width: ${strokeSize}px; -webkit-text-stroke-color: ${dataItem.data.textStroke.color};`,

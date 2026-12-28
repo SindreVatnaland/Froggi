@@ -98,10 +98,7 @@
 		{#key clientHeight * clientWidth}
 			<div class={`w-full h-full absolute`}>
 				<div
-					class={`${style.classValue.replace(
-						'justify-center',
-						'justify-end',
-					)} flex aspect-[23/9] max-h-full w-full items-end justify-end; `}
+					class={`digits ${style.classValue.replace(/justify-\w+/, '')} flex aspect-[23/9] max-h-full w-full items-end ${dataItem.data.percent?.align ?? 'justify-end'}`}
 					style={`${style.cssValue}; transform: translate(0,25%); ${dataItem?.data.advancedStyling}; color: ${percentageColor}; ${style.textStroke}`}
 					bind:this={parent}
 					data-trigger-value={defaultPreview ? '300%' : `${framePercent}${numberOfDecimals ? `.${decimals}` : ''}%`}
@@ -170,3 +167,8 @@
 		{/key}
 	{/if}
 </div>
+
+<style>
+	/* Every digit is a box of its own, with its own size. */
+	.digits > div:not(:last-child) { letter-spacing: var(--letter-spacing, normal); }
+</style>

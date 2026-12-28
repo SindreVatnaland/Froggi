@@ -133,6 +133,10 @@ export interface ElementPayload {
 	effectColors?: 'player' | 'own';
 	/** Elements that draw the game (STAGE_VIEWS): the picture of the stage behind it, blurred and darker. Missing = off, new elements start with it. */
 	stageBehind?: boolean;
+	/** Texts: the gap between the letters, in percent of their size. Missing = as the font has it. */
+	letterSpacing?: number;
+	/** Texts: all in capitals. */
+	capitals?: boolean;
 	/** Player radar (3200): how the players are drawn. Missing = dots. */
 	players?: 'dots' | 'characters';
 	/** Player radar with dots (3200): how large a player's dot is, its radius as the game counts. Missing = 5. */
@@ -250,6 +254,8 @@ export interface PreviewOption {
 export interface Percent {
 	startColor: string;
 	endColor: string;
+	/** Where the number stands in its box. Missing = right, so that it doesn't move when a digit is added. */
+	align?: string;
 }
 
 export interface Position {

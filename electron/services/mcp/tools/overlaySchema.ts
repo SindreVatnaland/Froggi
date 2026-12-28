@@ -228,14 +228,16 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`class\`: { alignment, rounded }.
 - \`transform\`: { rotate (deg), scale ("x, y"), translate {x,y} } — use to rotate/flip/nudge.
 - \`shadow\`: { x, y, spread, color } (box shadow). \`textStroke\`: { size, color }.
+- \`letterSpacing\` (texts and percents): the gap between letters in percent of their size, -50 to 200. -8 to -12 = tight like Ultimate's percent,
+  15 to 30 = airy small captions. \`capitals\`: true = all in capitals. A text always fills its box: tighter letters come out larger in a narrow one.
 - \`blur\`: 0 (sharp) to 50, on every element: how soft it is drawn, in pixels of an overlay 1920 wide, so it looks the same
   in every size. A picture, video, stage, web page or a game with \`stageBehind\` is blurred inside its box and keeps sharp edges;
   the rest gets soft edges. 10 to 20 on a picture makes a calm ground for sharp text on a layer above it.
 - \`stageBehind\`: true | false, on the elements that draw a game (2101, 3202, 9019): the stage's own picture, blurred and
-  dark, fills the box behind the drawn game. On for new elements except the two radars, off for those made before it existed.
+  dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
 - \`font\`: { family, src }. Leave it at "default" = the scene font, so the user changes all of it with one choice; a new overlay's scenes
   have "Roboto Bold Italic", the standard for everything: names and words as much as numbers. The ready-made overlays use another one for names: don't copy that. Another one only when the person asks. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
-- \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
+- \`percent\`: { startColor, endColor, align } — align: "justify-start" | "justify-center" | "justify-end" (the start) for the number in its box; for percent elements, the text color interpolates from
   startColor (0%) toward endColor as the value rises. Default reddens (#ffffff → #6f1622).
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.
 - \`animationTrigger\` and \`visibility\`: see list_overlay_conditions / list_overlay_animations.
@@ -682,7 +684,7 @@ const OPTIONS: [has: (id: number) => boolean, Record<string, string>][] = [
 	[(id) => STAGE_BEHIND.has(id), { stageBehind: 'true: the picture of the stage behind it. false: only the lines, see-through, for one that lies on the game' }],
 	[(id) => id === CustomElement.CustomBoxIframe, { url: 'the page', zoom: 'how large the page is drawn, in percent' }],
 	[(id) => id === CustomElement.StrikeRpsPlayer1Icon || id === CustomElement.StrikeRpsPlayer2Icon, { rpsIconStyle: '"outline" or "color"' }],
-	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: left, center or right', textStroke: '{ size, color }: a dark edge keeps text readable on the game' }],
+	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: left, center or right', textStroke: '{ size, color }: a dark edge keeps text readable on the game', letterSpacing: 'percent of the letters: -10 = tight, 20 = airy', capitals: 'true = all in capitals' }],
 ];
 
 export function registerOverlaySchemaTools(server: McpServer) {

@@ -42,7 +42,7 @@
 		{#if $gameShown || defaultPreview}
 			<div class={`w-full h-full absolute`}>
 				<TextFitMulti
-					class={`h-full justify-end`}
+					class={`h-full ${dataItem.data.percent?.align ?? 'justify-end'}`}
 					style={`${style.cssValue}; ${dataItem?.data.advancedStyling}; color: ${percentageColor}; ${style.textStroke}`}
 					maxFont={1000}
 				>
