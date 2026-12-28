@@ -1,3 +1,4 @@
+import { ASSISTANT_INSTRUCTIONS } from '../../frontend/src/lib/content/assistantInstructions';
 import fs from 'fs';
 import path from 'path';
 
@@ -99,6 +100,14 @@ describe('design system (.claude/rules/design.md)', () => {
 		expect(rule).toContain('background-color: var(--warning-tint)');
 		expect(rule).toContain('box-shadow: inset 0.25rem 0 0 var(--warning-color)');
 		expect(rule).not.toMatch(/animation|transition/);
+	});
+
+	it('the instructions for an AI that isn’t connected name only what is in the app', () => {
+		const app = [...(fs as any).globSync('{routes,lib}/**/*.{svelte,ts}', { cwd: SRC })].filter((name: string) => !/content\/|\.test\./.test(name)).map((name: string) => fs.readFileSync(path.join(SRC, name), 'utf8')).join('\n').replaceAll('&amp;', '&');
+		const named = all(ASSISTANT_INSTRUCTIONS, /"[^"\n]+"/g).map((name) => name.slice(1, -1));
+		expect(named.length).toBeGreaterThan(20);
+		expect(named.filter((name) => !app.includes(name))).toEqual([]);
+		expect(ASSISTANT_INSTRUCTIONS).not.toMatch(/[—–·→]/);
 	});
 
 	it('no dash in the texts that live in code: topics, tutorials, flow cards, messages', () => {

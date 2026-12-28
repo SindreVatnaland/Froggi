@@ -352,16 +352,16 @@
 				<span class="grow"><b>Allow edits</b><span class="note">Overlays, OBS sources and automation</span></span>
 				<input type="checkbox" class="switch" checked={$froggiSettings?.mcpWriteEnabled === true} onchange={toggleMcpWrite} />
 			</label>
+			<div class="row">
+				<span class="grow"><b>Instructions for your AI</b><span class="note">Not connected yet? Paste them into any AI and it helps you</span></span>
+				<CopyAssistantInstructions cls="btn" />
+			</div>
 			{#if $froggiSettings?.mcpReadEnabled === true || $froggiSettings?.mcpWriteEnabled === true}
 				<label class="row">
 					<span class="grow"><b>Search the web without asking</b><span class="note">Off: the chat asks you first</span></span>
 					<input type="checkbox" class="switch" checked={$froggiSettings?.webWithoutAsking === true} onchange={toggleWeb} />
 				</label>
 				<McpConnections />
-				<div class="row">
-					<span class="grow"><b>Instructions for your AI</b><span class="note">Paste them into its custom instructions</span></span>
-					<CopyAssistantInstructions cls="btn" />
-				</div>
 				<!-- Access from another device: rarely needed, so collapsed. -->
 				<details>
 					<summary class="row"><span class="grow"><b>Advanced</b></span><ChevronDown size={16} /></summary>

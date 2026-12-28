@@ -51,9 +51,9 @@ export const aiAssistantTutorial: Tutorial = {
 		{
 			title: 'Instructions for your AI',
 			blocks: [
-				{ type: 'text', text: 'Connected apps get Froggi\'s instructions automatically. Some apps drop them, and they\'re handy in a **Claude project** or your app\'s **custom instructions** too. Copy them and paste them there:' },
+				{ type: 'text', text: '**Not connected yet?** Copy these and paste them into any AI: it helps you connect Froggi, step by step. They\'re also good in a **Claude project** or your app\'s **custom instructions**:' },
 				{ type: 'copyInstructions' },
-				{ type: 'list', items: ['show you where to click first, and only change things when you ask', 'show you a preview of an overlay before it is done', 'ask before deleting, and never delete anything for good', 'never ask for passwords, tokens or connect codes in chat'] },
+				{ type: 'list', items: ['help you connect Froggi, and find out why it doesn\'t work', 'show you where to click first, and only change things when you ask', 'show you a preview of an overlay before it is done', 'ask before deleting, and never delete anything for good', 'never ask for passwords, tokens or connect codes in chat'] },
 			],
 		},
 		{
