@@ -6,6 +6,7 @@
  */
 export const PAGES: { path: string; title: string; parent?: string; needsPassword?: true; phone?: string; phoneOnly?: true }[] = [
 	{ path: '/', title: 'Home', phone: 'Home' },
+	{ path: '/games', title: 'Game history', parent: '/', needsPassword: true },
 	{ path: '/obs', title: 'Stream', parent: '/' },
 	{ path: '/obs/overlay', title: 'Overlays', parent: '/obs', phone: '' },
 	{ path: '/obs/overlay/assets', title: 'Asset packs', parent: '/obs/overlay', needsPassword: true },

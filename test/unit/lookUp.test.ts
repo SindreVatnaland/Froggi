@@ -378,7 +378,7 @@ describe('the game history', () => {
 		const heard: Record<string, ((...args: any[]) => void)[]> = {};
 		const emitter = { on: (name: string, fn: () => void) => void (heard[name] ??= []).push(fn) } as never;
 		const settings = { getReplayRootPath: () => '/replays', getCurrentPlayerConnectCode: () => 'NOVA#1' } as never;
-		const service = new HistoryService('/tmp', none, { get: () => addsGames, set: () => {}, onDidChange: () => {} } as never, emitter, none, none, settings);
+		const service = new HistoryService('/tmp', none, { get: () => addsGames, set: () => {}, onDidChange: () => {} } as never, emitter, emitter, none, settings);
 		const worker = workers.at(-1)!, emit = (name: string, ...args: unknown[]) => heard[name].forEach((fn) => fn(...args));
 		const before = queries.length, asked = () => queries.length - before;
 		/** A lookup as a flow does it. true = it was asked by now. */
@@ -386,6 +386,20 @@ describe('the game history', () => {
 		const goBy = async (ms: number) => (await jest.advanceTimersByTimeAsync(ms), await new Promise(setImmediate));
 		return { service, worker, emit, asked, look, goBy };
 	};
+
+	it('new replays are imported by themselves a little after the start, unless that is off', async () => {
+		const { worker, goBy, emit } = setup(), types = (w: { posted: { type: string }[] }) => w.posted.map(({ type }) => type).filter((type) => ['import', 'count'].includes(type));
+		expect(types(worker)).toEqual([]);
+		await goBy(30_000);
+		expect(types(worker)).toEqual(['import']);
+		const off = setup(false);
+		await off.goBy(30_000);
+		expect(types(off.worker)).toEqual(['count']);
+		off.emit('HistoryImportOnGameEnd', true);
+		expect(types(off.worker)).toEqual(['count', 'import']); // turned on: at once
+		emit('HistoryImportOnGameEnd', false);
+		expect(types(worker)).toEqual(['import']);
+	});
 
 	it('a lookup that never ends is stopped and fails alone: the next ones get their answers', async () => {
 		const { service, goBy } = setup(), answers: unknown[] = [];

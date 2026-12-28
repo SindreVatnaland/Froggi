@@ -4,11 +4,12 @@
 	 * HUD (names, percents, stocks, timer). Read-only — viewers can watch without
 	 * the host password. Meant to be opened via a shared ngrok/Tailscale URL.
 	 * It records what it shows, so everybody can go back in the game while it goes on.
+	 * With ?game= it plays that replay from the start (Froggi's window: the front page and the game history).
 	 */
 	import { onMount } from 'svelte';
 	import { InGameState } from '$lib/models/enum';
 	import type { FrameEntryType } from '$lib/models/types/slippiTypes';
-	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown, gameState, isElectron, localEmitter, minigame, urls } from '$lib/utils/store.svelte';
+	import { gameFrame, gameSettings, currentPlayers, gameScore, gameShown, gameState, gameToWatch, electronEmitter, isElectron, localEmitter, minigame, urls } from '$lib/utils/store.svelte';
 	import { ranksByPort } from '$lib/utils/gamePredicates';
 	import { scoreByPort } from '$lib/utils/sides';
 	import { FIRST_FRAME, Recording } from '$lib/utils/viewer/recording';
@@ -18,11 +19,15 @@
 	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
 	import Timeline from '$lib/components/viewer/Timeline.svelte';
 	import SlippiAd from '$lib/components/SlippiAd.svelte';
+	import BackButton from '$lib/components/navigation/BackButton.svelte';
+	import { page } from '$lib/utils/pageStore';
 
 	/** The game that is played, or the last one. */
 	let now = $state.raw(new Recording());
 	/** The one somebody looks back in, with what the page said then. Without it the page is live. */
 	let tape = $state.raw<{ game: Recording; settings: typeof $gameSettings; players: typeof $currentPlayers; score: number[] }>();
+	/** The replay to play instead of the live game. */
+	let chosen = $derived($page.url.searchParams.get('game'));
 	/** Which frame of it. */
 	let at = $state(0);
 	let paused = $state(false);
@@ -34,11 +39,23 @@
 	/** A recording is no state. Four times a second is enough for the line. */
 	let beat = $state(0);
 	/** What they look back in is over: nothing comes after its last frame. A new one without a beginning may be the same game, until Froggi has answered. */
-	let over = $derived((void beat, !!tape && (!running || (tape.game !== now && now.first < 0))));
+	let over = $derived((void beat, !!tape && (!!chosen || !running || (tape.game !== now && now.first < 0))));
 	let [from, to] = $derived.by(() => {
 		void [beat, running];
 		const { first, last } = tape?.game ?? now;
 		return [Math.min(first, last - 1), last];
+	});
+
+	watch(() => chosen, (file) => {
+		gameToWatch.set(undefined);
+		tape = undefined;
+		if (file) $electronEmitter.emit('GameToWatchRequest', file);
+	});
+	watch(() => $gameToWatch, (answer) => {
+		if (!answer?.text || answer.file !== chosen) return;
+		const game = new Recording(), { settings } = game.fill(answer.text) as unknown as { settings: NonNullable<typeof $gameSettings> };
+		tape = { game, settings, players: settings.players as unknown as typeof $currentPlayers, score: [] };
+		[at, paused] = [game.first, false];
 	});
 
 	const record = (frame: FrameEntryType | null | undefined) => {
@@ -98,6 +115,7 @@
 	}
 	function pause() {
 		if (!tape) at = now.last;
+		else if (chosen && paused && at >= to) at = from; // once more
 		goBack();
 		paused = !paused;
 	}
@@ -113,7 +131,7 @@
 			if (next < end) return void ([at, hold] = [next, 3000]);
 			if (over) at = end;
 			if (over && !ending) hold -= passed; // the KO that ends it is seen
-			if (!over || hold < 0) goLive();
+			if (chosen ? hold < 0 : !over || hold < 0) chosen ? (paused = true) : goLive();
 		});
 		return () => cancelAnimationFrame(raf);
 	});
@@ -124,7 +142,7 @@
 	let score = $derived(tape ? tape.score : $gameScore);
 	// Only show gameplay while a game is actually live: once it is over, fall back to the
 	// waiting screen instead of freezing on the last frame.
-	let hasGame = $derived(!!tape || ($gameShown && settings?.stageId != null && !!frame?.players));
+	let hasGame = $derived(!!tape || !chosen && ($gameShown && settings?.stageId != null && !!frame?.players));
 
 	let p1Index = $derived(players[0]?.playerIndex ?? 0);
 	let p2Index = $derived(players[1]?.playerIndex ?? 1);
@@ -142,12 +160,14 @@
 		<div class="live-stage">
 			<GameStateRender {settings} {frame} getStateOnFrame={tape?.game.stateOn} lastFrame={over ? to : null} bind:ending camera="live" stageEdge seeks />
 		</div>
-		<LiveHud {settings} {frame} {names} ranks={ranksByPort(settings, players)} {p1Index} {p2Index} score={scoreByPort(players, score)} showScore={!$minigame?.onStream} {upright} />
+		<LiveHud {settings} {frame} {names} ranks={ranksByPort(settings, players)} {p1Index} {p2Index} score={scoreByPort(players, score)} showScore={!chosen && !$minigame?.onStream} {upright} />
 		<Timeline
 			{from} {to} at={tape ? at : to} live={!tape} {paused} {upright} bind:held bind:shown={barShown}
-			note={!tape ? '' : over ? 'Last game' : `${Math.floor(behind / 60)}:${String(behind % 60).padStart(2, '0')} behind`}
-			onseek={seek} onpause={pause} onlive={goLive}
+			note={!tape || chosen ? '' : over ? 'Last game' : `${Math.floor(behind / 60)}:${String(behind % 60).padStart(2, '0')} behind`}
+			onseek={seek} onpause={pause} onlive={chosen ? undefined : goLive}
 		/>
+	{:else if chosen}
+		<div class="live-idle"><p class="idle-title">{$gameToWatch ? "Froggi can't read this replay" : 'Opening the game…'}</p></div>
 	{:else}
 		<div class="live-idle">
 			<img src="/icon.png" alt="Froggi" class="idle-icon" />
@@ -156,6 +176,7 @@
 			<div class="idle-ad"><SlippiAd /></div>
 		</div>
 	{/if}
+	{#if chosen}<div class="back"><BackButton /></div>{/if}
 	<a class="slippilab" href="https://slippilab.com" target="_blank" rel="noopener" aria-label="SlippiLab" title="SlippiLab"><img src="/image/slippilab.png" alt="" /></a>
 </main>
 
@@ -172,6 +193,7 @@
 	.bar.upright .live-stage { bottom: var(--lift); }
 	@media (prefers-reduced-motion: reduce) { .live-root :global(.hud-bottom) { transition: none; } }
 
+	.back { position: absolute; top: 0.5rem; left: 0.75rem; z-index: 2; }
 	.slippilab { position: absolute; top: 0.375rem; right: 0.375rem; padding: 0.25rem; opacity: 0.5; }
 	.slippilab:hover, .slippilab:focus-visible { opacity: 1; }
 	.slippilab img { width: 2.25rem; height: 2.25rem; }

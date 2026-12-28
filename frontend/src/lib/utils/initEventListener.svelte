@@ -64,7 +64,7 @@
 		teamNames,
 		liveFightStats,
 		continueSetAcrossSessions,
-		historyStatus,
+		gameToWatch, historyGames, historyStatus,
 		mcpConnections,
 		gamePrograms,
 		openPrograms,
@@ -487,6 +487,12 @@
 				break;
 			case 'RecentReplays':
 				recentReplays.set(payload[0] as Parameters<MessageEvents['RecentReplays']>[0]);
+				break;
+			case 'HistoryGames':
+				historyGames.set(payload[0] as Parameters<MessageEvents['HistoryGames']>[0]);
+				break;
+			case 'GameToWatch':
+				gameToWatch.set(payload[0] as Parameters<MessageEvents['GameToWatch']>[0]);
 				break;
 			case 'HistoryStatus':
 				historyStatus.set(payload[0] as Parameters<MessageEvents['HistoryStatus']>[0]);

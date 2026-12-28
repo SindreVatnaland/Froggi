@@ -11,11 +11,11 @@ import type { HistoryStatus } from '../../../frontend/src/lib/models/types/histo
 import { MessageHandler } from '../messageHandler';
 import { ElectronSettingsStore } from '../store/storeSettings';
 import type { HistoryWorkerIn, HistoryWorkerOut } from '../workers/historyWorker';
-import type { runQuery, SqlValue } from './historyDb';
+import { gamesSql, searchWords, toRecentGame, type runQuery, type SqlValue } from './historyDb';
 
 const GAME_END_KEY = 'history.importOnGameEnd';
 const QUERY_TIMEOUT_MS = 15_000;
-// Let startup finish before counting the replay folder.
+// Let startup finish before looking through the replay folder.
 const STARTUP_DELAY_MS = 30_000;
 // Re-count the folder at most this often when Settings / the AI asks for the status.
 const RECOUNT_MS = 60_000;
@@ -27,9 +27,9 @@ const GAME_WAIT_MS = 20_000;
 /**
  * Game history for the AI and for flows ("Look up in my games"): every replay in the Slippi replay folder imported into history.sqlite
  * (historyWorker), queried (historyQuery) with read-only SQL (MCP get_game_history_schema / query_game_history).
- * The full import is started by the user (Settings → Game history "Import replays", or the AI's import_replays):
- * progress bar, Cancel keeps what was imported and the next import picks up the rest. Pauses while a game runs.
- * Each finished game is added right after it ends (toggle). Startup only counts the replays not imported yet.
+ * New replays are imported by themselves (toggle): all of them a little after the start, and each game right after it ends.
+ * Also from Settings → Game history "Import replays" or the AI's import_replays: progress bar, Cancel keeps what was imported
+ * and the next import picks up the rest. Pauses while a game runs.
  */
 @singleton()
 export class HistoryService {
@@ -50,7 +50,7 @@ export class HistoryService {
 		this.status = { state: 'idle', pending: null, total: 0, done: 0, failed: 0, games: 0, me: null, importOnGameEnd: this.importOnGameEnd(), replayRoot: null };
 		this.startWorker();
 		this.initListeners();
-		setTimeout(() => this.recount(true), STARTUP_DELAY_MS);
+		setTimeout(() => (this.importOnGameEnd() ? this.importAll() : this.recount(true)), STARTUP_DELAY_MS);
 	}
 
 	getStatus(): HistoryStatus {
@@ -161,7 +161,15 @@ export class HistoryService {
 			this.sendStatus();
 			return;
 		}
+		if (msg.type === 'watch') return this.messageHandler.sendHostMessage('GameToWatch', { file: msg.file, text: msg.text });
 		this.gameIsIn();
+	}
+
+	/** For the front page and the game history. */
+	private async sendGames(search: string, limit: number) {
+		const words = searchWords(search);
+		const { rows } = await this.query(gamesSql(words.length), limit + 1, words).catch(() => ({ rows: [] }));
+		this.messageHandler.sendHostMessage('HistoryGames', { search, games: rows.slice(0, limit).map(toRecentGame), more: rows.length > limit });
 	}
 
 	private sendStatus() {
@@ -173,12 +181,15 @@ export class HistoryService {
 			this.sendStatus();
 			this.recount();
 		});
+		this.clientEmitter.on('HistoryGamesRequest', (search, limit) => void this.sendGames(search, limit));
+		this.clientEmitter.on('GameToWatchRequest', (file) => this.post({ type: 'watch', file, abs: path.isAbsolute(file) ? file : path.join(this.root() ?? '', file) }));
 		this.clientEmitter.on('HistoryImportStart', () => this.importAll());
 		this.clientEmitter.on('HistoryImportCancel', () => this.cancelImport());
 		this.clientEmitter.on('HistoryImportOnGameEnd', (enabled: boolean) => {
 			this.store.set(GAME_END_KEY, enabled);
 			this.status.importOnGameEnd = enabled;
 			this.sendStatus();
+			if (enabled) this.importAll();
 		});
 		// Don't compete with the live game for CPU.
 		this.localEmitter.on('GameState', (state: InGameState | undefined) => {

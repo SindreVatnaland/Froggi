@@ -1,8 +1,10 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { type Db, openHistoryDb, openHistoryReader, runQuery, setMeta, storeReplay } from '../../electron/services/history/historyDb';
+import { type Db, openHistoryDb, openHistoryReader, gamesSql, runQuery, searchWords, setMeta, storeReplay, toRecentGame } from '../../electron/services/history/historyDb';
 import { readReplay } from '../../electron/services/history/historyRows';
+import { wholeGame } from '../../electron/services/history/wholeGame';
+import { Recording } from '../../frontend/src/lib/utils/viewer/recording';
 import { HighlightLibrary } from '../../electron/services/highlightLibrary';
 import { MAINS } from '../../electron/services/chat/memory';
 import { fillSql } from '../../frontend/src/lib/utils/flowEngine';
@@ -40,6 +42,39 @@ afterAll(() => {
 });
 
 describe('game history', () => {
+	it('gives the front page the newest games as the person sees them', () => {
+		const recent = runQuery(reader, gamesSql(), 10).rows.map(toRecentGame), all = runQuery(reader, gamesSql(), 500).rows.map(toRecentGame);
+		expect(recent).toHaveLength(10);
+		expect(recent.map((g) => g.at)).toEqual([...all.map((g) => g.at)].sort().reverse().slice(0, 10));
+		const set = all.filter((g) => g.path.startsWith('direct-set-1/'));
+		expect(set.length).toBeGreaterThan(3);
+		for (const g of set) expect([g.path, g.result]).toEqual([g.path, g.path.includes('[W]') ? 'Won' : 'Lost']);
+		expect(set[0]).toMatchObject({ mode: 'direct', opponent: expect.any(String), mine: expect.any(Number), theirs: expect.any(Number) });
+		expect(all.find((g) => g.mode === 'teams')!.opponent).toContain(' & ');
+		// A game that was cut off has no date: it can't be sorted, and the page would break on it.
+		const newest = db.prepare('SELECT id, started_at FROM games ORDER BY started_at DESC').get() as { id: number; started_at: string };
+		const date = db.prepare('UPDATE games SET started_at = ? WHERE id = ?');
+		date.run(null, newest.id);
+		expect(runQuery(reader, gamesSql(), 500).rows.map(toRecentGame).filter((g) => !g.at)).toEqual([]);
+		date.run(newest.started_at, newest.id);
+	});
+
+	it('finds games by who, character, stage, kind and result: every word counts', () => {
+		const find = (search: string) => runQuery(reader, gamesSql(searchWords(search).length), 500, searchWords(search)).rows.map(toRecentGame);
+		const all = find(' '), lost = find('LOST direct');
+		expect([find('nobody at all'), find('100%')]).toEqual([[], []]);
+		expect(find('pokemon')).toEqual(all.filter((g) => g.stage === 3));
+		expect(find('doubles')).toEqual(all.filter((g) => g.mode === 'teams'));
+		expect(lost.length).toBeGreaterThan(0);
+		expect(lost).toEqual(all.filter((g) => g.result === 'Lost' && g.mode === 'direct'));
+	});
+
+	it('hands a whole replay to the drawn viewer', () => {
+		const game = new Recording(), { settings } = game.fill(wholeGame(path.join(SAMPLES, files[0]))) as unknown as { settings: { players: unknown[] } };
+		expect(settings.players.length).toBeGreaterThan(1);
+		expect([game.first, game.last > 1000, !!game.frame(0)?.players]).toEqual([-123, true, true]);
+	});
+
 	it('stores every sample replay once, with a player row per player', () => {
 		expect(runQuery(reader, 'SELECT count(*) AS n FROM games', 10).rows[0].n).toBe(files.length);
 		const doubles = runQuery(reader, "SELECT player_count, is_teams, mode FROM games WHERE path LIKE 'online-teams-1/%' LIMIT 1", 10).rows[0];

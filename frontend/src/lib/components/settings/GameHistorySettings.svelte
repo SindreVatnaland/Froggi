@@ -59,7 +59,7 @@
 		</div>
 	{/if}
 	<label class="row">
-		<span class="grow"><b>Add each game when it ends</b></span>
+		<span class="grow"><b>Add new replays by itself</b><span class="note">When Froggi starts, and after each game</span></span>
 		<input
 			type="checkbox"
 			class="switch"

@@ -105,7 +105,7 @@ export function registerGameHistoryWriteTools(server: McpServer) {
 		'import_replays',
 		{
 			description:
-				'Import the replays not in the game history yet (get_game_history_schema → status.pending), newest first, in the background (paused while a game runs; ~0.5 s per replay). Ask the user first — it uses CPU for a while. action "cancel" stops it; what was imported stays and the next "start" picks up the rest. Progress: Settings → Game history (progress bar) and get_game_history_schema.',
+				'Import the replays not in the game history yet (get_game_history_schema → status.pending), newest first, in the background (paused while a game runs; ~0.5 s per replay). Froggi does this by itself 30 s after its start, unless "Add new replays by itself" is off (Settings → Game history). Ask the user first — it uses CPU for a while. action "cancel" stops it; what was imported stays and the next "start" picks up the rest. Progress: Settings → Game history (progress bar) and get_game_history_schema.',
 			inputSchema: { action: z.enum(['start', 'cancel']).optional().describe('start (default) or cancel') },
 		},
 		async ({ action }) => {

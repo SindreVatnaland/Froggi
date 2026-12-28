@@ -1,3 +1,4 @@
+import type { RecentGame } from '../../../frontend/src/lib/models/types/history';
 import { existsSync } from 'fs';
 import path from 'path';
 import { GAME_COLUMNS, HISTORY_SCHEMA_VERSION, PLAYER_COLUMNS, type ReplayData, historyRows } from './historyRows';
@@ -125,6 +126,29 @@ export const MAX_ROWS = 1000;
 export type SqlValue = string | number | null;
 
 /** Run the AI's or a flow's SQL: one read-only SELECT (or WITH … SELECT), at most `limit` rows. `values` stand for its ?. */
+const ME = "upper(connect_code) = (SELECT upper(value) FROM meta WHERE key = 'me_code')";
+/** All that a search can find in a game: the stage, the kind, everybody in it, their characters, and won or lost. */
+const ABOUT = `replace(lower(COALESCE(g.stage, '') || ' ' || COALESCE(g.mode, '') || iif(g.is_teams, ' doubles', '') || (SELECT group_concat(' ' || COALESCE(display_name, '') || ' ' || COALESCE(tag, '')
+	|| ' ' || COALESCE(connect_code, '') || ' ' || COALESCE(character, '') || iif(${ME}, CASE won WHEN 1 THEN ' won' WHEN 0 THEN ' lost' ELSE '' END, ''), '') FROM players WHERE game_id = g.id)), 'é', 'e')`;
+export const searchWords = (search: string) => search.toLowerCase().replaceAll('é', 'e').split(/\s+/).filter(Boolean);
+/** The newest games, each with its players, for the front page and the game history. With a search every word of it is in the game. */
+export const gamesSql = (words = 0) => `SELECT g.path, g.started_at AS at, g.mode, g.stage_id AS stage, g.is_teams AS teams, k.kind,
+	(SELECT json_group_array(json_object('me', me, 'team', team_id, 'name', COALESCE(display_name, tag, connect_code), 'character', character_id, 'won', won))
+		FROM (SELECT *, ${ME} AS me FROM players WHERE game_id = g.id ORDER BY port)) AS players
+	FROM games g JOIN kinds k ON k.id = g.id WHERE k.kind <> 'warm_up' AND g.started_at IS NOT NULL${` AND instr(${ABOUT}, ?)`.repeat(words)} ORDER BY g.started_at DESC`;
+
+/** A row of gamesSql as the person signed in to Slippi sees it. */
+export function toRecentGame({ path, at, mode, stage, teams, kind, players }: Record<string, any>): RecentGame {
+	const all: { me: number; team: number | null; name: string | null; character: number | null; won: number | null }[] = JSON.parse(players);
+	const me = all.find((p) => p.me) ?? all[0];
+	const others = all.filter((p) => p !== me && (!teams || p.team !== me.team)); // Slippi gives a singles game teams too
+	return {
+		path, at, mode, stage, mine: me?.character ?? null, theirs: others[0]?.character ?? null,
+		opponent: others.flatMap((p) => p.name || []).join(' & ') || null,
+		result: kind === 'tie' || kind === 'sudden_death' ? 'Tie' : !me?.me || me.won == null ? '' : me.won ? 'Won' : 'Lost',
+	};
+}
+
 export function runQuery(db: Db, sql: string, limit: number, values: SqlValue[] = []): { columns: string[]; rows: Record<string, unknown>[]; truncated: boolean } {
 	const text = sql.trim().replace(/;\s*$/, '');
 	// A read-only connection still accepts ATTACH (it doesn't change the file) — never let it open another database.

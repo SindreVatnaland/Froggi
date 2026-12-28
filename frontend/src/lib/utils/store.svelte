@@ -270,5 +270,7 @@
 	export const pendingJoinCode = writable<string | null>(null);
 
 	// Game history import progress (Settings → Game history).
+	export const historyGames = writable<import('$lib/models/types/history').FoundGames>({ search: '', games: [], more: false });
+	export const gameToWatch = writable<{ file: string; text: string } | undefined>();
 	export const historyStatus = writable<import('$lib/models/types/history').HistoryStatus | null>(null);
 </script>

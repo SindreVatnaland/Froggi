@@ -20,7 +20,8 @@
 		held?: boolean;
 		onseek: (to: number) => void;
 		onpause: () => void;
-		onlive: () => void;
+		/** Not for a replay. */
+		onlive?: () => void;
 	}
 
 	let { from, to, at, live, paused, note, upright, shown = $bindable(true), held = $bindable(false), onseek, onpause, onlive }: Props = $props();
@@ -67,7 +68,7 @@
 		style:--part={(at - from) / Math.max(1, to - from)} onpointerdown={() => (held = true)} oninput={(event) => onseek(event.currentTarget.valueAsNumber)} />
 	<button class="round" aria-label="15 seconds forward" title="15 seconds forward" disabled={live} onclick={() => onseek(at + STEP)}><RotateCw size={30} strokeWidth={1.25} /><b>15</b></button>
 	<span class="note">{note}</span>
-	<button class="now" aria-pressed={live} onclick={onlive}><span class="dot" class:dot-danger={live}></span>Live</button>
+	{#if onlive}<button class="now" aria-pressed={live} onclick={onlive}><span class="dot" class:dot-danger={live}></span>Live</button>{/if}
 </div>
 
 <style>

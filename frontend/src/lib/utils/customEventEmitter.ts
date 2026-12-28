@@ -411,6 +411,12 @@ export interface MessageEvents {
 	// Game history (history.sqlite, read by the AI): import progress + Settings → Game history controls.
 	HistoryStatus: (status: import('../models/types/history').HistoryStatus) => void;
 	HistoryStatusRequest: () => void;
+	/** The newest games, for the front page and the game history. */
+	HistoryGames: (found: import('../models/types/history').FoundGames) => void;
+	HistoryGamesRequest: (search: string, limit: number) => void;
+	/** A whole replay for the drawn viewer (viewer/recording.ts). Without a text it can't be read. */
+	GameToWatch: (game: { file: string; text: string }) => void;
+	GameToWatchRequest: (file: string) => void;
 	HistoryImportStart: () => void;
 	HistoryImportCancel: () => void;
 	HistoryImportOnGameEnd: (enabled: boolean) => void;

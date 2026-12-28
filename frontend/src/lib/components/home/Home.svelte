@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { ratingHistory, ratingOf } from '$lib/utils/playerRankHelper';
-	import { currentPlayer, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile, urls } from '$lib/utils/store.svelte';
+	import { currentPlayer, electronEmitter, historyGames, historyStatus, recentGames, sessionStats, dolphinState, obsConnection, obsProcessStatus, isAuthorized, isElectron, isMobile, urls } from '$lib/utils/store.svelte';
 	import { obsStatus, OBS_STATUS_TEXT } from '$lib/utils/obsStatus';
 	import { ConnectionState } from '$lib/models/enum';
 	import type { GameStats } from '$lib/models/types/slippiData';
 	import { gameKind, getWinnerSide } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
-	import { characterNameByExternalId, stageNameByExternalId } from '$lib/models/constants/ids';
-	import { Settings, Gamepad2, BookOpen, ChevronRight, Clapperboard, Layers, Lock, Monitor, Radio } from 'lucide-svelte';
+	import { Search, Settings, Gamepad2, BookOpen, ChevronRight, Clapperboard, Layers, Lock, Monitor, Radio } from 'lucide-svelte';
 	import { needsPassword, PHONE_PAGES } from '$lib/utils/pages';
+	import { watch } from '$lib/utils/watch.svelte';
+	import type { RecentGame } from '$lib/models/types/history';
+	import GameRows from './GameRows.svelte';
 	import PhoneAsks from '$lib/components/chat/PhoneAsks.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { bmcOpen } from '$lib/components/bmc/BuyMeACoffeeModal.svelte';
@@ -45,8 +47,22 @@
 		? sparkPoints[sparkPoints.length - 1] - sparkPoints[sparkPoints.length - 2]
 		: 0);
 
-	// Recent games (desktop only)
-	let games = $derived($recentGames.slice(-10));
+	// Recent games (desktop only): the running set, and every replay in the game history. Asked again when there are more.
+	watch(() => `${$historyStatus?.state} ${$historyStatus?.state === 'importing' ? Math.min($historyStatus.games, 10) : $historyStatus?.games}`, () => {
+		if ($isElectron) $electronEmitter.emit('HistoryGamesRequest', '', 10);
+	});
+	const fileOf = (path: string | null | undefined) => path?.split(/[\\/]/).pop();
+	let games: RecentGame[] = $derived.by(() => {
+		const set = $recentGames.map((game) => {
+			const { mine, opponent, result, score } = seen(game);
+			return {
+				path: game.replayPath ?? '', at: new Date(game.timestamp ?? Date.now()).toISOString(), mode: game.settings?.matchInfo?.mode ?? null, stage: game.settings?.stageId ?? null,
+				mine, theirs: opponent?.characterId ?? null, opponent: opponent?.displayName || opponent?.connectCode || null, result, score,
+			};
+		});
+		const here = new Set(set.map((game) => fileOf(game.path)).filter(Boolean));
+		return [...set, ...($historyGames.search ? [] : $historyGames.games).filter((game) => !here.has(fileOf(game.path)))].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10);
+	});
 	/** A game as this player sees it. By connect code: the port can change from game to game. */
 	let seen = $derived((game: GameStats) => {
 		const sides = sidesOf(game).map(([player]) => player);
@@ -54,19 +70,9 @@
 		const at = sides.findIndex((p) => (code && p?.connectCode ? p.connectCode === code : p?.playerIndex === $currentPlayer?.playerIndex));
 		const mine = at < 0 ? 0 : at;
 		const winner = getWinnerSide(game, $recentGames), tie = gameKind($recentGames, $recentGames.indexOf(game)) === 'tie';
-		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: tie ? 'Tie' : at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost' };
+		return { mine: sides[mine]?.characterId ?? null, opponent: sides[1 - mine], result: (tie ? 'Tie' : at < 0 || winner === undefined ? '' : winner === mine ? 'Won' : 'Lost') as RecentGame['result'], score: game.score?.length ? [game.score[mine], game.score[1 - mine]] : undefined };
 	});
-	const MODE_LABEL: Record<string, string> = { ranked: 'Ranked', unranked: 'Unranked', direct: 'Direct', local: 'Local' };
-	const stageName = (id: number | null | undefined) => id == null ? '' : (stageNameByExternalId[id] ?? `Stage ${id}`);
-	const charName = (id: number | null | undefined) => id == null ? '?' : (characterNameByExternalId[id] ?? `Char ${id}`);
-	function timeAgo(ts: Date | null): string {
-		if (!ts) return '';
-		const m = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
-		if (m < 1) return 'just now';
-		if (m < 60) return `${m} min ago`;
-		const h = Math.floor(m / 60);
-		return h < 24 ? `${h} h ago` : `${Math.floor(h / 24)} d ago`;
-	}
+
 
 	// Quick nav. A phone has fewer pages (utils/pages.ts), and those in its bar aren't here again.
 	const nav = [
@@ -114,25 +120,13 @@
 	<div class="body">
 		{#if $isElectron}
 			<PhoneAsks />
-			<h1 class="heading">Recent games</h1>
+			<div class="top"><h1 class="heading">Recent games</h1><a class="btn inline-flex items-center gap-1" href="/games"><Search size={16} /> Game history</a></div>
 			{#if games.length}
 				<div class="frame games">
-					{#each games as game}
-						{@const { mine, opponent, result } = seen(game)}
-						{@const theirs = opponent?.characterId ?? null}
-						{@const mode = game.settings?.matchInfo?.mode ?? null}
-						<div class="row">
-							<span class="result"><span class="dot" class:dot-ok={result === 'Won'} class:dot-danger={result === 'Lost'}></span> {result}</span>
-							{#if mine != null}<img src="/image/characters/css/{mine}.png" alt={charName(mine)} title={charName(mine)} />{/if}
-							{#if theirs != null}<span class="note">vs</span><img src="/image/characters/css/{theirs}.png" alt={charName(theirs)} title={charName(theirs)} />{/if}
-							<span class="grow"><b>{opponent?.displayName || opponent?.connectCode || 'Unknown'}</b><span class="note">{stageName(game.settings?.stageId)}</span></span>
-							{#if mode}<span class="tag">{MODE_LABEL[mode] ?? mode}</span>{/if}
-							<span class="when">{#if game.score?.length}<b>{game.score[0]}-{game.score[1]}</b>{/if}<span class="note">{timeAgo(game.timestamp)}</span></span>
-						</div>
-					{/each}
+					<GameRows {games} />
 				</div>
 			{:else}
-				<p class="note">Games from this session show up here.</p>
+				<p class="note">Your games show up here.</p>
 			{/if}
 		{/if}
 
@@ -189,16 +183,7 @@
 
 	.body { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 45rem; min-height: 0; margin: 0 auto; padding: 1.25rem 0.75rem; }
 	.games { min-height: 0; overflow-y: auto; }
-	.games .row { min-height: 0; padding-block: 0.375rem; }
-	.games img { width: 1.5rem; height: 1.5rem; object-fit: contain; }
-	.result { display: flex; align-items: center; gap: 0.5rem; width: 3.5rem; }
-	.when { min-width: 5rem; text-align: right; }
-	.games .grow { overflow-wrap: anywhere; }
-	@media (max-width: 480px) { /* the names get what is left on a phone */
-		.games .row { gap: 0.375rem; }
-		.result { gap: 0.25rem; width: 2.5rem; }
-		.when { min-width: 0; }
-	}
+	.top { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.5rem; }
 
 	nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.5rem; }
 	.below { margin-top: auto; padding-top: 1.25rem; }

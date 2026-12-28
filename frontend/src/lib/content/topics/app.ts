@@ -378,9 +378,9 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Settings → Game history:',
 				items: [
-					'"Import replays" imports every replay in the Slippi replay folder that isn\'t in the history yet (the card shows how many), newest first, with a progress bar. It runs in the background (~0.5 s per replay) and pauses while a game is running.',
+					'"Import replays" imports every replay in the Slippi replay folder that isn\'t in the history yet (the card shows how many), newest first, with a progress bar. Froggi starts it by itself about 30 seconds after its start. It runs in the background (~0.5 s per replay) and pauses while a game is running.',
 					'"Stop" ends the import. Imported games stay, and "Resume import" picks up the rest.',
-					'"Add each game when it ends" (on by default) keeps the history up to date after the first import.',
+					'"Add new replays by itself" (on by default): everything new when Froggi starts, and each game when it ends. The front page shows your 10 newest games. Its button "Game history" (/games) has all of them, with a search: opponent, character, stage, ranked, doubles, won or lost. Click a game to watch it with the drawn characters.',
 					'"Me" is the connect code you are signed in to Slippi with. Offline games have no connect code, so they are in the history but not in your personal record.',
 				],
 			},

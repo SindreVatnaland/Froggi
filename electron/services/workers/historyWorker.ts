@@ -1,3 +1,4 @@
+import { wholeGame } from '../history/wholeGame';
 import { parentPort, workerData } from 'worker_threads';
 import fs from 'fs';
 import path from 'path';
@@ -12,6 +13,8 @@ import { readReplay } from '../history/historyRows';
  * the rest (the files table remembers every file).
  */
 export type HistoryWorkerIn =
+	/** A whole replay for the drawn viewer. */
+	| { type: 'watch'; file: string; abs: string }
 	| { type: 'count'; root: string }
 	| { type: 'import'; root: string }
 	| { type: 'cancel' }
@@ -19,7 +22,8 @@ export type HistoryWorkerIn =
 	| { type: 'pause'; paused: boolean }
 	| { type: 'setMe'; code: string | null };
 export type HistoryWorkerOut =
-	| { type: 'status'; status: Partial<HistoryStatus> }
+		| { type: 'watch'; file: string; text: string }
+| { type: 'status'; status: Partial<HistoryStatus> }
 	/** The game that just ended is in the history (or its replay can't be read). */
 	| { type: 'gameIsIn' };
 
@@ -148,6 +152,16 @@ function pump() {
 
 parentPort?.on('message', (msg: HistoryWorkerIn) => {
 	switch (msg.type) {
+		case 'watch': {
+			let text = '';
+			try {
+				text = wholeGame(msg.abs);
+			} catch {
+				// The page says that it can't be read.
+			}
+			post({ type: 'watch', file: msg.file, text });
+			break;
+		}
 		case 'count':
 			count(msg.root);
 			break;

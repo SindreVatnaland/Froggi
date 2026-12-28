@@ -14,7 +14,7 @@ const unauthorized: (keyof MessageEvents)[] = ["Ping", "HighlightReelShown", "Re
 export const HOST_ONLY_TOPICS: string[] = [
     "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest", "SetMcpReadEnabled", "SetMcpWriteEnabled", "SetMcpTailscaleEnabled", "SetWebWithoutAsking",
     "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatUsageRequest", "ChatSignIn", "ChatInstall", "ChatModelsRequest",
-    "ChatHistoryRequest", "ChatShow", "ChatDelete",
+    "HistoryGamesRequest", "GameToWatchRequest", "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "ChatNotesRequest", "ChatNoteForget",
     "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake", "ChatAccessSwitch", "AddToApps",
