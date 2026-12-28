@@ -20,7 +20,7 @@ export const getDolphinSettings = (isBeta: boolean): DolphinSettings | DolphinSe
   return config;
 }
 
-const getDolphinUserFolder = (isBeta: boolean): string => {
+export const getDolphinUserFolder = (isBeta: boolean): string => {
   const betaSuffix = isBeta ? "-beta" : "";
   const installationFolder = path.join(getAppDataPath('Slippi Launcher'), `netplay${betaSuffix}`);
   switch (process.platform) {

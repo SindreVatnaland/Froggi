@@ -1,32 +1,28 @@
-import getAppDataPath from "appdata-path";
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { PlayKey } from "../../frontend/src/lib/models/types/slippiData";
+import { getDolphinUserFolder } from "./dolphinSettings";
 
-
-/** `userFolder` = the folder of a game that isn't Slippi's Dolphin and has a login of its own. */
-export async function findPlayKey(userFolder?: string): Promise<PlayKey> {
-  let slippiDir = "";
+/** Where Slippi's old game has its folder. */
+const oldUserFolder = () => {
   switch (process.platform) {
-    case "win32": {
-      slippiDir = path.join(getAppDataPath('Slippi Launcher'), "netplay", "User", "Slippi");
-      break;
-    }
-    case "darwin": {
-      slippiDir = path.join(os.homedir(), "Library", "Application Support", "com.project-slippi.dolphin", "Slippi");
-      break;
-    }
-    case "linux": {
-      slippiDir = path.join(os.homedir(), ".config", "SlippiOnline", "Slippi");
-      break;
-    }
-    default: {
-      break;
-    }
+    case "darwin":
+      return path.join(os.homedir(), "Library", "Application Support", "com.project-slippi.dolphin");
+    case "linux":
+      return path.join(os.homedir(), ".config", "SlippiOnline");
+    default:
+      return getDolphinUserFolder(false);
   }
+};
 
-  if (userFolder && fs.existsSync(path.join(userFolder, 'user.json'))) slippiDir = userFolder;
-  const rawData = fs.readFileSync(`${slippiDir}/user.json`, 'utf-8');
-  return JSON.parse(rawData) as PlayKey;
+/**
+ * Who is logged in to Slippi. Its launcher keeps the login with the game it starts: the new one, its beta or the old one.
+ * The one written last counts. `userFolder` = the folder of a game that isn't Slippi's Dolphin and has a login of its own.
+ */
+export async function findPlayKey(userFolder?: string): Promise<PlayKey> {
+  const writtenAt = (folder: string) => fs.statSync(path.join(folder, "user.json"), { throwIfNoEntry: false })?.mtimeMs ?? 0;
+  const slippis = [getDolphinUserFolder(false), getDolphinUserFolder(true), oldUserFolder()].map((folder) => path.join(folder, "Slippi"));
+  const [newest] = slippis.sort((a, b) => writtenAt(b) - writtenAt(a));
+  return JSON.parse(fs.readFileSync(path.join(userFolder && writtenAt(userFolder) ? userFolder : newest, "user.json"), "utf-8")) as PlayKey;
 }
