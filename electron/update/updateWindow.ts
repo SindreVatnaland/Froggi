@@ -48,6 +48,7 @@ export function updateWindow({ failed, updates, notes, betas, folders, log }: St
 		frame: false,
 		backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1a1a' : '#fbf0e5',
 		webPreferences: { preload: path.join(__dirname, 'preload.js') },
+		...(process.platform === 'linux' && { icon: path.join(__dirname, 'icon.png') }), // the other systems take it from the program
 	});
 	const show = (now: Situation) => {
 		situation = now;

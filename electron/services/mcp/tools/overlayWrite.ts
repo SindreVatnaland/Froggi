@@ -69,7 +69,7 @@ const BIG_CHARACTER = 40;
 const ON_THE_RIGHT = new Set<number>([CustomElement.InGamePlayer2Character, CustomElement.StrikePlayer2Character, CustomElement.StrikePlayer2PartnerCharacter]);
 /** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
  *  `in`) can't leave the editor with an undefined animation slot. */
-const newPayload = (payload: unknown, elementId: number, itemId: string, width = BIG_CHARACTER): ElementPayload => {
+const newPayload = (payload: unknown, elementId: number, itemId: string, width = 0): ElementPayload => {
 	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
 	// The standard for AIs (user, 2026-12-28): a big character is the render that looks at the other player, as a close-up.
 	if (CHARACTERS.has(elementId) && !merged.assetPack && width >= BIG_CHARACTER)

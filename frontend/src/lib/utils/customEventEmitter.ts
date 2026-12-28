@@ -63,6 +63,8 @@ export interface MessageEvents {
 	/** How long the set is, 3 or 5: also while it runs. */
 	BestOfUpdate: (bestOf: BestOf) => void;
 	BetaOptIn: (optIn: boolean) => void;
+	/** Linux: the AppImage moves to ~/Applications and gets an entry with its icon. */
+	AddToApps: () => void;
 	SetCloseAction: (action: 'minimize' | 'quit' | null) => void;
 	SetCrashReportsEnabled: (enabled: boolean) => void;
 	SetDiscordStatusEnabled: (enabled: boolean) => void;

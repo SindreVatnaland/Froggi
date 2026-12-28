@@ -258,7 +258,7 @@
 	let efforts = $derived(status?.models.find((m) => m.id === status?.model)?.efforts ?? []);
 	let examples = $derived($isEditPage
 		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
-		: ['Make an overlay with names, percent and stocks', 'Is my OBS connected?', 'Switch my OBS scene when a game starts', 'I wish Froggi could…']);
+		: ['Help me design an overlay, step by step', 'Is my OBS connected?', 'Switch my OBS scene when a game starts', 'I wish Froggi could…']);
 	watch(() => $chatOpen, (isOpen) => {
 		if (isOpen) void open();
 	});

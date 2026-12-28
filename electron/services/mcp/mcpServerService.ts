@@ -342,7 +342,7 @@ export class McpServerService {
 			const app = express();
 			app.set('env', 'production'); // as in messageHandler: error pages without folder paths
 			app.use(blockFunnel);
-			app.use(express.json());
+			app.use(express.json({ limit: '4mb' })); // an overlay with 90 elements in one call is more than the usual 100 KB
 
 			const handlePost = async (req: express.Request, res: express.Response) => {
 				try {

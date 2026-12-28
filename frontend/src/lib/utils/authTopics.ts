@@ -17,7 +17,7 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "ChatNotesRequest", "ChatNoteForget",
-    "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake", "ChatAccessSwitch",
+    "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake", "ChatAccessSwitch", "AddToApps",
     "SecretSave", "SecretAllow", "SecretDelete",
     "StartggConnect", "StartggDisconnect",
     "FolderChoose", "HighlightShowFile", "OverlayDownload", "OverlayUpload", "AssetPackExport", "AssetPackImport", "AssetPackImportFolder", // opens a window on this computer

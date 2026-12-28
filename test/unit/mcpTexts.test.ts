@@ -40,6 +40,15 @@ describe('what an AI app is told', () => {
 		for (const computer of ['win32', 'darwin', 'linux'] as const) expect(mcpInstructions(computer).length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
 	});
 
+	it('offers a guided start for an overlay in the menu of AI apps, and its topic is there', async () => {
+		const client = await connect();
+		expect((await client.listPrompts()).prompts.map(({ name }) => name)).toEqual(['design_overlay']);
+		const { messages } = await client.getPrompt({ name: 'design_overlay' });
+		const { text } = messages[0].content as { text: string };
+		const guide = await read(client, 'explain_topic', { topicId: /explain_topic "([\w-]+)"/.exec(text)![1] });
+		expect([guide.isError, /1\. What is it for/.test(guide.text)]).toEqual([false, true]);
+	});
+
 	it('finds an element by the words people say', async () => {
 		const client = await connect();
 		const found = async (filter: string) => (JSON.parse((await read(client, 'list_element_types', { filter })).text) as { name: string }[]).map((e) => e.name);

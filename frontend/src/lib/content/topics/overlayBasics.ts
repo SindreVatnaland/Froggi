@@ -96,6 +96,86 @@ export const overlayBasicsTopics: ContentTopic[] = [
 		],
 	},
 	{
+		id: 'design-an-overlay',
+		title: 'Design a good overlay, step by step',
+		category: 'overlays',
+		summary: 'The choices behind a good overlay, in their order and with the reasons: what it is for, what goes on it, where, how it looks, what moves, and how to check it. Also how an AI goes through them with somebody.',
+		blocks: [
+			{
+				type: 'paragraph',
+				text: 'A good overlay tells somebody who looks for one second who plays, who is ahead and what just happened. The choices come in this order because each one decides the next. Colors and effects come late on purpose: the right things in the right places look good in plain colors too, never the other way around.',
+			},
+			{
+				type: 'list',
+				text: '1. What is it for?',
+				items: [
+					'One scene, one job: the start of a match, the game itself, the result, the break. Froggi changes the scene by itself, so none of them has to hold everything.',
+					'Where it is seen decides the sizes. Many people watch a stream on a phone: what matters must be readable there. On a TV or a second screen, one number may fill everything.',
+					'What does the game show already? Melee draws its own percents, stocks and timer. Build them again only when the game\'s own HUD is switched off, or they are there twice.',
+				],
+			},
+			{
+				type: 'list',
+				text: '2. What goes on it?',
+				items: [
+					'List everything, then rank it: one thing is the biggest, two or three are normal, the rest is small or stays out. When everything is big, nothing is.',
+					'In a game: percents first, then stocks, then names and score. Rank, won stages and controllers are extras.',
+					'What is only true for a moment is only there for that moment: the versus screen until GO, the radar while somebody is off the stage, a lost stock for a second.',
+				],
+			},
+			{
+				type: 'list',
+				text: '3. Where does it go?',
+				items: [
+					'Melee\'s picture is 4:3 or 73:60 and stands in the middle of a 16:9 stream. The black sides beside it are free: names, score, won stages, controllers, chat, a camera.',
+					'Nothing lies half on the black side and half on the game: that looks like a mistake. On the game stands only what belongs to the fight, at its edges: percents, stocks, timer, radar.',
+					'Player 1 is on the left and Player 2 on the right, mirrored and equally large. Then people compare the two without reading.',
+					'What is looked at all the time stands close to the middle: percents and stocks. What is looked at now and then stands further out: controllers, stages.',
+					'What belongs together stands close together, with the same gap everywhere. A larger gap says that something new begins.',
+				],
+			},
+			{
+				type: 'list',
+				text: '4. How does it look?',
+				items: [
+					'One font in two or three sizes. Froggi\'s standard is Roboto Bold Italic, for names as well as numbers: thick enough to be read over a moving game.',
+					'A dark ground, light text and one strong color. Red, blue, yellow and green are the ports\' colors in Melee: they say who is who and are no decoration.',
+					'Text over the stage needs a ground, a dark box that lets a little through, or a thick outline: a stage is bright in one moment and dark in the next.',
+					'Big characters are close-ups that look at each other, their heads equally high. A whole body gets small, and its feet end in the air.',
+				],
+			},
+			{
+				type: 'list',
+				text: '5. What moves?',
+				items: [
+					'Something moves because something happened: a hit, a lost stock, a point. What moves all the time isn\'t noticed any more.',
+					'Short, a quarter to half a second, and from the side it belongs to: Player 1 from the left, Player 2 from the right.',
+				],
+			},
+			{
+				type: 'list',
+				text: '6. Is it good?',
+				items: [
+					'Look at it in a real game and at several moments: before GO, after a hit, above 100 percent, on the last stock.',
+					'Try a long name and three digits. Look at it as small as on a phone.',
+					'Take one thing away. If nobody misses it, leave it out.',
+					'Change one thing at a time and look again. The first version is never the last one.',
+				],
+			},
+			{
+				type: 'list',
+				text: 'Going through it with somebody, as their AI:',
+				items: [
+					'Ask one short question at a time, and only what you can\'t see or decide yourself: what it is for, what must be on it, which look. Three questions at most before the first version is there.',
+					'A look is easier to pick than to describe: show two or three versions that really differ (preview_overlay_options) and say in a few words what each one is good at.',
+					'Build the first version small and complete: the right things in the right places. Say in one sentence why the most important one is where it is.',
+					'Check it before you show it: measure_overlay, then capture_overlay_screenshot at several moments (atSeconds -1 is READY). Repair what you see. Then show_overlay_preview.',
+					'Then name the one thing you would change next, and ask what they would change. What they decide and why goes into the overlay\'s aiNote.',
+				],
+			},
+		],
+	},
+	{
 		id: 'overlay-structure',
 		title: 'How an overlay is built: scenes, layers, elements',
 		category: 'overlays',

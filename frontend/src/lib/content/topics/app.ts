@@ -180,10 +180,12 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'list',
-				text: 'On Linux (also a Steam Deck) Froggi is one file, the AppImage. There is nothing to install:',
+				text: 'On Linux (also a Steam Deck) Froggi is one file, the AppImage:',
 				items: [
-					'Put it in a folder where it can stay, allow it to run (right-click → Properties → Permissions → "Is executable") and start that file. Froggi can only update itself when it was started from it',
-					'Give it a name without a version number, like Froggi.AppImage. With the number in it, every update gives it a new name, and a shortcut to it stops working',
+					'Allow it to run (right-click → Properties → Permissions → "Is executable") and start it. Froggi asks once whether to add itself to your apps: then it moves to the folder Applications in your home folder and is in the menu, with its icon',
+					'After "No thanks": Settings → Updates → "Froggi among your apps"',
+					'Froggi can only update itself when it was started from the AppImage. One that isn\'t among your apps and has a version number in its name gets a new name with every update, so a shortcut to it stops working',
+					'To remove it, delete Froggi.AppImage in that folder. The entry in the menu goes away with it. Overlays and settings stay in ~/.config/froggi',
 				],
 			},
 		],

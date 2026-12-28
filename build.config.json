@@ -28,7 +28,7 @@
 		"differentialPackage": true
 	},
 	"linux": {
-		"icon": "bin/static/favicon.ico",
+		"icon": "build/icon.png",
 		"target": [
 			{
 				"target": "AppImage",

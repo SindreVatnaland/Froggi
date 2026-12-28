@@ -21,8 +21,10 @@ import Store from 'electron-store';
 import { ElectronCommandStore } from './services/store/storeCommands';
 import { FileHandler } from './services/fileUpload';
 import { BACKEND_PORT, VITE_PORT } from '../frontend/src/lib/models/const';
+import { NotificationType } from '../frontend/src/lib/models/enum';
 import { FrontendLogger } from './services/frontendLogger';
 import { createBackgroundNotification, createErrorNotification } from './utils/notifications';
+import { addToApps, isInApps } from './utils/linuxApp';
 import { muteFrames } from './utils/muteFrames';
 import { SqliteOverlay } from './services/sqlite/sqliteOverlay';
 import { SqliteOverlayHistory } from './services/sqlite/sqliteOverlayHistory';
@@ -150,6 +152,7 @@ try {
 				preload: path.join(__dirname.replace(`\\`, '/'), '/preload.js'),
 				spellcheck: false,
 			},
+			...(isLinux && { icon: path.join(__dirname, '../../build/icon.png') }), // the other systems take it from the program
 			x: windowState.x,
 			y: windowState.y,
 			width: windowState.width,
@@ -232,6 +235,26 @@ try {
 			if (mainWindow.isMinimized()) mainWindow.restore();
 			mainWindow.show();
 			mainWindow.focus();
+		}
+	}
+
+	/** Linux: the question at the start, and the button in Settings. */
+	let adding = false; // from a memory card it takes a while, and the button can be pressed again
+	async function addFroggiToApps() {
+		if (adding) return;
+		adding = true;
+		const messages = container.resolve(MessageHandler);
+		try {
+			const icon = nativeImage.createFromPath(path.join(__dirname, '../../build/icon.png')).resize({ width: 512, height: 512 }).toPNG();
+			await addToApps(process.env.APPIMAGE!, icon, app.getName(), app.commandLine.hasSwitch('no-sandbox') ? '--no-sandbox ' : '');
+			store.set('settings.froggi.inApps', true);
+			messages.sendMessage('Notification', 'Froggi is among your apps now', NotificationType.Success);
+		} catch (err) {
+			mainLog.error('Froggi could not be added to the apps:', err);
+			store.set('settings.froggi.inApps', false);
+			messages.sendMessage('Notification', 'Froggi could not be added to your apps', NotificationType.Warning);
+		} finally {
+			adding = false;
 		}
 	}
 
@@ -421,6 +444,26 @@ try {
 						+ 'You can change this anytime in Settings.',
 				});
 				store.set('settings.froggi.crashReportsEnabled', response === 0);
+			}
+
+			// Linux has no installer. Asked until Froggi is among the apps or they say no: Settings has it for later.
+			const appImage = process.env.APPIMAGE;
+			if (isLinux && appImage) {
+				clientEmitter.on('AddToApps', addFroggiToApps);
+				if (isInApps(appImage)) store.set('settings.froggi.inApps', true);
+				else if (store.get('settings.froggi.inApps') !== false) {
+					const { response } = await dialog.showMessageBox(mainWindow, {
+						type: 'question',
+						buttons: ['Add', 'No thanks'],
+						defaultId: 0,
+						cancelId: 1,
+						title: 'Froggi',
+						message: 'Add Froggi to your apps?',
+						detail: 'It gets its icon in the menu and moves to the folder "Applications". Updates keep working there.',
+					});
+					if (response === 0) await addFroggiToApps();
+					else store.set('settings.froggi.inApps', false);
+				}
 			}
 		})().catch(cannotOpen));
 

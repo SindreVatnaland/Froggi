@@ -64,7 +64,7 @@ function startPolling() {
 			pollTimer = null;
 			online = true;
 			log('Froggi is reachable — asking client to reload tools');
-			write({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+			for (const kind of ['tools', 'prompts']) write({ jsonrpc: '2.0', method: `notifications/${kind}/list_changed` });
 		} catch {
 			/* still offline */
 		}
@@ -81,7 +81,7 @@ function offlineReply(message) {
 				id: message.id,
 				result: {
 					protocolVersion: message.params?.protocolVersion ?? '2025-06-18',
-					capabilities: { tools: { listChanged: true } },
+					capabilities: { tools: { listChanged: true }, prompts: { listChanged: true } },
 					serverInfo: { name: 'froggi', version: 'offline' },
 					instructions: hint,
 				},
@@ -90,6 +90,8 @@ function offlineReply(message) {
 			return { jsonrpc: '2.0', id: message.id, result: {} };
 		case 'tools/list':
 			return { jsonrpc: '2.0', id: message.id, result: { tools: [] } };
+		case 'prompts/list':
+			return { jsonrpc: '2.0', id: message.id, result: { prompts: [] } };
 		case 'tools/call':
 			return { jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: hint }], isError: true } };
 		default:

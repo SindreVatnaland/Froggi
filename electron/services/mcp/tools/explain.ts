@@ -23,6 +23,13 @@ export function registerExplainTools(server: McpServer) {
 		},
 	);
 
+	// What AI apps offer in their own menu (Claude Desktop: +, Claude Code: /). In Froggi's chat it is one of the examples.
+	server.registerPrompt(
+		'design_overlay',
+		{ title: 'Design an overlay with me', description: 'Step by step: what it is for, what goes on it and where, its look and its motion, with versions to choose from' }, // no arguments: the SDK refuses a prompt when an app leaves them out
+		() => ({ messages: [{ role: 'user', content: { type: 'text', text: 'Help me design an overlay, step by step. Read explain_topic "design-an-overlay" first, then go through it with me, one question at a time.' } }] }),
+	);
+
 	server.registerTool(
 		'list_tutorials',
 		{ description: 'List Froggi\'s step-by-step tutorials — the same ones the user sees under Stream → Tutorial, or Tutorials on Home (build an overlay, OBS, remote control, running a tournament, minigames online, flows, the AI assistant, webhooks). Use them to guide the user step by step with the same wording and screenshots they see in the app.', inputSchema: {} },

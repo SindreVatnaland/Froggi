@@ -211,6 +211,12 @@
 			<span class="grow"><b>Get beta releases</b></span>
 			<input type="checkbox" class="switch" checked={$froggiSettings?.betaOptIn} onchange={toggleBeta} />
 		</label>
+		{#if $isElectron && $froggiSettings?.inApps === false}
+			<div class="row">
+				<span class="grow"><b>Froggi among your apps</b><span class="note">With its icon in the menu</span></span>
+				<button class="btn" onclick={() => $electronEmitter.emit('AddToApps')}>Add</button>
+			</div>
+		{/if}
 		<div class="row">
 			<span class="grow"><b>When you close the window</b></span>
 			<div class="choices">

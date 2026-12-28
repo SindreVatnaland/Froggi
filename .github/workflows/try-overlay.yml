@@ -1,4 +1,4 @@
-name: Try the overlay window on Linux
+name: Try Froggi on Linux
 
 # Only for branches called try/…: nothing is built or published here.
 on:
@@ -77,3 +77,34 @@ jobs:
                   chmod +x "$XDG_RUNTIME_DIR/session.sh"
                   timeout 180 dbus-run-session -- kwin_wayland --virtual --width 1280 --height 800 --xwayland --no-lockscreen --exit-with-session "$XDG_RUNTIME_DIR/session.sh" || true
                   exit "$(cat "$XDG_RUNTIME_DIR/result" || echo 1)"
+
+    # The AppImage as people get it: the question at the first start, its entry among the apps, and the start from there.
+    apps:
+        runs-on: ubuntu-latest
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: The AppImage
+              run: |
+                  npm ci --legacy-peer-deps --no-audit --ignore-scripts
+                  npm ci --legacy-peer-deps --no-audit --prefix ./frontend
+                  npm run compile
+                  npx electron-builder -l AppImage --config build.config.json --publish=never
+
+            - name: Among the apps
+              run: |
+                  sudo apt-get update -qq
+                  sudo apt-get install -yqq --no-install-recommends openbox xdotool x11-utils desktop-file-utils libfuse2t64 libgtk-3-bin dbus-daemon imagemagick file
+                  dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' scripts/ci/addsToApps.sh dist/*.AppImage
+
+            - uses: actions/upload-artifact@v4
+              if: '!cancelled()'
+              with:
+                  name: pictures
+                  path: shot-*.png

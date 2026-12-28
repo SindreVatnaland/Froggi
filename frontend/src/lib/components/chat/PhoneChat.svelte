@@ -26,7 +26,7 @@
 	import { chatMessages, chatPhone, electronEmitter, isConnected, overlays } from '$lib/utils/store.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
-	let examples = $derived(['Who won the last game?', 'Is OBS connected?', ...($chatPhone?.without?.includes('build') ? [] : ['Build me a score overlay'])]);
+	let examples = $derived(['Who won the last game?', 'Is OBS connected?', ...($chatPhone?.without?.includes('build') ? [] : ['Help me design an overlay, step by step'])]);
 
 	let ais = $derived($chatPhone?.ais);
 	let ai = $derived($chatPhone?.ai);

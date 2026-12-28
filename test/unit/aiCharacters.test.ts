@@ -24,14 +24,14 @@ describe('a character an AI adds', () => {
 	const [NOVA, KITE] = [CustomElement.InGamePlayer1Character, CustomElement.InGamePlayer2Character], big = { x: 40, y: 14, w: 160, h: 160 };
 
 	it('is a close-up of the render that looks at the other player, without a word about it', async () => {
-		expect(await add({ elementId: NOVA, position: big }, { elementId: KITE, position: big }, { elementId: NOVA }, { elementId: NOVA, position: big, payload: { playerSlot: 't2p2' } })).toEqual({
+		expect(await add({ elementId: NOVA, position: big }, { elementId: KITE, position: big }, { elementId: NOVA, position: big, payload: { playerSlot: 't2p2' } })).toEqual({
 			note: undefined,
-			looks: [['builtin-render-left', 'crop'], ['builtin-render-right', 'crop'], ['builtin-render-left', 'crop'], ['builtin-render-right', 'crop']],
+			looks: [['builtin-render-left', 'crop'], ['builtin-render-right', 'crop'], ['builtin-render-right', 'crop']],
 		});
 	});
 
 	it('stays a stock icon where it is small, and keeps what was chosen', async () => {
-		expect((await add({ elementId: NOVA, position: { ...big, w: 16, h: 16 } }, { elementId: NOVA, position: big, payload: { assetPack: 'mine' } }, { elementId: NOVA, position: big, payload: { assetPack: 'builtin-portrait', image: { objectFit: 'contain' } } })).looks).toEqual([[undefined, 'crop'], ['mine', 'crop'], ['builtin-portrait', 'contain']]);
+		expect((await add({ elementId: NOVA }, { elementId: NOVA, position: { ...big, w: 16, h: 16 } }, { elementId: NOVA, position: big, payload: { assetPack: 'mine' } }, { elementId: NOVA, position: big, payload: { assetPack: 'builtin-portrait', image: { objectFit: 'contain' } } })).looks).toEqual([[undefined, 'crop'], [undefined, 'crop'], ['mine', 'crop'], ['builtin-portrait', 'contain']]);
 	});
 
 	it('may show the whole body, and then the AI hears what the standard is', async () => {

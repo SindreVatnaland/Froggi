@@ -27,6 +27,7 @@
     }
   },
   "tools_generated": true,
+  "prompts_generated": true,
   "user_config": {
     "port": {
       "type": "number",

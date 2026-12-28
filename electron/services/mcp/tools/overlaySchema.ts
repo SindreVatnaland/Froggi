@@ -228,7 +228,7 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`stageBehind\`: true | false, on the elements that draw a game (2101, 3200, 3201, 3202, 9019): the stage's own picture, blurred and
   dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
 - \`font\`: { family, src }. Leave it at "default" = the scene font, so the user changes all of it with one choice; a new overlay's scenes
-  have "Roboto Bold Italic", the standard for everything: names and words as much as numbers. Another one only when the person asks. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
+  have "Roboto Bold Italic", the standard for everything: names and words as much as numbers. The ready-made overlays use another one for names: don't copy that. Another one only when the person asks. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
 - \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
   startColor (0%) toward endColor as the value rises. Default reddens (#ffffff → #6f1622).
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.
@@ -489,6 +489,7 @@ player (or team) at the sides, the numbers together in the middle, the best mome
 stage and the winner's four stocks, the lost ones a second icon with opacity 0.25 on "Post Game N Summary Player P Stock K" = False.
 
 ## Designing a good overlay (read before building)
+The reasons, and how to go through the choices with somebody: explain_topic "design-an-overlay".
 **Know the shape first.** For a stream 16:9 unless they say otherwise, a phone video 9:16. For the game window
 (injected) or anything else, ask that one thing: 16:9, 4:3, Dolphin's 73:60, ultrawide 21:9 or a phone-like 19:9. Any ratio works: set it with create_overlay /
 update_overlay_settings aspectRatio {width,height} (e.g. 19:9). The grid stays 512×288 for every ratio —

@@ -102,11 +102,11 @@ export async function configureUpdateFeed(autoUpdater: AppUpdater, allowPrerelea
  */
 export function keepAppImage(autoUpdater: AppUpdater): void {
 	const updater = autoUpdater as AppUpdater & { install?: (...how: boolean[]) => boolean; keeps?: true };
-	const file = process.env.APPIMAGE, install = updater.install?.bind(updater);
-	if (!file || !install || updater.keeps) return;
+	const install = updater.install?.bind(updater);
+	if (!process.env.APPIMAGE || !install || updater.keeps) return;
 	updater.keeps = true;
 	updater.install = (...how) => {
-		const kept = `${file}.old`;
+		const file = process.env.APPIMAGE!, kept = `${file}.old`; // read now: it may have moved since the start (linuxApp.ts)
 		try {
 			fs.rmSync(kept, { force: true });
 			fs.linkSync(file, kept);
