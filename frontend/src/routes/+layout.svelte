@@ -129,7 +129,7 @@
 {#if ready}
 	<div class:beside={besideChat}>
 		{#if $isElectron}<ChatPanel />{/if}
-		<div class="app" class:phone={phoneBar} class:watching>
+		<div class="app" class:phone={phoneBar} class:sides={$isElectron} class:watching>
 			{#if phoneBar}<PhoneBar />{:else if !chromeless}<Navbar />{/if}
 			<GlobalModal />
 			<BuyMeACoffeeModal />
@@ -157,22 +157,25 @@
 			Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
 	}
 
-	/* Side navbars (and thus this padding) only exist in landscape. Portrait uses a
+	/* In a browser the side navbars (and thus this padding) only exist in landscape. Portrait uses a
 	   floating Home button, so don't waste horizontal space there. */
 	@media (orientation: landscape) {
 		.nav-pad {
 			padding-left: 5rem;
 			padding-right: 5rem;
 		}
-		/* The page's scrollbar beside the right bar, not under it. */
-		.beside .nav-pad {
-			margin-right: 4rem;
-			padding-right: 1rem;
-		}
 	}
 	/* The end of a page can be scrolled clear of the Home button. */
 	@media (orientation: portrait) {
 		.nav-pad { padding-bottom: 4rem; }
+	}
+	/* The app has them in every window, and no Home button. */
+	.sides { --bar: 0rem; --home-line: 0rem; --home-button: 0rem; }
+	.sides .nav-pad { padding: 0 5rem; }
+	/* The page's scrollbar beside the right bar, not under it. */
+	.beside .nav-pad {
+		margin-right: 4rem;
+		padding-right: 1rem;
 	}
 	/* A phone: the bar's height, also for what is fixed to the bottom of a page. An iPhone's home line is in it, and there is
 	   no floating Home button to keep clear of. */

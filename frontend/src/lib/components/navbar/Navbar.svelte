@@ -53,7 +53,8 @@
 	let width: number = $state()!;
 	let height: number = $state()!;
 
-	let isVertical = $derived(width < height);
+	// The app keeps its bars in a tall window too (half a screen): it is at least 800 wide, and only they have the chat, the phone's code, the states and the update.
+	let isVertical = $derived(!$isElectron && width < height);
 
 	// On overlay pages: timer-based for both. On other pages: Electron always on.
 	let showNav = $derived($isOverlayPage ? isVisible : $isElectron || isVisible);
@@ -280,7 +281,7 @@
 			</div>
 		{/if}
 	{:else}
-		<!-- Portrait (a tablet, a narrow window; a phone has PhoneBar.svelte): a single floating Home button. Everything else is
+		<!-- Portrait in a browser (a tablet, a narrow window; a phone has PhoneBar.svelte): a single floating Home button. Everything else is
 		     reached from the home page's nav grid, so the bar no longer overlaps content. -->
 		{#if $page.url.pathname !== '/'}
 			<button

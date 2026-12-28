@@ -19,12 +19,12 @@
 		display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
 		padding: 0.6rem 1rem calc(0.75rem + var(--home-line, env(safe-area-inset-bottom)));
 	}
-	@media (orientation: landscape) { .scene-bar--app { padding-left: 6rem; padding-right: 6rem; } }
+	.scene-bar--app { padding-left: 6rem; padding-right: 6rem; } /* between the app's side bars */
 	/* A phone: one line to swipe through. Beside the floating Home button, where there is one. */
 	@media (orientation: portrait) {
-		.scene-bar { flex-wrap: nowrap; padding-right: calc(1rem + var(--home-button, 4rem)); }
-		.scene-bar :global(.choices) { flex-wrap: nowrap; overflow-x: auto; }
-		.scene-bar :global(.choice) { flex: none; }
+		.scene-bar:not(.scene-bar--app) { flex-wrap: nowrap; padding-right: calc(1rem + var(--home-button, 4rem)); }
+		.scene-bar:not(.scene-bar--app) :global(.choices) { flex-wrap: nowrap; overflow-x: auto; }
+		.scene-bar:not(.scene-bar--app) :global(.choice) { flex: none; }
 	}
 	.bar-label {
 		font-size: 0.75rem; font-weight: 600;
