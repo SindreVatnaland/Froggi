@@ -8,7 +8,7 @@ import {
 	VisibilityOption,
 	VisibilityToggle,
 } from '../../../../frontend/src/lib/models/types/animationOption';
-import { getDefaultElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
+import { CHARACTERS, getDefaultElementPayload, STAGE_BEHIND } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
 import { optionLabel } from '../../../../frontend/src/lib/utils/optionLabel';
@@ -76,6 +76,12 @@ const ALL_ELEMENTS = Object.entries(CustomElement)
 /** The catalog lists each player element ONCE (like the editor): name with <Player>, the id per player. */
 /** What a name doesn't tell. */
 const NOTES: Record<number, string> = {
+	...Object.fromEntries([...CHARACTERS].filter((id) => /^CurrentSetGame/.test(CustomElement[id])).map((id) => [id, 'Who somebody played in that game of the set, not in the one being played: that is InGame<Player>Character (6215, 6225, 6235)'])),
+	[CustomElement.InGameTimerMinutes]: 'Only the minutes: 08. The whole timer is one element: InGameTimer (4306)',
+	[CustomElement.InGameTimerSeconds]: 'Only the seconds: 00. The whole timer is one element: InGameTimer (4306)',
+	[CustomElement.InGameTimer]: 'The whole timer, 7:59, in one element: take this one',
+	[CustomElement.InGameTimerSecondsCountdown]: 'One number, 480 down to 0. Not mm:ss',
+	[CustomElement.InGamePlayerRadar]: 'The players on the lines of the stage. Small, in a corner. The stage\'s picture behind it? InGameStage (6200) with blur 6, the same box, on the layer below',
 	[CustomElement.InGameTimerMilliseconds1]: 'Tenths: .0. One of these three, not side by side',
 	[CustomElement.InGameTimerMilliseconds2]: 'Hundredths: .00, as in Melee',
 	[CustomElement.InGameTimerMilliseconds3]: 'Thousandths: .000',
@@ -225,8 +231,8 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`blur\`: 0 (sharp) to 50, on every element: how soft it is drawn, in pixels of an overlay 1920 wide, so it looks the same
   in every size. A picture, video, stage, web page or a game with \`stageBehind\` is blurred inside its box and keeps sharp edges;
   the rest gets soft edges. 10 to 20 on a picture makes a calm ground for sharp text on a layer above it.
-- \`stageBehind\`: true | false, on the elements that draw a game (2101, 3200, 3201, 3202, 9019): the stage's own picture, blurred and
-  dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
+- \`stageBehind\`: true | false, on the elements that draw a game (2101, 3202, 9019): the stage's own picture, blurred and
+  dark, fills the box behind the drawn game. On for new elements except the two radars, off for those made before it existed.
 - \`font\`: { family, src }. Leave it at "default" = the scene font, so the user changes all of it with one choice; a new overlay's scenes
   have "Roboto Bold Italic", the standard for everything: names and words as much as numbers. The ready-made overlays use another one for names: don't copy that. Another one only when the person asks. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
 - \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
@@ -257,9 +263,10 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
   once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (named label or
   source+when) belongs to ONE animation of an element — never repeat it across its animations.
 - An animation whose in and out are both "none" never replays.
-- **Ask once** for elements whose value changes during play (score, percent, stocks, rank, set count): would they like a
-  short animation when it changes? Recommend a quick fade or a small fly-in. (New overlays already switch scenes with
-  "fly automatic".) For a themed or esports look also ask once for a font: add_overlay_font suggests some.
+- **Froggi's standard, from its own overlays** (a new element has the first two by itself; keep them unless the user wants something else):
+  comes and goes: fade 150 in and out. A score that changes: scale 420; a name, a round, a tag: fade 200. What enters from the side
+  (rows, cards, a post game panel): fly 420 in (x ±60 or y ±40, easing out) and 220 out. A big moment (KO, "Go", a versus screen): scale 260 in, 200 out.
+  Never on the timer, and the percent elements have their own. New overlays switch scenes with "fly automatic". Froggi's examples show all of it: get_overlay on one.
 - \`in.type = "count"\` (trigger animations only): instead of replaying, the element's number COUNTS from
   its old value to the new one over \`in.options.duration\` with \`in.options.easing\` (30 ticks/s, keeps
   the new value's format). Only when old and new are both pure numbers (minus, digits, 1,500 grouping,
@@ -302,7 +309,7 @@ of the body, or a small character larger; make it at least 0.55 times as wide as
 What they are like: list_asset_packs shows every pack both ways. In somebody's drawing a head on shoulders means "crop", a figure with legs "contain". The user moves a frame under Asset packs, you suggest
 one with suggest_asset_pack_close_ups. The "builtin-" packs never change: other pictures or frames go into a copy
 (create_asset_pack with fromPackId), and the element gets the copy's id. The older
-CharacterIcon (6220/6230/6210) and CharacterRender (2003/2004…) elements still render but are legacy.
+Every character element takes them: in the game, in the set's games (CurrentSetGame…Character), the most played ones (SlippiRank…Picture) and while striking.
 
 **Stock icons** — use the Character element (assetPack "builtin-stock" or a custom icon pack), one
 element PER stock, laid left→right. Gate each on that stock number via visibility
@@ -386,7 +393,8 @@ overlay preloads its images and videos (current scene first, thin bar at the top
 (the original moves to layerIndex+1); turn the lower copy's elements into translucent boxes
 (CustomBox 3000, e.g. css.background "#00000080") so every element gets a matching backdrop.
 
-**Timer** — elements InGameTimerMinutes (4300), InGameTimerSeconds (4301), and ONE of
+**Timer** — InGameTimer (4306) is the whole timer, 7:59, in one element. Its parts, for a timer with small hundredths beside it as in Melee:
+InGameTimerMinutes (4300), a text ":", InGameTimerSeconds (4301), side by side, and ONE of
 InGameTimerMilliseconds1/2/3: 4302 is .0, 4303 is .00 (hundredths), 4304 is .000. They are alternatives, never side by side.
 Placement differs by game:
 - **Melee**: timer CENTERED at the top, and INCLUDE the hundredths (minutes:seconds + 4303, a
@@ -395,12 +403,11 @@ Placement differs by game:
 Gate timer digits on \`Game Running=True, Game Paused=False, Game Countdown=False, Game Ready=False,
 Game Go=False\` so they hide during the intro/countdown.
 
-**Player radar** (two elements: InGamePlayerRadar 3200 "Player radar, dots" = the stage and a dot for each player in the color of their port (doubles: their team), nothing else;
-InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters, their items and effects):
+**Player radar** (InGamePlayerRadar 3200): the stage and a dot for each player in the color of their port (doubles: their team). \`{"players":"characters"}\`
+draws the characters instead, with their items and effects.
 - **Melee**: NO radar (it shows a magnifying bubble instead). **Ultimate**: include the radar.
-- Dots in a small box: \`dotSize\` (3200, their radius, 5 unless you say so) 8 to 12.
-- Default to the dots (3200); use the characters (3201) when the user wants live character graphics on it.
-  css.stroke = the stage's lines on 3200, 3201, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so (2101 with \`stageBehind\` off: dark red). On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. A radar that lies on the game itself (Ultimate's corner radar) looks best with \`stageBehind\`: false. For a full live game view with a following camera use InGameLiveCamera (3202).
+- Dots in a small box: \`dotSize\` (their radius, 5 unless you say so) 8 to 12. Take the characters only when the user wants them on it.
+  css.stroke = the stage's lines on 3200, 3202, the friend's game 9019 and the highlight replay 2101, white unless you say so (2101 with \`stageBehind\` off: dark red). On all but 3200 a light line gets a thin dark edge, so it shows on a light box too; on 3200 take a dark line there. The radar has no picture of the stage: leave it so on the game itself. For a full live game view with a following camera use InGameLiveCamera (3202).
 - Show it ONLY while someone is off stage (never for a player who is KO'd or back on the platform), in ONE top corner: the one AWAY from
   them, so that it never covers the play. The game conditions "Radar Left" / "Radar Right" say on which side
   the FIRST fighter left, until everyone is back, and only one is ever on, so two radars never show at once:
@@ -411,7 +418,7 @@ InGamePlayerRadarAnimated 3201 "Player radar, characters" = with the characters,
 - Mirror the pair (x and 512-x-w) and keep them clear of the timer (Ultimate's timer is top-right →
   put the right radar under it). Demo HUD: x=84 / x=336, y=30, 92×66.
 
-**Colors in the game views** (Highlight Replay 2101, InGamePlayerRadarAnimated 3201, InGameLiveCamera 3202, MinigameFriendLiveGame 9019): what a player
+**Colors in the game views** (Highlight Replay 2101, InGameLiveCamera 3202, MinigameFriendLiveGame 9019, the radar with characters): what a player
 holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that player's color, like the character: the port's,
 in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
 orange, bolts yellow; the explosion when somebody dies stays in their color), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
@@ -455,8 +462,8 @@ half of the picture: a CustomBox, on it their character as a close-up, then the 
 the current set, also those added by hand (updates after every game), in a match of Bingo or Iron Man the rounds. For a "1 - 0" scoreboard: score, a CustomString "-", score.
 (MatchPlayer1Score/2Score 4422/4423 are older duplicates kept only so existing overlays still render.)
 
-**The set's games so far** — CurrentSetGameN… = game N of the set (1 to 5): Stage, Player1/2Score (after it), CharacterIcon,
-CharacterRenderLeft/Right, StocksRemaining. CurrentSetGameRecent… = the last one. They fill as each game ends and stay while the
+**The set's games so far** — CurrentSetGameN… = game N of the set (1 to 5): Stage, Player1/2Score (after it), Character
+(the same pictures and close-up as in the game), StocksRemaining. CurrentSetGameRecent… = the last one. They fill as each game ends and stay while the
 next one runs, so a HUD in inGame can show them. A game not played yet has no picture and 0 as its numbers: show its elements on
 "Post Game N Summary Completed", its winner on "Post Game N Summary Player P Win". The set's statistics (PostGameMatch…) add up the
 finished games as well; PostGame… are the last game's, so during a game they belong to the one before.
@@ -665,6 +672,19 @@ Froggi tracks each player's live action state and detects techniques from the ac
 - **Show only while alive / on a given stock**: visibility \`selectedOptions\` with \`"Player 1 Alive"\`
   or \`"Player 1 Stock 3"\` set to 1.`;
 
+/** What an element's own options do, said where an AI picks the element: the long guide has them too, but there they were overlooked. */
+const OPTIONS: [has: (id: number) => boolean, Record<string, string>][] = [
+	[(id) => CHARACTERS.has(id), {
+		assetPack: 'which pictures. "builtin-stock": the small head of the stocks (the start). "builtin-portrait": the one of the select screen. "builtin-render-left" / "builtin-render-right": the big figure, looking left / right (Player 1 takes left, Player 2 right). Or an own pack: list_asset_packs',
+		'image.objectFit': 'how it fills the box. "crop": close-up, head and shoulders fill the whole box (this is "zoomed in"). "contain": the whole body, small in a wide box. "cover": fills the box and cuts off what sticks out, often the head',
+	}],
+	[(id) => id === CustomElement.InGamePlayerRadar, { players: '"dots" (the start): one in each player\'s color. "characters": drawn as they move', dotSize: 'the dots\' radius, 8 to 12 in a small box' }],
+	[(id) => STAGE_BEHIND.has(id), { stageBehind: 'true: the picture of the stage behind it. false: only the lines, see-through, for one that lies on the game' }],
+	[(id) => id === CustomElement.CustomBoxIframe, { url: 'the page', zoom: 'how large the page is drawn, in percent' }],
+	[(id) => id === CustomElement.StrikeRpsPlayer1Icon || id === CustomElement.StrikeRpsPlayer2Icon, { rpsIconStyle: '"outline" or "color"' }],
+	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: left, center or right', textStroke: '{ size, color }: a dark edge keeps text readable on the game' }],
+];
+
 export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'describe_element_options',
@@ -693,7 +713,9 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			// The names have "Rating" and "Predicted": people say elo and prediction.
 			const words = filter.toLowerCase().replace(/player ?[12]|current ?player/g, '<player>').replace(/\b(elo|mmr)\b/g, 'rating').replace(/\bpredict\w*/g, 'predict').split(/\s+/);
 			const matches = CATALOG.filter((e) => words.every((word) => e.name.toLowerCase().includes(word))).map(({ id, name, kind, players }) => ({ id, name, kind, ...(players ? { players } : {}), ...(NOTES[id] && { note: NOTES[id] }) }));
-			return text(matches.length ? matches : `No element names match "${filter}".`);
+			if (!matches.length) return text(`No element names match "${filter}".`);
+			const options = OPTIONS.flatMap(([has, does]) => { const of = matches.filter(({ id }) => has(id)); return of.length ? [{ elements: of.length === matches.length ? 'all of these' : of.map(({ name }) => name), payload: does }] : []; });
+			return { content: [...text(matches).content, ...(options.length ? text({ 'What their own options do': options }).content : [])] };
 		},
 	);
 

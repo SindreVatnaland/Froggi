@@ -2,9 +2,9 @@ import { inkOf, overlayReport, trimmed, type Box, type Drawn, type Moment, type 
 import { HUD_REFERENCES, regionsFor } from '../../frontend/src/lib/content/hudReferences';
 
 /** A text element whose words fill its box from `inset` in. */
-const words = (id: string, says: string, box: Box, inset = 0, when = ''): [Drawn, Named] => [
-	{ id, says, box, ink: [box[0] + inset, box[1] + inset, box[2] - 2 * inset, box[3] - 2 * inset], size: 12 },
-	{ id, name: 'CustomString', kind: 'text', layer: 0, when },
+const words = (id: string, says: string, box: Box, inset = 0, when = '', name = 'CustomString'): [Drawn, Named] => [
+	{ id, says, box, ink: [box[0] + inset, box[1] + inset, box[2] - 2 * inset, box[3] - 2 * inset], size: Math.min(12, box[3]) },
+	{ id, name, kind: 'text', layer: 0, when },
 ];
 const report = (items: [Drawn, Named][], more = {}) => overlayReport(items.map(([d]) => d), items.map(([, n]) => n), more);
 
@@ -34,6 +34,20 @@ describe('measure_overlay', () => {
 			words('one', 'Tie', [100, 100, 40, 20]), words('two', 'Go!', [110, 100, 40, 20]),
 		]);
 		expect(problems).toEqual([expect.stringContaining('28 past the right edge'), expect.stringContaining('draws nothing'), expect.stringContaining('cut off: 32 on the right'), expect.stringContaining('one (CustomString "Tie") and two (CustomString "Go!") lie on top of each other (75 %)')]);
+	});
+
+	it('is critical of a HUD: on the game’s own, in the fight, unreadable, not the same height on both sides', () => {
+		const hud = [words('timer', '7:47', [215, 30, 90, 20]), words('hint', 'tiny', [470, 270, 30, 4]), words('mid', 'hello', [200, 100, 80, 20])];
+		const game = [{ name: 'timer', x: 210, y: 32, w: 102, h: 15 }];
+		expect(report(hud, { game, playing: true }).problems).toEqual([
+			expect.stringMatching(/^On the game's own timer: timer .*"7:47".*move it away/), expect.stringMatching(/^mid .*where they fight/), expect.stringMatching(/^hint .*too small to read/),
+		]);
+		// Not while the picture isn't a running game, and not for what only sometimes shows.
+		expect(report([words('go', 'GO', [200, 100, 80, 20], 0, '["Go"]')], { playing: true }).problems).toEqual([]);
+		expect(report([words('mid', 'hello', [200, 100, 80, 20])]).problems).toEqual([]);
+		const two = (y: number) => [words('a', '0', [90, 240, 60, 20], 0, undefined, 'InGamePlayer1Percent'), words('b', '0', [362, y, 60, 20], 0, undefined, 'InGamePlayer2Percent')];
+		expect(report(two(240)).problems).toEqual([]);
+		expect(report(two(200)).problems).toEqual([expect.stringContaining('not at the same height: 240 and 200')]);
 	});
 
 	it('what is never there together isn’t compared, unless the picture is a real moment', () => {

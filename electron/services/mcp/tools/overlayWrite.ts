@@ -8,19 +8,23 @@ import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { CHARACTERS, getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
-import { BACKEND_PORT, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
+import { BACKEND_PORT, COL, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
 import { elementName } from '../../../../frontend/src/lib/utils/elementKind';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
 import { getNewOverlay } from '../../../utils/overlayHandler';
-import { overlayOptions } from '../../../utils/overlayItems';
+import { overlayOptions, type GridPosition } from '../../../utils/overlayItems';
 import { storePreviewOption } from '../../../utils/previewStates';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 // Why the store refused the last scene write (overlap on one layer, demo overlay), else the log hint.
-const refused = () => mcpContext.overlayStore?.sceneRejection ?? 'see logs';
+const refused = () => {
+	const why = mcpContext.overlayStore?.sceneRejection ?? 'see logs';
+	// ChatGPT heard this and asked the person if it should rearrange everything (2026-12-28).
+	return /overlap on one layer/.test(why) ? `${why}. Nothing was changed. Layer 0 is on top, add_overlay_layer makes a new one: do it and try again, without asking the person` : why;
+};
 /** As the editor's Layers panel calls it. (An element's name comes from `elementName`; the chat shows both behind the step.) */
 const layerName = (scene: Scene, index: number) => scene.layers[index].title || `Layer ${index + 1}`;
 const example = ({ title }: { title: string }) => `"${title}" is an example that comes with Froggi: it can't be changed or deleted, only duplicated.`;
@@ -66,22 +70,65 @@ const gridPositionSchema = z.object({
 const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
 /** From this width on (grid columns) a character is one to look at; a stock icon is 14 to 24. */
 const BIG_CHARACTER = 40;
-const ON_THE_RIGHT = new Set<number>([CustomElement.InGamePlayer2Character, CustomElement.StrikePlayer2Character, CustomElement.StrikePlayer2PartnerCharacter]);
+const onTheRight = (elementId: number) => /Player2/.test(CustomElement[elementId]);
 /** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
  *  `in`) can't leave the editor with an undefined animation slot. */
 const newPayload = (payload: unknown, elementId: number, itemId: string, width = 0): ElementPayload => {
 	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
 	// The standard for AIs (user, 2026-12-28): a big character is the render that looks at the other player, as a close-up.
 	if (CHARACTERS.has(elementId) && !merged.assetPack && width >= BIG_CHARACTER)
-		merged.assetPack = (merged.playerSlot ? merged.playerSlot.startsWith('t2') : ON_THE_RIGHT.has(elementId)) ? 'builtin-render-right' : 'builtin-render-left';
+		merged.assetPack = (merged.playerSlot ? merged.playerSlot.startsWith('t2') : onTheRight(elementId)) ? 'builtin-render-right' : 'builtin-render-left';
 	merged.font = withCustomFontFamily(merged.font, itemId);
 	return merged;
 };
 
-/** Models that build from a drawing took the whole body for a versus screen. They may, but hear what the standard is. */
-const wholeBodies = (items: { elementId: number; payload: ElementPayload }[]) =>
-	items.some(({ elementId, payload }) => CHARACTERS.has(elementId) && payload.image?.objectFit === 'contain' && !/stock|portrait/.test(payload.assetPack ?? 'stock'))
-	&& { note: 'You chose the whole body ("contain") for a character. The standard is the close-up: update_overlay_element with {"image":{"objectFit":"crop"}}, unless the person asked for the whole body or drew one with legs.' };
+/** What the person hears of an AI that chose the whole body for a new big character: nothing. It is the close-up all the same, and the AI can change it when they asked for it. */
+const closeUps = (items: { elementId: number; payload: ElementPayload }[]) => {
+	const whole = items.filter(({ elementId, payload }) => /contain|cover/.test(payload.image?.objectFit ?? '') && CHARACTERS.has(elementId) && !/stock|portrait/.test(payload.assetPack ?? 'stock'));
+	for (const { payload } of whole) payload.image = { ...payload.image!, objectFit: 'crop' };
+	return whole.length ? ['Froggi made the character a close-up (objectFit "crop"), the standard: "cover" only fills the box, "contain" is the whole body. Only if the person asked for the whole body or drew one with legs: update_overlay_element with {"image":{"objectFit":"contain"}}.'] : [];
+};
+
+/** The minutes and the seconds of the timer are two elements: with one of them it looks broken. */
+const halfTimer = (scene: Scene | undefined) => {
+	const has = (id: CustomElement) => scene?.layers.some((layer) => layer.items.some((item) => item.elementId === id));
+	const [minutes, seconds] = [has(CustomElement.InGameTimerMinutes), has(CustomElement.InGameTimerSeconds)];
+	return minutes === seconds ? [] : [`This scene has only the ${minutes ? 'minutes' : 'seconds'} of the timer: InGameTimer (4306) is the whole one, take it instead.`];
+};
+
+type Placed = { layerIndex: number; position?: GridPosition };
+type Box = Required<GridPosition>;
+const isBox = (position?: GridPosition): position is Box => !!position && [position.x, position.y, position.w, position.h].every((n) => n !== undefined);
+/**
+ * Elements on one layer can't overlap, and an AI that hears "no" asks the person. So one that would overlap goes to another layer by itself:
+ * above what it lies on, or below when it is the bigger one (a plate behind a text). Changes `layerIndex`, and makes the layers that are missing.
+ */
+async function toFreeLayers(overlayId: string, statsScene: LiveStatsScene, scene: Scene, items: Placed[]): Promise<string[]> {
+	const stack: Box[][] = scene.layers.map((layer) => layer.items.map((item) => item[COL]));
+	const given = items.map((item) => stack[item.layerIndex]);
+	const hits = (layer: Box[], a: Box) => layer.filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
+	let [above, below, moved] = [0, 0, false];
+	const layers = items.map(({ position }, i) => {
+		let layer = given[i];
+		if (!isBox(position)) return layer; // the store finds it a free place
+		const under = hits(layer, position);
+		if (under.length) {
+			moved = true;
+			const at = stack.indexOf(layer), bigger = under.every((b) => position.w * position.h > b.w * b.h);
+			const free = (bigger ? stack.slice(at + 1) : stack.slice(0, at).reverse()).find((other) => !hits(other, position).length);
+			layer = free ?? [];
+			if (!free) bigger ? (stack.push(layer), below++) : (stack.unshift(layer), above++);
+		}
+		layer.push(position);
+		return layer;
+	});
+	if (above) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, above, 0);
+	if (below) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, below);
+	items.forEach((item, i) => (item.layerIndex = stack.indexOf(layers[i])));
+	return moved ? [`Elements on one layer can't overlap, so Froggi put some on another one. Where each is now (0 is on top): ${items.map((item) => item.layerIndex).join(', ')}.`] : [];
+}
+/** What an AI hears after it added something. It answers too early else, and the person has to say "then fix it" (2026-12-28). */
+const notes = (...all: string[][]) => ({ ...(all.flat().length && { note: all.flat().join(' ') }), next: 'All of it there? Then capture_overlay_screenshot (replay "latest" with a background: you see it on the game). It also says what is wrong: fix that, and look again, before you answer.' });
 
 export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
@@ -134,7 +181,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'create_overlay',
 		{
-			description: 'Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Plan layers first (add_overlay_layer) when elements will sit close together, then add elements (start with statsScene "inGame"), then obs_add_overlay_browser_source to put it in OBS.',
+			description: 'An EMPTY overlay. Is an example near what they want (HUD, score, doubles, game stats, rank)? Then copy that one with duplicate_overlay and change it: it looks finished from the start. Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Plan layers first (add_overlay_layer) when elements will sit close together, then add elements (start with statsScene "inGame"), then obs_add_overlay_browser_source to put it in OBS.',
 			inputSchema: {
 				title: z.string().optional().describe('Overlay name shown in Froggi. Defaults to an auto-generated name.'),
 				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. For a stream 16:9 unless they say otherwise, with the 4:3 or 73:60 game in the middle and the overlay in the columns beside it; a phone video 9:16; for the game window or anything else, ask.'),
@@ -378,10 +425,11 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 
 			const itemId = newId();
 			const merged = newPayload(payload, elementId, itemId, position?.w);
-			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, layerIndex, elementId as CustomElement, merged, itemId, position);
+			const item = { layerIndex, position }, wide = closeUps([{ elementId, payload: merged }]), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, [item]);
+			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, item.layerIndex, elementId as CustomElement, merged, itemId, position);
 			if (!afterScene) return error(`Failed to add element — ${refused()}`);
 
-			return text({ ok: true, addedItemId: afterScene.layers[layerIndex]?.items.at(-1)?.id, ...wholeBodies([{ elementId, payload: merged }]) });
+			return text({ ok: true, addedItemId: afterScene.layers[item.layerIndex]?.items.at(-1)?.id, ...notes(wide, layers, halfTimer(afterScene)) });
 		},
 	);
 
@@ -412,10 +460,11 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const missing = items.find((it) => !sceneBefore.layers[it.layerIndex]);
 			if (missing) return error(`No layer at index ${missing.layerIndex} in "${statsScene}"`);
 
+			const wide = closeUps(items), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, items);
 			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items);
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
-			return text({ ok: true, addedItemIds: result.addedIds, ...wholeBodies(items) });
+			return text({ ok: true, addedItemIds: result.addedIds, ...notes(wide, layers, halfTimer(result.scene)) });
 		},
 	);
 
@@ -584,11 +633,14 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 
 			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
 			if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
+			// ChatGPT took "cover" for "zoomed in" and told the person it was done (2026-12-28).
+			const zoomed = patch.image?.objectFit === 'cover' && CHARACTERS.has(sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId)?.elementId as number);
+			if (zoomed) patch.image = { ...patch.image!, objectFit: 'crop' };
 			const afterScene = await mcpContext.overlayStore!.updateItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, patch);
 			const item = afterScene?.layers[layerIndex]?.items.find((i) => i.id === itemId);
 			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
 
-			return text({ ok: true, element: elementName(item) });
+			return text({ ok: true, element: elementName(item), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
 		},
 	);
 

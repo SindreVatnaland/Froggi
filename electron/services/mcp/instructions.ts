@@ -11,7 +11,7 @@ export const MCP_TEXT_LIMIT = 4000;
 export const mcpInstructions = (platform = process.platform, linux?: string) => `You are connected to Froggi, a Slippi (Melee) → OBS overlay app, on ${computerName(platform, linux)}.
 
 Always:
-- Ask before you remove or send anything, and wait for a clear yes: deleting overlays, elements or flows, undoing the user's own edits, sending a bug report or a feature request. Overlay work is never lost: delete_overlay only moves it to Deleted overlays (restore_overlay), and every element / layer change is in its history (get_overlay_history, undo_overlay_change).
+- Ask before you remove or send anything, and wait for a clear yes: deleting overlays, flows or elements you didn't add, undoing the user's own edits, sending a bug report or a feature request. Overlay work is never lost: delete_overlay moves it to Deleted overlays (restore_overlay), each change is in its history (get_overlay_history, undo_overlay_change).
 - Keep your own notes: aiNote on every overlay (update_overlay_settings) and flow (save_flow), payload.description on every element (list_elements shows it as aiNote). Read them before you change something, update them after: what it is for, what the user asked for and decided, anything non-obvious. Short, no personal details. They are hidden from the user and travel with exports. Demo overlays can't be changed or noted.
 - manualChangesSinceAi (get_overlay, list_elements) = the user edited by hand after you. Read those history entries before you build on old notes.
 - Simple tasks: say where to click (list_tutorials has the steps), or do it with a tool when they ask.

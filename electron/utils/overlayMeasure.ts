@@ -12,7 +12,7 @@ export type Moment = [ms: number, x: number, y: number, w: number, h: number, op
 /** One way in or out. An element that plays its animation again is there twice for a while. */
 export type Way = { id: string; way: 'in' | 'out'; moments: Moment[] };
 /** `when`: its conditions. Without a real moment everything is drawn at once, also what is never there together: then only the same ones are compared. */
-export type Named = { id: string; name: string; kind?: string; layer: number; when?: string };
+export type Named = { id: string; name: string; kind?: string; layer: number; when?: string; color?: string; plate?: string; align?: string };
 export type Region = { name: string; x: number; y: number; w: number; h: number };
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -96,10 +96,39 @@ function pairsOf(items: (Drawn & Named)[]) {
 	});
 }
 
+/** What stands under each other: rows (a rank and its rating are one), from top to bottom. */
+function columnsOf(items: Seen[]) {
+	const box = (row: Seen[]): Box => { const [x, y] = [Math.min(...row.map((i) => i.box[0])), Math.min(...row.map((i) => i.box[1]))]; return [x, y, Math.max(...row.map((i) => right(i.box))) - x, Math.max(...row.map((i) => bottom(i.box))) - y]; };
+	const shared = (a: Box, b: Box, from: 0 | 1) => (Math.min(a[from] + a[from + 2], b[from] + b[from + 2]) - Math.max(a[from], b[from])) / Math.min(a[from + 2], b[from + 2]);
+	const rows: Seen[][] = [];
+	for (const i of [...items].sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])) {
+		const row = rows.find((r) => { const b = box(r); return shared(b, i.box, 1) > 0.5 && Math.max(i.box[0] - right(b), b[0] - right(i.box)) < Math.max(b[3], i.box[3]) / 2; });
+		if (row) row.push(i);
+		else rows.push([i]);
+	}
+	const columns: Seen[][][] = [];
+	for (const row of rows) {
+		const under = columns.find((c) => { const [last, now] = [box(c[c.length - 1]), box(row)]; return shared(last, now, 0) > 0.6 && Math.abs(now[1] - bottom(last)) < NEAR; });
+		if (under) under.push(row);
+		else columns.push([row]);
+	}
+	return columns.filter((c) => c.length > 2).map((c) => c.map((row) => ({ row, box: box(row) })));
+}
+
 /** What a person would see at once in the picture. `NEAR`: this close to even it was meant to be even. */
 const NEAR = 12;
 const MOST = 25;
-function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean): string[] {
+/** Where they fight: a HUD stands around it, along the edges. */
+const FIGHT: Box = [64, 56, 384, 144];
+/** The colors of the texts, each with who has it. */
+const colorsOf = (items: Named[]) => {
+	const all = new Map<string, string[]>();
+	for (const i of items) if (i.kind === 'text' && i.color) all.set(i.color, [...(all.get(i.color) ?? []), i.id]);
+	return [...all].map(([color, ids]) => ({ color, ids }));
+};
+/** Smaller than this (19 pixels on a 1080p stream) nobody can read it. */
+const READABLE = 5;
+function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean): string[] {
 	const problems: string[] = [];
 	const called = (i: Drawn & Named) => `${i.id} (${i.name}${i.says ? ` "${i.says}"` : ''})`;
 	for (const i of items) {
@@ -118,11 +147,34 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 			if (cut.length) problems.push(`${called(i)} is cut off: ${cut.join(' and ')}. Give it a wider box.`);
 		}
 	}
+	// Without a real moment everything is drawn at once: only what is always there counts then.
+	const there = (items.filter((i) => i.ink && (frozen || !i.when || i.when === '[]')) as Seen[]);
+	for (const { name, x, y, w, h } of game) {
+		const on = there.filter((i) => covered([x, y, w, h], i.ink) > 0.1 || covered(i.ink, [x, y, w, h]) > 0.25);
+		if (on.length) problems.push(`On the game's own ${name}: ${on.map(called).join(', ')}. Two on top of each other can't be read: move it away. Is the overlay meant to replace the game's HUD? Then leave the game's out of the picture (background "melee-4x3-no-hud") and tell the person to switch it off.`);
+	}
+	if (playing) for (const i of there) if (covered(i.ink, FIGHT) > 0.3) problems.push(`${called(i)} lies where they fight (x 64 to 448, y 56 to 200) and hides the players: move it to an edge.`);
+	const middleOf = (n: number[]) => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)];
+	for (const column of columnsOf(there)) {
+		const names = column.map(({ row }) => row.map((i) => i.id).join(' + '));
+		const edges = [column.map((r) => r.box[0]), column.map((r) => right(r.box))].map((all) => { const usual = middleOf(all), by = all.map((n) => Math.abs(n - usual)); return { all, off: by.some((n) => n > 0.5 && n <= NEAR), column: by.every((n) => n <= 2 * NEAR) }; });
+		if (edges.every((e) => e.column) && edges.some((e) => e.off)) problems.push(`Under each other but not in line: ${names.join(', ')}. Left edges ${edges[0].all.map(round).join(', ')}, right edges ${edges[1].all.map(round).join(', ')}. Give every row the same x and the same width.`);
+		const texts = column.flatMap(({ row }) => (row.length === 1 && row[0].kind === 'text' && row[0].align ? row : []));
+		if (new Set(texts.map((i) => i.align)).size > 1) problems.push(`Texts under each other that stand differently in their box: ${texts.map((i) => `${called(i)} ${i.align}`).join(', ')}. Give them the same class.alignment.`);
+	}
+	for (const n of [1, 2]) {
+		// On a box of its own color a text needs another one.
+		const colors = colorsOf(there.filter((i) => i.name.includes(`Player${n}`) && !there.some((box) => box.kind === 'box' && covered(i.ink, box.box) > 0.7)));
+		// The odd one out: the others share a color.
+		if (colors.some(({ ids }) => ids.length > 1) && colors.length > 1) problems.push(`Player ${n}'s texts have ${colors.length} colors: ${colors.map(({ color, ids }) => `${color} (${ids.join(', ')})`).join('; ')}. One for all of them, and one for the other player's.`);
+	}
+	for (const i of there) if (i.size && i.size < READABLE) problems.push(`${called(i)} is too small to read on a stream: ${round(i.size)}, at least ${READABLE}.`);
 	const texts = items.filter((i) => i.kind === 'text' && i.ink) as Seen[];
 	texts.forEach((a, n) => {
 		for (const b of texts.slice(n + 1).filter((b) => together(a, b))) {
 			const share = Math.max(covered(a.ink, b.ink), covered(b.ink, a.ink));
-			if (share > 0.1) problems.push(`${called(a)} and ${called(b)} lie on top of each other (${Math.round(share * 100)} %).`);
+			// The same words in the same place are one text to the eye: its shadow, or one that takes over from the other.
+			if (share > 0.2 && !(share > 0.95 && a.says === b.says)) problems.push(`${called(a)} and ${called(b)} lie on top of each other (${Math.round(share * 100)} %).`);
 		}
 	});
 	for (const [a, b] of pairsOf(items)) {
@@ -130,12 +182,13 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 			['sideways', b.box[0] + b.box[2] - (COL - a.box[0])], ['down', b.box[1] - a.box[1]], ['in width', b.box[2] - a.box[2]], ['in height', b.box[3] - a.box[3]],
 		].filter(([, by]) => Math.abs(by as number) > 0.5);
 		if (off.length && off.every(([, by]) => Math.abs(by as number) <= NEAR)) problems.push(`${called(b)} isn't quite the mirror of ${called(a)}: off by ${off.map(([way, by]) => `${round(by as number)} ${way}`).join(', ')}.`);
+		else if (middle(a.box) < COL / 2 && middle(b.box) > COL / 2 && Math.abs(b.box[1] - a.box[1]) > NEAR) problems.push(`${called(a)} and ${called(b)} stand on two sides but not at the same height: ${round(a.box[1])} and ${round(b.box[1])}.`);
 	}
 	return problems.length > MOST ? [...problems.slice(0, MOST), `And ${problems.length - MOST} more.`] : problems;
 }
 
 /** Overlay, scene and state in numbers and sentences. `game`: where the game's own HUD is (hudReferences.ts, for this overlay's shape). */
-export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined } = {}) {
+export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined, playing = false } = {}) {
 	const at = new Map(drawn.map((d) => [d.id, d]));
 	const items = names.flatMap((n) => (at.has(n.id) ? [{ ...at.get(n.id)!, ...n }] : []));
 	const seen = items.filter((i) => i.ink) as Seen[];
@@ -161,7 +214,7 @@ export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, 
 				under: seen.flatMap((i) => { const share = covered([x, y, w, h], i.ink); return share > 0.05 ? [`${i.id} (${i.name}): ${Math.round(share * 100)} %`] : []; }),
 			})),
 		}),
-		problems: problemsOf(items, frozen, together),
+		problems: problemsOf(items, frozen, together, game, playing),
 		...(ways && { animations: waysReport(ways) }),
 	};
 }
