@@ -2,7 +2,7 @@ import { nativeImage } from 'electron';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
-import type { McpCaller } from '../mcpTokens';
+import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import { fileOf } from './chats';
 import { closeUpSheet, ON_A_SHEET } from '../../../utils/closeUpSheet';
 import { overlayPicture } from '../../../utils/overlayPicture';
@@ -120,7 +120,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 	);
 }
 
-export function registerAssetPackWriteTools(server: McpServer, caller: McpCaller = 'app') {
+export function registerAssetPackWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
 		'create_asset_pack',
 		{
@@ -179,7 +179,7 @@ export function registerAssetPackWriteTools(server: McpServer, caller: McpCaller
 		async ({ packId, characterId, skinId, url, filePath, base64, picker }) => {
 			const sources = [url, filePath, base64, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of url, filePath, base64, picker:true.');
-			const file = fileOf(caller, filePath, picker);
+			const file = fileOf(asker, filePath, picker);
 			if ('error' in file) return error(file.error);
 			const r = await mcpContext.assetPackService!.setSlot(packId, characterId, skinId, { url, base64, ...file });
 			if ('error' in r) return error(r.error);

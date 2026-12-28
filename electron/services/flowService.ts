@@ -841,6 +841,7 @@ export class FlowService {
 			strikePhase: this.storeStrike.getStrikeState()?.phase,
 			obsScene: this.storeObs.getConnection()?.scenes?.currentProgramSceneName,
 			replayBufferActive: !!this.storeObs.getConnection()?.replayBufferState?.outputActive,
+			obsLive: this.storeObs.getLive(),
 		};
 	}
 
@@ -1486,7 +1487,7 @@ export class FlowService {
 			minigame: minigame && minigameFlowState(minigame),
 			startgg: this.startgg.getInfo(),
 			lastGame: (this.webhookService.getLatestPayload(WebhookEvent.GameEnd) as Record<string, unknown> | undefined) ?? null,
-			obs: { scene: ctx.obsScene ?? null, replayBuffer: !!ctx.replayBufferActive },
+			obs: { scene: ctx.obsScene ?? null, replayBuffer: !!ctx.replayBufferActive, streaming: !!ctx.obsLive?.streaming, recording: !!ctx.obsLive?.recording },
 			odds: (() => {
 				// Slot order: Player 1's side = slots 1 + 3, Player 2's side = slots 2 + 4.
 				const side = (s: 0 | 1) => slots.flatMap((p, i) => {

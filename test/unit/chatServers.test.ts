@@ -36,7 +36,8 @@ const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-servers-'));
 function start(data: Record<string, unknown> = {}, mayRun: (step: StepToAllow, signal: AbortSignal) => Promise<boolean> = async () => true) {
 	const log = { info: jest.fn(), warn: jest.fn() };
 	const store = { get: (key: string) => data[key], set: (key: string, value: unknown) => void (data[key] = JSON.parse(JSON.stringify(value))) };
-	const servers = new ChatServers(store as never, folder(), log as never, () => {}, mayRun);
+	const servers = new ChatServers(store as never, folder(), log as never, () => {}), { call } = servers;
+	servers.call = (name, input, stopped, ask = mayRun) => call.call(servers, name, input, stopped, ask); // the chat it is for asks its person
 	cleanUp.push(() => servers.close());
 	return { servers, data, log };
 }
@@ -45,7 +46,7 @@ const textOf = (result: unknown) => (result as { content: { text: string }[] }).
 /** Froggi's own MCP server with one tool of its own, as an AI sees it. */
 async function asAi(servers: ChatServers) {
 	const server = new McpServer({ name: 'froggi', version: '0' });
-	addServerTools(server, servers);
+	addServerTools(server, servers, undefined as never);
 	server.registerTool('get_own', { description: 'Own' }, async () => ({ content: [{ type: 'text', text: 'own' }] }));
 	const [here, there] = InMemoryTransport.createLinkedPair();
 	await server.connect(here);
@@ -164,10 +165,10 @@ describe('added servers', () => {
 		servers.add('Home', command());
 		await servers.ready();
 		const stop = new AbortController();
-		const call = servers.call('home__turn_on', { lamp: 'desk' }, stop.signal);
+		const call = servers.call('home__turn_on', { lamp: 'desk' }, stop.signal, undefined as never);
 		stop.abort();
 		expect((await call).isError).toBe(true);
-		expect(textOf(await servers.call('home__list_lamps', {}, new AbortController().signal))).toContain('nothing');
+		expect(textOf(await servers.call('home__list_lamps', {}, new AbortController().signal, undefined as never))).toContain('nothing');
 	});
 
 	it('say what is wrong, without holding up the others', async () => {
@@ -190,7 +191,7 @@ describe('added servers', () => {
 		]);
 		expect(new Set(servers.list().map((s) => s.id)).size).toBe(4);
 		expect(servers.forAi().map((s) => s.prefix)).toEqual(['', '', '', 'my_notes__']);
-		expect(textOf(await servers.call('my_notes__search', { words: 'frog' }, new AbortController().signal))).toBe('found frog');
+		expect(textOf(await servers.call('my_notes__search', { words: 'frog' }, new AbortController().signal, undefined as never))).toBe('found frog');
 	});
 
 	it('work with a key, and say when it is wrong', async () => {
@@ -235,7 +236,7 @@ describe('added servers', () => {
 		expect(later.list()[0]).toMatchObject({ state: 'ready' });
 		expect(pages).toHaveLength(1);
 		(provider as unknown as { tokens: Map<string, unknown> }).tokens.clear();
-		expect(textOf(await later.call('notes__search', { words: 'x' }, new AbortController().signal))).toContain('sign in again');
+		expect(textOf(await later.call('notes__search', { words: 'x' }, new AbortController().signal, undefined as never))).toContain('sign in again');
 		expect(later.list()[0]).toMatchObject({ state: 'sign-in' });
 		expect(pages).toHaveLength(1); // the browser never opens by itself
 	});
@@ -256,7 +257,7 @@ describe('added servers', () => {
 		const { servers } = start();
 		servers.add('Old', `http://127.0.0.1:${(web.address() as AddressInfo).port}/sse`);
 		await servers.ready();
-		expect(textOf(await servers.call('old__look', {}, new AbortController().signal))).toBe('seen');
+		expect(textOf(await servers.call('old__look', {}, new AbortController().signal, undefined as never))).toBe('seen');
 	});
 
 	it('are kept until Froggi closes when this computer cannot encrypt', async () => {

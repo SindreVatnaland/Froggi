@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { merge } from 'lodash';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
-import type { McpCaller } from '../mcpTokens';
+import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import { fileOf } from './chats';
 import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
@@ -72,7 +72,7 @@ const newPayload = (payload: unknown, elementId: number, itemId: string): Elemen
 	return merged;
 };
 
-export function registerOverlayWriteTools(server: McpServer, caller: McpCaller = 'app') {
+export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
 		'preview_overlay_options',
 		{
@@ -301,7 +301,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 		async ({ overlayId, url, filePath, base64, picker, fileName }) => {
 			const sources = [url, filePath, base64, picker || undefined].filter((v) => v !== undefined);
 			if (sources.length !== 1) return error('Pass exactly one of url, filePath, base64, picker:true.');
-			const file = fileOf(caller, filePath, picker);
+			const file = fileOf(asker, filePath, picker);
 			if ('error' in file) return error(file.error);
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (overlay?.isDemo) return error(example(overlay));
@@ -537,7 +537,7 @@ export function registerOverlayWriteTools(server: McpServer, caller: McpCaller =
 			} else if (url) {
 				result = await store.downloadFont(overlayId, url, fileName);
 			} else {
-				const file = fileOf(caller, filePath, picker);
+				const file = fileOf(asker, filePath, picker);
 				if ('error' in file) return error(file.error);
 				result = await store.saveFontFile(overlayId, file, fileName);
 			}

@@ -28,7 +28,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection and whether it streams or records right now, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
@@ -36,6 +36,8 @@ export function registerDiagnosticsTools(server: McpServer) {
 				obsConnection: mcpContext.storeObs!.getConnectionState(),
 				// connected / connecting / openNotConnected / closed (set up before) / notSetUp (never connected)
 				obsStatus: obsStatus(mcpContext.storeObs!.getConnection(), await isObsRunning()),
+				// true = viewers or the recording see a change at once: ask the person before you change what is on stream
+				obsLive: mcpContext.storeObs!.getLive(),
 				gameState: mcpContext.storeLiveStats!.getGameState(),
 				statsScene: mcpContext.storeLiveStats!.getStatsScene(),
 				// Scenes change only through flows — false = no enabled flow switches scenes (Flow problems → Restore Froggi's own scene flow)

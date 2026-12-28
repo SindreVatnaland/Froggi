@@ -1,3 +1,4 @@
+import { CHAT_AIS } from '../../../frontend/src/lib/models/types/chat';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import type { Server } from 'node:http';
@@ -267,10 +268,9 @@ export class McpServerService {
 	}
 
 	private buildMcpServer(asker: Asker): McpServer {
-		const { caller } = asker;
-		const ownChat = caller === 'window';
+		const { caller, chat } = asker;
 		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
-		if (ownChat && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers);
+		if (chat && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers, chat.askPerson);
 
 		if (this.froggiStore.getMcpReadEnabled()) {
 			registerExplainTools(server);
@@ -292,25 +292,22 @@ export class McpServerService {
 			registerSetReadTools(server);
 			if (caller !== 'phone') registerGameProgramReadTools(server); // titles of windows stay on this computer
 			if (caller !== 'app') registerAttachedFileTool(server, asker);
-			if (ownChat) registerChatTools(server);
-			if (ownChat) registerWebTools(server);
+			if (chat) registerChatTools(server);
+			if (chat) registerWebTools(server, chat);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
-			// The AI on a phone doesn't build or change overlays and automation yet (user, 2026-12-24).
-			if (caller !== 'phone') {
-				registerFlowWriteTools(server, caller);
-				registerWebhookWriteTools(server);
-				registerSecretWriteTools(server);
-				registerValueWriteTools(server);
-				registerOverlayWriteTools(server, caller);
-				registerOverlayHistoryWriteTools(server);
-				registerAssetPackWriteTools(server, caller);
-				registerAutomationComboTools(server);
-				registerAutomationSceneTriggerTools(server);
-				registerInjectionWriteTools(server);
-				registerGameProgramWriteTools(server);
-			}
-			if (ownChat) registerMemoryTools(server);
+			registerFlowWriteTools(server, asker);
+			registerWebhookWriteTools(server);
+			registerSecretWriteTools(server);
+			registerValueWriteTools(server);
+			registerOverlayWriteTools(server, asker);
+			registerOverlayHistoryWriteTools(server);
+			registerAssetPackWriteTools(server, asker);
+			registerAutomationComboTools(server);
+			registerAutomationSceneTriggerTools(server);
+			registerInjectionWriteTools(server);
+			if (caller !== 'phone') registerGameProgramWriteTools(server);
+			if (chat) registerMemoryTools(server);
 			registerObsSetupTools(server);
 			registerObsAddSourceTools(server);
 			registerCrashDiagnosisWriteTools(server, asker);
@@ -318,7 +315,7 @@ export class McpServerService {
 			registerReportPictureTools(server, asker);
 			registerOnlinePlayWriteTools(server);
 			registerGameHistoryWriteTools(server);
-			registerSetWriteTools(server, ownChat ? mcpContext.chatService?.aiName : undefined);
+			registerSetWriteTools(server, chat && CHAT_AIS[chat.ai].name);
 		}
 
 		return server;

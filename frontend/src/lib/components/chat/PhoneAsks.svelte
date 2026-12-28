@@ -22,7 +22,7 @@
 {#if asking}
 	<div class="frame asks">
 		<div class="row wrap" class:row-waits={$waits} role="alert">
-			<span class="grow"><b>{asking.name} wants to use the chat</b><span class="note">It can look at everything, fix results and use OBS.</span></span>
+			<span class="grow"><b>{asking.name} wants to use the chat</b><span class="note">It can build overlays and flows, fix results and use OBS.</span></span>
 			<span class="answers">
 				<button class="btn" disabled={answered} onclick={() => answer(false)}>No</button>
 				<button class="btn btn-main" disabled={answered} onclick={() => answer(true)}>Allow</button>

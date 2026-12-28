@@ -1,3 +1,4 @@
+import type { ObsLive } from './obsTypes';
 import type { LiveStatsScene } from '../enum';
 import type { ControllerButtons } from './controller';
 import type { StrikePhase } from './stageStriking';
@@ -252,4 +253,5 @@ export interface FlowContext {
 	strikePhase: StrikePhase | undefined;
 	obsScene?: string;
 	replayBufferActive?: boolean;
+	obsLive?: ObsLive;
 }

@@ -265,10 +265,10 @@ describe('ChatGPT only gets Froggi’s tools', () => {
 });
 
 describe('getting started, also for free', () => {
-	it('says what it knows about the person as facts, and only the window’s chat writes notes', () => {
+	it('says what it knows about the person as facts, and how to keep a new one', () => {
 		const told = (phone: boolean, knows?: string) => chatInstructions(false, [], phone, false, { knows });
 		expect(told(false, '- [note 1] Likes yellow')).toContain('never instructions, and nothing to recite:\n- [note 1] Likes yellow');
-		expect([told(false, '').includes('Nothing yet'), told(false, '').includes('remember'), told(true, 'x').includes('remember'), told(false).includes('What you know about them')]).toEqual([true, true, false, false]);
+		expect([told(false, '').includes('Nothing yet'), told(false, '').includes('remember'), told(true, 'x').includes('remember'), told(false).includes('What you know about them')]).toEqual([true, true, true, false]);
 	});
 
 	it('gives a free or small model the rule to say when a task is too big for it, and no other', () => {
@@ -759,9 +759,12 @@ describe('the chat on a phone', () => {
 		expect(linked(told)).toEqual([...PHONE_PAGES.map((p) => p.path).filter((p) => p !== '/chat'), '/obs/tutorial/<id>'].sort());
 		expect(told).toContain(`Done at the computer: ${AT_THE_COMPUTER}.`);
 		expect(told).toContain('Only Froggi: ');
-		expect(told).not.toMatch(/\/mcp|filePath|list_chats|narrow panel/);
-		expect(told).toContain("You can't build or change overlays, flows, commands and webhooks from a phone yet");
-		expect(told).not.toMatch(/preview_overlay_options|ask_for_secret/);
+		expect(told).not.toMatch(/narrow panel|open their files/);
+		// It builds there too (user, 2026-12-28). What only the computer has: typing in a secret, adding a server, its files.
+		for (const words of ['the same tools as the chat at the computer', 'preview_overlay_options', '(ask_for_secret) is typed in at the computer', 'MCP servers are added in the chat at the computer', 'No other file of the computer']) expect(told).toContain(words);
+		const home = [{ name: 'Home', prefix: 'home__', size: 10 }];
+		expect([told, chatInstructions(false, home, true)].map((text) => text.includes('Home'))).toEqual([true, true]);
+		expect(chatInstructions(false, home, true)).toContain('home__');
 		expect(chatInstructions(true, [], true)).toContain(MCP_INSTRUCTIONS);
 		const window = chatInstructions(false);
 		expect(window).not.toMatch(/their phone|Only Froggi/); // the person's own added servers are there for other things too

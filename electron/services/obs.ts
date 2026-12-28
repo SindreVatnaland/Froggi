@@ -274,7 +274,18 @@ export class ObsWebSocket {
 		}
 	}
 
+	/** Asked anew at every change: a recording that is paused, or a stream that connects again, still counts. */
+	private updateLive = async () => {
+		try {
+			const [stream, record] = await Promise.all([this.obs.call('GetStreamStatus'), this.obs.call('GetRecordStatus')]);
+			this.storeObs.setLive({ streaming: stream.outputActive, recording: record.outputActive });
+		} catch (err) {
+			this.log.warn('OBS did not say whether it streams or records:', err);
+		}
+	};
+
 	private initConnection = async () => {
+		await this.updateLive();
 		await this.updateObsData();
 		await this.reloadBrowserSources();
 		await this.startReplayBuffer();
@@ -330,6 +341,8 @@ export class ObsWebSocket {
 		this.obs.on('ReplayBufferStateChanged', (state) => {
 			this.storeObs.setReplayBufferState(state);
 		});
+		this.obs.on('StreamStateChanged', this.updateLive);
+		this.obs.on('RecordStateChanged', this.updateLive);
 
 		this.startProcessSearchInterval();
 	};

@@ -17,16 +17,16 @@
 	import { onMount, tick } from 'svelte';
 	import { ChevronDown, Plus, SquarePen } from 'lucide-svelte';
 	import Attachments from './Attachments.svelte';
+	import ChatAsk from './ChatAsk.svelte';
 	import ChatText from './ChatText.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import OverlayPreviewScaled from '$lib/components/obs/overlays/preview/OverlayPreviewScaled.svelte';
 	import { CHAT_AIS, type ChatAi } from '$lib/models/types/chat';
-	import { groupSteps, stepsWords } from '$lib/utils/chatText';
+	import { groupSteps, optionPath, previewPath, stepsWords } from '$lib/utils/chatText';
 	import { MOST_ATTACHED } from '$lib/utils/reportFiles';
 	import { chatMessages, chatPhone, electronEmitter, isConnected, overlays } from '$lib/utils/store.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
-	const EXAMPLES = ['Who won the last game?', 'Is OBS connected?', 'What can you do from here?'];
+	const EXAMPLES = ['Who won the last game?', 'Is OBS connected?', 'Build me a score overlay'];
 
 	let ais = $derived($chatPhone?.ais);
 	let ai = $derived($chatPhone?.ai);
@@ -145,13 +145,17 @@
 						<div class="frame error"><span class="dot dot-danger"></span><div class="min-w-0"><ChatText text={part.text} /></div></div>
 					{:else if part.kind === 'steps'}
 						<p class="note" class:running={part.tools.some((t) => t.state === 'running')}>{stepsWords(part.tools)}</p>
+					{:else if part.kind === 'ask'}
+						<ChatAsk {part} />
 					{:else if part.kind === 'image'}
 						<img class="frame picture" src={part.src} alt="Screenshot the AI took" onload={toEnd} />
 					{:else if part.kind === 'preview' && $overlays[part.overlayId]}
-						<div class="frame picture"><OverlayPreviewScaled overlayId={part.overlayId} /></div>
+						{@const { width, height } = $overlays[part.overlayId].aspectRatio}
+						<iframe class="frame picture" title="Overlay preview" loading="lazy" src={previewPath(part)} style="aspect-ratio: {width / height}"></iframe>
 					{:else if part.kind === 'options'}
 						<div class="frame picture">
 							{#each part.options as { id, title } (id)}
+								<iframe {title} loading="lazy" src={optionPath(id)} style="aspect-ratio: {part.shape}"></iframe>
 								<div class="row"><span class="grow">{title}</span><button class="btn" disabled={!ai || busy} onclick={() => say(`Use "${title}".`)}>Use this</button></div>
 							{/each}
 						</div>
@@ -210,6 +214,7 @@
 	figure img { max-width: 100%; max-height: 9rem; border-radius: 0.25rem; }
 	.error { display: flex; align-items: baseline; gap: 0.625rem; margin: 0.5rem 0; padding: 0.375rem 0.75rem; }
 	.picture { display: block; width: 100%; margin: 0.625rem 0; overflow: hidden; }
+	.picture iframe { display: block; width: 100%; border: 0; }
 	.running { animation: pulse 1.4s ease-in-out infinite; }
 	.writing { display: flex; gap: 0.25rem; padding: 0.5rem 0; }
 	.writing i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: pulse 1.2s ease-in-out infinite; }

@@ -1,3 +1,4 @@
+import type { OwnChat } from '../chat/web';
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -19,9 +20,11 @@ export interface Asker {
 	/** When the person wrote what is being answered (ms): a picture made after that has no yes yet. Infinity = only the other app's own AI knows. */
 	askedAt: number;
 	/** What they attached to that very chat, by its bare name: the file itself, and what it looks like, small and large (data URLs). */
-	attached: (name: string) => { read: () => Buffer; picture?: string; large?: string } | null;
+	attached: (name: string) => { read: () => Buffer; file: () => string; picture?: string; large?: string } | null;
+	/** Froggi's own chat it answers in. */
+	chat?: OwnChat;
 }
-const ANOTHER_APP: Asker = { caller: 'app', askedAt: Infinity, attached: () => null };
+export const ANOTHER_APP: Asker = { caller: 'app', askedAt: Infinity, attached: () => null };
 const KEY = 'mcp.tokens';
 const USED_EVERY_MS = 60_000; // lastUsedAt is saved at most once a minute per app
 
@@ -58,10 +61,10 @@ export class McpTokens {
 	}
 
 	/** For one answer of a chat inside Froggi: only in memory, never stored or listed, gone after `end`. */
-	temporary(caller: 'window' | 'phone' = 'window', attached: Asker['attached'] = () => null): { token: string; end: () => void } {
+	temporary(caller: 'window' | 'phone' = 'window', attached: Asker['attached'] = () => null, chat?: OwnChat): { token: string; end: () => void } {
 		const token = `frg_${randomBytes(32).toString('base64url')}`;
 		const hash = hashToken(token);
-		this.temporaryHashes.set(hash, { caller, askedAt: Date.now(), attached });
+		this.temporaryHashes.set(hash, { caller, askedAt: Date.now(), attached, chat });
 		return { token, end: () => void this.temporaryHashes.delete(hash) };
 	}
 

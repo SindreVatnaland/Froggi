@@ -23,16 +23,17 @@ const none: any = new Proxy({}, { get: (_, key) => (key === 'then' ? undefined :
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** OBS as obs-websocket 5 speaks: it answers a stop with the file at once, and closes the file a moment later. */
-const stand = { recording: false, starts: true, slow: 60, asked: [] as string[], file: '', closed: false };
+const stand = { recording: false, streaming: false, tell: (_event: string, _state: string) => {}, starts: true, slow: 60, asked: [] as string[], file: '', closed: false };
 const server = new WebSocketServer({ port: 0, host: '127.0.0.1', handleProtocols: () => 'obswebsocket.msgpack' });
 server.on('connection', (socket) => {
 	const say = (op: number, d: object) => socket.send(encode({ op, d }));
 	const state = (name: string) => say(5, { eventType: 'RecordStateChanged', eventIntent: 64, eventData: { outputActive: name === 'STARTED', outputState: `OBS_WEBSOCKET_OUTPUT_${name}`, outputPath: stand.file } });
+	stand.tell = (eventType, name) => say(5, { eventType, eventIntent: 64, eventData: { outputActive: name === 'STARTED', outputState: `OBS_WEBSOCKET_OUTPUT_${name}` } });
 	say(0, { obsWebSocketVersion: '5.5.0', rpcVersion: 1 });
 	socket.on('message', (raw: Buffer) => {
 		const { op, d } = decode(raw) as { op: number; d: { requestType: string; requestId: string } };
 		if (op === 1) return say(2, { negotiatedRpcVersion: 1 });
-		const known: Record<string, object> = { GetInputList: { inputs: [] }, GetSceneList: { scenes: [] }, GetRecordStatus: { outputActive: stand.recording }, StartRecord: {}, StopRecord: { outputPath: stand.file } };
+		const known: Record<string, object> = { GetInputList: { inputs: [] }, GetSceneList: { scenes: [] }, GetRecordStatus: { outputActive: stand.recording }, GetStreamStatus: { outputActive: stand.streaming }, StartRecord: {}, StopRecord: { outputPath: stand.file } };
 		const answer = known[d.requestType];
 		if (/Record/.test(d.requestType)) stand.asked.push(d.requestType);
 		if (d.requestType === 'StartRecord') {
@@ -69,7 +70,7 @@ describe('recording from a flow', () => {
 		await obs.obs.connect(`ws://127.0.0.1:${(server.address() as AddressInfo).port}`);
 		service = make();
 	});
-	beforeEach(() => Object.assign(stand, { recording: false, starts: true, slow: 60, asked: [], closed: false }));
+	beforeEach(() => Object.assign(stand, { recording: false, streaming: false, starts: true, slow: 60, asked: [], closed: false }));
 	afterAll(async () => {
 		await obs.obs.disconnect();
 		server.close();
@@ -99,7 +100,22 @@ describe('recording from a flow', () => {
 		stand.recording = false;
 		// What an earlier card handed on isn't this recording.
 		expect(await run({ type: 'obsStopRecording', fileName: 'x' }, { recording: 'old', recordingPath: '/old' })).toEqual({ said: 'OBS was not recording', recording: null, recordingPath: null });
-		expect(stand.asked).toEqual(['GetRecordStatus', 'GetRecordStatus']);
+		expect(stand.asked.filter((a) => a !== 'GetRecordStatus')).toEqual([]);
+	});
+
+	it('follows whether OBS streams or records: a pause still counts, and nothing does once OBS is gone', async () => {
+		const { ElectronObsStore } = require('../../electron/services/store/storeObs') as typeof import('../../electron/services/store/storeObs');
+		const kept: Record<string, any> = {}, before = (obs as any).storeObs;
+		const store = Object.assign(Object.create(ElectronObsStore.prototype), { obsConnectionState: ConnectionState.Connected, store: { get: () => kept, set: (key: string, value: unknown) => void (kept[key.split('.').pop()!] = value) } });
+		Object.assign(obs, { storeObs: store });
+		expect(store.getLive()).toEqual({ streaming: false, recording: false }); // nothing is known yet
+		const after = async (event: string, state: string, now: object) => (Object.assign(stand, now), stand.tell(event, state), await wait(80), store.getLive());
+		expect(await after('StreamStateChanged', 'STARTED', { streaming: true })).toEqual({ streaming: true, recording: false });
+		expect(await after('RecordStateChanged', 'PAUSED', { recording: true })).toEqual({ streaming: true, recording: true });
+		expect(await after('StreamStateChanged', 'STOPPED', { streaming: false })).toEqual({ streaming: false, recording: true });
+		store.obsConnectionState = ConnectionState.Disconnected;
+		expect(store.getLive()).toEqual({ streaming: false, recording: false });
+		Object.assign(obs, { storeObs: before });
 	});
 
 	it('when OBS says no, the pages say so in words, with OBS\'s own reason', async () => {

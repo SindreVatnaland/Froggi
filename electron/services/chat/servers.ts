@@ -135,7 +135,6 @@ export class ChatServers {
 		private folder: string,
 		private log: Pick<ElectronLog, 'info' | 'warn'>,
 		private changed: () => void,
-		private mayRun: (step: StepToAllow, signal: AbortSignal) => Promise<boolean>,
 	) {}
 
 	private stored(): Stored[] {
@@ -395,14 +394,15 @@ export class ChatServers {
 		return this.tools().some((tool) => tool.name === name);
 	}
 
-	async call(name: string, input: Record<string, unknown>, stopped: AbortSignal): Promise<CallToolResult> {
+	/** `mayRun` asks the person who reads the chat it is for. */
+	async call(name: string, input: Record<string, unknown>, stopped: AbortSignal, mayRun: (step: StepToAllow, signal: AbortSignal) => Promise<boolean>): Promise<CallToolResult> {
 		const [found] = this.usable().flatMap((server) => server.tools.filter((tool) => toolName(server.id, tool.name) === name).map((tool) => ({ ...server, tool })));
 		if (!found) return failed(`"${name}" isn't there anymore. The person sees their servers with /mcp.`);
 		const { id, name: server, client, tool } = found;
 		// The AI's own program gives up after TOOL_MINUTES: a yes after that would do something nobody waits for.
 		const signal = AbortSignal.any([stopped, AbortSignal.timeout((TOOL_MINUTES - 0.5) * 60_000)]);
 		const step = tool.title ?? tool.annotations?.title ?? tool.name;
-		if (tool.annotations?.readOnlyHint !== true && !(await this.mayRun({ server, step, input }, signal))) return failed('The person did not allow this step. Do not try it again or another way: ask what they want instead.');
+		if (tool.annotations?.readOnlyHint !== true && !(await mayRun({ server, step, input }, signal))) return failed('The person did not allow this step. Do not try it again or another way: ask what they want instead.');
 		try {
 			const { content, structuredContent, isError } = (await client.callTool({ name: tool.name, arguments: input }, undefined, { signal, timeout: TOOL_MINUTES * 60_000 })) as CallToolResult;
 			return { content: content?.length ? content : [{ type: 'text', text: JSON.stringify(structuredContent ?? 'Done') }], isError };
@@ -436,7 +436,7 @@ type Handler = (request: any, extra: any) => any;
  * Puts their tools into Froggi's MCP server. `registerTool` only takes descriptions made here, theirs come ready-made, so
  * this steps in where the list and the calls are answered. Before the first `registerTool`.
  */
-export function addServerTools(server: McpServer, servers: Pick<ChatServers, 'tools' | 'has' | 'call'>) {
+export function addServerTools(server: McpServer, servers: Pick<ChatServers, 'tools' | 'has' | 'call'>, mayRun: Parameters<ChatServers['call']>[3]) {
 	const set = server.server.setRequestHandler.bind(server.server) as (schema: unknown, handler: Handler) => void;
 	server.server.setRequestHandler = ((schema: unknown, handler: Handler) => {
 		if (schema === ListToolsRequestSchema) {
@@ -445,7 +445,7 @@ export function addServerTools(server: McpServer, servers: Pick<ChatServers, 'to
 				return { ...own, tools: [...own.tools, ...servers.tools()] };
 			});
 		} else if (schema === CallToolRequestSchema) {
-			set(schema, (request, extra) => (servers.has(request.params.name) ? servers.call(request.params.name, request.params.arguments ?? {}, extra.signal) : handler(request, extra)));
+			set(schema, (request, extra) => (servers.has(request.params.name) ? servers.call(request.params.name, request.params.arguments ?? {}, extra.signal, mayRun) : handler(request, extra)));
 		} else set(schema, handler);
 	}) as typeof server.server.setRequestHandler;
 }

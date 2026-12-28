@@ -1,8 +1,10 @@
 import type Store from 'electron-store';
-import { CHAT_AIS } from '../../../frontend/src/lib/models/types/chat';
-import { ENGINES } from './conversation';
+import { CHAT_AIS, type ChatAi } from '../../../frontend/src/lib/models/types/chat';
+import { pictureBehind } from '../../utils/webPicture';
+import { ENGINES, type Conversation } from './conversation';
 import type { ChatQuestion, Running } from './engine';
 import type { AskedAi } from './flowQuestions';
+import type { StepToAllow } from './servers';
 
 /** A question to an AI on its own, outside the chat: it knows nothing of it, has no tool of Froggi's, and nothing is kept.
  *  `words` = its answer without its thoughts, or an error in words for the person. */
@@ -54,4 +56,39 @@ export async function searchWeb(store: Store, asked: AskedAi, question: string, 
 		clearTimeout(late);
 		stopped.removeEventListener('abort', stop);
 	}
+}
+
+/** What only the AI of one of Froggi's own chats can do, in the window or on a phone. The person who reads that chat is asked. */
+export interface OwnChat {
+	readonly ai: ChatAi;
+	askPerson(step: StepToAllow, signal: AbortSignal): Promise<boolean>;
+	/** null = the person said no. */
+	searchWeb(question: string, signal: AbortSignal): Promise<string | null>;
+	/** null = the person said no. */
+	pictureBehind(link: string, signal: AbortSignal): Promise<Awaited<ReturnType<typeof pictureBehind>> | null>;
+}
+
+/** `always` = the switch in Settings, `asked` = the AI and model that chat uses now. */
+export function ownChat(talk: Conversation, store: Store, always: () => boolean, asked: () => AskedAi): OwnChat {
+	const askPerson = (step: StepToAllow, signal: AbortSignal) => talk.askPerson(step, signal);
+	/** The person's Once or No counts for this whole answer, Always until they switch it off in Settings. */
+	const mayUse = async (step: string, what: string, signal: AbortSignal, shown = false): Promise<boolean> => {
+		if (always()) return true;
+		if (talk.web && !(shown && (await talk.web))) return talk.web;
+		return (talk.web = askPerson({ server: 'The web', step, input: { what }, web: true }, signal));
+	};
+	return {
+		get ai() {
+			return asked().ai;
+		},
+		askPerson,
+		async searchWeb(question, signal) {
+			if (!(await mayUse('Search the web', question, signal))) return null;
+			const found = await searchWeb(store, asked(), question, signal);
+			talk.found += `\n${found}`;
+			return found;
+		},
+		// A link the AI made itself could carry words out of this chat: they see it first, also after a yes to something else.
+		pictureBehind: async (link, signal) => ((await mayUse('Open a picture from the web', link, signal, !talk.named(link))) ? pictureBehind(link, signal) : null),
+	};
 }

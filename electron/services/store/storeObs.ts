@@ -3,7 +3,7 @@ import Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { MessageHandler } from '../messageHandler';
-import { Obs, ObsAuth, ObsConnection, ObsInputs, ObsScenes } from '../../../frontend/src/lib/models/types/obsTypes';
+import { Obs, ObsAuth, ObsConnection, ObsInputs, ObsLive, ObsScenes } from '../../../frontend/src/lib/models/types/obsTypes';
 import { OBSResponseTypes } from 'obs-websocket-js';
 import { ConnectionState } from '../../../frontend/src/lib/models/enum';
 
@@ -86,6 +86,15 @@ export class ElectronObsStore {
         this.store.set('obs.connection.replayBufferState', state);
     }
 
+    /** What viewers or a recording see right now: neither while Froggi isn't connected to OBS. */
+    getLive(): ObsLive {
+        const live = this.obsConnectionState === ConnectionState.Connected ? this.getConnection().live : undefined;
+        return live ?? { streaming: false, recording: false };
+    }
+
+    setLive(live: ObsLive) {
+        this.store.set('obs.connection.live', live);
+    }
 
     setScenes(scenes: ObsScenes) {
         this.store.set('obs.connection.scenes', scenes);

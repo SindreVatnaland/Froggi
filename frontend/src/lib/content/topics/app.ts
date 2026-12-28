@@ -245,6 +245,7 @@ export const appTopics: ContentTopic[] = [
 					'Every message tells it which page, overlay, scene and element is open, so "make this bigger" is enough',
 					'It can look at Froggi\'s window when that helps. The host password, links to this computer, QR codes, invite codes and webhook addresses are painted over first',
 					'It shows its steps, screenshots and live previews, and links to the pages it talks about',
+					'While OBS streams or records it knows, and asks before it changes something viewers would see',
 					'Choices come as live versions with a play button for the animation. "Use this" picks one; nothing changes before that',
 					'It checks its own overlays: it measures the gaps and the middles of what is really drawn, watches the animations and looks at a picture. A model that can\'t see pictures only measures, and the chat says so when you attach one',
 				],
@@ -255,7 +256,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'"How does Ultimate show who plays?" The AI may look that up. The chat shows what it wants to search for and asks: Once, Always or No. "Once" counts for that answer',
 					'"Always" is the switch "Search the web without asking" in Settings → AI assistant. Turn it off there to be asked again',
-					'Claude, ChatGPT and OpenCode search with their own search. LM Studio can\'t search. A phone\'s chat doesn\'t search',
+					'Claude, ChatGPT and OpenCode search with their own search. LM Studio can\'t search. On a phone the question shows on the phone',
 					'It can also look at the picture behind a link you send or it found, and asks the same way: an image, a page\'s own picture or a YouTube video\'s picture. It can\'t watch the video',
 				],
 			},
@@ -266,7 +267,7 @@ export const appTopics: ContentTopic[] = [
 					'Small facts that help next time, like the colors you like or who you play. Say "remember that…", or it writes one down by itself and shows the step',
 					'Every AI in the chat gets the same notes. /memory shows them, and "Forget" takes one away',
 					'It also knows from Froggi: the character you play most, and the names of your overlays and flows',
-					'The notes stay in Froggi\'s database on this computer and go to the AI you ask, with your question. A phone\'s chat reads them but writes none',
+					'The notes stay in Froggi\'s database on this computer and go to the AI you ask, with your question. A phone\'s chat reads and writes them too',
 				],
 			},
 			{

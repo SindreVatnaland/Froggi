@@ -40,6 +40,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$lib/utils/pageStore';
 	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
+	import ChatAsk from './ChatAsk.svelte';
 	import ChatMemory from './ChatMemory.svelte';
 	import ChatServers from './ChatServers.svelte';
 	import ChatSetup from './ChatSetup.svelte';
@@ -48,7 +49,7 @@
 	import { CHAT_AIS, CHAT_EFFORTS, type ChatAi, type ChatFile, type ChatPart } from '$lib/models/types/chat';
 	import { BACKEND_PORT, CHAT_WIDTH } from '$lib/models/const';
 	import { contentOf, lookAt, pastedFiles } from '$lib/utils/chatFiles';
-	import { groupSteps, openPageLine, stepKind, stepName, stepsWords } from '$lib/utils/chatText';
+	import { groupSteps, openPageLine, optionPath, previewPath, stepKind, stepName, stepsWords } from '$lib/utils/chatText';
 	import { extensionsOf } from '$lib/utils/overlayFiles';
 	import { attachProblem, REPORT_FILES } from '$lib/utils/reportFiles';
 	import { waitingRow } from '$lib/utils/waitingRow';
@@ -60,7 +61,7 @@
 	const ICONS = { look: Eye, picture: Image, change: Wrench };
 	const MOST_FILES = 20;
 
-	// Its question, or what it needs before it can answer.
+	// What it needs before it can answer. Its questions count themselves (ChatAsk).
 	const waits = waitingRow();
 
 	let text = $state('');
@@ -241,10 +242,7 @@
 	const pickEffort = (e: Event) => status && $electronEmitter.emit('ChatPick', status.ai, status.model, (e.currentTarget as HTMLSelectElement).value);
 	const openPage = (url: string | undefined) => url && $electronEmitter.emit('OpenUrl', url);
 
-	type Preview = Extract<ChatPart, { kind: 'preview' }>;
-	const previewUrl = ({ overlayId, scene, background }: Preview) =>
-		`http://127.0.0.1:${BACKEND_PORT}/obs/overlay/${encodeURIComponent(overlayId)}/preview?controls${scene ? `&scene=${encodeURIComponent(scene)}` : ''}${background ? `&bg=${encodeURIComponent(background)}` : ''}`;
-	const optionUrl = (id: string) => `http://127.0.0.1:${BACKEND_PORT}/obs/overlay/option/preview?controls&option=${encodeURIComponent(id)}`;
+	const PAGES_AT = `http://127.0.0.1:${BACKEND_PORT}`;
 	/** Width : height of an overlay. */
 	const shape = (overlayId: string) => {
 		const { width, height } = $overlays[overlayId]?.aspectRatio ?? { width: 16, height: 9 };
@@ -256,8 +254,7 @@
 	/** OpenCode's models can cost money for each question, so none is picked by itself (chatService.ts). */
 	let blind = $derived(!!status?.models.find(({ id }) => id === status?.model)?.blind);
 	let unpicked = $derived(ready && status?.ai === 'opencode' && !status.model);
-	let question = $derived($chatMessages.flatMap((message) => message.parts).find((part) => part.kind === 'ask' && part.state === 'open'));
-	watch(() => (!$chatOpen ? 0 : question ? 3 : status && !ready && status.setup !== 'checking' ? 1 : 0), waits.set);
+	watch(() => (!$chatOpen ? 0 : status && !ready && status.setup !== 'checking' ? 1 : 0), waits.set);
 	let efforts = $derived(status?.models.find((m) => m.id === status?.model)?.efforts ?? []);
 	let examples = $derived($isEditPage
 		? ['What does this overlay show?', 'Add a stock counter that pops when a stock is lost', 'Give this overlay a cleaner look']
@@ -355,25 +352,13 @@
 						{:else if part.kind === 'error'}
 							<div class="frame error"><span class="dot dot-danger"></span><div class="min-w-0"><ChatText text={part.text} /></div></div>
 						{:else if part.kind === 'ask'}
-							{#if part.state === 'open'}
-								<div class="frame ask" class:row-waits={$waits && part === question} role="alert">
-									<p>{#if !part.web}{part.server}: {/if}<b>{stepName({ name: part.step })}{part.web ? '?' : ''}</b></p>
-									{#if part.input}<pre class:words={part.web}>{part.input}</pre>{/if}
-									<div>
-										<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatAllow', part.id, true)}>{part.web ? 'Once' : 'Allow'}</button>
-										{#if part.web}<button class="btn" title="Never ask again. Settings, AI assistant takes it back." onclick={() => $electronEmitter.emit('ChatAllow', part.id, true, true)}>Always</button>{/if}
-										<button class="btn-quiet" onclick={() => $electronEmitter.emit('ChatAllow', part.id, false)}>{part.web ? 'No' : "Don't allow"}</button>
-									</div>
-								</div>
-							{:else}
-								<p class="note">{#if !part.web}{part.server}: {/if}{stepName({ name: part.step })}, {part.state === 'yes' ? 'allowed' : 'not allowed'}</p>
-							{/if}
+							<ChatAsk {part} />
 						{:else if part.kind === 'image'}
 							<img class="frame picture" src={part.src} alt="Screenshot the AI took" onload={toEnd} />
 						{:else if part.kind === 'preview'}
 							{@const overlay = $overlays[part.overlayId]}
 							<div class="frame card">
-								<iframe title="Overlay preview" loading="lazy" src={previewUrl(part)} style="aspect-ratio: {shape(part.overlayId)}; width: min(100%, {26 * shape(part.overlayId)}rem)"></iframe>
+								<iframe title="Overlay preview" loading="lazy" src={PAGES_AT + previewPath(part)} style="aspect-ratio: {shape(part.overlayId)}; width: min(100%, {26 * shape(part.overlayId)}rem)"></iframe>
 								<div class="under">
 									<span>{overlay?.title ?? 'Preview'}</span>
 									{#if overlay && $page.params.overlay !== part.overlayId}<button class="btn-quiet" onclick={() => goto(`/obs/overlay/${overlay.id}`)}>Open in the editor</button>{/if}
@@ -382,7 +367,7 @@
 						{:else if part.kind === 'options'}
 							{#each part.options as { id, title } (id)}
 								<div class="frame card">
-									<iframe {title} loading="lazy" src={optionUrl(id)} style="aspect-ratio: {part.shape}; width: min(100%, {26 * part.shape}rem)"></iframe>
+									<iframe {title} loading="lazy" src={PAGES_AT + optionPath(id)} style="aspect-ratio: {part.shape}; width: min(100%, {26 * part.shape}rem)"></iframe>
 									<div class="under">
 										<span>{title}</span>
 										<button class="btn" disabled={!ready || status?.busy} onclick={() => say(`Use "${title}".`)}>Use this</button>
@@ -545,10 +530,6 @@
 	.mine:first-child { margin-top: 0; }
 	figure { display: inline-block; max-width: 100%; margin: 0 0.5rem 0.35rem 0; vertical-align: bottom; }
 	figure img { max-width: 100%; max-height: 6.5rem; border-radius: 0.25rem; background: var(--checks); }
-	.ask { display: flex; flex-direction: column; gap: 0.6rem; margin: 0.6rem 0; padding: 0.75rem 0.8rem; }
-	.ask pre { max-height: 14rem; overflow-y: auto; font: 0.75rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-	.ask pre.words { font: inherit; }
-	.ask div { display: flex; align-items: center; gap: 0.9rem; }
 	.error { display: flex; align-items: baseline; gap: 0.6rem; margin: 0.5rem 0; padding: 0.35rem 0.8rem; }
 	.picture { display: block; width: 100%; margin: 0.6rem 0; }
 	.card { margin: 0.6rem 0; overflow: hidden; }

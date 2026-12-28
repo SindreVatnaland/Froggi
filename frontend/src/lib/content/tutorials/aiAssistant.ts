@@ -33,7 +33,7 @@ export const aiAssistantTutorial: Tutorial = {
 				{ type: 'text', text: 'Hand it your own images, videos and fonts with **+**, or drag them in: *"put this logo top left"*.' },
 				{ type: 'text', text: 'It can **search the web** too, and asks you first. Tell it *"remember that I like dark red"*, and it knows next time. `/memory` shows its notes.' },
 				{ type: 'text', text: 'Type `/` for more. `/usage` shows how much you have used. `/mcp` adds other MCP servers, like your smart home or notes, and asks you before a step that changes something there.' },
-				{ type: 'text', text: 'On your phone too: tap **Chat** at the bottom, and say yes at the computer.' },
+				{ type: 'text', text: 'On your phone too: tap **Chat** at the bottom, and say yes at the computer. It can do the same there.' },
 			],
 		},
 		{

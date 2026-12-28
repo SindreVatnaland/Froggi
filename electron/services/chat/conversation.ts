@@ -9,7 +9,7 @@ import { mcpContext } from '../mcp/mcpContext';
 import { answerWriter, hasContent } from './answer';
 import { chatgpt } from './chatgpt';
 import { claude } from './claude';
-import type { ChatEngine, ChatEvent, ChatQuestion, Running } from './engine';
+import { liveLine, type ChatEngine, type ChatEvent, type ChatQuestion, type Running } from './engine';
 import { chatAsText } from './history';
 import { lmStudio } from './lmStudio';
 import { openCode } from './openCode';
@@ -24,6 +24,7 @@ const SHRUNK_WIDTH = 640;
 const inputWords = (input: Record<string, unknown>) => Object.entries(input).map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value, null, 2)}`).join('\n');
 
 /** Which flow a step is about. (The window knows the overlays' names itself.) */
+const NOT_LIVE = { streaming: false, recording: false };
 const flowName = (id?: string) => [...(mcpContext.flowService?.getFlows() ?? []), ...DEMO_FLOWS].find((f) => f.id === id)?.name ?? id;
 
 interface Reader {
@@ -71,6 +72,11 @@ export class Conversation {
 	askPerson: (step: StepToAllow, signal: AbortSignal) => Promise<boolean> = async () => false;
 
 	constructor(private readonly reader: Reader) {}
+
+	/** The question with that id that still waits. */
+	asks(id: string) {
+		return this.messages.at(-1)?.parts.find((part): part is Extract<ChatPart, { kind: 'ask' }> => part.kind === 'ask' && part.id === id && part.state === 'open');
+	}
 
 	allow(id: string, yes: boolean) {
 		this.waiting.get(id)?.(yes);
@@ -156,7 +162,7 @@ export class Conversation {
 			if (stopped) return;
 			const given = access();
 			const small = isSmallModel(ai, model, !given.key && !!(store.get(`chat.usage.${ai}`) as ChatUsage | undefined)?.free);
-			running = ENGINES[ai].ask({ ...given, knows: this.knows, small, blind, text: [before, hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
+			running = ENGINES[ai].ask({ ...given, knows: this.knows, small, blind, text: [before, liveLine(mcpContext.storeObs?.getLive() ?? NOT_LIVE), hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
 			await running.done;
 		};
 		const answer: Running = {

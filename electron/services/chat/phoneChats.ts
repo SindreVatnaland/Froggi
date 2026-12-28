@@ -1,3 +1,6 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import { randomUUID } from 'crypto';
 import { nativeImage } from 'electron';
 import type { ElectronLog } from 'electron-log';
@@ -10,6 +13,8 @@ import type { McpTokens } from '../mcp/mcpTokens';
 import type { MessageHandler } from '../messageHandler';
 import { Conversation, ENGINES, isAi, shrink } from './conversation';
 import type { ChatAccess, ChatQuestion } from './engine';
+import type { ChatServers } from './servers';
+import type { OwnChat } from './web';
 import { attachedLine, freeName, type FilePart } from './files';
 
 /** A phone that may use the chat. `hash` = its own id, as deviceAccess.ts tells it; `id` = made up, for the list in Settings. */
@@ -40,13 +45,16 @@ interface Shared {
 	readonly mcpOn: boolean;
 	access(ai: ChatAi): ChatAccess;
 	picked(ai: ChatAi, models: ChatModel[]): Pick<ChatQuestion, 'model' | 'effort'>;
-	readonly memory: { words(): string | Promise<string> };
+	readonly memory: { words(): string | Promise<string>; look(): Promise<void> };
+	readonly servers: Pick<ChatServers, 'used' | 'ready' | 'forAi'>;
+	own(talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }): OwnChat;
+	allow(talk: Conversation, id: string, yes: boolean, always: boolean): void;
 }
 
 /**
  * The chat on phones: only on those somebody at the computer allowed. Every message is looked up here for the phone it came
  * from; messageHandler lets it this far only with the host password. Each phone has a conversation of its own, beside the
- * window's: Froggi's own tools and what was attached to it, no added servers, nothing in the database. It ends with Froggi.
+ * window's, and its AI can do the same (user, 2026-12-28). Nothing of it is in the database: it ends with Froggi.
  * Neither a phone's name nor its hash is ever logged. See .claude/rules/chat.md.
  */
 export class PhoneChats {
@@ -71,7 +79,7 @@ export class PhoneChats {
 		clientEmitter: TypedEmitter,
 		localEmitter: TypedEmitter,
 	) {
-		localEmitter.on('ChatFromPhone', (device, phone, topic, value, files) => this.hear(device, phone, topic, value, files));
+		localEmitter.on('ChatFromPhone', (device, phone, topic, ...said) => this.hear(device, phone, topic, ...said));
 		localEmitter.on('DeviceGone', (device) => {
 			for (const [phone, pages] of this.pages) if (pages.delete(device) && !pages.size) this.pages.delete(phone);
 		});
@@ -112,7 +120,7 @@ export class PhoneChats {
 
 	isAllowed = (phone: string): boolean => this.allowed.some((p) => p.hash === phone);
 
-	private hear(device: string, phone: string, topic?: string, value?: unknown, files?: unknown) {
+	private hear(device: string, phone: string, topic?: string, value?: unknown, second?: unknown, third?: unknown) {
 		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
 		const allowed = this.allowed.find((p) => p.hash === phone);
 		// It just arrived, maybe with a chat on its screen that ended with Froggi.
@@ -121,7 +129,8 @@ export class PhoneChats {
 		else if (allowed && topic === 'ChatRequest') {
 			this.send(phone, 'ChatMessages', this.talk(phone).messages);
 			void this.look();
-		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value, files);
+		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value, third);
+		else if (allowed && topic === 'ChatAllow') this.shared.allow(this.talk(phone), String(value), second === true, third === true);
 		else if (allowed && topic === 'ChatStop') this.talk(phone).answer?.stop();
 		else if (allowed && topic === 'ChatNew') {
 			this.talk(phone).restart();
@@ -175,15 +184,21 @@ export class PhoneChats {
 	}
 
 	private talk(phone: string): Conversation {
-		const talk = this.talks.get(phone) ?? new Conversation({
+		const before = this.talks.get(phone);
+		if (before) return before;
+		const talk: Conversation = new Conversation({
 			log: this.log,
 			store: this.store,
 			send: (topic, ...payload) => this.send(phone, topic, ...payload),
 			changed: () => this.sendState(phone),
 			token: () => this.tokens.temporary('phone', (name) => {
 				const found = this.files.get(phone)?.get(name);
-				return found ? { read: () => found.data, picture: found.isPhoto ? asUrl(found.data) : undefined } : null;
-			}),
+				return found ? { read: () => found.data, file: () => onDisk(name, found.data), picture: found.isPhoto ? asUrl(found.data) : undefined } : null;
+			}, own),
+		});
+		const own = this.shared.own(talk, () => {
+			const allowed = this.allowed.find((p) => p.hash === phone), ai = (allowed && this.aisFor(allowed).ai) ?? this.shared.ai;
+			return { ai, models: this.found.get(ai) ?? [] };
 		});
 		this.talks.set(phone, talk);
 		return talk;
@@ -197,7 +212,7 @@ export class PhoneChats {
 		if (!kind) {
 			const photo = nativeImage.createFromBuffer(data), { width, height } = photo.getSize();
 			if (photo.isEmpty()) return null;
-			[data, about] = [photo.toJPEG(85), `image, ${width}×${height}`];
+			[data, about] = [isPng(data) ? photo.toPNG() : photo.toJPEG(85), `image, ${width}×${height}`]; // a PNG can be see-through
 		}
 		if (!data.length || data.length > MOST_ATTACHED_BYTES) return null;
 		this.files.set(phone, files.set(name, { data, isPhoto: !kind }));
@@ -223,9 +238,11 @@ export class PhoneChats {
 			ai, ...picked, phone: true, blind: models.find((m) => m.id === picked.model)?.blind,
 			said: [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])],
 			hears: [attachedLine(attached, true), text].filter(Boolean).join('\n\n'),
-			access: () => ({ ...this.shared.access(ai), servers: [] }),
+			ready: this.shared.servers.used ? this.shared.servers.ready() : undefined,
+			access: () => ({ ...this.shared.access(ai), servers: this.shared.servers.forAi() }),
 			knows: () => this.shared.memory.words(),
 		});
+		void this.shared.memory.look(); // it can have made an overlay or a flow
 		if (!wrong) return;
 		this.lookedAt = 0; // maybe signed out, or the program is gone
 		void this.look();
@@ -280,4 +297,12 @@ export class PhoneChats {
 	}
 }
 
-const asUrl = (jpeg: Buffer) => `data:image/jpeg;base64,${jpeg.toString('base64')}`;
+const isPng = (image: Buffer) => image[0] === 0x89;
+const asUrl = (image: Buffer) => `data:image/${isPng(image) ? 'png' : 'jpeg'};base64,${image.toString('base64')}`;
+/** A tool that puts it into an overlay copies it from the disk: it is there for a minute. */
+const onDisk = (name: string, data: Buffer) => {
+	const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi-phone-'));
+	setTimeout(() => fs.rm(folder, { recursive: true, force: true }, () => {}), 60_000).unref();
+	fs.writeFileSync(path.join(folder, path.basename(name)), data);
+	return path.join(folder, path.basename(name));
+};

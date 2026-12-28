@@ -16,7 +16,6 @@ import { McpTokens } from '../mcp/mcpTokens';
 import { MessageHandler } from '../messageHandler';
 import { SqliteChats } from '../sqlite/sqliteChats';
 import { ElectronFroggiStore } from '../store/storeFroggi';
-import { pictureBehind } from '../../utils/webPicture';
 import { ChatWindow } from './chatWindow';
 import { Conversation, ENGINES, isAi } from './conversation';
 import type { ChatAccess, Running } from './engine';
@@ -26,8 +25,8 @@ import { install, installCommand } from './install';
 import { chatAsText, forHistory, titleOf } from './history';
 import { PhoneChats } from './phoneChats';
 import { ChatMemory } from './memory';
-import { ChatServers, type StepToAllow } from './servers';
-import { searchWeb } from './web';
+import { ChatServers } from './servers';
+import { ownChat, type OwnChat } from './web';
 
 /**
  * The chat inside Froggi: one conversation at a time with the AI the person picked. The AI is a program (or LM Studio)
@@ -45,7 +44,7 @@ export class ChatService {
 	private readonly phones: PhoneChats;
 	private readonly flowQuestions: FlowQuestions;
 	readonly memory: ChatMemory;
-	private askPerson = (step: StepToAllow, signal: AbortSignal) => this.talk.askPerson(step, signal);
+	readonly ownHere: OwnChat;
 	/** This chat in the database; null = nothing was said yet. */
 	private id: string | null = null;
 	private saving: Promise<void> = Promise.resolve();
@@ -81,7 +80,7 @@ export class ChatService {
 		mcpContext.chatService = this;
 		this.folder = path.join(appDir, 'chat');
 		this.files = new ChatFiles(path.join(this.folder, 'files'));
-		this.servers = new ChatServers(store, path.join(this.folder, 'servers'), this.log, () => this.sendServers(), this.askPerson);
+		this.servers = new ChatServers(store, path.join(this.folder, 'servers'), this.log, () => this.sendServers());
 		this.talk = new Conversation({
 			log: this.log,
 			store,
@@ -92,9 +91,10 @@ export class ChatService {
 			},
 			token: () => this.tokens.temporary('window', (name) => {
 				const found = this.attachedFile(name);
-				return found && { read: () => fs.readFileSync(found.file), picture: found.picture, large: found.large };
-			}),
+				return found && { read: () => fs.readFileSync(found.file), file: () => found.file, picture: found.picture, large: found.large };
+			}, this.ownHere),
 		});
+		this.ownHere = this.own(this.talk, () => ({ ai: this.ai, models: this.models }));
 		this.memory = new ChatMemory(this.chats, (notes, forgotten) => {
 			if (forgotten) for (const talk of [this.talk, ...this.phones.everyTalk()]) talk.knows = null; // the next message goes without it
 			this.messageHandler.sendHostMessage('ChatNotes', notes);
@@ -136,10 +136,7 @@ export class ChatService {
 		this.clientEmitter.on('ChatServerTick', (id, on) => this.servers.tick(id, on === true));
 		this.clientEmitter.on('ChatServerSignIn', (id) => void this.servers.signIn(id));
 		this.clientEmitter.on('ChatServerRemove', (id) => this.servers.remove(id));
-		this.clientEmitter.on('ChatAllow', (id, yes, always) => {
-			if (yes === true && always === true) this.froggiStore.setWebWithoutAsking(true);
-			this.talk.allow(id, yes === true);
-		});
+		this.clientEmitter.on('ChatAllow', (id, yes, always) => this.allow(this.talk, id, yes === true, always === true));
 		this.clientEmitter.on('ChatNotesRequest', () => void this.memory.all().then((notes) => this.messageHandler.sendHostMessage('ChatNotes', notes)));
 		this.clientEmitter.on('ChatNoteForget', (id) => void this.memory.forget(String(id)).catch((err) => this.log.warn('Could not forget a note:', err)));
 		for (const topic of ['SetMcpReadEnabled', 'SetMcpWriteEnabled'] as const) this.clientEmitter.on(topic, () => {
@@ -178,9 +175,6 @@ export class ChatService {
 	}
 
 	/** What the person calls it: "Claude". */
-	get aiName(): string {
-		return CHAT_AIS[this.ai].name;
-	}
 
 	/** What is picked for an AI, out of the models it has now. */
 	picked(ai: ChatAi, models: ChatModel[]): { model: string; effort: ChatEffort | '' } {
@@ -413,26 +407,20 @@ export class ChatService {
 		return file ? { file, picture: this.files.look(this.id!, name), large: this.files.look(this.id!, name, 'large') } : null;
 	}
 
-	/** The window's AI wants to look at the web. The person's Once or No counts for this whole answer, Always until they switch it off in Settings. */
-	private async mayUseWeb(step: string, what: string, signal: AbortSignal, always = false): Promise<boolean> {
-		if (this.froggiStore.getWebWithoutAsking()) return true;
-		if (this.talk.web && !(always && (await this.talk.web))) return this.talk.web;
-		return (this.talk.web = this.talk.askPerson({ server: 'The web', step, input: { what }, web: true }, signal));
-	}
-
-	/** null = the person said no. */
-	async searchWeb(question: string, signal: AbortSignal): Promise<string | null> {
-		if (!(await this.mayUseWeb('Search the web', question, signal))) return null;
-		const { ai, models } = this;
+	/** Who searches the web for a chat: its own AI and model, which don't need to think long for it. */
+	private searcher(ai: ChatAi, models: ChatModel[]) {
 		const { model } = this.picked(ai, models);
-		const found = await searchWeb(this.store, { ai, ...this.access(ai), model, effort: models.find((m) => m.id === model)?.efforts.find((e) => e === 'low') ?? '' }, question, signal);
-		this.talk.found += `\n${found}`;
-		return found;
+		return { ai, ...this.access(ai), model, effort: models.find((m) => m.id === model)?.efforts.find((e) => e === 'low') ?? ('' as const) };
 	}
 
-	/** null = the person said no. A link the AI made itself could carry words out of this chat: they see it first, also after a yes to something else. */
-	async pictureBehind(link: string, signal: AbortSignal) {
-		return (await this.mayUseWeb('Open a picture from the web', link, signal, !this.talk.named(link))) ? pictureBehind(link, signal) : null;
+	/** What the AI in that chat can do besides Froggi's tools. */
+	own = (talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }): OwnChat =>
+		ownChat(talk, this.store, () => this.froggiStore.getWebWithoutAsking(), () => this.searcher(uses().ai, uses().models));
+
+	/** What the person said to a question in that chat. */
+	allow(talk: Conversation, id: string, yes: boolean, always: boolean) {
+		if (yes && always && talk.asks(id)?.web) this.froggiStore.setWebWithoutAsking(true);
+		talk.allow(id, yes);
 	}
 
 	private pick(ai: ChatAi, model?: string, effort?: string) {

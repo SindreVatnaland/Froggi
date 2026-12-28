@@ -94,7 +94,7 @@ describe('what an AI app is told', () => {
 		const { McpServerService } = require('../../electron/services/mcp/mcpServerService');
 		const froggiStore = { getFroggiConfig: () => ({}), getMcpReadEnabled: () => true, getMcpWriteEnabled: () => write };
 		const client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
-		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, { caller, askedAt: 0, attached: () => null }).connect(a), client.connect(b)]);
+		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, { caller, askedAt: 0, attached: () => null, chat: caller === 'app' ? undefined : { ai: 'claude' } }).connect(a), client.connect(b)]);
 		return names(client);
 	};
 
@@ -104,16 +104,12 @@ describe('what an AI app is told', () => {
 		for (const name of ['submit_feature_request', 'submit_crash_report', 'correct_startgg_result', 'save_flow', 'delete_overlay']) expect(readOnly).not.toContain(name);
 	});
 
-	it('on a phone it has none that builds or changes overlays and automation, but runs sets and helps with OBS', async () => {
+	it('on a phone it has the same ones, but not the list of programs that are open on the computer', async () => {
 		const window = await handedOut(true), phone = await handedOut(true, 'phone');
-		const missing = window.filter((name) => !phone.includes(name));
 		expect(phone.filter((name) => !window.includes(name))).toEqual([]);
-		// Whatever changes one of these isn't there. What only looks, tries out or shows is.
-		const changes = /^(?!get_|list_|test_|show_|capture_|measure_|describe_).*(overlay|element|layer|scene_command|controller_command|scene_switch|flow|webhook|secret|asset_pack|inject|font)/;
-		expect(phone.filter((name) => changes.test(name))).toEqual(['obs_add_overlay_browser_source']);
-		expect(missing).toEqual(expect.arrayContaining(['save_flow', 'delete_flow', 'create_overlay', 'preview_overlay_options', 'undo_overlay_change', 'set_overlay_injection', 'add_scene_command', 'save_webhook', 'ask_for_secret', 'list_chats']));
-		expect(phone).toEqual(expect.arrayContaining(['correct_startgg_result', 'obs_enable_and_connect', 'submit_feature_request', 'list_overlays', 'get_flow', 'capture_overlay_screenshot', 'get_attached_file']));
-		expect((await handedOut(true, 'app')).filter((name) => /attached|_chat/.test(name))).toEqual([]);
+		expect(window.filter((name) => !phone.includes(name)).sort()).toEqual(['list_open_programs', 'set_game_program']);
+		expect(phone).toEqual(expect.arrayContaining(['create_overlay', 'save_flow', 'search_web', 'look_at_link', 'remember', 'list_chats', 'get_attached_file']));
+		expect((await handedOut(true, 'app')).filter((name) => /attached|_chat|search_web|look_at_link|remember|forget/.test(name))).toEqual([]);
 	});
 
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {

@@ -26,7 +26,7 @@ export const HOST_ONLY_TOPICS: string[] = [
 
 /** The chat from a phone. These stay in the list above: with the host password they take a way of their own, to that phone's
  *  own chat and never to the window's (messageHandler.fromDevice, chat/phoneChats.ts). */
-export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "ChatSend", "ChatStop", "ChatNew", "ChatPick"] satisfies (keyof MessageEvents)[];
+export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatAllow"] satisfies (keyof MessageEvents)[];
 
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */

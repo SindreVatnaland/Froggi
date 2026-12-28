@@ -6,7 +6,9 @@ import { createHash } from 'crypto';
 import { EventEmitter } from 'events';
 import type { ChatAi, ChatDevice, ChatMessage, ChatPhone, ChatStatus } from '../../frontend/src/lib/models/types/chat';
 import type { ChatEvent, ChatQuestion } from '../../electron/services/chat/engine';
+import { mcpContext } from '../../electron/services/mcp/mcpContext';
 import { McpTokens } from '../../electron/services/mcp/mcpTokens';
+import { fileOf } from '../../electron/services/mcp/tools/chats';
 import { SqliteOrm } from '../../electron/services/sqlite/initiSqlite';
 import { SqliteChats } from '../../electron/services/sqlite/sqliteChats';
 import { DeviceAccess } from '../../electron/utils/deviceAccess';
@@ -92,8 +94,8 @@ async function start(ready: ChatAi[] = ['claude', 'chatgpt'], mcpOn = true) {
 	folders.push(folder);
 	const tokens = new McpTokens(store as never);
 	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
-	const mcp = { on: mcpOn };
-	new ChatService(folder, app as never, Object.assign(new EventEmitter(), { webContents: new EventEmitter(), getMinimumSize: () => [800, 600] }) as never, log as never, store as never, client as never, handler, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on } as never, tokens, chats, local as never);
+	const mcp = { on: mcpOn }, settings = { web: false };
+	new ChatService(folder, app as never, Object.assign(new EventEmitter(), { webContents: new EventEmitter(), getMinimumSize: () => [800, 600] }) as never, log as never, store as never, client as never, handler, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on, getWebWithoutAsking: () => settings.web, setWebWithoutAsking: (on: boolean) => (settings.web = on) } as never, tokens, chats, local as never);
 	client.emit('ChatRequest');
 	await wait();
 
@@ -125,7 +127,7 @@ async function start(ready: ChatAi[] = ['claude', 'chatgpt'], mcpOn = true) {
 		await one.send({ ChatRequest: [] });
 		return one;
 	};
-	return { data, client, app, log, sent, tokens, chats, mcp, handler, page, phone, get window() { return view(window); } };
+	return { data, client, app, log, sent, tokens, chats, mcp, settings, handler, page, phone, get window() { return view(window); } };
 }
 const NOVA = 'a1'.repeat(16), KITE = 'b2'.repeat(16);
 const words = (messages: ChatMessage[]) => messages.map((m) => m.parts.map((p) => ('text' in p ? p.text : p.kind)).join(' '));
@@ -346,14 +348,14 @@ describe('every phone has a chat of its own', () => {
 		expect(asked).toHaveLength(2);
 	});
 
-	it('Froggi\'s own tools only: no added servers, no line about what is open', async () => {
+	it('its access to Froggi ends with the answer, and it hears nothing about what is open', async () => {
 		const froggi = await start();
 		const nova = await froggi.phone(NOVA, 'Nova');
 		await nova.send({ ChatSend: ['  Look  ', '[Open in Froggi: Secrets]', [{ name: 'a.png', path: '/etc/passwd', data: 'AAAA' }]] });
 		const [{ question }] = asked;
 		expect(question).toMatchObject({ text: 'Look', servers: [], phone: true, conversation: null });
 		expect(nova.sees.messages[0]).toEqual({ from: 'user', parts: [{ kind: 'text', text: 'Look' }] });
-		// Its access to Froggi is a phone's: no earlier chats, no files of the computer (mcp/tools/chats.ts).
+		// Its access to Froggi is a phone's: no files of the computer (mcp/tools/chats.ts).
 		expect([froggi.tokens.use(question.token), froggi.tokens.askerOf(question.token).caller, froggi.tokens.list()]).toEqual([true, 'phone', []]);
 		await answer(asked[0], 'Nice');
 		expect(froggi.tokens.use(question.token)).toBe(false);
@@ -362,6 +364,37 @@ describe('every phone has a chat of its own', () => {
 		expect(asked).toHaveLength(1);
 		await nova.send({ ChatSend: ['x'.repeat(50_000)] });
 		expect(asked[1].question.text).toHaveLength(20_000);
+	});
+
+	it('its AI can do what the one in the window can (user, 2026-12-28), and asks the person on that phone', async () => {
+		const froggi = await start();
+		const { servers, memory } = mcpContext.chatService!;
+		Object.defineProperty(servers, 'used', { get: () => true });
+		servers.ready = async () => {};
+		servers.forAi = () => [{ name: 'Home', prefix: 'home__', size: 10 }];
+		await memory.add('Plays Fox');
+		const nova = await froggi.phone(NOVA, 'Nova'), kite = await froggi.phone(KITE, 'Kite');
+		await nova.send({ ChatSend: ['Lamp on'] });
+		const { question } = asked[0], { signal } = new AbortController();
+		expect(question).toMatchObject({ servers: [{ name: 'Home' }], knows: expect.stringContaining('Plays Fox') });
+		const { chat } = froggi.tokens.askerOf(question.token);
+		const waits = (on = nova) => on.sees.messages.at(-1)?.parts.filter((p) => p.kind === 'ask') as Extract<ChatMessage['parts'][number], { kind: 'ask' }>[];
+		const step = chat!.askPerson({ server: 'Home', step: 'Turn on', input: { lamp: 'desk' } }, signal);
+		await wait(60);
+		expect(waits()).toMatchObject([{ server: 'Home', step: 'Turn on', state: 'open' }]);
+		expect(froggi.window.messages).toEqual([]); // only that phone sees it
+		await kite.send({ ChatAllow: [waits()[0].id, true] }); // and only that phone answers it
+		await wait(30);
+		expect(waits()[0].state).toBe('open');
+		await nova.send({ ChatAllow: [waits()[0].id, true, true] });
+		expect(await step).toBe(true);
+		expect(froggi.settings.web).toBe(false); // "Always" is only for the web
+		const link = chat!.pictureBehind('https://example.com/a.png', signal);
+		await wait(60);
+		await nova.send({ ChatAllow: [waits()[1].id, false] });
+		expect(await link).toBeNull();
+		const search = chat!.searchWeb('Versus screen', signal); // No counts for the whole answer
+		expect(await search).toBeNull();
 	});
 
 	describe('photos and files from a phone', () => {
@@ -384,6 +417,9 @@ describe('every phone has a chat of its own', () => {
 			expect(attached('image-2.jpg')!.picture).toBe(url('photo of OBS, 1600 wide')); // what the AI looks at is the large one, drawn anew
 			expect([attached('Game__1_.slp')!.read().toString(), attached('Game__1_.slp')!.picture]).toEqual(['every frame', undefined]);
 			expect(['run.exe', 'Game "1".slp', '../image.jpg', ''].map(attached)).toEqual([null, null, null, null]);
+			// An overlay can take it: it lies on the disk under its own name for a moment.
+			const { filePath } = fileOf(froggi.tokens.askerOf(question.token), 'image.jpg') as { filePath: string };
+			expect([path.basename(filePath), fs.readFileSync(filePath, 'utf8')]).toEqual(['image.jpg', 'photo of the TV, 1600 wide']);
 		});
 
 		it('without words too; only that phone\'s chat has them, until it ends', async () => {

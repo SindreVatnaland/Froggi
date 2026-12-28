@@ -95,7 +95,7 @@ export interface FlowGameState {
 	startgg: TournamentInfo | null;
 	/** The latest GameEnd webhook payload. */
 	lastGame: Record<string, unknown> | null;
-	obs: { scene: string | null; replayBuffer: boolean };
+	obs: { scene: string | null; replayBuffer: boolean; streaming: boolean; recording: boolean };
 	/** Win chance in percent (utils/winProbability.ts): this game (null when no game runs) and the set.
 	 *  Key 1 = Player 1's side, 2 = Player 2's side (doubles: teams). */
 	odds: {
@@ -194,7 +194,7 @@ export const SAMPLE_GAME_STATE: FlowGameState = {
 	minigame: { game: 'Bingo', me: 'Nova', friend: 'Kite', mine: 2, theirs: 1, goal: 3, unit: 'lines', round: 2, roundWinner: null },
 	startgg: { ...SAMPLE_TOURNAMENT, standings: SAMPLE_TOURNAMENT.standings.slice(0, 2), set: SAMPLE_TOURNAMENT.set && { ...SAMPLE_TOURNAMENT.set, earlier: SAMPLE_TOURNAMENT.set.earlier.slice(0, 1) } },
 	lastGame: { score: [1, 0], stage: { id: 8, name: "Yoshi's Story" }, mode: 'direct', gameEndMethod: 'game', lrasInitiatorIndex: null, timestamp: '2026-10-06T18:04:12.000Z' },
-	obs: { scene: 'Game', replayBuffer: true },
+	obs: { scene: 'Game', replayBuffer: true, streaming: true, recording: false },
 	odds: { game: { 1: 64, 2: 36 }, set: { 1: 82, 2: 18 }, secondsLeft: 214, stockSeconds: { avg: 38.5, min: 12.3, max: 71.0, count: 5 } },
 	replay: { file: '3f9a1c27b0e4' },
 	me: { rating: 1651.4, peakRating: 1723.8, rank: 'Platinum 2', winsToday: 7, lossesToday: 3, winRateToday: 70, winStreak: 4, bestWinStreak: 11 },

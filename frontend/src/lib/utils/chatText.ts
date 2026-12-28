@@ -4,6 +4,11 @@ import type { ChatPart } from '../models/types/chat';
 import type { Overlay } from '../models/types/overlay';
 import { PAGES, PHONE_PAGES, pageTitle } from './pages';
 
+/** The pages behind an overlay and behind a version to choose from in the chat, with example values while nobody plays. */
+export const previewPath = ({ overlayId, scene, background }: Extract<ChatPart, { kind: 'preview' }>) =>
+	`/obs/overlay/${encodeURIComponent(overlayId)}/preview?controls${scene ? `&scene=${encodeURIComponent(scene)}` : ''}${background ? `&bg=${encodeURIComponent(background)}` : ''}`;
+export const optionPath = (id: string) => `/obs/overlay/option/preview?controls&option=${encodeURIComponent(id)}`;
+
 /** What is open in Froggi, for the AI only: goes in front of each message. A title can come from someone else's
  *  overlay file, so it is quoted and short. */
 export function openPageLine(path: string, scene: LiveStatsScene, overlay?: Overlay, itemId?: string): string {

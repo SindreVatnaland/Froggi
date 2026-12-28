@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { fileOf } from './chats';
 import { mcpContext } from '../mcpContext';
-import type { McpCaller } from '../mcpTokens';
+import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import type { Flow, FlowNode } from '../../../../frontend/src/lib/models/types/flow';
 import { describe } from '../../../../frontend/src/lib/components/flows/flowOptions';
 import { flowNames, keyWords } from '../../../../frontend/src/lib/components/flows/keyText';
@@ -121,7 +121,7 @@ export function registerFlowReadTools(server: McpServer) {
 const filesOn = (flow?: Flow) =>
 	(flow?.nodes ?? []).flatMap((n) => (n.kind === 'action' && n.data.type === 'setHighlightVideo' ? [String(n.data.path ?? '').trim()] : [])).filter((p) => p && !templateKeys(p).length && !/^https?:/i.test(p) && !MEDIA_ID.test(p));
 
-export function registerFlowWriteTools(server: McpServer, caller: McpCaller = 'app') {
+export function registerFlowWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
 		'save_flow',
 		{
@@ -149,11 +149,12 @@ export function registerFlowWriteTools(server: McpServer, caller: McpCaller = 'a
 				nodes: flow.nodes.map((n) => ({ ...n, data: n.data.type === 'compare' ? { ...n.data, left: String(n.data.left ?? ''), right: String(n.data.right ?? '') } : mapValues(n.data, (value, field) => (/^keys?$/.test(field) && Array.isArray(value) ? value.join(', ') : value)) })),
 				edges: flow.edges.map((e, i) => ({ id: e.id || `e${i}-${e.source}-${e.target}`, source: e.source, target: e.target, ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}) })),
 			} as Flow;
-			const before = filesOn(mcpContext.flowService!.getFlow(id)), file = fileOf(caller, filesOn(full).find((p) => !before.includes(p)));
+			// What is attached to a chat is no file a card could show later.
+			const before = filesOn(mcpContext.flowService!.getFlow(id)), file = fileOf({ ...asker, attached: () => null }, filesOn(full).find((p) => !before.includes(p)));
 			if ('error' in file) return error(file.error);
 			for (const { data } of full.nodes)
 				if (data.type === 'overlayPicture' && data.overlay && !(await mcpContext.overlayStore!.getOverlayById(data.overlay))) return error(`Not saved: there is no overlay "${data.overlay}". list_overlays has their ids.`);
-			const result = await mcpContext.flowService!.saveFlow(full, caller === 'phone');
+			const result = await mcpContext.flowService!.saveFlow(full, asker.caller === 'phone');
 			if (!result.ok) return error(`Not saved: ${result.problems.join('; ')}`);
 			const requests = webRequests(result.flow);
 			const missing = secretNeeds(requests, mcpContext.secretService?.list() ?? []).map(needWords);

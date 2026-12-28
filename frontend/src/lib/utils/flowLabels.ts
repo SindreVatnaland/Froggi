@@ -210,6 +210,8 @@ const ROWS: Row[] = [
 	['scene', 'Froggi and OBS', "Froggi's scene", undefined, 'waitingForDolphin, menu, inGame, postGame, postSet, rankChange or strikePhase'],
 	['obs.scene', 'Froggi and OBS', 'OBS scene'],
 	['obs.replayBuffer', 'Froggi and OBS', 'Is the replay buffer on'],
+	['obs.streaming', 'Froggi and OBS', 'Is OBS streaming'],
+	['obs.recording', 'Froggi and OBS', 'Is OBS recording'],
 	['replay.file', 'Froggi and OBS', "This game's replay", undefined, 'For a list the Highlight Replay element plays'],
 	['links.tailscale', 'Froggi and OBS', 'Tailscale address'],
 	['links.ngrok', 'Froggi and OBS', 'ngrok address'],

@@ -271,7 +271,7 @@ export interface MessageEvents {
 	DeviceGone: (device: string) => void;
 	/** Inside Electron: what a phone with the host password wants from its own chat (DEVICE_CHAT_TOPICS); no topic = only how it stands.
 	 *  `device` = its connection, `phone` = the same for all of its pages (deviceAccess.ts). */
-	ChatFromPhone: (device: string, phone: string, topic?: string, value?: unknown, files?: unknown) => void;
+	ChatFromPhone: (device: string, phone: string, topic?: string, ...said: unknown[]) => void;
 	/** Inside Electron: there is another host password from now on. */
 	PasswordChanged: () => void;
 	/** Host (Edit set): swap Player/Team 1 ↔ 2 for the set, or the two players inside Team 1 / Team 2. */

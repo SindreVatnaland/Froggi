@@ -23,10 +23,17 @@ export interface ObsConnection {
         outputActive: boolean,
         outputState: string,
     } | undefined,
+    /** What OBS sent and recorded when it last said so: ElectronObsStore.getLive knows whether that still counts. */
+    live?: ObsLive,
     state: ConnectionState,
     port?: string,
     /** When Froggi last connected to OBS (ISO) — set = OBS has been set up; not connected now usually just means OBS is closed. */
     lastConnectedAt?: string,
+}
+
+export interface ObsLive {
+    streaming: boolean,
+    recording: boolean,
 }
 
 export interface ObsScenes {
