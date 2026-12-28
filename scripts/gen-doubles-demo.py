@@ -9,6 +9,8 @@ from demo_overlay_lib import *  # noqa: F401,F403
 
 STOCKS = {'t1p1': 'Player 1 Stock {}', 't2p1': 'Player 2 Stock {}', 't1p2': 'Team 1 Player 2 Stock {}', 't2p2': 'Team 2 Player 2 Stock {}'}
 OUT = {s: [{name.format(1): 2}, *RUNNING] for s, name in STOCKS.items()}
+NOT_OUT = {s: [{name.format(1): 1, 'Game Running': 2}, {name.format(1): 1, 'Game Paused': 2}] for s, name in STOCKS.items()}
+SAMPLE = {1: 'Red', 2: 'Blue'}  # the color on top in the editor and the previews, where all of them show
 POP_AWAY = anim('scale', 420, 'cubicOut', start=2.2)
 SETTLED = 420      # ms: the last stock has popped away, or the bar under the game is up. Then what follows it comes
 NEXT = after(200)  # for words in the place of others that are still leaving
@@ -17,19 +19,20 @@ def doubles(file, overlay_id, title, ratio, col, cam):
     random.seed(11)
     half, middle, edge, strip, score = (512 - col) // 2, col // 2, 4, 14, 32
     rise = lambda w, h: dict(vis=RUNNING, vis_in=move(420, w, h, dy=200, delay=120), vis_out=move(220, w, h, dy=200, easing='cubicIn'))
-    cams, veils, names, numbers, icons, plates, won, tints, edges, live, tags, lines = ([] for _ in range(12))
+    cams, ghosts, names, numbers, plates, won, tints, edges, live, tags, lines = ([] for _ in range(11))
     bar = [box(col, 268, 512 - col, 20, INK, **rise(512 - col, 20))]
     for team in (1, 2):
         top = team == 1
         pair = (f't{team}p1', f't{team}p2')
         at = lambda y, h: y if top else 288 - y - h
         cam_y, edge_y, strip_y, score_y = at(0, cam), at(cam, edge), at(cam + edge, strip), at(cam + edge + strip, score)
-        in_color = lambda x, y, w, h, shade, **more: [box(x, y, w, h, color[shade], **{**more, 'vis': on(f'Team {team} {name}') + more.get('vis', [])}) for name, color in TEAM_COLORS.items()]
+        in_color = lambda x, y, w, h, shade, **more: [box(x, y, w, h, color[shade], **{**more, 'vis': on(f'Team {team} {name}') + more.get('vis', [])}) for name, color in sorted(TEAM_COLORS.items(), key=lambda c: c[0] == SAMPLE[team])]
         # The camera's spot, with the team's two characters until there is a camera
         for i, s in enumerate(pair):
             x = i * middle
-            cams.append(closeup('InGamePlayer1Character', i + 1, x, cam_y, middle, cam, slot=s, react_to=react(animation=move(380, middle, cam, dy=40))))
-            veils.append(box(x, cam_y, middle, cam, '#2a0714c8', vis=OUT[s], vis_in=after(SETTLED, anim('fade', 300)), data={'playerSlot': s}))
+            who = lambda **more: closeup('InGamePlayer1Character', i + 1, x, cam_y, middle, cam, slot=s, react_to=react(animation=move(380, middle, cam, dy=40)), **more)
+            cams.append(who(vis=NOT_OUT[s], vis_in=anim('fade', 300), vis_out=after(SETTLED, anim('fade', 300))))
+            ghosts.append(who(opacity=0.22))  # what stays of a player who is out
         tints += [box(0, cam_y, col, cam, NIGHT)] + in_color(0, cam_y, col, cam, 1)
         lines.append(box(middle, cam_y, 1, cam, INK, data={'playerSlot': pair[1]}))
         # Each player's own name over their character, and the score between the two
@@ -38,9 +41,6 @@ def doubles(file, overlay_id, title, ratio, col, cam):
         won.append(box(0, strip_y, col, strip, YELLOW, vis=[*on(f'Post Game Player {team} Win'), *NOT_RUNNING], vis_in=move(420, col, strip, dx=-col * 3.75, delay=KNOWN), vis_out=anim('fade', 200)))
         plates += [box(0, strip_y, col, strip, CREAM), box(middle - 18, score_y, 36, score, YELLOW)]
         numbers.append(said(f'CurrentSetGameRecentPlayer{team}Score', middle - 18, score_y - 5, 36, score + 12, slot=pair[0], font=NAMES, color=INK, react_to=react(when='increase', animation=STAMP)))
-        for i, s in enumerate(pair):
-            x = (middle - 18) // 2 if i == 0 else col - (middle - 18) // 2
-            icons.append(el('InGamePlayer1Character', x - 12, score_y + 4, 24, 24, slot=s, fit='contain', data={'assetPack': 'builtin-stock'}, react_to=react(animation=STAMP)))
         # Along the bottom of the game: stocks, percent and name of a player on one center
         left = col if top else 512 - half
         bar += in_color(left, 268, half, edge, 0, **rise(half, edge))
@@ -64,13 +64,13 @@ def doubles(file, overlay_id, title, ratio, col, cam):
         said('InGameTimerSeconds', middle + 4, 129, 32, 24, align=LEFT, **big, **game),
         text('Best of', 4, 132, middle + 17, 24, align=RIGHT, **big, **pause), said('MatchBestOf', middle + 25, 132, 24, 24, align=LEFT, **big, **pause),
     ]
-    save(file, overlay_id, title, f'Doubles for a {ratio} game on the right of a 16:9 stream. Per team: a camera, both names, the score and both characters. Along the bottom of the game: percent, stocks and names, teams side by side. '
+    save(file, overlay_id, title, f'Doubles for a {ratio} game on the right of a 16:9 stream. Per team: a camera or both characters, both names and the score. Along the bottom of the game: percent, stocks and names, teams side by side. '
          f'Place your cameras ({col * 15 // 4} x {cam * 15 // 4} at 1080p) above this overlay in OBS; without one, the two characters fill the spot. '
          'Made for a game without its own percents: if yours shows them, delete the layers "Percent and stocks", "Names under the game" and "Bar under the game".',
          inGame=scene(
-             layer('Score', *numbers), layer('Names of the players', *names), layer('Characters beside the score', *icons), layer('Clock, round and length', *middle_words),
+             layer('Score', *numbers), layer('Names of the players', *names), layer('Clock, round and length', *middle_words),
              layer('Percent and stocks', *live), layer('Names under the game', *tags), layer('Bar under the game', *bar),
-             layer('Out of stocks', *veils), layer('Between the characters', *lines), layer('Characters, or your cameras on top', *cams), layer('Winner of the game', *won),
+             layer('Between the characters', *lines), layer('Characters, or your cameras on top', *cams), layer('Who is out of stocks', *ghosts), layer('Winner of the game', *won),
              layer('Team colors', *edges), layer('Plates', *plates), layer('Behind the characters', *tints), layer('Column', box(0, 0, col, 288, INK)),
              into=anim('fly', 420, 'cubicOut', x=-320), out=anim('fade', 200, 'sineIn'), stagger=30))
 
