@@ -228,7 +228,7 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`stageBehind\`: true | false, on the elements that draw a game (2101, 3200, 3201, 3202, 9019): the stage's own picture, blurred and
   dark, fills the box behind the drawn game. On for new elements, off for those made before it existed.
 - \`font\`: { family, src }. Leave it at "default" = the scene font, so the user changes all of it with one choice; a new overlay's scenes
-  have "Roboto Bold Italic", good for numbers over a game. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
+  have "Roboto Bold Italic", the standard for everything: names and words as much as numbers. Another one only when the person asks. family = a built-in ("default", "Melee", "Ultimate", "Roboto", "sans-serif", …) or, for a custom font, src = a file from add_overlay_font (family is set by the tools). \`image\`: { name, src, objectFit }.
 - \`percent\`: { startColor, endColor } — for percent elements, the text color interpolates from
   startColor (0%) toward endColor as the value rises. Default reddens (#ffffff → #6f1622).
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.

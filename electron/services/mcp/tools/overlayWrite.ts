@@ -479,7 +479,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 				font: z.object({
 					family: z.string().optional().describe(`Built-in: ${'"default" | "sans-serif" | "Melee" | "Ultimate" | "A-OTF Folk Pro M" | "Roboto" | "Roboto Bold Italic" | "Wix"'}. For a custom font just pass src (from add_overlay_font) — family is set for you`),
 					src: z.string().optional().describe('Custom font filename uploaded under the overlay; omit/empty for the default font'),
-				}).optional().describe('Scene default font — applies to text elements that use the scene font'),
+				}).optional().describe('Scene default font — applies to text elements that use the scene font. Leave it out: a new overlay has "Roboto Bold Italic", for names and words as well as numbers. Another one only when the person asks'),
 				background: z.object({
 					type: z.enum(BACKGROUND_TYPES).optional().describe('None | Color | Image | Custom Image | In Game Stage Image | Post Game Stage Image'),
 					color: z.string().optional().describe('CSS color, used when type=Color'),

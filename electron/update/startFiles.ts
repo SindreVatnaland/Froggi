@@ -34,12 +34,12 @@ export function writeNotes(folder: string, change: Partial<StartNotes>): void {
 	}
 }
 
-/** Whether this person gets betas: the switch in the settings. When those can't be read, whoever has a beta does. */
+/** Whether this person gets betas: the switch in the settings. Without an answer there, whoever has a beta does. */
 export function wantsBetas(folder: string, version: string): boolean {
 	try {
-		return Boolean(JSON.parse(fs.readFileSync(path.join(folder, 'config.json'), 'utf8'))?.settings?.froggi?.betaOptIn);
-	} catch (err) {
-		return (err as NodeJS.ErrnoException).code !== 'ENOENT' && version.includes('-');
+		return Boolean(JSON.parse(fs.readFileSync(path.join(folder, 'config.json'), 'utf8'))?.settings?.froggi?.betaOptIn ?? version.includes('-'));
+	} catch {
+		return version.includes('-');
 	}
 }
 

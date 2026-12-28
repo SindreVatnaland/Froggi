@@ -68,8 +68,8 @@ try {
 
 	const brokenSettings = putAsideBrokenSettings(app.getPath('userData'));
 	const store = new Store(migrateStore(log));
-	// Which versions this person gets was in there too.
-	if (brokenSettings && app.getVersion().includes('-')) store.set('settings.froggi.betaOptIn', true);
+	// Whoever downloaded a beta gets the next ones too, until they turn the switch off. Without this a beta said "Up to date" for ever.
+	if (store.get('settings.froggi.betaOptIn') === undefined && app.getVersion().includes('-')) store.set('settings.froggi.betaOptIn', true);
 
 	const slpParser = new SlpParser();
 	const slpStream = new SlpStream();

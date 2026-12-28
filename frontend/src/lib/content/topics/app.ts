@@ -154,7 +154,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'When Froggi starts, a small window looks for one. "Update" gets it, installs it and opens Froggi again. "Not now" opens the version you have',
 					'While Froggi is open, the version in the left bar becomes a button: Update, then Install. Settings has the same button in the row "Version"',
-					'Betas come more often: Settings → "Get beta releases"',
+					'Betas come more often: Settings → "Get beta releases". It is on by itself when you downloaded a beta. Up to beta.109 it has to be turned on, and Froggi started again, or no newer beta is offered',
 					'Without internet, or when no answer comes, Froggi opens by itself after a few seconds',
 				],
 			},
@@ -179,8 +179,12 @@ export const appTopics: ContentTopic[] = [
 				text: '"Froggi started with new settings": the settings file could not be read. Froggi put it aside in its folder as config.broken with the date. Overlays and game history are in other files and are still there.',
 			},
 			{
-				type: 'note',
-				text: 'On Linux, Froggi can only update itself when it was started from the AppImage.',
+				type: 'list',
+				text: 'On Linux (also a Steam Deck) Froggi is one file, the AppImage. There is nothing to install:',
+				items: [
+					'Put it in a folder where it can stay, allow it to run (right-click → Properties → Permissions → "Is executable") and start that file. Froggi can only update itself when it was started from it',
+					'Give it a name without a version number, like Froggi.AppImage. With the number in it, every update gives it a new name, and a shortcut to it stops working',
+				],
 			},
 		],
 	},

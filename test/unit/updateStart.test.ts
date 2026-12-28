@@ -70,12 +70,13 @@ describe('settings', () => {
 		expect(fs.readdirSync(folder)).toEqual(['config.json']);
 	});
 
-	test('betas: the switch, and without readable settings the version', () => {
-		expect(wantsBetas(folder, '2.0.0-beta.107')).toBe(false);
-		fs.writeFileSync(file(), '{"settings":{"froggi":{"betaOptIn":true}}}');
-		expect(wantsBetas(folder, '2.0.0')).toBe(true);
-		fs.writeFileSync(file(), '{"set');
-		expect([wantsBetas(folder, '2.0.0-beta.107'), wantsBetas(folder, '2.0.0')]).toEqual([true, false]);
+	test('betas: the switch, and whoever never touched it gets them with a beta', () => {
+		const wanted = () => ['2.0.0-beta.107', '2.0.0'].map((version) => wantsBetas(folder, version));
+		expect(wanted()).toEqual([true, false]);
+		for (const [settings, says] of [['{"settings":{"froggi":{}}}', [true, false]], ['{"set', [true, false]], ['{"settings":{"froggi":{"betaOptIn":true}}}', [true, true]], ['{"settings":{"froggi":{"betaOptIn":false}}}', [false, false]]] as const) {
+			fs.writeFileSync(file(), settings);
+			expect(wanted()).toEqual(says);
+		}
 	});
 });
 
