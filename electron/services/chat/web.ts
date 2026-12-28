@@ -72,7 +72,8 @@ export interface OwnChat {
 
 /** `always` = the switch in Settings, `asked` = the AI and model that chat uses now. */
 export function ownChat(talk: Conversation, store: Store, always: () => boolean, asked: () => AskedAi, may: OwnChat['may'] = () => true): OwnChat {
-	const askPerson = (step: StepToAllow, signal: AbortSignal) => talk.askPerson(step, signal);
+	/** The switch can be turned off while the question waits. */
+	const askPerson = async (step: StepToAllow, signal: AbortSignal) => (await talk.askPerson(step, signal)) && may(step.web ? 'web' : 'servers');
 	/** The person's Once or No counts for this whole answer, Always until they switch it off in Settings. */
 	const mayUse = async (step: string, what: string, signal: AbortSignal, shown = false): Promise<boolean> => {
 		if (always()) return true;

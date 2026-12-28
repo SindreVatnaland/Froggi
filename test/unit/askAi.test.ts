@@ -269,7 +269,7 @@ describe('the flow waits for the AI', () => {
 		const service = new FlowService(log, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]) } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
 		service.stateTokens = () => ({}) as never;
 		const asked: string[] = [];
-		mcpContext.chatService = { mayUse: (phone: string) => phone === 'friend', askForFlow: async (question: string) => (asked.push(question), { line: 'Go!' }) } as never;
+		mcpContext.chatService = { mayUse: (phone: string) => phone === 'friend', isWithout: (phone: string, ability: string) => phone === 'without OBS' && ability === 'obs', askForFlow: async (question: string) => (asked.push(question), { line: 'Go!' }) } as never;
 		const flow = JSON.parse(JSON.stringify(flowWith(card({ fields: [FIELDS[0]] })))) as Flow;
 		const wait = () => new Promise((resolve) => setTimeout(resolve, 5));
 		const save = async (next: Flow, device?: string) => (heard.FlowSave(next, device), await wait(), service.getFlow('f')!.enabled);
@@ -287,6 +287,11 @@ describe('the flow waits for the AI', () => {
 		expect(asked).toEqual([]);
 		expect(await test('friend')).toBe('line: Go!');
 		expect(await test()).toBe('line: Go!');
+		// OBS is switched off for that phone in Settings: its Test leaves OBS alone, the other cards run.
+		await save({ ...flow, nodes: [flow.nodes[0], { id: 'scene', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'obsScene', sceneName: 'Break' } }, { id: 'line', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'log', message: 'Hi' } }], edges: [{ id: 'a', source: flow.nodes[0].id, target: 'scene' }, { id: 'b', source: flow.nodes[0].id, target: 'line' }] } as unknown as Flow);
+		expect(await test('without OBS')).toBe('OBS is switched off for this phone');
+		expect((sent.at(-1)![1] as { results: { ok: boolean }[] }).results.map((r) => r.ok)).toEqual([false, true]);
+		await save(flow);
 		// "Test" runs the cards along the lines, not in the order they were added.
 		await save({ ...flow, nodes: [flow.nodes[0], flow.nodes[2], flow.nodes[1], flow.nodes[3]] });
 		heard.FlowTest('f');

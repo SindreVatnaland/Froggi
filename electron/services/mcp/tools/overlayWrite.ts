@@ -7,7 +7,7 @@ import { fileOf } from './chats';
 import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
-import { getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
+import { CHARACTERS, getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
 import { BACKEND_PORT, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
 import { elementName } from '../../../../frontend/src/lib/utils/elementKind';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
@@ -64,13 +64,24 @@ const gridPositionSchema = z.object({
 });
 
 const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
+/** From this width on (grid columns) a character is one to look at; a stock icon is 14 to 24. */
+const BIG_CHARACTER = 40;
+const ON_THE_RIGHT = new Set<number>([CustomElement.InGamePlayer2Character, CustomElement.StrikePlayer2Character, CustomElement.StrikePlayer2PartnerCharacter]);
 /** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
  *  `in`) can't leave the editor with an undefined animation slot. */
-const newPayload = (payload: unknown, elementId: number, itemId: string): ElementPayload => {
+const newPayload = (payload: unknown, elementId: number, itemId: string, width = BIG_CHARACTER): ElementPayload => {
 	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
+	// The standard for AIs (user, 2026-12-28): a big character is the render that looks at the other player, as a close-up.
+	if (CHARACTERS.has(elementId) && !merged.assetPack && width >= BIG_CHARACTER)
+		merged.assetPack = (merged.playerSlot ? merged.playerSlot.startsWith('t2') : ON_THE_RIGHT.has(elementId)) ? 'builtin-render-right' : 'builtin-render-left';
 	merged.font = withCustomFontFamily(merged.font, itemId);
 	return merged;
 };
+
+/** Models that build from a drawing took the whole body for a versus screen. They may, but hear what the standard is. */
+const wholeBodies = (items: { elementId: number; payload: ElementPayload }[]) =>
+	items.some(({ elementId, payload }) => CHARACTERS.has(elementId) && payload.image?.objectFit === 'contain' && !/stock|portrait/.test(payload.assetPack ?? 'stock'))
+	&& { note: 'You chose the whole body ("contain") for a character. The standard is the close-up: update_overlay_element with {"image":{"objectFit":"crop"}}, unless the person asked for the whole body or drew one with legs.' };
 
 export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
@@ -100,7 +111,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 				}),
 				add: add.map((e) => {
 					const id = newId();
-					return { ...e, id, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id) };
+					return { ...e, id, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id, e.position?.w) };
 				}),
 			}));
 			try {
@@ -366,11 +377,11 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
 
 			const itemId = newId();
-			const merged = newPayload(payload, elementId, itemId);
+			const merged = newPayload(payload, elementId, itemId, position?.w);
 			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, layerIndex, elementId as CustomElement, merged, itemId, position);
 			if (!afterScene) return error(`Failed to add element — ${refused()}`);
 
-			return text({ ok: true, addedItemId: afterScene.layers[layerIndex]?.items.at(-1)?.id });
+			return text({ ok: true, addedItemId: afterScene.layers[layerIndex]?.items.at(-1)?.id, ...wholeBodies([{ elementId, payload: merged }]) });
 		},
 	);
 
@@ -396,7 +407,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 
 			const items = elements.map((e) => {
 				const id = newId();
-				return { id, layerIndex: e.layerIndex ?? 0, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id), position: e.position };
+				return { id, layerIndex: e.layerIndex ?? 0, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id, e.position?.w), position: e.position };
 			});
 			const missing = items.find((it) => !sceneBefore.layers[it.layerIndex]);
 			if (missing) return error(`No layer at index ${missing.layerIndex} in "${statsScene}"`);
@@ -404,7 +415,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items);
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
-			return text({ ok: true, addedItemIds: result.addedIds });
+			return text({ ok: true, addedItemIds: result.addedIds, ...wholeBodies(items) });
 		},
 	);
 

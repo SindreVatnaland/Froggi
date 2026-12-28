@@ -20,7 +20,7 @@ describe('a file for an overlay from a browser on another computer', () => {
 		send('My Logo.PNG', Buffer.from('picture'));
 		expect(files()).toEqual(['public/custom/a1/image/logo-x1.png']);
 		expect(fs.readFileSync(path.join(folder, files()[0]), 'utf8')).toBe('picture');
-		expect(sent).toEqual([['ImportCustomFileComplete', 'logo-x1.png']]);
+		expect(sent).toEqual([['ImportCustomFileComplete', 'logo-x1.png', 'a1']]);
 		expect(mockOpen).not.toHaveBeenCalled();
 	});
 

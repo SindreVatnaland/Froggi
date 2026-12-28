@@ -195,7 +195,7 @@ Every element lives in one cell of a square (1:1) CSS grid. The element fills it
 - **Text & images** scale to fill the box on whichever axis is limiting, then align inside it.
   Alignment is \`data.class.alignment\` — a flex utility class (default \`justify-center\`; also
   \`justify-start\`/\`justify-end\` horizontal, and vertical via \`items-start\`/\`items-center\`/\`items-end\`).
-- **Images** honor \`data.image.objectFit\` (\`contain\` = fit whole image inside box, default;
+- **Images** honor \`data.image.objectFit\` (\`contain\` = fit whole image inside box, default; a Character starts with \`crop\`, see "Character images";
   \`cover\` = fill box, crop overflow).
 - **Text width:** make the grid box wide enough for the longest expected string. Text is sized to
   the box, so if the box only fits the current value the text will visibly resize as the value's
@@ -298,7 +298,8 @@ payload \`assetPack\` = a pack id from list_asset_packs: "builtin-stock" (defaul
 art per character + skin). The image follows the player's character AND skin automatically.
 \`data.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
 equally big; use it for renders on player plates (a wide box shows more at the sides, a tall one more
-of the body, or a small character larger; make it at least 0.55 times as wide as high). "contain" = the whole picture. The user moves a frame under Asset packs, you suggest
+of the body, or a small character larger; make it at least 0.55 times as wide as high). That is the standard, also when you leave it out. "contain" = the whole body, feet and all: only when they ask for it.
+What they are like: list_asset_packs shows every pack both ways. In somebody's drawing a head on shoulders means "crop", a figure with legs "contain". The user moves a frame under Asset packs, you suggest
 one with suggest_asset_pack_close_ups. The "builtin-" packs never change: other pictures or frames go into a copy
 (create_asset_pack with fromPackId), and the element gets the copy's id. The older
 CharacterIcon (6220/6230/6210) and CharacterRender (2003/2004…) elements still render but are legacy.
@@ -514,8 +515,8 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   both; consistent per-player colors (port/team color accents).
 - **Hierarchy.** Percent biggest, then stocks, then name/tag, then small extras (rating, rank icon,
   score). Timer medium. Demo HUD sizes: percent 92×36, stock icons 16×16, radar 92×66.
-- **Characters** big = a close-up (image.objectFit "crop", builtin-render-left for Player 1, -right for Player 2, so they look at each
-  other), in a box 0.8 to 1.4 times as wide as high and as wide as the plate behind it, or an arm ends in the air.
+- **Characters** big = leave assetPack and image.objectFit out: one at least 40 columns wide is then the render that looks at the other
+  player (builtin-render-left for Player 1, -right for Player 2) as a close-up. In a box 0.8 to 1.4 times as wide as high and as wide as the plate behind it, or an arm ends in the air.
 - **Readability over gameplay.** High contrast; a translucent dark backing box (CustomBox,
   "#00000080", rounded) behind text that sits over the stage; one font family per overlay (scene font);
   text boxes sized for the longest value.

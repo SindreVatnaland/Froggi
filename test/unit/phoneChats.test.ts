@@ -456,9 +456,27 @@ describe('every phone has a chat of its own', () => {
 		await nova.send({ ChatSend: ['And now?'] });
 		expect(asked[1].question.without).toEqual(['build', 'results']);
 
-		froggi.client.emit('ChatAccessSwitch', id, 'build', true);
-		froggi.client.emit('ChatAccessSwitch', id, 'results', true);
+		// taken away: the buttons stay as they were, and so does the chat when it is allowed again
+		froggi.client.emit('ChatAccessTake', id);
+		expect([await press(nova), chat!.may('build')]).toEqual([['ObsProcessRefresh', 'FlowsRequest'], false]);
+		await nova.send({ ChatAccessAsk: ['Nova'] });
+		const again = froggi.window.devices.find((d) => d.name === 'Nova')!.id;
+		froggi.client.emit('ChatAccessAnswer', again, true);
+		expect(froggi.window.devices.find((d) => d.id === again)!.without).toEqual(['build', 'results']);
+		froggi.client.emit('ChatAccessSwitch', again, 'build', true);
+		froggi.client.emit('ChatAccessSwitch', again, 'results', true);
 		expect([await press(nova), chat!.may('build')]).toEqual([all, true]);
+	});
+
+	it('a yes to a question that was still open counts only while the switch is on', async () => {
+		const froggi = await start(), nova = await froggi.phone(NOVA, 'Nova'), { signal } = new AbortController();
+		await nova.send({ ChatSend: ['Look it up'] });
+		const { chat } = froggi.tokens.askerOf(asked[0].question.token), found = chat!.searchWeb('Versus screen', signal);
+		await wait(60);
+		froggi.client.emit('ChatAccessSwitch', froggi.window.devices[0].id, 'web', false);
+		await nova.send({ ChatAllow: [nova.sees.messages.at(-1)!.parts.flatMap((p) => (p.kind === 'ask' && p.state === 'open' ? [p.id] : []))[0], true, false] });
+		expect(await found).toBeNull();
+		expect(asked).toHaveLength(1);
 	});
 
 	describe('photos and files from a phone', () => {

@@ -326,7 +326,7 @@
 			</div>
 			{#each $chatDevices as { id, name, since: allowed, without = [] } (id)}
 				{#if allowed}
-					<details>
+					<details class="phone">
 						<summary class="row"><span class="grow"><b>{name}</b><span class="note">{without.length ? `Without: ${without.map((ability) => PHONE_ABILITIES[ability]).join(', ')}` : `May use the chat since ${since(allowed)}`}</span></span><ChevronDown size={16} /></summary>
 						{#each Object.entries(PHONE_ABILITIES) as [ability, words] (ability)}
 							<label class="row">
@@ -402,6 +402,8 @@
 	.first { margin-top: 0; }
 	.token { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 	.token .field { flex: 1 1 11rem; }
-	details { border-top: 1px solid var(--line-color); }
+	details,
+	details + .row { border-top: 1px solid var(--line-color); }
+	.phone > :not(summary) { min-height: 2.75rem; padding-block: 0.375rem; padding-left: 2rem; }
 	summary:hover { background: var(--tint-color); }
 </style>

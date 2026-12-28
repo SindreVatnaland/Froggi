@@ -437,7 +437,7 @@ export class FlowService {
 			this.setAddresses({ ...this.addresses, [card]: newToken() });
 			this.messageHandler.sendMessage('FlowAddresses', this.addresses);
 		});
-		this.clientEmitter.on('FlowTest', (id, device) => void this.testFlow(id, this.mayAsk(device)));
+		this.clientEmitter.on('FlowTest', (id, device) => void this.testFlow(id, this.mayAsk(device), !device || !mcpContext.chatService?.isWithout(device, 'obs')));
 		this.clientEmitter.on('FolderChoose', async (current) => {
 			const { filePaths } = await dialog.showOpenDialog(this.mainWindow, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || app.getPath('pictures') });
 			this.messageHandler.sendHostMessage('FolderChosen', filePaths[0] ?? null);
@@ -689,7 +689,7 @@ export class FlowService {
 
 	/** Run every action once (trigger + conditions skipped) with example trigger keys and the real game
 	 *  state, and report each result to the editor. */
-	async testFlow(id: string, mayAsk = true) {
+	async testFlow(id: string, mayAsk = true, mayObs = true) {
 		const flow = this.getFlow(id);
 		if (!flow) return;
 		const live = this.liveTokens(), event = this.exampleEvent(flow);
@@ -706,6 +706,7 @@ export class FlowService {
 			if (notRun.has(card)) continue;
 			try {
 				if (action.type === 'askAi' && !mayAsk) throw new Error('Test it at the computer');
+				if (action.type.startsWith('obs') && !mayObs) throw new Error('OBS is switched off for this phone');
 				results.push({ action: action.type, ok: true, detail: (await this.runAction(flow, action, event)) ?? 'Done' });
 			} catch (err) {
 				const secret = err instanceof NotAllowed && err.secret && isReal(action, err.secret) ? err.secret : undefined;

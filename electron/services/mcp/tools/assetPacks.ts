@@ -4,7 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import { fileOf } from './chats';
-import { closeUpSheet, ON_A_SHEET } from '../../../utils/closeUpSheet';
+import { closeUpSheet, ON_A_SHEET, OWN_PACKS_SHOWN, packsSheet } from '../../../utils/closeUpSheet';
 import { overlayPicture } from '../../../utils/overlayPicture';
 import { asSuggested, BUILTIN_ASSET_PACKS, CROP_RATIO, framedSkin, resolvePack, type Crop } from '../../../../frontend/src/lib/models/types/assetPack';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
@@ -28,12 +28,14 @@ const FRAME = `A frame is [middle, bottom, height] in the pixels of the picture 
 const frames = <T extends z.ZodTypeAny>(closeUp: T) => z.array(z.object({ characterId: z.number().int().min(0).max(25), closeUp })).min(1).max(ON_A_SHEET);
 const frame = z.tuple([z.number(), z.number(), z.number().positive()]);
 
-/** Some of a pack's characters as a picture the AI can look at: as they are, or as it suggests them. */
-const sheetOf = async (packId: string, characterIds: number[], suggested = false) => {
-	const packs = mcpContext.assetPackService!.getPacks();
-	const { page, width, height } = suggested ? closeUpSheet(packs.map(asSuggested), packId, characterIds, 'As you suggest it') : closeUpSheet(packs, packId, characterIds);
+const photo = async ({ page, width, height }: ReturnType<typeof packsSheet>) => {
 	const { png } = await overlayPicture(page, { width, height }, { longSide: Math.max(width, height) });
 	return { type: 'image' as const, data: nativeImage.createFromBuffer(png).toJPEG(90).toString('base64'), mimeType: 'image/jpeg' }; // a third of the PNG
+};
+/** Some of a pack's characters as a picture the AI can look at: as they are, or as it suggests them. */
+const sheetOf = (packId: string, characterIds: number[], suggested = false) => {
+	const packs = mcpContext.assetPackService!.getPacks();
+	return photo(suggested ? closeUpSheet(packs.map(asSuggested), packId, characterIds, 'As you suggest it') : closeUpSheet(packs, packId, characterIds));
 };
 
 /** Which of the person's overlays show a pack, and how many of their Character elements show the whole picture instead of the close-up. */
@@ -63,12 +65,12 @@ export function registerAssetPackReadTools(server: McpServer) {
 	server.registerTool(
 		'list_asset_packs',
 		{
-			description: 'Character asset packs: sets of character images (one per Melee character per skin/costume) used by the "Character" overlay elements (InGamePlayer1Character 6225, InGamePlayer2Character 6235, InGameCurrentPlayerCharacter 6215 — set payload.assetPack to a pack id). Built-in packs: stock icons (default), portraits, renders left/right; nobody can change those, only a copy (create_asset_pack with fromPackId). Custom packs are made on Froggi → Stream → Overlays → Asset packs. Returns each pack with how many of the ' + TOTAL_SLOTS + ' character/skin slots are filled.',
+			description: 'Character asset packs: sets of character images (one per Melee character per skin/costume) used by the "Character" overlay elements (InGamePlayer1Character 6225, InGamePlayer2Character 6235, InGameCurrentPlayerCharacter 6215 — set payload.assetPack to a pack id). Built-in packs: stock icons (default), portraits, renders left (for Player 1) and right (for Player 2); nobody can change those, only a copy (create_asset_pack with fromPackId). Custom packs are made on Froggi → Stream → Overlays → Asset packs. Returns a PICTURE of every pack (Froggi\'s and the person\'s first ' + OWN_PACKS_SHOWN + ') with two characters, the whole body (image.objectFit "contain") and the close-up ("crop", what a new Character element starts with) in a wide and in a tall box (Froggi fits it to the box by itself): look at it before you choose for a player plate or a versus screen. And each pack with how many of the ' + TOTAL_SLOTS + ' character/skin slots are filled.',
 			inputSchema: {},
 		},
 		async () => {
-			const custom = mcpContext.assetPackService!.getPacks().filter((p) => !p.builtIn);
-			return text([
+			const custom = mcpContext.assetPackService!.getPacks().filter((p) => !p.builtIn), picture = await photo(packsSheet(custom)).catch(() => undefined);
+			const list = text([
 				...BUILTIN_ASSET_PACKS.map((p) => ({ id: p.id, title: p.title, builtIn: true, filled: TOTAL_SLOTS })),
 				...custom.map((p) => ({
 					id: p.id,
@@ -80,6 +82,7 @@ export function registerAssetPackReadTools(server: McpServer) {
 					of: TOTAL_SLOTS,
 				})),
 			]);
+			return { content: [...(picture ? [picture] : []), ...list.content] };
 		},
 	);
 

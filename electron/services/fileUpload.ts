@@ -55,7 +55,7 @@ export class FileHandler {
 		const newFileName = safeName(name);
 		this.log.info("Uploading custom file to: ", path.join(saveDir, newFileName));
 		write(path.join(saveDir, newFileName));
-		this.messageHandler.sendMessage("ImportCustomFileComplete", newFileName);
+		this.messageHandler.sendMessage("ImportCustomFileComplete", newFileName, overlayId);
 	}
 
 	async saveLogs() {

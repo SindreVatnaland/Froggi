@@ -332,8 +332,8 @@ describe('the switches of a phone', () => {
 		for (const [ability, topics] of [
 			['build', ['OverlayCreate', 'OverlayUpdate', 'SceneUpdate', 'LayerNew', 'AssetPackSetSlot', 'FlowSave', 'FlowDelete', 'SharedValueSet', 'ControllerCommandAdd', 'SetWebhookProfile', 'ImportCustomFile', 'InjectOverlay']],
 			['obs', ['ObsManualConnect', 'ObsCreateBrowserSource', 'ExecuteCommand', 'EnableReplayBuffer', 'LiveStatsSceneChange']],
-			['results', ['StartSet', 'ResetSet', 'BestOfUpdate', 'ReportWinner', 'RecentGamesDelete', 'StrikeStage', 'StrikeEndMatch', 'StartggCorrect', 'SwapSides']],
-			[undefined, ['Ping', 'FlowsRequest', 'FlowStateRequest', 'FlowFailuresRequest', 'StrikePlayerTokensRequest', 'StartggLook', 'HighlightsRequest', 'SubmitFeedback', 'OBSPreviewToggle', 'StartBingo']],
+			['results', ['StartSet', 'ResetSet', 'BestOfUpdate', 'ReportWinner', 'RecentGamesDelete', 'StrikeStage', 'StrikeEndMatch', 'StartggCorrect', 'SwapSides', 'RecentGamesMock', 'PlayersUpdate']],
+			[undefined, ['Ping', 'FlowsRequest', 'FlowStateRequest', 'FlowFailuresRequest', 'StrikePlayerTokensRequest', 'StartggLook', 'StartggFinished', 'HighlightsRequest', 'SubmitFeedback', 'OBSPreviewToggle', 'StartBingo']],
 		] as const) for (const topic of topics) expect([topic, abilityOf(topic)]).toEqual([topic, ability]);
 	});
 });

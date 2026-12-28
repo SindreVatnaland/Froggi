@@ -164,7 +164,8 @@ export interface MessageEvents {
 	InitElectron: () => void;
 	/** `file` (base64) = from a browser on another computer. Without it a window to choose one opens on this computer. */
 	ImportCustomFile: (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[], file?: { name: string; data: string }) => void;
-	ImportCustomFileComplete: (fileName: string) => void;
+	/** To every page: a second editor may have another overlay open on the same scene. */
+	ImportCustomFileComplete: (fileName: string, overlayId: string) => void;
 	Log: (message: string, severity: LogType) => void;
 	MemoryControllerInput: (controllerInputs: PlayerController) => void;
 	/** `link` = a page of the app (e.g. "/settings#ai-assistant") that a click on the toast opens. */

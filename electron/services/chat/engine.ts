@@ -156,7 +156,7 @@ What you have here:
 - You start without knowing their other chats. list_chats and get_chat are for when they ask about one, not before.
 ${WHEN_LIVE}
 - MCP servers are added in the chat at the computer (/mcp).${serversPart(servers)}${without.length ? `
-- Switched off for this phone at the computer: ${without.map((ability) => PHONE_ABILITIES[ability]).join(', ')}. You have no tools for that here. When they ask for it, say so in one sentence: it is switched on in [Settings](/settings) of Froggi's window, under AI assistant.` : ''}`;
+- Switched off for this phone at the computer: ${without.map((ability) => PHONE_ABILITIES[ability]).join(', ')}. You have no tools for that here${without.includes('obs') ? ', and make no flow with an OBS card for them either' : ''}. When they ask for it, say so in one sentence: it is switched on in [Settings](/settings) of Froggi's window, under AI assistant.` : ''}`;
 
 const SMALL_MODEL = `You are a free or small model, so know what fits you: questions, one overlay with a few elements, a change to something that is there, a flow with a few cards.
 - Bigger than that (several overlays or scenes, building a drawing, a flow with many steps, going through many games)? Say it in one sentence BEFORE you start: this is big for the model they picked, a bigger one does it better, and what part of it you can do well now. Then wait for their yes.

@@ -46,11 +46,12 @@
 		if (!file) return;
 		const problem = fileProblem(file.name, file.size) ?? (file.size > MOST_MB * 1024 * 1024 ? `"${file.name}" is too big: from here a file can be up to ${MOST_MB} MB.` : '');
 		if (problem) return notifications.warning(problem, 8000);
+		if (file.size > 1024 * 1024) notifications.info(`Sending ${file.name}. Keep this selected until it shows.`, 8000);
 		uploadFile({ name: file.name, data: await contentOf(file) });
 	};
 
-	const handleComplete = (reportedFileName: string) => {
-		if (!isFileFor(fileName, reportedFileName, acceptedExtensions)) return;
+	const handleComplete = (reportedFileName: string, forOverlay: string) => {
+		if (forOverlay !== overlayId || !isFileFor(fileName, reportedFileName, acceptedExtensions)) return;
 		button.dispatchEvent(new Event('change', { bubbles: true })); // someone chose it: the editor's panels save it
 		onchange(reportedFileName);
 	};

@@ -67,7 +67,7 @@ export const isAllowedUnauthenticated = (topic: string, value: unknown): boolean
 const ABILITY_TOPICS: [PhoneAbility, RegExp][] = [
     ['build', /^(Overlay|Layer|Scene|AssetPack|RemoveDuplicate|Flow(?!\w*Request$)|SharedValue|ControllerCommand|ImportCustomFile|InjectOverlay|CloseInjected|CloseAllInjected|SetAutoInject|SetWebhook|DeleteWebhook|TestWebhook)/],
     ['obs', /^(Obs|ExecuteCommand|EnableReplayBuffer|LiveStatsSceneChange)/],
-    ['results', /^(BestOf|StartSet|ResetSet|MarkWarmup|ReportWinner|SwapSides|SetTeamNames|SetPlayerKeys|SetContinueSet|LoadSetGames|AddSetGame|RecentGames(Delete|Reorder|Set)|Strike(?!PlayerTokensRequest)|RpsChoice|RpsWinnerOrder|PickStage|SelectCharacter|Startgg(?!Look))/],
+    ['results', /^(BestOf|StartSet|ResetSet|MarkWarmup|ReportWinner|SwapSides|SetTeamNames|SetPlayerKeys|SetContinueSet|LoadSetGames|AddSetGame|RecentGames(Delete|Reorder|Set|Mock)|PlayersUpdate|Strike(?!PlayerTokensRequest)|RpsChoice|RpsWinnerOrder|PickStage|SelectCharacter|Startgg(?!Look|Finished))/],
 ];
 export const abilityOf = (topic: string): PhoneAbility | undefined => ABILITY_TOPICS.find(([, names]) => names.test(topic))?.[0];
 

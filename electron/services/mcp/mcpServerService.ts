@@ -305,9 +305,11 @@ export class McpServerService {
 				registerOverlayWriteTools(server, asker);
 				registerOverlayHistoryWriteTools(server);
 				registerAssetPackWriteTools(server, asker);
+				registerInjectionWriteTools(server);
+			}
+			if (may('build') && may('obs')) { // what they set off is always OBS
 				registerAutomationComboTools(server);
 				registerAutomationSceneTriggerTools(server);
-				registerInjectionWriteTools(server);
 			}
 			if (caller !== 'phone') registerGameProgramWriteTools(server);
 			if (chat) registerMemoryTools(server);

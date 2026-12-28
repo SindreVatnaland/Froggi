@@ -119,7 +119,7 @@ describe('what an AI app is told', () => {
 		expect(await without('results')).toEqual(expect.arrayContaining(['correct_startgg_result']));
 		expect((await without('web')).sort()).toEqual(['look_at_link', 'search_web']);
 		expect((await without('obs')).length).toBeGreaterThan(0);
-		expect((await without('obs')).filter((name) => !/obs/.test(name))).toEqual([]);
+		expect((await without('obs')).filter((name) => !/obs/.test(name) && !/command/.test(name))).toEqual([]); // a command is always for OBS
 	});
 
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {

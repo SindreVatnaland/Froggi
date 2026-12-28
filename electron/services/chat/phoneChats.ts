@@ -29,6 +29,8 @@ interface AllowedPhone {
 	without?: PhoneAbility[];
 }
 const KEY = 'chat.devices';
+/** What is off for phones whose chat was taken away: it stays off for their buttons, and for the chat when they are let in again. */
+const KEPT = 'chat.devicesWithout';
 const AIS = Object.keys(CHAT_AIS) as ChatAi[];
 const LONGEST_MESSAGE = 20_000;
 /** Looking starts every AI's own program, so what it found counts for a while: shorter while none is ready, somebody may be signing in. */
@@ -122,7 +124,10 @@ export class PhoneChats {
 	}
 
 	isAllowed = (phone: string): boolean => this.allowed.some((p) => p.hash === phone);
-	isWithout = (phone: string, ability: PhoneAbility): boolean => !!this.allowed.find((p) => p.hash === phone)?.without?.includes(ability);
+	private get kept(): Record<string, PhoneAbility[]> {
+		return (this.store.get(KEPT) ?? {}) as Record<string, PhoneAbility[]>;
+	}
+	isWithout = (phone: string, ability: PhoneAbility): boolean => !!(this.allowed.find((p) => p.hash === phone) ?? { without: this.kept[phone] }).without?.includes(ability);
 
 	private hear(device: string, phone: string, topic?: string, value?: unknown, second?: unknown, third?: unknown) {
 		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
@@ -162,7 +167,9 @@ export class PhoneChats {
 		if (!phone || !question) return;
 		if (yes) {
 			this.asking.delete(phone);
-			this.store.set(KEY, [...this.allowed, { id, hash: phone, name: question.name, since: Date.now() } satisfies AllowedPhone]);
+			const { [phone]: without, ...others } = this.kept;
+			this.store.set(KEY, [...this.allowed, { id, hash: phone, name: question.name, since: Date.now(), ...(without && { without }) } satisfies AllowedPhone]);
+			if (without) this.store.set(KEPT, others);
 		} else question.refused = true;
 		this.log.info(`The chat on a phone was ${yes ? 'allowed' : 'refused'}`);
 		this.sendDevices();
@@ -170,8 +177,9 @@ export class PhoneChats {
 	}
 
 	private takeAway(id: string) {
-		const phone = this.allowed.find((p) => p.id === id)?.hash;
+		const { hash: phone, without } = this.allowed.find((p) => p.id === id) ?? {};
 		if (!phone) return;
+		if (without?.length) this.store.set(KEPT, { ...this.kept, [phone]: without });
 		this.store.set(KEY, this.allowed.filter((p) => p.id !== id));
 		this.talks.get(phone)?.restart();
 		this.talks.delete(phone);

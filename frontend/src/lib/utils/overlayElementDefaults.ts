@@ -106,7 +106,7 @@ const WEB_PAGE = 3001;
 /** They draw a game on its stage: Highlight Replay, the two player radars, the live camera and the friend's game. */
 export const STAGE_VIEWS = new Set([2101, 3200, 3201, 3202, 9019]);
 /** Characters from an asset pack: in a game, and picked while striking. */
-const CHARACTERS = new Set([6215, 6225, 6235, 7200, 7201, 7210, 7211]);
+export const CHARACTERS = new Set([6215, 6225, 6235, 7200, 7201, 7210, 7211]);
 /** The friend's game in Bingo or Iron Man: a small window, dark like the game itself. */
 const FRIENDS_GAME = 9019;
 /** Videos, a web page, live games, boards, rosters and the rating graph. */

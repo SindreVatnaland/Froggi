@@ -20,7 +20,7 @@ const WHAT = {
 	statsScene: z.enum(STATS_SCENES).optional(),
 	background: z.string().optional().describe('HUD reference id (get_game_hud_reference)'),
 	replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
-	atSeconds: z.number().min(0).optional().describe('Seconds after GO (default 30; clamped to the game)'),
+	atSeconds: z.number().min(-2).optional().describe('Seconds after GO (default 30; -1 = READY, for what shows before the game; clamped to the game)'),
 };
 type What = { overlayId: string; statsScene?: string; background?: string; replay?: 'latest' | number; atSeconds?: number };
 const refuse = (text: string) => ({ isError: true as const, content: [{ type: 'text' as const, text }] });

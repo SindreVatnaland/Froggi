@@ -361,7 +361,10 @@ export class MessageHandler {
 				continue;
 			}
 			// Dropped without a word: the device asks for the password by itself when the person tapped something.
-			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
+			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) {
+				refused ||= EDITOR_TOPICS.test(topic); // the editor shows it as saved
+				continue;
+			}
 			const args = value as unknown[];
 			const ability = isAllowedUnauthenticated(topic, value) ? undefined : abilityOf(topic);
 			if (ability && mcpContext.chatService?.isWithout(this.access.hashOf(socketId) ?? '', ability)) {
