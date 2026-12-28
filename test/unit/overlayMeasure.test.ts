@@ -76,4 +76,19 @@ describe('measure_overlay', () => {
 		expect(narrow.regions[0].w).toBe(Math.round(wide.regions[0].w / narrow.keep));
 		expect(regionsFor(wide, { width: 32, height: 9 })).toBeNull();
 	});
+
+	it('a highlight is empty in every picture: that is no fault of the overlay, an empty name is', () => {
+		const names: Named[] = [{ id: 'clip', name: 'PostGameHighlightVideo', layer: 0 }, { id: 'replay', name: 'HighlightReplay', layer: 0 }, { id: 'name', name: 'MatchPlayer1Tag', kind: 'text', layer: 0 }];
+		const { problems } = overlayReport(names.map(({ id }, i) => ({ id, box: [10, 10 + i * 60, 80, 40], ink: null })), names);
+		expect(problems).toEqual([expect.stringContaining('name (MatchPlayer1Tag) draws nothing')]);
+	});
+
+	it('a text for singles and one for doubles in the same place are never there together', () => {
+		const text = (id: string, when: object[]): Named => ({ id, name: 'CustomString', kind: 'text', layer: 0, when: JSON.stringify(when) });
+		const at = (id: string) => ({ id, box: [10, 10, 80, 20] as Box, ink: [12, 12, 70, 16] as Box, says: id });
+		const both = [text('one', [{ 'Doubles Game': 2 }]), text('two', [{ 'Doubles Game': 1 }])];
+		expect(overlayReport(both.map(({ id }) => at(id)), both).problems).toEqual([]);
+		expect(overlayReport([at('one')], both, { frozen: true }).problems).toEqual([]); // in a real game only one is drawn
+		expect(overlayReport(both.map(({ id }) => at(id)), both, { frozen: true }).problems).toHaveLength(1); // both there: that is a fault
+	});
 });

@@ -126,6 +126,8 @@ const colorsOf = (items: Named[]) => {
 	for (const i of items) if (i.kind === 'text' && i.color) all.set(i.color, [...(all.get(i.color) ?? []), i.id]);
 	return [...all].map(([color, ids]) => ({ color, ids }));
 };
+/** They play a clip or a highlight once there is one: a picture for an AI has none, so an empty one says nothing about the overlay. */
+const PLAYS_LATER = /^(PostGameHighlightVideo|HighlightReplay)$/;
 /** Smaller than this (19 pixels on a 1080p stream) nobody can read it. */
 const READABLE = 5;
 function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean): string[] {
@@ -137,7 +139,7 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 		].filter(([, by]) => (by as number) > 0.5).map(([side, by]) => `${round(by as number)} past the ${side} edge`);
 		if (out.length) problems.push(`${called(i)} goes ${out.join(' and ')} of the picture.`);
 		if (!i.ink) {
-			problems.push(`${called(i)} draws nothing${frozen ? ' at this moment' : ''}: an empty value, a missing file, or fully see-through.`);
+			if (!PLAYS_LATER.test(i.name)) problems.push(`${called(i)} draws nothing${frozen ? ' at this moment' : ''}: an empty value, a missing file, or fully see-through.`);
 			continue;
 		}
 		if (i.text && i.clip) {
