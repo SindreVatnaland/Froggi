@@ -36,9 +36,9 @@ function aggregateActionCounts(counts: ActionCountsType[], playerIndex: number) 
             dair: s(a => a.attackCount.dair),
         },
         dashDanceCount: s(a => a.dashDanceCount),
-        edgeCancelCount: {
-            success: s(a => a.edgeCancelCount.success),
-            slow: s(a => a.edgeCancelCount.slow),
+        edgeCancelCount: { // not in games that Froggi 1 kept
+            success: s(a => a.edgeCancelCount?.success ?? 0),
+            slow: s(a => a.edgeCancelCount?.slow ?? 0),
         },
         grabCount: {
             success: s(a => a.grabCount.success),

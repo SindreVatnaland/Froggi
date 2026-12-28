@@ -24,6 +24,13 @@ describe('analyzeMatch', () => {
 		}
 	});
 
+	it('takes the games Froggi 1 kept, from before edge cancels were counted', () => {
+		const old = { ...set[0], postGameStats: { ...set[0].postGameStats, actionCounts: set[0].postGameStats!.actionCounts.map(({ edgeCancelCount, ...rest }) => rest) } } as unknown as GameStats;
+		const [first] = analyzeMatch([old, set[1]])!.actionCounts, [alone] = analyzeMatch([set[1]])!.actionCounts;
+		expect(first.edgeCancelCount).toEqual(alone.edgeCancelCount);
+		expect(first.wavedashCount).toBeGreaterThanOrEqual(alone.wavedashCount);
+	});
+
 	it('a player keeps their totals when ports swap between games', () => {
 		const swapped = set.map((g, i) =>
 			i % 2
