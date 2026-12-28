@@ -38,7 +38,7 @@ interface Reader {
 	token: () => { token: string; end: () => void };
 }
 
-interface Asking extends Pick<ChatQuestion, 'model' | 'effort' | 'phone' | 'blind'> {
+interface Asking extends Pick<ChatQuestion, 'model' | 'effort' | 'phone' | 'without' | 'blind'> {
 	ai: ChatAi;
 	/** The message as the person sees it. */
 	said: ChatPart[];
@@ -65,6 +65,8 @@ export class Conversation {
 	knows: string | null = null;
 	/** What the person said when the AI wanted to look at the web. It counts for the whole answer. */
 	web: Promise<boolean> | null = null;
+	/** On a phone: nothing more is asked about the web until a new chat. */
+	webAlways = false;
 	/** What the searches of this chat found. */
 	found = '';
 	/** Steps that wait for the person's click. */
@@ -90,6 +92,7 @@ export class Conversation {
 		this.aiId = null;
 		this.cost = null;
 		this.found = '';
+		this.webAlways = false;
 	}
 
 	/** The person sent this link, or a search found it. */
@@ -98,7 +101,7 @@ export class Conversation {
 	}
 
 	/** Asks the AI and shows its answer while it is written. True = something went wrong with it. */
-	async ask({ ai, model, effort, phone, blind, said, hears, ready, access, knows }: Asking): Promise<boolean> {
+	async ask({ ai, model, effort, phone, without, blind, said, hears, ready, access, knows }: Asking): Promise<boolean> {
 		const { log, store, send: tell, changed: tellChanged } = this.reader;
 		if (ai !== this.ai) this.aiId = null;
 		if (!this.aiId) this.knows = null;
@@ -162,7 +165,7 @@ export class Conversation {
 			if (stopped) return;
 			const given = access();
 			const small = isSmallModel(ai, model, !given.key && !!(store.get(`chat.usage.${ai}`) as ChatUsage | undefined)?.free);
-			running = ENGINES[ai].ask({ ...given, knows: this.knows, small, blind, text: [before, liveLine(mcpContext.storeObs?.getLive() ?? NOT_LIVE), hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, token: pass.token }, on);
+			running = ENGINES[ai].ask({ ...given, knows: this.knows, small, blind, text: [before, liveLine(mcpContext.storeObs?.getLive() ?? NOT_LIVE), hears].filter(Boolean).join('\n\n'), conversation: this.aiId, model, effort, phone, without, token: pass.token }, on);
 			await running.done;
 		};
 		const answer: Running = {

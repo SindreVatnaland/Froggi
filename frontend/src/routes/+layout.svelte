@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isEditor } from '$lib/utils/overlayPath';
 	import '../app.css';
 	import 'svooltip/styles.css';
 	import '$lib/styles/fonts.css';
@@ -74,12 +75,10 @@
 		pathname.startsWith('/live') ||
 		/^\/set\/(p|station)(\/|$)/.test(pathname) ||
 		pathname.startsWith('/client/');
-	/** The overlay's address is its editor in the app (and with ?edit on this computer), the overlay itself anywhere else. */
-	const isEditor = (url: typeof $page.url, electron: boolean | undefined) =>
-		/^\/obs\/overlay\/(?!assets|deleted|inject)[^/]+\/?$/.test(url.pathname) && (!!electron || url.searchParams.has('edit'));
 	const setOverlayPage = (url: typeof $page.url, electron: boolean | undefined) => {
-		isOverlayPage.set(isOverlayPath(url.pathname) && !isEditor(url, electron));
-		isEditPage.set(isEditor(url, electron));
+		const editor = isEditor(url.pathname, !!electron);
+		isOverlayPage.set(isOverlayPath(url.pathname) && !editor);
+		isEditPage.set(editor);
 		if (!$isEditPage) statsScene.set($liveScene); // the editor's own scene ends with it
 	};
 
@@ -100,7 +99,7 @@
 	// opened with ?nonav (e.g. the live-view popup window).
 	let nonav = $derived($page.url.searchParams.has('nonav'));
 	// From the path itself: the store is still the last page's here, so the bars stayed away after leaving the editor.
-	let chromeless = $derived(nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url, $isElectron)));
+	let chromeless = $derived(nonav || (isOverlayPath($page.url.pathname) && !isEditor($page.url.pathname, !!$isElectron)));
 	// A phone has its bar instead, also below the live game. Not for somebody who followed a shared link to the game: they came to watch.
 	let watching = $derived($page.url.pathname.startsWith('/live'));
 	let phoneBar = $derived($isMobile && !nonav && (watching ? $isAuthorized || $isPwa || $navTrail[0] !== '/live' : !chromeless));

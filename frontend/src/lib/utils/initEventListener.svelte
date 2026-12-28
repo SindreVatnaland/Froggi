@@ -357,7 +357,7 @@
 					const value = payload[0] as Parameters<
 						MessageEvents['CurrentOverlayEditor']
 					>[0];
-					if (!value) return;
+					if (!value || (get(isEditPage) && !window.electron)) return; // what is picked in Froggi's window
 
 					currentOverlayEditor.set(value);
 				})();

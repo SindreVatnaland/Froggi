@@ -214,6 +214,7 @@ describe('the chat', () => {
 		await history(); // stored
 		const chat = mcpContext.chatService!;
 		expect((await chat.otherChats()).map((c) => c.title)).toEqual(['Make a stock counter']);
+		expect(await chat.otherChats('', false)).toHaveLength(2); // for a phone the open one is another chat too
 		expect(await chat.otherChats('POPS counter')).toHaveLength(1);
 		expect(await chat.otherChats('banana')).toEqual([]);
 		expect(await chat.readChat((await chat.otherChats())[0].id)).toBe('Person: Make a stock counter\n\nAI: Done, it pops.');

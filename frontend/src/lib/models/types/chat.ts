@@ -165,7 +165,19 @@ export interface ChatDevice {
 	name: string;
 	/** Ms. */
 	since: number | null;
+	/** What was switched off for it in Settings. A new phone has everything. */
+	without?: PhoneAbility[];
 }
+
+/** What a phone can do, each with a switch in Settings: its AI and the buttons of its pages alike (authTopics.ts abilityOf). */
+export const PHONE_ABILITIES = {
+	build: 'Overlays and flows',
+	results: 'Sets and results',
+	obs: 'OBS',
+	web: 'Web search',
+	servers: 'Added servers',
+};
+export type PhoneAbility = keyof typeof PHONE_ABILITIES;
 
 /** What a phone knows about its own chat. */
 export interface ChatPhone {
@@ -176,6 +188,7 @@ export interface ChatPhone {
 	ais: ChatAi[] | null;
 	/** AIs may do nothing in Froggi: both switches in Settings are off. */
 	off?: boolean;
+	without?: PhoneAbility[];
 	/** The one that answers this phone; null = none is ready. */
 	ai: ChatAi | null;
 	/** An answer is being written. */

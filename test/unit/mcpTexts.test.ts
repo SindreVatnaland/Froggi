@@ -90,11 +90,11 @@ describe('what an AI app is told', () => {
 	});
 
 	const names = async (client: Client) => (await client.listTools()).tools.map((t) => t.name);
-	const handedOut = async (write: boolean, caller = 'window') => {
+	const handedOut = async (write: boolean, caller = 'window', may: (ability: string) => boolean = () => true) => {
 		const { McpServerService } = require('../../electron/services/mcp/mcpServerService');
 		const froggiStore = { getFroggiConfig: () => ({}), getMcpReadEnabled: () => true, getMcpWriteEnabled: () => write };
 		const client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
-		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, { caller, askedAt: 0, attached: () => null, chat: caller === 'app' ? undefined : { ai: 'claude' } }).connect(a), client.connect(b)]);
+		await Promise.all([McpServerService.prototype.buildMcpServer.call({ froggiStore }, { caller, askedAt: 0, attached: () => null, chat: caller === 'app' ? undefined : { ai: 'claude', may } }).connect(a), client.connect(b)]);
 		return names(client);
 	};
 
@@ -110,6 +110,16 @@ describe('what an AI app is told', () => {
 		expect(window.filter((name) => !phone.includes(name)).sort()).toEqual(['list_open_programs', 'set_game_program']);
 		expect(phone).toEqual(expect.arrayContaining(['create_overlay', 'save_flow', 'search_web', 'look_at_link', 'remember', 'list_chats', 'get_attached_file']));
 		expect((await handedOut(true, 'app')).filter((name) => /attached|_chat|search_web|look_at_link|remember|forget/.test(name))).toEqual([]);
+	});
+
+	it('a switch of a phone takes its tools away, and only those', async () => {
+		const all = await handedOut(true, 'phone'), without = async (off: string) => { const left = await handedOut(true, 'phone', (ability) => ability !== off); return all.filter((name) => !left.includes(name)); };
+		expect(await without('build')).toEqual(expect.arrayContaining(['create_overlay', 'add_overlay_elements', 'save_flow', 'set_asset_pack_slot', 'set_overlay_injection']));
+		expect((await without('build')).filter((name) => /^(get|list|capture|measure|explain|show)_|correct|submit|remember/.test(name))).toEqual([]);
+		expect(await without('results')).toEqual(expect.arrayContaining(['correct_startgg_result']));
+		expect((await without('web')).sort()).toEqual(['look_at_link', 'search_web']);
+		expect((await without('obs')).length).toBeGreaterThan(0);
+		expect((await without('obs')).filter((name) => !/obs/.test(name))).toEqual([]);
 	});
 
 	it('may be long: Claude Code hides an answer over 50,000 characters unless its tool allows it', async () => {

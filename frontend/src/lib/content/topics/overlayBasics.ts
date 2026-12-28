@@ -144,6 +144,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Right, with nothing selected: the scene\'s settings (Show this scene, Font, Background, Animations) and the overlay\'s name. A click on the tab of the scene you are in brings them back. With "Show this scene" off, "Show instead" says what is on stream at that time: another scene, or nothing. Point at the tab of such a scene to read which.',
 					'Right, with a line of a start.gg list selected, under Content: "Rows" and "Columns" make the whole list longer, shorter or wider in the place it has.',
 					'Both side panels fold away for a bigger canvas.',
+					'It also opens in a browser on another computer, with the host password (overlay-editor-elsewhere).',
 				],
 			},
 			{

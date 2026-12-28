@@ -64,12 +64,18 @@ describe('Where the installed app goes on', () => {
 
 	it('also when it starts without a connection first, but not after an update, in a browser, or in a window without buttons', () => {
 		const kept = new Map<string, string>(), address = 'https://my-pc.ts.net/';
+		const here: { top?: unknown } = {};
 		const app = (page: string, referrer = '', standalone = true) => Object.assign(globalThis, {
 			localStorage: { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) },
-			window: {}, navigator: { standalone }, document: { referrer }, location: new URL(page, address),
+			window: here, navigator: { standalone }, document: { referrer }, location: new URL(page, address),
 		});
 		const before = Object.getOwnPropertyDescriptors({ navigator: globalThis.navigator });
 		try {
+			app('/obs/overlay/some-id/preview');
+			here.top = {}; // shown inside the chat
+			keepPage(location);
+			expect(kept.size).toBe(0);
+			here.top = here;
 			app('/obs/dashboard');
 			keepPage(location);
 			app('/live?nonav=1');

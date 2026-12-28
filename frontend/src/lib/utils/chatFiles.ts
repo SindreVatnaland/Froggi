@@ -91,11 +91,11 @@ export async function lookAt(file: File): Promise<Pick<ChatFile, 'picture' | 'la
 	}
 }
 
-/** An image large enough to read what is in it, for a report. Drawn anew on Froggi's paper: where and when a photo was taken stays in its file, and it is always a small JPEG. Throws when it can't be read. */
-export async function pictureOf(file: File): Promise<string> {
+/** An image large enough to read what is in it, for a report. Drawn anew on Froggi's paper: where and when a photo was taken stays in its file, and it is always a small JPEG. Throws when it can't be read. `seeThrough` = for an overlay: without the paper, a PNG when it needs one. */
+export async function pictureOf(file: File, seeThrough = false): Promise<string> {
 	const url = URL.createObjectURL(file);
 	try {
-		return await drawImage(url, [], 1600, '#fbf0e5');
+		return await drawImage(url, [], 1600, seeThrough ? '' : '#fbf0e5');
 	} finally {
 		URL.revokeObjectURL(url);
 	}
@@ -124,7 +124,7 @@ export interface Attached {
 	picture?: string;
 }
 
-async function attach(file: File): Promise<Attached> {
+async function attach(file: File, seeThrough: boolean): Promise<Attached> {
 	if (reportFileKind(file.name)) {
 		const problem = attachProblem(file.name, file.size);
 		if (problem) throw new Error(problem);
@@ -133,18 +133,19 @@ async function attach(file: File): Promise<Attached> {
 		});
 		return { name: file.name, data };
 	}
-	const picture = await pictureOf(file).catch(() => {
+	const picture = await pictureOf(file, seeThrough).catch(() => {
 		throw new Error(`"${file.name}" can't be used. Froggi takes photos, pictures, replays, exported overlays and text files.`);
 	});
-	return { name: file.name, data: picture.split(',')[1], picture };
+	// Its name says what it is now: an overlay goes by that.
+	return { name: file.name.replace(/(\.\w+)?$/, picture.startsWith('data:image/png') ? '.png' : '.jpg'), data: picture.split(',')[1], picture };
 }
 
 /**
  * What goes along with a report or with a message from a phone, until it went out: photos drawn anew, other files as they are.
  * The inputs for it have no `accept`: with one for pictures an Android phone leaves out its camera, and an iPhone doesn't let
- * you choose a file it has no name for (.slp). What can't be used is said here instead.
+ * you choose a file it has no name for (.slp). What can't be used is said here instead. `seeThrough` = a picture can go into an overlay.
  */
-export function attachments() {
+export function attachments(seeThrough = false) {
 	const { subscribe, update } = writable({ files: [] as Attached[], reading: 0, problem: '' });
 	const say = (problem: string) => update((now) => ({ ...now, problem }));
 	const add = async (files: File[]) => {
@@ -153,7 +154,7 @@ export function attachments() {
 			let full = false;
 			update((now) => ((full = now.files.length + now.reading >= MOST_ATTACHED) ? now : { ...now, reading: now.reading + 1 }));
 			if (full) return say(`Up to ${MOST_ATTACHED} files.`);
-			const ready = await attach(file).catch((err: Error) => err.message);
+			const ready = await attach(file, seeThrough).catch((err: Error) => err.message);
 			update((now) => {
 				const left = { ...now, reading: now.reading - 1 };
 				if (typeof ready === 'string') return { ...left, problem: ready };

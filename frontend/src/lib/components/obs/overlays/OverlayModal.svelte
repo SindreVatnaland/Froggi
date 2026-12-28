@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { electronEmitter } from '$lib/utils/store.svelte';
+	import { electronEmitter, isElectron } from '$lib/utils/store.svelte';
 
 	function importOverlay() {
 		$electronEmitter.emit('OverlayUpload');
@@ -37,9 +37,11 @@
 				<span><b>Vertical</b><span class="note">9:16</span></span>
 			</button>
 		</div>
-		<div class="dialog-actions">
-			<button class="btn" onclick={importOverlay}>Import .froggi</button>
-		</div>
+		{#if $isElectron}
+			<div class="dialog-actions">
+				<button class="btn" onclick={importOverlay}>Import .froggi</button>
+			</div>
+		{/if}
 	</div>
 </Modal>
 

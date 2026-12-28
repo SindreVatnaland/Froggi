@@ -7,7 +7,7 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage, type ChatStatus } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatSetup, type ChatUsage, type ChatStatus, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
 import { aiMissing, effortOf, type AiPick, type AiField } from '../../../frontend/src/lib/utils/askAi';
 import { scopedLog } from '../../utils/logger';
@@ -374,6 +374,8 @@ export class ChatService {
 
 	/** May this device use the person's AI? Somebody at the computer allowed it the chat. */
 	mayUse = (phone: string): boolean => this.phones.isAllowed(phone);
+	/** Is that switched off for this phone in Settings? */
+	isWithout = (phone: string, ability: PhoneAbility): boolean => this.phones.isWithout(phone, ability);
 
 	/** For a flow's "Ask AI" card: the AI's answer as values. It works whether or not AIs may see Froggi: this one gets no tools. */
 	async askForFlow(question: string, fields: AiField[], wish: AiPick = {}, start?: () => void): Promise<FlowTokens> {
@@ -387,11 +389,12 @@ export class ChatService {
 	}
 
 	/** For the AI, when the person asks about another chat (mcp/tools/chats.ts). */
-	async otherChats(search = '') {
+	/** `here` = the chat in the window asks: it knows the one that is open. */
+	async otherChats(search = '', here = true) {
 		const words = search.toLowerCase().split(/\s+/).filter(Boolean);
 		const found = (await this.chats.all()).filter((chat) => {
 			const text = chatAsText(chat.messages).toLowerCase();
-			return chat.id !== this.id && words.every((word) => text.includes(word));
+			return !(here && chat.id === this.id) && words.every((word) => text.includes(word));
 		});
 		return found.slice(0, 50).map(({ id, title, ai, updatedAt }) => ({ id, title, ai: CHAT_AIS[ai]?.name, when: new Date(updatedAt).toLocaleString() }));
 	}
@@ -414,12 +417,15 @@ export class ChatService {
 	}
 
 	/** What the AI in that chat can do besides Froggi's tools. */
-	own = (talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }): OwnChat =>
-		ownChat(talk, this.store, () => this.froggiStore.getWebWithoutAsking(), () => this.searcher(uses().ai, uses().models));
+	own = (talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }, may?: OwnChat['may']): OwnChat =>
+		ownChat(talk, this.store, () => talk.webAlways || this.froggiStore.getWebWithoutAsking(), () => this.searcher(uses().ai, uses().models), may);
 
 	/** What the person said to a question in that chat. */
 	allow(talk: Conversation, id: string, yes: boolean, always: boolean) {
-		if (yes && always && talk.asks(id)?.web) this.froggiStore.setWebWithoutAsking(true);
+		if (yes && always && talk.asks(id)?.web) {
+			if (talk === this.talk) this.froggiStore.setWebWithoutAsking(true);
+			else talk.webAlways = true; // a phone changes nothing in Settings
+		}
 		talk.allow(id, yes);
 	}
 

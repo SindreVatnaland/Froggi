@@ -14,6 +14,7 @@
 		gameScore,
 		sessionStats,
 		isIframe,
+		isEditPage,
 		isElectron,
 	} from '$lib/utils/store.svelte';
 	import {
@@ -85,7 +86,7 @@
 		sessionStats: SessionStats | undefined | null,
 		gameScore: number[],
 	): number | undefined => {
-		if (!dataItem || $isIframe || $isElectron || !hasTriggerAnimation(trigger)) return key;
+		if (!dataItem || $isIframe || $isElectron || $isEditPage || !hasTriggerAnimation(trigger)) return key;
 		const option = trigger.selectedOptions ?? {};
 
 		if (inGameStateTrigger(option, gameSettings, gameFrame, prevGameFrame))
@@ -162,7 +163,7 @@
 		const sourceOf = (source: string) => (source === SELF ? dataItem?.id : source) ?? '';
 		const fired = list.some((t) => elementTriggerFires(t.when, prevElementValues[sourceOf(t.source)], values[sourceOf(t.source)]));
 		prevElementValues = Object.fromEntries(list.map((t) => [sourceOf(t.source), values[sourceOf(t.source)]]));
-		return fired && !!dataItem && !$isIframe && !$isElectron && hasTriggerAnimation(trigger);
+		return fired && !!dataItem && !$isIframe && !$isElectron && !$isEditPage && hasTriggerAnimation(trigger);
 	};
 
 	// A trigger fired: replay the element — or, for a Count animation, count its number to the new value
@@ -196,7 +197,7 @@
 		if (now === lastOwnText) return;
 		const prev = lastOwnText;
 		lastOwnText = now;
-		if (prev === null || $isIframe || $isElectron) return;
+		if (prev === null || $isIframe || $isElectron || $isEditPage) return;
 		const selfFires = (trigger?.elementTriggers ?? []).some((t) => t.source === SELF && elementTriggerFires(t.when, prev, now));
 		if (!selfFires && performance.now() > pendingCountUntil) return;
 		pendingCountUntil = 0;

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { ChatPart } from '$lib/models/types/chat';
 	import { stepName } from '$lib/utils/chatText';
-	import { electronEmitter } from '$lib/utils/store.svelte';
+	import { electronEmitter, isElectron } from '$lib/utils/store.svelte';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -19,7 +19,7 @@
 		{#if part.input}<pre class:words={part.web}>{part.input}</pre>{/if}
 		<div>
 			<button class="btn btn-main" onclick={() => answer(true)}>{part.web ? 'Once' : 'Allow'}</button>
-			{#if part.web}<button class="btn" title="Never ask again. Settings, AI assistant takes it back." onclick={() => answer(true, true)}>Always</button>{/if}
+			{#if part.web}<button class="btn" title={$isElectron ? 'Never ask again. Settings, AI assistant takes it back.' : 'Until you start a new chat.'} onclick={() => answer(true, true)}>{$isElectron ? 'Always' : 'In this chat'}</button>{/if}
 			<button class="btn-quiet" onclick={() => answer(false)}>{part.web ? 'No' : "Don't allow"}</button>
 		</div>
 	</div>

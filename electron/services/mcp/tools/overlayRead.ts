@@ -28,7 +28,7 @@ const LOOPBACK_ORIGINS = [`http://127.0.0.1:${BACKEND_PORT}`, `http://localhost:
 const PREVIEW_UI_URI = 'ui://froggi/overlay-preview';
 const loopbackUrls = (overlayId: string, statsScene?: string, background?: string) => ({
 	previewUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}/preview?controls${statsScene ? `&scene=${statsScene}` : ''}${background ? `&bg=${background}` : ''}`,
-	editUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}?edit${statsScene ? `&scene=${statsScene}` : ''}`,
+	editUrl: `${LOOPBACK_ORIGINS[0]}/obs/overlay/${overlayId}/edit${statsScene ? `?scene=${statsScene}` : ''}`,
 });
 
 /** Claude hands a view an answer of up to about 150,000 characters; as base64 this is 120,000. */

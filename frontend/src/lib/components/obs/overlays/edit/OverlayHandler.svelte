@@ -17,7 +17,7 @@
 	import isNil from 'lodash/isNil';
 	import { newId } from '$lib/utils/helper';
 	import { get } from 'svelte/store';
-	import { currentOverlayEditor, electronEmitter, overlays } from '$lib/utils/store.svelte';
+	import { currentOverlayEditor, electronEmitter, isElectron, overlays } from '$lib/utils/store.svelte';
 	import { saveNow } from './panelDraft';
 	import { newElementSize } from '$lib/utils/overlayElementDefaults';
 	// In a .ts file of their own: Electron needs them too (the AI's overlay tools).
@@ -37,7 +37,7 @@
 	export function select(layerIndex: number, itemId?: string) {
 		saveNow();
 		currentOverlayEditor.set({ layerIndex, itemId });
-		get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId });
+		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId }); // a browser's editor has a choice of its own
 	}
 
 	/** Something changed in a scene: new all the way down to it, so everybody who shows it hears of it. Saved by whoever calls this. */

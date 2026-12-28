@@ -6,7 +6,9 @@ import path from 'path';
 import { scrub, withoutAccess } from '../../electron/services/errorReporter';
 import { FUNNEL_OFF, isFroggiPublic } from '../../electron/services/mcp/tailscaleServe';
 import { DeviceAccess, isForeign, visitorOf } from '../../electron/utils/deviceAccess';
-import { forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { abilityOf, forDevices, HOST_DATA_TOPICS, HOST_ONLY_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { editorPath, isEditor } from '../../frontend/src/lib/utils/overlayPath';
+import { needsPassword, pageTitle } from '../../frontend/src/lib/utils/pages';
 import { DevicePassword } from '../../frontend/src/lib/utils/devicePassword';
 
 jest.mock('electron', () => ({ app: {} }));
@@ -310,5 +312,28 @@ describe('what another device gets', () => {
 describe('where a public link is switched on, copied or shown', () => {
 	it.each(['routes/settings/+page.svelte', 'routes/obs/dashboard/+page.svelte', 'lib/components/OtherDevice.svelte', 'lib/components/LiveShareCard.svelte', 'lib/components/HostCode.svelte', 'lib/components/HostSetupModal.svelte', 'lib/content/demoFlows.ts'])('%s says who it is for', (file) => {
 		expect(fs.readFileSync(path.join(__dirname, '../../../frontend/src', file), 'utf8')).toMatch(/you trust\./);
+	});
+});
+
+describe('an overlay\'s address', () => {
+	it('stays what it is in OBS and in Froggi\'s window; /edit and /view say which one, on every device', () => {
+		for (const [path, inBrowser, inApp] of [['/obs/overlay/a1', false, true], ['/obs/overlay/a1/', false, true], ['/obs/overlay/a1/edit', true, true], ['/obs/overlay/a1/view', false, false], ['/obs/overlay/a1/preview', false, false], ['/obs/overlay/assets', false, false], ['/obs/overlay/deleted', false, false], ['/obs/overlay/inject', false, false], ['/obs/overlay', false, false], ['/obs/overlay/a1/layers/external', false, false]] as const) expect([path, isEditor(path, false), isEditor(path, true)]).toEqual([path, inBrowser, inApp]);
+		expect([editorPath('a1', true), editorPath('a1', false)]).toEqual(['/obs/overlay/a1', '/obs/overlay/a1/edit']);
+	});
+
+	it('only the editor asks another device for the password', () => {
+		expect(['/obs/overlay/a1/edit', '/obs/overlay/a1', '/obs/overlay/a1/view', '/obs/overlay/a1/preview'].map(needsPassword)).toEqual([true, false, false, false]);
+		expect(pageTitle('/obs/overlay/a1/edit')).toBe('Overlay editor');
+	});
+});
+
+describe('the switches of a phone', () => {
+	it('cover what changes something, and leave alone what only asks', () => {
+		for (const [ability, topics] of [
+			['build', ['OverlayCreate', 'OverlayUpdate', 'SceneUpdate', 'LayerNew', 'AssetPackSetSlot', 'FlowSave', 'FlowDelete', 'SharedValueSet', 'ControllerCommandAdd', 'SetWebhookProfile', 'ImportCustomFile', 'InjectOverlay']],
+			['obs', ['ObsManualConnect', 'ObsCreateBrowserSource', 'ExecuteCommand', 'EnableReplayBuffer', 'LiveStatsSceneChange']],
+			['results', ['StartSet', 'ResetSet', 'BestOfUpdate', 'ReportWinner', 'RecentGamesDelete', 'StrikeStage', 'StrikeEndMatch', 'StartggCorrect', 'SwapSides']],
+			[undefined, ['Ping', 'FlowsRequest', 'FlowStateRequest', 'FlowFailuresRequest', 'StrikePlayerTokensRequest', 'StartggLook', 'HighlightsRequest', 'SubmitFeedback', 'OBSPreviewToggle', 'StartBingo']],
+		] as const) for (const topic of topics) expect([topic, abilityOf(topic)]).toEqual([topic, ability]);
 	});
 });

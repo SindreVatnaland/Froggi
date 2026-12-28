@@ -4,7 +4,9 @@
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import OverlayPreviewScaled from './preview/OverlayPreviewScaled.svelte';
 	import {
+		isAuthorized,
 		isElectron,
+		isMobile,
 		statsScene,
 		electronEmitter,
 		injectedOverlays,
@@ -16,6 +18,7 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { deleteOverlay, duplicateOverlay } from './edit/OverlayHandler.svelte';
 	import { offText } from '$lib/utils/overlayAssets';
+	import { editorPath } from '$lib/utils/overlayPath';
 	import { goto } from '$app/navigation';
 	import type { Overlay } from '$lib/models/types/overlay';
 	import EmbedModal from './edit/EmbedModal.svelte';
@@ -30,6 +33,8 @@
 
 	let { open = $bindable(false), overlay }: Props = $props();
 
+	/** Froggi's own window, and a browser on another computer with the host password. A phone only shows them. */
+	let canEdit = $derived($isElectron || ($isAuthorized && !$isMobile));
 	let deleteOverlayModalOpen = $state(false);
 	let isEmbedModalOpen = $state(false);
 	let editingName = $state(false);
@@ -87,7 +92,7 @@
 	};
 
 	const startEditName = async () => {
-		if (!$isElectron || overlay?.isDemo) return;
+		if (!canEdit || overlay?.isDemo) return;
 		editingName = true;
 		await tick();
 		nameInput?.focus();
@@ -121,9 +126,9 @@
 		{:else}
 			<button
 				class="dialog-title title"
-				class:editable={$isElectron && !overlay?.isDemo}
+				class:editable={canEdit && !overlay?.isDemo}
 				onclick={startEditName}
-				title={$isElectron && !overlay?.isDemo ? 'Click to rename' : undefined}
+				title={canEdit && !overlay?.isDemo ? 'Click to rename' : undefined}
 			>
 				{overlay?.title}
 			</button>
@@ -160,14 +165,18 @@
 		{#if overlay?.isDemo}<p class="note">An example from Froggi. Duplicate it to change it.</p>{/if}
 
 		<div class="dialog-actions flex-wrap">
-			{#if $isElectron}
+			{#if canEdit}
 				<button class="btn mr-auto" disabled={overlay?.isDemo} onclick={() => (deleteOverlayModalOpen = true)}>Delete</button>
-				<button class="btn" disabled={overlay?.isDemo} title="Save it as a .froggi file" onclick={downloadOverlay}>Export</button>
+				{#if $isElectron}
+					<button class="btn" disabled={overlay?.isDemo} title="Save it as a .froggi file" onclick={downloadOverlay}>Export</button>
+				{:else}
+					<button class="btn" onclick={() => goto(`/obs/overlay/${overlay?.id}/view`)}>View</button>
+				{/if}
 				<button class="btn" onclick={createDuplicateOverlay}>Duplicate</button>
-				<button class="btn btn-main" disabled={overlay?.isDemo} onclick={() => goto(`/obs/overlay/${overlay?.id}`)}>Edit</button>
+				<button class="btn btn-main" disabled={overlay?.isDemo} onclick={() => goto(editorPath(overlay?.id ?? '', !!$isElectron))}>Edit</button>
 			{:else}
 				<button class="btn" disabled={overlay?.isDemo} onclick={() => goto(`/obs/overlay/${overlay?.id}/layers/external`)}>Edit preview</button>
-				<button class="btn btn-main" onclick={() => goto(`/obs/overlay/${overlay?.id}`)}>View</button>
+				<button class="btn btn-main" onclick={() => goto(`/obs/overlay/${overlay?.id}/view`)}>View</button>
 			{/if}
 		</div>
 	</div>

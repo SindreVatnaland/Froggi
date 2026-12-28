@@ -3,7 +3,7 @@
 
 	/** What was typed and attached and isn't in the chat yet, for when they come back from another page. */
 	let draft = '';
-	const attached = attachments();
+	const attached = attachments(true);
 	/** What was sent last, and how long the chat was then. */
 	let sent: { words: string; files: Attached[]; at: number } | null = null;
 </script>
@@ -20,13 +20,13 @@
 	import ChatAsk from './ChatAsk.svelte';
 	import ChatText from './ChatText.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
-	import { CHAT_AIS, type ChatAi } from '$lib/models/types/chat';
+	import { CHAT_AIS, type ChatAi, type ChatPart } from '$lib/models/types/chat';
 	import { groupSteps, optionPath, previewPath, stepsWords } from '$lib/utils/chatText';
 	import { MOST_ATTACHED } from '$lib/utils/reportFiles';
 	import { chatMessages, chatPhone, electronEmitter, isConnected, overlays } from '$lib/utils/store.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
-	const EXAMPLES = ['Who won the last game?', 'Is OBS connected?', 'Build me a score overlay'];
+	let examples = $derived(['Who won the last game?', 'Is OBS connected?', ...($chatPhone?.without?.includes('build') ? [] : ['Build me a score overlay'])]);
 
 	let ais = $derived($chatPhone?.ais);
 	let ai = $derived($chatPhone?.ai);
@@ -67,6 +67,15 @@
 		input.style.height = `${input.scrollHeight}px`;
 		toEnd(); // the messages have less room now
 	};
+
+	/** The one overlay that plays: each is a page with a connection of its own, and Froggi has few for other devices. The newest, or the one they tapped. */
+	type Shown = Extract<ChatPart, { kind: 'preview' }> | Extract<ChatPart, { kind: 'options' }>['options'][number];
+	let newest = $derived($chatMessages.flatMap(({ parts }) => parts).flatMap((part): Shown[] => (part.kind === 'preview' ? [part] : part.kind === 'options' ? part.options.slice(0, 1) : [])).at(-1));
+	let picked: Shown | undefined = $state.raw();
+	let playing = $derived(picked ?? newest);
+	watch(() => newest, () => {
+		picked = undefined;
+	});
 
 	/** The pen asks first: there is no way back to a phone's earlier chat. */
 	let clearing = $state(false);
@@ -150,13 +159,17 @@
 					{:else if part.kind === 'image'}
 						<img class="frame picture" src={part.src} alt="Screenshot the AI took" onload={toEnd} />
 					{:else if part.kind === 'preview' && $overlays[part.overlayId]}
-						{@const { width, height } = $overlays[part.overlayId].aspectRatio}
-						<iframe class="frame picture" title="Overlay preview" loading="lazy" src={previewPath(part)} style="aspect-ratio: {width / height}"></iframe>
+						{@const { title, aspectRatio: { width, height } } = $overlays[part.overlayId]}
+						<div class="frame picture">
+							{#if part === playing}<iframe title="Overlay preview" src={previewPath(part)} style="aspect-ratio: {width / height}"></iframe>{/if}
+							<div class="row"><span class="grow">{title}</span>{#if part !== playing}<button class="btn" onclick={() => (picked = part)}>Show</button>{/if}</div>
+						</div>
 					{:else if part.kind === 'options'}
 						<div class="frame picture">
-							{#each part.options as { id, title } (id)}
-								<iframe {title} loading="lazy" src={optionPath(id)} style="aspect-ratio: {part.shape}"></iframe>
-								<div class="row"><span class="grow">{title}</span><button class="btn" disabled={!ai || busy} onclick={() => say(`Use "${title}".`)}>Use this</button></div>
+							{#each part.options as option (option.id)}
+								{@const { id, title } = option}
+								{#if option === playing}<iframe {title} src={optionPath(id)} style="aspect-ratio: {part.shape}"></iframe>{/if}
+								<div class="row"><span class="grow">{title}</span>{#if option !== playing}<button class="btn" onclick={() => (picked = option)}>Show</button>{/if}<button class="btn" disabled={!ai || busy} onclick={() => say(`Use "${title}".`)}>Use this</button></div>
 							{/each}
 						</div>
 					{/if}
@@ -175,7 +188,7 @@
 			<p>Open the chat in Froggi at the computer to set up an AI.</p>
 		{:else if !$chatMessages.length}
 			<div class="frame">
-				{#each EXAMPLES as example}<button class="row" onclick={() => fill(example)}>{example}</button>{/each}
+				{#each examples as example}<button class="row" onclick={() => fill(example)}>{example}</button>{/each}
 			</div>
 		{/if}
 	</div>

@@ -11,6 +11,7 @@ export const PAGES: { path: string; title: string; parent?: string; needsPasswor
 	{ path: '/obs/overlay/assets', title: 'Asset packs', parent: '/obs/overlay', needsPassword: true },
 	{ path: '/obs/overlay/deleted', title: 'Deleted overlays', parent: '/obs/overlay', needsPassword: true },
 	{ path: '/obs/overlay/*', title: 'Overlay editor' },
+	{ path: '/obs/overlay/*/edit', title: 'Overlay editor', parent: '/obs/overlay', needsPassword: true }, // in a browser (utils/overlayPath.ts)
 	{ path: '/obs/dashboard', title: 'Tournament dashboard', parent: '/obs', needsPassword: true, phone: 'Dashboard' },
 	{ path: '/obs/highlights', title: 'Highlights', parent: '/obs', needsPassword: true, phone: '' },
 	{ path: '/obs/setup', title: 'OBS connection', parent: '/obs', needsPassword: true },
@@ -40,7 +41,7 @@ export const PHONE_SETTINGS = ['Host password', 'Updates', 'Privacy', 'Feedback'
 /** What it leaves to the computer, for its chat and the help texts. */
 export const AT_THE_COMPUTER = 'building and changing overlays, commands and webhooks by hand (the AI can do it from a phone), typing in secrets, setting up OBS, Tailscale and ngrok, connecting or signing in to an AI, adding MCP servers, the list of games Froggi knows, and every part of Settings but these: ' + PHONE_SETTINGS.join(', ');
 
-const pageOf = (path: string) => PAGES.find((p) => p.path === path || p.path === path.replace(/[^/]+$/, '*'));
+const pageOf = (path: string) => PAGES.find((p) => [path, path.replace(/[^/]+$/, '*'), path.replace(/[^/]+(\/edit)$/, '*$1')].includes(p.path));
 export const pageTitle = (path: string) => pageOf(path)?.title;
 /** A phone goes Home from a page whose parent it doesn't have. */
 export const pageParent = (path: string, phone = false) => {

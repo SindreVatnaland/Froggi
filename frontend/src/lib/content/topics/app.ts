@@ -350,7 +350,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'In Claude Desktop, and other apps that can show it, an overlay appears in the conversation as a picture that keeps itself up to date. "Open live preview" opens it in your browser with its animations, "Open in editor" opens Froggi\'s editor there. Claude asks before it opens a link. Both work on this computer.',
+				text: 'In Claude Desktop, and other apps that can show it, an overlay appears in the conversation as a picture that keeps itself up to date. "Open live preview" opens it in your browser with its animations, "Open in editor" opens Froggi\'s editor there, with the host password. Claude asks before it opens a link. Both work on this computer.',
 			},
 			{
 				type: 'note',

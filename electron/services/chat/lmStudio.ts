@@ -109,7 +109,7 @@ export const lmStudio: ChatEngine = {
 		return { setup: 'ready', models: models.map((m): ChatModel => ({ id: m.key, name: m.display_name ?? m.key, efforts: effortsOf(m), ...(m.capabilities?.vision === false && { blind: true }) })) };
 	},
 
-	ask({ key, model, effort, text, token, conversation, servers, phone, rules, blind, knows }, on) {
+	ask({ key, model, effort, text, token, conversation, servers, phone, rules, blind, knows, without }, on) {
 		const abort = new AbortController();
 		const answer = async () => {
 			const models = await listModels(key);
@@ -120,7 +120,7 @@ export const lmStudio: ChatEngine = {
 				body: JSON.stringify({
 					model,
 					input: text,
-					system_prompt: rules ?? chatInstructions(true, servers, phone, true, { blind, knows }),
+					system_prompt: rules ?? chatInstructions(true, servers, phone, true, { blind, knows, without }),
 					stream: true,
 					context_length: contextFor(typeof models === 'string' ? undefined : models.find((m) => m.key === model), Math.ceil(servers.reduce((sum, { size }) => sum + size, 0) / 3)),
 					...(rules ? { store: false } : { integrations: [{ type: 'ephemeral_mcp', server_label: 'froggi', server_url: FROGGI_MCP_URL, headers: { Authorization: `Bearer ${token}` } }] }),

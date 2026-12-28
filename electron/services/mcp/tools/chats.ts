@@ -41,14 +41,14 @@ export function registerAttachedFileTool(server: McpServer, { caller, attached }
 }
 
 /** Only for the chat in Froggi's window (mcpServerService): a phone or a connected AI app can't read what was said there. */
-export function registerChatTools(server: McpServer) {
+export function registerChatTools(server: McpServer, { caller }: Asker) {
 	server.registerTool(
 		'list_chats',
 		{
-			description: 'The user\'s other chats in this panel, with any AI, newest first. ONLY when they ask about another chat ("what did we decide yesterday?"), never on your own. Read one with get_chat.',
+			description: 'The user\'s other chats in Froggi\'s window, with any AI, newest first. ONLY when they ask about another chat ("what did we decide yesterday?"), never on your own. Read one with get_chat.',
 			inputSchema: { search: z.string().optional().describe('Only chats with these words in them') },
 		},
-		async ({ search }) => text(await mcpContext.chatService!.otherChats(search)),
+		async ({ search }) => text(await mcpContext.chatService!.otherChats(search, caller === 'window')),
 	);
 	server.registerTool(
 		'get_chat',

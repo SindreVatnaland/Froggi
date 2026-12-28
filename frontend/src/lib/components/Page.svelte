@@ -16,6 +16,8 @@
 		wide?: boolean;
 		/** Exactly as tall as the window (the overlay editor); the content scrolls inside itself. */
 		fill?: boolean;
+		/** Shown without the host password too, although the page asks for it (what a phone reads in place of the overlay editor). */
+		open?: boolean;
 		back?: import('svelte').Snippet;
 		actions?: import('svelte').Snippet;
 		children?: import('svelte').Snippet;
@@ -26,13 +28,14 @@
 		lead = '',
 		wide = false,
 		fill = false,
+		open = false,
 		back,
 		actions,
 		children
 	}: Props = $props();
 
 	/** Another device without the host password: the page asks for it, and opens by itself once it is right. */
-	let locked = $derived(needsPassword(pathOf($page.url)) && !$isAuthorized);
+	let locked = $derived(!open && needsPassword(pathOf($page.url)) && !$isAuthorized);
 </script>
 
 <main class:wide class:fill>

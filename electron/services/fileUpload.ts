@@ -6,6 +6,7 @@ import { BrowserWindow, clipboard, dialog } from "electron";
 import fs from "fs";
 import path from "path";
 import { NotificationType } from "../../frontend/src/lib/models/enum";
+import { fileProblem } from "../../frontend/src/lib/utils/overlayFiles";
 import { safeName } from "../utils/froggiFile";
 
 @singleton()
@@ -38,16 +39,24 @@ export class FileHandler {
 			this.messageHandler.sendMessage("Notification", isVideo ? "Video too large (over 50 MB). Trim or compress it." : "Image too large (over 15 MB)", NotificationType.Danger);
 			return;
 		}
-		const saveDir = path.join(this.appDir, "public", "custom", safeName(overlayId), safeName(directory))
-		if (!fs.existsSync(saveDir)) {
-			fs.mkdirSync(saveDir, { recursive: true });
-		}
-		const newFileName = safeName(`${fileName}${fileExtension}`)
-		const filePath = path.join(saveDir, newFileName);
-		this.log.info("Uploading custom file to: ", filePath)
-		fs.copyFileSync(filePaths[0], filePath)
-		this.messageHandler.sendMessage("ImportCustomFileComplete", newFileName)
+		this.save(overlayId, directory, `${fileName}${fileExtension}`, (to) => fs.copyFileSync(filePaths[0], to));
 	};
+
+	/** From a browser on another computer: only what an overlay can use, and not more than that. */
+	private receiveFile(overlayId: string, directory: string, fileName: string, file: { name: string; data: string }) {
+		const data = Buffer.from(String(file.data), 'base64'), name = String(file.name), problem = fileProblem(name, data.length);
+		if (problem) return this.messageHandler.sendMessage("Notification", problem, NotificationType.Danger);
+		this.save(overlayId, directory, `${fileName}${path.extname(name).toLowerCase()}`, (to) => fs.writeFileSync(to, data));
+	}
+
+	private save(overlayId: string, directory: string, name: string, write: (to: string) => void) {
+		const saveDir = path.join(this.appDir, "public", "custom", safeName(String(overlayId)), safeName(String(directory)));
+		fs.mkdirSync(saveDir, { recursive: true });
+		const newFileName = safeName(name);
+		this.log.info("Uploading custom file to: ", path.join(saveDir, newFileName));
+		write(path.join(saveDir, newFileName));
+		this.messageHandler.sendMessage("ImportCustomFileComplete", newFileName);
+	}
 
 	async saveLogs() {
 		const { canceled, filePath } = await dialog.showSaveDialog(this.mainWindow, {
@@ -76,8 +85,9 @@ export class FileHandler {
 	}
 
 	private initEventListeners() {
-		this.clientEmitter.on("ImportCustomFile", (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[]) => {
-			this.uploadFile(overlayId, directory, fileName, acceptedExtensions)
+		this.clientEmitter.on("ImportCustomFile", (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[], file) => {
+			if (file) this.receiveFile(overlayId, directory, fileName, file);
+			else this.uploadFile(overlayId, directory, fileName, acceptedExtensions)
 		});
 		this.clientEmitter.on("LogsCopy", this.copyLogs.bind(this));
 		this.clientEmitter.on("LogsSave", this.saveLogs.bind(this));

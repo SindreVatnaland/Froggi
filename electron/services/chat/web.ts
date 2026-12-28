@@ -1,5 +1,5 @@
 import type Store from 'electron-store';
-import { CHAT_AIS, type ChatAi } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, type ChatAi, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import { pictureBehind } from '../../utils/webPicture';
 import { ENGINES, type Conversation } from './conversation';
 import type { ChatQuestion, Running } from './engine';
@@ -61,6 +61,8 @@ export async function searchWeb(store: Store, asked: AskedAi, question: string, 
 /** What only the AI of one of Froggi's own chats can do, in the window or on a phone. The person who reads that chat is asked. */
 export interface OwnChat {
 	readonly ai: ChatAi;
+	/** Not switched off for this phone in Settings. The window can do everything. */
+	may(ability: PhoneAbility): boolean;
 	askPerson(step: StepToAllow, signal: AbortSignal): Promise<boolean>;
 	/** null = the person said no. */
 	searchWeb(question: string, signal: AbortSignal): Promise<string | null>;
@@ -69,7 +71,7 @@ export interface OwnChat {
 }
 
 /** `always` = the switch in Settings, `asked` = the AI and model that chat uses now. */
-export function ownChat(talk: Conversation, store: Store, always: () => boolean, asked: () => AskedAi): OwnChat {
+export function ownChat(talk: Conversation, store: Store, always: () => boolean, asked: () => AskedAi, may: OwnChat['may'] = () => true): OwnChat {
 	const askPerson = (step: StepToAllow, signal: AbortSignal) => talk.askPerson(step, signal);
 	/** The person's Once or No counts for this whole answer, Always until they switch it off in Settings. */
 	const mayUse = async (step: string, what: string, signal: AbortSignal, shown = false): Promise<boolean> => {
@@ -81,6 +83,7 @@ export function ownChat(talk: Conversation, store: Store, always: () => boolean,
 		get ai() {
 			return asked().ai;
 		},
+		may,
 		askPerson,
 		async searchWeb(question, signal) {
 			if (!(await mayUse('Search the web', question, signal))) return null;

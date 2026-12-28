@@ -1,4 +1,4 @@
-import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatNote, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary } from '../models/types/chat';
+import type { AiAtHand, ChatAi, ChatDevice, ChatFile, ChatMessage, ChatNote, ChatPart, ChatPhone, ChatServer, ChatStatus, ChatSummary, PhoneAbility } from '../models/types/chat';
 import type { McpApp, McpConnection } from '../models/types/mcp';
 import type { GameProgram, OpenProgram } from '../models/types/injectorTypes';
 import type {
@@ -132,6 +132,8 @@ export interface MessageEvents {
 	/** From the window: No or Allow, and "Take away". `id` = the one in ChatDevices. */
 	ChatAccessAnswer: (id: string, yes: boolean) => void;
 	ChatAccessTake: (id: string) => void;
+	/** From the window: a switch of one phone. */
+	ChatAccessSwitch: (id: string, ability: PhoneAbility, on: boolean) => void;
 	/** To that one phone. */
 	ChatPhone: (state: ChatPhone) => void;
 	SetAutoInjectEnabled: (enabled: boolean) => void;
@@ -160,7 +162,8 @@ export interface MessageEvents {
 	CloseInjectedOverlay: (overlayId: string) => void;
 	CloseAllInjectedOverlays: (overlayId: string) => void;
 	InitElectron: () => void;
-	ImportCustomFile: (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[]) => void;
+	/** `file` (base64) = from a browser on another computer. Without it a window to choose one opens on this computer. */
+	ImportCustomFile: (overlayId: string, directory: string, fileName: string, acceptedExtensions: string[], file?: { name: string; data: string }) => void;
 	ImportCustomFileComplete: (fileName: string) => void;
 	Log: (message: string, severity: LogType) => void;
 	MemoryControllerInput: (controllerInputs: PlayerController) => void;

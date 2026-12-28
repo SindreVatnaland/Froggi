@@ -73,7 +73,7 @@
 				<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
 				{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
 			{/if}
-			{#if $isElectron}<button class="btn btn-main" onclick={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
+			{#if $isElectron || ($isAuthorized && !$isMobile)}<button class="btn btn-main" onclick={() => (newOverlayModalOpen = true)}>New overlay</button>{/if}
 		
 	{/snippet}
 

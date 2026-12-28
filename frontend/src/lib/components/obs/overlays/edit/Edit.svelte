@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { currentOverlayEditor, electronEmitter, flows, localEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { currentOverlayEditor, electronEmitter, flows, isElectron, localEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
 	import Page from '$lib/components/Page.svelte';
 	import BoardEdit from './BoardEdit.svelte';
 	import ElementPanel from './ElementPanel.svelte';
@@ -20,6 +20,7 @@
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { SCENE_NAMES } from '$lib/utils/flowProblems';
 	import { offText } from '$lib/utils/overlayAssets';
+	import { editorPath } from '$lib/utils/overlayPath';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import type { GridContentItem } from '$lib/models/types/overlay';
 	import { clamp, isEqual, pick } from 'lodash';
@@ -212,7 +213,7 @@
 	let narrow = $derived(editorWidth > 0 && editorWidth < 1000); // the chat is beside it, or a small window
 
 	watch(() => $statsScene, () => select(0));
-	watch(() => fresh, (id) => { if (id) goto(`/obs/overlay/${id}`); });
+	watch(() => fresh, (id) => { if (id) goto(editorPath(id, !!$isElectron)); });
 	watch(() => [overlay, standing], () => { if (overlay) standing?.incoming(); });
 	watch(() => picked, (kind) => { if (kind) add(kind); });
 </script>
@@ -224,7 +225,7 @@
 	
 			<button class="btn btn-icon" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={fixed} onclick={() => history('OverlayUndo')}><Undo2 size={16} /></button>
 			<button class="btn btn-icon" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={fixed} onclick={() => history('OverlayRedo')}><Redo2 size={16} /></button>
-			<button class="btn" disabled={fixed} onclick={download}>Export</button>
+			{#if $isElectron}<button class="btn" disabled={fixed} onclick={download}>Export</button>{/if}
 			<button class="btn btn-main" onclick={() => (sharing = true)}>Add to OBS</button>
 		
 	{/snippet}

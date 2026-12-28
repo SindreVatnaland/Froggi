@@ -1,4 +1,4 @@
-import { CHAT_AIS } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import type { Server } from 'node:http';
@@ -270,7 +270,8 @@ export class McpServerService {
 	private buildMcpServer(asker: Asker): McpServer {
 		const { caller, chat } = asker;
 		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
-		if (chat && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers, chat.askPerson);
+		const may = (ability: PhoneAbility) => !chat || chat.may(ability); // asked for each request: a switch counts at once
+		if (chat && may('servers') && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers, chat.askPerson);
 
 		if (this.froggiStore.getMcpReadEnabled()) {
 			registerExplainTools(server);
@@ -292,30 +293,34 @@ export class McpServerService {
 			registerSetReadTools(server);
 			if (caller !== 'phone') registerGameProgramReadTools(server); // titles of windows stay on this computer
 			if (caller !== 'app') registerAttachedFileTool(server, asker);
-			if (chat) registerChatTools(server);
-			if (chat) registerWebTools(server, chat);
+			if (chat) registerChatTools(server, asker);
+			if (chat && may('web')) registerWebTools(server, chat);
 		}
 		if (this.froggiStore.getMcpWriteEnabled()) {
-			registerFlowWriteTools(server, asker);
-			registerWebhookWriteTools(server);
-			registerSecretWriteTools(server);
-			registerValueWriteTools(server);
-			registerOverlayWriteTools(server, asker);
-			registerOverlayHistoryWriteTools(server);
-			registerAssetPackWriteTools(server, asker);
-			registerAutomationComboTools(server);
-			registerAutomationSceneTriggerTools(server);
-			registerInjectionWriteTools(server);
+			if (may('build')) {
+				registerFlowWriteTools(server, asker);
+				registerWebhookWriteTools(server);
+				registerSecretWriteTools(server);
+				registerValueWriteTools(server);
+				registerOverlayWriteTools(server, asker);
+				registerOverlayHistoryWriteTools(server);
+				registerAssetPackWriteTools(server, asker);
+				registerAutomationComboTools(server);
+				registerAutomationSceneTriggerTools(server);
+				registerInjectionWriteTools(server);
+			}
 			if (caller !== 'phone') registerGameProgramWriteTools(server);
 			if (chat) registerMemoryTools(server);
-			registerObsSetupTools(server);
-			registerObsAddSourceTools(server);
+			if (may('obs')) {
+				registerObsSetupTools(server);
+				registerObsAddSourceTools(server);
+			}
 			registerCrashDiagnosisWriteTools(server, asker);
 			registerFeatureRequestWriteTools(server, asker);
 			registerReportPictureTools(server, asker);
 			registerOnlinePlayWriteTools(server);
 			registerGameHistoryWriteTools(server);
-			registerSetWriteTools(server, chat && CHAT_AIS[chat.ai].name);
+			if (may('results')) registerSetWriteTools(server, chat && CHAT_AIS[chat.ai].name);
 		}
 
 		return server;

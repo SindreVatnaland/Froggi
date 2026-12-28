@@ -19,7 +19,7 @@ export function forgetPage() {
 
 /** As a page opens, and as the app goes out of sight. */
 export function keepPage({ pathname, search }: URL | Location) {
-	if (!installed() || location.href === nowhere || new URLSearchParams(search).has('nonav')) return; // nonav: a window without any button
+	if (window !== window.top || !installed() || location.href === nowhere || new URLSearchParams(search).has('nonav')) return; // an overlay shown in the chat; nonav: a window without any button
 	try { localStorage.setItem(KEY, JSON.stringify([pathname + search, Date.now()])); } catch { /* storage is blocked */ }
 }
 

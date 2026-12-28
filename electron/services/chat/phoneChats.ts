@@ -6,7 +6,7 @@ import { nativeImage } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { NotificationType } from '../../../frontend/src/lib/models/enum';
-import { CHAT_AIS, type ChatAi, type ChatModel, type ChatPhone } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, PHONE_ABILITIES, type ChatAi, type ChatModel, type ChatPhone, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import type { MessageEvents, TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { MOST_ATTACHED, MOST_ATTACHED_BYTES, reportFileKind, sizeInWords } from '../../../frontend/src/lib/utils/reportFiles';
 import type { McpTokens } from '../mcp/mcpTokens';
@@ -25,6 +25,8 @@ interface AllowedPhone {
 	since: number;
 	/** The AI it picked. */
 	ai?: ChatAi;
+	/** Switched off for it in Settings. */
+	without?: PhoneAbility[];
 }
 const KEY = 'chat.devices';
 const AIS = Object.keys(CHAT_AIS) as ChatAi[];
@@ -47,7 +49,7 @@ interface Shared {
 	picked(ai: ChatAi, models: ChatModel[]): Pick<ChatQuestion, 'model' | 'effort'>;
 	readonly memory: { words(): string | Promise<string>; look(): Promise<void> };
 	readonly servers: Pick<ChatServers, 'used' | 'ready' | 'forAi'>;
-	own(talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }): OwnChat;
+	own(talk: Conversation, uses: () => { ai: ChatAi; models: ChatModel[] }, may: OwnChat['may']): OwnChat;
 	allow(talk: Conversation, id: string, yes: boolean, always: boolean): void;
 }
 
@@ -87,6 +89,7 @@ export class PhoneChats {
 		clientEmitter.on('InitElectron', () => this.sendDevices());
 		clientEmitter.on('ChatAccessAnswer', (id, yes) => this.decide(id, yes === true));
 		clientEmitter.on('ChatAccessTake', (id) => this.takeAway(id));
+		clientEmitter.on('ChatAccessSwitch', (id, ability, on) => this.setAbility(id, ability, on));
 	}
 
 	/** A switch for AIs in Settings was used. Without them nothing answers a phone, and it says why. */
@@ -119,6 +122,7 @@ export class PhoneChats {
 	}
 
 	isAllowed = (phone: string): boolean => this.allowed.some((p) => p.hash === phone);
+	isWithout = (phone: string, ability: PhoneAbility): boolean => !!this.allowed.find((p) => p.hash === phone)?.without?.includes(ability);
 
 	private hear(device: string, phone: string, topic?: string, value?: unknown, second?: unknown, third?: unknown) {
 		this.pages.set(phone, (this.pages.get(phone) ?? new Set()).add(device));
@@ -178,6 +182,14 @@ export class PhoneChats {
 		this.sendState(phone);
 	}
 
+	private setAbility(id: string, ability: PhoneAbility, on: boolean) {
+		if (!Object.hasOwn(PHONE_ABILITIES, ability)) return;
+		this.store.set(KEY, this.allowed.map((p) => (p.id === id ? { ...p, without: [...(p.without ?? []).filter((a) => a !== ability), ...(on ? [] : [ability])] } : p)));
+		this.sendDevices();
+		const phone = this.allowed.find((p) => p.id === id)?.hash;
+		if (phone) this.sendState(phone);
+	}
+
 	private pick(phone: AllowedPhone, ai: unknown) {
 		if (!isAi(ai) || !this.found.get(ai) || this.talk(phone.hash).answer) return;
 		this.store.set(KEY, this.allowed.map((p) => (p.id === phone.id ? { ...p, ai } : p)));
@@ -199,7 +211,7 @@ export class PhoneChats {
 		const own = this.shared.own(talk, () => {
 			const allowed = this.allowed.find((p) => p.hash === phone), ai = (allowed && this.aisFor(allowed).ai) ?? this.shared.ai;
 			return { ai, models: this.found.get(ai) ?? [] };
-		});
+		}, (ability) => !this.isWithout(phone, ability));
 		this.talks.set(phone, talk);
 		return talk;
 	}
@@ -238,8 +250,9 @@ export class PhoneChats {
 			ai, ...picked, phone: true, blind: models.find((m) => m.id === picked.model)?.blind,
 			said: [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])],
 			hears: [attachedLine(attached, true), text].filter(Boolean).join('\n\n'),
-			ready: this.shared.servers.used ? this.shared.servers.ready() : undefined,
-			access: () => ({ ...this.shared.access(ai), servers: this.shared.servers.forAi() }),
+			ready: this.shared.servers.used && !phone.without?.includes('servers') ? this.shared.servers.ready() : undefined,
+			access: () => ({ ...this.shared.access(ai), servers: phone.without?.includes('servers') ? [] : this.shared.servers.forAi() }),
+			without: phone.without,
 			knows: () => this.shared.memory.words(),
 		});
 		void this.shared.memory.look(); // it can have made an overlay or a flow
@@ -279,7 +292,7 @@ export class PhoneChats {
 		const access = allowed ? 'yes' : !question ? 'none' : question.refused ? 'no' : 'asked';
 		this.send(phone, 'ChatPhone', {
 			access, name: (allowed ?? question)?.name ?? '',
-			...(allowed ? this.aisFor(allowed) : { ais: null, ai: null }),
+			...(allowed ? { ...this.aisFor(allowed), without: allowed.without } : { ais: null, ai: null }),
 			busy: !!this.talks.get(phone)?.answer,
 		});
 	}
@@ -292,7 +305,7 @@ export class PhoneChats {
 	private sendDevices() {
 		this.messageHandler.sendHostMessage('ChatDevices', [
 			...[...this.asking.values()].filter(({ refused }) => !refused).map(({ id, name }) => ({ id, name, since: null })),
-			...this.allowed.map(({ id, name, since }) => ({ id, name, since })),
+			...this.allowed.map(({ id, name, since, without }) => ({ id, name, since, without })),
 		]);
 	}
 }

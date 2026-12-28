@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { PHONE_ABILITIES, type PhoneAbility } from '$lib/models/types/chat';
 	import { canDrawInGame } from '$lib/utils/inGame';
 	import { prevent } from '$lib/utils/prevent';
 	import { copyText } from '$lib/utils/copyText';
@@ -323,12 +324,18 @@
 				<span class="grow"><b>Chat in Froggi</b><span class="note">Claude, ChatGPT, OpenCode or LM Studio</span></span>
 				<button class="btn" onclick={() => showChat(!$chatOpen)}>{$chatOpen ? 'Close' : 'Open'}</button>
 			</div>
-			{#each $chatDevices as { id, name, since: allowed } (id)}
+			{#each $chatDevices as { id, name, since: allowed, without = [] } (id)}
 				{#if allowed}
-					<div class="row">
-						<span class="grow"><b>{name}</b><span class="note">May use the chat since {since(allowed)}</span></span>
-						<button class="btn" onclick={() => $electronEmitter.emit('ChatAccessTake', id)}>Take away</button>
-					</div>
+					<details>
+						<summary class="row"><span class="grow"><b>{name}</b><span class="note">{without.length ? `Without: ${without.map((ability) => PHONE_ABILITIES[ability]).join(', ')}` : `May use the chat since ${since(allowed)}`}</span></span><ChevronDown size={16} /></summary>
+						{#each Object.entries(PHONE_ABILITIES) as [ability, words] (ability)}
+							<label class="row">
+								<span class="grow">{words}</span>
+								<input type="checkbox" class="switch" checked={!without.includes(ability as PhoneAbility)} onchange={(e) => $electronEmitter.emit('ChatAccessSwitch', id, ability as PhoneAbility, e.currentTarget.checked)} />
+							</label>
+						{/each}
+						<div class="row"><span class="grow">The chat on this phone</span><button class="btn" onclick={() => $electronEmitter.emit('ChatAccessTake', id)}>Take away</button></div>
+					</details>
 				{/if}
 			{/each}
 			<label class="row">

@@ -95,7 +95,7 @@ async function start(ready: ChatAi[] = ['claude', 'chatgpt'], mcpOn = true) {
 	const tokens = new McpTokens(store as never);
 	const chats = new SqliteChats(new SqliteOrm(folder, true, log as never));
 	const mcp = { on: mcpOn }, settings = { web: false };
-	new ChatService(folder, app as never, Object.assign(new EventEmitter(), { webContents: new EventEmitter(), getMinimumSize: () => [800, 600] }) as never, log as never, store as never, client as never, handler, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on, getWebWithoutAsking: () => settings.web, setWebWithoutAsking: (on: boolean) => (settings.web = on) } as never, tokens, chats, local as never);
+	mcpContext.chatService = new ChatService(folder, app as never, Object.assign(new EventEmitter(), { webContents: new EventEmitter(), getMinimumSize: () => [800, 600] }) as never, log as never, store as never, client as never, handler, { getMcpReadEnabled: () => mcp.on, getMcpWriteEnabled: () => mcp.on, getWebWithoutAsking: () => settings.web, setWebWithoutAsking: (on: boolean) => (settings.web = on) } as never, tokens, chats, local as never);
 	client.emit('ChatRequest');
 	await wait();
 
@@ -395,6 +395,70 @@ describe('every phone has a chat of its own', () => {
 		expect(await link).toBeNull();
 		const search = chat!.searchWeb('Versus screen', signal); // No counts for the whole answer
 		expect(await search).toBeNull();
+	});
+
+	it('"In this chat" for the web counts on that phone until a new chat, and changes no setting', async () => {
+		const froggi = await start();
+		const nova = await froggi.phone(NOVA, 'Nova'), { signal } = new AbortController();
+		const open = () => nova.sees.messages.at(-1)!.parts.flatMap((p) => (p.kind === 'ask' && p.state === 'open' ? [p.id] : []));
+		await nova.send({ ChatSend: ['Look it up'] });
+		const { chat } = froggi.tokens.askerOf(asked[0].question.token);
+		const first = chat!.searchWeb('Versus screen', signal);
+		await wait(60);
+		await nova.send({ ChatAllow: [open()[0], true, true] });
+		await wait(30);
+		asked[1].on({ type: 'start', kind: 'text' });
+		await answer(asked[1], 'Two halves');
+		expect(await first).toContain('Two halves');
+		const second = chat!.searchWeb('And in Brawl?', signal);
+		await wait(60);
+		expect(open()).toEqual([]);
+		asked[2].on({ type: 'start', kind: 'text' });
+		await answer(asked[2], 'Frames');
+		expect(await second).toContain('Frames');
+		expect(froggi.settings.web).toBe(false);
+		await answer(asked[0], 'Done');
+		await nova.send({ ChatNew: [] });
+		await nova.send({ ChatSend: ['Again'] });
+		void froggi.tokens.askerOf(asked[3].question.token).chat!.searchWeb('Once more', signal);
+		await wait(60);
+		expect(open()).toHaveLength(1);
+	});
+
+	it('the switches in Settings: a new phone has everything, and what is off is off for its AI and for its buttons', async () => {
+		const froggi = await start(), heard: string[] = [];
+		for (const topic of ['OverlayDelete', 'FlowDelete', 'ObsProcessRefresh', 'BestOfUpdate', 'StrikeStage', 'FlowsRequest']) froggi.client.on(topic, () => heard.push(topic));
+		const nova = await froggi.phone(NOVA, 'Nova'), kite = await froggi.phone(KITE, 'Kite');
+		const press = async (from: typeof nova) => {
+			heard.length = 0;
+			for (const message of [{ OverlayDelete: ['a'] }, { FlowDelete: ['a'] }, { ObsProcessRefresh: [] }, { BestOfUpdate: [5] }, { StrikeStage: [2] }, { FlowsRequest: [] }]) await from.send(message);
+			return [...heard];
+		};
+		const all = ['OverlayDelete', 'FlowDelete', 'ObsProcessRefresh', 'BestOfUpdate', 'StrikeStage', 'FlowsRequest'];
+		expect(await press(nova)).toEqual(all);
+		expect(froggi.window.devices.map((d) => d.without)).toEqual([undefined, undefined]);
+		const id = froggi.window.devices.find((d) => d.name === 'Nova')!.id;
+		await nova.send({ ChatAccessSwitch: [id, 'build', false] }); // no phone can do it, not even with the password
+		expect(await press(nova)).toEqual(all);
+
+		await nova.send({ ChatSend: ['Build me a HUD'] });
+		const { chat } = froggi.tokens.askerOf(asked[0].question.token);
+		expect([chat!.may('build'), asked[0].question.without]).toEqual([true, undefined]);
+		froggi.client.emit('ChatAccessSwitch', id, 'build', false);
+		froggi.client.emit('ChatAccessSwitch', id, 'results', false);
+		froggi.client.emit('ChatAccessSwitch', id, 'everything', false); // there is no such switch
+		expect([chat!.may('build'), chat!.may('results'), chat!.may('obs')]).toEqual([false, false, true]); // at once, also in the answer that is being written
+		expect([froggi.window.devices.find((d) => d.id === id)!.without, nova.sees.phone!.without]).toEqual([['build', 'results'], ['build', 'results']]);
+		expect(await press(nova)).toEqual(['ObsProcessRefresh', 'FlowsRequest']); // what only asks goes on
+		expect(nova.sees.asked).toContain('Switched off for this phone at the computer: Overlays and flows');
+		expect(await press(kite)).toEqual(all);
+		await answer(asked[0], 'Done');
+		await nova.send({ ChatSend: ['And now?'] });
+		expect(asked[1].question.without).toEqual(['build', 'results']);
+
+		froggi.client.emit('ChatAccessSwitch', id, 'build', true);
+		froggi.client.emit('ChatAccessSwitch', id, 'results', true);
+		expect([await press(nova), chat!.may('build')]).toEqual([all, true]);
 	});
 
 	describe('photos and files from a phone', () => {

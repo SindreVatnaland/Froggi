@@ -1,3 +1,4 @@
+import type { PhoneAbility } from '../models/types/chat';
 import type { MessageEvents } from './customEventEmitter';
 
 // Browser-safe (the client uses it to tell a blocked command apart): which topics a client may send
@@ -16,10 +17,10 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "ChatNotesRequest", "ChatNoteForget",
-    "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake",
+    "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake", "ChatAccessSwitch",
     "SecretSave", "SecretAllow", "SecretDelete",
     "StartggConnect", "StartggDisconnect",
-    "FolderChoose", "HighlightShowFile", // opens a window on this computer
+    "FolderChoose", "HighlightShowFile", "OverlayDownload", "OverlayUpload", "AssetPackExport", "AssetPackImport", "AssetPackImportFolder", // opens a window on this computer
     "GameProgramsRequest", "OpenProgramsRequest", "GameProgramAdd", "GameProgramRemove", // what is open here, and what Froggi may draw in
     "RemoteAccessStatus", "NgrokStatus", // the public address: the players' link is made with it
 ] satisfies (keyof MessageEvents)[];
@@ -61,6 +62,14 @@ export const isAllowedUnauthenticated = (topic: string, value: unknown): boolean
     const token = place && Array.isArray(value) ? value[place] : undefined;
     return typeof token === 'string' && token.length >= 16;
 };
+
+/** The commands behind each switch of a phone in Settings, by how their names begin. What only asks for something isn't one. */
+const ABILITY_TOPICS: [PhoneAbility, RegExp][] = [
+    ['build', /^(Overlay|Layer|Scene|AssetPack|RemoveDuplicate|Flow(?!\w*Request$)|SharedValue|ControllerCommand|ImportCustomFile|InjectOverlay|CloseInjected|CloseAllInjected|SetAutoInject|SetWebhook|DeleteWebhook|TestWebhook)/],
+    ['obs', /^(Obs|ExecuteCommand|EnableReplayBuffer|LiveStatsSceneChange)/],
+    ['results', /^(BestOf|StartSet|ResetSet|MarkWarmup|ReportWinner|SwapSides|SetTeamNames|SetPlayerKeys|SetContinueSet|LoadSetGames|AddSetGame|RecentGames(Delete|Reorder|Set)|Strike(?!PlayerTokensRequest)|RpsChoice|RpsWinnerOrder|PickStage|SelectCharacter|Startgg(?!Look))/],
+];
+export const abilityOf = (topic: string): PhoneAbility | undefined => ABILITY_TOPICS.find(([, names]) => names.test(topic))?.[0];
 
 /** May this message from another device go through? */
 export const isAllowed = (topic: string, value: unknown, hasPassword: boolean): boolean =>

@@ -22,8 +22,10 @@ import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import type { MatchStats } from '../../frontend/src/lib/models/types/slippiData';
 import { Worker } from 'worker_threads';
-import { DEVICE_CHAT_TOPICS, HOST_DATA_TOPICS, STRIKE_PLAYER_TOPICS, forDevices, isAllowed } from '../../frontend/src/lib/utils/authTopics';
+import { DEVICE_CHAT_TOPICS, HOST_DATA_TOPICS, STRIKE_PLAYER_TOPICS, abilityOf, forDevices, isAllowed, isAllowedUnauthenticated } from '../../frontend/src/lib/utils/authTopics';
 import { NotificationType } from '../../frontend/src/lib/models/enum';
+import { PHONE_ABILITIES } from '../../frontend/src/lib/models/types/chat';
+import { mcpContext } from './mcp/mcpContext';
 import { ElectronCommandStore } from './store/storeCommands';
 import fs from "fs"
 import express from 'express';
@@ -53,6 +55,9 @@ import { IronManService } from './ironmanService';
 /** Messages that don't need the client's state sent again (answer). */
 // MatchId: pages loaded before an update still send it; it means nothing any more.
 const PASSIVE_TOPICS = new Set(['AuthorizationKey', 'AuthorizationDevice', 'MatchId', 'Ping', 'HighlightReelShown', 'ReplayListRequest', 'HighlightFramesRequest', 'HighlightsRequest', 'HighlightStar', 'HighlightRemove', 'FlowLookUp', 'FlowRequestTry', 'StartggLook', ...DEVICE_CHAT_TOPICS]);
+
+/** The overlay editor's: everybody gets the overlays after such a change anyway. */
+const EDITOR_TOPICS = /^(Overlay(?!s)|Layer|SceneUpdate|SceneItem|RemoveDuplicate|ImportCustomFile)/;
 
 /** A device that doesn't read what it gets is cut off, before all of it is in Froggi's memory. One that is alive connects again. */
 const sendTo = (socket: WebSocket, message: string) => {
@@ -349,6 +354,7 @@ export class MessageHandler {
 		if ('HighlightFramesRequest' in message && !this.access.mayAsk(socketId, 9)) return tooMuch(); // a game's whole replay is read for it
 		if (this.access.note(socketId, key, device)) this.welcome(socketId);
 		const hasPassword = Boolean(key) && this.access.has(socketId);
+		let refused = false;
 		for (const [topic, value] of Object.entries(message)) {
 			if (DEVICE_CHAT_TOPICS.includes(topic)) {
 				if (hasPassword) this.phoneChat(socketId, topic, ...(Array.isArray(value) ? value : []));
@@ -357,6 +363,13 @@ export class MessageHandler {
 			// Dropped without a word: the device asks for the password by itself when the person tapped something.
 			if (topic === 'MatchId' || !isAllowed(topic, value, hasPassword)) continue;
 			const args = value as unknown[];
+			const ability = isAllowedUnauthenticated(topic, value) ? undefined : abilityOf(topic);
+			if (ability && mcpContext.chatService?.isWithout(this.access.hashOf(socketId) ?? '', ability)) {
+				this.sendInitMessage(socketId, 'Notification', `Switched off for this phone at the computer: ${PHONE_ABILITIES[ability]}`, NotificationType.Warning);
+				refused = true;
+				continue;
+			}
+			if (topic === 'ImportCustomFile' && !args[4]) continue; // without the file itself a window would open on this computer
 			if (topic === 'AuthorizationKeyUpdate') this.changePassword(args[0], socketId);
 			else if (topic === 'StationSeat') this.seat(socketId, args[0], args[1]);
 			else if (topic === 'FlowSave' || topic === 'FlowTest') this.clientEmitter.emit(topic, args[0] as never, this.access.hashOf(socketId) ?? ''); // may it use the AI?
@@ -370,7 +383,7 @@ export class MessageHandler {
 			if (topic === 'StrikePlayerConnect' && args[1]) this.sendInitMessage(socketId, 'StrikeSeat', this.storeStrike.seatOf(args[1]), args[1] as string);
 		}
 		this.sendAuthorizedMessage(socketId);
-		this.answer(socketId, Object.keys(message));
+		this.answer(socketId, refused ? Object.keys(message) : Object.keys(message).filter((topic) => !EDITOR_TOPICS.test(topic)));
 	}
 
 	/** What a device sent can be refused, or is shown there before it is true: it gets the truth again. A tap in stage striking only
