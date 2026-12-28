@@ -5,7 +5,7 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { isNil } from 'lodash';
 	import PlayerRankIcon from '../../element/PlayerRankIcon.svelte';
-	import RankedCharacterIcon from '../../element/RankedCharacterIcon.svelte';
+	import RankedCharacter from '../../element/RankedCharacter.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 	import type { Player } from '$lib/models/types/slippiData';
 
@@ -95,8 +95,8 @@
 			? `${player?.rank?.current?.characters.at(0)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character1Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character1Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		{player}
@@ -116,8 +116,8 @@
 			? `${player?.rank?.current?.characters.at(1)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character2Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character2Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		{player}
@@ -137,8 +137,8 @@
 			? `${player?.rank?.current?.characters.at(2)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character3Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankPlayer2Character3Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		{player}

@@ -3,7 +3,6 @@
 	import { playerOptions, selectedPlayerOption } from '$lib/utils/playerVariants';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 	import { allPacks, DEFAULT_ASSET_PACK_ID } from '$lib/models/types/assetPack';
-	import { PACK_CHARACTER_ELEMENTS, STRIKE_CHARACTER_ELEMENTS } from '../elementCategories';
 	import Select from '$lib/components/input/Select.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
 	import type { ElementPayload, ElementTrigger, TriggerAnimation } from '$lib/models/types/overlay';
@@ -40,7 +39,7 @@
 	import { sharedTokens } from '$lib/utils/sharedValues';
 	import WarningList from '../WarningList.svelte';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
-	import { STAGE_VIEWS, getDefaultAnimations } from '$lib/utils/overlayElementDefaults';
+	import { STAGE_BEHIND, STAGE_VIEWS, getDefaultAnimations, CHARACTERS } from '$lib/utils/overlayElementDefaults';
 	import { clamp, cloneDeep, omit, pick } from 'lodash';
 	import { AlignCenter, AlignLeft, AlignRight, Plus } from 'lucide-svelte';
 	import { watch } from '$lib/utils/watch.svelte';
@@ -77,7 +76,7 @@
 
 	// ---- Another kind of element: text settings mean nothing on a box, so those start fresh
 	let prevSelectedElementId = selectedElementId;
-	/** Only a character of a pack has a close-up. */
+	/** Only a character has a close-up. */
 	const withoutCloseUp = () => {
 		if (!isPackCharacter && payload?.image?.objectFit === 'crop') payload.image.objectFit = 'contain';
 	};
@@ -115,7 +114,8 @@
 		$electronEmitter.emit('OverlayRows', $page.params.overlay, $statsScene, selectedItemId, lines.rows, lines.columns);
 	};
 	/** They draw the game: the players, what they hold and what they do. */
-	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGamePlayerRadarAnimated, CustomElement.InGameLiveCamera, CustomElement.MinigameFriendLiveGame];
+	const GAME_VIEWS = [CustomElement.HighlightReplay, CustomElement.InGameLiveCamera, CustomElement.MinigameFriendLiveGame];
+	let drawsGame = $derived(GAME_VIEWS.includes(selectedElementId) || (selectedElementId === CustomElement.InGamePlayerRadar && payload?.players === 'characters'));
 	const controllerPreview = getContext<ControllerPreview | undefined>(CONTROLLER_PREVIEW);
 
 	const ALIGN = [
@@ -157,7 +157,7 @@
 	const keysOf = (kind: 'media' | 'replay' | 'text', filled: typeof filledKeys) => [...filled.keys()].filter((key) => key.startsWith(`${kind}:`)).map((key) => key.slice(kind.length + 1));
 
 	// ---- Saved style: one per scene and kind of element. What the element shows is not part of it.
-	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors', 'stageBehind', 'camera', 'sound'];
+	const CONTENT = ['string', 'text', 'url', 'video', 'highlight', 'replay', 'playerSlot', 'row', 'assetPack', 'rpsIcons', 'description', 'effectColors', 'players', 'stageBehind', 'camera', 'sound'];
 	const saveStyle = () => {
 		// Your own font belongs to this element, so it stays here.
 		const family = payload.font.family === selectedItemId ? undefined : payload.font.family;
@@ -182,7 +182,7 @@
 	let stringSettings = $derived(isStringSettings(selectedElementId));
 	let imageSettings = $derived(isImageSettings(selectedElementId));
 	let boxSettings = $derived(isBoxSettings(selectedElementId));
-	let isPackCharacter = $derived(PACK_CHARACTER_ELEMENTS.has(selectedElementId) || STRIKE_CHARACTER_ELEMENTS.has(selectedElementId));
+	let isPackCharacter = $derived(CHARACTERS.has(selectedElementId));
 	let rpsIconSettings = $derived(selectedElementId === CustomElement.StrikeRpsPlayer1Icon || selectedElementId === CustomElement.StrikeRpsPlayer2Icon);
 	let controllerSettings = $derived(selectedElementId >= 3100 && selectedElementId < 3170);
 	let isTriggerBar = $derived(selectedElementId >= 3150 && selectedElementId < 3160);
@@ -313,7 +313,13 @@
 		{:else if selectedElementId === CustomElement.CustomImage}
 			<FileUpload fileName={selectedItemId} directory="image" label="Picture" acceptedExtensions={[...PICTURES, 'mp4', 'webm']} onchange={(name) => (payload.image.name = name)} />
 		{/if}
-		{#if GAME_VIEWS.includes(selectedElementId)}
+		{#if selectedElementId === CustomElement.InGamePlayerRadar}
+			<Select label="Players" selected={payload.players ?? 'dots'} onchange={(players) => (payload.players = players)}>
+				<option value="dots">Dots</option>
+				<option value="characters">Characters</option>
+			</Select>
+		{/if}
+		{#if drawsGame}
 			<Select label="Items and effects" selected={payload.effectColors ?? 'player'} onchange={(colors) => (payload.effectColors = colors)}>
 				<option value="player">Player's color</option>
 				<option value="own">Own colors</option>
@@ -321,20 +327,22 @@
 		{/if}
 		{#if STAGE_VIEWS.has(selectedElementId)}
 			<ColorInput label="Stage" value={stageColor} onchange={(color) => (payload.css.stroke = color)} />
-			{#if selectedElementId === CustomElement.InGamePlayerRadar || selectedElementId === CustomElement.InGamePlayerRadarAnimated}
+			{#if selectedElementId === CustomElement.InGamePlayerRadar}
 				<NumberInput label="Line size" step={0.1} bind:value={payload.css.strokeWidth} />
 			{/if}
-			{#if selectedElementId === CustomElement.InGamePlayerRadar}
+			{#if selectedElementId === CustomElement.InGamePlayerRadar && !drawsGame}
 				<NumberInput label="Dot size" min={2} max={40} value={payload.dotSize ?? 5} onchange={(size) => (payload.dotSize = size)} />
 			{/if}
-			<label class="prop"><span>Blurred stage behind</span><input type="checkbox" class="switch" checked={!!payload.stageBehind} onchange={(e) => (payload.stageBehind = e.currentTarget.checked)} /></label>
+			{#if STAGE_BEHIND.has(selectedElementId)}
+				<label class="prop"><span>Blurred stage behind</span><input type="checkbox" class="switch" checked={!!payload.stageBehind} onchange={(e) => (payload.stageBehind = e.currentTarget.checked)} /></label>
+			{/if}
 		{/if}
 		{#if playerChoices.length}
 			<Select label="Player" selected={playerChoice} onchange={pickPlayer}>
 				{#each playerChoices as choice (choice.value)}<option value={choice.value}>{choice.label}</option>{/each}
 			</Select>
 		{/if}
-		{#if GAME_VIEWS.includes(selectedElementId)}<p class="note">Characters drawn with <a class="underline" href="https://slippilab.com" target="_blank" rel="noopener">SlippiLab</a></p>{/if}
+		{#if drawsGame}<p class="note">Characters drawn with <a class="underline" href="https://slippilab.com" target="_blank" rel="noopener">SlippiLab</a></p>{/if}
 		{#if list}
 			<NumberInput label="Row" min={1} max={MAX_ROWS} value={payload.row ?? 1} onchange={(row) => (payload.row = Math.round(row))} />
 			<p class="note">{list}</p>

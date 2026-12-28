@@ -3,8 +3,6 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import PlayerPercent from '$lib/components/obs/overlays/element/PlayerPercent.svelte';
-	import InGameCharacterIcon from '$lib/components/obs/overlays/element/inGame/InGameCharacterIcon.svelte';
-	import InGameCharacterRender from '$lib/components/obs/overlays/element/inGame/InGameCharacterRender.svelte';
 	import InGameCharacterSeriesSymbol from '$lib/components/obs/overlays/element/inGame/InGameCharacterSeriesSymbol.svelte';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
 	import {
@@ -54,32 +52,6 @@
 			? 4
 			: gameFrame?.players?.[player?.playerIndex ?? 0]?.post.stocksRemaining ?? '0'}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerCharacterIcon}
-	<InGameCharacterIcon
-		{dataItem}
-		{style}
-		preview={defaultPreview}
-		{player}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-	/>
-{:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerCharacterRenderLeft}
-	<InGameCharacterRender
-		{dataItem}
-		{style}
-		{player}
-		preview={defaultPreview}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-		direction={'left'}
-	/>
-{:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerCharacterRenderRight}
-	<InGameCharacterRender
-		{dataItem}
-		{style}
-		{player}
-		preview={defaultPreview}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-		direction={'right'}
-	/>
 {:else if dataItem?.elementId === CustomElement.InGameCurrentPlayerCharacterSeriesSymbol}
 	<InGameCharacterSeriesSymbol
 		{dataItem}

@@ -2,6 +2,7 @@
 	import { LiveStatsScene } from '$lib/models/enum';
 	import { statsScene } from '$lib/utils/store.svelte';
 	import Picker from '../Picker.svelte';
+	import SelectVisibilityOption from './SelectVisibilityOption.svelte';
 	import SessionStateVisibilitySelect from './SessionStateVisibilitySelect.svelte';
 	import InGameStateVisibilitySelect from './InGameStateVisibilitySelect.svelte';
 	import InGamePlayer1StateVisibilitySelect from './InGamePlayer1StateVisibilitySelect.svelte';
@@ -143,12 +144,18 @@
 		},
 	];
 
-	const groups = buttons.filter((button) => button.visible).map((button) => button.category);
+	/** What this condition asks for already, as it was when it was opened: a click to change it leaves it in its place. */
+	const CHOSEN = 'Chosen';
+	const chosen = Object.entries(selectedVisibilityOption).filter(([, state]) => state).map(([name]) => name as VisibilityOption);
+	const groups = [...(chosen.length ? [CHOSEN] : []), ...buttons.filter((button) => button.visible).map((button) => button.category)];
 	let selectedCategory: string = $state(groups[0]);
 </script>
 
 <Picker {groups} bind:group={selectedCategory}>
 	{#snippet children({ shown })}
+		{#if shown === CHOSEN}
+			{#each chosen as option (option)}<SelectVisibilityOption value={option} selected={selectedVisibilityOption[option]} onselect={select} />{/each}
+		{/if}
 		{#if shown === VisibilityCategory.Session}
 			<SessionStateVisibilitySelect onselect={select} {selectedVisibilityOption} />
 		{/if}

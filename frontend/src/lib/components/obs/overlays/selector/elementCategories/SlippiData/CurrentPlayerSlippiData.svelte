@@ -21,12 +21,12 @@
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerLossesPercent} {onselect}>Ranked losses, %</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter1} {onselect}>Most played character, name</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter1Percent} {onselect}>Most played character, %</SelectOption>
-	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter1Icon} {onselect}>Most played character, icon</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter1Picture} description="Stock icon, portrait or render: Pictures, under Content" {onselect}>Most played character, picture</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter2} {onselect}>2nd most played character, name</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter2Percent} {onselect}>2nd most played character, %</SelectOption>
-	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter2Icon} {onselect}>2nd most played character, icon</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter2Picture} description="Stock icon, portrait or render: Pictures, under Content" {onselect}>2nd most played character, picture</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter3} {onselect}>3rd most played character, name</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter3Percent} {onselect}>3rd most played character, %</SelectOption>
-	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter3Icon} {onselect}>3rd most played character, icon</SelectOption>
+	<SelectOption value={CustomElement.SlippiRankCurrentPlayerCharacter3Picture} description="Stock icon, portrait or render: Pictures, under Content" {onselect}>3rd most played character, picture</SelectOption>
 	<SelectOption value={CustomElement.SlippiRankCurrentPlayerRatingGraph} description="A line across all seasons" {onselect}>Rating history</SelectOption>
 </div>

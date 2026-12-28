@@ -7,8 +7,6 @@
 	import PlayerPercent from '../../element/PlayerPercent.svelte';
 	import PlayerPercentCustom from '../../element/PlayerPercentCustom.svelte';
 	import TextElement from '../../element/TextElement.svelte';
-	import InGameCharacterIcon from '../../element/inGame/InGameCharacterIcon.svelte';
-	import InGameCharacterRender from '../../element/inGame/InGameCharacterRender.svelte';
 	import InGameCharacterSeriesSymbol from '../../element/inGame/InGameCharacterSeriesSymbol.svelte';
 	import {
 		getActionStateName, getStateCategory, isDamaged, isShielding, isOnLedge, isCaptured, isInTech,
@@ -53,32 +51,6 @@
 			? 4
 			: gameFrame?.players?.[player?.playerIndex ?? 0]?.post.stocksRemaining ?? '0'}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.InGamePlayer1CharacterIcon}
-	<InGameCharacterIcon
-		{dataItem}
-		{style}
-		preview={defaultPreview}
-		{player}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-	/>
-{:else if dataItem?.elementId === CustomElement.InGamePlayer1CharacterRenderLeft}
-	<InGameCharacterRender
-		{dataItem}
-		{style}
-		{player}
-		preview={defaultPreview}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-		direction="left"
-	/>
-{:else if dataItem?.elementId === CustomElement.InGamePlayer1CharacterRenderRight}
-	<InGameCharacterRender
-		{dataItem}
-		{style}
-		{player}
-		preview={defaultPreview}
-		defaultPreviewId={Number(CHARACTERS['fox'])}
-		direction="right"
-	/>
 {:else if dataItem?.elementId === CustomElement.InGamePlayer1CharacterSeriesSymbol}
 	<InGameCharacterSeriesSymbol
 		{dataItem}

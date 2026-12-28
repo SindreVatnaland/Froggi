@@ -5,8 +5,7 @@
 	import type { GridContentItem, GridContentItemStyle } from '$lib/models/types/overlay';
 	import { gameScore, gameSettings } from '$lib/utils/store.svelte';
 	import GameStage from '../../element/GameStage.svelte';
-	import CharacterIcon from '../../element/CharacterIcon.svelte';
-	import CharacterRender from '../../element/CharacterRender.svelte';
+	import SetCharacter from '../../element/SetCharacter.svelte';
 	import { Character } from '$lib/models/enum';
 	import { Stage } from '$lib/models/constants/stageData';
 	import TextElement from '$lib/components/obs/overlays/element/TextElement.svelte';
@@ -52,57 +51,21 @@
 	<TextElement {style} {dataItem}>
 		{defaultPreview ? 0 : score[1]}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1CharacterIcon}
-	<CharacterIcon
+{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1Character}
+	<SetCharacter
 		{style}
 		{dataItem}
 		player={player1}
 		{defaultPreview}
 		defaultPreviewId={Character.Ganondorf}
 	/>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2CharacterIcon}
-	<CharacterIcon
+{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2Character}
+	<SetCharacter
 		{style}
 		{dataItem}
 		player={player2}
 		{defaultPreview}
 		defaultPreviewId={Character.Falcon}
-	/>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1CharacterRenderLeft}
-	<CharacterRender
-		{style}
-		{dataItem}
-		player={player1}
-		{defaultPreview}
-		defaultPreviewId={Character.Ganondorf}
-		direction="left"
-	/>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1CharacterRenderRight}
-	<CharacterRender
-		{style}
-		{dataItem}
-		player={player1}
-		{defaultPreview}
-		defaultPreviewId={Character.Ganondorf}
-		direction="right"
-	/>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2CharacterRenderLeft}
-	<CharacterRender
-		{style}
-		{dataItem}
-		player={player2}
-		{defaultPreview}
-		defaultPreviewId={Character.Falcon}
-		direction="left"
-	/>
-{:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer2CharacterRenderRight}
-	<CharacterRender
-		{style}
-		{dataItem}
-		player={player2}
-		{defaultPreview}
-		defaultPreviewId={Character.Falcon}
-		direction="right"
 	/>
 {:else if dataItem?.elementId === CustomElement.CurrentSetGameRecentPlayer1StocksRemaining}
 	<TextElement {style} {dataItem}>

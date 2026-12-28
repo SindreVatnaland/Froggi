@@ -1,3 +1,4 @@
+import { CustomElement } from '../models/constants/customElement';
 import { Animation } from '../models/enum';
 import type { AnimationSettings, ElementPayload } from '../models/types/overlay';
 import type { SelectedAnimationTriggerCondition } from '../models/types/animationOption';
@@ -104,9 +105,11 @@ export function getDefaultElementPayload(): ElementPayload {
 const FADES_ON_CHANGE = new Set([2100]);
 const WEB_PAGE = 3001;
 /** They draw a game on its stage: Highlight Replay, the two player radars, the live camera and the friend's game. */
-export const STAGE_VIEWS = new Set([2101, 3200, 3201, 3202, 9019]);
-/** Characters from an asset pack: in a game, and picked while striking. */
-export const CHARACTERS = new Set([6215, 6225, 6235, 7200, 7201, 7210, 7211]);
+export const STAGE_VIEWS = new Set([2101, 3200, 3202, 9019]);
+/** Those that can have the stage's picture behind them: they may show another stage than the running game's. On a radar it is a stage element on the layer below (user, 2026-12-28). */
+export const STAGE_BEHIND = new Set([2101, 3202, 9019]);
+/** Every element that shows a character, all with the same choices, "Pictures" and "Show" (user, 2026-12-28): in the game, picked while striking, in the set's games, and the ones somebody plays the most. */
+export const CHARACTERS = new Set(Object.entries(CustomElement).flatMap(([name, id]) => (/^(InGame(CurrentPlayer|Player[12])|Strike(Player[12]|Player[12]Partner)|CurrentSetGame\w+Player[12])Character$|^SlippiRank\w+Character[123]Picture$/.test(name) ? [Number(id)] : [])));
 /** The friend's game in Bingo or Iron Man: a small window, dark like the game itself. */
 const FRIENDS_GAME = 9019;
 /** Videos, a web page, live games, boards, rosters and the rating graph. */
@@ -119,21 +122,35 @@ export function newElementSize(elementId: number, { width, height }: { width: nu
 	return { w: Math.round(((w * short) / width) * COL), h: Math.round(((h * short) / height) * ROW) };
 }
 
+/** Every one of Froggi's own overlays: what comes and goes fades this long. */
+const FADE_MS = 150;
+/** What Froggi's own overlays do when a value changes between games: a score pops, a name fades. Not on the timer or the percent, they change all the time. */
+const ON_CHANGE: Record<number, [Animation, number]> = {
+	4200: [Animation.Scale, 420], 4201: [Animation.Scale, 420],
+	4420: [Animation.Fade, 200], 4421: [Animation.Fade, 200], 1910: [Animation.Fade, 200], 1911: [Animation.Fade, 200],
+};
+
 /**
- * A NEW element's payload: animation 1 replays when the element changes ("self") — nothing happens until
- * an animation type is set (Media / Highlight Replay: a fade). Not part of getDefaultElementPayload: that
+ * A NEW element's payload: it fades in and out, and animation 1 replays when the element changes ("self"): nothing happens until
+ * an animation type is set (scores, names, Media and Highlight Replay have one). Not part of getDefaultElementPayload: that
  * one is merged into old elements too.
  */
 export function getNewElementPayload(elementId?: number): ElementPayload {
 	const payload = getDefaultElementPayload();
 	payload.animationTrigger.elementTriggers = defaultElementTriggers();
+	const plays = (animation: AnimationSettings, type: Animation, duration: number) => ({ ...animation, type, options: { ...animation.options, duration } });
+	payload.visibility.in = plays(payload.visibility.in, Animation.Fade, FADE_MS);
+	payload.visibility.in.options.delay = 0; // the second in the older default is for a change of scene, which waits by itself
+	payload.visibility.out = plays(payload.visibility.out, Animation.Fade, FADE_MS);
+	const onChange = elementId === undefined ? undefined : ON_CHANGE[elementId];
+	if (onChange) payload.animationTrigger.in = plays(payload.animationTrigger.in, ...onChange);
 	if (elementId === WEB_PAGE) payload.zoom = 100;
 	if (elementId === FRIENDS_GAME) payload.css.background = '#0b0e13';
-	if (elementId !== undefined && STAGE_VIEWS.has(elementId)) payload.stageBehind = true;
+	if (elementId !== undefined && STAGE_BEHIND.has(elementId)) payload.stageBehind = true;
 	if (elementId !== undefined && CHARACTERS.has(elementId)) payload.image.objectFit = 'crop';
 	if (elementId !== undefined && FADES_ON_CHANGE.has(elementId)) {
-		payload.animationTrigger.in = { ...payload.animationTrigger.in, type: Animation.Fade, options: { ...payload.animationTrigger.in.options, duration: 300 } };
-		payload.animationTrigger.out = { ...payload.animationTrigger.out, type: Animation.Fade, options: { ...payload.animationTrigger.out.options, duration: 200 } };
+		payload.animationTrigger.in = plays(payload.animationTrigger.in, Animation.Fade, 300);
+		payload.animationTrigger.out = plays(payload.animationTrigger.out, Animation.Fade, 200);
 	}
 	return payload;
 }

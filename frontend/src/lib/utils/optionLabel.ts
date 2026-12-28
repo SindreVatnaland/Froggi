@@ -12,8 +12,8 @@ const LABELS: Record<string, string> = {
 	'Session Positive Net Rating': 'Your session rating is even or up',
 	'Game Running': 'The game is running',
 	'Game Paused': 'The game is paused',
-	'Radar Left': 'The first one off stage is on the left',
-	'Radar Right': 'The first one off stage is on the right',
+	'Radar Left': 'A player is off stage on the left',
+	'Radar Right': 'A player is off stage on the right',
 	'Doubles Game': 'The game is doubles',
 	'Game Ready': '"Ready" is on screen',
 	'Game Go': '"Go" is on screen',
@@ -121,3 +121,24 @@ export function optionLabel(option: string): string {
 	}
 	return option;
 }
+
+/** Where a "not" goes. Anything else is said as "not: …": "Any stage is not struck" would be something else. */
+const NOT: [RegExp, string][] = [
+	[/^A player is /, 'No player is '],
+	[/ has a /, ' has no '],
+	[/ (is|are) /, ' $1 not '],
+	[/ can /, ' cannot '],
+	[/ (has|have) (won|played|picked) /, ' $1 not $2 '],
+	[/ won /, ' did not win '],
+	[/ ended /, ' did not end '],
+];
+
+/** The opposite of a condition, as somebody would say it. */
+export function notLabel(option: string): string {
+	const label = optionLabel(option);
+	const rule = /:|^(Any|Either|Somebody|There|Before|After) /.test(label) ? undefined : NOT.find(([pattern]) => pattern.test(label));
+	return rule ? label.replace(...rule) : `not: ${label}`;
+}
+
+/** Inside a sentence: "and the game is running". Names keep their capital. */
+export const midSentence = (label: string) => label.replace(/^(The|A|An|No|It|Its|This|There|You|Your|Any|Either|Somebody|Before|After|Phase)\b/, (word) => word.toLowerCase());

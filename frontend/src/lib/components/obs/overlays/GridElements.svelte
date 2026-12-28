@@ -69,7 +69,7 @@
 	import HighlightVideo from './elementRender/HighlightVideo.svelte';
 	import HighlightReplay from './elementRender/HighlightReplay.svelte';
 	import { CustomElement } from '$lib/models/constants/customElement';
-	import { STAGE_VIEWS } from '$lib/utils/overlayElementDefaults';
+	import { STAGE_BEHIND } from '$lib/utils/overlayElementDefaults';
 	import { strikeShown } from '$lib/utils/store.svelte';
 
 	interface Props {
@@ -130,7 +130,7 @@
 	let shadowBlur = $derived(Math.max(0, getRelativePixelSize((dataItem?.data.shadow?.spread ?? 0) - 1, scaleH, scaleW)));
 	let shadow = $derived(`drop-shadow(${shadowSizeX}px ${shadowSizeY}px ${shadowBlur}px ${dataItem?.data.shadow?.color ?? '#000000'})`);
 	let blur = $derived(blurPixels(dataItem?.data.blur, scaleH, scaleW));
-	let stageBehind = $derived(STAGE_VIEWS.has(dataItem.elementId) && !!dataItem.data.stageBehind);
+	let stageBehind = $derived(STAGE_BEHIND.has(dataItem.elementId) && !!dataItem.data.stageBehind);
 	/** A picture, or a game with its stage behind it, is blurred inside its box: its edge stays sharp. */
 	let isPicture = $derived(PICTURE_ELEMENTS.has(dataItem.elementId) || stageBehind);
 	/** A game that fills its box hides a shadow without a size, and the filter would draw all of it again with every frame. */

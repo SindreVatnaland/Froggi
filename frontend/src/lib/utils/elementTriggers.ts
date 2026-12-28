@@ -80,19 +80,16 @@ export const LEGACY_TRIGGER_ELEMENTS: Partial<Record<AnimationTrigger, E[]>> = {
 	[AnimationTrigger.SessionRating]: [E.SessionRating],
 	[AnimationTrigger.SessionGames]: [E.SessionGameNumber],
 	[AnimationTrigger.InGameCurrentPlayerCharacterChange]: [
-		E.InGameCurrentPlayerCharacterIcon,
 		E.InGameCurrentPlayerCharacter,
 		E.InGameCurrentPlayerCharacterSeriesSymbol,
 		E.InGameCurrentPlayerCharacterSeriesSymbolUltimate,
 	],
 	[AnimationTrigger.InGamePlayer1CharacterChange]: [
-		E.InGamePlayer1CharacterIcon,
 		E.InGamePlayer1Character,
 		E.InGamePlayer1CharacterSeriesSymbol,
 		E.InGamePlayer1CharacterSeriesSymbolUltimate,
 	],
 	[AnimationTrigger.InGamePlayer2CharacterChange]: [
-		E.InGamePlayer2CharacterIcon,
 		E.InGamePlayer2Character,
 		E.InGamePlayer2CharacterSeriesSymbol,
 		E.InGamePlayer2CharacterSeriesSymbolUltimate,

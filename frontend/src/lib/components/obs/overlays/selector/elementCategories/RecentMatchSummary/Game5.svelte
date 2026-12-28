@@ -9,12 +9,8 @@
 	<SelectOption value={CustomElement.CurrentSetGame5Stage} description="The stage of one of the recent games, as a picture" {onselect}>Stage</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player1Score} {onselect}>Player 1 score</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player2Score} {onselect}>Player 2 score</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player1CharacterIcon} {onselect}>Player 1 character, icon</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player2CharacterIcon} {onselect}>Player 2 character, icon</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player1CharacterRenderLeft} {onselect}>Player 1 character, for the left side</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player1CharacterRenderRight} {onselect}>Player 1 character, for the right side</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player2CharacterRenderLeft} {onselect}>Player 2 character, for the left side</SelectOption>
-	<SelectOption value={CustomElement.CurrentSetGame5Player2CharacterRenderRight} {onselect}>Player 2 character, for the right side</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGame5Player1Character} description="Stock icon, portrait or render: Pictures, under Content" {onselect}>Player 1 character</SelectOption>
+	<SelectOption value={CustomElement.CurrentSetGame5Player2Character} description="Stock icon, portrait or render: Pictures, under Content" {onselect}>Player 2 character</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player1StocksRemaining} {onselect}>Player 1 stocks left</SelectOption>
 	<SelectOption value={CustomElement.CurrentSetGame5Player2StocksRemaining} {onselect}>Player 2 stocks left</SelectOption>
 </div>

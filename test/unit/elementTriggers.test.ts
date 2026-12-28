@@ -1,3 +1,4 @@
+import { replaceElements } from '../../electron/utils/overlayHandler';
 import fs from 'fs';
 import path from 'path';
 import { AnimationTrigger } from '../../frontend/src/lib/models/types/animationOption';
@@ -41,6 +42,7 @@ describe('element triggers: legacy overlays keep working', () => {
 	it('legacy demo HUD: value triggers on their own element become "this element changes"; game events stay', () => {
 		const before = legacyHud();
 		const after = legacyHud();
+		expect(replaceElements(after)).toBe(true); // first, as when Froggi starts: its icons are characters now
 		expect(migrateOverlayTriggers(after)).toBe(true);
 		const pairs = items(before).map((b, i) => [b.item, items(after)[i].item] as const);
 		pairs.forEach(([b, a]) => expectEveryTriggerKept(b, a));
@@ -51,12 +53,12 @@ describe('element triggers: legacy overlays keep working', () => {
 		expect(of(CustomElement.InGamePlayer1StocksRemaining)[0].selectedOptions[AnimationTrigger.InGamePlayer1StockLost]).toBe(true);
 		expect(of(CustomElement.CustomString).some((t) => t.selectedOptions[AnimationTrigger.InGamePlayer1Percent])).toBe(true);
 		// Player 1's icon showing Player 1's character → self.
-		for (const t of of(CustomElement.InGamePlayer1CharacterIcon)) {
+		for (const t of of(6220 as CustomElement)) {
 			expect(t.selectedOptions[AnimationTrigger.InGamePlayer1CharacterChange]).toBeUndefined();
 			expect(t.elementTriggers).toEqual([{ source: SELF, when: 'change' }]);
 		}
 		// Player 2's icon: its own character → self; Player 1's character (another element's value) stays legacy.
-		for (const t of of(CustomElement.InGamePlayer2CharacterIcon)) {
+		for (const t of of(6230 as CustomElement)) {
 			expect(t.selectedOptions[AnimationTrigger.InGamePlayer2CharacterChange]).toBeUndefined();
 			expect(t.selectedOptions[AnimationTrigger.InGamePlayer1CharacterChange]).toBe(true);
 			expect(t.elementTriggers).toEqual([{ source: SELF, when: 'change' }]);

@@ -16,7 +16,7 @@
 	let spots = $derived(example ? EXAMPLE : Object.entries($gameFrame?.players ?? {}).flatMap(([port, player]) => (player?.post ? [{ port: Number(port), x: player.post.positionX ?? 0, y: player.post.positionY ?? 0 }] : [])));
 </script>
 
-<!-- A dot for each player, in the color the live view draws them in: their port's, in doubles their team's. -->
+<!-- A dot for each player, in the color the live view draws them in: their port's, in doubles their team's. Its color is never see-through, also when the stage's filling is (css.fillOpacity). -->
 {#each spots as { port, x, y } (port)}
-	<circle cx={x} cy={y + size} r={size} fill={ownerColor(port, example ? null : $gameSettings)} />
+	<circle cx={x} cy={y + size} r={size} fill={ownerColor(port, example ? null : $gameSettings)} fill-opacity="1" stroke-width={size / 4} />
 {/each}

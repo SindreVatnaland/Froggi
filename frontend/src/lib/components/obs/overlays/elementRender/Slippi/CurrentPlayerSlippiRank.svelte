@@ -5,7 +5,7 @@
 	import type { CurrentPlayer } from '$lib/models/types/slippiData';
 	import { currentPlayer } from '$lib/utils/store.svelte';
 	import PlayerRankIcon from '../../element/PlayerRankIcon.svelte';
-	import RankedCharacterIcon from '../../element/RankedCharacterIcon.svelte';
+	import RankedCharacter from '../../element/RankedCharacter.svelte';
 	import TextElement from '../../element/TextElement.svelte';
 	import RankGraph from '../../element/RankGraph.svelte';
 	import { ratingHistory, ratingOf } from '$lib/utils/playerRankHelper';
@@ -133,8 +133,8 @@
 			? `${$currentPlayer?.rank?.current?.characters.at(0)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter1Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter1Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		player={$currentPlayer}
@@ -156,8 +156,8 @@
 			? `${$currentPlayer?.rank?.current?.characters.at(1)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter2Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter2Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		player={$currentPlayer}
@@ -179,8 +179,8 @@
 			? `${$currentPlayer?.rank?.current?.characters.at(2)?.gameCountPercent}%`
 			: ''}
 	</TextElement>
-{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter3Icon}
-	<RankedCharacterIcon
+{:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerCharacter3Picture}
+	<RankedCharacter
 		{dataItem}
 		{style}
 		player={$currentPlayer}

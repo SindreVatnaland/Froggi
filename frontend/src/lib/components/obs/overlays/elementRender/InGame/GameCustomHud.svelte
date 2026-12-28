@@ -52,6 +52,9 @@
 					),
 			  )}
 	</TextElement>
+{:else if dataItem?.elementId === CustomElement.InGameTimer}
+	{@const left = getTimeSeconds(gameSettings?.startingTimerSeconds, gameFrame?.frame)}
+	<TextElement {style} {dataItem}>{defaultPreview ? '8:00' : `${Math.floor(left / 60)}:${addZero(Math.floor(left % 60))}`}</TextElement>
 {:else if dataItem?.elementId === CustomElement.InGameTimerSeconds}
 	<TextElement {style} {dataItem}>
 		{defaultPreview
@@ -107,6 +110,16 @@
 			fallbackStageId={Stage.BATTLEFIELD}
 		/>
 	{/key}
+{:else if dataItem?.elementId === CustomElement.InGamePlayerRadar && dataItem.data.players === 'characters'}
+	{#key gameSettings}
+		<InGamePlayerRadarAnimated
+			{style}
+			{dataItem}
+			{defaultPreview}
+			settings={gameSettings}
+			frame={gameFrame}
+		/>
+	{/key}
 {:else if dataItem?.elementId === CustomElement.InGamePlayerRadar}
 	{#key gameSettings}
 		<InGamePlayerRadar
@@ -115,16 +128,6 @@
 			{defaultPreview}
 			stageId={gameSettings?.stageId}
 			fallbackStageId={Stage.BATTLEFIELD}
-		/>
-	{/key}
-{:else if dataItem?.elementId === CustomElement.InGamePlayerRadarAnimated}
-	{#key gameSettings}
-		<InGamePlayerRadarAnimated
-			{style}
-			{dataItem}
-			{defaultPreview}
-			settings={gameSettings}
-			frame={gameFrame}
 		/>
 	{/key}
 {:else if dataItem?.elementId === CustomElement.InGameLiveCamera}

@@ -65,6 +65,8 @@ const svelte = (file: string, source = fs.readFileSync(path.join(lib, file), 'ut
 		if (id.endsWith('colorOverlay')) return { colorOverlay: () => ({}) };
 		if (/^\.\/Recent(Game|Match)\//.test(id)) return svelte(`components/obs/overlays/elementRender/${id}`);
 		if (id.endsWith('/elementCategories')) return svelte('', `<script module lang="ts">${fs.readFileSync(path.join(lib, 'components/obs/overlays/elementCategories.ts'), 'utf8')}</script>`);
+		if (id.endsWith('sceneSides.svelte')) return { getSceneSides: () => ({ players: stores.currentPlayers }) };
+		if (id.endsWith('CharacterPicture.svelte')) return svelte('', '<script>let { characterId, skinId } = $props();</script>{`/image/characters/${characterId}/${skinId}/stock.png`}');
 		if (id.endsWith('.svelte')) return svelte('', '<script>let { player } = $props();</script>{player ? player.characterId : "nobody"}'); // an icon
 		return require(id.replace('$lib', path.join(root, 'build_electron/frontend/src/lib')));
 	};
@@ -183,7 +185,7 @@ describe('Readers: Every game has its own sides', () => {
 		const { f, ...props } = await moved();
 		expect(f.stream()).toEqual([1, 1]);
 		expect(sidesOf(props.recentGames[0]).map(([p]) => p.characterId)).toEqual([FOX, MARTH]);
-		const shown = [CustomElement.CurrentSetGame1Player1CharacterIcon, CustomElement.CurrentSetGame1Player2CharacterIcon].map((id) => element('RecentMatchSummary/Game1.svelte', id, props).text());
+		const shown = [CustomElement.CurrentSetGame1Player1Character, CustomElement.CurrentSetGame1Player2Character].map((id) => element('RecentMatchSummary/Game1.svelte', id, props).text());
 		expect(shown).toEqual([String(FOX), String(MARTH)]);
 	});
 
@@ -287,7 +289,7 @@ describe('Readers: Every game has its own sides', () => {
 		);
 		const props = { recentGames: await f.games.getRecentGames() };
 		const shown = [1, 2].map((n) => (['t1p1', 't2p1', 't1p2', 't2p2'] as const).map((playerSlot) =>
-			element(`RecentMatchSummary/Game${n}.svelte`, CustomElement[`CurrentSetGame${n as 1 | 2}Player1CharacterIcon`], props, {}, { playerSlot }).text()));
+			element(`RecentMatchSummary/Game${n}.svelte`, CustomElement[`CurrentSetGame${n as 1 | 2}Player1Character`], props, {}, { playerSlot }).text()));
 		expect([f.stream(), shown]).toEqual([[1, 1], Array(2).fill([fox, marth, falco, sheik].map(String))]);
 	});
 
@@ -360,7 +362,7 @@ describe('Readers: Player 1 sits on the higher port', () => {
 	/** The stock icons of the shipped overlay "HUD", for Player 1 and 2. */
 	const icons = (f: Froggi) => {
 		const stores = { currentPlayers: f.live1(), gameSettings: f.live.getGameSettings(), gameFrame: { players: Object.fromEntries(f.live1().map((p) => [p.playerIndex, { post: { internalCharacterId: CHARACTERS_EXTERNAL_INTERNAL[p.characterId!] } }])) } };
-		return f.live1().map((player) => element('../element/inGame/InGameCharacterIcon.svelte', 0, { player }, stores).text());
+		return f.live1().map((player) => element('PackCharacter.svelte', player === f.live1()[0] ? CustomElement.InGamePlayer1Character : CustomElement.InGamePlayer2Character, {}, stores).text());
 	};
 	const coloured = (one: number, two: number) => game(one, { id: DIRECT, players: [{ ...mango(one), characterColor: 1 }, { ...zain(two), characterColor: 3 }] });
 	const [greenFox, whiteMarth] = [`/image/characters/${FOX}/1/stock.png`, `/image/characters/${MARTH}/3/stock.png`];

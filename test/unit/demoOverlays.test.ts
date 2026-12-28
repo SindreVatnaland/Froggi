@@ -87,7 +87,7 @@ describe('the overlays Froggi ships', () => {
 				for (const p of [1, 2])
 					for (const [doubles, slots] of [[2, [`t${p}p1`]], [1, [`t${p}p1`, `t${p}p2`]]] as const) {
 						// With all five games played: the other rows are for fewer games.
-						const icons = shown(byId('game-stats'), scene).filter((i) => named(i) === `CurrentSetGame${game}Player${p}CharacterIcon`
+						const icons = shown(byId('game-stats'), scene).filter((i) => named(i) === `CurrentSetGame${game}Player${p}Character`
 							&& has(i, { 'Post Game 5 Summary Completed': 1 }) && has(i, { [`Post Game ${game} Summary Player ${p} Win`]: 1 }) && has(i, { 'Doubles Game': doubles }));
 						expect(icons.map((i) => i.data.playerSlot)).toEqual(slots);
 					}

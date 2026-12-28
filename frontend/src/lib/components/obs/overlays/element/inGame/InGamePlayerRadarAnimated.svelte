@@ -11,7 +11,6 @@
 	import { gameState } from '$lib/utils/store.svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import ReplayDemo from '$lib/components/viewer/ReplayDemo.svelte';
-	import StageBehind from '$lib/components/viewer/StageBehind.svelte';
 	import Blurred from '$lib/components/Blurred.svelte';
 	import { stageLine } from '$lib/utils/viewer/stageLine';
 
@@ -35,7 +34,6 @@
 	// The last frame stays when the game is over.
 	let over = $derived($gameState !== InGameState.Running && $gameState !== InGameState.Paused);
 	let ownColors = $derived(dataItem?.data?.effectColors === 'own');
-	let stageBehind = $derived(!!dataItem?.data?.stageBehind);
 	// The stage as on the radar with dots: the element's line, in its color and width.
 	let css = $derived(dataItem?.data?.css);
 	let line = $derived(`--stage-color: ${stageLine(css?.stroke)}; --stage-width: ${css?.strokeWidth ?? 3}; --stage-solid: 1`);
@@ -43,14 +41,12 @@
 
 <div
 	class="radar-anim {style.classValue}"
-	class:cut={stageBehind}
 	style={`${line}; ${style.cssValue}; ${dataItem?.data.advancedStyling ? dataItem?.data.css.customBox : ''}`}
 >
 	<Blurred blur={style.blur}>
 		{#if defaultPreview}
-			<ReplayDemo {ownColors} stageEdge {stageBehind} />
+			<ReplayDemo {ownColors} stageEdge stageBehind={false} />
 		{:else if hasGame}
-			{#if stageBehind}<StageBehind stageId={settings?.stageId} />{/if}
 			<GameStateRender {settings} {frame} {ownColors} lastFrame={over ? frame?.frame : null} stageEdge />
 		{/if}
 	</Blurred>
@@ -62,5 +58,4 @@
 		width: 100%;
 		height: 100%;
 	}
-	.cut { overflow: hidden; }
 </style>

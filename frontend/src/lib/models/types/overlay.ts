@@ -128,12 +128,14 @@ export interface ElementPayload {
 	replay?: { list: string };
 	/** Highlight Replay (2101): "stage" = a still picture of the whole stage, as far as the moving camera goes; unset = the camera follows the players. */
 	camera?: 'players' | 'stage';
-	/** Elements that draw the game (2101, 3201, 3202): what players hold, throw and do. "own" = the drawings' own colors
+	/** Elements that draw the game (2101, 3202, the radar with characters): what players hold, throw and do. "own" = the drawings' own colors
 	 *  (fire orange, bolts yellow); unset = the player's color. */
 	effectColors?: 'player' | 'own';
 	/** Elements that draw the game (STAGE_VIEWS): the picture of the stage behind it, blurred and darker. Missing = off, new elements start with it. */
 	stageBehind?: boolean;
-	/** "Player radar, dots" (3200): how large a player's dot is, its radius as the game counts. Missing = 5. */
+	/** Player radar (3200): how the players are drawn. Missing = dots. */
+	players?: 'dots' | 'characters';
+	/** Player radar with dots (3200): how large a player's dot is, its radius as the game counts. Missing = 5. */
 	dotSize?: number;
 	/** Older Video elements (before volume): read as video {key, volume 100 | 0}. */
 	highlight?: { key: string; sound: boolean };

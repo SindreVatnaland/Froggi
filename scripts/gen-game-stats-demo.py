@@ -42,7 +42,7 @@ def page(key, heading, winner, fights, stats):
             tiles.append(el(f'CurrentSetGame{n}Stage', x, FLOOR + 2, 100, 36, fit='cover', vis=played))
             for p in (1, 2):  # the winner's character on the winner's side
                 here, side = [*played, {f'Post Game {n} Summary Player {p} Win': 1}], x if p == 1 else x + 72
-                icon = lambda slot, vis, *box: el(f'CurrentSetGame{n}Player{p}CharacterIcon', *box, slot=slot, fit='contain', vis=[*here, vis])
+                icon = lambda slot, vis, *box: el(f'CurrentSetGame{n}Player{p}Character', *box, slot=slot, fit='contain', vis=[*here, vis])
                 sides.append(box(side, FLOOR + 2, 28, 36, SIDE[p], vis=here))
                 icons.append(icon(f't{p}p1', SINGLES, side + 3, FLOOR + 9, 22, 22))
                 pairs += [icon(f't{p}p{k + 1}', DOUBLES, side + 6, FLOOR + 3 + k * 17, 16, 16) for k in (0, 1)]

@@ -1,5 +1,5 @@
 import { AnimationTrigger, VisibilityOption } from '../../frontend/src/lib/models/types/animationOption';
-import { optionLabel } from '../../frontend/src/lib/utils/optionLabel';
+import { midSentence, notLabel, optionLabel } from '../../frontend/src/lib/utils/optionLabel';
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
 import { elementName } from '../../frontend/src/lib/utils/elementKind';
 
@@ -29,7 +29,7 @@ it('names an element in a few words, the telling part inside the width of the la
 	expect(name(CustomElement.PostGamePlayer1OverallDamageTotal)).toBe('Player 1 damage dealt');
 	expect(name(CustomElement.PostGameMatchPlayer1OverallDamageTotal)).toBe('Set player 1 damage dealt');
 	expect(name(CustomElement.InGameCurrentPlayerPercent)).toBe('Your percent');
-	expect(name(CustomElement.CurrentSetGame1Player2CharacterIcon)).toBe('Game 1 player 2 icon');
+	expect(name(CustomElement.CurrentSetGame1Player2Character)).toBe('Game 1 player 2 character');
 	expect([CustomElement.CurrentSetGameRecentPlayer1Score, CustomElement.CurrentSetGameRecentPlayer1StocksRemaining].map((id) => name(id))).toEqual(['Player 1 score', 'Last game player 1 stocks remaining']);
 	expect(name(CustomElement.PostGamePlayer2ActionCountLCancelFail)).toBe('Player 2 L-cancel fail');
 	expect([CustomElement.MinigameFriendLiveGame, CustomElement.MinigamePlayer1Progress, CustomElement.MinigameGoal, CustomElement.MinigamePlayer2ProgressBar].map((id) => name(id)))
@@ -40,4 +40,13 @@ it('names an element in a few words, the telling part inside the width of the la
 	expect([slotted('t1p1'), slotted('t2p1'), slotted('t1p2'), slotted('t2p2')]).toEqual(['Player 1 percent', 'Player 2 percent', 'Player 3 percent', 'Player 4 percent']);
 	const all = Object.values(CustomElement).filter((id): id is CustomElement => typeof id === 'number').map((id) => name(id));
 	expect(all.filter((words) => /[a-z][A-Z]|undefined|^Element/.test(words))).toEqual([]);
+});
+
+it('a condition that must not hold is said with a "not" where people put it', () => {
+	expect(['Game Paused', 'Radar Left', 'Player 1 Combo', 'Player 2 Score 2', 'Post Game Player 1 Win', 'Rank Prediction Promotion Game', 'Game Go'].map(notLabel)).toEqual([
+		'The game is not paused', 'No player is off stage on the left', 'Player 1 has no combo of 3 or more', 'Player 2 has not won 2 games or more', 'Player 1 did not win the last game', 'This game cannot raise your rank', '"Go" is not on screen',
+	]);
+	// "Any stage is not struck" would be something else.
+	expect(['Strike: Any Stage Struck', 'Rank Stats Post Update', 'Player 1 Stock 2'].map(notLabel)).toEqual(['not: Any stage is struck', 'not: After the rating has changed', 'not: Player 1 has 2 stocks or more']);
+	expect([midSentence('The game is running'), midSentence('Player 1 is alive'), midSentence('No player is off stage')]).toEqual(['the game is running', 'Player 1 is alive', 'no player is off stage']);
 });

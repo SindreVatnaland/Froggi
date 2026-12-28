@@ -63,27 +63,21 @@ const fixMatchTransition = (item: GridContentItem) => {
 const fixInGameSlippiSessionTransition = (item: GridContentItem) => {
     if (
         [
-            CustomElement.InGameCurrentPlayerCharacterIcon,
-            CustomElement.InGameCurrentPlayerCharacterRenderLeft,
-            CustomElement.InGameCurrentPlayerCharacterRenderRight,
+            CustomElement.InGameCurrentPlayerCharacter,
         ].includes(item.elementId)
     ) {
         item.data.animationTrigger.selectedOptions[AnimationTrigger.InGameCurrentPlayerCharacterChange] = true;
     }
     if (
         [
-            CustomElement.InGamePlayer1CharacterIcon,
-            CustomElement.InGamePlayer1CharacterRenderLeft,
-            CustomElement.InGamePlayer1CharacterRenderRight,
+            CustomElement.InGamePlayer1Character,
         ].includes(item.elementId)
     ) {
         item.data.animationTrigger.selectedOptions[AnimationTrigger.InGamePlayer1CharacterChange] = true;
     }
     if (
         [
-            CustomElement.InGamePlayer2CharacterIcon,
-            CustomElement.InGamePlayer2CharacterRenderLeft,
-            CustomElement.InGamePlayer2CharacterRenderRight,
+            CustomElement.InGamePlayer2Character,
         ].includes(item.elementId)
     ) {
         item.data.animationTrigger.selectedOptions[AnimationTrigger.InGamePlayer2CharacterChange] = true;
