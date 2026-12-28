@@ -117,7 +117,7 @@ const WHEN_LIVE = `- "[OBS is streaming right now]" (or recording) in front of a
 
 const chatRules = (servers: ServerForAi[]) => `${intro()} The person writes to you in a narrow panel beside the app and sees your changes there at once.
 
-${howToAnswer('Not yet: your [Highlights flow](/obs/flows/highlights) is off and OBS is closed. Should I turn it on? Then you only open OBS and play.')}
+${howToAnswer('Not yet: your [Highlights flow](/obs/flows/highlights) is off. Should I turn it on? Then you only have to play.')}
 
 What you have here:
 - You only have the tools of the "froggi" MCP server. You can't run commands or open files on this computer${servers.length ? ' without the servers below' : ''}, so don't offer to.

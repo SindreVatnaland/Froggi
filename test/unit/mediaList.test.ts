@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type { Flow, FlowAction, FlowNode } from '../../frontend/src/lib/models/types/flow';
-import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { HIGHLIGHTS_FLOW, HIGHLIGHTS_WITH_CLIPS } from '../../frontend/src/lib/content/highlightsFlow';
 import { fingerprint, isAsShipped } from '../../electron/utils/shippedHighlights';
 
 const mockStored: Record<string, unknown> = {};
@@ -187,7 +187,7 @@ describe('the Highlights flow of an earlier Froggi', () => {
 		change(flow);
 		return flow;
 	};
-	/** What Froggi has after its start: 51 = the new one, 88 = the one from before. */
+	/** What Froggi has after its start: 36 = the new one, 51 = the one with OBS's clips, 88 = the one from before. */
 	const afterStart = async (mine: Flow | undefined, had: string[] = ['highlightsFlowInstalledV6']) => {
 		mockStored.migrations = Object.fromEntries(had.map((name) => [name, true]));
 		const { service } = froggi(...(mine ? [mine] : []));
@@ -199,10 +199,16 @@ describe('the Highlights flow of an earlier Froggi', () => {
 	const data = (flow: Flow, id: string) => flow.nodes.find((n) => n.id === id)!.data as unknown as Record<string, unknown>;
 
 	it('a new version takes the place of one that is off and as it came', async () => {
-		expect(await afterStart(old())).toEqual([51, false]);
-		expect(await afterStart(old(({ nodes }) => nodes.reverse()))).toEqual([51, false]);
-		expect(await afterStart(old((f) => Object.assign(data(f, 'wait-save'), { seconds: '1.5' })))).toEqual([51, false]); // the panel makes a text of a number
-		expect(await afterStart(undefined, [])).toEqual([51, false]);
+		expect(await afterStart(old())).toEqual([36, true]);
+		expect(await afterStart(old(({ nodes }) => nodes.reverse()))).toEqual([36, true]);
+		expect(await afterStart(old((f) => Object.assign(data(f, 'wait-save'), { seconds: '1.5' })))).toEqual([36, true]); // the panel makes a text of a number
+		expect(await afterStart(undefined, [])).toEqual([36, true]);
+	});
+
+	it('the one that had OBS\'s clips and was off becomes the one from the replays, on; one that was on keeps its clips', async () => {
+		expect(await afterStart(HIGHLIGHTS_WITH_CLIPS, ['highlightsFlowInstalledV7'])).toEqual([36, true]);
+		expect(await afterStart({ ...HIGHLIGHTS_WITH_CLIPS, enabled: true }, ['highlightsFlowInstalledV7'])).toEqual([51, true]);
+		expect(JSON.stringify(HIGHLIGHTS_FLOW)).not.toMatch(/replayBuffer|"obs|setHighlightVideo|cleanUpClips/);
 	});
 
 	it('one that is on, was changed or was deleted stays as it is', async () => {
@@ -225,7 +231,7 @@ describe('the Highlights flow of an earlier Froggi', () => {
 	});
 
 	it('comes once: who changes the new one keeps that', async () => {
-		expect(await afterStart({ ...HIGHLIGHTS_FLOW, nodes: HIGHLIGHTS_FLOW.nodes.slice(0, 10) }, ['highlightsFlowInstalledV7'])).toEqual([expect.any(Number), false]);
-		expect((await afterStart({ ...HIGHLIGHTS_FLOW, nodes: [] }, ['highlightsFlowInstalledV7']))![0]).toBe(0);
+		expect(await afterStart({ ...HIGHLIGHTS_FLOW, nodes: HIGHLIGHTS_FLOW.nodes.slice(0, 10), enabled: false }, ['highlightsFlowInstalledV8'])).toEqual([expect.any(Number), false]);
+		expect((await afterStart({ ...HIGHLIGHTS_FLOW, nodes: [] }, ['highlightsFlowInstalledV8']))![0]).toBe(0);
 	});
 });

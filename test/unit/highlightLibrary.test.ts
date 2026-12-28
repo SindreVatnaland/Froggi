@@ -5,7 +5,7 @@ import path from 'path';
 import type { Flow, FlowAction, FlowNode } from '../../frontend/src/lib/models/types/flow';
 import type { LibraryHighlight, LibraryQuery } from '../../frontend/src/lib/models/types/highlight';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
-import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { HIGHLIGHTS_WITH_CLIPS as HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { keyOrigins, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
 import { replayItems } from '../../frontend/src/lib/utils/highlightReel';

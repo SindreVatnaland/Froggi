@@ -377,7 +377,7 @@ game, with the trigger appCall another program sends the words, and a stat from 
 (any List card's list, or a lookup's; items need replay = {{state.replay.file}}, startFrame, endFrame), redrawn from the game replays (no
 video, no OBS needed), one after another, looping, with the stage's picture blurred and dark behind it (\`stageBehind\`: false = see-through).
 The camera follows the players; \`"camera":"stage"\` = a still picture of the whole stage, as far as the moving camera can go (smaller players: give it a large box). Empty while the list is empty. The "highlights" flow fills slippiReplayGame / slippiReplaySet / slippiReplayDaily. Demo
-overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. The best of the week or of all time: get_flow "demo-best-highlights" (key "best", list bestHighlights). Both DEPEND on a flow — turn "highlights" on (or build one) when adding them.
+overlay "Highlights" has both in one place: the video on top, the drawn one behind it for when OBS saved nothing. The best of the week or of all time: get_flow "demo-best-highlights" (key "best", list bestHighlights). Both DEPEND on a flow: the drawn one on "highlights" (on, unless the user turned it off), the video on one with OBS's clips, like the example "demo-highlights".
 **Videos** — an .mp4/.webm stored the same way plays muted on a loop in a CustomImage element (not as a
 scene background: for a moving background use a full-size CustomImage on the bottom layer). The live
 overlay preloads its images and videos (current scene first, thin bar at the top while loading).

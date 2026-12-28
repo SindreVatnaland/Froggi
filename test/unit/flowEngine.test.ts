@@ -4,7 +4,7 @@ import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, listShown, listsOf
 import type { Flow, FlowAction, FlowContext, FlowEventWithTokens } from '../../frontend/src/lib/models/types/flow';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
-import { HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
+import { HIGHLIGHTS_FLOW as FROM_REPLAYS, HIGHLIGHTS_WITH_CLIPS as HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { flowProblems } from '../../frontend/src/lib/utils/flowProblems';
 import { describe as describeCard } from '../../frontend/src/lib/components/flows/flowOptions';
@@ -543,18 +543,19 @@ describe('one card for several lists, and a whole list on a Media element', () =
 
 describe('the Highlights flow Froggi comes with', () => {
 	it('is valid, as the one before it still is', () => {
-		expect(validateFlow(HIGHLIGHTS_FLOW)).toEqual([]);
+		expect([HIGHLIGHTS_FLOW, FROM_REPLAYS].map(validateFlow)).toEqual([[], []]);
 		expect(validateFlow(migrateFlow(OLD_HIGHLIGHTS))).toEqual([]);
-		expect([OLD_HIGHLIGHTS, HIGHLIGHTS_FLOW].map((flow) => flow.nodes.filter((n) => n.kind !== 'note').length)).toEqual([88, 51]);
+		expect([OLD_HIGHLIGHTS, HIGHLIGHTS_FLOW, FROM_REPLAYS].map((flow) => flow.nodes.filter((n) => n.kind !== 'note').length)).toEqual([88, 51, 36]);
+		expect([HIGHLIGHTS_FLOW.enabled, FROM_REPLAYS.enabled]).toEqual([false, true]);
 	});
 
-	it('nothing lies on top of anything, also with a wider font than ours', () => {
+	it.each([['with clips', HIGHLIGHTS_FLOW], ['from the replays', FROM_REPLAYS]])('nothing lies on top of anything, also with a wider font than ours: %s', (_, flow) => {
 		// As in FlowNodeView: a line is 19.5 high, a card up to 256 wide, a note 320. Fewer letters to a line than there are with our font.
 		const box = (n: Flow['nodes'][number]) => {
-			const names = flowNames(HIGHLIGHTS_FLOW)(n.id), lines = (letters: number) => Math.ceil(keyWords(describeCard(n, undefined, names), names).length / letters);
+			const names = flowNames(flow)(n.id), lines = (letters: number) => Math.ceil(keyWords(describeCard(n, undefined, names), names).length / letters);
 			return { id: n.id, ...n.position, w: n.kind === 'note' ? 320 : 256, h: n.kind === 'note' ? 40 + 19.5 * lines(38) : 52 + 19.5 * lines(29) };
 		};
-		const boxes = HIGHLIGHTS_FLOW.nodes.map(box);
+		const boxes = flow.nodes.map(box);
 		const over = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).map((b) => `${a.id} on ${b.id}`));
 		expect(over).toEqual([]);
 	});

@@ -74,7 +74,7 @@ const SCENE_FLOW_SEEDED = 'migrations.sceneFlowInstalled';
 /** electron-store: every flow's values + lists (Calculate / List cards), kept across restarts. */
 const FLOW_VALUES_KEY = 'flows.values';
 // v2: the rule-card version (replaces the first, never-released one once).
-const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV7';
+const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV8';
 
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
@@ -223,7 +223,7 @@ export class FlowService {
 		this.log.info('Installed the default Scene switching flow');
 	}
 
-	/** The "Highlights" flow is installed once, turned off — the user turns it on. A new version (V7: "Set media" plays the lists)
+	/** The "Highlights" flow is installed once, turned on. A new version (V8: only from the replays, OBS's clips are an example)
 	 *  takes the place of one that is off and still as Froggi brought it. One that is on, was changed or was deleted is the user's. */
 	private async seedHighlightsFlow() {
 		const store = new Store(), mine = this.getFlow(HIGHLIGHTS_FLOW.id);
@@ -232,7 +232,7 @@ export class FlowService {
 		if (mine ? !mine.enabled && isAsShipped(mine) : !hadOne) {
 			const result = await this.saveFlow(HIGHLIGHTS_FLOW);
 			if (!result.ok) return this.log.error('Could not install the Highlights flow:', result.problems);
-			this.log.info('Installed the Highlights flow (off)');
+			this.log.info('Installed the Highlights flow');
 		}
 		store.set(HIGHLIGHTS_FLOW_SEEDED, true);
 	}

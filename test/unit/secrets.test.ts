@@ -27,7 +27,7 @@ jest.mock('electron', () => ({
 		decryptString: (b: Buffer) => Buffer.from(b.toString(), 'hex').toString(),
 	},
 }));
-const settings: Record<string, unknown> = { 'migrations.sceneFlowInstalled': true, 'migrations.highlightsFlowInstalledV7': true };
+const settings: Record<string, unknown> = { 'migrations.sceneFlowInstalled': true, 'migrations.highlightsFlowInstalledV8': true };
 jest.mock('electron-store', () => class { get = (key: string) => settings[key]; set = () => {}; delete = () => {}; });
 for (const service of ['messageHandler', 'obs', 'store/storeLiveStats', 'store/storePlayers', 'store/storeSettings', 'store/storeStrike', 'store/storeCommands', 'store/storeGames', 'store/storeObs']) jest.doMock(`../../electron/services/${service}`, () => new Proxy({}, { get: () => class {} }));
 /* eslint-disable @typescript-eslint/no-require-imports */

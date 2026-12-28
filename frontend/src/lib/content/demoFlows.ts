@@ -3,7 +3,7 @@ import type { Flow } from '../models/types/flow';
 import { WebhookEvent } from '../models/types/webhook';
 import { best, versus } from '../utils/lookUp';
 import { SCENE_SWITCHING_FLOW } from './sceneFlow';
-import { HIGHLIGHTS_FLOW } from './highlightsFlow';
+import { HIGHLIGHTS_WITH_CLIPS } from './highlightsFlow';
 
 /**
  * Ready-made flows shown under "Examples" on the Flows page: "Use" copies one into your flows (disabled) so you can
@@ -278,8 +278,9 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		edges: [{ id: 'e1', source: 't', target: 'q' }, { id: 'e2', source: 'q', target: 'c' }, { id: 'e3', source: 'c', target: 'a' }],
 	},
 	{
-		...HIGHLIGHTS_FLOW,
+		...HIGHLIGHTS_WITH_CLIPS,
 		id: 'demo-highlights',
-		description: 'Finds the best moments and plays them on stream',
+		name: 'Highlights with OBS clips',
+		description: 'Like your Highlights flow, and OBS saves a video of each one',
 	},
 ];

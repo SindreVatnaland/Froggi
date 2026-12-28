@@ -20,7 +20,8 @@ const SHIPPED = new Set([
 	'778e6290a101', // beta.97
 	'0fdf088a7042', // beta.98 to 100
 	'c875d7d3c71a', // beta.101 to 106, 88 cards
-	'57819d9eaf83', // 51 cards
+	'57819d9eaf83', // beta.107 to 109, 51 cards
+	'cb8fda06aeaa', // from the replays, 36 cards
 ]);
 
 /** Nobody changed it: not a card, a note, a place or its name, and no AI wrote notes on it. */
