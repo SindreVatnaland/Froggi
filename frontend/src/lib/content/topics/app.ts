@@ -216,7 +216,7 @@ export const appTopics: ContentTopic[] = [
 				items: [
 					'The chat says which plan the picked AI takes and what comes next. Its program is missing? "Install" runs its maker\'s own installer, or copy the command under it, or use the download page',
 					'Claude: Claude Code on this computer, then "Sign in to Claude Code" and finish in the browser, with the person\'s own account and plan. Or an API key from platform.claude.com. If the browser doesn\'t open: run "claude auth login" in a terminal',
-					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser, or an API key',
+					'ChatGPT: Codex on this computer (OpenAI\'s program), then "Sign in with ChatGPT" in the browser ("Open the page" if none opens), or an API key',
 					'Everybody signs in with their own account, in the AI\'s own program. Froggi never sees, keeps or passes on a login',
 					'OpenCode: many models in one program. /connect in OpenCode adds your providers, like OpenRouter or Ollama, and their models show up here. Its own free models only answer in OpenCode itself (topic ai-plans). Get it from https://opencode.ai/docs (2.5 or newer; OpenCode 1 works too). OpenCode 2 also keeps these chats in its own archive',
 					'LM Studio: free models on this computer. Start its server under Developer, turn on "Allow per-request MCPs" in the Server Settings, and download a model with tool use',

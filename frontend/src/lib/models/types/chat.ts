@@ -65,6 +65,8 @@ export interface ChatStatus {
 	busy: boolean;
 	/** The browser is open for signing in. */
 	signingIn: boolean;
+	/** The page to sign in on, for when no browser opened. */
+	signInPage?: string;
 	/** An API key is stored. The key itself never leaves Electron. */
 	hasKey: boolean;
 	/** US dollars this chat has cost so far; null when it isn't paid per use, or the AI doesn't say. */

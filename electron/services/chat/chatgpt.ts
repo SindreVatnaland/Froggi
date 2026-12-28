@@ -129,12 +129,20 @@ export const chatgpt: ChatEngine = {
 		return { setup: code === 0 ? 'ready' : 'not-signed-in', models: MODELS };
 	},
 
-	/** Codex opens the browser itself and waits for the person. */
-	signIn: (access) =>
-		signInWith('codex', ['login'], (program) => {
-			prepareFolder(access.folder);
-			return { cwd: path.join(access.folder, 'empty'), env: environment(program, { ...access, key: null }) };
-		}),
+	/** Codex opens the browser itself and waits for the person. It writes the page's address too, for when no browser opens. */
+	signIn: (access, onPage) =>
+		signInWith(
+			'codex',
+			['login'],
+			(program) => {
+				prepareFolder(access.folder);
+				return { cwd: path.join(access.folder, 'empty'), env: environment(program, { ...access, key: null }) };
+			},
+			(line) => {
+				const page = /https:\/\/auth\.openai\.com\/\S+/.exec(line)?.[0];
+				if (page) onPage?.(page);
+			},
+		),
 
 	ask(question, on) {
 		const prepare = (program: Program) => {

@@ -8,7 +8,7 @@ import { canDrawInGame, computerName } from './computer';
  */
 export const MCP_TEXT_LIMIT = 4000;
 
-export const mcpInstructions = (platform = process.platform) => `You are connected to a running Froggi, a Slippi (Melee) → OBS overlay app, on ${computerName(platform)}.
+export const mcpInstructions = (platform = process.platform, linux?: string) => `You are connected to Froggi, a Slippi (Melee) → OBS overlay app, on ${computerName(platform, linux)}.
 
 Always:
 - Ask before you remove or send anything, and wait for a clear yes: deleting overlays, elements or flows, undoing the user's own edits, sending a bug report or a feature request. Overlay work is never lost: delete_overlay only moves it to Deleted overlays (restore_overlay), and every element / layer change is in its history (get_overlay_history, undo_overlay_change).

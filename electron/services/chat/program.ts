@@ -73,6 +73,8 @@ const KEEP = [
 	'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'TZ', 'TMPDIR',
 	'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'NODE_EXTRA_CA_CERTS', 'SSL_CERT_FILE',
 	'DISPLAY', 'WAYLAND_DISPLAY', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'DBUS_SESSION_BUS_ADDRESS',
+	// Linux: which desktop this is and where its programs are. Without them a sign-in finds no browser (a Flatpak one on SteamOS).
+	'XAUTHORITY', 'XDG_CURRENT_DESKTOP', 'XDG_SESSION_TYPE', 'DESKTOP_SESSION', 'KDE_FULL_SESSION', 'KDE_SESSION_VERSION', 'XDG_DATA_DIRS', 'XDG_CONFIG_DIRS', 'BROWSER',
 	'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATHEXT', 'TEMP', 'TMP', 'USERPROFILE', 'USERNAME', 'USERDOMAIN',
 	'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROCESSOR_ARCHITECTURE', 'NUMBER_OF_PROCESSORS', 'OS',
 ];
@@ -154,14 +156,14 @@ export async function output(program: Program, args: string[], options: Omit<Run
 	return { ...result, text: lines.join('\n') };
 }
 
-/** The program's own sign-in, in the person's browser. Its input stays open: it may offer to paste a code there. */
-export function signInWith(name: 'claude' | 'codex', args: string[], prepare: (program: Program) => Pick<RunOptions, 'cwd' | 'env'>): Running {
+/** The program's own sign-in, in the person's browser. Its input stays open: it may offer to paste a code there. `onLine` gets what it writes. */
+export function signInWith(name: 'claude' | 'codex', args: string[], prepare: (program: Program) => Pick<RunOptions, 'cwd' | 'env'>, onLine?: (line: string) => void): Running {
 	let stopped = false;
 	let running: { stop: () => void } | null = null;
 	const signIn = async () => {
 		const program = await findProgram(name);
 		if (!program || stopped) return;
-		const started = run(program, args, { ...prepare(program), input: null });
+		const started = run(program, args, { ...prepare(program), input: null, onLine, onProblem: (line) => (onLine?.(line), '') });
 		running = started;
 		await started.done;
 	};

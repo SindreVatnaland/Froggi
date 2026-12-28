@@ -241,7 +241,7 @@ describe('the chat', () => {
 	it('signs in only after a click, and stops when the person changed their mind', async () => {
 		const { client, seen, log, data } = await start();
 		let end = () => {};
-		const signIn = jest.fn(() => ({ done: new Promise<void>((resolve) => (end = resolve)), stop: () => end() }));
+		const signIn = jest.fn((_: unknown, onPage: (url: string) => void) => (setTimeout(() => onPage('https://auth.example/page')), { done: new Promise<void>((resolve) => (end = resolve)), stop: () => end() }));
 		Object.assign(mockAi, { signIn });
 		client.emit('ChatRequest');
 		await wait();
@@ -250,9 +250,11 @@ describe('the chat', () => {
 		client.emit('ChatSignIn');
 		expect(signIn).toHaveBeenCalledTimes(1);
 		expect(seen.status!.signingIn).toBe(true);
+		await wait();
+		expect(seen.status!.signInPage).toBe('https://auth.example/page');
 		client.emit('ChatSignIn', false);
 		await wait();
-		expect(seen.status!.signingIn).toBe(false);
+		expect([seen.status!.signingIn, seen.status!.signInPage]).toEqual([false, undefined]);
 		expect(data).toEqual({}); // nothing is kept or written down about it
 		expect(JSON.stringify([log.info.mock.calls, log.warn.mock.calls])).not.toMatch(/sign|login/i);
 		delete (mockAi as { signIn?: unknown }).signIn;

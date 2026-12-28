@@ -1,8 +1,22 @@
+import fs from 'fs';
 import { canDrawInGame as drawsInGame } from '../../../frontend/src/lib/utils/inGame';
 
 /** The computer Froggi runs on, for everything an AI is told about what works here. */
 const NAMES: Partial<Record<NodeJS.Platform, string>> = { win32: 'Windows', darwin: 'macOS', linux: 'Linux' };
-export const computerName = (platform = process.platform) => NAMES[platform] ?? platform;
+/** What this Linux calls itself: "SteamOS", "Ubuntu 24.04.1 LTS". */
+const linuxName = (file = '/etc/os-release') => {
+	try {
+		return /^PRETTY_NAME="?([^"\n]{1,30})/m.exec(fs.readFileSync(file, 'utf8'))?.[1];
+	} catch {
+		return undefined;
+	}
+};
+/** Their system folders are read-only, and an update takes away what somebody put there: an AI has to know before it says how to install something (user, 2026-12-28). */
+const READ_ONLY = /steamos|bazzite/i;
+export const computerName = (platform = process.platform, linux = platform === 'linux' ? linuxName() : undefined) => {
+	const locked = linux && READ_ONLY.exec(linux)?.[0];
+	return `${NAMES[platform] ?? platform}${locked ? ` (${locked}, read-only: install as Flatpak, AppImage or in ~)` : linux ? ` (${linux})` : ''}`;
+};
 
 export const canDrawInGame = (platform: NodeJS.Platform = process.platform) => drawsInGame(platform);
 

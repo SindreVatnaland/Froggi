@@ -37,7 +37,8 @@ describe('what an AI app is told', () => {
 		expect(tools.length).toBeGreaterThan(70);
 		expect(tools.filter((t) => (t.description ?? '').length > MCP_TEXT_LIMIT).map((t) => t.name)).toEqual([]);
 		expect(client.getInstructions()).toBe(MCP_INSTRUCTIONS);
-		for (const computer of ['win32', 'darwin', 'linux'] as const) expect(mcpInstructions(computer).length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
+		for (const computer of [['win32'], ['darwin'], ['linux'], ['linux', 'SteamOS'], ['linux', 'Bazzite 41 (FROM Fedora Kinoit'], ['linux', 'x'.repeat(30)]] as [NodeJS.Platform, string?][]) expect(mcpInstructions(...computer).length).toBeLessThanOrEqual(MCP_TEXT_LIMIT);
+		expect(mcpInstructions('linux', 'SteamOS')).toContain('on Linux (SteamOS, read-only: install as Flatpak');
 	});
 
 	it('offers a guided start for an overlay in the menu of AI apps, and its topic is there', async () => {

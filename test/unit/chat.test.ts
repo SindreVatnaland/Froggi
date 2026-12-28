@@ -8,7 +8,7 @@ import type { GridContentItem } from '../../frontend/src/lib/models/types/overla
 import { groupSteps, openPageLine, parseChatText, stepKind, stepName, stepsWords, type Block } from '../../frontend/src/lib/utils/chatText';
 import { AT_THE_COMPUTER, PAGES, pageParent, pageTitle, PHONE_PAGES, PHONE_SETTINGS } from '../../frontend/src/lib/utils/pages';
 import { answerWriter, hasContent } from '../../electron/services/chat/answer';
-import { codexArguments, codexSettings, readCodex, readCodexUsage } from '../../electron/services/chat/chatgpt';
+import { chatgpt, codexArguments, codexSettings, readCodex, readCodexUsage } from '../../electron/services/chat/chatgpt';
 import { claude, claudeArguments, readClaude } from '../../electron/services/chat/claude';
 import { chatInstructions, type ChatEvent } from '../../electron/services/chat/engine';
 import { chatAsText, forHistory, titleOf } from '../../electron/services/chat/history';
@@ -639,12 +639,29 @@ describe('LM Studio', () => {
 
 describe('programs', () => {
 	it('get no keys or settings from Froggi’s own environment', () => {
-		process.env.ANTHROPIC_API_KEY = 'someone-else';
+		const desktop = { XDG_CURRENT_DESKTOP: 'KDE', XDG_DATA_DIRS: '/usr/share:/var/lib/flatpak/exports/share' }; // where a sign-in finds the browser on Linux
+		const before = { ...process.env };
+		Object.assign(process.env, { ANTHROPIC_API_KEY: 'someone-else', LD_LIBRARY_PATH: '/tmp/.mount_Froggi/usr/lib', ...desktop });
 		const env = cleanEnvironment({ file: 'x', before: [], path: '/bin' }, { FROGGI_CHAT_TOKEN: 't' });
-		delete process.env.ANTHROPIC_API_KEY;
-		expect(env).toMatchObject({ PATH: '/bin', FROGGI_CHAT_TOKEN: 't' });
+		process.env = before;
+		expect(env).toMatchObject({ PATH: '/bin', FROGGI_CHAT_TOKEN: 't', ...desktop });
+		expect(Object.keys(env)).not.toContain('LD_LIBRARY_PATH'); // the AppImage's own, a browser breaks on it
 		expect(Object.keys(env)).not.toContain('ANTHROPIC_API_KEY');
 		expect(Object.keys(env)).not.toContain('NODE_OPTIONS');
+	});
+
+	it('ChatGPT’s sign-in hands over its page, for when no browser opens', async () => {
+		const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-')), before = process.env.PATH, pages: string[] = [];
+		const says = ['Starting local login server on http://localhost:1455.', 'If your browser did not open, navigate to this URL to authenticate:', '', 'https://auth.openai.com/oauth/authorize?state=a&b=c'];
+		fs.writeFileSync(path.join(bin, 'codex'), `#!/bin/sh\n${says.map((line) => `echo '${line}' >&2`).join('\n')}\n`, { mode: 0o755 });
+		process.env.PATH = `${bin}${path.delimiter}${before}`;
+		try {
+			expect((await findProgram('codex'))!.file).toBe(path.join(bin, 'codex')); // never the real one
+			await chatgpt.signIn!({ key: null, folder: bin }, (page) => pages.push(page)).done;
+		} finally {
+			process.env.PATH = before;
+		}
+		expect(pages).toEqual([says[3]]);
 	});
 
 	it('on Windows, npm’s .cmd file leads to the real program', () => {

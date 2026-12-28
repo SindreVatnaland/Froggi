@@ -58,6 +58,7 @@ export class ChatService {
 	/** When the newest check began, 0 = done. */
 	private checking = 0;
 	private signingIn: Running | null = null;
+	private signInPage: string | undefined;
 	/** Installers the person started, and how that went. */
 	private installs = new Map<ChatAi, { running: boolean; problem: string }>();
 	/** Keys that can't be stored safely on this computer, for as long as Froggi is open. */
@@ -268,7 +269,7 @@ export class ChatService {
 	private sendStatus() {
 		const { ai, setup, models, hasKey, usage, talk, free, installer } = this;
 		const cost = hasKey || ai === 'opencode' ? talk.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, cost, usage, free, install: installer });
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, busy: !!talk.answer, signingIn: !!this.signingIn, signInPage: this.signInPage, cost, usage, free, install: installer });
 	}
 
 	private sendServers(problem?: string) {
@@ -445,10 +446,14 @@ export class ChatService {
 		const engine = ENGINES[this.ai];
 		if (this.signingIn || !engine.signIn) return;
 		const { ai } = this;
-		const signingIn = (this.signingIn = engine.signIn(this.access(ai)));
+		const signingIn = (this.signingIn = engine.signIn(this.access(ai), (page) => {
+			this.signInPage = page;
+			this.sendStatus();
+		}));
 		this.sendStatus();
 		await signingIn.done;
 		this.signingIn = null;
+		this.signInPage = undefined;
 		this.store.delete(`chat.usage.${ai}` as never); // maybe another account
 		void this.check();
 	}

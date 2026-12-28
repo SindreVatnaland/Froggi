@@ -81,8 +81,8 @@ export interface ChatEngine {
 	ask(question: ChatQuestion, on: (event: ChatEvent) => void): Running;
 	/** Whether an answer shows what the program told the AI about the person by itself, and the question didn't. */
 	givesAway?(answer: string, question: string, rules: string): boolean;
-	/** Starts the program's own sign-in for the person's own plan, in their browser. */
-	signIn?(access: ChatAccess): Running;
+	/** Starts the program's own sign-in for the person's own plan, in their browser. `onPage`: that page's address, from a program that says it. */
+	signIn?(access: ChatAccess, onPage?: (url: string) => void): Running;
 }
 
 /** The words in a tool's result: `[{ type: 'text', text }, …]`. */

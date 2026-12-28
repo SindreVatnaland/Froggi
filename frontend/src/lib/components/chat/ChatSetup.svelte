@@ -54,7 +54,8 @@
 	{:else}
 		{#if ai.program !== ai.name}
 			{#if status.signingIn}
-				<p>Finish in your browser.</p>
+				<p>Finish in your browser.{#if status.signInPage} Nothing opened?{/if}</p>
+				{#if status.signInPage}<button class="btn" onclick={() => openPage(status.signInPage ?? '')}>Open the page</button>{/if}
 				<button class="btn" onclick={() => $electronEmitter.emit('ChatSignIn', false)}>Cancel</button>
 			{:else}
 				<button class="btn btn-main" onclick={() => $electronEmitter.emit('ChatSignIn')}>{status.ai === 'chatgpt' ? 'Sign in with ChatGPT' : `Sign in to ${ai.program}`}</button>
