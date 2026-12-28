@@ -191,7 +191,7 @@
 		box-shadow: inset -1px -1px 0 var(--line-color);
 	}
 
-	.stamp { position: absolute; inset: 7%; border-radius: 999px; background: var(--accent-color); } /* round, a capsule when the tile isn't square */
+	.stamp { position: absolute; inset: 0; width: calc(var(--tile) * 0.86); height: calc(var(--tile) * 0.86); margin: auto; border-radius: 50%; background: var(--accent-color); } /* round on every tile, also a wide one */
 	.stamp--opponent { background: var(--line-color); }
 	.stamp--both { background: linear-gradient(90deg, var(--accent-color) 50%, var(--line-color) 50%); }
 

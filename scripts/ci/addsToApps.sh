@@ -28,7 +28,7 @@ gtk-launch froggi || fail "the entry doesn't start"
 until_ 90 'grep -q "Froggi Version" "$HOME/.config/froggi/main.log" 2>/dev/null' || fail "the entry didn't open Froggi"
 sleep 20; import -window root shot-again.png
 [ "$(windows)" -eq 1 ] || fail "$(windows) windows: it asked again, or none came"
-window=$(xdotool search --onlyvisible --class "^froggi$" | tail -1); xprop -id "$window" WM_CLASS; xprop -id "$window" _NET_WM_ICON | head -2 | cut -c1-80
-xprop -id "$window" _NET_WM_ICON | grep -q "Icon (" || fail "the window has no icon"
+window=$(xdotool search --onlyvisible --class "^froggi$" | tail -1); xprop -id "$window" WM_CLASS
+xprop -len 4000000 -id "$window" _NET_WM_ICON > icon.txt; grep "Icon (256 x 256)" icon.txt || { ls -la icon.txt; head -c 200 icon.txt; fail "the window has no icon"; } # without -len it reads half an icon and shows nothing
 echo "PASS"
 pkill -KILL -f "/tmp/.mount_|Froggi.AppImage"; exit 0

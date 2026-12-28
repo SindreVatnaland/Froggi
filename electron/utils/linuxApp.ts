@@ -41,7 +41,7 @@ Exec="${app}" ${flags}%U
 TryExec=${app}
 Icon=${picture}
 Terminal=false
-Categories=Game;AudioVideo;
+Categories=Game;
 MimeType=x-scheme-handler/froggi;
 StartupWMClass=${name}
 `); // TryExec: whoever deletes the AppImage has no dead entry left

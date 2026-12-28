@@ -152,7 +152,7 @@ try {
 				preload: path.join(__dirname.replace(`\\`, '/'), '/preload.js'),
 				spellcheck: false,
 			},
-			...(isLinux && { icon: path.join(__dirname, '../../build/icon.png') }), // the other systems take it from the program
+			...(isLinux && { icon: nativeImage.createFromPath(path.join(__dirname, '../../build/icon.png')).resize({ width: 256, height: 256 }) }), // the other systems take it from the program
 			x: windowState.x,
 			y: windowState.y,
 			width: windowState.width,

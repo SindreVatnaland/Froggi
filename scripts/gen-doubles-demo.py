@@ -32,8 +32,8 @@ def doubles(file, overlay_id, title, ratio, col, cam):
             veils.append(box(x, cam_y, middle, cam, '#2a0714c8', vis=OUT[s], vis_in=after(SETTLED, anim('fade', 300)), data={'playerSlot': s}))
         tints += [box(0, cam_y, col, cam, NIGHT)] + in_color(0, cam_y, col, cam, 1)
         lines.append(box(middle, cam_y, 1, cam, INK, data={'playerSlot': pair[1]}))
-        # The name, and beside it the score between the two characters
-        names.append(said(f'Team{team}Name', 3, strip_y - 1, col - 6, 18, font=NAMES, color=INK))
+        # Each player's own name over their character, and the score between the two
+        names += [said('MatchPlayer1Tag', i * middle + 3, strip_y - 1, middle - 6, 18, slot=s, font=NAMES, color=INK) for i, s in enumerate(pair)]
         edges += in_color(0, edge_y, col, edge, 0)
         won.append(box(0, strip_y, col, strip, YELLOW, vis=[*on(f'Post Game Player {team} Win'), *NOT_RUNNING], vis_in=move(420, col, strip, dx=-col * 3.75, delay=KNOWN), vis_out=anim('fade', 200)))
         plates += [box(0, strip_y, col, strip, CREAM), box(middle - 18, score_y, 36, score, YELLOW)]
@@ -64,11 +64,11 @@ def doubles(file, overlay_id, title, ratio, col, cam):
         said('InGameTimerSeconds', middle + 4, 129, 32, 24, align=LEFT, **big, **game),
         text('Best of', 4, 132, middle + 17, 24, align=RIGHT, **big, **pause), said('MatchBestOf', middle + 25, 132, 24, 24, align=LEFT, **big, **pause),
     ]
-    save(file, overlay_id, title, f'Doubles for a {ratio} game on the right of a 16:9 stream. Per team: a camera, the name, the score and both characters. Along the bottom of the game: percent, stocks and names, teams side by side. '
+    save(file, overlay_id, title, f'Doubles for a {ratio} game on the right of a 16:9 stream. Per team: a camera, both names, the score and both characters. Along the bottom of the game: percent, stocks and names, teams side by side. '
          f'Place your cameras ({col * 15 // 4} x {cam * 15 // 4} at 1080p) above this overlay in OBS; without one, the two characters fill the spot. '
          'Made for a game without its own percents: if yours shows them, delete the layers "Percent and stocks", "Names under the game" and "Bar under the game".',
          inGame=scene(
-             layer('Score', *numbers), layer('Team names', *names), layer('Characters beside the score', *icons), layer('Clock, round and length', *middle_words),
+             layer('Score', *numbers), layer('Names of the players', *names), layer('Characters beside the score', *icons), layer('Clock, round and length', *middle_words),
              layer('Percent and stocks', *live), layer('Names under the game', *tags), layer('Bar under the game', *bar),
              layer('Out of stocks', *veils), layer('Between the characters', *lines), layer('Characters, or your cameras on top', *cams), layer('Winner of the game', *won),
              layer('Team colors', *edges), layer('Plates', *plates), layer('Behind the characters', *tints), layer('Column', box(0, 0, col, 288, INK)),
