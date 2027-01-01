@@ -344,7 +344,7 @@
 			<div class="part">
 				<span class="note">URL</span>
 				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} {names} unknownNote="Webhooks only fill in secrets. For values of the game, make a flow." placeholder="https://example.com/webhook" />
-				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret…</button>
+				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret</button>
 			</div>
 
 			<div class="part">

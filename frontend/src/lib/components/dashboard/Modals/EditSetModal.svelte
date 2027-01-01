@@ -147,7 +147,7 @@
 		{/if}
 
 		<div class="dialog-actions">
-			<button class="btn more" onclick={() => goTo(onmore)}>More…</button>
+			<button class="btn more" onclick={() => goTo(onmore)}>More for this set</button>
 			<button class="btn btn-main" onclick={() => (open = false)}>Done</button>
 		</div>
 	</div>

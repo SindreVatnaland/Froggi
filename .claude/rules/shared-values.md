@@ -10,7 +10,7 @@ paths:
 
 # Values shared by all flows and overlays (Stream → Automation → Values)
 
-**Two kinds, two keys.** The person's own are `{{shared.<name>}}`; the ones Froggi keeps are state keys, `{{state.me.*}}` (`FlowMe` in `flowState.ts`, names in `flowLabels.ts`, group `READY_MADE`), so labels, checks, "More…" and live texts come by themselves. A new ready-made one = a field in `FlowMe` + `NOBODY`, its row in `flowLabels.ts`, and who fills it (`know()` in `electron/services/sharedValues.ts`).
+**Two kinds, two keys.** The person's own are `{{shared.<name>}}`; the ones Froggi keeps are state keys, `{{state.me.*}}` (`FlowMe` in `flowState.ts`, names in `flowLabels.ts`, group `READY_MADE`), so labels, checks, "More values" and live texts come by themselves. A new ready-made one = a field in `FlowMe` + `NOBODY`, its row in `flowLabels.ts`, and who fills it (`know()` in `electron/services/sharedValues.ts`).
 
 - **The name is the key:** "Season wins" is `shared.Season_wins` (`sharedKey` / `sharedName`), letters of every language, up to 60. Upper or lower case is the same value (`nameOf`, `resolveIndexKey`). No renaming: delete and add.
 - **`SharedValuesService`** holds everything in memory and writes electron-store's `sharedValues` (`own`, and `peaks` by connect code) once it rests for a second, at the latest after ten, and when Froggi closes. It sends `SharedValues` (all of them) on every change and in `initData`. At most 200, a text up to 1,000 characters.

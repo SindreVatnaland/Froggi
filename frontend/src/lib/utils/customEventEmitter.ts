@@ -46,6 +46,7 @@ import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, Bin
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
 import type { Minigame } from '../models/types/minigame';
+import type { TailscaleInfo } from './hostSetup';
 import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
 
 type LogType = 'info' | 'warn' | 'error';
@@ -261,8 +262,9 @@ export interface MessageEvents {
 	RemoteAccessStatus: (url: string | undefined, provider: 'tailscale' | 'ngrok' | undefined) => void;
 	RemoteAccessRefresh: () => void;
 	TailscaleFunnel: (enable: boolean) => void;
-	TailscaleLogin: () => void;
-	TailscaleStatus: (status: { installed: boolean; authenticated: boolean; funnelActive: boolean }) => void;
+	/** Turns Tailscale on, and opens its page to sign in when it needs that. */
+	TailscaleUp: () => void;
+	TailscaleStatus: (status: TailscaleInfo) => void;
 	NgrokStatus: (status: { installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string }) => void;
 	NgrokStart: () => void;
 	NgrokStop: () => void;
@@ -551,6 +553,8 @@ export interface MessageEvents {
 
 	/** User-submitted feature request / bug report → developer Discord channel. `files` = photos and other files (base64), up to MOST_ATTACHED. */
 	SubmitFeedback: (data: { id: number; type: 'feature' | 'bug'; message: string; includeLogs: boolean; files?: { name: string; data?: string }[]; discord?: string }) => void;
+	/** The person's name on Discord while it is open, for an answer to a report. Only to Froggi's own window. */
+	DiscordName: (name: string | null) => void;
 	/** Its answer: whether it went out. */
 	FeedbackSent: (sent: boolean, id: number) => void;
 	/** Uncaught frontend error / unhandled rejection (desktop renderer or external device). */

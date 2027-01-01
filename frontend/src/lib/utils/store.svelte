@@ -137,11 +137,13 @@
 	export const obsPreviewFrame = writable<string>('');
 	export const urls = writable<Url>();
 	export const remoteAddresses = writable<{ tailscale?: string; ngrok?: string }>({});
-	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
+	export const tailscaleStatus = writable<import('$lib/utils/hostSetup').TailscaleInfo | undefined>(undefined);
 	/** The addresses that open Froggi from outside. Tailscale always has one, but it answers only while its public link is on. */
 	export const remoteAccess = derived([remoteAddresses, tailscaleStatus], ([$addresses, $tailscale]) => ({
 		...$addresses, tailscale: $tailscale?.funnelActive ? $addresses.tailscale : undefined,
 	}));
+	/** Their name on Discord, while it is open. Only in Froggi's window. */
+	export const discordName = writable<string>('');
 	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
 	/** Settings → Game. */
 	export const gamePrograms = writable<import('$lib/models/types/injectorTypes').GameProgram[]>([]);

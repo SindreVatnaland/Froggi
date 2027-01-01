@@ -71,7 +71,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How doubles works:',
 				items: [
-					'Team 1 is the team with the lowest port in the set\'s first game (color doesn\'t matter) and keeps its place for the whole set, even when teams swap colors. Within a team the lower port is Player 1. Wrong way round? Tournament dashboard → "Edit set" → "Swap sides", or in doubles "More…" → "Swap its players" for one team. Names, score, overlays and the striking phones follow. When loading replays there, pick which team is Team 1 before loading.',
+					'Team 1 is the team with the lowest port in the set\'s first game (color doesn\'t matter) and keeps its place for the whole set, even when teams swap colors. Within a team the lower port is Player 1. Wrong way round? Tournament dashboard → "Edit set" → "Swap sides", or in doubles "More for this set" → "Swap its players" for one team. Names, score, overlays and the striking phones follow. When loading replays there, pick which team is Team 1 before loading.',
 					'Team names: typed on the dashboard (or at Start set), else "Tag & Tag" when both players have a tag, else Team 1 / Team 2. In doubles, Start set also takes each player\'s tag: overlays and the phones use them for the whole set.',
 					'Player elements are listed once in "Add element" (Player HUD, Controller, Slippi rank…). "Player" in the element\'s settings → Content picks who it shows: you, Player 1 (team 1\'s first player), Player 2 (team 2\'s first player), or a team\'s second player (Player 3 and Player 4 in the layer list and in flows). Only the players the element exists for are listed.',
 					'Add element → "Teams and ports": team names (typed on the dashboard, else the players\' tags), team stocks, your and the other team, port numbers, and fight stats. In singles a team is that one player.',
@@ -384,7 +384,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'How to open one:',
 				items: [
-					'Stream → Overlays → press the overlay → "Get link". "On this network" is for a screen on the same Wi-Fi, "From anywhere" for one somewhere else (Tailscale or ngrok).',
+					'Stream → Overlays → press the overlay → "Get link". "On this network" is for a screen on the same Wi-Fi, "From anywhere" for one somewhere else (Tailscale or ngrok; with both on you choose "Permanent" or "Temporary").',
 					'A phone or tablet scans the QR code there. On a TV or projector, open the address in its browser.',
 					'The Minigames page has the same under "Another device": the Bingo board or the Iron Man lists on a phone beside you.',
 				],

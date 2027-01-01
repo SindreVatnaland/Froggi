@@ -53,7 +53,7 @@
 	};
 	let answered = $state(false);
 
-	// "Correct…" and "DQ…"
+	// "Correct result" and "DQ a player"
 	let changing: StartggSet | null = $state(null);
 	let ours: StartggResult | null = $state(null);
 	const change = (set: StartggSet) => {
@@ -188,7 +188,7 @@
 				{:else}
 					<span class="both">
 						<span class="note">{games(link.sent)}</span>
-						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} onclick={() => change(link.set)}>DQ…</button>{/if}
+						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} onclick={() => change(link.set)}>DQ a player</button>{/if}
 					</span>
 				{/if}
 			</div>
@@ -197,7 +197,7 @@
 				<div class="row" class:row-waits={yellow === 'differs'}>
 					<span class="dot {differs ? 'dot-warning' : 'dot-ok'}"></span>
 					<span class="grow"><b>{versus(link.set)}</b><span class="note">start.gg has {differs ? 'another winner' : 'the result'}: {resultWords(link.set, resultOf(link.set))}</span></span>
-					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} onclick={() => link && change(link.set)}>Correct…</button>
+					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} onclick={() => link && change(link.set)}>Correct result</button>
 				</div>
 			{/if}
 			<div class="row wrap">
@@ -208,7 +208,7 @@
 						<option value={$startgg.tournament}>{$startgg.tournament}</option>
 					{/if}
 					{#each $startgg.tournaments as { slug, name } (slug)}<option value={slug}>{name}</option>{/each}
-					<option value="?">Another one…</option>
+					<option value="?">Another tournament</option>
 				</select>
 				{#if $startgg.places.length}
 					<select class="field" aria-label="Station or stream" bind:this={from} onchange={(e) => $electronEmitter.emit('StartggFollow', e.currentTarget.value)}>
@@ -244,7 +244,7 @@
 								<button class="btn" class:btn-main={isNext} onclick={() => start(set, 5)}>Best of 5</button>
 							{:else}
 								<span class="both">
-									<button class="btn-quiet" onclick={() => change(set)}>DQ…</button>
+									<button class="btn-quiet" onclick={() => change(set)}>DQ a player</button>
 									<button class="btn" class:btn-main={isNext} onclick={() => (set.bestOf === 3 || set.bestOf === 5 ? start(set) : (askLength = set.id))}>Start</button>
 								</span>
 							{/if}
@@ -267,7 +267,7 @@
 								<b>{resultWords(set, resultOf(set))}</b>
 								<span class="note">{[set.event, set.round, where(set)].filter(Boolean).join(', ')}</span>
 							</span>
-							<button class="btn-quiet" onclick={() => change(set)}>Correct…</button>
+							<button class="btn-quiet" onclick={() => change(set)}>Correct result</button>
 						</div>
 					{:else}
 						<p class="row note">{$startgg.finished ? 'None yet' : $startgg.problem ? 'start.gg did not answer' : 'Asking start.gg…'}</p>

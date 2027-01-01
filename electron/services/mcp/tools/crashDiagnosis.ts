@@ -1,11 +1,15 @@
 import { z } from 'zod';
 import crypto from 'crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay';
 import { mcpContext } from '../mcpContext';
 import { answerInput, withoutKeys } from './featureRequest';
 import { attachedFor } from '../reportPictures';
 import type { Asker } from '../mcpTokens';
 import { attachedInput } from './reportPicture';
+import { reportFile, type ReportFile } from '../../errorReporter';
+import { MOST_ATTACHED_BYTES } from '../../../../frontend/src/lib/utils/reportFiles';
+import { FROGGI_EXT } from '../../../utils/froggiFile';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -178,6 +182,17 @@ export function registerCrashDiagnosisReadTools(server: McpServer) {
 	);
 }
 
+/** An overlay for the developer, as Export makes it. Names, codes and private parts of addresses (an alert box) are taken out of its texts. null = too big beside the rest. */
+function overlayForReport(overlay: Overlay, room: number): ReportFile | null {
+	const { errorReporter, overlayStore } = mcpContext;
+	const clean = JSON.parse(JSON.stringify(overlay), (_key, value) => (typeof value === 'string' ? errorReporter!.scrub(value) : value)) as Overlay;
+	for (const assets of [true, false]) {
+		const data = Buffer.from(overlayStore!.overlayFile(clean, assets));
+		if (data.length <= room) return reportFile(`${clean.title || 'overlay'}.${FROGGI_EXT}`, data);
+	}
+	return null;
+}
+
 /** Reports that went out since Froggi started: an AI that tries again and again doesn't fill the developer's channel. */
 let reports = 0;
 const MOST = 10;
@@ -188,30 +203,36 @@ export function registerCrashDiagnosisWriteTools(server: McpServer, asker: Asker
 		'submit_crash_report',
 		{
 			description:
-				`Sends a bug report to Froggi's developer, for an error in the log (errorIds from diagnose_errors) and for anything else that looks or works wrong. Your words go out with the log lines around those errors, without errorIds with this session's recent log; user names, codes, passwords and addresses are taken out.
+				`Sends a bug report to Froggi's developer, for an error in the log (errorIds from diagnose_errors) and for anything else that looks or works wrong. Your words go out with the log lines around those errors, without errorIds with this session's recent log (a step of yours that failed stands in it); user names, codes, passwords and addresses are taken out.
 1. Can you fix it with them, or is it meant to be like that? Then no report.
 2. Something one can see is wrong? A picture shows it at once: ${caller === 'phone' ? '' : 'show_report_picture with "screen" while they have the place open, '}capture_overlay_screenshot for an overlay${caller !== 'app' ? ', or the photo or screenshot they attached' : ''}.${caller !== 'app' ? ' A game was counted or drawn wrong? Its replay (.slp) helps most: ask them to attach it.' : ''}
-3. Show them your text and the pictures, say that log lines go along, and ask; once also if they want to add their Discord name, so that the developer can answer. Call this ONLY after their yes in this conversation, with exactly that.`,
+3. An overlay is wrong, or you couldn't build or change one as they wanted? Give its overlayId: its file goes along, with its texts, notes, pictures and fonts.
+4. Show them your text and the pictures, say that log lines go along, and the overlay's file when you give its id, and ask; once also if they want to add their Discord name, so that the developer can answer. Call this ONLY after their yes in this conversation, with exactly that.`,
 			inputSchema: {
 				summary: z.string().min(10).max(3000).describe('What they were doing, what they expected, what happened instead, and your diagnosis.'),
 				errorIds: z.array(z.string()).max(10).default([]),
 				sessions: z.number().int().min(1).max(10).default(4).describe('Same value used with diagnose_errors.'),
+				overlayId: z.string().optional().describe('The overlay the report is about: its file goes along. Only when they said yes to that too.'),
 				...attachedInput(asker),
-				...answerInput,
+				...answerInput(asker),
 				userConfirmed: z.literal(true).describe('Set only after the user agreed to send the report.'),
 			},
 		},
-		async ({ summary, errorIds, sessions, pictures, files, discord }) => {
+		async ({ summary, errorIds, sessions, overlayId, pictures, files, discord }) => {
 			const picked = errorIds.length ? extractErrors(sessions, true).errors.filter((e) => errorIds.includes(e.id)) : [];
 			if (errorIds.length && !picked.length) return text('None of those error ids were found — call diagnose_errors again and use its ids.');
 			if (reports >= MOST) return text(`Nothing was sent: ${MOST} bug reports went out since Froggi started, no AI may send more. The person can: Settings → Feedback → Bug report.`);
 			const added = attachedFor(asker, pictures, files);
 			if ('error' in added) return { ...text(added.error), isError: true };
+			const overlay = overlayId ? await mcpContext.overlayStore!.getOverlayById(overlayId) : undefined;
+			if (overlayId && !overlay) return { ...text('Nothing was sent: there is no overlay with that id, see list_overlays.'), isError: true };
+			const file = overlay && overlayForReport(overlay, MOST_ATTACHED_BYTES - added.reduce((sum, { data, type }) => sum + (type ? 0 : data.length), 0));
+			if (file === null) return { ...text('Nothing was sent: the overlay and the files are up to 10 MB together. Send it without one of them.'), isError: true };
 			const reporter = mcpContext.errorReporter!;
 			const attachment = picked
 				.map((e) => `### ${e.id} ×${e.count} (${e.firstSeen} → ${e.lastSeen})\n${e.message}\n\n${e.context ?? ''}`)
 				.join('\n\n');
-			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment || undefined, added, discord);
+			const ok = await reporter.submitFeedback('bug', `[via AI assistant]\n${withoutKeys(reporter.scrub(summary))}`, true, attachment || undefined, file ? [...added, file] : added, discord);
 			if (ok) {
 				reports++;
 				const store = mcpContext.froggiStore!;

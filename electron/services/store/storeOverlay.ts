@@ -907,10 +907,16 @@ export class ElectronOverlayStore {
 			filters: [{ name: 'Froggi overlay', extensions: [FROGGI_EXT] }],
 		});
 		if (canceled || !filePath) return;
+		fs.writeFileSync(filePath, this.overlayFile(overlay));
+		this.messageHandler.sendMessage('Notification', `Exported "${overlay.title}"`, NotificationType.Success);
+	}
+
+	/** The .froggi file of an overlay. Without `assets` only how it is built, not its pictures, fonts and asset packs. */
+	overlayFile(overlay: Overlay, assets = true): Uint8Array {
 		const files: Record<string, Uint8Array> = { 'overlay.json': Buffer.from(JSON.stringify(overlay)) };
-		const customDir = this.filesOf(overlayId);
+		const customDir = this.filesOf(overlay.id);
 		const named = files['overlay.json'].toString(); // the folder also has the pictures of deleted elements, for undo
-		if (fs.existsSync(customDir)) {
+		if (assets && fs.existsSync(customDir)) {
 			for (const sub of fs.readdirSync(customDir, { withFileTypes: true })) {
 				if (!sub.isDirectory()) continue;
 				for (const file of fs.readdirSync(path.join(customDir, sub.name), { withFileTypes: true })) {
@@ -918,12 +924,8 @@ export class ElectronOverlayStore {
 				}
 			}
 		}
-		for (const packId of this.usedAssetPacks(overlay)) Object.assign(files, this.assetPackService.packZipFiles(packId));
-		fs.writeFileSync(
-			filePath,
-			buildFroggiZip({ format: 'froggi', version: 1, kind: 'overlay', froggiVersion: this.froggiStore.getFroggiConfig().version ?? '0.0.0', createdAt: new Date().toISOString() }, files),
-		);
-		this.messageHandler.sendMessage('Notification', `Exported "${overlay.title}"`, NotificationType.Success);
+		if (assets) for (const packId of this.usedAssetPacks(overlay)) Object.assign(files, this.assetPackService.packZipFiles(packId));
+		return buildFroggiZip({ format: 'froggi', version: 1, kind: 'overlay', froggiVersion: this.froggiStore.getFroggiConfig().version ?? '0.0.0', createdAt: new Date().toISOString() }, files);
 	}
 
 	/** Imports a .froggi overlay (with its asset packs) or a legacy .json overlay (base64 customFiles). */

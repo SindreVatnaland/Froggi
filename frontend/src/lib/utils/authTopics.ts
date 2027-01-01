@@ -36,6 +36,7 @@ export const HOST_DATA_TOPICS: string[] = [
     "DirectState", // with the code a stranger could join
     "StartggState",
     "StrikePlayerTokens", // the players' links
+    "DiscordName", // only sent to the window
     "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
     "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
     "Highlights", "HighlightsChanged", // years of who played whom

@@ -269,7 +269,7 @@ export class McpServerService {
 
 	private buildMcpServer(asker: Asker): McpServer {
 		const { caller, chat } = asker;
-		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
+		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0', (line) => this.log.warn(mcpContext.errorReporter!.scrub(line)));
 		const may = (ability: PhoneAbility) => !chat || chat.may(ability); // asked for each request: a switch counts at once
 		if (chat && may('servers') && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers, chat.askPerson);
 

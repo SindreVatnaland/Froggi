@@ -734,7 +734,7 @@ describe('start.gg: a set', () => {
 
 	it('never overwrites another result, or a set with other players', async () => {
 		for (const [change, problem] of [
-			[{ state: 3, winnerId: 'e-Kite' }, 'start.gg already has a result: LP | Kite won. "Correct…" changes it.'],
+			[{ state: 3, winnerId: 'e-Kite' }, 'start.gg already has a result: LP | Kite won. "Correct result" changes it.'],
 			[{ slots: node('1', 'Clove', 'Moss').slots }, 'This set has other players on start.gg now. Nothing was sent.'],
 		] as const) {
 			const { gg, emit, state } = await playing();

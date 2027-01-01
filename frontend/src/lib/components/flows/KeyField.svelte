@@ -7,7 +7,7 @@
 		/** The text that is selected in it. */
 		selected: () => string;
 	}
-	/** The field the cursor was in last: a value, "More…" and a secret go there. */
+	/** The field the cursor was in last: a value, "More values" and a secret go there. */
 	export const activeKeyField = writable<ValueField | null>(null);
 	const fields: { field: ValueField; multiline: boolean }[] = [];
 	/** Where a value goes when no field was clicked yet: the big one (a body), else the first. */

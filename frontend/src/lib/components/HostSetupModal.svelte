@@ -7,7 +7,8 @@
 	 */
 	import { goto } from '$app/navigation';
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { electronEmitter, isElectron, ngrokStatus } from '$lib/utils/store.svelte';
+	import TailscaleUp from '$lib/components/TailscaleUp.svelte';
+	import { electronEmitter, isElectron, ngrokStatus, tailscaleStatus } from '$lib/utils/store.svelte';
 	import type { HostSetup } from '$lib/utils/hostSetup';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -85,12 +86,12 @@
 				<button class="row note" onclick={() => (changeToken = true)}>Not starting? Change the authtoken</button>
 			{/if}
 			<div class="row">
-				<span class="grow"><b>Tailscale</b><span class="note">Free, always the same {players ? 'address' : 'code'}</span></span>
+				<span class="grow"><b>Tailscale</b><span class="note">{$tailscaleStatus?.step === 'browser' ? 'Finish in your browser' : step.tailscale === 'turnOn' ? 'It is off' : `Free, always the same ${players ? 'address' : 'code'}`}</span></span>
 				{#if $isElectron}
 					{#if step.tailscale === 'install'}
 						<button class="btn" onclick={() => openUrl('https://tailscale.com/download')}>Download</button>
-					{:else if step.tailscale === 'signIn'}
-						<button class="btn" onclick={() => $electronEmitter.emit('TailscaleLogin')}>Log in</button>
+					{:else if step.tailscale !== 'funnel'}
+						<TailscaleUp />
 					{:else}
 						<button class="btn" onclick={() => $electronEmitter.emit('TailscaleFunnel', true)}>Turn on Funnel</button>
 					{/if}

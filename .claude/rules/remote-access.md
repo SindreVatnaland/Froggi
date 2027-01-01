@@ -8,9 +8,9 @@ paths:
   - "frontend/src/lib/utils/initEventListener.svelte"
   - "frontend/src/lib/content/topics/remoteAccess.ts"
   - "frontend/src/lib/components/auth/**"
-  - "frontend/src/lib/components/{LiveShareCard,SecretUrl,QrReveal}.svelte"
+  - "frontend/src/lib/components/{LiveShareCard,LinkKind,OtherDevice,SecretUrl,QrReveal,TailscaleUp}.svelte"
   - "frontend/src/routes/{client,settings}/**"
-  - "test/unit/{remoteControl,blockFunnel}.test.ts"
+  - "test/unit/{remoteControl,blockFunnel,tailscaleUp,hostSetup}.test.ts"
 ---
 
 # Remote access and who may control Froggi
@@ -20,6 +20,7 @@ paths:
 Remote clients connect via WS upgrade on port 3200 (not port 3100). Tailscale Funnel always exposes `BACKEND_PORT` (3200).
 
 - **Tailscale** (recommended): `electron/services/messageHandler.ts` detects status via `tailscale status --json` (`BackendState` field) and `tailscale serve status --json` (`AllowFunnel` field). The "Public link" switch in Settings → Remote access; off = `FUNNEL_OFF` (`mcp/tailscaleServe.ts`), only Froggi's own entry, never `funnel reset`, which clears the person's other apps too. `funnelActive` = Froggi's port is public (`isFroggiPublic`), not just any Funnel. When it is on, the address stands under "Your address" (hidden until clicked).
+- **Tailscale has three states** (`tailscaleState`; user, 2026-12-30: "Trying to log into tailscale does nothing"): on, signed out (`NeedsLogin`), `off` (signed in, switched off). "Turn on" and "Sign in" (`TailscaleUp.svelte`, event `TailscaleUp`) both run plain `tailscale up`, **never `tailscale login`**: that starts a new, empty account beside the person's own. Froggi reads `AuthURL` from `status --json`, opens it only when its host is `login.tailscale.com`, and the status says `step: 'browser'` ("Finish in your browser"; a second press opens the page again). The link is never logged, sent or shown: whoever opens it gets this computer. The public link counts only while Tailscale is on, and one missing answer changes nothing (`tailscaleMisses`). `tailscaleUp.test.ts` uses a made-up program; never test with the real one.
 - **ngrok**: run `ngrok http 3200`, Froggi auto-detects the public URL from the ngrok local API at `localhost:4040`. "Check again" in Settings looks again. The ngrok Froggi started ends with Froggi (`will-quit` in `ngrokService.ts`, `ngrokService.test.ts`). One started outside Froggi, or left over from a crash, keeps running and is picked up at the next start.
 - Dev mode: Express at 3200 proxies page requests to Vite at 5173, so the same port serves both UI and WS — funnel always points to 3200. Vite itself refuses files outside the project (checked with 8.4.6; stay above 8.3.7, older ones run code out of an address, CVE-2026-140097). It opens files in the editor for whoever asks (`/__open-in-editor`): the proxy and `vite.config.js` keep other devices from that.
 
@@ -42,7 +43,11 @@ Remote clients connect via WS upgrade on port 3200 (not port 3100). Tailscale Fu
 
 **Addresses:** the store `remoteAccess` has Tailscale's address only while its public link is on (`remoteAddresses` is what Froggi found). Use `remoteAccess` for anything a person opens, scans or copies.
 
-**The players' link on the Dashboard** has the same two choices, both always there: "On this network" (says that both phones must be on it) and "From anywhere", which only has a link when the address is really public (`funnelActive` or ngrok, the same rule as `getPublicUrl`; a Tailscale address without its public link opens on the host's own devices only). Otherwise "Set up" opens `HostSetupModal players`, the popup of the Minigames page.
+**The players' link on the Dashboard** has the same two choices, both always there: "On this network" (says that both phones must be on it) and "From anywhere", which only has a link when the address is really public (`funnelActive` or ngrok, the same rule as `getPublicUrl`; a Tailscale address without its public link opens on the host's own devices only).
+
+**Permanent or temporary** (user, 2026-12-30): with Tailscale and ngrok both on, `LinkKind.svelte` stands under every "From anywhere". `publicLink` (`utils/publicLink.ts`, the rule is `pickLink` in `hostSetup.ts`) is the address to show, one choice per device; one of them off = the other. "Share live game" lists both anyway. Flows, Discord and the AI keep `getPublicUrl` (Tailscale first).
+
+Without any address the Dashboard has "Set up": it opens `HostSetupModal players`, the popup of the Minigames page.
 
 **A link for another device = `components/OtherDevice.svelte`** ("On this network" / "From anywhere", QR code, address, or "Set up"), used by "Add to OBS" (an overlay's preview calls it "Get link"), "Open on another screen", the phone icon and the Minigames page. What stays on this computer (OBS with one click, "Open window") gets `urls.local`: only `localhost` opens as a window of the app (`setWindowOpenHandler`), and it works without a network.
 

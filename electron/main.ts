@@ -516,7 +516,8 @@ try {
 			os.setPriority(process.pid, os.constants.priority.PRIORITY_HIGHEST);
 		}
 		catch (err) {
-			mainLog.error(err);
+			// Mac and Linux only let an administrator do this, and Froggi runs fine without.
+			mainLog.info('Priority stays normal:', err instanceof Error ? err.message : err);
 		}
 	}
 

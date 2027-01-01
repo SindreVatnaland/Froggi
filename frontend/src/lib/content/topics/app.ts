@@ -425,7 +425,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files. Add your Discord name there, or tell your AI, and the developer can answer you.',
+				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files. With your Discord name the developer can answer you: it is filled in while Discord is open, and you can change or empty it.',
 			},
 			{
 				type: 'note',
@@ -451,10 +451,10 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Reporting a bug:',
 				items: [
-					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log.',
+					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log. Is it about an overlay, its file can go along too, with its texts, notes, pictures and fonts: your AI asks for that as well. Steps of an AI that failed stand in the log with the tool\'s name (read_recent_logs, search "AI step"), without your texts.',
 					'Something only looks wrong, without an error? Say so with that page open. Claude can take a picture of Froggi\'s window, or use a photo or screenshot you attach, shows it to you and sends it along when you agree. Passwords and links are painted over in its own picture, names are not.',
 					'A game was counted or drawn wrong? Its replay (.slp) helps most. Attach it to Froggi\'s chat and say what is wrong, or add it by hand. An overlay that looks wrong: export it (.froggi) and add that.',
-					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too. Add your Discord name if you\'d like an answer; your AI asks for it once.',
+					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too. Your Discord name is for an answer: it is filled in while Discord is open, and you can change or empty it. Your AI asks for it once.',
 					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Privacy.',
 					'From the AI\'s text and the logs, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them, before anything is sent. A picture goes out as you see it, and a file as it is, with the names and codes in it.',
 				],

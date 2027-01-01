@@ -40,6 +40,7 @@
 		autoInjectOverlays,
 		remoteAddresses,
 		tailscaleStatus,
+		discordName,
 		ngrokStatus,
 		obsProcessStatus,
 		strikeState,
@@ -426,6 +427,9 @@
 				break;
 			case 'TailscaleStatus':
 				tailscaleStatus.set(payload[0] as Parameters<MessageEvents['TailscaleStatus']>[0]);
+				break;
+			case 'DiscordName':
+				discordName.set((payload[0] as Parameters<MessageEvents['DiscordName']>[0]) ?? '');
 				break;
 			case 'GamePrograms':
 				gamePrograms.set(payload[0] as Parameters<MessageEvents['GamePrograms']>[0]);

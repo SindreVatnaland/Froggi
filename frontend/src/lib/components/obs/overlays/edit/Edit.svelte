@@ -289,7 +289,7 @@
 						<option value="dark">Dark</option>
 						<option value="light">Light</option>
 						{#if own.url}<option value="own">{own.name}</option>{/if}
-						<option value="file">Your own picture…</option>
+						<option value="file">Your own picture</option>
 						<optgroup label="The game">
 							{#each HUD_REFERENCES as { id, title } (id)}<option value={id}>{title}</option>{/each}
 						</optgroup>

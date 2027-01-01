@@ -3,6 +3,9 @@
 	import { page } from '$lib/utils/pageStore';
 	import { copyText } from '$lib/utils/copyText';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
+	import LinkKind from '$lib/components/LinkKind.svelte';
+	import TailscaleUp from '$lib/components/TailscaleUp.svelte';
+	import { publicLink } from '$lib/utils/publicLink';
 	import QrReveal from '$lib/components/QrReveal.svelte';
 	import Page from '$lib/components/Page.svelte';
 	import { ConnectionState, InGameState } from '$lib/models/enum';
@@ -223,7 +226,7 @@
 	// One code for both players' phones: each player taps their name. It carries a secret only the host gets. On this network it
 	// stays the same, whoever plays. Over Tailscale (works at the venue too) or ngrok it is for one set. Without its public
 	// link a Tailscale address opens only on the host's own devices (the same rule as getPublicUrl in Electron).
-	let away = $derived(($tailscaleStatus?.funnelActive && $remoteAccess.tailscale) || $remoteAccess.ngrok || '');
+	let away = $derived($publicLink.url);
 	let here = $derived($urls?.external ?? '');
 	let phonesHere = $derived(phones ? phones === 'here' : !away);
 	let linkSetup = $derived(hostSetup($ngrokStatus, $tailscaleStatus, $remoteAccess));
@@ -290,6 +293,7 @@
 						<button class="choice" aria-pressed={phonesHere} onclick={() => setPhones('here')}>On this network</button>
 						<button class="choice" aria-pressed={!phonesHere} onclick={() => setPhones('away')}>From anywhere</button>
 					</div>
+					{#if !phonesHere}<LinkKind />{/if}
 				{/if}
 				{#if stationUrl}
 					<QrReveal value={stationUrl} size={96} text="QR code for both phones" />
@@ -432,9 +436,11 @@
 				<span class="grow">
 					<b>Tailscale</b>
 					{#if $remoteAccess.tailscale}<SecretUrl class="note" value={$remoteAccess.tailscale ?? ''} />
-					{:else}<span class="note">Always the same address</span>{/if}
+					{:else}<span class="note">{$tailscaleStatus?.step === 'browser' ? 'Finish in your browser' : $tailscaleStatus?.off ? 'Tailscale is off' : 'Always the same address'}</span>{/if}
 				</span>
-				{#if !tsConfigured}
+				{#if tsInstalled && !tsAuthenticated}
+					<TailscaleUp />
+				{:else if !tsConfigured}
 					<a class="btn" href="/settings#remote-access">Set up</a>
 				{:else}
 					{#if $remoteAccess.tailscale}

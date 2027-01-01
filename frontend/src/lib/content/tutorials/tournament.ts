@@ -60,7 +60,7 @@ export const tournamentTutorial: Tutorial = {
 				{ type: 'text', text: 'Is your tournament on **start.gg**? Then the next sets are already there, and the results go back by themselves.' },
 				{ type: 'list', ordered: true, items: ['On the dashboard under **Connectivity**, press **Connect** beside start.gg and follow the steps.', 'Choose your tournament, then the **station** or **stream** this setup plays.', 'Press **Start** beside a set: names, round and best of are filled in, and start.gg shows it as started. **Best of 3 or 5** can be changed under the names at any time.'] },
 				{ type: 'image', src: '/image/tutorial/tournament/startgg.jpg', caption: 'The next sets of a station on the dashboard.' },
-				{ type: 'text', text: 'Every game goes to the bracket as it ends. When the set is over, press **Send result**, and the bracket moves on. Somebody didn\'t come? **DQ…** beside the match. A wrong result? **Correct…** under **Finished matches**.' },
+				{ type: 'text', text: 'Every game goes to the bracket as it ends. When the set is over, press **Send result**, and the bracket moves on. Somebody didn\'t come? **DQ a player** beside the match. A wrong result? **Correct result** under **Finished matches**.' },
 			],
 		},
 		{
@@ -79,14 +79,14 @@ export const tournamentTutorial: Tutorial = {
 			title: 'During the set',
 			blocks: [
 				{ type: 'text', text: '**Results come in by themselves**: when a Slippi game ends, Froggi counts the winner and the phones move on. Online only the set\'s players count, and never ranked or unranked games.' },
-				{ type: 'list', items: ['**The set** at the top: the names, the score, the QR code for the phones and the set\'s games. **Edit set**, under the score, changes all of it: the names, the sides, and every game. **Edit** a game to change who won it, with a short reason (forfeit, DQ, LRAS by mistake), **Delete** it, or **add** one by hand (characters, stage, winner, stocks left) or from a replay. The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. **Timer** gives players 30 seconds to 2 minutes for each step. While a game runs: **Report result…** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Edit set**, then **More…**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which color and port.'] },
+				{ type: 'list', items: ['**The set** at the top: the names, the score, the QR code for the phones and the set\'s games. **Edit set**, under the score, changes all of it: the names, the sides, and every game. **Edit** a game to change who won it, with a short reason (forfeit, DQ, LRAS by mistake), **Delete** it, or **add** one by hand (characters, stage, winner, stocks left) or from a replay. The score, your overlays and the striking all follow it.', '**Stage striking**: who is connected, what has happened and the stages. Click a stage to act for whoever\'s turn it is; **Undo**, **Restart step**, **Pause striking**. **Timer** gives players 30 seconds to 2 minutes for each step. While a game runs: **Report result** (adds the game to the list, prefilled) or **Cancel game** (doesn\'t count, play it again). **End match** ends the set, and **Close set** puts it away.', '**Edit set**, then **More for this set**: Froggi was closed or Slippi started a new session? Load the set\'s earlier games from your latest replays; in doubles, fix who is on which color and port.'] },
 				{ type: 'note', text: 'A disconnect that starts a new Slippi session simply continues the set, and a ranked match in between doesn\'t touch it.' },
 			],
 		},
 		{
 			title: 'Run it from your phone',
 			blocks: [
-				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Choose **On this network** for the venue Wi-Fi, or **From anywhere** (Tailscale or ngrok).', 'Scan the QR. The first time you control something, your phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
+				{ type: 'list', ordered: true, items: ['Click the **phone icon** in Froggi\'s sidebar.', 'Choose **On this network** for the venue Wi-Fi, or **From anywhere** (Tailscale or ngrok). With both on, choose **Permanent** or **Temporary** too.', 'Scan the QR. The first time you control something, your phone asks for the host password (on this PC: Settings → Host password) and checks it.'] },
 				{ type: 'note', text: 'This code is for you: it opens your control panel. The players get the one on the **Tournament dashboard**.' },
 			],
 		},

@@ -28,7 +28,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection and whether it streams or records right now, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection and whether it streams or records right now, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access (tailscale.off = signed in but switched off: "Turn on" in Settings → Remote access; neither on nor off = signed out, "Sign in" there; step "browser" = they have to finish in their browser), start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
@@ -60,7 +60,7 @@ export function registerDiagnosticsTools(server: McpServer) {
 		'read_recent_logs',
 		{
 			description:
-				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Slippi\" → which game was found, and whether it connected, \"Flows\" → flow runs, \"OBS\", \"replay\"), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
+				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Slippi\" → which game was found, and whether it connected, \"Flows\" → flow runs, \"OBS\", \"replay\", \"AI step\" → what an AI tried and could not do), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
 			inputSchema: {
 				search: z.string().optional(),
 				level: z.enum(['all', 'warn', 'error']).default('all'),

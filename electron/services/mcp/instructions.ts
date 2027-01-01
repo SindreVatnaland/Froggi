@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { canDrawInGame, computerName } from './computer';
+import { logFailedSteps } from './failedSteps';
 
 /**
  * What every AI app is told when it connects. Claude Code cuts this text and every tool description at 4,096 characters,
@@ -44,10 +45,11 @@ export const MCP_INSTRUCTIONS = mcpInstructions();
 /** Claude Code hides an answer over 50,000 characters from the AI, unless its tool says that it may be longer. */
 export const LONG_ANSWERS = { 'anthropic/maxResultSizeChars': 200_000 };
 
-/** Froggi's MCP server, still without tools. Every tool added to it may give a long answer. */
-export function froggiMcpServer(version: string): McpServer {
+/** Froggi's MCP server, still without tools. Every tool added to it may give a long answer. `write` = the log: a step that fails is written there. */
+export function froggiMcpServer(version: string, write?: (line: string) => void): McpServer {
 	const server = new McpServer({ name: 'froggi', version }, { instructions: MCP_INSTRUCTIONS });
-	const register = server.registerTool.bind(server);
-	server.registerTool = ((name, config, run) => register(name, { ...config, _meta: { ...config._meta, ...LONG_ANSWERS } }, run)) as typeof server.registerTool;
+	const register = server.registerTool.bind(server), own = new Set<string>();
+	if (write) logFailedSteps(server, own, write);
+	server.registerTool = ((name, config, run) => own.add(name) && register(name, { ...config, _meta: { ...config._meta, ...LONG_ANSWERS } }, run)) as typeof server.registerTool;
 	return server;
 }

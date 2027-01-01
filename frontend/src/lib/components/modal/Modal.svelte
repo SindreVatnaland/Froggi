@@ -1,6 +1,8 @@
 <script module lang="ts">
 	/** The windows that are open, the one on top last. */
 	let stack: object[] = [];
+	/** Windows that are drawn, also one that fades out while the next one opens. */
+	let drawn = 0;
 </script>
 
 <script lang="ts">
@@ -41,9 +43,9 @@
 
 	/** What is behind an open window doesn't scroll. */
 	function holdPage(_node: HTMLElement) {
-		const before = document.body.style.overflow;
+		drawn++;
 		document.body.style.overflow = 'hidden';
-		return { destroy: () => (document.body.style.overflow = before) };
+		return { destroy: () => void (--drawn || (document.body.style.overflow = '')) };
 	}
 
 	/** It opens in the middle, a tall one at the top edge. Once it is used its top stays where it is, or the next button moves away under the finger. */

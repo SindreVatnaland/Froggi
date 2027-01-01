@@ -18,6 +18,7 @@ import { ElectronDolphinStore } from './store/storeDolphin';
 import path from 'path';
 import { exec } from 'child_process';
 import { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
+import { isEqual } from 'lodash';
 import { scopedLog } from '../utils/logger';
 import type { MessageEvents } from '../../frontend/src/lib/utils/customEventEmitter';
 import type { MatchStats } from '../../frontend/src/lib/models/types/slippiData';
@@ -44,7 +45,8 @@ import { SharedValuesService } from './sharedValues';
 import { DirectService } from './directService';
 import { StartggService } from './startggService';
 import { BACKEND_PORT, VITE_PORT, MCP_SERVER_PORT, MCP_SERVER_PATH } from '../../frontend/src/lib/models/const';
-import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths } from './mcp/tailscaleServe';
+import { FUNNEL_OFF, isFroggiPublic, oldMcpPaths, signInPage, tailscaleProblem, tailscaleState } from './mcp/tailscaleServe';
+import type { TailscaleInfo } from '../../frontend/src/lib/utils/hostSetup';
 import { newId } from '../utils/functions';
 import { DeviceAccess, isForeign, MAX_MESSAGE, MAX_QUESTION, MAX_WAITING, visitorOf, type Visitor } from '../utils/deviceAccess';
 import { AppCalls } from '../utils/appCalls';
@@ -457,6 +459,15 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'TailscaleStatus', this.tailscaleLastStatus ?? { installed: false, authenticated: false, funnelActive: false });
 		this.sendInitMessage(socketId, 'NgrokStatus', this.ngrokService.getStatus());
 		if (socketId) this.phoneChat(socketId);
+		else this.sendHostMessage('DiscordName', this.discordName);
+	}
+
+	/** The person's name on Discord while it is open (discord.ts). Private: for the window and the AI at this computer, never logged. */
+	discordName: string | null = null;
+	setDiscordName(name: string | null) {
+		if (name === this.discordName) return;
+		this.discordName = name;
+		this.sendHostMessage('DiscordName', name);
 	}
 
 	/** Only to the Froggi app window (the host) — never to WebSocket clients (overlays, phones, viewers). */
@@ -610,7 +621,7 @@ export class MessageHandler {
 	}
 
 	/** Last-known Tailscale status snapshot, or null before the first detection pass has run. */
-	getTailscaleStatus(): { installed: boolean; authenticated: boolean; funnelActive: boolean } | null {
+	getTailscaleStatus(): TailscaleInfo | null {
 		return this.tailscaleLastStatus;
 	}
 
@@ -649,7 +660,9 @@ export class MessageHandler {
 		});
 	}
 	private tailscaleBin: string | undefined = undefined;
-	private tailscaleLastStatus: { installed: boolean; authenticated: boolean; funnelActive: boolean } | null = null;
+	private tailscaleLastStatus: TailscaleInfo | null = null;
+	private tailscaleMisses = 0;
+	private tailscaleUrlMisses = 0;
 	private tailscaleScanAttempted = false;
 
 	private readonly tailscaleCandidates = [
@@ -689,14 +702,10 @@ export class MessageHandler {
 			return;
 		}
 
-		const status = await new Promise<any>((resolve) => {
-			exec(`"${bin}" status --json`, { timeout: 3000 }, (err, stdout) => {
-				if (err || !stdout) { resolve(null); return; }
-				try { resolve(JSON.parse(stdout)); } catch { resolve(null); }
-			});
-		});
-
-		const authenticated = status?.BackendState === 'Running';
+		const status = await this.askTailscale(bin);
+		// Busy, or looking for the network: one missing answer must not take the players' link away.
+		if ((!status || status.BackendState === 'Starting') && this.tailscaleLastStatus && ++this.tailscaleMisses < NGROK_DOWN_AFTER_MISSES) return;
+		this.tailscaleMisses = 0;
 
 		const serveStatus = await new Promise<Record<string, unknown> | null>((resolve) => {
 			exec(`"${bin}" serve status --json`, { timeout: 3000 }, (err, stdout) => {
@@ -705,17 +714,83 @@ export class MessageHandler {
 			});
 		});
 		this.removeOldMcpEntries(bin, serveStatus);
-		const funnelActive = isFroggiPublic(serveStatus);
+		const state = tailscaleState(status), last = this.tailscaleLastStatus;
+		// The public link is still set up while Tailscale is off, but nobody can open it.
+		const next: TailscaleInfo = { installed: true, ...state, funnelActive: state.authenticated && isFroggiPublic(serveStatus), ...(last?.step && !state.authenticated && { step: last.step }) };
 
-		const next = { installed: true, authenticated, funnelActive };
-		const last = this.tailscaleLastStatus;
-		const changed = !last || last.installed !== next.installed || last.authenticated !== next.authenticated || last.funnelActive !== next.funnelActive;
-
-		if (changed) {
-			this.log.info('detectTailscaleStatus: BackendState=', status?.BackendState, 'authenticated=', authenticated, 'funnelActive=', funnelActive);
+		if (!isEqual(last, next)) {
+			this.log.info('detectTailscaleStatus: BackendState=', status?.BackendState, 'authenticated=', next.authenticated, 'funnelActive=', next.funnelActive);
 			this.tailscaleLastStatus = next;
 			this.sendMessage('TailscaleStatus', next);
 		}
+	}
+
+	private askTailscale(bin: string): Promise<{ BackendState?: string; AuthURL?: string; Self?: { DNSName?: string } } | null> {
+		return new Promise((resolve) => {
+			exec(`"${bin}" status --json`, { timeout: 3000 }, (err, stdout) => {
+				if (err || !stdout) { resolve(null); return; }
+				try { resolve(JSON.parse(stdout)); } catch { resolve(null); }
+			});
+		});
+	}
+
+	/** What the button just did, for everybody who sees it. */
+	private tailscaleStep(step?: TailscaleInfo['step']) {
+		const { step: _before, ...status } = this.tailscaleLastStatus ?? { installed: true, authenticated: false, funnelActive: false };
+		this.tailscaleLastStatus = step ? { ...status, step } : status;
+		this.sendMessage('TailscaleStatus', this.tailscaleLastStatus);
+	}
+
+	/** `tailscale up` is running: it only ends when somebody has signed in. */
+	private tailscaleUpRuns = false;
+	/**
+	 * "Turn on" and "Sign in". Always plain `up`, never `login`: that one starts a new, empty account beside the person's own. Does it need
+	 * them to sign in, their browser opens; pressed again it opens again.
+	 */
+	private async tailscaleUp() {
+		const bin = this.tailscaleBin;
+		if (!bin || this.tailscaleLastStatus?.step === 'asked') return;
+		this.log.info('Tailscale: turning on, off=', this.tailscaleLastStatus?.off);
+		this.tailscaleStep('asked');
+		const failed = (why: string) => {
+			this.log.warn('Tailscale did not turn on:', why || 'no answer');
+			this.tailscaleStep();
+			this.sendMessage('Notification', why || 'Open Tailscale on this computer, it needs something there', NotificationType.Warning, 8000);
+		};
+		let ended = false;
+		if (!this.tailscaleUpRuns) {
+			this.tailscaleUpRuns = true;
+			exec(`"${bin}" up`, { timeout: 15 * 60_000 }, async (err, _stdout, stderr) => {
+				this.tailscaleUpRuns = false;
+				ended = true;
+				if (err?.killed) this.tailscaleStep(); // nobody signed in
+				else if (err) failed(tailscaleProblem(stderr || err.message));
+				else this.log.info('Tailscale is on');
+				await this.detectRemoteAccess();
+				await this.detectTailscaleStatus();
+				// It ended, and nothing is on: the button must not wait for ever.
+				if (!this.tailscaleUpRuns && this.tailscaleLastStatus?.step) this.tailscaleStep();
+			});
+		}
+		for (const end = Date.now() + this.tailscaleWaits; Date.now() < end && !ended; await new Promise((again) => setTimeout(again, 400))) {
+			const status = await this.askTailscale(bin);
+			if (ended || status?.BackendState === 'Running') return;
+			const page = signInPage(status);
+			if (!page) continue;
+			this.log.info('Tailscale: opening its page to sign in');
+			this.openPage(page);
+			this.tailscaleStep('browser');
+			return;
+		}
+		if (!ended) failed('');
+	}
+	private tailscaleWaits = 20_000;
+
+	private openPage(url: string) {
+		shell.openExternal(url).catch((err) => {
+			this.log.warn('openExternal failed, falling back:', err?.code ?? '');
+			openurl.open(url);
+		});
 	}
 
 	/** Older versions put the MCP on port 443, next to the app: public while Funnel is on. Remove those, once per run. */
@@ -729,7 +804,7 @@ export class MessageHandler {
 		}
 	}
 
-	private detectRemoteAccess = async (): Promise<void> => {
+	private async detectRemoteAccess(): Promise<void> {
 		// Check ngrok independently
 		const ngrokUrl = await new Promise<string | undefined>((resolve) => {
 			const req = http.get('http://127.0.0.1:4040/api/tunnels', (res) => {
@@ -757,31 +832,25 @@ export class MessageHandler {
 		}
 
 		// Check tailscale independently (always, regardless of ngrok)
-		const tailscaleUrl = await (async () => {
-			for (const bin of this.tailscaleCandidates) {
-				const result = await new Promise<string | undefined>((resolve) => {
-					exec(`"${bin}" status --json`, { timeout: 3000 }, (err, stdout) => {
-						if (err || !stdout) { resolve(undefined); return; }
-						try {
-							const parsed = JSON.parse(stdout);
-							const dnsName = parsed?.Self?.DNSName;
-							resolve(dnsName ? `https://${dnsName.replace(/\.$/, '')}` : undefined);
-						} catch { resolve(undefined); }
-					});
-				});
-				if (result) return result;
-			}
-			return undefined;
-		})();
+		let tailscaleUrl: string | undefined, answered = false;
+		for (const bin of this.tailscaleBin ? [this.tailscaleBin] : this.tailscaleCandidates) {
+			const status = await this.askTailscale(bin), dnsName = status?.Self?.DNSName;
+			answered ||= !!status && status.BackendState !== 'Starting';
+			if (dnsName) tailscaleUrl = `https://${dnsName.replace(/\.$/, '')}`;
+			if (tailscaleUrl) break;
+		}
 
-		if (tailscaleUrl !== this.tailscaleUrl) {
+		// As with its status: one missing answer is not a lost address.
+		if (tailscaleUrl || answered) this.tailscaleUrlMisses = 0;
+		const gone = !tailscaleUrl && (answered || ++this.tailscaleUrlMisses >= NGROK_DOWN_AFTER_MISSES);
+		if (tailscaleUrl !== this.tailscaleUrl && (tailscaleUrl || gone)) {
 			this.tailscaleUrl = tailscaleUrl;
 			this.log.info('detectRemoteAccess: tailscaleUrl=', tailscaleUrl);
 			this.sendMessage('RemoteAccessStatus', tailscaleUrl, 'tailscale');
 			// Tailscale (re)appeared/changed — reconcile the MCP serve rule + broadcast URL.
 			this.applyMcpTailscaleServe();
 		}
-	};
+	}
 
 	private initEventListeners() {
 		this.clientEmitter.on('CurrentOverlayEditor', (overlayEditor: OverlayEditor) => {
@@ -803,10 +872,7 @@ export class MessageHandler {
 		this.clientEmitter.on('OpenUrl', (url: string) => {
 			// Web links only: a remote device can send this too, and file:// or app links would run things here.
 			if (!/^https?:\/\//i.test(url)) return;
-			shell.openExternal(url).catch((err) => {
-				this.log.warn('openExternal failed, falling back:', err);
-				openurl.open(url);
-			});
+			this.openPage(url);
 		});
 		this.clientEmitter.on('RemoteAccessRefresh', async () => {
 			await this.detectRemoteAccess();
@@ -842,15 +908,7 @@ export class MessageHandler {
 				await this.detectTailscaleStatus();
 			});
 		});
-		this.clientEmitter.on('TailscaleLogin', () => {
-			const bin = this.tailscaleBin ?? this.tailscaleCandidates[0];
-			exec(`"${bin}" login`, { timeout: 120000 }, () => {
-				setTimeout(async () => {
-					await this.detectRemoteAccess();
-					await this.detectTailscaleStatus();
-				}, 2000);
-			});
-		});
+		this.clientEmitter.on('TailscaleUp', () => void this.tailscaleUp());
 		this.detectRemoteAccess().then(() => this.detectTailscaleStatus());
 
 		setInterval(async () => {

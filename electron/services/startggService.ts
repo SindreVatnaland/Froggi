@@ -60,7 +60,7 @@ interface Saved {
 	results?: Result[];
 }
 
-/** What the host sent with "Send result" or "Correct…". It waits here until start.gg has it, whatever is played by then. */
+/** What the host sent with "Send result" or "Correct result". It waits here until start.gg has it, whatever is played by then. */
 interface Result extends StartggResult {
 	set: StartggSet;
 	games: unknown[];
@@ -813,7 +813,7 @@ export class StartggService {
 		if (sending) {
 			const winnerId = entrantOf(link.set, setWinnerOf(state), swapped).id;
 			const games = winnersKnown(state) ? gameData(state.games, link.set, swapped) : [];
-			// "Correct…" changes the winner, not the games. With enough of them for the other one they would say that the winner lost.
+			// "Correct result" changes the winner, not the games. With enough of them for the other one they would say that the winner lost.
 			const against = games.filter((game) => game.winnerId !== winnerId).length >= Math.ceil(state.bestOf / 2);
 			results.push({ set: link.set, names: this.names(), dq, winnerId, games: against ? [] : games });
 		}
@@ -906,7 +906,7 @@ export class StartggService {
 	private async takeAway(now: StartggSet, result: Result): Promise<StartggSet> {
 		const { instead, opened } = result;
 		const has = `${now.entrants.find((e) => e.id === now.winnerId)?.name ?? 'the other one'} won`;
-		if (instead === undefined) throw new Problem(`start.gg already has a result: ${has}. "Correct…" changes it.`);
+		if (instead === undefined) throw new Problem(`start.gg already has a result: ${has}. "Correct result" changes it.`);
 		if (now.winnerId !== instead) {
 			result.opened = false;
 			throw new Problem(`start.gg has another result by now: ${has}. Nothing was changed.`);

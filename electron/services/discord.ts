@@ -64,8 +64,11 @@ export class DiscordRpc {
 		this.rpc
 			.login({ clientId })
 			.catch((err) => this.log.error('err', err));
+		// As soon as Discord is closed the last name they used counts again.
+		(this.rpc as unknown as NodeJS.EventEmitter).on('disconnected', () => this.messageHandler.setDiscordName(null));
 		this.rpc.on('ready', async () => {
 			this.initDiscordEvents();
+			this.tellName();
 			this.updateActivity();
 			try {
 				await (this.rpc as Client & { subscribe: (event: string, cb: (data: unknown) => void) => Promise<unknown> })
@@ -80,6 +83,11 @@ export class DiscordRpc {
 				this.log.warn('Discord: ACTIVITY_JOIN subscription failed (likely needs OAuth):', err);
 			}
 		});
+	}
+
+	/** For the feedback form and the AI's reports: the name friends find them by. Nothing while the person has Discord switched off in Settings. */
+	private tellName() {
+		this.messageHandler.setDiscordName((this.storeFroggi.getDiscordStatusEnabled() && this.rpc.user?.username) || null);
 	}
 
 	/** The live game's public address, when the person wants the button. */
@@ -142,6 +150,7 @@ export class DiscordRpc {
 	private initDiscordEvents = () => {
 		// The switches in Settings: off takes the status away at once, on brings back what is going on now.
 		this.localEmitter.on('FroggiSettings', (settings) => (settings?.discordStatusEnabled === false ? void this.rpc.clearActivity(process.pid) : this.updateActivity()));
+		this.localEmitter.on('FroggiSettings', () => this.tellName());
 		for (const event of ['RemoteAccessStatus', 'TailscaleStatus', 'LiveStatsSceneChange', 'DolphinConnectionState', 'GameSettings', 'GameScore', 'PostGameStats', 'GameEndWithoutReplay',
 			'CurrentPlayers', 'TeamNames', 'StrikeState', 'DirectState', 'BingoLobbyState', 'IronManLobbyState', 'BingoState', 'IronManState'] as const) this.localEmitter.on(event, () => this.updateActivity());
 		// Stocks, percent and the time left. A minigame shows none of them.

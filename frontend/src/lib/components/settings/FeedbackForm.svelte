@@ -1,9 +1,10 @@
 <script module lang="ts">
 	import { writable } from 'svelte/store';
 	import { attachments } from '$lib/utils/chatFiles';
+	import { answerName, rememberName } from '$lib/utils/answerName';
 
 	/** What is being written, until Froggi closes: whoever opens another page to take the picture finds it again. */
-	const draft = writable({ type: 'feature' as 'feature' | 'bug', message: '', discord: '', includeLogs: true, sending: false });
+	const draft = writable({ type: 'feature' as 'feature' | 'bug', message: '', discord: null as string | null, includeLogs: true, sending: false });
 	const change = (some: Partial<Parameters<typeof draft.set>[0]>) => draft.update((now) => ({ ...now, ...some }));
 	const attached = attachments();
 </script>
@@ -12,7 +13,7 @@
 	import { prevent } from '$lib/utils/prevent';
 	import Attachments from '$lib/components/chat/Attachments.svelte';
 	import { MOST_ATTACHED, wayOut } from '$lib/utils/reportFiles';
-	import { electronEmitter, isConnected, localEmitter } from '$lib/utils/store.svelte';
+	import { discordName, electronEmitter, isConnected, localEmitter } from '$lib/utils/store.svelte';
 
 	const TYPES = [
 		{ value: 'feature', label: 'Feature request' },
@@ -21,8 +22,11 @@
 	let picker: HTMLInputElement = $state()!;
 	let adder: HTMLButtonElement = $state()!;
 
+	/** Filled in by itself. What is typed wins, and an emptied field stays empty for this report. */
+	let name = $derived($draft.discord ?? answerName($discordName));
+
 	const send = () => {
-		const { type, message, discord, includeLogs, sending } = $draft;
+		const { type, message, includeLogs, sending } = $draft, discord = name.trim();
 		const { files, reading } = $attached;
 		if (!message.trim() || reading || sending) return;
 		const id = Math.random(), answers = $localEmitter;
@@ -36,7 +40,8 @@
 		// Only what went out is taken away: without a network your words stay. Every device hears of every report.
 		const answered = (sent: boolean, whose: number) => {
 			if (whose !== id) return;
-			over(sent ? { message: '' } : {});
+			over(sent ? { message: '', discord: null } : {});
+			if (sent) rememberName(discord, $discordName);
 			if (sent) attached.takeAway(...files);
 		};
 		// Four pictures take a while over a slow line.
@@ -51,7 +56,7 @@
 			if (out) return;
 			out = true;
 			// Logs only make sense for bug reports; never attach them to feature requests.
-			$electronEmitter.emit('SubmitFeedback', { id, type, message: message.trim(), discord: discord.trim(), includeLogs: type === 'bug' && includeLogs, files: files.map(({ name, data }) => ({ name, data })) });
+			$electronEmitter.emit('SubmitFeedback', { id, type, message: message.trim(), discord, includeLogs: type === 'bug' && includeLogs, files: files.map(({ name, data }) => ({ name, data })) });
 		});
 	};
 </script>
@@ -75,7 +80,7 @@
 	<Attachments {attached} {adder} locked={$draft.sending} note="Names and codes in them are sent too." />
 	<label class="answer">
 		<span class="note">Your Discord name, if you'd like an answer</span>
-		<input class="field" maxlength="64" placeholder="nova" autocomplete="off" autocapitalize="none" spellcheck="false" readonly={$draft.sending} bind:value={$draft.discord} />
+		<input class="field" maxlength="64" placeholder="nova" autocomplete="off" autocapitalize="none" spellcheck="false" readonly={$draft.sending} value={name} oninput={(e) => change({ discord: e.currentTarget.value })} />
 	</label>
 	{#if $draft.type === 'bug'}
 		<label class="logs">
