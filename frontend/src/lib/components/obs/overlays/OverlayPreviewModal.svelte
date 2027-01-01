@@ -15,6 +15,8 @@
 		overlays,
 	} from '$lib/utils/store.svelte';
 	import SceneSelect from './selector/SceneSelect.svelte';
+	import SampleMoments from './sample/SampleMoments.svelte';
+	import type { SampleRun } from '$lib/utils/sampleGame';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { deleteOverlay, duplicateOverlay } from './edit/OverlayHandler.svelte';
 	import { offText } from '$lib/utils/overlayAssets';
@@ -29,9 +31,11 @@
 	interface Props {
 		open?: boolean;
 		overlay: Overlay | undefined;
+		/** The sample game is played in it. */
+		run?: SampleRun;
 	}
 
-	let { open = $bindable(false), overlay }: Props = $props();
+	let { open = $bindable(false), overlay, run = $bindable() }: Props = $props();
 
 	/** Froggi's own window, and a browser on another computer with the host password. A phone only shows them. */
 	let canEdit = $derived($isElectron || ($isAuthorized && !$isMobile));
@@ -136,11 +140,11 @@
 
 		<div class="preview" style="aspect-ratio: {arW}/{arH}; {isVertical ? 'height: 50vh' : 'width: 100%'};">
 			{#if overlay?.id}
-				<OverlayPreviewScaled overlayId={overlay.id} />
+				<OverlayPreviewScaled overlayId={overlay.id} run={open ? run : undefined} drawn />
 			{/if}
 		</div>
-		<div class="self-center"><SceneSelect /></div>
-		{#if off}<p class="note self-center">{off}</p>{/if}
+		<div class="self-center">{#if run}<SampleMoments bind:run />{:else}<SceneSelect />{/if}</div>
+		{#if off && !run}<p class="note self-center">{off}</p>{/if}
 
 		{#if $isElectron}
 			<div class="frame">

@@ -26,6 +26,8 @@ paths:
 - The Text element (`CustomString`) is filled in `Custom.svelte` with `fillTemplate(text, sharedTokens($sharedValues), '')`: an unknown or empty one shows nothing, and what is left in braces ("{{No such name}}", a secret) goes too (`withoutBraces`). In the editor the names stand in for a text that would be empty. Only these values work there; for others, "Set text" with "Keep it up to date".
 - The overlay page loads `flowEngine.ts` for it, so nothing in there may be newer than OBS 30's browser (Chromium 103) or look behind in a regular expression.
 
+- A condition of an element ("Shown when", "Your values") asks for one too: `utils/valueConditions.ts`, in `overlay-elements.md`.
+
 ## The ready-made ones
 - **Rating and rank** come with `CurrentPlayer`: the new rank before the old, never a made-up one (`isMock`, the editor's "Run replay"), and only after a ranked set this season (`ratingOf`: Slippi says 1100 for everybody before), the rank from the fifth on. They stay while the history doesn't know yet who is signed in, and are unknown for another account until Slippi answers.
 - **Peak:** seen for the first time the best season Slippi remembers (`ratingOrdinal` of seasons with five sets or more), then every new high that came with a rank. Over all seasons. Froggi's own forecast right after a set (`isPredicted`, `statsDisplay.ts`) is shown but not kept. `state.me.peakRating` is the only one a person can set: never under the rating of now; emptied it is what Froggi knows.

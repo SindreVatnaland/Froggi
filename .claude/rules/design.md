@@ -81,7 +81,7 @@ Two things that change places ("Swap sides") slide past each other, 260 ms: `pla
 
 ## Overlay editor (`components/obs/overlays/edit/`)
 
-Panels on the sides (user decision), as in Figma: layers with their elements left, the canvas in the middle with the scenes as tabs, settings right: the selected element's, or the scene's when nothing is selected. Froggi's menus stay visible, nothing covers the canvas, each panel folds away. In a panel: `.prop` = label left, control right (`.inset` / `.insets` = the unit inside or in front of a number); `edit/Part.svelte` = one group of settings that folds, its value in short on the right of the name. Changes are saved as they are made, no Save button.
+Panels on the sides (user decision), as in Figma: layers with their elements left, the canvas in the middle with the scenes as tabs, settings right: the selected element's, or the scene's when nothing is selected. Froggi's menus stay visible, nothing covers the canvas, each panel folds away (the live preview too: the canvas makes room for it until somebody moves it). In a panel: `.prop` = label left, control right (`.inset` / `.insets` = the unit inside or in front of a number); `edit/Part.svelte` = one group of settings that folds, its value in short on the right of the name. Changes are saved as they are made, no Save button.
 
 ## Phones and the stream
 

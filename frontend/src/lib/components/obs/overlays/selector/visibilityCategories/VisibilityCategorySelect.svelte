@@ -28,6 +28,8 @@
 	import StrikeVisibilitySelect from './StrikeVisibilitySelect.svelte';
 	import MinigameVisibilitySelect from './MinigameVisibilitySelect.svelte';
 	import StartggVisibilitySelect from './StartggVisibilitySelect.svelte';
+	import ValueVisibilitySelect from './ValueVisibilitySelect.svelte';
+	import { valueCondition } from '$lib/utils/valueConditions';
 	import ControllerVisibilitySelect from './ControllerVisibilitySelect.svelte';
 
 	interface Props {
@@ -142,6 +144,10 @@
 			category: VisibilityCategory.Controller,
 			visible: true,
 		},
+		{
+			category: VisibilityCategory.Values,
+			visible: true,
+		},
 	];
 
 	/** What this condition asks for already, as it was when it was opened: a click to change it leaves it in its place. */
@@ -154,7 +160,8 @@
 <Picker {groups} bind:group={selectedCategory}>
 	{#snippet children({ shown })}
 		{#if shown === CHOSEN}
-			{#each chosen as option (option)}<SelectVisibilityOption value={option} selected={selectedVisibilityOption[option]} onselect={select} />{/each}
+			{#each chosen.filter((name) => !valueCondition(name)) as option (option)}<SelectVisibilityOption value={option} selected={selectedVisibilityOption[option]} onselect={select} />{/each}
+			<ValueVisibilitySelect {selectedVisibilityOption} onlyChosen />
 		{/if}
 		{#if shown === VisibilityCategory.Session}
 			<SessionStateVisibilitySelect onselect={select} {selectedVisibilityOption} />
@@ -218,6 +225,9 @@
 		{/if}
 		{#if shown === VisibilityCategory.Controller}
 			<ControllerVisibilitySelect onselect={select} {selectedVisibilityOption} />
+		{/if}
+		{#if shown === VisibilityCategory.Values}
+			<ValueVisibilitySelect {selectedVisibilityOption} />
 		{/if}
 		{#if shown === VisibilityCategory.Minigames}
 			<MinigameVisibilitySelect onselect={select} {selectedVisibilityOption} />

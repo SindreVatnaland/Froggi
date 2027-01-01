@@ -452,6 +452,7 @@ export class MessageHandler {
 		this.sendInitMessage(socketId, 'WebhookProfiles', this.storeWebhook.getProfiles());
 		this.sendInitMessage(socketId, 'Secrets', this.secrets.list());
 		this.sendInitMessage(socketId, 'DirectState', this.direct.state);
+		this.sendInitMessage(socketId, 'OverlayClips', this.storeOverlay.clips);
 		this.sendInitMessage(socketId, 'StartggState', this.startgg.getState());
 		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.tailscaleUrl, 'tailscale');
 		this.sendInitMessage(socketId, 'RemoteAccessStatus', this.ngrokUrl, 'ngrok');

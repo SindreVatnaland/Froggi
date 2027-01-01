@@ -57,6 +57,7 @@
 		flowFailures,
 		flowTexts,
 		sharedValues,
+		overlayClips,
 		highlightReels,
 		highlightFrames,
 		replayLists,
@@ -512,6 +513,9 @@
 				break;
 			case 'FlowTexts':
 				flowTexts.set(payload[0] as Parameters<MessageEvents['FlowTexts']>[0]);
+				break;
+			case 'OverlayClips':
+				overlayClips.set(payload[0] as Parameters<MessageEvents['OverlayClips']>[0]);
 				break;
 			case 'SharedValues':
 				sharedValues.set(payload[0] as Parameters<MessageEvents['SharedValues']>[0]);

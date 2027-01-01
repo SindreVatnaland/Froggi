@@ -6,7 +6,12 @@
 	import OverlayPreviewModal from '$lib/components/obs/overlays/OverlayPreviewModal.svelte';
 	import SceneBar from '$lib/components/obs/overlays/SceneBar.svelte';
 	import type { Overlay } from '$lib/models/types/overlay';
+	import { runFrom, type SampleFormat, type SampleRun } from '$lib/utils/sampleGame';
 	import { getOverlayById } from '$lib/components/obs/overlays/edit/OverlayHandler.svelte';
+
+	/** The sample game in the pictures of all overlays (utils/sampleGame.ts). */
+	let run: SampleRun | undefined = $state.raw();
+	const play = (format: string) => (run = format === 'off' ? undefined : run ? { ...run, format: format as SampleFormat } : runFrom(format as SampleFormat, 'start', Date.now()));
 
 	let newOverlayModalOpen = $state(false);
 	let overlayPreviewOpen = $state(false);
@@ -70,6 +75,14 @@
 	
 			<input class="field" type="search" placeholder="Search" aria-label="Search" bind:value={search} />
 			{#if !$isMobile}
+				<label class="sample">
+					<span class="note">Sample game</span>
+					<select class="field" value={run?.format ?? 'off'} onchange={(e) => play(e.currentTarget.value)}>
+						<option value="off">Off</option>
+						<option value="singles">Singles</option>
+						<option value="doubles">Doubles</option>
+					</select>
+				</label>
 				<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/assets">Asset packs</a>
 				{#if deletedCount}<a class="btn" class:locked={!$isAuthorized} href="/obs/overlay/deleted">Deleted ({deletedCount})</a>{/if}
 			{/if}
@@ -86,7 +99,7 @@
 					<div class="gallery">
 						{#each overlays as overlay (overlay.id)}
 							<div style:display={overlay.deletedAt ? 'none' : null}>
-								<OverlayCard {overlay} onclick={() => openPreview(overlay.id)} />
+								<OverlayCard {overlay} {run} onclick={() => openPreview(overlay.id)} />
 							</div>
 						{/each}
 					</div>
@@ -96,15 +109,16 @@
 	{/each}
 </Page>
 
-<SceneBar />
+<SceneBar bind:run />
 
 {#if selectedOverlay}
-	<OverlayPreviewModal bind:open={overlayPreviewOpen} overlay={selectedOverlay} />
+	<OverlayPreviewModal bind:open={overlayPreviewOpen} overlay={selectedOverlay} bind:run />
 {/if}
 
 <OverlayModal bind:open={newOverlayModalOpen} />
 
 <style>
 	section + section { margin-top: 2rem; }
+	.sample { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; }
 	.ratio { margin: 1rem 0 0.375rem; }
 </style>

@@ -40,6 +40,7 @@ export const HOST_DATA_TOPICS: string[] = [
     "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
     "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
     "Highlights", "HighlightsChanged", // years of who played whom
+    "OverlayClips", // also from overlays that are deleted
     "OBSPreview", // a picture of OBS every second
     "ChatPhone", "ChatMessages", "ChatPart", // a phone's own chat
 ] satisfies (keyof MessageEvents)[];

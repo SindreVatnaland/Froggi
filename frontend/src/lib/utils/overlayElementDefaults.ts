@@ -122,6 +122,9 @@ export function newElementSize(elementId: number, { width, height }: { width: nu
 	return { w: Math.round(((w * short) / width) * COL), h: Math.round(((h * short) / height) * ROW) };
 }
 
+/** The digital click of L and R, of every player. */
+export const TRIGGER_CLICKS = new Set(Object.entries(CustomElement).flatMap(([name, id]) => (/ControllerButton[LR]$/.test(name) ? [Number(id)] : [])));
+
 /** Every one of Froggi's own overlays: what comes and goes fades this long. */
 const FADE_MS = 150;
 /** What Froggi's own overlays do when a value changes between games: a score pops, a name fades. Not on the timer or the percent, they change all the time. */
@@ -148,6 +151,7 @@ export function getNewElementPayload(elementId?: number): ElementPayload {
 	if (elementId === FRIENDS_GAME) payload.css.background = '#0b0e13';
 	if (elementId !== undefined && STAGE_BEHIND.has(elementId)) payload.stageBehind = true;
 	if (elementId !== undefined && CHARACTERS.has(elementId)) payload.image.objectFit = 'crop';
+	if (elementId !== undefined && TRIGGER_CLICKS.has(elementId)) payload.controller!.shape = 'circle';
 	if (elementId !== undefined && FADES_ON_CHANGE.has(elementId)) {
 		payload.animationTrigger.in = plays(payload.animationTrigger.in, Animation.Fade, 300);
 		payload.animationTrigger.out = plays(payload.animationTrigger.out, Animation.Fade, 200);

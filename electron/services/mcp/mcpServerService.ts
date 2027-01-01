@@ -58,6 +58,7 @@ import { FlowService } from '../flowService';
 import { SharedValuesService } from '../sharedValues';
 import { ElectronWebhookStore } from '../store/storeWebhook';
 import { SecretService } from '../secretService';
+import { registerOverlayCopyTools } from './tools/overlayCopy';
 import { registerOverlayHistoryReadTools, registerOverlayHistoryWriteTools } from './tools/overlayHistory';
 import { changeContext } from '../../utils/overlayHistory';
 import { blockFunnel } from './blockFunnel';
@@ -304,6 +305,7 @@ export class McpServerService {
 				registerValueWriteTools(server);
 				registerOverlayWriteTools(server, asker);
 				registerOverlayHistoryWriteTools(server);
+				registerOverlayCopyTools(server);
 				registerAssetPackWriteTools(server, asker);
 				registerInjectionWriteTools(server);
 			}

@@ -34,11 +34,21 @@
 	}
 
 	/** What the canvas and the panels show. At once here; Froggi tells the AI chat. */
-	export function select(layerIndex: number, itemId?: string) {
+	export function select(layerIndex: number, itemId?: string, also?: string[]) {
 		saveNow();
-		currentOverlayEditor.set({ layerIndex, itemId });
-		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId }); // a browser's editor has a choice of its own
+		const now = { layerIndex, itemId, also: also?.length ? also : undefined };
+		currentOverlayEditor.set(now);
+		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', now); // a browser's editor has a choice of its own
 	}
+	/** One more, or one less when it was selected. */
+	export function selectToo(layerIndex: number, id: string) {
+		const { itemId, also = [] } = get(currentOverlayEditor) ?? {};
+		const all = itemId ? [itemId, ...also] : [];
+		const next = all.includes(id) ? all.filter((one) => one !== id) : [id, ...all];
+		select(layerIndex, next[0], next.slice(1));
+	}
+	/** Shift or Ctrl (Cmd on a Mac, where Ctrl opens the menu). */
+	export const addsToSelection = (e: MouseEvent) => e.shiftKey || e.metaKey || (e.ctrlKey && !/^Mac/.test(navigator.platform));
 
 	/** Something changed in a scene: new all the way down to it, so everybody who shows it hears of it. Saved by whoever calls this. */
 	export const changeScene = (overlayId: string, live: LiveStatsScene, change: (scene: Scene) => Partial<Scene>) =>

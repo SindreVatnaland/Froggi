@@ -2,11 +2,11 @@
 	import { inside } from '$lib/utils/inside';
 	import type { Layer, Overlay } from '$lib/models/types/overlay';
 	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
-	import { overlays, statsScene } from '$lib/utils/store.svelte';
+	import { overlayClips, overlays, statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import WarningList from '../WarningList.svelte';
-	import { changeLayers, deleteLayer, duplicateLayer, moveLayer, newLayer, select, updateScene } from './OverlayHandler.svelte';
+	import { changeLayers, deleteLayer, duplicateLayer, moveLayer, newLayer, addsToSelection, select, selectToo, updateScene } from './OverlayHandler.svelte';
 	import { Ellipsis, Eye, EyeOff } from 'lucide-svelte';
 	import { flip } from 'svelte/animate';
 	import { tick } from 'svelte';
@@ -16,20 +16,28 @@
 		overlay: Overlay;
 		layerIndex: number;
 		itemId: string | undefined;
+		/** Everything that is selected, `itemId` too. */
+		chosen?: string[];
+		/** Only the selected layer is on the canvas. */
+		only?: boolean;
 		warnings?: Record<string, OverlayWarning[]>;
 		/** An example from Froggi: only for looking. */
 		fixed?: boolean;
 		/** Right click on an element, which is selected then. */
 		onmenu?: (at: MouseEvent) => void;
+		onpaste?: (layerIndex: number) => void;
 	}
 
 	let {
 		overlay,
 		layerIndex,
 		itemId,
+		chosen = [],
+		only = $bindable(false),
 		warnings = {},
 		fixed = false,
-		onmenu
+		onmenu,
+		onpaste
 	}: Props = $props();
 
 	let scene = $derived(overlay[$statsScene]);
@@ -70,6 +78,7 @@
 <svelte:window onclick={() => (menu = undefined)} onkeydown={(e) => e.key === 'Escape' && (menu = undefined)} />
 
 <header><span>Layers</span><button class="btn" disabled={fixed} onclick={add}>New layer</button></header>
+<label class="only"><span>Only this layer</span><input type="checkbox" class="switch" bind:checked={only} /></label>
 <div class="list">
 	{#each layers as layer, i (layer.id)}
 		{@const name = layer.title || `Layer ${i + 1}`}
@@ -114,6 +123,7 @@
 					<button onclick={() => rename(layer)}>Rename</button>
 					<button disabled={i === 0} onclick={() => move(i, -1)}>Move up</button>
 					<button disabled={i === layers.length - 1} onclick={() => move(i, 1)}>Move down</button>
+					<button disabled={!$overlayClips.length} onclick={() => onpaste?.(i)}>Paste</button>
 					<button onclick={() => duplicateLayer(overlay.id, $statsScene, i)}>Duplicate</button>
 					<button
 						disabled={layers.length === 1}
@@ -126,7 +136,7 @@
 			{/if}
 			{#if problems.length}<div class="problems"><WarningList warnings={problems} /></div>{/if}
 			{#each layer.items ?? [] as item (item.id)}
-				<button class="element" class:on={item.id === itemId} use:reveal={item.id === itemId} onclick={() => select(i, item.id)} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); menu = undefined; select(i, item.id); onmenu?.(e); }}>{elementName(item)}</button>
+				<button class="element" class:on={item.id === itemId || chosen.includes(item.id)} use:reveal={item.id === itemId} onclick={(e) => (addsToSelection(e) ? selectToo(i, item.id) : select(i, item.id))} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); menu = undefined; if (!chosen.includes(item.id)) select(i, item.id); onmenu?.(e); }}>{elementName(item)}</button>
 			{/each}
 		</section>
 	{/each}
@@ -146,6 +156,7 @@
 <style>
 	header { display: flex; align-items: center; justify-content: space-between; padding: 0.625rem 0.75rem; font-weight: 700; }
 	header .btn { height: 1.75rem; }
+	.only { display: flex; align-items: center; justify-content: space-between; padding: 0 0.75rem 0.625rem; font-size: 0.8125rem; cursor: pointer; }
 	.list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0.75rem 0.75rem; }
 	.layer { position: relative; margin-bottom: 0.5rem; border: 1px solid var(--line-color); border-radius: 0.25rem; font-size: 0.8125rem; }
 	.layer.on { border-color: var(--secondary-color); }

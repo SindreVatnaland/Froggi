@@ -16,6 +16,26 @@ export const overlayBasicsTopics: ContentTopic[] = [
 					'Stick and C-Stick: Up, Down, Left and Right, past the dead zone only, so a resting stick never counts. Diagonals turn on both directions (up-right = Up + Right).',
 					'Works in a game, and in menus when Froggi reads the controller from Dolphin.',
 					'The controller elements already show presses themselves. These conditions are for other elements (a text, an image, a callout).',
+					'To see L or R click: Add element → "L click" or "R click". It lights up at the click only, and its "Shape" is a circle or a shoulder button. "L trigger" and "R trigger" are bars that show how far it is pressed.',
+				],
+			},
+		],
+	},
+	{
+		id: 'overlay-value-conditions',
+		title: 'Show an element by one of your own values',
+		category: 'overlays',
+		summary: 'Shown when → Your values: an element is there only while one of your values (Stream → Automation → Values) says so, like "Season wins is higher than 10".',
+		blocks: [
+			{
+				type: 'list',
+				text: 'How it works:',
+				items: [
+					'Select the element, then Shown when → Add a condition → Your values. Click a value: the condition takes it as it is now. Under it, pick the check and type what to compare with.',
+					'Checks: is, is not, contains, starts with, is higher than, is at least, is lower than, is at most, is empty. Upper and lower case are the same. A second click on the value turns the condition around (no), a third takes it away.',
+					'What you compare with can be another value: {{shared.Goal}}.',
+					'Under "Ready-made" are the ones Froggi keeps: your rating, wins today, win streak and more.',
+					'This is how a flow shows and hides something on stream: the flow saves a value ("Set text" or "Calculate" with "Share with all flows"), and the element asks for it. It changes at once, in OBS too.',
 				],
 			},
 		],
@@ -218,8 +238,10 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				text: 'What is where (Stream → Overlays → your overlay → Edit):',
 				items: [
 					'Top: back to Overlays, the overlay\'s name, Undo, Redo, Export (a .froggi file) and Add to OBS.',
-					'Left, Layers: "New layer", and per layer an eye that shows or hides it while you edit, its name, a menu (Move up, Move down, Duplicate, Delete) and its elements as a list. "Add element" at the bottom puts the element you choose on the canvas at once; its search finds an element by name, the closest first.',
-					'Middle: the scenes as tabs (a dot = the scene has elements), and the canvas with all layers. Under it: "Run replay" plays your latest replay through the overlay, "Background" puts a game picture or your own behind it, only while you edit, and "Open on another screen".',
+					'Left, Layers: "New layer", and per layer an eye that shows or hides it while you edit, its name, a menu (Move up, Move down, Paste, Duplicate, Delete) and its elements as a list. "Add element" at the bottom puts the element you choose on the canvas at once; its search finds an element by name, the closest first.',
+					'"Only this layer" above the layers: the canvas shows the selected layer alone, and only its elements can be clicked. It follows what you select, here or in the list.',
+					'"Live preview": a small window with the whole overlay as viewers see it, while a sample game is played behind it (Singles or Doubles, with made-up players). Every change is in it at once. Its buttons go to a moment: Start, Stock lost, Last stock, Game end (the last five seconds, then Post game and Post set), Rank up and Rank down. A click on a scene\'s tab goes to that scene. Move it by its title, fold it away with its arrow, and "Live preview" under the canvas brings it back. The sample game is only in there: never in OBS, on other devices, in flows or in your statistics.',
+					'Middle: the scenes as tabs (a dot = the scene has elements), and the canvas with all layers. Under it: "Run replay" plays your latest replay through all of Froggi, as if it was live: every overlay, the scenes and OBS follow, "Background" puts a game picture or your own behind it, only while you edit, and "Open on another screen".',
 					'Right, with an element selected: its settings in groups that fold (Content, Text, Image, Controller, Box, Turn and flip, Opacity, blur and shadow, Shown when, Animations, Own CSS), and Change (into another kind of element), Duplicate, Delete, Save style and Use saved style.',
 					'"Blur" is a slider on every element, under "Opacity, blur and shadow", and on the scene\'s background picture, under Background. A picture, video or web page keeps sharp edges; text and shapes get soft ones. A blurred picture with sharp text on a layer above it reads well.',
 					'Right, with nothing selected: the scene\'s settings (Show this scene, Font, Background, Animations) and the overlay\'s name. A click on the tab of the scene you are in brings them back. With "Show this scene" off, "Show instead" says what is on stream at that time: another scene, or nothing. Point at the tab of such a scene to read which.',
@@ -229,10 +251,18 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				],
 			},
 			{
+				type: 'paragraph',
+				text: 'See all overlays in action: on Stream → Overlays, "Sample game" (Off, Singles, Doubles) plays the sample game in every picture and in the window of each overlay. The bar at the bottom then goes to its moments. What is live stays as it is.',
+			},
+			{
 				type: 'list',
 				text: 'On the canvas:',
 				items: [
 					'Click an element to select it, drag it to move it, pull its corner to resize it.',
+					'Shift + click selects several, here or in the list, and Ctrl or Cmd + A all on the layer. They are moved, copied and deleted together.',
+					'Ctrl or Cmd + C copies, X cuts, V pastes: on the selected layer, in another scene, or in another overlay. What you paste stands in the same spot, on a free layer if something is there, with its pictures and fonts. Ctrl or Cmd + D makes a duplicate beside it.',
+					'Right click: Cut, Copy, Paste, Move to layer, Duplicate, Delete. "Paste earlier…" has the last ten things you cut or copied, with a picture, also after a restart.',
+					'Elements of Froggi\'s examples can be copied into your own overlays.',
 					'Arrow keys move it by one step, Shift + arrow keys resize it, Delete removes it, Esc lets go of it.',
 					'Ctrl or Cmd + Z undoes, with Shift it redoes.',
 				],

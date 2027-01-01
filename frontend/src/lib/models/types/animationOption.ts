@@ -449,6 +449,7 @@ export enum VisibilityCategory {
     Minigames = 'Minigames',
     Startgg = 'start.gg',
     Controller = 'Controller',
+    Values = 'Your values',
 }
 
 export enum AnimationTriggerCategory {

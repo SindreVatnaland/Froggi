@@ -1,5 +1,5 @@
 import Store from 'electron-store';
-import type { AspectRatio, ElementPayload, GridContentItem, Layer, Overlay, OverlayEditor, Scene, SharedOverlay } from '../../../frontend/src/lib/models/types/overlay';
+import type { AspectRatio, ElementPayload, GridContentItem, Layer, Overlay, OverlayClip, OverlayEditor, Scene, SharedOverlay } from '../../../frontend/src/lib/models/types/overlay';
 import type { CustomElement } from '../../../frontend/src/lib/models/constants/customElement';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
@@ -10,10 +10,12 @@ import { BrowserWindow, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/models/enum';
-import { clamp, cloneDeep, isNil, kebabCase, merge } from 'lodash';
+import { clamp, cloneDeep, isEqual, isNil, kebabCase, merge } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
 import { COL } from '../../../frontend/src/lib/models/const';
 import { freePlace } from '../../../frontend/src/lib/utils/grid';
+import { bringItems, putItems, takeItems } from '../../utils/overlayClipboard';
+import { elementName } from '../../../frontend/src/lib/utils/elementKind';
 import { buildGridItem, clampGridPosition, mergePayload, type GridPosition } from '../../utils/overlayItems';
 import { ElectronFroggiStore } from './storeFroggi';
 import { SqliteOverlay } from './../sqlite/sqliteOverlay';
@@ -35,6 +37,8 @@ import type { OverlayChangeEntity } from '../sqlite/entities/overlay/overlayChan
 const ownLayers = (scene: Scene | undefined, stored?: Scene | null) => {
 	for (const layer of scene?.layers ?? []) if (layer.id && !stored?.layers.some((own) => own.id === layer.id)) layer.id = undefined;
 };
+/** "Paste earlier" in the editor goes back this far. */
+const MOST_CLIPS = 10;
 /** A scene with its layers in drawing order (`index`) — the order history diffs and undo steps use. */
 const byIndex = (scene: Scene): Scene => ({ ...scene, layers: [...scene.layers].sort((a, b) => a.index - b.index) });
 
@@ -57,6 +61,7 @@ export class ElectronOverlayStore {
 		@inject(SqliteOverlayHistory) private history: SqliteOverlayHistory,
 	) {
 		this.log.info('Initializing Obs Overlay Store');
+		try { this.clips = JSON.parse(fs.readFileSync(this.clipsFile(), 'utf8')); } catch { /* nothing was copied yet */ }
 		this.initDemoOverlays();
 		this.migrateOverlays();
 		this.initListeners();
@@ -138,7 +143,8 @@ export class ElectronOverlayStore {
 		const before = layerOverlaps(stored);
 		const added = [...layerOverlaps(scene)].filter((p) => !before.has(p));
 		// In the editor the moved one goes to a free layer. An AI hears it, and has a tool of its own for it.
-		if (added.length && !(source === 'manual' && record !== false && ontoFreeLayers(scene, stored))) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
+		// Undo and Redo go back to what was there, also where an old overlay had elements on top of each other.
+		if (added.length && record !== false && !(source === 'manual' && ontoFreeLayers(scene, stored))) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
 
 		if (source === 'manual' && record !== false) dropEmptied(scene, stored);
 		for (const [index, layer] of scene.layers.entries()) {
@@ -571,6 +577,64 @@ export class ElectronOverlayStore {
 		return { ...cloneDeep(item), id, data: JSON.parse(data) };
 	}
 
+	/** What was cut or copied in the editor, the newest first. Kept with its files (folder `clip-<id>`), so it can be pasted after a restart and after its overlay is gone. */
+	clips: OverlayClip[] = [];
+	private clipsFile = () => path.join(this.appDir, 'overlay-clips.json');
+
+	async copyItems(overlayId: string, statsScene: LiveStatsScene, itemIds: string[], cut = false): Promise<void> {
+		const overlay = await this.getOverlayById(overlayId);
+		const scene = overlay?.[statsScene], layers = takeItems(scene, itemIds), items = layers.flat();
+		if (!overlay || !scene || !items.length) return;
+		const id = newId(), again = this.clips.find((clip) => isEqual(clip.layers, layers));
+		const more = items.length - 1;
+		const clip: OverlayClip = { id, name: `${elementName(items[0])}${more ? ` and ${more} more` : ''}`, cut: cut && !overlay.isDemo, overlayId, aspectRatio: overlay.aspectRatio, font: scene.font?.family, layers };
+		bringItems(layers, new Map(), this.filesOf(overlayId), this.filesOf(`clip-${id}`));
+		// Its files first: what is cut may take them along.
+		if (cut && !overlay.isDemo) {
+			const rest = scene.layers.map((layer) => ({ ...layer, items: layer.items.filter((item) => !itemIds.includes(item.id)) }));
+			if (!(await this.setScene(overlayId, statsScene, { ...scene, layers: rest }))) return;
+		}
+		const all = [clip, ...this.clips.filter((other) => other !== again)], gone = [...all.slice(MOST_CLIPS), ...(again ? [again] : [])];
+		this.clips = all.slice(0, MOST_CLIPS);
+		fs.writeFileSync(this.clipsFile(), JSON.stringify(this.clips));
+		for (const { id } of gone) fs.rmSync(this.filesOf(`clip-${id}`), { recursive: true, force: true });
+		this.messageHandler.sendMessage('OverlayClips', this.clips);
+	}
+
+	async pasteItems(overlayId: string, statsScene: LiveStatsScene, layerIndex: number, clipId?: string): Promise<{ scene: Scene; itemIds: string[] } | undefined> {
+		const clip = clipId ? this.clips.find(({ id }) => id === clipId) : this.clips[0];
+		if (!clip) return;
+		return this.putCopies(clip.layers, this.filesOf(`clip-${clip.id}`), overlayId, statsScene, layerIndex, clip.cut && clip.overlayId === overlayId);
+	}
+
+	/** Elements from one overlay, scene or layer to another, in one step there (MCP copy_overlay_elements). `move` takes them away where they were. */
+	async transferItems(from: { overlayId: string; statsScene: LiveStatsScene; itemIds: string[] }, to: { overlayId: string; statsScene: LiveStatsScene; layerIndex: number }, move: boolean) {
+		const scene = (await this.getOverlayById(from.overlayId))?.[from.statsScene], layers = takeItems(scene, from.itemIds);
+		if (!scene || !layers.length) return;
+		const isHere = from.overlayId === to.overlayId && from.statsScene === to.statsScene;
+		const done = await this.putCopies(layers, this.filesOf(from.overlayId), to.overlayId, to.statsScene, to.layerIndex, move && from.overlayId === to.overlayId, move && from.overlayId === to.overlayId ? from.itemIds : []);
+		if (!done || !move || isHere) return done;
+		const rest = scene.layers.map((layer) => ({ ...layer, items: layer.items.filter((item) => !from.itemIds.includes(item.id)) }));
+		return (await this.setScene(from.overlayId, from.statsScene, { ...scene, layers: rest })) ? done : undefined;
+	}
+
+	/** `keepIds`: they only change their place, so what watches them goes on. An id that is taken in the overlay gives a new one. `gone`: they leave their old place. */
+	private async putCopies(layers: GridContentItem[][], files: string, overlayId: string, statsScene: LiveStatsScene, layerIndex: number, keepIds: boolean, gone: string[] = []) {
+		const overlay = await this.getOverlayById(overlayId), scene = overlay?.[statsScene];
+		if (!overlay || !scene || overlay.isDemo) return;
+		const stored = { ...scene, layers: scene.layers.map((layer) => ({ ...layer })) };
+		if (!scene.layers.length) scene.layers = [{ index: 0, items: [], id: undefined, preview: true, title: undefined } as unknown as Layer];
+		const chosen = scene.layers[clamp(layerIndex, 0, scene.layers.length - 1)];
+		for (const layer of scene.layers) layer.items = layer.items.filter((item) => !gone.includes(item.id));
+		const taken = new Set(Object.values(LiveStatsScene).flatMap((live) => overlay[live]?.layers?.flatMap((layer) => layer.items.map((item) => item.id)) ?? []));
+		const ids = new Map(layers.flat().filter(({ id }) => !keepIds || (taken.has(id) && !gone.includes(id))).map(({ id }) => [id, newId()] as const));
+		const copies = bringItems(layers, ids, files, this.filesOf(overlayId));
+		putItems(scene, copies, scene.layers.indexOf(chosen));
+		if (gone.length) dropEmptied(scene, stored);
+		const saved = await this.setScene(overlayId, statsScene, scene);
+		return saved && { scene: saved, itemIds: copies.flat().map(({ id }) => id) };
+	}
+
 	/**
 	 * Adds a new element to a layer. Auto-places in the first free grid space unless `position`
 	 * is given, in which case it's placed at that grid coordinate/size (grid is COL x COL units).
@@ -853,6 +917,10 @@ export class ElectronOverlayStore {
 		this.clientEmitter.on('OverlayCreate', this.createOverlay.bind(this));
 
 		this.clientEmitter.on('SceneItemDuplicate', this.inOrder(this.copySceneLayerItem))
+
+		this.clientEmitter.on('OverlayCopy', this.inOrder(this.copyItems));
+
+		this.clientEmitter.on('OverlayPaste', this.inOrder(this.pasteItems));
 
 		this.clientEmitter.on('OverlayRows', this.inOrder(this.setRows));
 

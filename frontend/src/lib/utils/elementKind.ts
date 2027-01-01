@@ -65,7 +65,7 @@ export const isPercentColorElement = (elementId: number) => elementId >= 1001 &&
 export const ELEMENT_KIND_OPTIONS: Record<ElementKind, string[]> = {
 	text: ['string', 'font.family / font.src', 'css.color', 'css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'textStroke', 'shadow', 'blur', 'percent.startColor/endColor (percent elements only)', 'transform', 'class.alignment'],
 	image: ['image.src', 'image.name', 'image.objectFit (contain|cover; a Character: leave it out, that is crop = close-up; contain = the whole body, only when asked; list_asset_packs shows both)', 'colorOverlay {enabled, color, strength 0-100}: recolor the image (100 = solid silhouette in that color, lower = tint)', 'css.opacity', 'shadow', 'blur', 'transform', 'class.alignment'],
-	box: ['css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width} (controller elements 3100 to 3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'blur', 'transform'],
+	box: ['css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width, shape (ControllerButtonL/R: "circle" like A and B, or "shoulder")} (controller elements 3100 to 3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'blur', 'transform'],
 };
 
 // The scene, the layer and the panel say the rest: "PostGamePlayer1OverallDamageTotal" is "Player 1 damage dealt".
@@ -96,6 +96,8 @@ const SHORTER: [RegExp, string][] = [
 	[/CurrentTeam/, 'YourTeam'],
 	[/FoD/, 'Fountain'],
 	[/LCancel/, 'Lcancel'],
+	[/ControllerButton([LR])$/, 'Controller$1 Click'],
+	[/ControllerAnalog([LR])$/, 'Controller$1 Trigger'],
 ];
 
 /** Doubles: the player it was pointed at (Content, Player), by the number flows have. The element itself is Player 1's or 2's. */

@@ -216,6 +216,8 @@
 	/** What flows wrote on overlays ("Set text"): name → text. */
 	export const flowTexts = writable<Record<string, string>>({});
 	export const sharedValues = writable<SharedValues>({ me: NOBODY, own: {} });
+	/** The elements that were cut or copied in the overlay editor, the newest first. */
+	export const overlayClips = writable<import('$lib/models/types/overlay').OverlayClip[]>([]);
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});
 	/** Replay windows Highlight Replay elements asked for ("<file id>:<from>:<to>" → frames, null = no replay). */
 	export const highlightFrames = writable<Record<string, import('$lib/utils/highlightReel').HighlightFrames | null>>({});

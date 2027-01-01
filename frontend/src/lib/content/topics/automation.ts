@@ -176,6 +176,7 @@ export const automationTopics: ContentTopic[] = [
 				items: [
 					'In a flow: "More values" under Insert has them under "Values". Typed: {{shared.Goal}}, {{state.me.peakRating}}.',
 					'On an overlay: the element "Text" has "Insert a value" below its text. "Peak: 1723.8" changes by itself on stream.',
+					'As a condition of an overlay element: Shown when → Your values, "Season wins is higher than 10" (topic "overlay-value-conditions").',
 					'One that is empty shows nothing. Click it in the field to say what to use then ("If empty, use").',
 					'The AI lists, adds, changes and deletes them (list_values, set_value).',
 				],

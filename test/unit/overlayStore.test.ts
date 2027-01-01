@@ -22,6 +22,7 @@ import { ElectronOverlayStore } from '../../electron/services/store/storeOverlay
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
+import { registerOverlayCopyTools } from '../../electron/services/mcp/tools/overlayCopy';
 import { registerOverlayWriteTools } from '../../electron/services/mcp/tools/overlayWrite';
 
 const LIVE = LiveStatsScene.Menu;
@@ -302,5 +303,132 @@ describe('the files of an overlay', () => {
 		}
 		expect(fs.readFileSync(path.join(keep, 'mine.txt'), 'utf8')).toBe('mine');
 		expect(fs.readdirSync(path.join(appDir, 'public', 'custom')).length).toBe(2);
+	});
+});
+
+describe('cut, copy and paste', () => {
+	const ids = (scene: Scene) => scene.layers.map((layer) => layer.items.map((i) => i.id));
+	const spots = (scene: Scene) => scene.layers.map((layer) => layer.items.map((i) => i[COL].x));
+
+	it('into the same scene: the same spot on a free layer, the order stays, one Undo takes all away', async () => {
+		const { id, client, stored, element, send } = await froggi(), scene = await stored();
+		client.emit('LayerNew', id, LIVE, scene.id, 1);
+		const two = await stored();
+		two.layers[0].items = [element('eabove001', 0), element('ealone001', 100)];
+		two.layers[1].items = [element('ebelow001', 0)];
+		send(two);
+		client.emit('OverlayCopy', id, LIVE, ['eabove001', 'ebelow001', 'ealone001'], false);
+		client.emit('OverlayPaste', id, LIVE, 1);
+		const after = await stored();
+		expect(spots(after)).toEqual([[0, 100], [0], [0], [0, 100]]);
+		expect(new Set(ids(after).flat()).size).toBe(6);
+		expect([ids(after)[0], ids(after)[3][0]]).toEqual([['eabove001', 'ealone001'], 'ebelow001']);
+		client.emit('OverlayUndo', id, LIVE);
+		expect(ids(await stored())).toEqual([['eabove001', 'ealone001'], ['ebelow001']]);
+		client.emit('OverlayRedo', id, LIVE);
+		expect(spots(await stored())).toEqual(spots(after));
+	});
+
+	it('what was cut comes back as itself, and a second time as a copy', async () => {
+		const { id, client, stored, element, send } = await froggi(), scene = await stored();
+		scene.layers[0].items = [element('ewatched1', 0), element('ewatcher1', 50), element('estays001', 100)];
+		scene.layers[0].items[1].data.animationTrigger.elementTriggers = [{ source: 'ewatched1', when: 'change' }];
+		send(scene);
+		client.emit('OverlayCopy', id, LIVE, ['ewatched1', 'ewatcher1'], true);
+		expect(ids(await stored())).toEqual([['estays001']]);
+		client.emit('OverlayPaste', id, LIVE, 0);
+		expect(ids(await stored())).toEqual([['estays001', 'ewatched1', 'ewatcher1']]);
+		client.emit('OverlayPaste', id, LIVE, 0);
+		const again = (await stored()).layers[0].items;
+		expect(again.map((i) => i[COL].x)).toEqual([0, 50]);
+		expect(again.map((i) => i.id)).not.toContain('ewatched1');
+		// The copy watches the copy.
+		expect(again[1].data.animationTrigger.elementTriggers).toEqual([{ source: again[0].id, when: 'change' }]);
+	});
+
+	it('into another overlay its files come along, also when the first one is gone and after a restart', async () => {
+		const { id, overlays, client, messages, stored, element, send, file, appDir } = await froggi(), scene = await stored();
+		file('elogo-0001-Logo.png');
+		file('shared.png');
+		scene.layers[0].items = [element('elogo0001', 0), element('eplain001', 50)];
+		scene.layers[0].items[0].data.image.name = 'elogo-0001-Logo.png';
+		scene.layers[0].items[1].data.image.name = 'shared.png';
+		send(scene);
+		client.emit('OverlayCopy', id, LIVE, ['elogo0001', 'eplain001'], false);
+		await stored();
+		expect(messages.filter(([topic]) => topic === 'OverlayClips').pop()![1]).toMatchObject([{ name: 'Image and 1 more', cut: false }]);
+		const other = await overlays.createOverlay({ width: 4, height: 3 }, 'Other');
+		const taken = path.join(appDir, 'public', 'custom', other, 'image');
+		fs.mkdirSync(taken, { recursive: true });
+		fs.writeFileSync(path.join(taken, 'shared.png'), 'another picture');
+		fs.rmSync(path.join(appDir, 'public', 'custom', id), { recursive: true });
+		overlays.clips = JSON.parse(fs.readFileSync(path.join(appDir, 'overlay-clips.json'), 'utf8'));
+		client.emit('OverlayPaste', other, LiveStatsScene.InGame, 0);
+		await stored();
+		const [logo, plain] = (await overlays.getOverlayById(other))![LiveStatsScene.InGame].layers[0].items;
+		expect(logo.data.image.name).toBe(`${kebabCase(logo.id)}-Logo.png`);
+		expect(plain.data.image.name).toMatch(/^shared-e\w+\.png$/);
+		const read = (name: string) => fs.readFileSync(path.join(taken, name), 'utf8');
+		expect([read(logo.data.image.name!), read(plain.data.image.name!), read('shared.png')]).toEqual(['file elogo-0001-Logo.png', 'file shared.png', 'another picture']);
+	});
+
+	it('an old overlay with elements on top of each other and a file that is gone: nothing is lost on the way', async () => {
+		const { id, client, overlays, stored, element } = await froggi(), scene = await stored();
+		const old = ['0b9c1f2e-77aa-4c55-9d1e-000000000001', '0b9c1f2e-77aa-4c55-9d1e-000000000002', 'estays001'].map((name, i) => element(name, [0, 5, 100][i]));
+		old[0].data.image.name = `${old[0].id}-Gone.png`;
+		scene.layers[0].items = old;
+		await (overlays as any).sqliteOverlay.addOrUpdateScene(scene); // past the rule of today
+		client.emit('OverlayCopy', id, LIVE, old.slice(0, 2).map((i) => i.id), true);
+		expect(ids(await stored())).toEqual([['estays001']]);
+		client.emit('OverlayPaste', id, LIVE, 99);
+		const after = await stored();
+		expect(ids(after).flat().sort()).toEqual(old.map((i) => i.id).sort());
+		expect(after.layers.flatMap((layer) => layer.items).find((i) => i.id === old[0].id)).toEqual(JSON.parse(JSON.stringify(old[0])));
+		for (let i = 0; i < 2; i++) client.emit('OverlayUndo', id, LIVE);
+		expect(ids(await stored())).toEqual([old.map((i) => i.id)]);
+	});
+
+	it('keeps the last ten, the same one once, and no files of older ones', async () => {
+		const { id, overlays, client, stored, element, send, file, appDir } = await froggi(), scene = await stored();
+		file('a.png');
+		scene.layers[0].items = Array.from({ length: 12 }, (_, i) => element(`eitem${String(i).padStart(4, '0')}`, i * 20));
+		for (const item of scene.layers[0].items) item.data.image.name = 'a.png';
+		send(scene);
+		for (const at of [0, ...Array.from({ length: 12 }, (_, i) => i), 11]) client.emit('OverlayCopy', id, LIVE, [`eitem${String(at).padStart(4, '0')}`], false);
+		client.emit('OverlayCopy', id, LIVE, ['nobody'], false);
+		await stored();
+		expect(overlays.clips.map((clip) => clip.layers[0][0].id)).toEqual(Array.from({ length: 10 }, (_, i) => `eitem${String(11 - i).padStart(4, '0')}`));
+		expect(fs.readdirSync(path.join(appDir, 'public', 'custom')).filter((name) => name.startsWith('clip-')).sort()).toEqual(overlays.clips.map((clip) => `clip-${clip.id}`).sort());
+		client.emit('OverlayPaste', id, LIVE, 0, overlays.clips[9].id);
+		expect((await stored()).layers[0].items[0][COL].x).toBe(40);
+	});
+
+	it('the AI copies and moves with one tool, and pastes what the person copied', async () => {
+		const { id, overlays, client, stored, element, send } = await froggi(), scene = await stored();
+		scene.layers[0].items = [element('elogo0001', 0), element('eother001', 50)];
+		send(scene);
+		client.emit('OverlayCopy', id, LIVE, ['eother001'], false);
+		await stored();
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayCopyTools(server);
+		const call = async (args: object) => {
+			const { content, isError } = await (server as any)._registeredTools.copy_overlay_elements.handler({ overlayId: id, statsScene: LIVE, ...args }, {});
+			return isError ? content[0].text : JSON.parse(content[0].text);
+		};
+		const { clips } = await call({});
+		expect(clips).toEqual([{ clipId: overlays.clips[0].id, name: 'Image', elements: 1 }]);
+		// To another scene, moved: the same element there, gone here.
+		expect(await call({ itemIds: ['elogo0001'], toScene: LiveStatsScene.InGame, move: true })).toEqual({ ok: true, elements: [{ itemId: 'elogo0001', layerIndex: 0 }] });
+		expect(ids(await stored()).flat()).toEqual(['eother001']);
+		expect(ids((await overlays.getOverlayById(id))![LiveStatsScene.InGame]).flat()).toEqual(['elogo0001']);
+		expect(await call({ clipId: clips[0].clipId })).toMatchObject({ ok: true, elements: [{ layerIndex: 0 }] });
+		expect(spots(await stored())).toEqual([[50], [50]]);
+		expect(overlays.clips).toHaveLength(1);
+		expect(await call({ itemIds: ['elogo0001'] })).toMatch(/Not in/);
+		expect(await call({ itemIds: ['eother001'], toOverlayId: 'nobody' })).toMatch(/No scene/);
+		expect(await call({ clipId: 'nobody' })).toMatch(/No clip/);
+		const [demo] = Object.values(await overlays.getOverlays()).filter((overlay) => overlay.isDemo);
+		if (demo) expect(await call({ itemIds: ['eother001'], toOverlayId: demo.id })).toMatch(/comes with Froggi/);
 	});
 });

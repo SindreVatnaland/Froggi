@@ -57,12 +57,7 @@ const conditionGroup = (label: string) => CONDITION_GROUPS.find(([re]) => re.tes
 
 /** { id, name, kind } for every CustomElement, from the enum reverse map. `kind` (text|image|box)
  *  is the render/styling class the editor uses — it tells you which payload options apply. */
-// Digital controller L/R buttons are hidden from the catalog: the Analog L/R elements (a fill bar that
-// also fills on the click) are the supported way to show triggers.
 const HIDDEN_ELEMENT_IDS = new Set<number>([
-	CustomElement.InGameCurrentPlayerControllerButtonL, CustomElement.InGameCurrentPlayerControllerButtonR,
-	CustomElement.InGamePlayer1ControllerButtonL, CustomElement.InGamePlayer1ControllerButtonR,
-	CustomElement.InGamePlayer2ControllerButtonL, CustomElement.InGamePlayer2ControllerButtonR,
 	// Legacy duplicates of CurrentSetGameRecentPlayerNScore (4200/4201) — still render, hidden from the picker.
 	CustomElement.MatchPlayer1Score, CustomElement.MatchPlayer2Score,
 	// Nothing draws the wall techs.
@@ -431,6 +426,10 @@ condition false, 0 = ignored). So: AND across groups, OR inside a group. Example
 - "while Player 1 or Player 2 is dead": one group {Player 1 Alive:2, Player 2 Alive:2}
 - "while the game runs AND player 2 has ≥ 3 stocks": groups [{Game Running:1}, {Player 2 Stock 3:1}]
 list_elements shows each element's groups as visibleWhen.
+The person's own values (Stream, Automation, Values; flows write them) can be an entry too: "{{shared.Name}} <check> <text>",
+checks ==, !=, contains, starts with, >, >=, <, <=, and "is empty" without a text. {"{{shared.Season_wins}} >= 10": 1},
+{"{{shared.Event}} is empty": 2}. Also {{state.me.winStreak}} and the other ready-made ones; the text can hold {{keys}}. Text ignores
+upper and lower case. This is how a flow shows and hides an element: it saves a value, the element asks for it.
 
 **Stock-loss display (Ultimate-style)** — both players' stocks shown big mid-screen while someone is
 respawning: a centered row of stock icons where each icon has groups [{Player N Stock K:1},
@@ -580,8 +579,10 @@ Live game input, else Froggi's memory read (menus).
 **Elements.** Per player there's Player1 (3120-…), Player2, and CurrentPlayer variants. Current player:
 A 3100, B 3101, X 3102, Y 3103, DPad 3104, main analog stick 3160, C-stick 3161, Z 3108, Analog trigger
 L 3150 / R 3151. (Player1: A/B/X/Y 3120-3123, Z 3124, DPad 3128, sticks 3160.., Analog L/R 3152/3153.)
-There is no Start-button element. For L/R ALWAYS use the Analog trigger elements (a fill bar — full on
-the click) — the digital ControllerButtonL/R are hidden from the catalog.
+There is no Start-button element. L and R come twice: the Analog trigger (a bar, how far it is pressed, full on
+the click) and ControllerButtonL/R (Current player 3109/3110; lights up only at the digital click, for people who
+watch it, e.g. to see a wavedash or a hard shield). Its \`controller.shape\`: "circle" (like A and B, the start in a new element)
+or "shoulder" (older ones without it). Take the Analog ones unless the user asks for the click.
 
 **Look (SVG, ControllerGraphic).** \`payload.controller\` = {outline, outlinePressed, fill, fillPressed,
 width} — colors #rrggbbaa per state: lines in outline/outlinePressed, the body in fill/fillPressed;
@@ -771,6 +772,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 				out.visibility = {
 					toggle: { Disabled: VisibilityToggle.Disabled, True: VisibilityToggle.True, False: VisibilityToggle.False },
 					encoding: 'data.visibility.selectedOptions = [ { "<label>": 1 }, ... ]',
+					values: 'Also "{{shared.Name}} <check> <text>" as the label, for a value of the person or a ready-made one: checks ==, !=, contains, starts with, >, >=, <, <=, is empty. {"{{shared.Season_wins}} >= 10": 1}. Their names: list_values',
 					...pick(Object.values(VisibilityOption)),
 				};
 			}

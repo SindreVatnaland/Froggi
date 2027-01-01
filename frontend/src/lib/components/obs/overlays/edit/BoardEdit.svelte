@@ -5,14 +5,14 @@
 	import { COL, MIN, ROW } from '$lib/models/const';
 	import BoardContainer from '../BoardContainer.svelte';
 	import { updateFont } from '../CustomFontHandler.svelte';
-	import { changeItem, select } from './OverlayHandler.svelte';
+	import { addsToSelection, changeLayers, select, selectToo } from './OverlayHandler.svelte';
 	import { saveNow } from './panelDraft';
-	import { clamp, isEqual, uniqBy } from 'lodash';
+	import { clamp, isEqual, mapValues, uniqBy } from 'lodash';
 	import { tick } from 'svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import { wholeBox } from '$lib/utils/overlayAssets';
-	import { placeOf, type Box } from '$lib/utils/grid';
+	import { placeOf, stepInside, type Box } from '$lib/utils/grid';
 	import { elementName } from '$lib/utils/elementKind';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -23,11 +23,15 @@
 		height: number;
 		layerIndex: number;
 		itemId: string | undefined;
+		/** Everything that is selected, `itemId` too. */
+		chosen?: string[];
+		/** Only the selected layer is there: nothing else is drawn or can be clicked. */
+		only?: boolean;
 		/** Behind everything, only while editing. */
 		picture?: string;
 		light?: boolean;
 		showReplay?: boolean;
-		/** Right click on the selected element. */
+		/** Right click, on an element (which is selected then) or beside them all. */
 		onmenu?: (at: MouseEvent) => void;
 	}
 
@@ -37,6 +41,8 @@
 		height,
 		layerIndex,
 		itemId,
+		chosen = [],
+		only = false,
 		picture = '',
 		light = false,
 		showReplay = false,
@@ -58,12 +64,12 @@
 		});
 	let items = $derived(layerItems(layers[layerIndex]));
 
-	/** The element the pointer holds: where it was, and where it is now. Saved once, when it is let go. */
-	let hold: { id: string; resizes: boolean; x: number; y: number; from: Box; box: Box } | null = $state(null);
+	/** The element the pointer holds, with all that are selected with it: where they were, and where they are now. Saved once, when it is let go. */
+	let hold: { id: string; resizes: boolean; x: number; y: number; from: Record<string, Box>; box: Record<string, Box> } | null = $state.raw(null);
 	function grab(e: PointerEvent, id: string, resizes = false) {
-		const item = items.find((i) => i.id === id);
-		if (!item || overlay.isDemo) return;
-		const from = wholeBox(item[COL]);
+		const ids = !resizes && chosen.includes(id) ? chosen : [id];
+		const from = Object.fromEntries(layers.flatMap((layer) => layer.items).filter((i) => ids.includes(i.id)).map((i) => [i.id, wholeBox(i[COL]) as Box]));
+		if (!from[id] || overlay.isDemo) return;
 		hold = { id, resizes, x: e.clientX, y: e.clientY, from, box: from };
 	}
 	function move(e: PointerEvent) {
@@ -71,48 +77,55 @@
 		const area = canvas.getBoundingClientRect();
 		const right = Math.round(((e.clientX - hold.x) / area.width) * COL);
 		const down = Math.round(((e.clientY - hold.y) / area.height) * ROW);
-		const { x, y, w, h } = hold.from;
-		hold.box = hold.resizes
-			? { x, y, w: clamp(w + right, MIN, Math.max(MIN, COL - x)), h: clamp(h + down, MIN, Math.max(MIN, ROW - y)) }
-			: { x: clamp(x + right, 0, Math.max(0, COL - w)), y: clamp(y + down, 0, Math.max(0, ROW - h)), w, h };
+		const { x, y, w, h } = hold.from[hold.id];
+		if (hold.resizes) return void (hold = { ...hold, box: { [hold.id]: { x, y, w: clamp(w + right, MIN, Math.max(MIN, COL - x)), h: clamp(h + down, MIN, Math.max(MIN, ROW - y)) } } });
+		const [byX, byY] = stepInside(Object.values(hold.from), right, down);
+		hold = { ...hold, box: mapValues(hold.from, (b) => ({ ...b, x: b.x + byX, y: b.y + byY })) };
 	}
 	function drop() {
 		if (!hold) return;
 		const { id, from, box } = hold;
 		hold = null;
-		if (isEqual(box, from) || !scene?.layers[layerIndex]) return; // only selected
+		if (!scene) return;
+		if (isEqual(box, from)) {
+			if (Object.keys(from).length > 1) select(layers.findIndex((layer) => layer.items.some((i) => i.id === id)), id); // a click on one of several: only that one
+			return;
+		}
 		// On another element? Froggi puts it on a free layer, the other one stays.
-		changeItem(overlayId, $statsScene, id, (at) => ({ ...at, [COL]: { ...at[COL], ...box } }));
+		changeLayers(overlayId, $statsScene, (layer) => (layer.items.some((i) => box[i.id]) ? { ...layer, items: layer.items.map((i) => (box[i.id] ? { ...i, [COL]: { ...i[COL], ...box[i.id] } } : i)) } : layer));
 		$electronEmitter.emit('SceneUpdate', overlayId, $statsScene, $overlays[overlayId][$statsScene]);
 	}
 
 	let canvas: HTMLElement = $state()!;
-	/** The element under the pointer, from any layer you can see. The selected one keeps the pointer, even under another. */
+	/** The element under the pointer, from any layer you can see. The selected ones keep the pointer, even under another. */
 	function under(e: MouseEvent) {
 		const area = canvas.getBoundingClientRect();
 		const x = ((e.clientX - area.left) / area.width) * COL;
 		const y = ((e.clientY - area.top) / area.height) * ROW;
 		const hits = layers.flatMap((layer, index) =>
-			layer.preview === false && index !== layerIndex
+			(only || layer.preview === false) && index !== layerIndex
 				? []
 				: (layer.items ?? [])
 						.filter(({ [COL]: b }) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
 						.map(({ id }) => ({ index, id })),
 		);
-		return hits.find((h) => h.id === itemId) ?? hits[0]; // layer 0 is drawn on top
+		return hits.find((h) => h.id === itemId) ?? hits.find((h) => chosen.includes(h.id)) ?? hits[0]; // layer 0 is drawn on top
 	}
 	function menu(e: MouseEvent) {
 		e.preventDefault();
 		const hit = under(e);
-		if (!hit) return;
-		select(hit.index, hit.id);
+		if (!hit) select(layerIndex);
+		else if (!chosen.includes(hit.id)) select(hit.index, hit.id);
 		onmenu?.(e);
 	}
 	function pick(e: PointerEvent) {
 		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
 		if (e.button !== 0 || (e.target as HTMLElement).closest('.handle')) return;
 		const hit = under(e);
-		if (hit?.index === layerIndex) grab(e, hit.id);
+		if (addsToSelection(e)) return void (hit && tick().then(() => selectToo(hit.index, hit.id)));
+		const isOneOfMany = !!hit && chosen.length > 1 && chosen.includes(hit.id);
+		if (isOneOfMany || hit?.index === layerIndex) grab(e, hit!.id);
+		if (isOneOfMany) return void saveNow();
 		const other = hit?.id !== itemId;
 		void tick().then(() => (other ? select(hit?.index ?? layerIndex, hit?.id) : saveNow()));
 	}
@@ -154,21 +167,21 @@
 						{#each items as dataItem (dataItem.id)}
 							<div
 								class="element"
-								class:selected={itemId === dataItem.id}
+								class:selected={itemId === dataItem.id || chosen.includes(dataItem.id)}
 								class:warned={warnings[dataItem.id]}
-								class:held={hold?.id === dataItem.id}
-								style={placeOf(hold?.id === dataItem.id ? hold.box : dataItem[COL])}
+								class:held={hold?.box[dataItem.id]}
+								style={placeOf(hold?.box[dataItem.id] ?? dataItem[COL])}
 							>
 								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
-								{#if itemId === dataItem.id}
+								{#if itemId === dataItem.id && chosen.length < 2}
 									<span class="name {nameSide(dataItem)}">{elementName(dataItem)}</span>
 									{#if !overlay.isDemo}<div class="handle" title="Drag to resize" onpointerdown={(e) => grab(e, dataItem.id, true)}></div>{/if}
 								{/if}
 							</div>
 						{/each}
-					{:else if layer.preview !== false}
+					{:else if !only && layer.preview !== false}
 						{#each layer.items ?? [] as dataItem (dataItem.id)}
-							<div class="still" class:warned={warnings[dataItem.id]} style={placeOf(dataItem[COL])}>
+							<div class="still" class:selected={chosen.includes(dataItem.id)} class:warned={warnings[dataItem.id]} style={placeOf(hold?.box[dataItem.id] ?? dataItem[COL])}>
 								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
 							</div>
 						{/each}
@@ -198,7 +211,7 @@
 	.element { pointer-events: auto; cursor: move; outline: 1px dashed var(--thin); outline-offset: -1px; }
 	.held { z-index: 3; opacity: 0.8; }
 	.element:hover { outline-color: var(--mine); }
-	.element.selected { outline: 2px solid var(--mine); }
+	.selected, .element.selected { outline: 2px solid var(--mine); }
 	.warned { outline: 2px solid var(--danger-color); outline-offset: -1px; }
 	.name {
 		position: absolute; left: -1px; z-index: 5; padding: 0 0.4375rem; background: var(--mine); color: var(--mine-ink);

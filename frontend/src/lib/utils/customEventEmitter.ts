@@ -25,7 +25,7 @@ import type {
 } from '../models/enum';
 import type { PlayerController } from '../models/types/controller';
 import type { AssetPack, Crop } from '../models/types/assetPack';
-import type { AspectRatio, Overlay, OverlayEditor, Scene, Url } from '../models/types/overlay';
+import type { AspectRatio, Overlay, OverlayClip, OverlayEditor, Scene, Url } from '../models/types/overlay';
 import type {
 	CurrentPlayer,
 	GameStartTypeExtended,
@@ -226,6 +226,10 @@ export interface MessageEvents {
 	OverlayUpload: () => void;
 	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
 	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
+	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
+	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;
+	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string) => void;
+	OverlayClips: (clips: OverlayClip[]) => void;
 	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
 	/** The list this element is a line of gets so many lines (utils/overlayRows.ts). */
 	OverlayRows: (overlayId: string, liveStatsScene: LiveStatsScene, itemId: string, rows: number, columns: number) => void;
