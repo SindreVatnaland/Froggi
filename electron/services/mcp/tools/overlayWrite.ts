@@ -122,8 +122,8 @@ async function toFreeLayers(overlayId: string, statsScene: LiveStatsScene, scene
 		layer.push(position);
 		return layer;
 	});
-	if (above) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, above, 0);
-	if (below) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, below);
+	if (above) await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, above, 0));
+	if (below) await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, below));
 	items.forEach((item, i) => (item.layerIndex = stack.indexOf(layers[i])));
 	return moved ? [`Elements on one layer can't overlap, so Froggi put some on another one. Where each is now (0 is on top): ${items.map((item) => item.layerIndex).join(', ')}.`] : [];
 }
@@ -238,7 +238,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const start = Math.min(atIndex ?? sceneBefore.layers.length, sceneBefore.layers.length);
 
 			const added = Math.max(count, titles?.length ?? 0);
-			const afterScene = await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene as LiveStatsScene, added, start, titles);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene as LiveStatsScene, added, start, titles));
 			if (!afterScene) return error(`Failed to add layer — ${refused()}`);
 
 			return text({ ok: true, layerCount: afterScene.layers.length, addedLayerIndexes: Array.from({ length: added }, (_, i) => start + i), note: 'Index 0 is on top; higher = further behind.' });
@@ -261,7 +261,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.renameLayer(overlayId, statsScene as LiveStatsScene, layerIndex, title);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.renameLayer(overlayId, statsScene as LiveStatsScene, layerIndex, title));
 			if (!afterScene) return error(`Failed to rename layer — ${refused()}`);
 			return text({ ok: true, layerIndex, title: afterScene.layers[layerIndex]?.title ?? null });
 		},
@@ -283,7 +283,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.moveLayerTo(overlayId, statsScene as LiveStatsScene, layerIndex, toIndex);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.moveLayerTo(overlayId, statsScene as LiveStatsScene, layerIndex, toIndex));
 			if (!afterScene) return error(`Failed to move layer — ${refused()}`);
 			return text({ ok: true, layer: layerName(sceneBefore, layerIndex), layerCount: afterScene.layers.length, movedTo: Math.min(toIndex, afterScene.layers.length - 1) });
 		},
@@ -304,7 +304,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.duplicateSceneLayer(overlayId, statsScene as LiveStatsScene, layerIndex);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.duplicateSceneLayer(overlayId, statsScene as LiveStatsScene, layerIndex));
 			if (!afterScene) return error(`Failed to duplicate layer — ${refused()}`);
 			return text({
 				ok: true,
@@ -333,7 +333,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const before = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!before) return error(`No overlay with id "${overlayId}"`);
 			if (before.isDemo) return error('Demo overlays are read-only — duplicate it in Froggi first.');
-			const after = await mcpContext.overlayStore!.updateOverlaySettings(overlayId, { title, description, aspectRatio, aiNote });
+			const after = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.updateOverlaySettings(overlayId, { title, description, aspectRatio, aiNote }));
 			if (!after) return error("Failed to update overlay — see logs");
 			return text({
 				ok: true,
@@ -426,7 +426,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const itemId = newId();
 			const merged = newPayload(payload, elementId, itemId, position?.w);
 			const item = { layerIndex, position }, wide = closeUps([{ elementId, payload: merged }]), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, [item]);
-			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, item.layerIndex, elementId as CustomElement, merged, itemId, position);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, item.layerIndex, elementId as CustomElement, merged, itemId, position));
 			if (!afterScene) return error(`Failed to add element — ${refused()}`);
 
 			return text({ ok: true, addedItemId: afterScene.layers[item.layerIndex]?.items.at(-1)?.id, ...notes(wide, layers, halfTimer(afterScene)) });
@@ -461,7 +461,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			if (missing) return error(`No layer at index ${missing.layerIndex} in "${statsScene}"`);
 
 			const wide = closeUps(items), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, items);
-			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items);
+			const result = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items));
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
 			return text({ ok: true, addedItemIds: result.addedIds, ...notes(wide, layers, halfTimer(result.scene)) });
@@ -483,7 +483,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 		async ({ overlayId, statsScene, rows, columns, itemId }) => {
 			const store = mcpContext.overlayStore!;
 			if (!(await store.getOverlayById(overlayId))?.[statsScene as LiveStatsScene]) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
-			const scene = await store.setRows(overlayId, statsScene as LiveStatsScene, itemId, rows, columns);
+			const scene = await store.inTurn(() => store.setRows(overlayId, statsScene as LiveStatsScene, itemId, rows, columns));
 			if (scene === null) return error(itemId ? `"${itemId}" is no line of a list in "${statsScene}"` : `"${statsScene}" has no list: add one line first (start.gg elements with payload.row 1)`);
 			if (!scene) return error(`Failed to change the rows — ${refused()}`);
 			return text({ ok: true, lists: [...new Set(scene.layers.flatMap((layer) => layer.items).map(listOf))].filter(Boolean).map((list) => ({ list, ...rowsOf(scene.layers, list) })) });
@@ -509,7 +509,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const item = sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId);
 			if (!item) return error(`No element "${itemId}" in layer ${layerIndex} of "${statsScene}"`);
 
-			const afterScene = await mcpContext.overlayStore!.moveItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, position);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.moveItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, position));
 			if (!afterScene) return error(`Failed to move element — ${refused()}`);
 
 			return text({ ok: true, element: elementName(item), movedItemId: itemId });
@@ -555,13 +555,13 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 
-			const afterScene = await mcpContext.overlayStore!.setSceneConfig(overlayId, statsScene as LiveStatsScene, {
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.setSceneConfig(overlayId, statsScene as LiveStatsScene, {
 				active,
 				fallback: fallback as LiveStatsScene | undefined,
 				font: withCustomFontFamily(font, statsScene) as Scene['font'] | undefined,
 				background: background as Partial<Scene['background']> as Scene['background'] | undefined,
 				animation: animation as Partial<Scene['animation']> as Scene['animation'] | undefined,
-			});
+			}));
 			if (!afterScene) return error(`Failed to configure scene — ${refused()}`);
 
 			return text({ ok: true, statsScene, active: afterScene.active, fallback: afterScene.fallback, font: afterScene.font, background: { type: afterScene.background?.type }, animation: { in: afterScene.animation?.in?.type, out: afterScene.animation?.out?.type } });
@@ -636,7 +636,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			// ChatGPT took "cover" for "zoomed in" and told the person it was done (2026-12-28).
 			const zoomed = patch.image?.objectFit === 'cover' && CHARACTERS.has(sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId)?.elementId as number);
 			if (zoomed) patch.image = { ...patch.image!, objectFit: 'crop' };
-			const afterScene = await mcpContext.overlayStore!.updateItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, patch);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.updateItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, patch));
 			const item = afterScene?.layers[layerIndex]?.items.find((i) => i.id === itemId);
 			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
 
@@ -663,7 +663,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 
 			const item = sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId);
 			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.deleteItemFromLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId);
+			const afterScene = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.deleteItemFromLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId));
 			if (!afterScene) return error(`Not deleted: ${refused()}`);
 
 			return text({ ok: true, element: elementName(item) });

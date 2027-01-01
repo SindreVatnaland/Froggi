@@ -225,7 +225,8 @@ export interface MessageEvents {
 	OverlayUpdate: (overlay: Overlay) => void;
 	OverlayUpload: () => void;
 	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[]) => void;
-	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
+	/** From an editor: `had` = the scene it began with (what somebody else changed since stays), `sent` = its number for this change, which comes back with the answer. */
+	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene, had?: Scene, sent?: string) => void;
 	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
 	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;
 	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string) => void;

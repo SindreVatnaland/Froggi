@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadAgain } from '$lib/utils/loadAgain';
 	import Page from '$lib/components/Page.svelte';
 	import OverlayCard from '$lib/components/obs/overlays/OverlayCard.svelte';
 	import { isAuthorized, isElectron, isMobile, overlays } from '$lib/utils/store.svelte';
@@ -20,12 +21,6 @@
 	const openPreview = async (overlayId: string) => {
 		selectedOverlay = await getOverlayById(overlayId);
 		overlayPreviewOpen = true;
-	};
-
-	const handleError = (e: any) => {
-		console.error(e);
-		// @ts-ignore
-		setTimeout(location.reload, 2000);
 	};
 
 	let search = $state('');
@@ -68,7 +63,7 @@
 	].filter((section) => section.overlays.length));
 </script>
 
-<svelte:window onerror={handleError} />
+<svelte:window onerror={loadAgain} />
 
 <Page wide>
 	{#snippet actions()}

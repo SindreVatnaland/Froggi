@@ -19,6 +19,7 @@
 	import { get } from 'svelte/store';
 	import { currentOverlayEditor, electronEmitter, isElectron, overlays } from '$lib/utils/store.svelte';
 	import { saveNow } from './panelDraft';
+	import { sending } from '$lib/utils/heardScenes';
 	import { newElementSize } from '$lib/utils/overlayElementDefaults';
 	// In a .ts file of their own: Electron needs them too (the AI's overlay tools).
 	export { getDefaultElementPayload, getNewElementPayload } from '$lib/utils/overlayElementDefaults';
@@ -76,9 +77,10 @@
 		emitter.emit('OverlayUpdate', overlay);
 	}
 
-	export async function updateScene(overlay: Overlay, statsScene: LiveStatsScene) {
-		const emitter = await getElectronEmitter();
-		emitter.emit('SceneUpdate', overlay.id, statsScene, overlay[statsScene]);
+	/** Saves a scene as the page has it now. */
+	export function sendScene(overlayId: string, live: LiveStatsScene) {
+		const mine = get(overlays)[overlayId]?.[live];
+		if (mine) get(electronEmitter).emit('SceneUpdate', overlayId, live, mine, ...sending(overlayId, live, mine));
 	}
 
 	export async function duplicateOverlay(overlay: Overlay) {

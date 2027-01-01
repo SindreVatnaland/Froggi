@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { isCrash, loadAgain } from '$lib/utils/loadAgain';
 	import { electronEmitter, flows, gameFrame, gameSettings, overlays, statsScene } from '$lib/utils/store.svelte';
 	import GridContent from '$lib/components/obs/overlays/GridContent.svelte';
 	import type { GridContentItem, Layer } from '$lib/models/types/overlay';
 	import { COL, MIN, ROW } from '$lib/models/const';
 	import BoardContainer from '../BoardContainer.svelte';
 	import { updateFont } from '../CustomFontHandler.svelte';
-	import { addsToSelection, changeLayers, select, selectToo } from './OverlayHandler.svelte';
+	import { addsToSelection, changeLayers, select, selectToo, sendScene } from './OverlayHandler.svelte';
 	import { saveNow } from './panelDraft';
 	import { clamp, isEmpty, isEqual, mapValues, pick, union, uniqBy } from 'lodash';
 	import { tick } from 'svelte';
@@ -118,7 +119,7 @@
 		}
 		// On another element? Froggi puts it on a free layer, the other one stays.
 		changeLayers(overlayId, $statsScene, (layer) => (layer.items.some((i) => box[i.id]) ? { ...layer, items: layer.items.map((i) => (box[i.id] ? { ...i, [COL]: { ...i[COL], ...box[i.id] } } : i)) } : layer));
-		$electronEmitter.emit('SceneUpdate', overlayId, $statsScene, $overlays[overlayId][$statsScene]);
+		sendScene(overlayId, $statsScene);
 	}
 
 	let canvas: HTMLElement = $state()!;
@@ -185,9 +186,8 @@
 	});
 
 	const handleError = (e: Event) => {
-		$electronEmitter.emit('RemoveDuplicateItems');
-		console.error(e);
-		setTimeout(() => location.reload(), 2000);
+		if (isCrash(e)) $electronEmitter.emit('RemoveDuplicateItems');
+		loadAgain(e);
 	};
 
 	// The name stands under the frame, above it at the bottom edge, inside when the element fills the height.

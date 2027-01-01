@@ -2,7 +2,7 @@
 	import { CustomElement } from '$lib/models/constants/customElement';
 	import { COL, ROW } from '$lib/models/const';
 	import type { ElementPayload, GridContentItem } from '$lib/models/types/overlay';
-	import { electronEmitter, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
 	import { STAGE_BEHIND, TRIGGER_CLICKS } from '$lib/utils/overlayElementDefaults';
 	import { cloneDeep } from 'lodash';
@@ -10,7 +10,7 @@
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
 	import StylingSelect from '../selector/StylingSelect.svelte';
 	import { fixTransition } from './fixTransition';
-	import { changeItem, getNewElementPayload } from './OverlayHandler.svelte';
+	import { changeItem, getNewElementPayload, sendScene } from './OverlayHandler.svelte';
 	import { panelDraft, saveNow } from './panelDraft';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -49,7 +49,7 @@
 		changeItem(overlayId, scene, id, (at) => (next = fixTransition({ ...at, elementId, data: $state.snapshot(payload) as ElementPayload })));
 		return next && [next.elementId, next.data];
 	};
-	const send = () => $electronEmitter.emit('SceneUpdate', overlayId, scene, $overlays[overlayId][scene]);
+	const send = () => sendScene(overlayId, scene);
 	const draft = panelDraft(put, send, load);
 	onDestroy(saveNow);
 

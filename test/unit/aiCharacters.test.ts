@@ -16,7 +16,7 @@ describe('a character an AI adds', () => {
 	let layers: { items: object[] }[] = [{ items: [] }];
 	const made: [count: number, at?: number][] = [];
 	const add = async (...elements: object[]) => {
-		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: { layers } }), addLayersToScene: async (_id: string, _scene: string, count: number, at?: number) => void made.push([count, at]), addItemsToScene: async (_id: string, _scene: string, items: typeof added) => ((added = items), { addedIds: items.map(() => 'x'), scene: { layers: [{ items }] } }) } as never;
+		mcpContext.overlayStore = { inTurn: (change: () => unknown) => change(), getOverlayById: async () => ({ inGame: { layers } }), addLayersToScene: async (_id: string, _scene: string, count: number, at?: number) => void made.push([count, at]), addItemsToScene: async (_id: string, _scene: string, items: typeof added) => ((added = items), { addedIds: items.map(() => 'x'), scene: { layers: [{ items }] } }) } as never;
 		const server = new McpServer({ name: 'test', version: '0' }), client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
 		registerOverlayWriteTools(server);
 		await Promise.all([server.connect(a), client.connect(b)]);
@@ -64,7 +64,7 @@ describe('a character an AI adds', () => {
 		expect((await add({ elementId: CustomElement.CurrentSetGameRecentPlayer1Character, position: big, payload: { image: { objectFit: 'contain' } } })).looks[0][1]).toBe('crop');
 		let fit: unknown;
 		const scene = { layers: [{ items: [{ id: 'fox', elementId: NOVA, data: {}, 512: big }] }] };
-		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: scene }), updateItemInLayer: async (...[, , , , patch]: ElementPayload[]) => ((fit = patch.image?.objectFit), scene) } as never;
+		mcpContext.overlayStore = { inTurn: (change: () => unknown) => change(), getOverlayById: async () => ({ inGame: scene }), updateItemInLayer: async (...[, , , , patch]: ElementPayload[]) => ((fit = patch.image?.objectFit), scene) } as never;
 		const server = new McpServer({ name: 'test', version: '0' }), client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
 		registerOverlayWriteTools(server);
 		await Promise.all([server.connect(a), client.connect(b)]);

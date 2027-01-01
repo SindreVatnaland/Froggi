@@ -145,6 +145,40 @@ describe('changes from the editor', () => {
 		expect((await stored()).layers.map((layer) => [layer.title ?? '', layer.items.length])).toEqual([['Timer', 0], ['', 1], ['', 1]]);
 	});
 
+	it('what the person drags while the AI works, from a page that has not heard of its steps yet: both count', async () => {
+		const { id, client, overlays, stored, element, send, messages } = await froggi(), scene = await stored();
+		scene.layers[0].items = [element('ea0000001', 0), element('eb0000001', 40), element('ec0000001', 80)];
+		send(scene);
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayWriteTools(server);
+		const call = (tool: string, args: object) => (server as any)._registeredTools[tool].handler({ overlayId: id, statsScene: LIVE, layerIndex: 0, ...args }, {});
+		const where = async () => (await stored()).layers.flatMap((layer) => layer.items.map((i) => `${i.id.slice(0, 2)}@${i[COL].x},${i[COL].y}`)).sort();
+		const had = cloneDeep(await stored()), mine = cloneDeep(had); // what the editor shows
+		const drag = (x: number) => {
+			mine.layers[0].items.find((i) => i.id === 'ea0000001')![COL].x = x;
+			client.emit('SceneUpdate', id, LIVE, cloneDeep(mine), cloneDeep(had), 'nr1');
+		};
+		// Let go before, between and after the AI's steps, none of which the page knows.
+		const answers: Promise<{ isError?: boolean }>[] = [];
+		for (let i = 0; i < 6; i++) {
+			answers.push(call('add_overlay_element', { elementId: CustomElement.CustomImage, position: { x: 200 + i * 20, y: 100, w: 20, h: 20 } }));
+			if (i % 2) await answers.at(-1); // saved already, the page just doesn't know
+			drag(200 + i);
+		}
+		answers.push(call('move_overlay_element', { itemId: 'eb0000001', position: { y: 50 } }), call('delete_overlay_element', { itemId: 'ec0000001' }));
+		drag(220);
+		expect((await Promise.all(answers)).filter((a) => a.isError)).toEqual([]);
+		const now = await where();
+		expect(now.filter((at) => at.endsWith(',100')).map((at) => at.split('@')[1])).toEqual(expect.arrayContaining([200, 220, 240, 260, 280, 300].map((x) => `${x},100`)));
+		expect(now.filter((at) => !at.endsWith(',100'))).toEqual(['ea@220,0', 'eb@40,50']);
+		expect(messages.filter(([topic, , , , , sent]) => topic === 'SceneUpdate' && sent === 'nr1')).toHaveLength(7); // the page hears which change of its own is in there
+		// The overlay gets another name from a page that is behind: the scenes stay.
+		client.emit('OverlayUpdate', { ...(await overlays.getOverlayById(id))!, title: 'Finals', [LIVE]: had });
+		expect(await where()).toEqual(now);
+		expect((await overlays.getOverlayById(id))!.title).toBe('Finals');
+	});
+
 	it('an element moved onto another goes to a free layer, the other stays; undo is one step', async () => {
 		const { stored, element, send, messages } = await froggi();
 		const scene = await stored();

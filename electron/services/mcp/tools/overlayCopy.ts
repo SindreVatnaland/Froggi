@@ -36,7 +36,7 @@ export function registerOverlayCopyTools(server: McpServer) {
 			if (!clipId && missing.length) return error(`Not in "${statsScene}": ${missing.join(', ')}. Nothing was changed`);
 			const done = clipId
 				? await store.pasteItems(toOverlayId, toScene as LiveStatsScene, toLayerIndex, clipId)
-				: await store.transferItems({ overlayId, statsScene: statsScene as LiveStatsScene, itemIds: itemIds! }, { overlayId: toOverlayId, statsScene: toScene as LiveStatsScene, layerIndex: toLayerIndex }, move);
+				: await store.inTurn(() => store.transferItems({ overlayId, statsScene: statsScene as LiveStatsScene, itemIds: itemIds! }, { overlayId: toOverlayId, statsScene: toScene as LiveStatsScene, layerIndex: toLayerIndex }, move));
 			if (!done) return error('Not copied, see logs');
 			return text({ ok: true, elements: done.scene.layers.flatMap(({ items }, layerIndex) => items.filter(({ id }) => done.itemIds.includes(id)).map(({ id }) => ({ itemId: id, layerIndex }))) });
 		},

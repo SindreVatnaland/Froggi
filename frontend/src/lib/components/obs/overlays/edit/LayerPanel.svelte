@@ -6,7 +6,7 @@
 	import { elementName } from '$lib/utils/elementKind';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import WarningList from '../WarningList.svelte';
-	import { changeLayers, deleteLayer, duplicateLayer, moveLayer, newLayer, addsToSelection, select, selectToo, updateScene } from './OverlayHandler.svelte';
+	import { changeLayers, deleteLayer, duplicateLayer, moveLayer, newLayer, addsToSelection, select, selectToo, sendScene } from './OverlayHandler.svelte';
 	import { Ellipsis, Eye, EyeOff } from 'lucide-svelte';
 	import { flip } from 'svelte/animate';
 	import { tick } from 'svelte';
@@ -51,7 +51,7 @@
 
 	const save = (layer: Layer, change: Partial<Layer>) => {
 		changeLayers(overlay.id, $statsScene, (at) => (at.id === layer.id ? { ...at, ...change } : at));
-		updateScene($overlays[overlay.id], $statsScene);
+		sendScene(overlay.id, $statsScene);
 	};
 	const rename = async (layer: Layer) => {
 		renaming = layer.id;

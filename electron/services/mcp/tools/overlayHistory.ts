@@ -75,12 +75,12 @@ export function registerOverlayHistoryWriteTools(server: McpServer) {
 			const store = mcpContext.overlayStore!;
 			if (untilId !== undefined) {
 				if (redo) return error('untilId only works for undo');
-				const r = await store.undoRedo(overlayId, statsScene as LiveStatsScene, { untilId });
+				const r = await store.inTurn(() => store.undoRedo(overlayId, statsScene as LiveStatsScene, { untilId }));
 				return 'error' in r ? (r.steps?.length ? text({ undone: r.steps, stoppedBecause: r.error }) : error(r.error)) : text({ undone: r.steps });
 			}
 			const done: number[] = [];
 			for (let i = 0; i < (count ?? 1); i++) {
-				const r = await store.undoRedo(overlayId, statsScene as LiveStatsScene, { redo });
+				const r = await store.inTurn(() => store.undoRedo(overlayId, statsScene as LiveStatsScene, { redo }));
 				if ('error' in r) return done.length ? text({ [redo ? 'redone' : 'undone']: done, stoppedBecause: r.error }) : error(r.error);
 				done.push(...r.steps);
 			}

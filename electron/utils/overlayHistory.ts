@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { cloneDeep, isEqual } from 'lodash';
 import type { GridContentItem, Layer, Scene } from '../../frontend/src/lib/models/types/overlay';
 import { COL } from '../../frontend/src/lib/models/const';
+import { patch } from '../../frontend/src/lib/utils/sceneMerge';
 
 /**
  * Overlay edit history (local only — never exported, never sent to the frontend; read by the MCP and
@@ -174,24 +175,6 @@ export function applyChange(layers: Layer[], change: SceneChange): { layers: Lay
 			if (change.order.length !== out.length) return { error: 'the scene has a different number of layers now' };
 			return { layers: change.order.map((i) => out[i]) };
 	}
-}
-
-const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * `current` with only what changed from `from` to `to` applied — so reverting an OLD entry keeps later
- * edits of other fields (undo a move → a colour changed after it stays). For the newest entry
- * current = from, which gives exactly `to`.
- */
-function patch(current: unknown, from: unknown, to: unknown): unknown {
-	if (isEqual(from, to)) return current;
-	if (!plain(current) || !plain(from) || !plain(to)) return cloneDeep(to);
-	const out: Record<string, unknown> = { ...current };
-	for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
-		if (!(key in to)) delete out[key];
-		else out[key] = patch(current[key], from[key], to[key]);
-	}
-	return out;
 }
 
 const pos = (item: GridContentItem) => item[COL] ?? { x: 0, y: 0, w: 0, h: 0 };

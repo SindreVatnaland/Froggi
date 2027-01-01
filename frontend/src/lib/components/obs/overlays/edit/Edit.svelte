@@ -12,7 +12,7 @@
 	import PreviewModal from './PreviewModal.svelte';
 	import ScenePanel from './ScenePanel.svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
-	import { changeItem, changeLayers, changeScene, generateNewItem, getNewElementPayload, select, updateScene } from './OverlayHandler.svelte';
+	import { changeItem, changeLayers, changeScene, generateNewItem, getNewElementPayload, select, sendScene } from './OverlayHandler.svelte';
 	import { CONTROLLER_PREVIEW, controllerPreviewStore } from '../element/controllerPreview';
 	import { fixTransition } from './fixTransition';
 	import { panelDraft, saveNow } from './panelDraft';
@@ -62,7 +62,7 @@
 			for (const [id, box] of Object.entries(boxes)) changeItem(overlayId, live, id, (at) => ({ ...at, [COL]: { ...at[COL], ...box } }));
 			return find();
 		};
-		const send = () => $electronEmitter.emit('SceneUpdate', overlayId, live, $overlays[overlayId][live]);
+		const send = () => sendScene(overlayId, live);
 		const draft = panelDraft(put, send, () => (boxes = {}), true); // refused when it would overlap another element
 		return {
 			incoming: () => {
@@ -93,7 +93,7 @@
 	}
 	/** The open scene's own tab: its settings, in place of the selected element's. */
 	const pickScene = (live: LiveStatsScene) => (live === $statsScene ? select(layerIndex) : statsScene.set(live)); // only here: the stream stays as it is
-	const saveScene = () => updateScene($overlays[overlayId], $statsScene);
+	const saveScene = () => sendScene(overlayId, $statsScene);
 	const duplicate = () => {
 		if (!item || fixed) return;
 		saveNow(); // Froggi copies what it has saved

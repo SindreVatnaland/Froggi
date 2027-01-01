@@ -10,7 +10,7 @@ import { BrowserWindow, dialog } from 'electron';
 import path from 'path';
 import fs from 'fs';
 import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/models/enum';
-import { clamp, cloneDeep, isEqual, isNil, kebabCase, merge } from 'lodash';
+import { clamp, cloneDeep, isEqual, isNil, kebabCase, merge, pick } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
 import { COL, ROW } from '../../../frontend/src/lib/models/const';
 import { around } from '../../../frontend/src/lib/utils/arrange';
@@ -26,6 +26,7 @@ import { fillOverlayDefaults, dropEmptied, getNewOverlay, ontoFreeLayers, replac
 import { replaceElement } from '../../../frontend/src/lib/utils/replacedElements';
 import { migrateOverlayTriggers } from '../../../frontend/src/lib/utils/elementTriggers';
 import { extensionsOf, fileProblem } from '../../../frontend/src/lib/utils/overlayFiles';
+import { ontoNewest } from '../../../frontend/src/lib/utils/sceneMerge';
 import { layerOverlaps } from '../../../frontend/src/lib/utils/overlayWarnings';
 import { listOf, MAX_ROWS, withRows } from '../../../frontend/src/lib/utils/overlayRows';
 import { buildFroggiZip, FROGGI_EXT, isZip, readFroggiZip, readJsonEntry, safeName, wrongKindMessage } from '../../utils/froggiFile';
@@ -115,23 +116,25 @@ export class ElectronOverlayStore {
 		return this.store.get(`obs.layout.overlays.${overlayId}.${statsScene}`) as Scene
 	}
 
-	async setScene(overlayId: string, statsScene: LiveStatsScene, scene: Scene): Promise<Scene | undefined> {
-		return (await this.saveScene(overlayId, statsScene, scene)).scene;
+	/** `sent`: the page's own number of this change. The scene goes back with it, so the page knows that it is in there, or was refused. */
+	async setScene(overlayId: string, statsScene: LiveStatsScene, scene: Scene, sent?: string): Promise<Scene | undefined> {
+		return (await this.saveScene(overlayId, statsScene, scene, sent)).scene;
 	}
 
 	/** setScene + the history entry ids the save recorded (utils/overlayHistory.ts). */
-	private async saveScene(overlayId: string, statsScene: LiveStatsScene, scene: Scene): Promise<{ scene?: Scene; entryIds: number[] }> {
+	private async saveScene(overlayId: string, statsScene: LiveStatsScene, scene: Scene, sent?: string): Promise<{ scene?: Scene; entryIds: number[] }> {
 		this.log.info("Update scene", overlayId, statsScene, scene.id);
 		// Undo can bring back one from before.
 		for (const item of scene.layers.flatMap((l) => l.items)) replaceElement(item);
 		const { source, record } = currentChangeSource();
 		this.sceneRejection = undefined;
 		const stored = scene.id ? await this.sqliteOverlay.getScene(scene.id) : null;
+		const answer = (now: Scene) => sent ? this.messageHandler.sendMessage('SceneUpdate', overlayId, statsScene, now, undefined, sent) : this.messageHandler.sendMessage('SceneUpdate', overlayId, statsScene, now);
 		// Refused writes send the stored scene back so the editor drops the change.
 		const refuse = (reason: string) => {
 			this.sceneRejection = reason;
 			this.log.warn("Scene update refused:", overlayId, statsScene, reason);
-			if (stored) this.messageHandler.sendMessage('SceneUpdate', overlayId, statsScene, stored);
+			if (stored) answer(stored);
 			return { entryIds: [] };
 		};
 		if (await this.sqliteOverlay.isDemo(overlayId)) return refuse('demo overlays are read-only, duplicate it first');
@@ -157,7 +160,7 @@ export class ElectronOverlayStore {
 		const updatedScene = await this.sqliteOverlay.addOrUpdateScene(scene);
 		if (!updatedScene) return { entryIds: [] };
 		const entryIds = stored && record !== false ? await this.history.record(overlayId, statsScene, diffScenes(stored, updatedScene), source) : [];
-		this.messageHandler.sendMessage('SceneUpdate', overlayId, statsScene, updatedScene);
+		answer(updatedScene);
 		return { scene: updatedScene, entryIds };
 	}
 
@@ -471,9 +474,11 @@ export class ElectronOverlayStore {
 		return overlay;
 	}
 
+	/** An overlay's own settings (its name). The scenes that come with it are as old as the page that sends them: the ones here stay. */
 	async updateOverlay(overlay: Overlay): Promise<void> {
 		if (!overlay || overlay.isDemo) return;
-		await this.setOverlay(overlay)
+		const stored = await this.getOverlayById(overlay.id);
+		await this.setOverlay({ ...overlay, ...(stored && pick(stored, Object.values(LiveStatsScene))) });
 	}
 
 	/** Duplicates an overlay (scenes, layers, elements, custom files). Returns the new id. */
@@ -877,6 +882,12 @@ export class ElectronOverlayStore {
 		};
 	}
 	private changes: Promise<unknown> = Promise.resolve();
+	/** A change by somebody else than the editor, in the same line. Never from something that runs in it already: it would wait for itself. */
+	inTurn<T>(change: () => Promise<T>): Promise<T> {
+		const done = this.changes.then(change);
+		this.changes = done.catch(() => undefined); // the one who asked hears it
+		return done;
+	}
 
 	private initSvelteListeners() {
 		this.clientEmitter.on("RemoveDuplicateItems", this.removeDuplicateItems.bind(this));
@@ -885,8 +896,9 @@ export class ElectronOverlayStore {
 
 		this.clientEmitter.on('OverlayUpdate', this.inOrder(this.updateOverlay));
 
-		this.clientEmitter.on('SceneUpdate', this.inOrder(async (overlayId: string, statsScene: LiveStatsScene, scene: Scene) => {
-			await this.setScene(overlayId, statsScene, scene);
+		this.clientEmitter.on('SceneUpdate', this.inOrder(async (overlayId: string, statsScene: LiveStatsScene, scene: Scene, had?: Scene, sent?: string) => {
+			const now = had?.id && had.id === scene.id ? await this.sqliteOverlay.getScene(scene.id) : null;
+			await this.setScene(overlayId, statsScene, now ? ontoNewest(had!, scene, now) : scene, sent);
 			// The element goes back to where it was: say why.
 			if (this.sceneRejection) this.messageHandler.sendMessage('Notification', 'Elements can only overlap when they are on different layers.', NotificationType.Info, 5000);
 		}));
