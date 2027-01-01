@@ -247,6 +247,17 @@
 	let setComplete = $derived(strikePhase === 'setComplete');
 	let buffActive = $derived($obsConnection?.replayBufferState?.outputActive ?? false);
 
+	// A game that was cut short: only the host knows who gets the point, and the score waits (statsDisplay.openResult).
+	const asks = waitingRow();
+	let asked = $derived(match ? -1 : $recentGames.findIndex((game) => game.resultOverride?.ask));
+	let lost = $derived($recentGames[asked]?.resultOverride?.ask === 'lost');
+	let answered = $state(false);
+	const givePoint = (winnerSlot: 0 | 1 | null) => {
+		$electronEmitter.emit('RecentGamesSetResult', asked, { winnerSlot, note: lost ? 'the connection was lost' : 'left early' });
+		answered = true; // a second click must not answer for another game
+		setTimeout(() => (answered = false), 800);
+	};
+	watch(() => (asked >= 0 ? 3 : 0), asks.set);
 	watch(() => (!obsConnected && obsWebsocketDisabled && $isElectron ? 1 : 0), waits.set);
 	watch(() => $isAuthorized && !$isElectron, (allowed) => {
 		if (!allowed || tokensAsked) return;
@@ -315,6 +326,19 @@
 				{/if}
 			</div>
 		</div>
+		{#if asked >= 0}
+			<div class="row wrap" class:row-waits={$asks}>
+				<span class="grow">
+					<b>Who gets the point?</b>
+					<span class="note">{lost ? `The connection was lost in game ${asked + 1}` : `Game ${asked + 1} was left early`}</span>
+				</span>
+				<span class="answers">
+					<button class="btn btn-main" disabled={answered} onclick={() => givePoint(0)}>{p1Name}</button>
+					<button class="btn btn-main" disabled={answered} onclick={() => givePoint(1)}>{p2Name}</button>
+					<button class="btn" disabled={answered} onclick={() => givePoint(null)}>Nobody</button>
+				</span>
+			</div>
+		{/if}
 		{#if match}
 			<p class="row note"><span>Best of {match.match?.bestOf} in <a class="underline" href="/minigames">{match.game === 'bingo' ? 'Bingo' : 'Iron Man'}</a>. A round won is a point.</span></p>
 		{:else if setInProgress && !setOnStream}
@@ -344,10 +368,10 @@
 			{@const win = gameWinnerSlot($recentGames, i)}
 			{@const kind = gameKind($recentGames, i)}
 			{@const [first, second] = sidesOf(game).map(([player]) => player)}
-			<button class="row game" title={game.resultOverride ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
+			<button class="row game" title={game.resultOverride && !game.resultOverride.ask ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
 				<span class="note">Game {i + 1}{kind ? `, ${kind}` : ''}{game.isMock ? ', added by hand' : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
-				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride ? ' (changed)' : ''}</span>
+				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride?.ask ? ' (no winner yet)' : game.resultOverride ? ' (changed)' : ''}</span>
 				<img class:lost={win !== 1} src="/image/characters/{second?.characterId ?? 0}/{second?.characterColor ?? 0}/stock.png" alt={win === 1 ? `${p2Name} won` : ''} />
 			</button>
 		{/each}
@@ -529,6 +553,8 @@
 </Modal>
 
 <style>
+	.answers { display: flex; flex-wrap: wrap; gap: 0.5rem; min-width: 0; max-width: 100%; }
+	.answers .btn { max-width: 100%; height: auto; min-height: 2rem; overflow-wrap: anywhere; white-space: normal; }
 	.match { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 0.75rem; padding: 0.875rem; }
 	.match + .row { border-top: 1px solid var(--line-color); }
 	.side { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; min-width: 0; }

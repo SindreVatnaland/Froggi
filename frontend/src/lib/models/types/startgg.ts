@@ -115,6 +115,11 @@ export interface StartggState {
 	/** The one of `sets` that is played online on this computer. Not sure = not everybody in it was found. */
 	playing: { id: string; sure: boolean } | null;
 	link: StartggLink | null;
+	/** Those of `sets` whose player broadcasts to this person's Slippi (the launcher's Spectate Remote Control). */
+	broadcasts: string[];
+	/** Froggi opens the broadcast of the set that runs. null = it isn't played online, or the launcher doesn't answer.
+	 *  'closed' = the person closed its Dolphin, and decides themselves. */
+	spectate: 'waiting' | 'open' | 'closed' | null;
 	/** The last sets that are over, the latest first. null = not asked (StartggFinished). */
 	finished: StartggSet[] | null;
 	/** A corrected result that start.gg doesn't have yet. */

@@ -118,6 +118,8 @@
 	let gaveUp = $derived(!!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2));
 	/** The host took the result back here, or named the other one: the bracket still has the old winner. */
 	let differs = $derived(!!link?.done && !!s && over && (winnersKnown(s) || !!s.setWinner) && entrantOf(link.set, setWinnerOf(s), !!s.sidesSwapped).id !== link.set.winnerId);
+	/** Who broadcasts is known by the codes, and both of them can. */
+	let players = $derived(link ? link.set.entrants.map((e) => e.name).join(' or ') : '');
 	let typing = $derived(other || (!!$startgg?.user && !$startgg.tournaments.length && !$startgg.tournament));
 	let next = $derived((askLength && $startgg?.sets?.find((set) => set.id === askLength)?.id) || (!inSet && !typing && $startgg?.tournament && $startgg.sets?.[0]?.id) || '');
 	let notStarted = $derived(!!$startgg?.problem?.startsWith(NOT_STARTED));
@@ -192,6 +194,18 @@
 					</span>
 				{/if}
 			</div>
+			{#if $startgg?.spectate}
+				<div class="row">
+					{#if $startgg.spectate === 'open'}
+						<span class="dot dot-ok"></span><span class="grow">The broadcast is open</span>
+					{:else if $startgg.spectate === 'closed'}
+						<span class="dot"></span><span class="grow">The broadcast is closed</span>
+						<button class="btn" onclick={() => $electronEmitter.emit('StartggWatch')}>Open again</button>
+					{:else}
+						<span class="dot dot-warning"></span><span class="grow">Waiting for a broadcast from {players}</span>
+					{/if}
+				</div>
+			{/if}
 		{:else if $startgg?.user}
 			{#if link?.set.winnerId && link.set.id !== $startgg.correcting?.id}
 				<div class="row" class:row-waits={yellow === 'differs'}>
@@ -233,6 +247,7 @@
 								<span class="note">{about(set)}</span>
 							</span>
 							{#if where(set)}<span class="note">{where(set)}</span>{/if}
+							{#if $startgg.broadcasts.includes(set.id)}<span class="tag tag-ok">Broadcasting</span>{/if}
 							{#if $startgg.playing?.id === set.id}
 								<span class="tag tag-ok">{$startgg.playing.sure ? 'Playing now' : 'Playing now?'}</span>
 							{:else if STATE[set.state]}

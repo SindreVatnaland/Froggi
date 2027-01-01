@@ -454,9 +454,9 @@ describe('Every win stays with its person', () => {
 
 	it('the set starts while a game runs that is shown with swapped sides (online)', async () => {
 		const f = await froggi();
-		await f.emit('SwapSides', 'sides');
 		const first = game(1, { id: DIRECT });
 		await f.start(first);
+		await f.emit('SwapSides', 'sides');
 		expect(f.shown()).toEqual(['Zain', 'Mango']);
 		await f.emit('StartSet', 'Zain', 'Mango', 3, true, 'singles');
 		await f.end(first); // Mango
@@ -465,9 +465,9 @@ describe('Every win stays with its person', () => {
 
 	it('the same offline', async () => {
 		const f = await froggi();
-		await f.emit('SwapSides', 'sides');
 		const first = game(2);
 		await f.start(first);
+		await f.emit('SwapSides', 'sides');
 		expect(f.live1().map((p) => p.characterId)).toEqual([MARTH, FOX]);
 		await f.startSet(3); // Mango is Player 1, as the stream shows it: the Marth on port 2
 		await f.end(first); // the Marth
@@ -635,12 +635,20 @@ describe('Every win stays with its person', () => {
 		expect([f.winners(), sent(f, BOTH)]).toEqual([['Red Bulls', 'Red Bulls'], ['Red Bulls', 'Red Bulls']]);
 	});
 
-	it('nobody typed a name, "Swap sides" before game 1: Slippi\'s names come', async () => {
+	it('nobody typed a name, "Swap sides" before game 1 turns nobody: Slippi\'s names come', async () => {
 		const f = await froggi();
 		await f.startSet(3, ['Player 1', 'Player 2']);
 		await f.emit('SwapSides', 'sides');
 		await f.play(game(1, { id: DIRECT }));
-		expect([f.shown(), f.set.getState().p1Name, f.set.getState().p2Name, f.winners()]).toEqual([['Zain', 'Mango'], 'Zain', 'Mango', ['Mango']]);
+		expect([f.shown(), f.set.getState().p1Name, f.set.getState().p2Name, f.winners()]).toEqual([['Mango', 'Zain'], 'Mango', 'Zain', ['Mango']]);
+	});
+
+	it('Sheik is picked on the phone and the game starts as Zelda: still the same person', async () => {
+		const f = await froggi();
+		await f.startSet(3);
+		await f.strike(SHEIK, MARTH);
+		await f.play(game(2, { players: [at(1, MARTH), at(2, 18)] }));
+		expect([f.set.getState().sidesSure, f.winners()]).toEqual(['picks', ['Mango']]);
 	});
 
 	it('only one name is typed, and he plays on the other port', async () => {

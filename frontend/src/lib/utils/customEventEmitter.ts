@@ -30,6 +30,7 @@ import type {
 	CurrentPlayer,
 	GameStartTypeExtended,
 	GameStats,
+	ResultOverride,
 	MatchStats,
 	Player,
 	SessionStats,
@@ -339,7 +340,7 @@ export interface MessageEvents {
 	/** Host: add one replay (path from RecentReplays) to the set's games. */
 	AddSetGameFromReplay: (path: string) => void;
 	/** Host: override game i's result (winner side, null = doesn't count) with a note; null clears it. */
-	RecentGamesSetResult: (gameIndex: number, override: { winnerSlot: 0 | 1 | null; note: string } | null) => void;
+	RecentGamesSetResult: (gameIndex: number, override: ResultOverride | null) => void;
 	SetContinueSetAcrossSessions: (enabled: boolean) => void;
 	SetTeamNames: (names: [string, string]) => void;
 	FlowImport: () => void;
@@ -526,6 +527,8 @@ export interface MessageEvents {
 	/** 'station:3', 'stream:12' or '' (the whole tournament). */
 	StartggFollow: (place: string) => void;
 	StartggStart: (setId: string, bestOf?: 3 | 5) => void;
+	/** Open the running set's broadcast after all: the person had closed its Dolphin. */
+	StartggWatch: () => void;
 	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
 	StartggSend: (dq?: boolean) => void;
 	/** The last sets that are over: asked for when the host opens their list. */

@@ -1,5 +1,5 @@
 import { Column, Entity, JoinColumn, OneToOne, PrimaryGeneratedColumn } from "typeorm";
-import { GameStats } from '../../../../../frontend/src/lib/models/types/slippiData';
+import type { GameStats, ResultOverride } from '../../../../../frontend/src/lib/models/types/slippiData';
 import { GameEndTypeEntity } from "./gameEndTypeEntity";
 import { FrameEntryTypeEntity } from "./frameEntryTypeEntity";
 import { PostGameStatsEntity } from "./postGameStatsEntity";
@@ -34,7 +34,7 @@ export class GameStatsEntity implements GameStats {
 
   /** Host override of the result (winner side + why) — see GameStats.resultOverride. */
   @Column({ type: "simple-json", nullable: true })
-  resultOverride: { winnerSlot: 0 | 1 | null; note: string } | null;
+  resultOverride: ResultOverride | null;
 
   /** Who is Player/Team 1 in this game (utils/sides.ts). */
   @Column({ type: "simple-json", nullable: true })

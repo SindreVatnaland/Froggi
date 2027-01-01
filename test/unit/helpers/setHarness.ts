@@ -11,6 +11,7 @@ import { ElectronSetService } from '../../../electron/services/setService';
 import { StatsDisplay } from '../../../electron/services/statsDisplay';
 import { SqliteOrm } from '../../../electron/services/sqlite/initiSqlite';
 import { SqliteGame } from '../../../electron/services/sqlite/sqliteGames';
+import { plainCode } from '../../../frontend/src/lib/utils/startgg';
 import { gameByHand, portsOnStream, settingsByHand } from '../../../frontend/src/lib/utils/gameByHand';
 
 /** Froggi's own services from "a game starts" to "the set's score", with the real database and made-up replays. */
@@ -98,7 +99,7 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 	const live = new ElectronLiveStatsStore(quiet, client as never, messages);
 	const strike = new ElectronStrikeStore(quiet, store as never, messages);
 	/** Whose Slippi code is whose on start.gg. */
-	const codes: Record<string, string> = {}, startgg = { tagOf: (code: string) => codes[code] } as never;
+	const codes: Record<string, string> = {}, startgg = { tagOf: (code: string) => codes[code], codesOfSet: () => Object.keys(codes).map(plainCode) } as never;
 	const players = new ElectronPlayersStore(quiet, client as never, messages, local as never, strike, startgg);
 	const orm = new SqliteOrm(dir, true, quiet);
 	const games = new ElectronGamesStore(quiet, client as never, messages, live, {} as never, store as never);
@@ -109,7 +110,9 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 	const settings = stub({ getReplayRootPath: () => REPLAYS, getSlippiLauncherSettings: () => ({}), getCurrentPlayerConnectCode: () => '' });
 	const me = stub({ getCurrentPlayer: async () => ({ connectCode: '', rank: {} }), setCurrentPlayerBaseData: async () => undefined });
 	const api = stub({ getPlayerWithRankStats: async (p: object) => ({ ...p, rank: {} }) });
-	const stats = new StatsDisplay(quiet, client as never, { on() {} } as never, { on() {} } as never, api, games, live, players, me, settings, stub({ checkAndResetSessionStats: async () => undefined }), messages, stub(), set, stub(), local as never, {} as never);
+	/** The Slippi Launcher's broadcasts: file → whose. */
+	const broadcasts: Record<string, string> = {}, launcher = { broadcasterOf: (file: string) => broadcasts[file], ended: (_file: string) => {} };
+	const stats = new StatsDisplay(quiet, client as never, { on() {} } as never, { on() {} } as never, api, games, live, players, me, settings, stub({ checkAndResetSessionStats: async () => undefined }), messages, stub(), set, stub(), local as never, {} as never, launcher as never);
 	await orm.initializing;
 	const files: string[] = [];
 	stats['findGameFromSettings'] = (async (s: unknown) => files.map((file) => mockReplays.get(file)).find((replay) => replay.key === keyOf(s))) as never;
@@ -117,7 +120,7 @@ export async function froggi(dir = fs.mkdtempSync(path.join(os.tmpdir(), 'froggi
 	const settled = async () => { for (let i = 0; i < 5; i++) await wait(4); };
 	await settled(); // who played last is on stream again
 	const f = {
-		dir, store, live, set, games, stats, codes, players,
+		dir, store, live, set, games, stats, codes, players, broadcasts, launcher, settings: settings as Record<string, unknown>,
 		emitNow: (topic: string, ...payload: unknown[]) => client.emit(topic, ...payload),
 		/** These replays are in the folder. */
 		found: (...list: Game[]) => files.push(...list.map((g) => g.file)),

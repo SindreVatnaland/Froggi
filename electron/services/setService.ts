@@ -15,7 +15,7 @@ import { getGameMode, getWinnerSide } from '../../frontend/src/lib/utils/gamePre
 import { orderTeams, type TeamsPlayer } from '../../frontend/src/lib/utils/teams';
 import { sidesOf, turnNamed } from '../../frontend/src/lib/utils/sides';
 import { isLabel, sidesFit } from '../../frontend/src/lib/utils/strikeSides';
-import { plainTag } from '../../frontend/src/lib/utils/startgg';
+import { plainCode, plainTag } from '../../frontend/src/lib/utils/startgg';
 import type { GameStartType, PlayerType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { MessageHandler } from './messageHandler';
 import { StartggService } from './startggService';
@@ -759,7 +759,8 @@ export class ElectronSetService {
 	}
 
 	/** The set runs, and this game is one of it: the same players, never ranked or unranked, no replay, and not while a match of
-	 *  Bingo or Iron Man is on stream (two at this computer play that offline). */
+	 *  Bingo or Iron Man is on stream (two at this computer play that offline). A broadcast can be anybody's: before the first game
+	 *  start.gg's codes say whose it is, when it has any. */
 	isPlaying(settings: GameStartType | GameStartTypeExtended): boolean {
 		const { phase, setPlayers, ruleset } = this.state;
 		if (phase === 'lobby' || phase === 'setComplete' || (settings as GameStartTypeExtended).isReplay || this.storeLiveStats.getMatch()) return false;
@@ -767,6 +768,8 @@ export class ElectronSetService {
 		const mode = getGameMode(settings);
 		if (mode === 'ranked' || mode === 'unranked') return false;
 		const players = (settings.players ?? []).filter((p) => p);
+		const codes = (settings as GameStartTypeExtended).isBroadcast && !setPlayers?.length ? this.startgg.codesOfSet() : [];
+		if (codes.length && !players.some((p) => codes.includes(plainCode(p.connectCode)))) return false;
 		return !setPlayers?.length || players.every((p) => setPlayers.some((known) => known.connectCode === p.connectCode));
 	}
 

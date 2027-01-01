@@ -242,6 +242,10 @@ export const isSetComplete = (score: number[] | undefined, bestOf: number | unde
 export const isDisconnectEnding = (gameEnd: GameEndType | null | undefined) =>
     !!gameEnd && (gameEnd.gameEndMethod === 0 || (gameEnd.gameEndMethod === 7 && (gameEnd.lrasInitiatorIndex ?? -1) < 0))
 
+/** A warm-up for sure: under 45 seconds, and hardly a hit. Somebody angry can quit a game that only looks like one (isHandwarmers). */
+export const isShortWarmup = (game: GameStats): boolean =>
+    isHandwarmers(game) && (game.lastFrame!.frame + 123) / 60 < 45 && game.postGameStats!.overall.every((player) => player.totalDamage < 50);
+
 // Inspired from this https://github.com/Sheepolution/Melee-Ghost-Streamer/blob/7c9dd6662e6c3d2850ccfc29afc805f7a9a4ecf3/app/src/compute.js#L20
 export const isHandwarmers = (gameStats: GameStats): boolean => {
     if (isNil(gameStats)) return false;

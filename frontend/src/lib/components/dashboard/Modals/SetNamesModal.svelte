@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import { electronEmitter, strikeState } from '$lib/utils/store.svelte';
+	import { canSwap } from '$lib/utils/strikeSides';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// Names of the running set — players can type their own on their phone; the host overwrites here.
@@ -36,6 +37,9 @@
 		open = false;
 	};
 
+	/** Without names and characters nothing would be seen of it. */
+	let swappable = $derived(canSwap(names, [], [], Object.values($strikeState?.characters ?? {})));
+
 	watch(() => open, (now) => {
 		if (now) fill();
 	});
@@ -47,7 +51,7 @@
 		<label class="prop"><span>Player 1</span><input class="field" bind:value={names[0]} /></label>
 		<label class="prop"><span>Player 2</span><input class="field" bind:value={names[1]} /></label>
 		<div class="dialog-actions">
-			<button class="btn swap" onclick={swap}>Swap</button>
+			<button class="btn swap" disabled={!swappable} onclick={swap}>Swap</button>
 			<button class="btn" onclick={() => (open = false)}>Cancel</button>
 			<button class="btn btn-main" onclick={save}>Save</button>
 		</div>

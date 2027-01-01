@@ -73,6 +73,8 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 
 Movement answers the person (hover, focus, something opens) or shows work that ends (loading, the AI writes, a player picks a stage). **Nothing moves by itself for ever:** one 8 px dot that pulses keeps the whole window drawing, about 40 % of a processor core in all (measured 2026-12-25 in a hidden test window; without it Froggi at rest uses close to nothing). `design.test.ts` lists the exceptions. A state that can last all day (OBS is closed) has a dot that stands still.
 
+Two things that change places ("Swap sides") slide past each other, 260 ms: `places()` and `slide` in `utils/places.svelte.ts`, without movement for who asked for none.
+
 ## Dialogs
 
 `modal/Modal.svelte` + `<div class="dialog">` (25rem, wider through `style`): `.dialog-title`, content, `.dialog-actions` (Cancel, then the main button). A question only: `ConfirmModal.svelte`. It opens in the middle, a tall one at the top edge, and once somebody has pressed something in it its top stays where it is (`stay`), so a list can get shorter or a row can open without moving away under the finger. It goes up only as far as it must to fit, never over the edge: on a phone it can be taller than its place, which ends 8rem above the bottom. Escape closes only the window on top; a control in it that uses Escape itself (a rename field) calls `preventDefault`. Settings that change what is beside them belong in a panel, not in a dialog.

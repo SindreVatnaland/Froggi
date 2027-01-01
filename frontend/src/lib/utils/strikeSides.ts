@@ -23,7 +23,8 @@ export function sidesFit(
 	});
 	const byName = found.length && found.every((fits) => fits === found[0]) ? found[0] : null;
 	if (byName !== null || set.phase !== 'playing') return byName;
-	const team = (...characters: (number | null | undefined)[]) => characters.filter((c) => c != null).sort().join();
+	// Who picks Sheik can start the game as Zelda, and the other way round.
+	const team = (...characters: (number | null | undefined)[]) => characters.filter((c) => c != null).map((c) => (c === 19 ? 18 : c)).sort().join();
 	return compare(
 		team(set.characters.p1, set.partnerCharacters?.p1),
 		team(set.characters.p2, set.partnerCharacters?.p2),
@@ -34,6 +35,14 @@ export function sidesFit(
 
 /** Nobody typed it: that is what the side is called. */
 export const isLabel = (name: string) => /^(Player|Team|Port) \d$/.test(name);
+
+/** "Swap sides" would turn something people see: a name, a player, a character picked on a phone, a game. Else a press would show nothing, and turn whoever plays next. */
+export const canSwap = (
+	names: (string | undefined)[],
+	players: ({ connectCode?: string; displayName?: string; characterId?: number | null } | null | undefined)[] = [],
+	games: unknown[] = [],
+	picked: (number | null | undefined)[] = [],
+) => games.length > 0 || [...names, ...players.map((p) => p?.displayName)].some((name) => name && !isLabel(name)) || players.some((p) => p?.connectCode || p?.characterId != null) || picked.some((id) => id != null);
 
 /** Every result is about a person: a game or the host showed who sits where, or the host said all winners by name. */
 export const winnersKnown = ({ sidesSure, games }: Pick<StrikeState, 'sidesSure' | 'games'>) => !!sidesSure || games.every((game) => game.warmup || !!game.byName);

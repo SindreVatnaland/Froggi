@@ -1,6 +1,6 @@
 ---
 paths:
-  - "electron/services/startggService.ts"
+  - "electron/services/{startggService,launcherSpectate}.ts"
   - "electron/services/mcp/tools/setResults.ts"
   - "frontend/src/lib/utils/{startgg,strikeSides,tournament,gameByHand}.ts"
   - "frontend/src/lib/models/types/startgg.ts"
@@ -11,7 +11,7 @@ paths:
   - "frontend/src/lib/components/obs/overlays/selector/**/Startgg*.svelte"
   - "demo-overlays/{Tournament,Top8}.json"
   - "scripts/gen-{tournament,top8}-demo.py"
-  - "test/unit/{startgg,tournament,correctSet}.test.ts"
+  - "test/unit/{startgg,tournament,correctSet,launcherSpectate}.test.ts"
 ---
 
 # start.gg on the Tournament dashboard
@@ -22,7 +22,7 @@ paths:
 
 **The token** is a password for the account: encrypted with `safeStorage` (`startgg.key`), never in the state, the log, the MCP server or on a phone. `StartggConnect` / `StartggDisconnect` are `HOST_ONLY_TOPICS`. A computer that can't encrypt keeps it until Froggi closes. start.gg shows it once: picture at the bottom left → Developer Settings → Personal Access Tokens → Create new token → name → Save (user, 2026-12-23: these steps are in the dialog).
 
-**Asking:** start.gg allows 80 requests a minute and 1,000 objects in one answer. One request at a time (`now`), every 10 s for the next sets, and only while a dashboard on screen says so (`StartggLook`, every 30 s; one of the `PASSIVE_TOPICS`, or each would send everything again), every 30 s for the set that is played, every 2 minutes for the account, stations and streams (`readAt`), every 10 minutes for the Slippi codes, every minute for the standings (up to 3 hours after the dashboard was closed), 1 s after a new game, a minute's break after "rate limit". What is only good to have (codes, standings, earlier sets) goes through `besides`: its errors are not shown. `busy` + `timer`: a look that comes in meanwhile never starts another round (the card once answered every news with a new look: 89,999 requests in a minute in the test).
+**Asking:** start.gg allows 80 requests a minute and 1,000 objects in one answer. One request at a time (`now`), every 10 s for the next sets (`pace`), and only while a dashboard on screen says so (`StartggLook`, every 30 s; one of the `PASSIVE_TOPICS`, or each would send everything again), every 10 s for the set that is played too (user, 2026-12-30), 30 s while no dashboard is open and for 10 minutes after "rate limit" (`SLOW_MS`; then the next sets as well), every 2 minutes for the account, stations and streams (`readAt`), every 10 minutes for the Slippi codes, every minute for the standings (up to 3 hours after the dashboard was closed), 1 s after a new game, a minute's break after "rate limit". What is only good to have (codes, standings, earlier sets) goes through `besides`: its errors are not shown. `busy` + `timer`: a look that comes in meanwhile never starts another round (the card once answered every news with a new look: 89,999 requests in a minute in the test).
 
 **A set** (`link` = the set, how many games were sent, done or not):
 - `start` → `ResetSet` (always new phone links), then `StartSet` with names, round, best of (start.gg can leave it open: the card asks after the click); `keepUp` then marks it as started. Froggi doesn't wait for the answer.
@@ -32,6 +32,10 @@ paths:
 - **Sides:** a set's names follow start.gg (entrant 1 = link 1), Froggi's sides follow the ports. `sidesSwapped` maps between them (`entrantOf`), `sidesSure` says that it is proven: Slippi's names online, the characters picked on the phones offline (`sidesFit`), or the host's answer to the question in the box (`StrikePeople(swapped)`, said absolutely: two devices or a double click change nothing twice). It asks for what only a person knows (user, 2026-12-24): the ports tell which character won, so "Fox won game 1. Who played Fox?", in doubles "Fox and Marth won game 1. Which team is that?", and "Who won game 1?" only when both sides played the same (`askWho`). Never guess to save the question, a wrong result is public: one of two picks that fits, in-game name tags (shared for their rumble), the connected account or the seat of the last set prove nothing. Said before the first game it is `'offline'`: at one setup it holds unless the picks say otherwise, online the first game drops it (Slippi gives the ports), and the names or the question decide. The set keeps its entrants in the order it started with, whatever order start.gg answers in (`current`). Games go out when `winnersKnown(state)`: the sides are sure, or the host said every winner by name (`byName`). The card asks about the first game nobody named, also when a later one would be easier: the question stays the same under the host's finger. A winner the host named at End match goes out without the games.
 - `unsent()` compares the whole list with what was sent (`sentGames`; null = nobody knows, after a restart or a second start), so a changed or deleted game goes out again. `gameData` is always the complete list: it replaces start.gg's. An empty one changes nothing there, so when the last game is taken away the match is reset, but only when Froggi had sent the games: online, the players report their own. The stocks of a game added by hand go along from two up; one is what a click on the winner gives (`setSlotResult`).
 - `deliver` asks start.gg first: a set that is done there is never overwritten (only a correction does that), other players in it = nothing is sent. A pool that begins gives its sets new ids: `findAgain` looks for the same two in the same round.
+
+**Broadcasts (`launcherSpectate.ts`, `launcherSpectate.test.ts`; user, January 2027):** the Slippi Launcher's Spectate Remote Control, a WebSocket on 127.0.0.1:49809 (`spectateRemoteControlPort` in the launcher's settings), protocol `spectate-protocol`. It is only there after "Start Server" on the launcher's Spectate page, and lets in ONE program: Froggi connects only while an online event is looked at or a set runs (`askLauncher` → `want`), and says nothing when it isn't there.
+- Messages: `list-broadcasts-request` (asked every 10 s, the launcher doesn't tell by itself), `spectate-broadcast-request {broadcastId, dolphinId?}` (the same dolphinId = the same window), events `new-file-event`, `game-end-event`, `dolphin-closed-event`. A broadcast's `name` is the connect code.
+- `broadcastsOf` finds a set's players by the code they linked on start.gg, by the tag only for somebody without one. `StartggState.broadcasts` marks the sets ("Broadcasting"), `spectate` is the running set: 'waiting' opens by itself when it comes, 'closed' = the person closed Dolphin, and only "Open again" (`StartggWatch`) opens it. null when the host plays the set, its games come in another way, the event isn't online or the launcher is away.
 
 **Correcting a result (user, 2026-12-23):** by hand ("Correct result" on a finished match, "DQ a player" on an open one) or by an AI, both through `correct(id, result)`: it goes into the same `results` queue as "Send result", so it survives a restart and a start.gg that isn't there.
 - A finished set takes no second result: `takeAway` (`resetSet`, never with `resetDependentSets`: matches that were played already stay) and then `reportBracketSet`, with the games when Froggi's own add up to it (`gamesOf`), else with the score. "Nobody yet" stops after the first step.

@@ -54,6 +54,15 @@ describe('Discord status', () => {
 		expect(a.timestamps.end).toBeGreaterThan(Date.now());
 	});
 
+	it("somebody else's game through a broadcast isn't one the person plays", async () => {
+		const { now, game, tell } = start();
+		const menu = (await tell('GameScore')).details;
+		const settings = { gameStartId: 'b', stageId: 31, isBroadcast: true };
+		Object.assign(now, { playing: settings, settings, scene: LiveStatsScene.InGame });
+		expect((await tell('GameSettings', settings)).details).toBe(menu);
+		expect((await game()).details).toBe('Ranked, game 2');
+	});
+
 	it('a set on the Dashboard: its names and round, not while another match is on stream', async () => {
 		const { now, game, over, tell } = start();
 		now.players = [player(0, 0, '', 'Nova'), player(1, 12, '', 'Kite')];

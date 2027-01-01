@@ -358,7 +358,8 @@ export class ElectronGamesStore {
 	/** Host override of a game's result (winner side or null = doesn't count) with a note; null clears it. */
 	private setGameResult(games: GameStats[], list: string, index: number, override: GameStats['resultOverride']) {
 		if (!games[index]) return;
-		games[index].resultOverride = override ?? null;
+		const { ask, was = ask } = games[index].resultOverride ?? {}; // nobody knew who gets this point
+		games[index].resultOverride = was ? (override ? { ...override, was } : { winnerSlot: null, note: '', ask: was }) : override ?? null;
 		return this.updateGames(list, games);
 	}
 
