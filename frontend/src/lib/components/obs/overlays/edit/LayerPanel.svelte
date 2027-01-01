@@ -123,6 +123,7 @@
 					<button onclick={() => rename(layer)}>Rename</button>
 					<button disabled={i === 0} onclick={() => move(i, -1)}>Move up</button>
 					<button disabled={i === layers.length - 1} onclick={() => move(i, 1)}>Move down</button>
+					<button disabled={!layer.items?.length} onclick={() => select(i, layer.items[0].id, layer.items.slice(1).map(({ id }) => id))}>Select all</button>
 					<button disabled={!$overlayClips.length} onclick={() => onpaste?.(i)}>Paste</button>
 					<button onclick={() => duplicateLayer(overlay.id, $statsScene, i)}>Duplicate</button>
 					<button

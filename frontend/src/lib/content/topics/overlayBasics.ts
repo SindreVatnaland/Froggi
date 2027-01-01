@@ -238,7 +238,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				text: 'What is where (Stream → Overlays → your overlay → Edit):',
 				items: [
 					'Top: back to Overlays, the overlay\'s name, Undo, Redo, Export (a .froggi file) and Add to OBS.',
-					'Left, Layers: "New layer", and per layer an eye that shows or hides it while you edit, its name, a menu (Move up, Move down, Paste, Duplicate, Delete) and its elements as a list. "Add element" at the bottom puts the element you choose on the canvas at once; its search finds an element by name, the closest first.',
+					'Left, Layers: "New layer", and per layer an eye that shows or hides it while you edit, its name, a menu (Move up, Move down, Select all, Paste, Duplicate, Delete) and its elements as a list. "Add element" at the bottom puts the element you choose on the canvas at once; its search finds an element by name, the closest first.',
 					'"Only this layer" above the layers: the canvas shows the selected layer alone, and only its elements can be clicked. It follows what you select, here or in the list.',
 					'"Live preview": a small window with the whole overlay as viewers see it, while a sample game is played behind it (Singles or Doubles, with made-up players). Every change is in it at once. Its buttons go to a moment: Start, Stock lost, Last stock, Game end (the last five seconds, then Post game and Post set), Rank up and Rank down. A click on a scene\'s tab goes to that scene. Move it by its title, fold it away with its arrow, and "Live preview" under the canvas brings it back. The sample game is only in there: never in OBS, on other devices, in flows or in your statistics.',
 					'Middle: the scenes as tabs (a dot = the scene has elements), and the canvas with all layers. Under it: "Run replay" plays your latest replay through all of Froggi, as if it was live: every overlay, the scenes and OBS follow, "Background" puts a game picture or your own behind it, only while you edit, and "Open on another screen".',
@@ -259,9 +259,11 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				text: 'On the canvas:',
 				items: [
 					'Click an element to select it, drag it to move it, pull its corner to resize it.',
-					'Shift + click selects several, here or in the list, and Ctrl or Cmd + A all on the layer. They are moved, copied and deleted together.',
+					'Select several: press on an empty place, on the canvas or beside it, and pull a frame. Everything it touches on the selected layer is selected when you let go, and it shows while you pull. Shift + click adds or takes away one, here or in the list, Shift with the frame adds to what was selected, and Ctrl or Cmd + A takes the whole layer ("Select all" in the layer\'s menu too).',
+					'Drag one of several and all move, with the same distances, and they stop together at the edge. Escape while you hold them puts them back. An element that comes onto another one of its layer goes on a layer above when you let go, one or several: it has a dashed line and the words say so before.',
+					'With several selected the right side shows how many, Align (left, center, right, top, middle, bottom), Equal gaps (from three on), Move to layer, Cut, Copy, Duplicate and Delete. A button that would put them on top of each other on one layer is off. Duplicate keeps how they stand. Each is one Undo.',
 					'Ctrl or Cmd + C copies, X cuts, V pastes: on the selected layer, in another scene, or in another overlay. What you paste stands in the same spot, on a free layer if something is there, with its pictures and fonts. Ctrl or Cmd + D makes a duplicate beside it.',
-					'Right click: Cut, Copy, Paste, Move to layer, Duplicate, Delete. "Paste earlier…" has the last ten things you cut or copied, with a picture, also after a restart.',
+					'Right click: Cut, Copy, Paste, Move to layer, Duplicate, Delete. "Paste earlier" has the last ten things you cut or copied, with a picture, also after a restart.',
 					'Elements of Froggi\'s examples can be copied into your own overlays.',
 					'Arrow keys move it by one step, Shift + arrow keys resize it, Delete removes it, Esc lets go of it.',
 					'Ctrl or Cmd + Z undoes, with Shift it redoes.',

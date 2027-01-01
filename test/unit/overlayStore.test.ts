@@ -70,7 +70,7 @@ describe('changes from the editor', () => {
 		send(scene);
 		scene.layers[0].items[0][COL].x = 100;
 		send(scene);
-		client.emit('SceneItemDuplicate', id, LIVE, 0, 'elogo0001');
+		client.emit('SceneItemDuplicate', id, LIVE, ['elogo0001']);
 		client.emit('LayerNew', id, LIVE, scene.id, 1);
 		client.emit('LayerDuplicate', id, LIVE, 0);
 		client.emit('OverlayDuplicate', id);
@@ -154,6 +154,42 @@ describe('changes from the editor', () => {
 		send(scene);
 		expect((await stored()).layers.slice(0, 2).map((layer) => layer.items.map((i) => [i.id, i[COL].x]))).toEqual([[['eb0000001', 10]], [['ea0000001', 0]]]);
 		expect(messages.filter(([topic]) => topic === 'Notification')).toEqual([]);
+	});
+
+	it('several are duplicated as they stand to each other and to their layers, in one step', async () => {
+		const { id, client, stored, element, send } = await froggi();
+		const scene = await stored(), at = (name: string, x: number, y: number, size = {}) => { const item = element(name, x); Object.assign(item[COL], { y, ...size }); return item; };
+		scene.layers = [{ ...scene.layers[0], id: undefined, items: [at('eabove001', 110, 60)] }, { ...scene.layers[0], index: 1, items: [at('eone00001', 100, 50, { w: 40, h: 40 }), at('etwo00001', 160, 70), at('eother001', 0, 0, { w: 512, h: 40 })] }] as never;
+		send(scene);
+		const before = await stored(), ids = ['eabove001', 'eone00001', 'etwo00001'], known = new Set(before.layers.flatMap((layer) => layer.items.map((item) => item.id)));
+		client.emit('SceneItemDuplicate', id, LIVE, ids);
+		const copies = (await stored()).layers.map((layer) => layer.items.filter((item) => !known.has(item.id)).map(({ [COL]: { x, y, w, h } }) => [x, y, w, h]));
+		expect(copies).toEqual([[[10, 50, 20, 20]], [[0, 40, 40, 40], [60, 60, 20, 20]]]);
+		client.emit('OverlayUndo', id, LIVE);
+		expect((await stored()).layers.map((layer) => layer.items.map((item) => item.id))).toEqual(before.layers.map((layer) => layer.items.map((item) => item.id)));
+	});
+
+	it('seventy dragged onto seventy others go on a layer above, all of them', async () => {
+		const { stored, element, send, messages } = await froggi();
+		const scene = await stored(), at = (name: string, i: number, y: number) => { const item = element(name + i, (i % 10) * 20); Object.assign(item[COL], { y: y + Math.floor(i / 10) * 10, w: 16, h: 8 }); return item; };
+		scene.layers[0].items = [...Array.from({ length: 70 }, (_, i) => at('elow', i, 0)), ...Array.from({ length: 70 }, (_, i) => at('emoved', i, 100))];
+		send(scene);
+		const now = await stored();
+		now.layers[0].items.forEach((item) => { if (item.id.startsWith('emoved')) item[COL].y -= 100; });
+		send(now);
+		expect([(await stored()).layers.map((layer) => layer.items.length), messages.filter(([topic]) => topic === 'Notification')]).toEqual([[70, 70], []]);
+	});
+
+	it('no room for them all: the copies lie a little beside, on a layer above, also in the corner', async () => {
+		const { id, client, stored, element, send } = await froggi();
+		const scene = await stored(), all = element('ewide0001', 12), corner = element('ecorner01', 492);
+		Object.assign(all[COL], { y: 8, w: 480, h: 200 });
+		Object.assign(corner[COL], { y: 268 });
+		scene.layers[0].items = [all, corner];
+		send(scene);
+		client.emit('SceneItemDuplicate', id, LIVE, ['ewide0001', 'ecorner01']);
+		const after = await stored();
+		expect(after.layers.map((layer) => layer.items.map(({ [COL]: { x, y } }) => [x, y]))).toEqual([[[4, 0], [484, 260]], [[12, 8], [492, 268]]]);
 	});
 
 	it('an example that comes with Froggi stays, whatever anybody sends; an old one that was deleted can come back', async () => {
@@ -244,7 +280,7 @@ describe('the files of an overlay', () => {
 		[`${kebab}.png`, `${kebab}-media.mp4`, `${kebab}-rock.png`].forEach((name) => file(name));
 		scene.layers[0].items = [from];
 		send(scene);
-		client.emit('SceneItemDuplicate', id, LIVE, 0, from.id);
+		client.emit('SceneItemDuplicate', id, LIVE, [from.id]);
 		const copy = (await stored()).layers[0].items.find((i) => i.id !== from.id)!, own = kebabCase(copy.id);
 		expect(copy.data).toMatchObject({ image: { name: `${own}.png` }, video: { file: `${own}-media.mp4` }, font: { family: copy.id, src: `${own}.ttf` }, rpsIcons: { rock: `${own}-rock.png` } });
 		expect(files()).toEqual([`${kebab}-c0before.png`, `${kebab}.png`, `${kebab}-media.mp4`, `${kebab}-rock.png`, `${own}.png`, `${own}-media.mp4`, `${own}-rock.png`].sort());

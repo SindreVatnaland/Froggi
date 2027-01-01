@@ -129,6 +129,49 @@ describe('A game that was cut short', () => {
 		await f.play(cut(1, 0, { leaving: [0] }), cut(2, 1, {}, 8));
 		expect([f.score(), await asked(f)]).toEqual([[1, 1], [null, null]]);
 	});
+	/** Left after some seconds with all stocks: `angry` = after some hits, so it only looks like a warm-up. */
+	const early = (n: number, angry: boolean, stage = 31) => {
+		const g = online(1, n, { stage, end: 'warmup' }), stats = g.replay.getStats(), last = g.replay.getLatestFrame();
+		if (angry) stats.overall[0].totalDamage = 60;
+		if (angry) last.frame = 2000;
+		g.replay.getStats = () => stats;
+		g.replay.getLatestFrame = () => last;
+		mockTails.set(g.file, { stalled: false, leaving: [1] });
+		return g;
+	};
+	const why = async (f: Froggi) => (await f.games.getRecentGames()).map(({ resultOverride: r }) => r && { winnerSlot: r.winnerSlot, ...(r.ask && { ask: r.ask }), ...(r.quit && { quit: r.quit }) });
+	it('who quits in the second game loses it, before the first stock and with the score level', async () => {
+		const f = await host();
+		await f.play(online(2, 1), early(2, true, 8));
+		expect([f.score(), await why(f)]).toEqual([[1, 1], [null, { winnerSlot: 0, quit: true }]]);
+		const even = cut(3, 0, { leaving: [0] }, 3), last = even.replay.getLatestFrame();
+		Object.values(last.players).forEach((p: any) => (p.post.percent = 40));
+		await f.play(even);
+		expect([f.score(), (await why(f))[2]]).toEqual([[1, 2], { winnerSlot: 1, quit: true }]);
+	});
+	it('in the first game that looks like a warm-up too, so the host is asked. Without that look it counts', async () => {
+		const f = await host();
+		await f.play(early(1, true));
+		expect([f.score(), await why(f)]).toEqual([[0, 0], [{ winnerSlot: null, ask: 'left' }]]);
+		const g = await host();
+		await g.play(cut(1, 1, { leaving: [1] }));
+		expect([g.score(), await why(g)]).toEqual([[1, 0], [{ winnerSlot: 0, quit: true }]]);
+	});
+	it('a short warm-up counts for nobody, also later in the set', async () => {
+		const f = await host();
+		await f.play(online(1, 1), early(2, false, 8));
+		expect([f.score(), await why(f)]).toEqual([[1, 0], [null, null]]);
+	});
+	it('the host changes who won after somebody quit, and takes it back. Swapped sides take the point along', async () => {
+		const f = await host();
+		await f.play(online(2, 1), early(2, true, 8));
+		await f.emit('RecentGamesSetResult', 1, { winnerSlot: 1, note: 'by mistake' });
+		expect([f.score(), (await why(f))[1]]).toEqual([[0, 2], { winnerSlot: 1 }]);
+		await f.emit('RecentGamesSetResult', 1, null);
+		expect([f.score(), (await why(f))[1]]).toEqual([[1, 1], { winnerSlot: 0, quit: true }]);
+		await f.emit('SwapSides', 'sides');
+		expect([f.score(), (await why(f))[1]]).toEqual([[1, 1], { winnerSlot: 1, quit: true }]);
+	});
 	it('the other game was closed, or the host quit: nobody knows', async () => {
 		const f = await host();
 		await f.play(cut(1, 0));

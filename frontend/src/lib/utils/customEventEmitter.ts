@@ -224,7 +224,7 @@ export interface MessageEvents {
 	OverlayDuplicate: (overlayId: string) => void;
 	OverlayUpdate: (overlay: Overlay) => void;
 	OverlayUpload: () => void;
-	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
+	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[]) => void;
 	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
 	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
 	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;

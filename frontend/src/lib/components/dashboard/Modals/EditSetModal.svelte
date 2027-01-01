@@ -106,14 +106,14 @@
 						<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
 						<span class="grow">
 							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side !== undefined ? `${names[side]} won` : kind === 'tie' ? 'Tie' : game.resultOverride?.ask ? 'No winner yet' : "Doesn't count"}</b>
-							<span class="note">Game {i + 1}{kind === 'tiebreaker' ? ', tiebreaker' : ''}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}</span>
+							<span class="note">Game {i + 1}{kind === 'tiebreaker' ? ', tiebreaker' : ''}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}{game.resultOverride?.quit ? `, ${names[game.resultOverride.winnerSlot === 0 ? 1 : 0]} left` : ''}</span>
 						</span>
 						<span class="actions">
 							<button class="btn" aria-expanded={overrideIndex === i} onclick={() => openOverride(i)}>Edit</button>
 							<button class="btn" onclick={() => deleteGame(i)}>Delete</button>
 						</span>
 					</div>
-					{#if game.resultOverride && !game.resultOverride.ask}
+					{#if game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit}
 						<p class="note">
 							Changed: {game.resultOverride.note}
 							<button class="underline" onclick={() => clearOverride(i)}>{game.resultOverride.was ? 'Take it back' : "Use the game's result"}</button>

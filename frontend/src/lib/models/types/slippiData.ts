@@ -107,8 +107,8 @@ export interface ReplaySummary {
 }
 
 /** `ask` = cut short, and only the host knows who gets the point: nobody has it until they say so ('lost' = the connection).
- *  `was` = that question, answered: taking the answer back asks again, what Slippi wrote is no result. */
-export type ResultOverride = { winnerSlot: 0 | 1 | null; note: string; ask?: 'lost' | 'left'; was?: 'lost' | 'left' };
+ *  `quit` = Froggi is sure who left (the loser), nobody was asked. `was` = what it was before the host changed it: taking that back brings it again. */
+export type ResultOverride = { winnerSlot: 0 | 1 | null; note: string; ask?: 'lost' | 'left'; quit?: true; was?: 'lost' | 'left' | 'quit' };
 
 export interface GameStats {
     gameEnd: GameEndType;

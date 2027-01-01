@@ -368,10 +368,10 @@
 			{@const win = gameWinnerSlot($recentGames, i)}
 			{@const kind = gameKind($recentGames, i)}
 			{@const [first, second] = sidesOf(game).map(([player]) => player)}
-			<button class="row game" title={game.resultOverride && !game.resultOverride.ask ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
-				<span class="note">Game {i + 1}{kind ? `, ${kind}` : ''}{game.isMock ? ', added by hand' : ''}</span>
+			<button class="row game" title={game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
+				<span class="note">Game {i + 1}{kind ? `, ${kind}` : ''}{game.isMock ? ', added by hand' : ''}{game.resultOverride?.quit ? `, ${game.resultOverride.winnerSlot === 0 ? p2Name : p1Name} left` : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
-				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride?.ask ? ' (no winner yet)' : game.resultOverride ? ' (changed)' : ''}</span>
+				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride?.ask ? ' (no winner yet)' : game.resultOverride && !game.resultOverride.quit ? ' (changed)' : ''}</span>
 				<img class:lost={win !== 1} src="/image/characters/{second?.characterId ?? 0}/{second?.characterColor ?? 0}/stock.png" alt={win === 1 ? `${p2Name} won` : ''} />
 			</button>
 		{/each}

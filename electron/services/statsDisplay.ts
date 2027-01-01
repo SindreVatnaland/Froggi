@@ -51,7 +51,7 @@ import { ElectronSessionStore } from './store/storeSession';
 import { retryFunctionAsync } from './../utils/retryHelper';
 import { predictNewRating } from './../utils/rankPrediction';
 import { getPlayerRank, SETS_FOR_A_RANK } from '../../frontend/src/lib/utils/playerRankHelper';
-import { didPlayerWin, getGameMode, getGameScore, getWinnerSide, hasGameBombRain, isDisconnectEnding, isSetComplete, isShortWarmup } from '../../frontend/src/lib/utils/gamePredicates';
+import { didPlayerWin, getGameMode, getGameScore, getWinnerSide, hasGameBombRain, isDisconnectEnding, isHandwarmers, isSetComplete, isShortWarmup, quitResult } from '../../frontend/src/lib/utils/gamePredicates';
 import { canSwap } from '../../frontend/src/lib/utils/strikeSides';
 import { decideSides, shownPlayers, sidesOf, turned } from '../../frontend/src/lib/utils/sides';
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
@@ -275,8 +275,8 @@ export class StatsDisplay {
 		await this.handleGameEnd({ gameEndMethod: GameEndMethod.NO_CONTEST, lrasInitiatorIndex: -1, placements: [] }, this.storeLiveStats.getGameFrame() ?? null, playing!);
 	}
 
-	/** An online game of the host's set was cut short, and nobody can know who gets the point: the host is asked, and the score waits.
-	 *  Who quits loses. A lost connection looks the same as quitting to Slippi, and a salty quitter's game can look like a warm-up. */
+	/** An online game of the host's set was cut short. Who quits loses, also before the first stock and when it stands even (user, 2027-01-01).
+	 *  A lost connection looks the same as quitting to Slippi, and a set can begin with a warm-up: then the host is asked, and the score waits. */
 	private async openResult(game: GameStats, live: GameStartTypeExtended, list: string): Promise<GameStats['resultOverride']> {
 		const players = (game.settings?.players ?? []).filter((p) => p), file = game.replayPath && path.resolve(this.storeSettings.getReplayRootPath() ?? '', game.replayPath);
 		if (!players.length || players.some((p) => !p.connectCode)) return null;
@@ -286,7 +286,14 @@ export class StatsDisplay {
 		if (!how || isShortWarmup(game)) return null;
 		// Without a network this computer is the one that was gone: Slippi wrote the right one.
 		const sure = how === 'left' || (recorder !== undefined && !live.isBroadcast && recorder === game.gameEnd.lrasInitiatorIndex && net?.isOnline?.() === false);
-		if (sure && getWinnerSide({ ...game, sides: this.storeGames.getSides(list) }) !== undefined) return null;
+		const seated = { ...game, sides: this.storeGames.getSides(list) };
+		if (sure && game.settings!.isTeams && getWinnerSide(seated) !== undefined) return null;
+		if (sure && !game.settings!.isTeams) {
+			const games = await this.storeGames.getGames(list);
+			const isFirst = games.every((g) => isHandwarmers(g) && getWinnerSide(g, games) === undefined);
+			const result = quitResult(seated);
+			if (result.winnerSlot !== null && !(isFirst && isHandwarmers(game))) return result;
+		}
 		this.log.info(`Who gets the point of this game? (${how})`);
 		return { winnerSlot: null, note: '', ask: how === 'lost' ? 'lost' : 'left' };
 	}

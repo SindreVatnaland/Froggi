@@ -1,5 +1,5 @@
 import { STAGE_DATA, Stage } from "../../lib/models/constants/stageData";
-import type { GameStartMode, GameStats, Player, PlayerFrameType } from "../../lib/models/types/slippiData";
+import type { GameStartMode, GameStats, Player, PlayerFrameType, ResultOverride } from "../../lib/models/types/slippiData";
 import type { GameEndType, GameStartType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { isNil } from "lodash";
 import { getTeamWinnerIndex, isTeamsTie } from "./teams";
@@ -112,6 +112,12 @@ export const isSettledByTiebreaker = (game: GameStats | undefined, setGames: (Ga
         const o = other?.settings?.matchInfo;
         return !!o && o.sessionId === info.sessionId && o.gameNumber === info.gameNumber && (o.tiebreakerNumber ?? 0) > (info.tiebreakerNumber ?? 0);
     });
+}
+
+/** Who left loses, however the game stood (singles). */
+export const quitResult = (game: GameStats): ResultOverride => {
+    const left = getPlayerSlot(game, game.gameEnd.lrasInitiatorIndex ?? undefined);
+    return { winnerSlot: left === undefined ? null : left === 0 ? 1 : 0, note: '', quit: true };
 }
 
 /** The side that won a game of a set: what the host said, else what the game shows. undefined = it doesn't count.

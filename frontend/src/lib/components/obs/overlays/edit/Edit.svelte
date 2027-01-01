@@ -7,6 +7,7 @@
 	import ElementPanel from './ElementPanel.svelte';
 	import EmbedModal from './EmbedModal.svelte';
 	import LayerPanel from './LayerPanel.svelte';
+	import ManyPanel from './ManyPanel.svelte';
 	import LiveWindow, { keepLive, livePlace } from './LiveWindow.svelte';
 	import PreviewModal from './PreviewModal.svelte';
 	import ScenePanel from './ScenePanel.svelte';
@@ -23,10 +24,11 @@
 	import { SCENE_NAMES } from '$lib/utils/flowProblems';
 	import { offText } from '$lib/utils/overlayAssets';
 	import { elementName } from '$lib/utils/elementKind';
+	import { toLayer, type Boxes } from '$lib/utils/arrange';
 	import { stepInside } from '$lib/utils/grid';
 	import { editorPath } from '$lib/utils/overlayPath';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
-	import type { GridContentItem, Layer } from '$lib/models/types/overlay';
+	import type { GridContentItem } from '$lib/models/types/overlay';
 	import { clamp, isEqual, pick } from 'lodash';
 	import { MonitorSmartphone, PanelLeft, PanelRight, Redo2, Undo2 } from 'lucide-svelte';
 	import { onDestroy, onMount, setContext } from 'svelte';
@@ -95,9 +97,18 @@
 	const duplicate = () => {
 		if (!item || fixed) return;
 		saveNow(); // Froggi copies what it has saved
-		scene.layers.forEach((layer, i) => { for (const { id } of layer.items) if (chosen.includes(id)) $electronEmitter.emit('SceneItemDuplicate', overlayId, $statsScene, i, id); });
+		awaitNew();
+		$electronEmitter.emit('SceneItemDuplicate', overlayId, $statsScene, $state.snapshot(chosen));
 	};
-	/** What the scene had before something was pasted: what is new is selected as soon as it is there. */
+	/** Several lined up. One that comes onto another element goes on a layer above, as when it is dragged there. */
+	const arrange = (boxes: Boxes) => {
+		if (fixed) return;
+		saveNow();
+		changeLayers(overlayId, $statsScene, (layer) => (layer.items.some((at) => boxes[at.id]) ? { ...layer, items: layer.items.map((at) => (boxes[at.id] ? { ...at, [COL]: { ...at[COL], ...boxes[at.id] } } : at)) } : layer));
+		saveScene();
+	};
+	/** What the scene had before something was pasted or duplicated: what is new is selected as soon as it is there. */
+	const awaitNew = () => (before = { live: $statsScene, ids: itemsOf($statsScene).map((i) => i.id), at: Date.now() });
 	let before: { live: LiveStatsScene; ids: string[]; at: number } | undefined;
 	const copyItems = (cut: boolean) => {
 		if (!item || (cut && fixed)) return;
@@ -114,7 +125,7 @@
 		if (fixed) return;
 		if (!$overlayClips.length) return void notifications.info('Copy an element first.', 3000);
 		saveNow();
-		before = { live: $statsScene, ids: itemsOf($statsScene).map((i) => i.id), at: Date.now() };
+		awaitNew();
 		$electronEmitter.emit('OverlayPaste', overlayId, $statsScene, at, clipId);
 	};
 	const remove = () => {
@@ -127,16 +138,10 @@
 
 	let menu: { x: number; y: number } | undefined = $state();
 	const openMenu = (e: MouseEvent) => { if (!fixed || item) menu = { x: e.clientX, y: e.clientY }; };
-	/** It keeps its place, on another layer. A new one lies right above the one it was on. */
 	const moveTo = (to: number | 'new') => {
 		if (!item || fixed) return;
 		saveNow();
-		const moved = item, from = layerIndex;
-		changeScene(overlayId, $statsScene, ({ layers }) => {
-			const rest = layers.map((l, i) => (i === from ? { ...l, items: l.items.filter((at) => at.id !== moved.id) } : l));
-			if (to === 'new') return { layers: [...rest.slice(0, from), { id: undefined, index: from, items: [moved], preview: true, title: undefined } as unknown as Layer, ...rest.slice(from)] };
-			return { layers: rest.map((l, i) => (i === to ? { ...l, items: [...l.items, moved] } : l)) };
-		});
+		changeScene(overlayId, $statsScene, ({ layers }) => ({ layers: toLayer(layers, chosen, to) }));
 		saveScene();
 	};
 
@@ -197,7 +202,7 @@
 			const box = item[COL];
 			place(e.shiftKey && chosen.length < 2 ? (x ? { w: box.w + x } : { h: box.h + y }) : x ? { x: box.x + x } : { y: box.y + y });
 		} else if (item && (key === 'delete' || key === 'backspace')) remove();
-		else if (item && key === 'escape') select(layerIndex);
+		else if (item && key === 'escape' && !document.querySelector('.menu')) select(layerIndex); // an open menu closes first
 		else return;
 		e.preventDefault();
 	}
@@ -238,6 +243,7 @@
 	};
 
 	// The largest canvas of the overlay's shape that fits, beside or above the live preview as long as that stands in its own place.
+	let board: BoardEdit | undefined = $state();
 	let areaWidth = $state(0);
 	let areaHeight = $state(0);
 	let live = $state.raw(livePlace());
@@ -259,6 +265,7 @@
 	/** All that are selected, `item` first. As one text: a new version of the scene is no other choice. */
 	let chosenIds = $derived(item ? [item.id, ...($currentOverlayEditor?.also ?? []).filter((id) => scene?.layers.some((l) => l.items.some((i) => i.id === id)))].join(' ') : '');
 	let chosen = $derived(chosenIds ? chosenIds.split(' ') : []);
+	let boxes = $derived(Object.fromEntries((scene?.layers ?? []).flatMap((l) => l.items).filter((i) => chosen.includes(i.id)).map((i) => [i.id, boxOf(i)])));
 	let warnings = $derived(sceneWarnings(scene, flowVideoKeys($flows)));
 	// Froggi's examples can be looked at, not changed. A copy opens by itself as soon as it is there.
 	let fixed = $derived(!!overlay.isDemo);
@@ -329,9 +336,10 @@
 				</div>
 				<button class="fold" title={panels.right ? 'Hide the settings' : 'Show the settings'} aria-label="Settings" aria-pressed={panels.right} onclick={() => fold('right')}><PanelRight size={16} /></button>
 			</div>
-			<div class="stage" style={!docked ? '' : above >= beside ? `padding-bottom:${liveRoom}px` : `padding-right:${liveWidth + 12}px`} bind:clientWidth={areaWidth} bind:clientHeight={areaHeight}>
+			<!-- svelte-ignore a11y_no_static_element_interactions: a frame can begin beside the canvas too -->
+			<div class="stage" style={!docked ? '' : above >= beside ? `padding-bottom:${liveRoom}px` : `padding-right:${liveWidth + 12}px`} bind:clientWidth={areaWidth} bind:clientHeight={areaHeight} onpointerdown={(e) => e.target === e.currentTarget && board?.press(e)}>
 				{#if width > 0 && height > 0}
-					<BoardEdit {overlayId} {width} {height} {layerIndex} {itemId} {chosen} only={panels.only} {picture} light={backdrop === 'light'} showReplay={replay} onmenu={openMenu} />
+					<BoardEdit bind:this={board} {overlayId} {width} {height} {layerIndex} {itemId} {chosen} only={panels.only} {picture} light={backdrop === 'light'} showReplay={replay} onmenu={openMenu} />
 				{/if}
 			</div>
 			<div class="foot">
@@ -361,13 +369,7 @@
 			<aside class="right">
 				<fieldset disabled={fixed}>
 					{#if item && chosen.length > 1}
-						<div class="many">
-							<b>{chosen.length} elements</b>
-							<button class="btn" onclick={() => copyItems(true)}>Cut</button>
-							<button class="btn" onclick={() => copyItems(false)}>Copy</button>
-							<button class="btn" onclick={duplicate}>Duplicate</button>
-							<button class="btn" onclick={remove}>Delete</button>
-						</div>
+						<ManyPanel layers={scene.layers} {chosen} {boxes} onplace={arrange} onmove={moveTo} oncopy={copyItems} onduplicate={duplicate} onremove={remove} />
 					{:else if item}
 						{#key item.id}<ElementPanel {overlayId} {item} {place} {duplicate} {remove} />{/key}
 					{:else}
@@ -384,7 +386,7 @@
 <EmbedModal bind:open={sharing} />
 
 {#if menu}
-	<ElementMenu {...menu} layers={scene?.layers ?? []} {layerIndex} {item} count={chosen.length} {fixed} onmove={moveTo} oncopy={copyItems} onpaste={(clipId) => paste(clipId)} onduplicate={duplicate} onremove={remove} onclose={() => (menu = undefined)} />
+	<ElementMenu {...menu} layers={scene?.layers ?? []} {item} {chosen} {fixed} onmove={moveTo} oncopy={copyItems} onpaste={(clipId) => paste(clipId)} onduplicate={duplicate} onremove={remove} onclose={() => (menu = undefined)} />
 {/if}
 
 <style>
@@ -398,8 +400,6 @@
 	.right { grid-area: right; border-left: 1px solid var(--line-color); }
 	.add { padding: 0.625rem 0.75rem; border-top: 1px solid var(--line-color); }
 	.add .btn { width: 100%; }
-	.many { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; padding: 0.625rem 0.75rem; }
-	.many b { grid-column: 1 / -1; }
 
 	.middle { grid-area: middle; display: flex; flex-direction: column; min-width: 0; min-height: 0; background-color: var(--tint-color); }
 	.tabs, .foot { display: flex; align-items: center; gap: 0.5rem; background-color: var(--primary-color); }
@@ -412,7 +412,7 @@
 	.scenes [aria-selected='true'] { border-color: var(--line-color); background-color: var(--tint-color); color: var(--secondary-color); font-weight: 700; }
 	.scenes .off { text-decoration: line-through; }
 	.scenes i { display: inline-block; width: 0.375rem; height: 0.375rem; margin-left: 0.375rem; border-radius: 50%; background-color: var(--secondary-color); vertical-align: 0.125rem; }
-	.stage { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
+	.stage { user-select: none; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; overflow: hidden; }
 	.foot { padding: 0.5rem 0.75rem; border-top: 1px solid var(--line-color); font-size: 0.8125rem; }
 	.foot label { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 	.foot .field { max-width: 11rem; font-size: 0.8125rem; }

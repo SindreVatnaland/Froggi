@@ -105,7 +105,8 @@ export function ontoFreeLayers(scene: Scene, stored: Scene | null | undefined): 
   const before = layerOverlaps(stored);
   const boxOf = (item?: GridContentItem) => item && pick(item[COL], ['x', 'y', 'w', 'h']);
   const was = new Map((stored?.layers ?? []).flatMap((layer) => layer.items.map((item) => [item.id, boxOf(item)] as const)));
-  for (let round = 0; round < 50; round++) {
+  const most = scene.layers.flatMap((layer) => layer.items).length; // each goes once at most
+  for (let round = 0; round <= most; round++) {
     const pair = [...layerOverlaps(scene)].find((p) => !before.has(p));
     if (!pair) return true;
     const from = scene.layers.findIndex((layer) => pair.split('|').every((id) => layer.items.some((item) => item.id === id)));

@@ -28,7 +28,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 				text: 'Watching a set, and games that are cut short (online):',
 				items: [
 					'A game you watch through a Slippi broadcast (Slippi Launcher → Spectate) is live in Froggi like one you play: overlays, scenes, and it counts for the set on the dashboard. The connect codes tell whose game it is. A replay you open yourself still counts for nothing.',
-					'Who quits loses the game. That is sure when Slippi got their buttons (L + R + A + Start).',
+					'Who quits loses the game, also when it stood even or nobody had lost a stock yet: the point goes to the other one at once, and the list of games says why ("Kite left"). That is sure when Slippi got their buttons (L + R + A + Start). Edit set changes it. Only in the first game of a set, when it also looks like a warm-up, the dashboard asks who gets the point. In doubles it also asks when such a game stood even.',
 					'Was the connection lost, the dashboard asks "Who gets the point?": one press on the one who was still there, or "Nobody". The score, the overlays and start.gg wait for it, the next game can go on. An AI can answer too (correct_set, game_winner). Slippi doesn\'t write who lost the connection, so Froggi asks instead of guessing. It also asks when a game ended early and nobody can tell whether somebody quit or closed the game. The wrong one pressed? Edit set → "Take it back", and it asks again. In a broadcast Froggi can tell more often who quit while "Start Server" is on in the launcher (topic startgg). A short warm-up that somebody leaves counts for nobody, without a question.',
 				],
 			},

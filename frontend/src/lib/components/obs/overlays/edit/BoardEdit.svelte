@@ -7,12 +7,13 @@
 	import { updateFont } from '../CustomFontHandler.svelte';
 	import { addsToSelection, changeLayers, select, selectToo } from './OverlayHandler.svelte';
 	import { saveNow } from './panelDraft';
-	import { clamp, isEqual, mapValues, uniqBy } from 'lodash';
+	import { clamp, isEmpty, isEqual, mapValues, pick, union, uniqBy } from 'lodash';
 	import { tick } from 'svelte';
 	import GameStateRender from '$lib/components/viewer/GameStateRender.svelte';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
 	import { wholeBox } from '$lib/utils/overlayAssets';
-	import { placeOf, stepInside, type Box } from '$lib/utils/grid';
+	import { around, frameOf, inTheWay } from '$lib/utils/arrange';
+	import { placeOf, stepInside, touch, type Box } from '$lib/utils/grid';
 	import { elementName } from '$lib/utils/elementKind';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -65,7 +66,22 @@
 	let items = $derived(layerItems(layers[layerIndex]));
 
 	/** The element the pointer holds, with all that are selected with it: where they were, and where they are now. Saved once, when it is let go. */
-	let hold: { id: string; resizes: boolean; x: number; y: number; from: Record<string, Box>; box: Record<string, Box> } | null = $state.raw(null);
+	let hold: { id: string; resizes: boolean; x: number; y: number; from: Record<string, Box>; box: Record<string, Box>; moved?: boolean } | null = $state.raw(null);
+	/** A frame is pulled from an empty place. `click` = what happens when it was only a press. */
+	let frame: { x: number; y: number; adds: boolean; click: () => void; box?: Box } | null = $state.raw(null);
+	/** What is selected, while a frame is pulled what it will be. */
+	let marked = $derived.by(() => {
+		const box = frame?.box;
+		if (!box) return chosen;
+		const inside = items.filter((i) => touch(box, i[COL])).map(({ id }) => id);
+		return frame?.adds ? union(chosen, inside) : inside;
+	});
+	/** Nobody holds the mouse quite still while clicking. */
+	const isFar = (e: PointerEvent, from: { x: number; y: number }) => Math.hypot(e.clientX - from.x, e.clientY - from.y) >= 4;
+	const onGrid = (x: number, y: number) => {
+		const area = canvas.getBoundingClientRect();
+		return { x: ((x - area.left) / area.width) * COL, y: ((y - area.top) / area.height) * ROW };
+	};
 	function grab(e: PointerEvent, id: string, resizes = false) {
 		const ids = !resizes && chosen.includes(id) ? chosen : [id];
 		const from = Object.fromEntries(layers.flatMap((layer) => layer.items).filter((i) => ids.includes(i.id)).map((i) => [i.id, wholeBox(i[COL]) as Box]));
@@ -73,16 +89,25 @@
 		hold = { id, resizes, x: e.clientX, y: e.clientY, from, box: from };
 	}
 	function move(e: PointerEvent) {
-		if (!hold) return;
+		if (!e.isPrimary || !(frame || hold)) return;
+		if (e.pointerType === 'mouse' && !e.buttons) return drop(); // it was let go where nobody heard it
+		if (frame && (frame.box || isFar(e, frame))) frame = { ...frame, box: frameOf(onGrid(frame.x, frame.y), onGrid(e.clientX, e.clientY)) };
+		if (!hold || !(hold.moved || hold.resizes || isFar(e, hold))) return;
 		const area = canvas.getBoundingClientRect();
 		const right = Math.round(((e.clientX - hold.x) / area.width) * COL);
 		const down = Math.round(((e.clientY - hold.y) / area.height) * ROW);
 		const { x, y, w, h } = hold.from[hold.id];
 		if (hold.resizes) return void (hold = { ...hold, box: { [hold.id]: { x, y, w: clamp(w + right, MIN, Math.max(MIN, COL - x)), h: clamp(h + down, MIN, Math.max(MIN, ROW - y)) } } });
 		const [byX, byY] = stepInside(Object.values(hold.from), right, down);
-		hold = { ...hold, box: mapValues(hold.from, (b) => ({ ...b, x: b.x + byX, y: b.y + byY })) };
+		hold = { ...hold, moved: true, box: mapValues(hold.from, (b) => ({ ...b, x: b.x + byX, y: b.y + byY })) };
 	}
 	function drop() {
+		if (frame) {
+			const { box, click } = frame, [first, ...rest] = marked;
+			frame = null;
+			if (box) select(layerIndex, first, rest);
+			else click();
+		}
 		if (!hold) return;
 		const { id, from, box } = hold;
 		hold = null;
@@ -99,9 +124,7 @@
 	let canvas: HTMLElement = $state()!;
 	/** The element under the pointer, from any layer you can see. The selected ones keep the pointer, even under another. */
 	function under(e: MouseEvent) {
-		const area = canvas.getBoundingClientRect();
-		const x = ((e.clientX - area.left) / area.width) * COL;
-		const y = ((e.clientY - area.top) / area.height) * ROW;
+		const { x, y } = onGrid(e.clientX, e.clientY);
 		const hits = layers.flatMap((layer, index) =>
 			(only || layer.preview === false) && index !== layerIndex
 				? []
@@ -113,22 +136,53 @@
 	}
 	function menu(e: MouseEvent) {
 		e.preventDefault();
+		hold = frame = null; // Ctrl and a click on a Mac, or the right button too while something is dragged
 		const hit = under(e);
 		if (!hit) select(layerIndex);
 		else if (!chosen.includes(hit.id)) select(hit.index, hit.id);
 		onmenu?.(e);
 	}
-	function pick(e: PointerEvent) {
-		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
-		if (e.button !== 0 || (e.target as HTMLElement).closest('.handle')) return;
-		const hit = under(e);
-		if (addsToSelection(e)) return void (hit && tick().then(() => selectToo(hit.index, hit.id)));
-		const isOneOfMany = !!hit && chosen.length > 1 && chosen.includes(hit.id);
-		if (isOneOfMany || hit?.index === layerIndex) grab(e, hit!.id);
-		if (isOneOfMany) return void saveNow();
-		const other = hit?.id !== itemId;
-		void tick().then(() => (other ? select(hit?.index ?? layerIndex, hit?.id) : saveNow()));
+	/** Something goes on while the button is down: Escape leaves everything as it was. */
+	function stop(e: KeyboardEvent) {
+		if (e.key !== 'Escape' || !(hold || frame?.box)) return;
+		hold = frame = null;
+		e.stopImmediatePropagation();
+		e.preventDefault();
 	}
+	/** Also for a press beside the canvas. */
+	export function press(e: PointerEvent) {
+		(document.activeElement as HTMLElement | null)?.blur(); // a field gives what was typed when it is left: now, its panel is still there
+		if (e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest('.handle')) return; // a second finger changes nothing
+		const hit = under(e), adds = addsToSelection(e);
+		const isOneOfMany = !!hit && chosen.length > 1 && chosen.includes(hit.id);
+		if (isOneOfMany && !adds && overlay.isDemo) return select(hit.index, hit.id); // nothing to drag in an example
+		if (adds || !(isOneOfMany || hit?.index === layerIndex)) {
+			// Nothing of this layer is here (a background on another one is no obstacle): pull a frame, or click.
+			const click = () => (!adds ? select(hit?.index ?? layerIndex, hit?.id) : hit && selectToo(hit.index, hit.id));
+			if (e.pointerType === 'touch') void tick().then(click);
+			else frame = { x: e.clientX, y: e.clientY, adds, click };
+			return;
+		}
+		grab(e, hit!.id);
+		if (isOneOfMany) return void saveNow();
+		const other = hit!.id !== itemId;
+		void tick().then(() => (other ? select(layerIndex, hit!.id) : saveNow()));
+	}
+
+	let going = $derived.by(() => {
+		if (!hold || isEqual(hold.box, hold.from)) return;
+		const here = pick(hold.box, layers.flatMap((layer) => layer.items.map(({ id }) => id))); // the AI or another window may have deleted one
+		return isEmpty(here) ? undefined : here;
+	});
+	/** Another element of their layer lies there: Froggi puts these on a layer above when they are let go. */
+	let lifted = $derived(going ? inTheWay(layers, going) : []);
+	const counted = (n: number) => (n === 1 ? '1 element' : `${n} elements`);
+	let goingText = $derived.by(() => {
+		const ids = Object.keys(going ?? {}), held = layers.flatMap((l) => l.items).find(({ id }) => id === ids[0]);
+		const name = ids.length > 1 ? counted(ids.length) : held ? elementName(held) : '';
+		if (!lifted.length) return name;
+		return ids.length === 1 ? `${name} goes on a layer above` : `${name}, ${lifted.length === ids.length ? 'they go' : lifted.length === 1 ? '1 goes' : `${lifted.length} go`} on a layer above`;
+	});
 
 	const handleError = (e: Event) => {
 		$electronEmitter.emit('RemoveDuplicateItems');
@@ -137,11 +191,11 @@
 	};
 
 	// The name stands under the frame, above it at the bottom edge, inside when the element fills the height.
-	const nameSide = ({ [COL]: b }: GridContentItem) =>
+	const nameSide = (b: Box) =>
 		`${b.y + b.h < ROW - 14 ? 'under' : b.y > 14 ? 'above' : 'inside'}${b.x > COL / 2 ? ' leftwards' : ''}`;
 </script>
 
-<svelte:window onerror={handleError} onpointermove={move} onpointerup={drop} onpointercancel={drop} />
+<svelte:window onerror={handleError} onpointermove={move} onpointerup={(e) => e.isPrimary && drop()} onpointercancel={(e) => { if (!e.isPrimary) return; frame = null; drop(); }} onkeydowncapture={stop} />
 
 {#if scene}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -150,7 +204,7 @@
 		class:light
 		bind:this={canvas}
 		style="width:{width}px;height:{height}px;background-image:url('{picture}')"
-		onpointerdowncapture={pick}
+		onpointerdowncapture={press}
 		oncontextmenu={menu}
 	>
 		{#if showReplay}
@@ -167,21 +221,21 @@
 						{#each items as dataItem (dataItem.id)}
 							<div
 								class="element"
-								class:selected={itemId === dataItem.id || chosen.includes(dataItem.id)}
+								class:selected={!going && marked.includes(dataItem.id)}
 								class:warned={warnings[dataItem.id]}
 								class:held={hold?.box[dataItem.id]}
 								style={placeOf(hold?.box[dataItem.id] ?? dataItem[COL])}
 							>
 								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
-								{#if itemId === dataItem.id && chosen.length < 2}
-									<span class="name {nameSide(dataItem)}">{elementName(dataItem)}</span>
+								{#if itemId === dataItem.id && chosen.length < 2 && !frame?.box}
+									{#if !going}<span class="name {nameSide(dataItem[COL])}">{elementName(dataItem)}</span>{/if}
 									{#if !overlay.isDemo}<div class="handle" title="Drag to resize" onpointerdown={(e) => grab(e, dataItem.id, true)}></div>{/if}
 								{/if}
 							</div>
 						{/each}
 					{:else if !only && layer.preview !== false}
 						{#each layer.items ?? [] as dataItem (dataItem.id)}
-							<div class="still" class:selected={chosen.includes(dataItem.id)} class:warned={warnings[dataItem.id]} style={placeOf(hold?.box[dataItem.id] ?? dataItem[COL])}>
+							<div class="still" class:selected={!going && marked.includes(dataItem.id)} class:held={hold?.box[dataItem.id]} class:warned={warnings[dataItem.id]} style={placeOf(hold?.box[dataItem.id] ?? dataItem[COL])}>
 								<GridContent preview={true} {dataItem} curScene={scene} designWidth={width} designHeight={height} {overlayId} />
 							</div>
 						{/each}
@@ -189,6 +243,16 @@
 				</div>
 			{/each}
 		{/key}
+		<!-- On top of every layer: the frame, and where the held ones are going to lie. -->
+		<div class="fill marks" style="z-index:{layers.length + 1}">
+			{#if frame?.box}
+				<div class="pull" style={placeOf(frame.box)}><span class="name {nameSide(frame.box)}">{marked.length ? counted(marked.length) : 'Nothing on this layer'}</span></div>
+			{:else if going}
+				{#each Object.entries(going) as [id, box] (id)}<div class="going" class:up={lifted.includes(id)} style={placeOf(box)}></div>{/each}
+				{@const all = around(Object.values(going))}
+				<div class="all" style={placeOf(all)}><span class="name {nameSide(all)}">{goingText}</span></div>
+			{/if}
+		</div>
 	</div>
 {/if}
 
@@ -197,7 +261,7 @@
 	.canvas {
 		--mine: #f9c22e; --mine-ink: #450d21; --thin: rgba(255, 255, 255, 0.14);
 		position: relative; flex: none; overflow: hidden; border: 1px solid var(--secondary-color);
-		background-color: #1c1c1c; background-position: center; background-size: cover; touch-action: none;
+		background-color: #1c1c1c; background-position: center; background-size: cover; touch-action: none; user-select: none;
 	}
 	.canvas.light { --thin: rgba(0, 0, 0, 0.14); background-color: #f4f4f4; }
 	.fill { position: absolute; inset: 0; pointer-events: none; }
@@ -217,6 +281,11 @@
 		position: absolute; left: -1px; z-index: 5; padding: 0 0.4375rem; background: var(--mine); color: var(--mine-ink);
 		font: 600 0.75rem/1.25rem -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; white-space: nowrap; pointer-events: none;
 	}
+	.marks { overflow: hidden; }
+	.pull, .going, .all { position: absolute; }
+	.pull { border: 1px solid var(--mine); background: rgba(249, 194, 46, 0.14); }
+	.going { outline: 2px solid var(--mine); }
+	.going.up { outline-style: dashed; }
 	.under { top: 100%; }
 	.above { bottom: 100%; }
 	.inside { bottom: 0; }

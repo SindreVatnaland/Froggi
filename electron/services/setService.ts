@@ -86,7 +86,7 @@ export function setSlotResult(game: GameStats, games: GameStats[] = [game]): { w
 	const winner = getWinnerSide(game, games);
 	const left = (p: PlayerType | undefined) => (p && game.lastFrame?.players?.[p.playerIndex]?.post?.stocksRemaining) || 0;
 	const stocks: [number, number] = [left(slots[0]) + left(slots[2]), left(slots[1]) + left(slots[3])];
-	const shown = winner !== undefined && !game.resultOverride && (!game.isMock || stocks[winner] > 1) && stocks[winner] > stocks[winner === 0 ? 1 : 0];
+	const shown = winner !== undefined && (!game.resultOverride || !!game.resultOverride.quit) && (!game.isMock || stocks[winner] > 1) && stocks[winner] > stocks[winner === 0 ? 1 : 0];
 	return { winner, chars: slots.map((p) => p?.characterId ?? null), ...(shown ? { stocks } : {}) };
 }
 
@@ -95,7 +95,7 @@ const recordsOf = (games: GameStats[]): GameRecord[] =>
 	games.flatMap((game) => {
 		const { winner, chars, stocks } = setSlotResult(game, games);
 		if (winner === undefined) return []; // a tie, a warm-up, or the host said so
-		const byName = game.isMock ? 'game' : game.resultOverride ? 'winner' : null;
+		const byName = game.isMock ? 'game' : game.resultOverride && !game.resultOverride.quit ? 'winner' : null;
 		return [{
 			stageId: game.settings?.stageId ?? -1,
 			winner: winner === 0 ? 1 : 2,

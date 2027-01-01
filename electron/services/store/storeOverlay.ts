@@ -12,8 +12,9 @@ import fs from 'fs';
 import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/models/enum';
 import { clamp, cloneDeep, isEqual, isNil, kebabCase, merge } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
-import { COL } from '../../../frontend/src/lib/models/const';
-import { freePlace } from '../../../frontend/src/lib/utils/grid';
+import { COL, ROW } from '../../../frontend/src/lib/models/const';
+import { around } from '../../../frontend/src/lib/utils/arrange';
+import { freePlace, stepInside } from '../../../frontend/src/lib/utils/grid';
 import { bringItems, putItems, takeItems } from '../../utils/overlayClipboard';
 import { elementName } from '../../../frontend/src/lib/utils/elementKind';
 import { buildGridItem, clampGridPosition, mergePayload, type GridPosition } from '../../utils/overlayItems';
@@ -541,29 +542,17 @@ export class ElectronOverlayStore {
 		fs.rm(source, { recursive: true, force: true }, (err => { if (err) this.log.error(err) }))
 	}
 
-	async copySceneLayerItem(overlayId: string, statsScene: LiveStatsScene, layerIndex: number, itemId: string) {
-		const overlay = await this.getOverlayById(overlayId);
-		if (isNil(overlay) || !overlay?.[statsScene].layers.length) return;
-
-		const layer = overlay[statsScene].layers[layerIndex]
-		const prevItem = layer.items.find(item => item.id === itemId);
-
-		if (isNil(prevItem)) return
-		let newItem = this.copyItem(overlayId, prevItem)
-
-		const findPosition = freePlace(newItem[COL], layer.items);
-
-		newItem = {
-			...newItem,
-			[COL]: {
-				...newItem[COL],
-				...findPosition,
-			},
-		};
-
-		layer.items.push(newItem);
-
-		await this.setOverlay(overlay)
+	/** Copies of these in the first place where all of them fit as they stand to each other, in one step. Without one: a little beside them, on layers above. */
+	async duplicateItems(overlayId: string, statsScene: LiveStatsScene, itemIds: string[]) {
+		const scene = (await this.getOverlayById(overlayId))?.[statsScene], layers = takeItems(scene, itemIds);
+		if (!scene || !layers.length) return;
+		const group = around(layers.flat().map((item) => item[COL]));
+		const own = scene.layers.filter((layer) => layer.items.some((item) => itemIds.includes(item.id)));
+		const free = freePlace(group, own.flatMap((layer) => layer.items));
+		const beside = (by: number) => stepInside([group], by, by);
+		const [right, down] = free.y + group.h <= ROW ? [free.x - group.x, free.y - group.y] : beside(8).map((step, i) => step || beside(-8)[i]);
+		const moved = layers.map((items) => items.map((item) => ({ ...item, [COL]: { ...item[COL], x: item[COL].x + right, y: item[COL].y + down } })));
+		return this.putCopies(moved, this.filesOf(overlayId), overlayId, statsScene, scene.layers.indexOf(own.at(-1)!), false);
 	}
 
 	/** A copy with its own id and its own files: they are named after the element. */
@@ -916,7 +905,7 @@ export class ElectronOverlayStore {
 
 		this.clientEmitter.on('OverlayCreate', this.createOverlay.bind(this));
 
-		this.clientEmitter.on('SceneItemDuplicate', this.inOrder(this.copySceneLayerItem))
+		this.clientEmitter.on('SceneItemDuplicate', this.inOrder(this.duplicateItems))
 
 		this.clientEmitter.on('OverlayCopy', this.inOrder(this.copyItems));
 

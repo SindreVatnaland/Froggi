@@ -59,7 +59,8 @@ async function currentSet() {
 				stage: STAGE_NAMES_BY_ID[game.settings?.stageId ?? -1] ?? null,
 				characters: [one, other].map((players) => (players ?? []).map((p) => CHARACTER_NAMES_BY_ID[p.characterId ?? -1] ?? null).join(' & ')),
 				...(game.isMock && { addedByHand: true }),
-				...(game.resultOverride && !game.resultOverride.ask && { changedByHost: game.resultOverride.note }),
+				...(game.resultOverride?.quit && side !== undefined && { why: `${two[1 - side]} left the game` }),
+				...(game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit && { changedByHost: game.resultOverride.note }),
 			};
 		}),
 	};
