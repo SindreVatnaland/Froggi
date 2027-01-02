@@ -272,3 +272,22 @@ describe('what an AI reads', () => {
 		for (const words of ['justify-start', '"0.15rem solid"', 'rounded-lg', 'payload.class.alignment']) expect([words, guide.includes(words)]).toEqual([words, true]);
 	});
 });
+
+// Opus gave a copied overlay new colors with 91 calls, one for each element (2027-01-02).
+it('several elements get the same change with one call', async () => {
+	const box = (id: string, x: number) => buildGridItem(CustomElement.CustomString, getDefaultElementPayload(), [], { x, y: 20, w: 20, h: 20 }, id);
+	scene.layers[0].items.push(box('left', 0), box('right', 60));
+	const [score, left] = [JSON.stringify(stored()), structuredClone(stored('left'))];
+	const both = (more: object) => ask('update_overlay_element', { itemIds: ['left', 'right'], ...more });
+	expect(JSON.parse((await both({ payload: { css: { background: '#0d1b3dff' } } })).text)).toEqual({ ok: true, changed: 2 });
+	for (const id of ['left', 'right']) expect(stored(id)).toMatchObject({ css: { ...left.css, background: '#0d1b3dff' } });
+	expect(JSON.stringify(stored())).toBe(score); // nobody else
+
+	const { conditions } = JSON.parse((await both({ payload: { visibility: { selectedOptions: [{ 'Game Mode Ranked': 2 }] } } })).text);
+	expect(conditions[0]).toMatch(/ranked/i);
+	expect(stored('left').visibility.selectedOptions).not.toBe(stored('right').visibility.selectedOptions);
+
+	const before = JSON.stringify(scene);
+	for (const wrong of [{ itemIds: ['left', 'gone'] }, { itemId: 'score' }, { position: { x: 5 } }, { itemIds: undefined }]) expect((await both({ payload: { string: 'No' }, ...wrong })).isError).toBe(true);
+	expect(JSON.stringify(scene)).toBe(before);
+});

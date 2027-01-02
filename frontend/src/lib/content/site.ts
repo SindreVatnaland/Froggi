@@ -427,7 +427,7 @@ export const SITE_SECTIONS: SiteSection[] = [
 			{
 				id: 'remote-control',
 				title: 'Remote tournament control',
-				card: 'Run your sets from your phone, at the venue or from anywhere.',
+				card: 'Run your stream from anywhere: on your phone at the venue, or from the comfort of home.',
 				film: [
 					{ at: 0, title: 'Pick the next match', note: 'One press on your phone, and the stream shows who plays.' },
 					{ at: 15, title: 'Turn up the game', note: 'The volume of the game is a slider on your phone.' },

@@ -668,38 +668,46 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'update_overlay_element',
 		{
-			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<name>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). `position` moves it in the same call, as move_overlay_element does. Records undo history.',
+			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. The same change for several elements (a new color, a font, a condition) is one call with itemIds. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<name>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). `position` moves it in the same call, as move_overlay_element does. Records undo history.',
 			inputSchema: elementFields({
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				itemId: z.string(),
+				itemId: z.string().optional(),
+				itemIds: z.array(z.string()).min(1).max(200).optional().describe('Instead of itemId: several elements of this scene that all get this change'),
 				payload: payloadSchema,
 				position: gridPositionSchema.optional(),
 			}, ['layerIndex']),
 		},
-		async ({ overlayId, statsScene, itemId, payload, position }) => {
+		async ({ overlayId, statsScene, itemId, itemIds, payload, position }) => {
+			const ids = [...new Set(itemIds ?? (itemId ? [itemId] : []))];
+			if (!ids.length || (itemId && itemIds)) return error('Say which: itemId for one element, or itemIds for several');
+			if (position && ids.length > 1) return error('position is for one element: send the others without it');
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
-			const before = itemOf(sceneBefore, itemId);
-			if (!before) return noElement(itemId, statsScene);
-			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
-			if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
+			const before = ids.map((id) => itemOf(sceneBefore, id)), missing = ids.find((_, i) => !before[i]);
+			if (missing) return noElement(missing, statsScene);
 			// ChatGPT took "cover" for "zoomed in" and told the person it was done (2026-12-28).
-			const zoomed = patch.image?.objectFit === 'cover' && CHARACTERS.has(before.elementId);
-			if (zoomed) patch.image = { ...patch.image!, objectFit: 'crop' };
-			const layer = sceneBefore.layers[layerOf(sceneBefore, itemId)].id;
+			const zoomed = payload?.image?.objectFit === 'cover' && before.some((item) => CHARACTERS.has(item!.elementId));
+			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
+			const layers = ids.map((id) => sceneBefore.layers[layerOf(sceneBefore, id)].id);
 			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, (scene) => {
-				const own = itemOf(scene, itemId);
-				if (!own) throw new Error(CHANGED);
-				own.data = mergePayload(own.data, patch);
-				if (position) own[COL] = { ...own[COL], ...clampGridPosition(own[COL], position) };
+				for (const id of ids) {
+					const own = itemOf(scene, id);
+					if (!own) throw new Error(CHANGED);
+					own.data = mergePayload(own.data, {
+						...structuredClone(patch), // each its own lists
+						...(patch.font && { font: withCustomFontFamily(patch.font, id) as ElementPayload['font'] }),
+						...(zoomed && CHARACTERS.has(own.elementId) && { image: { ...patch.image!, objectFit: 'crop' } }),
+					});
+					if (position) own[COL] = { ...own[COL], ...clampGridPosition(own[COL], position) };
+				}
 			});
 			if (!afterScene) return error(`Not changed: ${refused()}`);
 
-			return text({ ok: true, element: elementName(itemOf(afterScene, itemId) ?? before), ...placed(afterScene, [itemId], [layer]), ...(patch.visibility?.selectedOptions && (shownWhen(patch.visibility.selectedOptions) ? conditionsOf(afterScene, [itemId]) : { conditions: ['It is always shown now.'] })), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
+			return text({ ok: true, ...(ids.length > 1 ? { changed: ids.length } : { element: elementName(itemOf(afterScene, ids[0]) ?? before[0]!), ...placed(afterScene, ids, layers) }), ...(patch.visibility?.selectedOptions && (shownWhen(patch.visibility.selectedOptions) ? conditionsOf(afterScene, ids) : { conditions: [ids.length > 1 ? 'They are always shown now.' : 'It is always shown now.'] })), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
 		},
 	);
 

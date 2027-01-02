@@ -8,20 +8,15 @@ import { delay, inject, singleton } from 'tsyringe';
 import { Api } from './api';
 import {
 	CurrentPlayer,
-	EdgeGuard,
 	GameStartTypeExtended,
 	GameStats,
-	OverallTypeExtended,
 	Player,
 	Rank,
 	RankedNetplayProfile,
 	SlippiLauncherSettings,
-	StatsTypeExtended,
 	ReplaySummary,
 	SetSides,
 } from '../../frontend/src/lib/models/types/slippiData';
-import { STAGE_DATA } from '../../frontend/src/lib/models/constants/stageData';
-import { isDamaged } from '../../frontend/src/lib/models/constants/actionStates';
 import { ConnectionState, InGameState, LiveStatsScene, NotificationType } from '../../frontend/src/lib/models/enum';
 import fs from 'fs/promises';
 import { existsSync } from 'fs';
@@ -33,7 +28,7 @@ import { ElectronDolphinStore } from './store/storeDolphin';
 import { ElectronPlayersStore } from './store/storePlayers';
 import { dateTimeNow } from '../utils/functions';
 import { analyzeMatch } from '../utils/analyzeMatch';
-import { replayStats } from '../utils/replayStats';
+import { finishedStats } from '../utils/replayStats';
 import { howItEnded, readTail } from '../utils/cutShort';
 import { LauncherSpectate } from './launcherSpectate';
 import { net } from 'electron';
@@ -57,53 +52,6 @@ import { decideSides, shownPlayers, sidesOf, turned } from '../../frontend/src/l
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
 import { ElectronHighlightStore } from './store/storeHighlights';
 import { ElectronSetService } from './setService';
-
-function computeEdgeguardStats(
-	frames: Record<number, FrameEntryType>,
-	defenderIdx: number,
-	stageData: { leftLedgeX: number; rightLedgeX: number },
-): EdgeGuard {
-	let attempts = 0;
-	let successes = 0;
-	let attemptActive = false;
-	let prevStocks = -1;
-
-	const sortedFrames = Object.values(frames).sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
-	for (const frameEntry of sortedFrames) {
-		const defPost = frameEntry.players?.[defenderIdx]?.post;
-		if (!defPost) continue;
-
-		const defX = defPost.positionX ?? 0;
-		const defStocks = defPost.stocksRemaining ?? 0;
-		const offStage = defX < stageData.leftLedgeX || defX > stageData.rightLedgeX;
-		const inHitstun = isDamaged(defPost.actionStateId ?? -1);
-		const stockLost = prevStocks > 0 && defStocks < prevStocks;
-
-		if (!attemptActive) {
-			if (offStage && inHitstun) {
-				attemptActive = true;
-				attempts++;
-			}
-		} else {
-			if (stockLost) {
-				successes++;
-				attemptActive = false;
-			} else if (!offStage && !inHitstun) {
-				attemptActive = false;
-			}
-		}
-		prevStocks = defStocks;
-	}
-
-	const unsuccessful = attempts - successes;
-	return {
-		totalAttempts: attempts,
-		successfulAttempts: successes,
-		unsuccessfulAttempts: unsuccessful,
-		successfulAttemptsPercent: attempts > 0 ? (successes / attempts) * 100 : 0,
-		unsuccessfulAttemptsPercent: attempts > 0 ? (unsuccessful / attempts) * 100 : 0,
-	};
-}
 
 @singleton()
 export class StatsDisplay {
@@ -832,7 +780,7 @@ export class StatsDisplay {
 		const gameStats = {
 			gameEnd: gameEnd ?? nulled(game.getGameEnd()),
 			lastFrame: nulled(game.getLatestFrame()),
-			postGameStats: this.enrichPostGameStats(game),
+			postGameStats: finishedStats(game),
 			settings: {
 				...settings,
 				matchInfo: {
@@ -854,31 +802,6 @@ export class StatsDisplay {
 		const root = this.storeSettings.getReplayRootPath();
 		const relative = root ? path.relative(root, filePath) : '';
 		return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : filePath;
-	}
-
-	private enrichPostGameStats(game: SlippiGame | null): StatsTypeExtended | null {
-		if (!game) return null;
-		const { stats } = replayStats(game);
-		if (!stats) return null;
-
-		const settings = nulled(game.getSettings());
-		const stageId = settings?.stageId ?? null;
-		const stageData = stageId != null ? (STAGE_DATA[stageId] ?? null) : null;
-		const frames = stageData ? nulled(game.getFrames()) : null;
-		const players = settings?.players ?? [];
-
-		const overall: OverallTypeExtended[] = (stats.overall ?? []).map(playerOverall => {
-			let edgeGuard: EdgeGuard | undefined;
-			if (frames && stageData) {
-				const myIdx = playerOverall.playerIndex;
-				const oppPlayer = players.find(p => p && p.playerIndex !== myIdx);
-				const oppIdx = oppPlayer?.playerIndex ?? (myIdx === 0 ? 1 : 0);
-				edgeGuard = computeEdgeguardStats(frames, oppIdx, stageData);
-			}
-			return { ...playerOverall, edgeGuard, recovery: undefined };
-		});
-
-		return { ...stats, overall } as StatsTypeExtended;
 	}
 
 	private getRecentReplay = async (): Promise<SlippiGame | undefined> => {

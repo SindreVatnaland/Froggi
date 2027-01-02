@@ -1,6 +1,8 @@
 import { ActionsComputer, ComboComputer, ConversionComputer, InputComputer, generateOverallStats, isDead } from '@slippi/slippi-js';
 import type { SlippiGame } from '@slippi/slippi-js/node';
-import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
+import { isDamaged } from '../../frontend/src/lib/models/constants/actionStates';
+import { STAGE_DATA } from '../../frontend/src/lib/models/constants/stageData';
+import type { EdgeGuard, GameStats, OverallTypeExtended, StatsTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import { nulled, type FrameEntryType, type PostFrameUpdateType, type StatsType, type StockType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { gaveStock, trackGame } from '../../frontend/src/lib/utils/fightStats';
 import { isHandwarmers } from '../../frontend/src/lib/utils/gamePredicates';
@@ -59,4 +61,77 @@ function stocksOf(playerIndex: number, frames: FrameEntryType[]): StockType[] {
 		before = post;
 	}
 	return stocks;
+}
+
+function computeEdgeguardStats(
+	frames: Record<number, FrameEntryType>,
+	defenderIdx: number,
+	stageData: { leftLedgeX: number; rightLedgeX: number },
+): EdgeGuard {
+	let attempts = 0;
+	let successes = 0;
+	let attemptActive = false;
+	let prevStocks = -1;
+
+	const sortedFrames = Object.values(frames).sort((a, b) => (a.frame ?? 0) - (b.frame ?? 0));
+	for (const frameEntry of sortedFrames) {
+		const defPost = frameEntry.players?.[defenderIdx]?.post;
+		if (!defPost) continue;
+
+		const defX = defPost.positionX ?? 0;
+		const defStocks = defPost.stocksRemaining ?? 0;
+		const offStage = defX < stageData.leftLedgeX || defX > stageData.rightLedgeX;
+		const inHitstun = isDamaged(defPost.actionStateId ?? -1);
+		const stockLost = prevStocks > 0 && defStocks < prevStocks;
+
+		if (!attemptActive) {
+			if (offStage && inHitstun) {
+				attemptActive = true;
+				attempts++;
+			}
+		} else {
+			if (stockLost) {
+				successes++;
+				attemptActive = false;
+			} else if (!offStage && !inHitstun) {
+				attemptActive = false;
+			}
+		}
+		prevStocks = defStocks;
+	}
+
+	const unsuccessful = attempts - successes;
+	return {
+		totalAttempts: attempts,
+		successfulAttempts: successes,
+		unsuccessfulAttempts: unsuccessful,
+		successfulAttemptsPercent: attempts > 0 ? (successes / attempts) * 100 : 0,
+		unsuccessfulAttemptsPercent: attempts > 0 ? (unsuccessful / attempts) * 100 : 0,
+	};
+}
+
+/** What a scene after a game shows: the stats with the edgeguards, which slippi-js doesn't count. */
+export function finishedStats(game: SlippiGame | null): StatsTypeExtended | null {
+	if (!game) return null;
+	const { stats } = replayStats(game);
+	if (!stats) return null;
+
+	const settings = nulled(game.getSettings());
+	const stageId = settings?.stageId ?? null;
+	const stageData = stageId != null ? (STAGE_DATA[stageId] ?? null) : null;
+	const frames = stageData ? nulled(game.getFrames()) : null;
+	const players = settings?.players ?? [];
+
+	const overall: OverallTypeExtended[] = (stats.overall ?? []).map(playerOverall => {
+		let edgeGuard: EdgeGuard | undefined;
+		if (frames && stageData) {
+			const myIdx = playerOverall.playerIndex;
+			const oppPlayer = players.find(p => p && p.playerIndex !== myIdx);
+			const oppIdx = oppPlayer?.playerIndex ?? (myIdx === 0 ? 1 : 0);
+			edgeGuard = computeEdgeguardStats(frames, oppIdx, stageData);
+		}
+		return { ...playerOverall, edgeGuard, recovery: undefined };
+	});
+
+	return { ...stats, overall } as StatsTypeExtended;
 }

@@ -5,7 +5,7 @@ import type { GameStats, Player, PreviewState } from '../../frontend/src/lib/mod
 import { assignKeys, withKeys } from '../../frontend/src/lib/utils/playerIdentity';
 import { orderTeams, slotOrder } from '../../frontend/src/lib/utils/teams';
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
-import { replayStats } from './replayStats';
+import { finishedStats } from './replayStats';
 import { getGameScore } from '../../frontend/src/lib/utils/gamePredicates';
 import { analyzeMatch } from './analyzeMatch';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
@@ -59,7 +59,7 @@ export function previewStateFromReplay(file: string, atSeconds: number): Preview
 		settings: gameSettings,
 		gameEnd: nulled(slp.getGameEnd()),
 		lastFrame: nulled(slp.getLatestFrame()),
-		postGameStats: replayStats(slp).stats,
+		postGameStats: finishedStats(slp),
 		isMock: false,
 		isReplay: true,
 		score: [0, 0],

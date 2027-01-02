@@ -25,7 +25,7 @@ const WHAT = {
 	background: z.string().optional().describe('HUD reference id (get_game_hud_reference), with the game where it stands on their stream: "melee-4x3-no-hud" = in the middle, "melee-4x3-right-no-hud" and "melee-4x3-left-no-hud" = at a side'),
 	layers: z.array(z.number().int().min(0)).min(1).optional().describe('Only these layers of the scene, e.g. [0]: a clear look at one thing. Leave it out for all'),
 	replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
-	atSeconds: z.number().min(-2).optional().describe('Seconds after GO (default 30; -1 = READY, for what shows before the game; clamped to the game)'),
+	atSeconds: z.number().min(-2).optional().describe('Seconds after GO (default 30 in inGame, the end of the game in every other scene; -1 = READY, for what shows before the game; clamped to the game)'),
 };
 type What = { overlayId: string; layers?: number[]; statsScene?: string; background?: string; replay?: 'latest' | number; atSeconds?: number };
 const refuse = (text: string) => ({ isError: true as const, content: [{ type: 'text' as const, text }] });
@@ -36,22 +36,25 @@ async function find({ overlayId, statsScene, background, layers, replay, atSecon
 	const reference = HUD_REFERENCES.find((r) => r.id === background);
 	if (background && !reference) return refuse(`Unknown background "${background}" — use one of ${HUD_REFERENCES.map((r) => r.id).join(', ')}.`);
 
+	const asked = (statsScene as LiveStatsScene | undefined) ?? LiveStatsScene.InGame;
+	const shown = shownScene(overlay, asked); // as on stream
+	const scene = shown ?? asked;
+	// Live numbers stay on stream after a game: every other scene is seen with the finished one.
+	const at = atSeconds ?? (scene === LiveStatsScene.InGame ? 30 : Infinity);
+
 	let stateId = '';
 	let note = 'placeholder data';
 	if (replay !== undefined) {
 		const files = (await mcpContext.statsDisplay?.latestReplayFiles()) ?? [];
 		const file = files[replay === 'latest' ? 0 : replay];
 		if (!file) return refuse('No replay found at that index — is the Slippi replay folder set in Slippi Launcher?');
-		const state = previewStateFromReplay(file, atSeconds ?? 30);
+		const state = previewStateFromReplay(file, at);
 		if (!state) return refuse(`Could not read ${path.basename(file)}`);
 		stateId = storePreviewState(state);
 		const who = state.currentPlayers.map((p) => p.displayName || p.connectCode || `Port ${p.port}`).join(' vs ');
-		note = `replay ${path.basename(file)} (${who}${state.gameSettings.isTeams ? ', doubles' : ''}) at ${atSeconds ?? 30}s`;
+		note = `replay ${path.basename(file)} (${who}${state.gameSettings.isTeams ? ', doubles' : ''}) at ${at === Infinity ? 'its end' : `${at}s`}`;
 	}
 
-	const asked = (statsScene as LiveStatsScene | undefined) ?? LiveStatsScene.InGame;
-	const shown = shownScene(overlay, asked); // as on stream
-	const scene = shown ?? asked;
 	if (!shown) note += `; ${asked} is off and nothing shows on stream then, this is what is in it`;
 	else if (scene !== asked) note += `; ${asked} is off, so Froggi shows ${scene}`;
 	const params = new URLSearchParams({ scene });
@@ -63,7 +66,7 @@ async function find({ overlayId, statsScene, background, layers, replay, atSecon
 	}
 	if (stateId) params.set('state', stateId);
 	// READY (-1 s) and what comes before it may cover everything: a versus screen.
-	return { overlay, scene, note, layers, reference, params, frozen: !!stateId, playing: !!reference && scene === LiveStatsScene.InGame && (!stateId || (atSeconds ?? 30) >= 0) };
+	return { overlay, scene, note, layers, reference, params, frozen: !!stateId, playing: !!reference && scene === LiveStatsScene.InGame && (!stateId || at >= 0) };
 }
 
 /** In numbers and sentences: utils/overlayMeasure.ts. */

@@ -25,7 +25,7 @@ Made in spare time. A coffee keeps it going.
 - **[On the game window](https://sindrevatnaland.github.io/Froggi/features/game-window.html)**: overlays right on the Dolphin game window, on Windows and Linux.
 - **[Flows](https://sindrevatnaland.github.io/Froggi/features/flows.html)**: when something happens in your game, Froggi does the rest. OBS, clips, recordings, Discord.
 - **[Stage striking on phones](https://sindrevatnaland.github.io/Froggi/features/stage-striking.html)**: picks, strikes, bans and DSR, live on stream.
-- **[Remote tournament control](https://sindrevatnaland.github.io/Froggi/features/remote-control.html)**: run your sets from your phone, at the venue or from anywhere.
+- **[Remote tournament control](https://sindrevatnaland.github.io/Froggi/features/remote-control.html)**: run your stream from anywhere: on your phone at the venue, or from the comfort of home.
 - **[Highlights](https://sindrevatnaland.github.io/Froggi/features/highlights.html)**: the best moments of each game, set and day, as video or redrawn from the replay.
 - **[Share your live game](https://sindrevatnaland.github.io/Froggi/features/share-live-game.html)**: send a friend a link and they watch your game live in their browser.
 - **[Build with AI](https://sindrevatnaland.github.io/Froggi/features/ai-chat.html)**: ask Claude or ChatGPT right beside the app, or connect the AI app you already use.
