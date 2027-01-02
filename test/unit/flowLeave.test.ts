@@ -4,7 +4,7 @@ import ts from 'typescript';
 /** What the page of a flow does when somebody leaves it with unsaved edits, as it stands in the file. */
 it('"Leave without saving": Confirm goes where the person wanted to go', async () => {
 	const page = fs.readFileSync('frontend/src/routes/obs/flows/[id]/+page.svelte', 'utf8');
-	const part = [page.match(/^\tlet leaveFor[\s\S]*?(?=^\tlet testing)/m)![0], ...(page.match(/^\twatch\([\s\S]*?^\t\}\);$/gm) ?? []).filter((lines) => /asksToLeave|leaveFor/.test(lines))].join('\n');
+	const part = [page.match(/^\tlet leaveFor[\s\S]*?(?=^\t\/\/ What it does while it runs)/m)![0], ...(page.match(/^\twatch\([\s\S]*?^\t\}\);$/gm) ?? []).filter((lines) => /asksToLeave|leaveFor/.test(lines))].join('\n');
 	const confirm = page.match(/bind:open=\{asksToLeave\} onconfirm=\{(.*?)\}>/)![1];
 	const seen: string[] = [];
 	let leaves!: (navigation: object) => void, changed = () => undefined as void;

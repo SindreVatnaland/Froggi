@@ -58,6 +58,10 @@ export function triggerMatches(trigger: FlowTrigger, event: FlowEvent): boolean 
 		}
 		case 'resultConfirmed':
 			return !!trigger.late || !(event as Extract<FlowEvent, { type: 'resultConfirmed' }>).late;
+		case 'startggMatch': {
+			const { what, isMine, isHere, late } = event as Extract<FlowEvent, { type: 'startggMatch' }>, { which = 'mine' } = trigger;
+			return ['any', what].includes(trigger.what) && (which === 'all' || (which === 'station' ? isHere : isMine && (!late || !!trigger.late)));
+		}
 		case 'dolphinConnection':
 			return trigger.connected === undefined || trigger.connected === (event as Extract<FlowEvent, { type: 'dolphinConnection' }>).connected;
 		default:
@@ -644,7 +648,7 @@ export const SAMPLE_TOKENS: FlowTokens = {
 	winChanceBefore: 52, winChanceAfter: 71, winChanceSwing: 19, setChanceSwing: 12, startTime: 1791753170000, endTime: 1791753173200, startFrame: 4210, endFrame: 4402,
 	...sentValues(SENT_EXAMPLE),
 	player: 1, playerName: 'Nova', isCurrentPlayer: true, damage: 14.2, percent: 87.5, stocksLeft: 2,
-	p1Name: 'Nova', p2Name: 'Kite', winner: 'Nova', cancelled: false, result: 'Nova beats Kite 2-1', dq: false, corrected: false, bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
+	p1Name: 'Nova', p2Name: 'Kite', winner: 'Nova', cancelled: false, result: 'Nova beats Kite 2-1', what: 'finished', match: 'Nova beats Kite 2-1', round: 'Winners Final', place: 'Station 1', dq: false, corrected: false, bestOf: 3, ruleset: 'singles', connected: true, path: 'C:/Users/me/Videos/Replay 2026-10-11 21-30-02.mp4', fileName: 'Replay 2026-10-11 21-30-02.mp4',
 	rank: 'Platinum 1', rating: 1662.7, ratingChange: 12.3, rankChanged: true, connectCode: 'NOVA#123',
 	'before.rank': 'Gold 3', 'before.rating': 1650.4, 'before.wins': 41, 'before.losses': 30, 'before.leaderboardPlacement': null,
 	'after.rank': 'Platinum 1', 'after.rating': 1662.7, 'after.wins': 42, 'after.losses': 30, 'after.leaderboardPlacement': null, action: 'strike', event: 'strike', phase: 'striking', rps: 'rock',

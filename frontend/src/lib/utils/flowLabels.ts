@@ -46,6 +46,7 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 	setStart: { p1Name: 'Player 1 name in the set', p2Name: 'Player 2 name in the set', bestOf: 'Best of', ruleset: 'Singles or doubles', newSet: 'Is it a new set' },
 	setEnd: { p1Name: 'Player 1 name in the set', p2Name: 'Player 2 name in the set', score: 'Set score', winner: 'Winner of the set', cancelled: 'Was it cancelled' },
 	resultConfirmed: { result: 'Result in words', winner: 'Winner of the set', score: 'Set score', p1Name: 'Player 1 name in the set', p2Name: 'Player 2 name in the set', round: 'Round of the set', dq: 'Was it a DQ', corrected: 'Was it corrected' },
+	startggMatch: { what: 'What happened', match: 'Match in words', p1Name: 'Player 1 name in the match', p2Name: 'Player 2 name in the match', score: 'Match score', round: 'Round of the match', place: 'Station or stream', winner: 'Winner of the match', dq: 'Was it a DQ', corrected: 'Was it corrected' },
 	dolphinConnection: { connected: 'Is Dolphin connected' },
 	strikeAction: { playerName: 'Player name', stage: 'Stage', character: 'Character', rps: 'Rock paper scissors', event: 'What happened', phase: 'Striking phase', player: 'Player' },
 	obsReplaySaved: { fileName: 'File name', path: 'File path' },

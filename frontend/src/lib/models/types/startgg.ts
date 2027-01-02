@@ -39,6 +39,23 @@ export interface StartggSet {
 	score?: [number | null, number | null];
 }
 
+/** What can happen to a match there, for flows (utils/startgg.ts, changesOf). */
+export type MatchChange = 'called' | 'started' | 'score' | 'finished' | 'corrected';
+/** The dashboard's match, those of the place it follows, or the whole tournament's. */
+export type WhichMatch = 'mine' | 'station' | 'all';
+export interface StartggMatch {
+	what: MatchChange;
+	match: string;
+	p1Name: string;
+	p2Name: string;
+	score: string | null;
+	round: string;
+	place: string | null;
+	winner: string | null;
+	dq: boolean;
+	corrected: boolean;
+}
+
 /** What start.gg should say about a set. */
 export interface StartggResult {
 	/** null = nobody won: the set is open again. */

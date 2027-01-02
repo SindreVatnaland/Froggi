@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ChevronRight } from 'lucide-svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
-	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets, sharedValues } from '$lib/utils/store.svelte';
+	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets, sharedValues, startgg } from '$lib/utils/store.svelte';
 	import { BUTTONS, cardAt, cardName, COMPARE_OPS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, SOURCES, STRIKE_PHASES, describe } from './flowOptions';
 	import Pick from './Pick.svelte';
 	import { exampleOf, hasNoBody, KEY_RE, nodeTexts, prettifyTemplate, SAMPLE_TOKENS, templateKeys, type valuesByCard } from '$lib/utils/flowEngine';
@@ -114,15 +114,30 @@
 	let at = $derived(cardAt(node.kind, d));
 	let fires = $derived(node.kind === 'trigger' ? at?.event.fires ?? FIRES_WHEN[node.data.type] : undefined);
 	const become = (event: { make: () => unknown }) => {
-		const { player, late } = d;
+		const { player, late, which } = d;
 		const data = event.make() as Record<string, unknown>;
 		if ('player' in data && player && at?.source.events.includes(event as never)) data.player = player;
-		if (late && data.type === 'resultConfirmed') data.late = late;
+		if (data.type === 'startggMatch') Object.assign(data, which && { which }, late && { late });
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		(node as any).data = data;
 		if (data.type === 'lookUp') setLookUp(d);
 		changed();
 	};
+
+	const MATCHES = [
+		{ value: 'mine', label: 'The one on the Dashboard' },
+		{ value: 'late', label: 'Also the one before it' },
+		{ value: 'station', label: 'My station or stream' },
+		{ value: 'all', label: 'All matches' },
+	];
+	/** Why a start.gg card would never fire. */
+	let noMatch = $derived(
+		!['startggMatch', 'resultConfirmed'].includes(d.type) || !$isElectron ? ''
+		: !$startgg?.user || !$startgg.tournament ? 'Choose your tournament on the Dashboard first.'
+		: d.what === 'called' && (d.which ?? 'mine') === 'mine' ? 'On the Dashboard it has started already. Pick My station or stream.'
+		: d.which === 'station' && !$startgg.follow ? 'Choose your station or stream on the Dashboard first.'
+		: '',
+	);
 
 	const players: { value: string; label: string }[] = [
 		{ value: 'any', label: 'Any player' },
@@ -239,10 +254,14 @@
 		{#if d.type === 'resultConfirmed'}
 			<Pick label="Which match" value={String(!!d.late)} options={[{ value: 'false', label: 'The one on the Dashboard' }, { value: 'true', label: 'Also the one before it' }]} onpick={(late) => { d.late = late === 'true' || undefined; changed(); }} />
 		{/if}
+		{#if d.type === 'startggMatch'}
+			<Pick label="Which match" value={d.which === 'mine' && d.late ? 'late' : d.which ?? 'mine'} options={MATCHES} onpick={(which) => { d.which = which === 'late' ? 'mine' : which; d.late = which === 'late' || undefined; changed(); }} />
+		{/if}
 		{#if at && at.source.events.length > 1}
-			<Pick label={node.kind === 'trigger' ? 'What happens' : node.kind === 'condition' ? 'What about it' : 'What to do'} value={String(at.source.events.indexOf(at.event))} options={at.source.events.map((e, i) => ({ value: String(i), label: e.label }))} onpick={(i) => become(at!.source.events[Number(i)])} />
+			<Pick label={node.kind === 'trigger' ? 'What happens' : node.kind === 'condition' ? 'What about it' : 'What to do'} value={String(at.source.events.indexOf(at.event))} options={at.source.events.map((e, i) => ({ value: String(i), label: e.label, e })).filter(({ e }) => !e.isOld || e === at.event)} onpick={(i) => become(at!.source.events[Number(i)])} />
 		{/if}
 		{#if fires && d.type !== 'appCall'}<p class="note">{fires}</p>{/if}
+		{#if noMatch}<p class="note">{noMatch}</p>{/if}
 	{/if}
 
 	{#if output.length || node.kind === 'trigger'}

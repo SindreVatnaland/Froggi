@@ -283,6 +283,7 @@
 		else runShow.clear();
 	};
 	const showTimes = () => {
+		if (timesOpen && selectedId && !shownRun) return void (selectedId = null); // back from a card's settings
 		if (shownRun) showRun(undefined);
 		timesOpen = !timesOpen;
 		selectedId = null;
@@ -303,6 +304,12 @@
 	};
 	const waits = waitingRow();
 	let flowId = $derived($page.params.id);
+	// Another flow on the same page.
+	watch(() => flowId, () => {
+		if (timesOpen) $electronEmitter.emit('FlowTimingRequest', null);
+		timesOpen = testing = false;
+		showRun(undefined);
+	});
 	// The saved flow changed (saved here, by the AI assistant, an import…): show it — unless there are
 	// unsaved edits on the canvas; then offer Reload instead of throwing them away.
 	let stored = $derived($isElectron && !$flowDrafts ? undefined : $flows.find((f) => f.id === flowId));
@@ -451,7 +458,7 @@
 					<button class="btn" onclick={() => addNode('note')}>+ Note</button>
 				</div>
 				{#if selected && selectedId && $run?.cards[selectedId]}<CardRun node={selected} now={$run.cards[selectedId]} names={$names(selectedId)} />{/if}
-				{#if timesOpen}
+				{#if timesOpen && (!selectedId || shownRun)}
 					<FlowTimes {timing} shown={shownRun?.run} onshow={(recorded) => showRun(shownRun?.run === recorded.run ? undefined : recorded)} onrecord={(isOn) => $electronEmitter.emit('FlowRecord', flowId!, isOn)} />
 				{:else if selected && selectedId && draft}
 					<!-- A card the AI changed is another one. -->

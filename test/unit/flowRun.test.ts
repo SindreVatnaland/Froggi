@@ -40,6 +40,21 @@ const setup = (isOpen = true) => {
 /** As if something happened: the flow as it is saved. */
 const happens = (service: InstanceType<typeof FlowService>, tokens = { 'body.user': 'Kite' }) => service['handle']({ type: 'appCall', tokens } as never);
 
+it('several matches that end at once run one after the other, and start.gg is only watched for a flow that is on', async () => {
+	const { service, save, wait, lines } = setup(), watched: string[][] = [], order: string[] = [], run = service['run'].bind(service);
+	service['startgg'] = { takeDiscord: () => undefined, watchFor: (which: string[]) => watched.push(which) } as never;
+	const flow = flowOf([node('t', 'trigger', { type: 'startggMatch', what: 'any', which: 'all' })], [say('a', '{{match}}'), line('t')]);
+	await save(flow);
+	await save({ ...flow, name: 'Again' });
+	service['run'] = async (...args) => { const { match } = args[2].tokens!; order.push(`${match} begins`); await wait(5); await run(...args); order.push(`${match} ends`); };
+	for (const match of ['Nova vs Kite', 'Echo vs Moss']) service['handle']({ type: 'startggMatch', what: 'finished', isMine: false, isHere: false, late: false, tokens: { match } } as never);
+	await wait(60);
+	expect(order).toEqual(['Nova vs Kite begins', 'Nova vs Kite ends', 'Echo vs Moss begins', 'Echo vs Moss ends']);
+	expect(lines.filter((text) => /vs/.test(text)).length).toBe(2);
+	await save({ ...flow, enabled: false });
+	expect(watched).toEqual([['all'], []]);
+});
+
 describe('Test', () => {
 	it('goes the real way: the example, an And with the game as it is now, and only the way that is taken', async () => {
 		const { save, service, way, result, game } = setup();

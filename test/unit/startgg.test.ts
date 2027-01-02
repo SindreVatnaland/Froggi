@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { EventEmitter } from 'events';
 import type { GameStats } from '../../frontend/src/lib/models/types/slippiData';
 import type { StartggState, TournamentInfo } from '../../frontend/src/lib/models/types/startgg';
-import { RESULT_FIELDS, SET_FIELDS, endings, gameData, playedBy, resultOf, resultWords, toSet } from '../../frontend/src/lib/utils/startgg';
+import { RESULT_FIELDS, SET_FIELDS, changesOf, endings, gameData, matchKey, playedBy, resultOf, resultWords, toSet } from '../../frontend/src/lib/utils/startgg';
 import { askWho } from '../../frontend/src/lib/utils/strikeSides';
 import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -40,6 +40,8 @@ class StandIn {
 	asked: { what: string; variables: Record<string, unknown> }[] = [];
 	event: Record<string, unknown> = { id: 5, name: 'Melee Singles', numEntrants: 64, isOnline: false, state: 'ACTIVE' };
 	moreEvents: unknown[] = [];
+	/** When the tournament starts and ends, in seconds. */
+	days = {};
 	/** Tag → the Slippi code they typed on start.gg. */
 	codes: Record<string, string | null> = {};
 	/** null = the tournament isn't published. */
@@ -54,7 +56,7 @@ class StandIn {
 		const known = v.slug === 'tournament/genesis-x' || v.slug === 'tournament/evo';
 		switch (what) {
 			case 'account': return { currentUser: { player: { gamerTag: 'TO' } }, tournaments: { nodes: [{ name: 'Old', slug: 'tournament/old', startAt: 1 }, { name: 'Genesis X', slug: 'tournament/genesis-x', startAt: 2 }] } };
-			case 'tournament': return { tournament: known ? { name: 'Evo', events: [{ id: 8, name: 'Melee Doubles', numEntrants: 12, state: 'ACTIVE' }, this.event, ...this.moreEvents], stations: { nodes: [{ number: 2, enabled: true }, { number: 1, enabled: true }, { number: 9, enabled: false }] }, streams: [{ id: 7, streamName: 'melee', enabled: true }] } : null };
+			case 'tournament': return { tournament: known ? { name: 'Evo', ...this.days, events: [{ id: 8, name: 'Melee Doubles', numEntrants: 12, state: 'ACTIVE' }, this.event, ...this.moreEvents], stations: { nodes: [{ number: 2, enabled: true }, { number: 1, enabled: true }, { number: 9, enabled: false }] }, streams: [{ id: 7, streamName: 'melee', enabled: true }] } : null };
 			case 'queue': return { tournament: { streamQueue: [{ stream: { id: 7 }, sets: [{ ...node('u', 'Pine', 'Dune'), event: { id: 6, name: 'Ultimate Singles' } }, this.sets.get('2')] }] } };
 			case 'sets': return { tournament: { events: [{ sets: { nodes: (v.filters.state.includes(3) ? [...this.sets.values()].filter((s) => s.state === 3) : open)
 				.filter((s) => !v.filters.hideEmpty || !(s as { late?: boolean }).late)
@@ -86,8 +88,9 @@ class StandIn {
 
 	fetch = async (_url: unknown, init: any) => {
 		const { query, variables } = JSON.parse(init.body);
+		const ids = [...query.matchAll(/\bs(\d+): set\(id: \1\)/g)].map((m: string[]) => m[1]); // several at once
 		const what = /markSetInProgress|reportBracketSet|resetSet/.exec(query)?.[0]
-			?? (/currentUser/.test(query) ? 'account' : /participants\(/.test(query) ? 'people' : /entrants\(/.test(query) ? 'search' : /groupCount/.test(query) ? 'groups' : /standings\(/.test(query) ? 'standings' : /player\(id/.test(query) ? 'earlier' : /streamQueue/.test(query) ? 'queue' : /stations\(/.test(query) ? 'tournament' : /entrant\(/.test(query) ? 'entrant' : /SetFilters/.test(query) ? 'sets' : 'set');
+			?? (ids.length ? 'several' : /currentUser/.test(query) ? 'account' : /participants\(/.test(query) ? 'people' : /entrants\(/.test(query) ? 'search' : /groupCount/.test(query) ? 'groups' : /standings\(/.test(query) ? 'standings' : /player\(id/.test(query) ? 'earlier' : /streamQueue/.test(query) ? 'queue' : /stations\(/.test(query) ? 'tournament' : /entrant\(/.test(query) ? 'entrant' : /SetFilters/.test(query) ? 'sets' : 'set');
 		this.asked.push({ what, variables });
 		if (this.says === 'nothing') throw new Error('offline');
 		if (this.says) return { ok: (this.says.status ?? 200) < 400, status: this.says.status ?? 200, json: async () => (this.says as { body: unknown }).body };
@@ -95,7 +98,8 @@ class StandIn {
 		// Also the real one takes no second result: "A completed set must be reset with resetSet before it can be reported again".
 		const no = this.refuses[`${what} ${variables.id}`] ?? this.refuses[what] ?? (what === 'reportBracketSet' && this.sets.get(variables.id)?.state === 3 ? 'A completed set must be reset' : null);
 		if (no) return { ok: true, status: 200, json: async () => ({ errors: [{ message: no }] }) };
-		const data = this.answer(what, variables), unasked = (key: string) => key === 'phaseGroup' && !query.includes('phaseGroup { id phase { id } }');
+		if (ids.some((id) => !this.sets.has(id))) return { ok: true, status: 200, json: async () => ({ errors: [{ message: 'Set not found' }] }) };
+		const data = ids.length ? Object.fromEntries(ids.map((id) => [`s${id}`, this.sets.get(id)])) : this.answer(what, variables), unasked = (key: string) => key === 'phaseGroup' && !query.includes('phaseGroup { id phase { id } }');
 		return { ok: true, status: 200, json: async () => ({ data: JSON.parse(JSON.stringify(data, (key, value) => (unasked(key) ? undefined : value))) }) };
 	};
 
@@ -1583,5 +1587,148 @@ describe('start.gg: what it calls things', () => {
 		expect(['StartggConnect', 'StartggDisconnect'].map((topic) => isAllowed(topic, ['x'], true))).toEqual([false, false]);
 		expect(['StartggStart', 'StartggSend', 'StartggTournament'].map((topic) => [isAllowed(topic, ['1', 'x'.repeat(24)], false), isAllowed(topic, ['1'], true)])).toEqual([[false, true], [false, true], [false, true]]);
 		expect(HOST_DATA_TOPICS).toContain('StartggState');
+	});
+});
+
+describe('start.gg: what happens to a match, for flows', () => {
+	type Heard = { what: string; match: string; isMine: boolean; isHere: boolean; late: boolean };
+	/** `told` = in short, what the flows were told since the last time. */
+	const listening = (all: ReturnType<typeof setup>, ...which: ('mine' | 'station' | 'all')[]) => {
+		const heard: Heard[] = [];
+		all.localEmitter.on('StartggMatch', (match: Heard, about: object) => heard.push({ ...match, ...about }));
+		all.service.watchFor(which);
+		return { told: () => heard.splice(0).map(({ what, match, isMine, isHere, late }) => `${what}: ${match.replace(/LP \| /g, '')}${isMine ? ', mine' : isHere ? ', here' : ''}${late ? ', late' : ''}`) };
+	};
+	const score = (gg: StandIn, id: string, one: number, two: number) => Object.assign(gg.sets.get(id)!, { slots: gg.sets.get(id)!.slots.map((slot) => ({ ...slot, standing: { stats: { score: { value: [one, two][slot.slotIndex] } } } })) });
+	const connected = async () => {
+		const all = setup();
+		await all.emit('StartggConnect', TOKEN);
+		await all.emit('StartggTournament', 'genesis-x');
+		await all.wait(4 * 60 * 60_000); // the dashboard was closed long ago
+		all.gg.asked = [];
+		return all;
+	};
+
+	it('every change of any match, with the dashboard closed, and nothing by the first look', async () => {
+		const all = await connected(), { gg, wait } = all;
+		Object.assign(gg.sets.get('2')!, { state: 2 });
+		const { told } = listening(all, 'all');
+		await wait(90_000);
+		expect(told()).toEqual([]);
+		Object.assign(gg.sets.get('1')!, { state: 6 });
+		score(gg, '2', 1, 0);
+		await wait(30_000);
+		expect(told()).toEqual(['called: Clove vs Kite', 'score: Echo 1-0 Moss']);
+		Object.assign(gg.sets.get('1')!, { state: 2 });
+		gg.sets.set('3', node('3', 'Pine', 'Dune', { state: 6, station: null })); // its players were open until now
+		gg.ends('2', 'e-Moss', 1, 2);
+		await wait(30_000);
+		expect(told().sort()).toEqual(['called: Pine vs Dune', 'finished: Moss beats Echo 2-1', 'started: Clove vs Kite']);
+		gg.ends('2', 'e-Echo', 2, 1);
+		await wait(60_000);
+		expect(told()).toEqual(['corrected: Echo beats Moss 2-1']);
+		await wait(5 * 60_000);
+		expect(told()).toEqual([]);
+		expect(gg.did()).toEqual([]);
+	});
+
+	it('asks only while a flow listens and the tournament is on', async () => {
+		const all = await connected(), { gg, wait, service } = all;
+		const per = async (ms: number) => { gg.asked = []; await wait(ms); return gg.asked.length; };
+		expect(await per(60 * 60_000)).toBe(0);
+		listening(all, 'all');
+		expect(await per(60_000)).toBeGreaterThan(1);
+		expect(await per(10 * 60_000)).toBeLessThan(50);
+		service.watchFor(['mine', 'station']); // no match on the dashboard, no station
+		await wait(60_000);
+		expect(await per(60 * 60_000)).toBe(0);
+		service.watchFor(['all']);
+		const now = Date.now() / 1000, hour = 60 * 60;
+		gg.days = { startAt: now + 14 * hour, endAt: now + 15 * hour };
+		await wait(15 * 60_000);
+		expect(await per(60 * 60_000)).toBe(0);
+		await wait(hour * 1000);
+		expect(await per(60 * 60_000)).toBeGreaterThan(60); // it is soon
+		service.watchFor([]);
+		await wait(15 * 60_000);
+		expect(jest.getTimerCount()).toBe(0);
+	});
+
+	it('the match on the dashboard: with its names there, its score, and the result Froggi sends', async () => {
+		const all = await playing(), { told } = listening(all, 'mine');
+		expect(all.gg.sets.get('1')!.state).toBe(2);
+		await all.wait(20_000);
+		score(all.gg, '1', 1, 0);
+		await all.wait(10_000);
+		expect(told()).toEqual(['score: Clove 1-0 Kite, mine']);
+		picks(all.setService);
+		await all.games(game(0, [2, 9]), game(0, [2, 9], 32));
+		await all.emit('StartggSend');
+		await all.wait(60_000);
+		expect(told()).toEqual(['finished: Clove beats Kite 2-0, mine']);
+		await all.emit('StartggCorrect', '1', { winnerId: 'e-Kite', score: [2, 1] });
+		await all.wait(60_000);
+		expect(told()).toEqual(['corrected: Kite beats Clove 2-1, mine']);
+	});
+
+	it('"Start" on the dashboard starts it, and one that ends after the next began is late', async () => {
+		const all = setup();
+		await all.emit('StartggConnect', TOKEN);
+		await all.emit('StartggTournament', 'genesis-x');
+		const { told } = listening(all, 'mine', 'all');
+		await all.wait(5000);
+		await all.emit('StartggStart', '1');
+		await all.wait(11_000);
+		expect(told()).toEqual(['started: Clove vs Kite, mine']);
+		await all.emit('StartggLook');
+		await all.emit('ResetSet');
+		await all.wait(1000);
+		await all.emit('StartggStart', '2');
+		await all.wait(1000);
+		expect(told()).toEqual(['started: Echo vs Moss, mine']);
+		all.gg.ends('1', 'e-Kite', 0, 2);
+		await all.wait(40_000);
+		expect(told()).toEqual(['finished: Kite beats Clove 2-0, mine, late']);
+	});
+
+	it('my station: another one tells nothing, and a match that comes to it does', async () => {
+		const all = await connected(), { gg, wait, emit } = all;
+		await emit('StartggFollow', 'station:2');
+		const { told } = listening(all, 'station');
+		await wait(40_000);
+		Object.assign(gg.sets.get('1')!, { state: 6 });
+		await wait(30_000);
+		expect(told()).toEqual([]);
+		Object.assign(gg.sets.get('1')!, { station: { number: 2 } });
+		gg.ends('2', 'e-Echo', -1);
+		await wait(40_000);
+		expect(told()).toEqual(['called: Clove vs Kite, here', 'finished: Moss is disqualified, Echo wins, here']);
+		gg.sets.delete('1'); // start.gg answers nothing at all then
+		await wait(60_000);
+		expect([told(), all.state().problem]).toEqual([[], null]);
+	});
+
+	it('old news stay old: nothing of the time Froggi had no internet', async () => {
+		const all = await connected(), { gg, wait } = all, { told } = listening(all, 'all');
+		await wait(40_000);
+		gg.says = 'nothing';
+		await wait(20 * 60_000);
+		gg.ends('1', 'e-Kite', 0, 2);
+		gg.says = null;
+		await wait(60_000);
+		expect(told()).toEqual([]);
+		gg.ends('2', 'e-Echo', 2, 0);
+		await wait(40_000);
+		expect(told()).toEqual(['finished: Echo beats Moss 2-0']);
+	});
+
+	it('the score that comes after the winner is no correction, and the order of the two is none either', () => {
+		const set = (more: object, turned = false) => toSet({ ...node('1', turned ? 'Kite' : 'Clove', turned ? 'Clove' : 'Kite'), ...more })!;
+		const won = { state: 3, winnerId: 'e-Clove' };
+		const first = changesOf({ set: set({ state: 2 }) }, set(won));
+		expect([first.what, changesOf(first.seen, { ...set(won), score: [2, 1] }).what]).toEqual(['finished', null]);
+		const running = changesOf(undefined, { ...set({ state: 2 }), score: [1, 0] });
+		expect([running.what, changesOf(running.seen, { ...set({ state: 2 }, true), score: [0, 1] }).what, changesOf(running.seen, set({ state: 2 }, true)).what, changesOf(running.seen, { ...set({ state: 2 }), score: [1, 1] }).what]).toEqual([null, null, null, 'score']);
+		expect(matchKey(set({}))).toBe(matchKey(set({ id: '99' }, true)));
 	});
 });

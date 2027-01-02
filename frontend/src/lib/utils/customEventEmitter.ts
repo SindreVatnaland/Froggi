@@ -448,6 +448,8 @@ export interface MessageEvents {
 	/** Electron-internal: a match of Bingo or Iron Man is over (flows' "A set is over"). The host's set says it with StrikeState. */
 	MatchOver: (set: { p1Name: string; p2Name: string; score: string; winner: string | null; cancelled: boolean }) => void;
 	/** Electron-internal: start.gg has a result of the set in Froggi that it didn't have before (flows trigger). */
+	/** Of a match on start.gg, for flows. Only inside Electron. */
+	StartggMatch: (match: import('../models/types/startgg').StartggMatch, about: { isMine: boolean; isHere: boolean; late: boolean }) => void;
 	ResultConfirmed: (result: { result: string; winner: string; score: string | null; p1Name: string; p2Name: string; round: string; dq: boolean; corrected: boolean }, late: boolean) => void;
 	ReportWinner: (player: 1 | 2) => void;
 	MarkWarmup: () => void;

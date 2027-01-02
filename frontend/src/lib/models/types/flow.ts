@@ -1,3 +1,4 @@
+import type { MatchChange, WhichMatch } from './startgg';
 import type { ObsLive } from './obsTypes';
 import type { LiveStatsScene } from '../enum';
 import type { ControllerButtons } from './controller';
@@ -41,6 +42,8 @@ export type FlowTrigger =
 	/** start.gg has the result of the set in Froggi, whoever entered it. */
 	/** `late`: also when the host closed the set or started the next one before start.gg had it. Not by itself: a flow can stop a recording. */
 	| { type: 'resultConfirmed'; late?: boolean }
+	/** Something happens to a match on start.gg. `which`: none = the dashboard's. `late` is about that one, as above. */
+	| { type: 'startggMatch'; what: MatchChange | 'any'; which?: WhichMatch; late?: boolean }
 	| { type: 'dolphinConnection'; connected?: boolean }
 	/** Stage Striking: event `all` = every change, `any` (default) = any player choice, else that event. */
 	| { type: 'strikeAction'; event?: StrikeEvent | 'any' | 'all' }
@@ -242,6 +245,7 @@ export type FlowEvent =
 	| { type: 'setStart'; payload?: unknown }
 	| { type: 'setEnd'; payload?: unknown }
 	| { type: 'resultConfirmed'; late: boolean; payload?: unknown }
+	| { type: 'startggMatch'; what: MatchChange; isMine: boolean; isHere: boolean; late: boolean; payload?: unknown }
 	| { type: 'dolphinConnection'; connected: boolean; payload?: unknown }
 	| { type: 'strikeAction'; event: StrikeEvent; payload?: unknown }
 	| { type: 'obsReplaySaved'; payload?: unknown }

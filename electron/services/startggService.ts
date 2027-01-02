@@ -5,10 +5,10 @@ import type Store from 'electron-store';
 import type { ElectronLog } from 'electron-log';
 import { partition, pick, uniqBy } from 'lodash';
 import type { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitter';
-import type { StartggLink, StartggPerson, StartggResult, StartggSet, StartggState, TournamentInfo, TournamentStanding } from '../../frontend/src/lib/models/types/startgg';
+import type { StartggLink, StartggMatch, StartggPerson, StartggResult, StartggSet, StartggState, TournamentInfo, TournamentStanding, WhichMatch } from '../../frontend/src/lib/models/types/startgg';
 import type { Player } from '../../frontend/src/lib/models/types/slippiData';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
-import { NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, entrantOf, gameData, isDoubles, peopleIn, plainCode, playedBy, resultOf, resultWords, toEarlier, toSet, toStandings } from '../../frontend/src/lib/utils/startgg';
+import { NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, changesOf, entrantOf, gameData, isDoubles, matchKey, peopleIn, plainCode, playedBy, resultOf, resultWords, toEarlier, toSet, toStandings, type SeenMatch } from '../../frontend/src/lib/utils/startgg';
 import { winnersKnown } from '../../frontend/src/lib/utils/strikeSides';
 import { setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { upsetFactor } from '../../frontend/src/lib/utils/tournament';
@@ -24,6 +24,14 @@ const RESET = 'mutation ($id: ID!) { resetSet(setId: $id) { id } }';
 const NEXT_MS = 10_000;
 /** … and what became of the one that is played (a finished game goes out at once). */
 const RUNNING_MS = 30_000;
+/** With a flow about matches: the one that is played every NEXT_MS, the others … */
+const OTHERS_MS = 30_000;
+/** … these at most, in one answer, one by one (RESULT_FIELDS). Of the finished ones the last few: somebody can correct them. */
+const ONE_BY_ONE = 40, LAST_FINISHED = 10;
+/** Froggi slept or had no internet for longer: what happened meanwhile is old news. */
+const OLD_NEWS_MS = 10 * 60_000;
+/** A tournament is on from half a day before its start until a day after its end. */
+const DAY = 24 * 60 * 60;
 /** The account's tournaments, and the stations and streams of the chosen one, change now and then. */
 const RARELY_MS = 2 * 60_000;
 /** Who linked which Slippi code, and what two players did against each other before. */
@@ -154,6 +162,15 @@ export class StartggService {
 	private finalOf = '';
 	/** What overlays were told last. */
 	private told = '';
+	/** Which matches the flows that are on want to hear about. Nobody listens = nothing is asked for them. */
+	private heard: WhichMatch[] = [];
+	/** Every match as it was seen last, with the Dashboard's names of one that is or was there. isHere: at the place it follows. */
+	private seen = new Map<string, SeenMatch & { names?: Names; isHere?: boolean }>();
+	/** The last look at the other matches, and whether it had all of them: then one that is new there was waiting before. */
+	private othersAt = 0;
+	private hadAll = false;
+	/** When the tournament starts and ends, in seconds. */
+	private days: [number, number] | null = null;
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -297,6 +314,23 @@ export class StartggService {
 		this.messageHandler.sendMessage('TournamentInfo', info);
 	}
 
+	/** For flows, also with the dashboard closed: while the tournament is on, and something can happen. */
+	watchFor(which: WhichMatch[]) {
+		this.heard = which;
+		this.hadAll = false;
+		this.othersAt = 0;
+		if (this.listening && !this.busy) this.soon(1000);
+	}
+	private get others() {
+		return this.heard.includes('all') || (this.heard.includes('station') && !!this.saved.follow);
+	}
+	private get listening() {
+		if (!this.heard.length || !this.saved.tournament || !this.saved.user) return false;
+		const now = Date.now() / 1000, [from, to] = this.days ?? [0, Infinity];
+		if (now < from - DAY / 2 || now > to + DAY || (this.events.length && this.events.every((e) => e.over))) return false;
+		return this.others || this.running || (!!this.saved.link && Date.now() - this.doneAt < FOLLOWING_MS);
+	}
+
 	private get running() {
 		return !!this.saved.link && !this.saved.link.done;
 	}
@@ -366,6 +400,9 @@ export class StartggService {
 		this.standings = [];
 		this.standingsAt = 0;
 		this.finalOf = '';
+		this.seen.clear();
+		this.othersAt = 0;
+		this.days = null;
 	}
 
 	private async loadAccount() {
@@ -403,13 +440,14 @@ export class StartggService {
 
 	private async loadTournament(slug: string) {
 		const { tournament } = await this.ask(
-			`query ($slug: String) { tournament(slug: $slug) { name events(filter: { videogameId: [${MELEE}] }) { id name numEntrants isOnline state }
+			`query ($slug: String) { tournament(slug: $slug) { name startAt endAt events(filter: { videogameId: [${MELEE}] }) { id name numEntrants isOnline state }
 				stations(page: 1, perPage: 100) { nodes { number enabled } } streams { id streamName enabled } } }`,
 			{ slug: `tournament/${slug}` },
 		);
 		if (!tournament) throw new Problem('start.gg does not know this tournament.');
 		if (!tournament.events?.length) throw new Problem('This tournament has no Melee event.');
 		if (slug !== this.saved.tournament) this.forget();
+		this.days = tournament.startAt ? [Number(tournament.startAt), Number(tournament.endAt) || Number(tournament.startAt)] : null;
 		this.events = tournament.events
 			.map((e: { id: unknown; name?: unknown; numEntrants?: unknown; isOnline?: unknown; state?: unknown }) => ({ id: String(e?.id), name: String(e?.name ?? ''), entrants: Number(e?.numEntrants) || null, online: !!e?.isOnline, over: e?.state === 'COMPLETED' }))
 			.sort((a: MeleeEvent, b: MeleeEvent) => (b.entrants ?? 0) - (a.entrants ?? 0));
@@ -448,8 +486,9 @@ export class StartggService {
 
 	private async tick() {
 		if (this.setService.getState().phase === 'lobby') this.unlink(); // closed while Froggi was
-		const { looking } = this;
-		if (!looking && !this.running && !this.saved.results?.length && !this.following) return;
+		const { looking, listening } = this;
+		const wanted = looking || this.running || !!this.saved.results?.length || this.following;
+		if (!wanted && !listening) return void (this.heard.length && this.saved.tournament && this.soon(CODES_MS)); // it can begin
 		const unread = this.key === undefined; // nothing could be saved either, on a computer that can't encrypt
 		if (!this.readKey()) return unread ? this.tell() : undefined; // the card shows that it has to be connected again
 		this.busy = true;
@@ -461,20 +500,22 @@ export class StartggService {
 				closed = err;
 			});
 			// Also after the result, now and then: a wrong one can be taken back on start.gg, and the set goes on.
-			if (this.running || (looking && Date.now() - this.doneAt >= RUNNING_MS)) await this.keepUp();
+			if (this.running || ((looking || listening) && Date.now() - this.doneAt >= RUNNING_MS)) await this.keepUp();
 			// The tournament and its events have names on overlays, too: once, also when Froggi was closed during a set.
-			if (this.running ? !this.readAt : looking && Date.now() - this.readAt >= RARELY_MS) {
-				await this.loadAccount();
+			if (this.running ? !this.readAt : (looking || listening) && Date.now() - this.readAt >= (looking ? RARELY_MS : CODES_MS)) {
+				if (looking || this.running) await this.loadAccount();
 				if (this.saved.tournament) await this.loadTournament(this.saved.tournament);
-				this.readAt = Date.now();
+				this.readAt = Date.now() - (looking || this.running ? 0 : RARELY_MS); // the dashboard still has to ask for the account
 			}
 			if (looking && !this.running) await this.loadSets();
 			if (looking && this.finished) await this.besides(() => this.loadFinished()); // other stations end sets too, and start.gg's list is a little behind
-			await this.loadBesides();
+			if (wanted) await this.loadBesides();
+			if (this.listening && this.others && Date.now() - this.othersAt >= OTHERS_MS - 1000) await this.besides(() => this.lookAround());
 			if (closed) throw closed;
 		});
 		this.busy = false;
-		if (!this.timer) this.soon(this.running ? RUNNING_MS : !this.looking ? STANDINGS_MS : looking ? NEXT_MS : 0);
+		const next = this.running ? RUNNING_MS : !this.looking ? STANDINGS_MS : looking ? NEXT_MS : 0;
+		if (!this.timer) this.soon(this.listening ? Math.min(next, this.running ? NEXT_MS : OTHERS_MS) : next);
 	}
 
 	private async loadBesides() {
@@ -560,6 +601,7 @@ export class StartggService {
 
 	private follow(place: string) {
 		const open = !!this.finished;
+		this.othersAt = 0; // other matches: the first look at them tells nothing
 		this.sets = this.finished = null;
 		this.save({ follow: place });
 		void this.act(async () => {
@@ -568,9 +610,8 @@ export class StartggService {
 		});
 	}
 
-	private async loadSets() {
-		const { tournament, follow = '' } = this.saved;
-		if (!tournament) return;
+	/** The matches that are not over, of a place or ('') of the whole tournament. */
+	private async listOpen(tournament: string, follow: string) {
 		const [kind, value] = follow.split(':');
 		const slug = `tournament/${tournament}`;
 		let nodes: { event?: { id: unknown } }[];
@@ -601,13 +642,87 @@ export class StartggService {
 			const playerIds = more && !kind ? peopleIn(this.players, this.people) : [];
 			if (playerIds.length) nodes = uniqBy([...nodes, ...(await open({ playerIds, hideEmpty: true })).flat()], 'id');
 		}
+		return { sets: nodes.map(toSet).filter((set): set is StartggSet => !!set && set.state !== SET_DONE), more };
+	}
+
+	private async loadSets() {
+		const { tournament, follow = '' } = this.saved;
+		if (!tournament) return;
+		const { sets, more } = await this.listOpen(tournament, follow);
 		if (follow !== (this.saved.follow ?? '') || tournament !== this.saved.tournament) return; // the host chose something else meanwhile
-		const sets = nodes.map(toSet).filter((set): set is StartggSet => !!set && set.state !== SET_DONE);
 		this.more = more;
+		const [kind] = follow.split(':');
 		// Every event has an order of its own (a stream's queue is one): called sets go first. One that is started runs at this
 		// very station, or somewhere else when all sets are shown.
 		const order = kind === 'station' ? [SET_STARTED, SET_CALLED, SET_WAITING] : [SET_CALLED, SET_WAITING, SET_STARTED];
 		this.sets = kind === 'stream' ? sets : sets.sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state));
+	}
+
+	// ── What happens to the matches, for flows ──────────────────────────────────────────────────
+
+	/** Every other match a flow wants to hear about: the open ones, and one by one those that run, are gone from the list or have
+	 *  just ended. start.gg's lists are up to a minute behind, and have no score; a match itself is not. */
+	private async lookAround() {
+		const { tournament, follow = '' } = this.saved, all = this.heard.includes('all');
+		if (!tournament) return;
+		const isFirst = Date.now() - this.othersAt > OLD_NEWS_MS;
+		const { sets, more } = await this.listOpen(tournament, all ? '' : follow);
+		const atPlace = !all ? sets : more && follow ? (await this.listOpen(tournament, follow)).sets : [], here = new Set(atPlace.map(matchKey));
+		if (all) sets.push(...atPlace);
+		if (tournament !== this.saved.tournament || follow !== (this.saved.follow ?? '') || !this.others) return;
+		const open = new Map(sets.map((set) => [matchKey(set), set]));
+		if (isFirst) for (const [key, { names }] of this.seen) if (!names) this.seen.delete(key);
+		const known = [...this.seen.values()].map((one) => one.set), isOver = (set: StartggSet) => set.state === SET_DONE;
+		const gone = known.filter((set) => !isOver(set) && !open.has(matchKey(set)) && /^\d+$/.test(set.id));
+		const over = known.filter(isOver).slice(-LAST_FINISHED);
+		const wasOpen = this.hadAll && !isFirst;
+		for (const set of uniqBy(sets, matchKey)) {
+			if (!this.seen.has(matchKey(set)) && wasOpen) this.seen.set(matchKey(set), { set: { ...set, state: SET_WAITING } });
+			if (set.state !== SET_STARTED) this.notice(set, here.has(matchKey(set))); // else with its score, below
+		}
+		this.hadAll = !more;
+		this.othersAt = Date.now();
+		// ponytail: 40 a look; take turns when more matches than that run at once
+		const ids = uniqBy([...gone, ...sets.filter((set) => set.state === SET_STARTED && /^\d+$/.test(set.id)), ...over], 'id').slice(0, ONE_BY_ONE).map((set) => set.id);
+		if (!ids.length) return;
+		const answer = await this.ask(`query { ${ids.map((id) => `s${id}: set(id: ${id}) { ${RESULT_FIELDS} }`).join(' ')} }`).catch((err: Error) => {
+			if (!/not found/i.test(err.message)) throw err;
+			for (const set of gone) this.seen.delete(matchKey(set)); // one of them was deleted there, and start.gg answers nothing at all
+			return {};
+		});
+		for (const id of ids) {
+			const set = toSet(answer[`s${id}`]);
+			if (!set) continue;
+			if (!isOver(set) && !all && !here.has(matchKey(set)) && !this.isAtPlace(set)) this.seen.delete(matchKey(set)); // it was moved to another place
+			else this.notice(set, here.has(matchKey(set)));
+		}
+	}
+
+	/** Is it played at the station or stream the dashboard follows? */
+	private isAtPlace(set: StartggSet) {
+		const { follow = '' } = this.saved, [kind, value] = follow.split(':');
+		return kind === 'station' ? set.station === Number(value) : kind === 'stream' && !!set.stream && this.places.some((p) => p.value === follow && p.label === `Stream ${set.stream}`);
+	}
+
+	/** Compares a match with how it was seen last, and tells the flows. The first look at it tells nothing. */
+	private notice(set: StartggSet, isListed = false) {
+		const key = matchKey(set), before = this.seen.get(key), isNow = this.still(set);
+		const { what, seen } = changesOf(before, set);
+		const names = isNow ? this.names() : before?.names;
+		this.seen.delete(key); // the newest stands last
+		const now = seen.set, isHere = isListed || this.isAtPlace(now) || (now.state === SET_DONE && !!before?.isHere);
+		this.seen.set(key, { ...seen, names, isHere });
+		if (!what) return;
+		const { p1Name, p2Name, sidesSwapped } = names ?? { p1Name: now.entrants[0].name, p2Name: now.entrants[1].name, sidesSwapped: false };
+		const one = entrantOf(now, 1, !!sidesSwapped), isTurned = one.id === now.entrants[1].id, isOver = now.state === SET_DONE, result = resultOf(now);
+		const games = now.score && now.score.every((n) => n !== null && n >= 0) ? (isTurned ? [...now.score].reverse() : now.score).join('-') : null;
+		const named = { ...now, entrants: now.entrants.map((e) => ({ ...e, name: e.id === one.id ? p1Name : p2Name })) as StartggSet['entrants'] };
+		const match: StartggMatch = {
+			what, match: isOver ? resultWords(named, result) : games && what === 'score' ? `${p1Name} ${games} ${p2Name}` : `${p1Name} vs ${p2Name}`, p1Name, p2Name,
+			score: isOver && result.dq ? null : games, round: now.round, place: now.station !== null ? `Station ${now.station}` : now.stream && `Stream ${now.stream}`,
+			winner: isOver ? (result.winnerId === one.id ? p1Name : p2Name) : null, dq: isOver && !!result.dq, corrected: what === 'corrected',
+		};
+		this.localEmitter.emit('StartggMatch', match, { isMine: !!names, isHere: isHere || isNow, late: !!names && !isNow });
 	}
 
 	/** The last sets that are over, of the station the host follows. (A stream's queue has none: then all.) */
@@ -682,7 +797,9 @@ export class StartggService {
 		this.sentGames = null;
 		this.marked = false;
 		this.save({ link: { set, sent: 0, done: false } });
-		this.soon(RUNNING_MS);
+		const seen = this.seen.get(matchKey(set));
+		this.seen.set(matchKey(set), { ...(seen ?? { set }), names: this.names() });
+		this.soon(this.heard.length ? NEXT_MS : RUNNING_MS);
 		void this.act(async () => {
 			await this.keepUp();
 			await this.besides(() => this.loadEarlier());
@@ -738,6 +855,7 @@ export class StartggService {
 		if (!link || (this.correcting && this.still(this.correcting.set))) return; // open for a moment: that isn't "the set goes on"
 		const { now, there } = await this.current(link.set);
 		if (!this.still(now)) return;
+		this.notice(now);
 		const done = now.state === SET_DONE;
 		if (link.done && !done) {
 			// The result was taken back there. Reset (nothing is left of it), it is left alone: a match that has started keeps an
@@ -757,6 +875,7 @@ export class StartggService {
 				if (!/already started/i.test(err.message)) throw err;
 			});
 		}
+		if (!this.marked && now.state !== SET_STARTED) this.notice({ ...now, state: SET_STARTED });
 		this.marked = true;
 		if (this.sentGames === null && !there && !link.sent) this.sentGames = '[]';
 		const games = this.unsent();
@@ -844,6 +963,11 @@ export class StartggService {
 				const theirs = has && now.score?.some((n) => n !== null) ? now.score : null;
 				now = { ...now, state: winnerId ? SET_DONE : SET_WAITING, winnerId, score: theirs ?? (winnerId === now.entrants[0].id ? [won, lost] : [lost, won]) };
 				done = true;
+				if (winnerId) {
+					const seen = this.seen.get(matchKey(now)) ?? { set: { ...now, state: SET_STARTED }, ...(result.instead != null && { result: resultOf(set) }) }; // Froggi was closed meanwhile
+					this.seen.set(matchKey(now), { ...seen, names: result.names ?? seen.names });
+					this.notice(now);
+				}
 				if (winnerId && result.names) {
 					const link = this.still(set) ? this.saved.link! : null; // else the host went on already
 					const had = link ? link.done : result.instead != null;

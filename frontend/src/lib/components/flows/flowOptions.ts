@@ -1,4 +1,5 @@
 // Relative imports: the MCP server uses `describe` too.
+import type { MatchChange } from '../../models/types/startgg';
 import { LiveStatsScene } from '../../models/enum';
 import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowContext, type FlowNode, type FlowTokens, type FlowTrigger } from '../../models/types/flow';
 import { WebhookEvent } from '../../models/types/webhook';
@@ -37,6 +38,8 @@ export interface CardEvent<T> {
 	is?: (data: T) => boolean;
 	/** When it fires, if the type alone doesn't say it (else FIRES_WHEN). */
 	fires?: string;
+	/** From before: only a card that is one shows it. */
+	isOld?: boolean;
 }
 /** A card in the picker: one per source, and what happens is chosen on the card. What a flow keeps is the event's type, so a flow
  *  from before, a shared one and one an AI wrote are as good as ever. */
@@ -47,6 +50,16 @@ export interface CardSource<T> {
 	hint: string;
 	events: CardEvent<T>[];
 }
+
+/** What happens to a match on start.gg: on the card, and when that is. */
+const MATCH_CHANGES: [MatchChange | 'any', string, string][] = [
+	['finished', 'Match finished', 'start.gg has the result: Froggi sent it, or somebody entered it there.'],
+	['called', 'Match called', 'The players are called to their match on start.gg.'],
+	['started', 'Match started', 'A match is started on start.gg, or on your Dashboard.'],
+	['score', 'Score changed', 'A game of a running match is entered on start.gg.'],
+	['corrected', 'Result corrected', 'A match that had a result has another one now.'],
+	['any', 'Any change', 'A match is called, started, finished or corrected, or its score changes.'],
+];
 
 export const WHEN: CardSource<FlowTrigger>[] = [
 	{ group: 'Melee', name: 'Player', hint: 'damage, stocks, combos', events: [
@@ -77,8 +90,10 @@ export const WHEN: CardSource<FlowTrigger>[] = [
 	{ group: 'Tournament', name: 'Stage striking', hint: 'strikes, bans, picks', events: STRIKE_EVENTS.map(({ value, label }) => ({
 		type: 'strikeAction', label, make: () => ({ type: 'strikeAction', event: value }) as FlowTrigger, is: (d) => d.type === 'strikeAction' && (d.event ?? 'any') === value,
 	})) },
-	// The other changes of a match come here too: each is one more event.
-	{ group: 'Tournament', name: 'start.gg', hint: 'match finished', events: [{ type: 'resultConfirmed', label: 'Match finished', make: () => ({ type: 'resultConfirmed' }) }] },
+	{ group: 'Tournament', name: 'start.gg', hint: 'match called, finished', events: [
+		...MATCH_CHANGES.map(([what, label, fires]): CardEvent<FlowTrigger> => ({ type: 'startggMatch', label, fires, make: () => ({ type: 'startggMatch', what, which: 'mine' }), is: (d) => what === 'any' || (d.type === 'startggMatch' && d.what === what) })),
+		{ type: 'resultConfirmed', label: 'Match finished or corrected', make: () => ({ type: 'resultConfirmed' }), isOld: true },
+	] },
 	{ group: 'Stream', name: 'OBS', hint: 'replays, scenes, recording', events: [
 		{ type: 'obsReplaySaved', label: 'Replay saved', make: () => ({ type: 'obsReplaySaved' }) },
 		{ type: 'obsSceneChange', label: 'Scene changes', make: () => ({ type: 'obsSceneChange' }) },
@@ -260,6 +275,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'setStart': return 'Set starts';
 		case 'setEnd': return 'Set ends';
 		case 'resultConfirmed': return 'start.gg: Match finished';
+		case 'startggMatch': return `start.gg: ${MATCH_CHANGES.find(([what]) => what === d.what)?.[1] ?? 'Any change'}${d.which === 'station' ? ', my station' : d.which === 'all' ? ', all matches' : ''}`;
 		case 'obsReplaySaved': return 'OBS: Replay saved';
 		case 'obsSceneChange': return `OBS: Scene changes${d.sceneName?.trim() ? ` to "${d.sceneName}"` : ''}`;
 		case 'obsStream': return `OBS: Stream ${d.active ? 'starts' : 'stops'}`;

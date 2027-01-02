@@ -1,5 +1,5 @@
 import type { GameRecord } from '../models/types/stageStriking';
-import type { StartggEntrant, StartggLink, StartggPerson, StartggResult, StartggSet, TournamentStanding } from '../models/types/startgg';
+import type { MatchChange, StartggEntrant, StartggLink, StartggPerson, StartggResult, StartggSet, TournamentStanding } from '../models/types/startgg';
 
 // What start.gg calls things, and the other way round. No requests here (electron/services/startggService.ts).
 
@@ -123,6 +123,34 @@ export function resultOf({ entrants, winnerId, score }: StartggSet): StartggResu
 	const [won, lost] = (score && (entrants[1].id === winnerId ? [score[1], score[0]] : score)) || [null, null];
 	const dq = (lost ?? 0) < 0;
 	return { winnerId, dq, score: winnerId && !dq && won !== null && lost !== null && won > lost ? [won, lost] : null };
+}
+
+/** A match as it was seen last. `result`: the one start.gg had, also when it was taken back since. */
+export interface SeenMatch {
+	set: StartggSet;
+	result?: StartggResult;
+}
+/** The same match after its bracket was started or it was reset: start.gg gives it another id then. */
+export const matchKey = (set: StartggSet) => [set.eventId, set.round, ...set.entrants.map((e) => e.id).sort()].join('|');
+
+/** What happened to a match between two looks. Where a list says nothing of the score, the earlier one counts. */
+export function changesOf(before: SeenMatch | undefined, now: StartggSet): { what: MatchChange | null; seen: SeenMatch } {
+	const was = before?.set.state, had = before?.result;
+	if (now.state === SET_DONE) {
+		const result = resultOf(now), isOther = !!had && (had.winnerId !== result.winnerId || !!had.dq !== !!result.dq || (!!had.score && !!result.score && had.score.join() !== result.score.join()));
+		const what = !before || (had && !isOther) ? null : had ? 'corrected' : 'finished';
+		return { what, seen: { set: now, result: { ...result, score: result.score ?? (isOther ? null : had?.score) } } }; // the score can come after the winner
+	}
+	const turned = !!before && before.set.entrants[0].id !== now.entrants[0].id, old = before?.set.state === SET_DONE ? undefined : before?.set.score;
+	const score = now.score ?? (turned && old ? ([old[1], old[0]] as typeof old) : old);
+	const games = (of: StartggSet['score'], swap = false) => (swap ? [...(of ?? [0, 0])].reverse() : (of ?? [0, 0])).map((n) => n ?? 0).join('-');
+	const what =
+		!before || was === SET_DONE ? null
+		: now.state === SET_STARTED && was !== SET_STARTED ? 'started'
+		: now.state === SET_CALLED && was === SET_WAITING ? 'called'
+		: now.state === SET_STARTED && games(score) !== games(old, turned) ? 'score'
+		: null;
+	return { what, seen: { set: { ...now, ...(score && { score }) }, result: had } };
 }
 
 /** How a set of this length can end, the winner's games first. */

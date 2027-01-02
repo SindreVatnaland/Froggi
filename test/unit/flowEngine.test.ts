@@ -139,6 +139,13 @@ describe('flow engine', () => {
 		expect([runs(false), runs(true)]).toEqual([[true, true], [false, true]]);
 	});
 
+	it('a match on start.gg: what happens to it, and which one it is', () => {
+		const about = (isMine: boolean, isHere: boolean, late = false) => ({ type: 'startggMatch' as const, what: 'finished' as const, isMine, isHere, late });
+		const runs = (event: ReturnType<typeof about>) => [{}, { late: true }, { which: 'station' as const }, { which: 'all' as const }].map((more) => triggerMatches({ type: 'startggMatch', what: 'finished', ...more }, event));
+		expect([runs(about(true, true)), runs(about(true, true, true)), runs(about(false, true)), runs(about(false, false))]).toEqual([[true, true, true, true], [false, true, true, true], [false, false, true, true], [false, false, false, true]]);
+		expect([triggerMatches({ type: 'startggMatch', what: 'any' }, about(true, true)), triggerMatches({ type: 'startggMatch', what: 'called' }, about(true, true))]).toEqual([true, false]);
+	});
+
 	it('a card or a scene somebody made up is a problem that names the real ones', () => {
 		const made = (kind: 'trigger' | 'condition' | 'action', data: object) => validateFlow(flow({ nodes: [...flow().nodes, { id: 'x', kind, position: { x: 0, y: 0 }, data } as never] }));
 		expect(made('trigger', { type: 'resultConfirm' })).toEqual([expect.stringMatching(/^There is no When card "resultConfirm"\. There are: .*resultConfirmed/)]);

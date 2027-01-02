@@ -1,6 +1,6 @@
 import { delay, inject, singleton } from 'tsyringe';
 import Store from 'electron-store';
-import { debounce, isEqual, isPlainObject, mapValues, omit, omitBy } from 'lodash';
+import { debounce, isEqual, isPlainObject, mapValues, omit, omitBy, uniq } from 'lodash';
 import type { ElectronLog } from 'electron-log';
 import type { Repository } from 'typeorm';
 import { scopedLog } from '../utils/logger';
@@ -84,7 +84,7 @@ const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV8';
 
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
-const UNTHROTTLED: FlowEvent['type'][] = ['sequence', 'comboHits', 'stockLost'];
+const UNTHROTTLED: FlowEvent['type'][] = ['sequence', 'comboHits', 'stockLost', 'startggMatch'];
 /** Up or down, when it is another rank and not only another rating. The first rank of a season is up. */
 const rankDirection = (p: RankChangePayload | undefined) =>
 	!p?.diff?.rankChanged ? undefined : /^(unranked|pending)?$/i.test(p.before?.rank ?? '') || p.diff.rating > 0 ? ('up' as const) : ('down' as const);
@@ -184,6 +184,7 @@ export class FlowService {
 		await this.seedSceneFlow();
 		await this.seedHighlightsFlow();
 		await this.keepDiscordLinks();
+		this.keepWatch();
 	}
 
 	/** Who had beta.102's switch for the players' link on Discord on has the flow that does the same, on. */
@@ -213,6 +214,7 @@ export class FlowService {
 		this.flows = [...this.flows.filter((f) => f.id !== flow.id), saved];
 		this.keepAddresses(saved);
 		this.keepClocks(saved);
+		this.keepWatch();
 		return saved;
 	}
 
@@ -297,6 +299,7 @@ export class FlowService {
 		this.flows = this.flows.filter((f) => f.id !== id);
 		this.keepAddresses({ id, nodes: [] }, []);
 		this.keepClocks({ id, enabled: false, nodes: [] });
+		this.keepWatch();
 		delete this.drafts[id];
 		this.keepDrafts();
 		this.timing.delete(id);
@@ -541,7 +544,16 @@ export class FlowService {
 		this.clocks.set(key, clock);
 	}
 
-	/** Never two runs of a flow's clocks at the same time. */
+	/** start.gg is asked with the dashboard closed only while a flow listens. */
+	private watched = '';
+	private keepWatch() {
+		const which = uniq(this.flows.flatMap((f) => (f.enabled ? f.nodes : []).flatMap((n) => (n.kind === 'trigger' && n.data.type === 'startggMatch' ? [n.data.which ?? 'mine'] : [])))).sort();
+		if (which.join() === this.watched) return;
+		this.watched = which.join();
+		this.startgg.watchFor(which);
+	}
+
+	/** Never two runs of a flow's clocks at the same time, and never two about start.gg's matches. */
 	private inTurn(id: string, run: () => Promise<void>): Promise<void> {
 		const turn = (this.turns.get(id) ?? Promise.resolve()).then(async () => {
 			let limit: NodeJS.Timeout | undefined;
@@ -621,6 +633,7 @@ export class FlowService {
 		this.localEmitter.on('SidesSwapped', () => (this.prevStocks = [])); // by place: the next frame fills it
 		this.localEmitter.on('SetStarted', (set) => this.handle({ type: 'setStart', payload: set, tokens: { ...set } }));
 		this.localEmitter.on('MatchOver', (set) => this.handle({ type: 'setEnd', tokens: { ...set } }));
+		this.localEmitter.on('StartggMatch', (match, about) => this.handle({ type: 'startggMatch', what: match.what, ...about, payload: match, tokens: { ...match } }));
 		this.localEmitter.on('ResultConfirmed', (result, late) => this.handle({ type: 'resultConfirmed', late, payload: result, tokens: { ...result } }));
 		this.strike = { ...this.storeStrike.getStrikeState() }; // Froggi can open in the middle of a set
 		this.localEmitter.on('StrikeState', (state) => this.onStrike(state));
@@ -940,7 +953,9 @@ export class FlowService {
 			if (!UNTHROTTLED.includes(event.type) && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
 			this.lastRun.set(runKey, Date.now());
 			ran = true;
-			void this.run(flow, way, event);
+			// Several matches can end between two looks at start.gg.
+			if (event.type === 'startggMatch') void this.inTurn(flow.id, () => this.run(flow, this.wayOf(flow, event), event));
+			else void this.run(flow, way, event);
 		}
 		return ran;
 	}

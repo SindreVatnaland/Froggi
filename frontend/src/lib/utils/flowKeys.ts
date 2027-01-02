@@ -149,6 +149,18 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		dq: 'Yes when the other one was disqualified. true / false.',
 		corrected: 'Yes when it replaces an earlier result. true / false.',
 	},
+	startggMatch: {
+		what: 'called, started, score, finished or corrected.',
+		match: 'The match as a text. E.g. Nova vs Kite, Nova 1-0 Kite, or: Nova beats Kite 2-1.',
+		p1Name: 'Player (team) 1\'s name. As on the Dashboard; of another match the first one on start.gg.',
+		p2Name: 'Player (team) 2\'s name.',
+		score: 'Games won by Player 1 and Player 2. E.g. 1-0; empty after a DQ, or when start.gg has none.',
+		round: 'E.g. Winners Final.',
+		place: 'Where it is played. E.g. Station 1; empty when start.gg has none.',
+		winner: 'Who won it. Their name; empty until it is finished.',
+		dq: 'Yes when the other one was disqualified. true / false.',
+		corrected: 'Yes when it replaces an earlier result. true / false.',
+	},
 	dolphinConnection: { connected: 'Yes when it connected, no when it disconnected. true / false.' },
 	strikeAction: {
 		playerName: 'Who did it, or whose turn it is after another change. Their name; empty when it is nobody\'s turn.',
@@ -206,9 +218,10 @@ export function keyInfo(key: string, triggerTypes: FlowTrigger['type'][]): strin
 	return null;
 }
 
-/** All keys as text, per trigger, for the AI assistant: key "the name people see" = what it means. */
+/** All keys as text, per trigger, for the AI assistant: key "the name people see" = what it means. An older card's only when asked for. */
 export const keyInfoText = () =>
 	(Object.entries(KEY_INFO) as [FlowTrigger['type'], Record<string, string>][])
+		.filter(([t]) => t !== 'resultConfirmed')
 		.map(([t, keys]) => `${t}: ${Object.entries(keys).filter(([k]) => !/^(players\.[234]|before|after)\./.test(k)).map(([k, v]) => `${k} "${keyLabel(k, [t])}" = ${v}`).join(' | ')}`)
 		.join('\n');
 
@@ -226,6 +239,7 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	setStart: 'A set is started on the Dashboard, or a match of Bingo or Iron Man against a friend.',
 	setEnd: 'A set from the Dashboard, or a match of Bingo or Iron Man, is won, ended by the host or cancelled.',
 	resultConfirmed: 'start.gg has the result of your match: Froggi sent it, or somebody entered it there.',
+	startggMatch: 'A match is called, started, finished or corrected on start.gg, or its score changes.',
 	dolphinConnection: 'Dolphin connects or disconnects.',
 	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
 	obsReplaySaved: 'OBS has saved its replay buffer: a flow, a hotkey or a button in OBS asked for it.',
@@ -249,7 +263,7 @@ const typeOf = (v: unknown) => (typeof v === 'number' ? 'number' : typeof v === 
 
 /** A When card's output: every key it hands on, with type, meaning and example (examples from `samples`). */
 /** Examples that differ per trigger (the shared sample has one value per key name). */
-const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { comboHits: { hits: 3, damage: 34, percent: 62, moves: 'Uthrow, Uair, Uair' }, obsSceneChange: { scene: 'Gameplay' }, obsRecord: { path: 'C:/Users/me/Videos/2026-10-11 19-04-11.mp4', fileName: '2026-10-11 19-04-11.mp4' }, strikeAction: { player: 'p1' }, setStart: { newSet: true }, resultConfirmed: { score: '2-1', round: 'Winners Final' } };
+const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { comboHits: { hits: 3, damage: 34, percent: 62, moves: 'Uthrow, Uair, Uair' }, obsSceneChange: { scene: 'Gameplay' }, obsRecord: { path: 'C:/Users/me/Videos/2026-10-11 19-04-11.mp4', fileName: '2026-10-11 19-04-11.mp4' }, strikeAction: { player: 'p1' }, setStart: { newSet: true }, resultConfirmed: { score: '2-1' }, startggMatch: { score: '2-1' } };
 
 export function triggerSchema(type: FlowTrigger['type'], samples: Record<string, unknown>): SchemaRow[] {
 	const own = { ...samples, ...TRIGGER_SAMPLES[type] };
