@@ -12,6 +12,7 @@ import { CHARACTERS, getDefaultElementPayload, STAGE_BEHIND } from '../../../../
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
 import { optionLabel } from '../../../../frontend/src/lib/utils/optionLabel';
+import { CONDITIONS } from './overlayPayload';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -34,7 +35,7 @@ const RANGE_LABELS: Array<{ min: number; max: number; label: string }> = [
 
 const labelFor = (id: number) => RANGE_LABELS.find((r) => id >= r.min && id <= r.max)?.label ?? 'Other';
 
-/** Group of a condition label, for list_overlay_conditions' first step (labels are self-describing). */
+/** Group of a condition, for list_overlay_conditions' first step (the names are self-describing). */
 const CONDITION_GROUPS: [RegExp, string][] = [
 	[/^(current player|player ?[12]) controller /i, 'Controller'],
 	[/^strike/i, 'Stage Striking'],
@@ -194,9 +195,9 @@ ignored. Percent value elements (ids 1001-1006) are text whose color interpolate
 ## How an element sits on the page
 Every element lives in one cell of a square (1:1) CSS grid. The element fills its grid box.
 - **Text & images** scale to fill the box on whichever axis is limiting, then align inside it.
-  Alignment is \`data.class.alignment\` — a flex utility class (default \`justify-center\`; also
-  \`justify-start\`/\`justify-end\` horizontal, and vertical via \`items-start\`/\`items-center\`/\`items-end\`).
-- **Images** honor \`data.image.objectFit\` (\`contain\` = fit whole image inside box, default; a Character starts with \`crop\`, see "Character images";
+  Alignment is \`payload.class.alignment\`: \`justify-start\` (left), \`justify-center\` (the default) or \`justify-end\` (right);
+  up and down with \`items-start\`/\`items-center\`/\`items-end\` after it.
+- **Images** honor \`payload.image.objectFit\` (\`contain\` = fit whole image inside box, default; a Character starts with \`crop\`, see "Character images";
   \`cover\` = fill box, crop overflow).
 - **Text width:** make the grid box wide enough for the longest expected string. Text is sized to
   the box, so if the box only fits the current value the text will visibly resize as the value's
@@ -211,16 +212,17 @@ aspect ratio (it stretches to the overlay), so y never exceeds 288. Bottom-left 
 {x:8,y:168,w:112,h:112}, bottom-right ≈ {x:392,y:168,w:112,h:112}, top-left ≈ {x:8,y:8,...},
 top-right ≈ {x:392,y:8,...}. Only ask if the request is genuinely ambiguous beyond left/right/corner.
 
-## Payload shape (data)
-Pass a partial payload to add_overlay_element / update_overlay_element; omitted fields use defaults.
+## Payload shape
+Pass a partial payload to add_overlay_element / update_overlay_element; omitted fields use defaults. Some elements have more
+than these (\`assetPack\`, \`url\`, \`playerSlot\`…), named with them below. A field, condition or trigger that doesn't exist is refused, with the nearest one.
 - \`string\`: text content (for text elements).
 - \`description\`: YOUR note on this element (hidden from the user, only you write it): what it shows and why it is
   there, e.g. "P1 stock icons; hidden on the last stock because the big counter takes over". Set it when you add or
   change an element; list_elements returns it as aiNote.
-- \`css\`: { background, color, borderTop/Right/Bottom/Left (rem), borderColor, opacity (0-1),
+- \`css\`: { background, color, borderTop/Right/Bottom/Left (how thick: "0.15rem solid"), borderColor, opacity (0-1),
   fill, fillOpacity, stroke, strokeWidth (SVG/controller elements), customParent/customBox/customText/customImage
   (raw CSS strings applied to those DOM layers when advancedStyling is on) }.
-- \`class\`: { alignment, rounded }.
+- \`class\`: { alignment (see above), rounded: "" (square) | "rounded-sm" | "rounded-md" | "rounded-lg" | "rounded-full" }.
 - \`transform\`: { rotate (deg), scale ("x, y"), translate {x,y} } — use to rotate/flip/nudge.
 - \`shadow\`: { x, y, spread, color } (box shadow). \`textStroke\`: { size, color }.
 - \`letterSpacing\` (texts and percents): the gap between letters in percent of their size, -50 to 200. -8 to -12 = tight like Ultimate's percent,
@@ -237,11 +239,11 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.
 - \`animationTrigger\` and \`visibility\`: see list_overlay_conditions / list_overlay_animations.
 
-## Animations (data.animationTrigger & data.visibility)
+## Animations (payload.animationTrigger & payload.visibility)
 Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\`.
 - **visibility**: element shows only while its conditions hold; plays \`in\` when it appears and
-  \`out\` when it hides. \`selectedOptions\` is an ARRAY of objects mapping a VisibilityOption label →
-  toggle (0 Disabled / 1 must-be-true / 2 must-be-false).
+  \`out\` when it hides. \`selectedOptions\` is an ARRAY of objects, the name of a condition →
+  1 (it must hold) / 2 (it must not hold) / 0 (off).
 - **animationTrigger** (= animation 1): replays \`in\` (then \`out\`) whenever one of its triggers fires.
   Two kinds of trigger, combine freely (any one fires it):
   - \`elementTriggers\`: \`[{ source, when }]\` — replays when an element of the SAME scene changes what it
@@ -251,13 +253,13 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
     animations / visibility conditions handle appearing). The Media / Highlight Replay elements fire when their key gets new
     media, not on every clip. This covers EVERY element (win chance, fight/edge stats, video, characters…).
     New elements get \`[{source:"self", when:"change"}]\` by default (does nothing while in/out are "none").
-  - \`selectedOptions\`: OBJECT mapping a named AnimationTrigger label → boolean, for game EVENTS that are
+  - \`selectedOptions\`: OBJECT, the name of a trigger → boolean, for game EVENTS that are
     not a shown value — e.g. "Player1 Percent Increase" to shake a character render on damage, stock loss,
-    countdown, technique, stage struck. Legacy "value changed" labels (not listed by
+    countdown, technique, stage struck. Legacy "value changed" names (not listed by
     list_overlay_conditions) still work in old overlays but are hidden in the editor — use an element trigger instead.
 - **extraAnimationTriggers**: optional array of more \`{ in, out, selectedOptions, elementTriggers }\` on the
   same element (animation 2, 3…), each with its own animation and triggers, nested so they can play at
-  once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (named label or
+  once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (a name or
   source+when) belongs to ONE animation of an element — never repeat it across its animations.
 - An animation whose in and out are both "none" never replays.
 - **Froggi's standard, from its own overlays** (a new element has the first two by itself; keep them unless the user wants something else):
@@ -300,7 +302,7 @@ InGamePlayer1Character (6225), InGamePlayer2Character (6235), InGameCurrentPlaye
 payload \`assetPack\` = a pack id from list_asset_packs: "builtin-stock" (default, stock icons),
 "builtin-portrait", "builtin-render-left", "builtin-render-right", or a user's custom pack (their own
 art per character + skin). The image follows the player's character AND skin automatically.
-\`data.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
+\`payload.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
 equally big; use it for renders on player plates (a wide box shows more at the sides, a tall one more
 of the body, or a small character larger; make it at least 0.55 times as wide as high). That is the standard, also when you leave it out. "contain" = the whole body, feet and all: only when they ask for it.
 What they are like: list_asset_packs shows every pack both ways. In somebody's drawing a head on shoulders means "crop", a figure with legs "contain". The user moves a frame under Asset packs, you suggest
@@ -419,7 +421,7 @@ holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that pla
 in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
 orange, bolts yellow; the explosion when somebody dies stays in their color), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
 
-**Visibility logic** — \`data.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
+**Visibility logic** — \`payload.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
 when EVERY group matches; a group matches when ANY of its entries holds (1 = condition true, 2 =
 condition false, 0 = ignored). So: AND across groups, OR inside a group. Examples:
 - "while Player 1 or Player 2 is dead": one group {Player 1 Alive:2, Player 2 Alive:2}
@@ -684,8 +686,15 @@ const OPTIONS: [has: (id: number) => boolean, Record<string, string>][] = [
 	[(id) => STAGE_BEHIND.has(id), { stageBehind: 'true: the picture of the stage behind it. false: only the lines, see-through, for one that lies on the game' }],
 	[(id) => id === CustomElement.CustomBoxIframe, { url: 'the page', zoom: 'how large the page is drawn, in percent' }],
 	[(id) => id === CustomElement.StrikeRpsPlayer1Icon || id === CustomElement.StrikeRpsPlayer2Icon, { rpsIconStyle: '"outline" or "color"' }],
-	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: left, center or right', textStroke: '{ size, color }: a dark edge keeps text readable on the game', letterSpacing: 'percent of the letters: -10 = tight, 20 = airy', capitals: 'true = all in capitals' }],
+	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: "justify-start" (left), "justify-center" or "justify-end" (right). A percent has percent.align for it', textStroke: '{ size, color }: a dark edge keeps text readable on the game', letterSpacing: 'percent of the letters: -10 = tight, 20 = airy', capitals: 'true = all in capitals' }],
 ];
+
+/** One whole payload to start from: a number that shows while the game runs, and pops each time it goes up or Player 1 loses a stock. */
+const play = (type: Animation, duration: number, more = {}) => ({ type, options: { delay: 0, duration, easing: 'cubicOut', start: 0, x: 0, y: 0, ...more } });
+const ANIMATION_EXAMPLE = {
+	visibility: { in: play(Animation.Fade, 150), out: play(Animation.Fade, 150), selectedOptions: [{ [VisibilityOption.InGameRunning]: VisibilityToggle.True }] },
+	animationTrigger: { in: play(Animation.Scale, 250, { start: 1.3 }), out: play(Animation.None, 0), elementTriggers: [{ source: 'self', when: 'increase' }], selectedOptions: { [AnimationTrigger.InGamePlayer1StockLost]: true } },
+};
 
 export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
@@ -724,7 +733,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_overlay_animations',
 		{
-			description: 'Available animation types (data.animationTrigger / data.visibility .in/.out .type) and the AnimationSettings options schema.',
+			description: 'Animation types for payload.visibility (how an element comes and goes) and payload.animationTrigger (what it does when something happens), their options, and one complete example payload to change and send.',
 			inputSchema: {},
 		},
 		async () => text({
@@ -738,6 +747,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			},
 			usesXY: [Animation.Fly, Animation.FlyRandom],
 			options: { delay: 'ms before start', duration: 'ms', easing: 'CSS/svelte easing name, e.g. cubicOut', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
+			example: ANIMATION_EXAMPLE,
 			note: 'in plays on appear/trigger, out on hide. Set on both visibility (condition-gated) and animationTrigger (event-gated). "fly random" is shown in the app as "Damage".',
 		}),
 	);
@@ -745,7 +755,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_overlay_conditions',
 		{
-			description: 'Condition options for showing elements and triggering animations, in two steps to keep answers small: without `group`/`search` it returns the encodings + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the names: save `name`, and tell the user `onScreen`, which is what the editor calls it. kind="visibility" → VisibilityOption labels (element visible only while conditions hold; encoded as an array of {label: 0 Disabled|1 True|2 False} in data.visibility.selectedOptions). kind="trigger" → AnimationTrigger labels (replay animation on event; encoded as {label: boolean} in data.animationTrigger.selectedOptions) + the element-trigger encoding. Omit kind for both.',
+			description: 'Conditions for showing elements and events that play an animation, in two steps to keep answers small: without `group`/`search` it returns how they are written + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the names: save `name`, and tell the user `onScreen`, which is what the editor calls it. kind="visibility" → conditions (the element shows only while they hold: payload.visibility.selectedOptions, a list of {name: 1 = must hold | 2 = must not hold | 0 = off}). kind="trigger" → game events (they replay the animation: payload.animationTrigger.selectedOptions, {name: true}) + how to react to another element. Omit kind for both.',
 			inputSchema: {
 				kind: z.enum(['visibility', 'trigger']).optional(),
 				group: z.string().optional(),
@@ -753,15 +763,15 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			},
 		},
 		async ({ kind, group, search }) => {
-			const pick = (labels: string[]) => {
+			const pick = (names: string[]) => {
 				if (!group && !search) {
 					const groups: Record<string, number> = {};
-					for (const l of labels) groups[conditionGroup(l)] = (groups[conditionGroup(l)] ?? 0) + 1;
+					for (const name of names) groups[conditionGroup(name)] = (groups[conditionGroup(name)] ?? 0) + 1;
 					return { groups };
 				}
 				const q = search?.toLowerCase();
 				return {
-					options: labels
+					options: names
 						.map((name) => ({ name, onScreen: optionLabel(name) }))
 						.filter(({ name, onScreen }) => (!group || conditionGroup(name).toLowerCase() === group.toLowerCase()) && (!q || `${name} ${onScreen}`.toLowerCase().includes(q))),
 				};
@@ -770,17 +780,17 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			if (kind !== 'trigger') {
 				out.visibility = {
 					toggle: { Disabled: VisibilityToggle.Disabled, True: VisibilityToggle.True, False: VisibilityToggle.False },
-					encoding: 'data.visibility.selectedOptions = [ { "<label>": 1 }, ... ]',
-					values: 'Also "{{shared.Name}} <check> <text>" as the label, for a value of the person or a ready-made one: checks ==, !=, contains, starts with, >, >=, <, <=, is empty. {"{{shared.Season_wins}} >= 10": 1}. Their names: list_values',
-					...pick(Object.values(VisibilityOption)),
+					encoding: 'payload.visibility.selectedOptions = [ { "<name>": 1 }, ... ]: each in its own {} = all must hold, several in one {} = one of them is enough',
+					values: 'Also "{{shared.Name}} <check> <text>" as the name, for a value of the person or a ready-made one: checks ==, !=, contains, starts with, >, >=, <, <=, is empty. {"{{shared.Season_wins}} >= 10": 1}. Their names: list_values',
+					...pick(CONDITIONS),
 				};
 			}
 			if (kind !== 'visibility') {
 				out.trigger = {
-					encoding: 'data.animationTrigger.selectedOptions = { "<label>": true }',
+					encoding: 'payload.animationTrigger.selectedOptions = { "<name>": true }',
 					...pick(Object.values(AnimationTrigger).filter((t) => !LEGACY_TRIGGERS.has(t))),
-					legacyNote: 'Legacy "value changed" triggers (still work, hidden in the editor) are not listed. For a new overlay use data.animationTrigger.elementTriggers [{source: "self" | <item id>, when: "change" | "increase" | "decrease"}] instead.',
-					elementTriggers: 'data.animationTrigger.elementTriggers = [{ "source": "self", "when": "change" }] — see describe_element_options (section Animations).',
+					legacyNote: 'Legacy "value changed" triggers (still work, hidden in the editor) are not listed. For a new overlay use payload.animationTrigger.elementTriggers [{source: "self" | <item id>, when: "change" | "increase" | "decrease"}] instead.',
+					elementTriggers: 'payload.animationTrigger.elementTriggers = [{ "source": "self", "when": "change" }] — see describe_element_options (section Animations).',
 				};
 			}
 			return text(out);

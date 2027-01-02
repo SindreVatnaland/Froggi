@@ -8,8 +8,9 @@ import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import type { ElementPayload, Layer, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { CHARACTERS, getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
-import { BACKEND_PORT, COL, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
+import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
 import { elementName } from '../../../../frontend/src/lib/utils/elementKind';
+import { shownWhen } from '../../../../frontend/src/lib/utils/optionLabel';
 import { touch } from '../../../../frontend/src/lib/utils/grid';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
@@ -18,6 +19,7 @@ import { getNewOverlay, joinLayers } from '../../../utils/overlayHandler';
 import { cellsOf, clampGridPosition, LAYER_GONE, layerList, mergePayload, moveLayer, overlayOptions, around } from '../../../utils/overlayItems';
 import { gridCheck } from '../../../utils/overlayMeasure';
 import { storePreviewOption } from '../../../utils/previewStates';
+import { blurSchema, elementFields, elementIdSchema, payloadSchema } from './overlayPayload';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -34,7 +36,6 @@ const STATS_SCENES = Object.values(LiveStatsScene);
 const BUILTIN_FONTS = ['default', 'sans-serif', 'Melee', 'Ultimate', 'A-OTF Folk Pro M', 'Roboto', 'Roboto Bold Italic', 'Wix'];
 const withCustomFontFamily = <T extends { family?: string; src?: string } | undefined>(font: T, registeredAs: string): T =>
 	font?.src && !BUILTIN_FONTS.includes(font.family ?? '') ? ({ ...font, family: registeredAs } as T) : font;
-const ELEMENT_TYPES = Object.values(CustomElement).filter((v) => typeof v === 'number') as CustomElement[];
 const ANIMATION_TYPES = Object.values(Animation) as [string, ...string[]];
 const BACKGROUND_TYPES = Object.values(SceneBackground) as [string, ...string[]];
 
@@ -45,15 +46,11 @@ const animSettingsSchema = z.object({
 	options: z.object({ delay: z.number(), duration: z.number(), easing: z.string(), start: z.number(), x: z.number(), y: z.number() }).partial().optional(),
 });
 
-// Loose passthrough — MCP tool callers supply a partial payload; the shape is merged over
-// getDefaultElementPayload() before use, so no field here needs to be required.
 /** New element defaults: "this element changes" as animation 1's trigger, unless the payload sets its own animationTrigger. */
 const newPayloadBase = (payload: unknown, elementId?: number) => {
 	const base = getNewElementPayload(elementId);
 	return (payload as { animationTrigger?: unknown } | undefined)?.animationTrigger ? { ...base, animationTrigger: getDefaultElementPayload().animationTrigger } : base;
 };
-const blurSchema = z.number().min(0).max(MAX_BLUR).optional().describe(`0 = sharp, ${MAX_BLUR} = the most`);
-const partialPayloadSchema = z.object({ blur: blurSchema, stageBehind: z.boolean().optional(), camera: z.enum(['players', 'stage']).optional(), sound: z.boolean().optional(), dotSize: z.number().min(2).max(40).optional(), letterSpacing: z.number().min(-50).max(200).optional(), capitals: z.boolean().optional() }).passthrough().optional();
 
 // Grid placement. The overlay grid is 512 columns × 288 rows (COL × ROW) for EVERY aspect ratio — it
 // stretches to the overlay; x/y is the top-left, w/h the size.
@@ -65,7 +62,6 @@ const gridPositionSchema = z.object({
 	h: z.number().int().min(1).max(288).optional(),
 });
 
-const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
 /** From this width on (grid columns) a character is one to look at; a stock icon is 14 to 24. */
 const BIG_CHARACTER = 40;
 const onTheRight = (elementId: number) => /Player2/.test(CustomElement[elementId]);
@@ -124,6 +120,16 @@ export function placed(scene: Scene, ids: string[], meant: (number | undefined)[
 		grid: check.length ? [...check, 'Does the person want it so? Then leave it.'] : 'in line, nothing is off',
 	};
 }
+/** What the conditions it set mean, in the editor's words: the AI says it to the person so, and hears that no picture shows it. */
+const conditionsOf = (scene: Scene, ids: string[]) => {
+	const all = new Map<string, string[]>();
+	for (const item of ids.flatMap((id) => itemOf(scene, id) ?? [])) {
+		const when = shownWhen(item.data.visibility?.selectedOptions);
+		if (when) all.set(when, [...(all.get(when) ?? []), elementName(item)]);
+	}
+	const named = (names: string[]) => names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '');
+	return all.size ? { conditions: [...[...all].map(([when, names]) => `${named(names)}: shown when ${when}.`), 'A picture can\'t show that (without replay it draws everything at once, with one only that moment): don\'t look for it there, tell the person when it shows.'] } : {};
+};
 /** What an AI hears after it added something. It answers too early else, and the person has to say "then fix it" (2026-12-28). */
 const notes = (...all: string[][]) => ({ ...(all.flat().length && { note: all.flat().join(' ') }), next: 'All of it there? Then look at it once with capture_overlay_screenshot (replay "latest" with a background: you see it on the game), before you answer.' });
 
@@ -138,8 +144,8 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 				background: z.string().optional().describe('HUD reference id to draw behind the overlay (get_game_hud_reference)'),
 				options: z.array(z.object({
 					title: z.string().min(1).max(40).describe('Short and plain, e.g. "Pop" or "Slide in"'),
-					changes: z.array(z.object({ itemId: z.string(), payload: partialPayloadSchema, position: gridPositionSchema.optional() })).optional(),
-					add: z.array(z.object({ elementId: elementIdSchema, payload: partialPayloadSchema, position: gridPositionSchema, layerIndex: z.number().int().min(0).optional() })).optional(),
+					changes: z.array(elementFields({ itemId: z.string(), payload: payloadSchema, position: gridPositionSchema.optional() })).optional(),
+					add: z.array(elementFields({ elementId: elementIdSchema, payload: payloadSchema, position: gridPositionSchema, layerIndex: z.number().int().min(0).optional() })).optional(),
 				}).refine((o) => o.changes?.length || o.add?.length, 'Give each option `changes` or `add`')).min(2).max(4),
 			},
 		},
@@ -443,14 +449,14 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 		'add_overlay_element',
 		{
 			description: 'Add a new element. It lies on another one? Then it goes to a free layer by itself, and the answer says which. The answer also says how it stands on the grid beside the others. Records undo history. Pass a partial payload (e.g. {"string": "Hello", "css": {"color": "#ff0000ff"}}) — anything you omit uses sensible defaults. Omit `position` to auto-place in the first free grid slot, or pass it to place at a specific grid coordinate/size (512 columns × 288 rows; e.g. top-right corner ≈ {x:412,y:10,w:90,h:90}, bottom-right ≈ {x:412,y:188,w:90,h:90}).',
-			inputSchema: {
+			inputSchema: elementFields({
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				layerIndex: z.number().int().min(0).optional().describe('0 = on top (default)'),
 				elementId: elementIdSchema,
-				payload: partialPayloadSchema,
+				payload: payloadSchema,
 				position: gridPositionSchema.optional(),
-			},
+			}),
 		},
 		async ({ overlayId, statsScene, layerIndex: asked, elementId, payload, position }) => {
 			const layerIndex = asked ?? 0;
@@ -465,7 +471,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, [item]);
 			if (!result) return error(`Failed to add element: ${refused()}`);
 
-			return text({ ok: true, addedItemId: itemId, ...placed(result.scene, [itemId], [sceneBefore.layers[layerIndex].id]), ...notes(wide, halfTimer(result.scene)) });
+			return text({ ok: true, addedItemId: itemId, ...placed(result.scene, [itemId], [sceneBefore.layers[layerIndex].id]), ...conditionsOf(result.scene, [itemId]), ...notes(wide, halfTimer(result.scene)) });
 		},
 	);
 
@@ -476,9 +482,9 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				elements: z.array(z.object({
+				elements: z.array(elementFields({
 					elementId: elementIdSchema,
-					payload: partialPayloadSchema,
+					payload: payloadSchema,
 					position: gridPositionSchema.optional(),
 					layerIndex: z.number().int().min(0).optional(),
 				})).min(1),
@@ -500,7 +506,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items);
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
-			return text({ ok: true, addedItemIds: result.addedIds, ...placed(result.scene, items.map((it) => it.id), items.map((it) => sceneBefore.layers[it.layerIndex].id)), ...notes(wide, halfTimer(result.scene)) });
+			return text({ ok: true, addedItemIds: result.addedIds, ...placed(result.scene, items.map((it) => it.id), items.map((it) => sceneBefore.layers[it.layerIndex].id)), ...conditionsOf(result.scene, result.addedIds), ...notes(wide, halfTimer(result.scene)) });
 		},
 	);
 
@@ -663,14 +669,14 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'update_overlay_element',
 		{
-			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<label>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). `position` moves it in the same call, as move_overlay_element does. Records undo history.',
-			inputSchema: {
+			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<name>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). `position` moves it in the same call, as move_overlay_element does. Records undo history.',
+			inputSchema: elementFields({
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				itemId: z.string(),
-				payload: partialPayloadSchema,
+				payload: payloadSchema,
 				position: gridPositionSchema.optional(),
-			},
+			}, ['layerIndex']),
 		},
 		async ({ overlayId, statsScene, itemId, payload, position }) => {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
@@ -694,7 +700,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			});
 			if (!afterScene) return error(`Not changed: ${refused()}`);
 
-			return text({ ok: true, element: elementName(itemOf(afterScene, itemId) ?? before), ...placed(afterScene, [itemId], [layer]), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
+			return text({ ok: true, element: elementName(itemOf(afterScene, itemId) ?? before), ...placed(afterScene, [itemId], [layer]), ...(patch.visibility?.selectedOptions && (shownWhen(patch.visibility.selectedOptions) ? conditionsOf(afterScene, [itemId]) : { conditions: ['It is always shown now.'] })), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
 		},
 	);
 

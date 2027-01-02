@@ -185,7 +185,7 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 	server.registerTool(
 		'get_overlay',
 		{
-			description: 'One overlay, like a folder you open step by step. First (only overlayId, or with statsScene for one scene): every scene with the short list of its layers, each with its name, your note on it, what it holds and the box around it; layer 0 is on top. Then ONE layer in full with statsScene + layerIndex: every element on it with all its settings. Ask for the layers you need, not for everything; verbose:true is the whole overlay, very long. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). `warnings` (scene → item id → [{ text, flow }]) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, an image without a file (nothing is drawn), or an element trigger watching an element that is gone (e.g. after importing an overlay). `flow` = turning that flow on fixes it: offer it, the editor has a button for it too.',
+			description: 'One overlay, like a folder you open step by step. First (only overlayId, or with statsScene for one scene): every scene with the short list of its layers, each with its name, your note on it, what it holds and the box around it; layer 0 is on top. Then ONE layer in full with statsScene + layerIndex: every element on it with all its settings (payload). Ask for the layers you need, not for everything; verbose:true is the whole overlay, very long. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). `warnings` (scene → item id → [{ text, flow }]) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, an image without a file (nothing is drawn), or an element trigger watching an element that is gone (e.g. after importing an overlay). `flow` = turning that flow on fixes it: offer it, the editor has a button for it too.',
 			inputSchema: { overlayId: z.string(), statsScene: z.enum(STATS_SCENES as [string, ...string[]]).optional(), layerIndex: z.number().int().min(0).optional(), verbose: z.boolean().optional() },
 		},
 		async ({ overlayId, statsScene, layerIndex, verbose }) => {
@@ -194,7 +194,7 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 			if (layerIndex !== undefined) {
 				if (!statsScene) return error('Which scene? Pass statsScene with layerIndex.');
 				const layer = overlay[statsScene as LiveStatsScene]?.layers[layerIndex];
-				return layer ? text({ statsScene, ...layerList(overlay[statsScene as LiveStatsScene])[layerIndex], items: layer.items }) : error(`No layer at index ${layerIndex} in "${statsScene}"`);
+				return layer ? text({ statsScene, ...layerList(overlay[statsScene as LiveStatsScene])[layerIndex], items: layer.items.map(({ data: payload, ...item }) => ({ ...item, payload })) }) : error(`No layer at index ${layerIndex} in "${statsScene}"`);
 			}
 			// Things the overlay points at that don't exist (video keys no enabled flow sets, element triggers on
 			// deleted elements) — fix them or tell the user (utils/overlayWarnings.ts; the editor shows them too).
@@ -228,9 +228,9 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 					layerIndex,
 					layerTitle: layer.title || undefined,
 					position: { x: item[COL]?.x, y: item[COL]?.y, w: item[COL]?.w, h: item[COL]?.h },
-					text: item.data?.string || undefined,
+					string: item.data?.string || undefined,
 					url: item.elementId === CustomElement.CustomBoxIframe ? item.data?.url : undefined,
-					// Your note on this element (data.description — hidden from the user).
+					// Your note on this element (payload.description, hidden from the user).
 					aiNote: item.data?.description || undefined,
 					// The user's edits of this element since you last changed it (get_overlay_history itemId for what).
 					manualChangesSinceAi: manual.items[item.id],
