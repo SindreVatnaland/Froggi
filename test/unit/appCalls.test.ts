@@ -6,6 +6,8 @@ import { keyWords, flowNames } from '../../frontend/src/lib/components/flows/key
 import { sentValues } from '../../frontend/src/lib/utils/appCall';
 import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { flowForImport, flowForSharing, keysBefore, stepsToRun, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import { calledExample, withoutSent } from '../../frontend/src/lib/utils/flowWhole';
+import { exampleOf } from '../../frontend/src/lib/utils/flowEngine';
 import { AppCalls } from '../../electron/utils/appCalls';
 
 const mockKept: Record<string, unknown> = {};
@@ -162,6 +164,24 @@ describe('/in/<token>', () => {
 		expect(stepsToRun(two, { type: 'appCall', card: 't', tokens: {} }, {} as never).map((step) => step.nodeId)).toEqual(['a']);
 	});
 
+	it('"Wait for a call" shows the next one, also while the flow is off or the card is new, and only then', async () => {
+		const called = () => s.sent.filter(([topic]) => topic === 'FlowCalled').map(([, call]) => call);
+		await s.service.saveFlow(flow('f', { enabled: false }));
+		s.heard.FlowWaitForCall('f', 't', true);
+		expect([await status(`${s.token()}?x=1`, { method: 'POST', body: '{"song": "Echo"}' }), await status(s.token())]).toEqual([200, 404]); // the second one: nobody waits
+		expect([called(), s.ran]).toEqual([[{ flowId: 'f', card: 't', example: '?x=1\n{\n  "song": "Echo"\n}', at: expect.any(String) }], []]);
+		const draft = flow('f', { enabled: false });
+		draft.nodes.push({ ...draft.nodes[0], id: 'new' } as never);
+		s.heard.FlowEdit({ id: 'f', draft: { flow: draft, base: '' }, card: 'new', isOpen: true });
+		expect(await status(s.token('f/new'))).toBe(404);
+		s.heard.FlowWaitForCall('f', 'new', true);
+		expect([await status(s.token('f/new')), called().length, s.ran]).toEqual([200, 2, []]);
+		await s.service.saveFlow(flow());
+		now += 2000;
+		s.heard.FlowWaitForCall('f', 't', true);
+		expect([await status(s.token()), called().length, s.ran.length]).toEqual([200, 3, 1]); // on: it runs too
+	});
+
 	it('a new address stops the old one', async () => {
 		const old = s.token();
 		s.heard.FlowNewAddress('f', 't');
@@ -206,7 +226,27 @@ describe('The address of a card', () => {
 
 	it('is for the host only', () => {
 		expect(HOST_DATA_TOPICS).toContain('FlowAddresses');
+		expect(HOST_DATA_TOPICS).toContain('FlowCalled');
+		expect(isAllowed('FlowWaitForCall', ['f', 't', true], false)).toBe(false);
 		expect([isAllowed('FlowNewAddress', ['f', 't'], false), isAllowed('FlowNewAddress', ['f', 't'], true)]).toEqual([false, true]);
+	});
+});
+
+describe('A real call as the example', () => {
+	it('gives the same values: JSON, a form, text and the address', () => {
+		for (const sent of [sentValues('{"user": {"name": "Nova"}, "n": [1, 2]}', undefined, { song: 'A & B' }), sentValues('a b'), sentValues('', undefined, { x: '1' })]) {
+			const { body, ...rest } = exampleOf({ type: 'appCall', example: calledExample(sent) });
+			expect([rest, body?.toString().replace(/\s/g, '')]).toEqual([{ ...sent, body: undefined }, String(sent.body).replace(/\s/g, '')].map((v) => (typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v)));
+		}
+		expect(exampleOf({ type: 'appCall', example: calledExample(sentValues('song=Lava', { song: 'Lava' })) })).toMatchObject({ 'body.song': 'Lava' });
+	});
+	it('never keeps a password, and a shared flow has the names only', () => {
+		const example = calledExample(sentValues('{"verification_token": "abc", "email": "nova@mail.example", "from": "Nova", "amount": 5}', undefined, { api_key: 'xyz' }));
+		expect(example).not.toMatch(/abc|nova@|xyz/);
+		expect(JSON.parse(withoutSent('{"from": "Nova", "amount": 5, "all": ["Kite"]}'))).toEqual({ from: 'text', amount: 1, all: ['text'] });
+		const real = flow('f', { nodes: [{ id: 't', kind: 'trigger', position: { x: 0, y: 0 }, data: { type: 'appCall', example: `?who=Kite\n${example}`, calledAt: '2027-01-01T10:00:00.000Z' } }] });
+		expect(JSON.stringify(flowForSharing(real))).not.toMatch(/Nova|Kite|2027/);
+		expect(JSON.stringify(flowForSharing(flow()))).toContain('Moss'); // typed by hand: it stays
 	});
 });
 

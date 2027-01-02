@@ -66,7 +66,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 					'"Fox won game 1. Who played Fox?" (or a later game; when both play the same character "Who won game 1?"): Froggi knows which character won, not who played it. Usually it finds out by itself: online by the Slippi code linked on start.gg or the same name on Slippi (one of the two players is enough), at one setup by the characters both picked on their phones, when they also found the stage there. It asks when that doesn\'t tell: they went on without their phones, somebody played another character, or both play the same one. Two who tapped each other\'s name go back and tap their own: what they picked goes along. One answer is enough for the whole set, and no game is sent before it.',
 					'Online tournaments: Froggi knows the two who play on this computer by the Slippi code they linked on start.gg. Their set is on top as "Playing now", or as a guess ("Playing now?") when only the name fits. "Start" works while they play: that game is game 1.',
 					'When the set is over, "Send result" moves the bracket on. It waits for that click, because everybody sees it. Somebody gave up: "End match", choose the winner, then "Send as DQ" or "Send result". "Close without sending" leaves the set open on start.gg.',
-					'A flow can wait for that moment: "start.gg has the result" (Stream → Automation → Flows). The example "Post the result on Discord" sends it to your channel, with a picture of your overlay while it shows that result.',
+					'A flow can wait for that moment: the When card "start.gg", "Match finished" (Stream → Automation → Flows). The example "Post the result on Discord" sends it to your channel, with a picture of your overlay while it shows that result.',
 				],
 			},
 			{
@@ -115,7 +115,7 @@ export const stageStrikingTopics: ContentTopic[] = [
 				text: 'Conditions (an element\'s "Shown when" → start.gg), for example for a line that is only there when the two have met before:',
 				items: [
 					'The two have played before, the set is from start.gg, there are top players, its row is filled, somebody has won the event, the lower seed is ahead (during the set), it is an upset (the lower seed won the set).',
-					'Flows have the same values ("More…", start.gg).',
+					'Flows have the same values ("Search all values", start.gg).',
 				],
 			},
 			{

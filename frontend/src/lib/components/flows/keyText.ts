@@ -144,7 +144,9 @@ export const valueClass = (names: KeyNames, key: string): string => {
 	return `value${key.startsWith('secret.') ? ' value-secret' : ''}${names.known(key) ? '' : ' value-unknown'}${from && (from.color || !from.card) ? ` value-from ${fromClass(from)}` : ''}`;
 };
 /** For a dot (or the globe) by itself: <span class="from {fromClass(from)}">. */
-export const fromClass = (from: ValueFrom): string => (from.card ? `from-${from.color}` : 'from-always');
+export const fromClass = (from: ValueFrom): string => (from.card ? DOTS[from.color! - 1] : 'from-always');
+/** Written out: Tailwind leaves out what it doesn't find in the code. */
+const DOTS = ['from-1', 'from-2', 'from-3', 'from-4', 'from-5', 'from-6'];
 
 /**
  * A text as HTML, every {{key}} in it as a small label with its name (`.value` in app.css). For {@html …}.

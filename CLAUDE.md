@@ -66,7 +66,7 @@ The details live in `.claude/rules/<area>.md`. Claude Code loads one when a file
 | `overlay-elements.md` | animation triggers, count animation, controller graphics + conditions, the Player dropdown, remounting |
 | `flows.md` | the WHEN / AND / THEN cards, scenes, timers, lists, formulas, webhooks, secrets (`{{secret.name}}`), where automation is stored |
 | `highlights.md` | punishes and combos, clips from OBS's replay buffer, "Set media", the Media and Highlight Replay elements, win chance, the Highlights flow, the library of highlights, cleaning up clips |
-| `shared-values.md` | what all flows and overlays share: the person's own values (`{{shared.name}}`) and the ready-made ones (`{{state.me.…}}`: rating, peak, wins, streaks) |
+| `shared-values.md` | what all flows and overlays share: the person's own values (`{{shared.name}}`) and "My stats" (`{{state.me.…}}`: rating, peak, wins, streaks) |
 | `sets-and-striking.md` | who is Player 1, ties, who won, doubles teams, which games count for a set, fight stats, the striking steps, the setup's QR code and phone links |
 | `startgg.md` | start.gg: the token, how often it is asked, sides, what is sent when, the tournament on overlays and in flows |
 | `minigames.md` | Bingo + Iron Man rules and looks, a match in rounds and how it stands in the place of a set, playing with a friend by a short code (ngrok or Tailscale as backup), invites, Discord presence |

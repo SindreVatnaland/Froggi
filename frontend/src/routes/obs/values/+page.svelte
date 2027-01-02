@@ -91,7 +91,7 @@
 <style>
 	.row .field { flex: 0 1 11rem; }
 	.row .field.new { flex: 1; }
-	.row .field.peak { flex-basis: 7rem; }
+	.row .field.peak { flex-basis: 11rem; }
 	.from-where { margin: -0.25rem 0 0.5rem; }
 	b { overflow-wrap: anywhere; }
 </style>

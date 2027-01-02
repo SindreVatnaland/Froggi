@@ -7,7 +7,7 @@
 		/** The text that is selected in it. */
 		selected: () => string;
 	}
-	/** The field the cursor was in last: a value, "More…" and a secret go there. */
+	/** The field the cursor was in last: a value, "Insert a value" and a secret go there. */
 	export const activeKeyField = writable<ValueField | null>(null);
 	const fields: { field: ValueField; multiline: boolean }[] = [];
 	/** Where a value goes when no field was clicked yet: the big one (a body), else the first. */
@@ -377,7 +377,7 @@
 <div class="named">
 	{#if label}<span class="note" aria-hidden="true">{label}</span>{/if}
 	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined} onfocusout={onLeave}>
-		{#if !shown}<div class="ghost" aria-hidden="true">{!code && placeholder.includes('{{') ? 'For example ' : ''}{@html keyHtml(placeholder, { ...names, from: undefined })}</div>{/if}
+		{#if !shown}<div class="ghost" aria-hidden="true">{!code && placeholder.includes('{{') ? 'For example ' : ''}{@html keyHtml(placeholder, { ...names, known: () => true, from: undefined })}</div>{/if}
 		{#key drawn}
 		<div
 			bind:this={box}

@@ -390,7 +390,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'On your stream: an answer can stay there and count every new game. Ask the assistant to put it on your overlay and keep it up to date, or use the example "Show your win rate against Falco" under Stream → Automation → Flows: "Every 2 minutes", "Look up in my games", "Set text" (topic "automation-flows").',
+				text: 'On your stream: an answer can stay there and count every new game. Ask the assistant to put it on your overlay and keep it up to date, or use the example "Show your win rate against Falco" under Stream → Automation → Flows: "Time" every 2 minutes, "Look up in my games", "Set text" (topic "automation-flows").',
 			},
 			{
 				type: 'note',

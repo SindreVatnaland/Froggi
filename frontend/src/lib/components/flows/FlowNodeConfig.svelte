@@ -239,7 +239,7 @@
 		{#if at && at.source.events.length > 1}
 			<Pick label={node.kind === 'trigger' ? 'What happens' : node.kind === 'condition' ? 'What about it' : 'What to do'} value={String(at.source.events.indexOf(at.event))} options={at.source.events.map((e, i) => ({ value: String(i), label: e.label }))} onpick={(i) => become(at!.source.events[Number(i)])} />
 		{/if}
-		{#if fires}<p class="note">{fires}</p>{/if}
+		{#if fires && d.type !== 'appCall'}<p class="note">{fires}</p>{/if}
 	{/if}
 
 	{#if output.length || node.kind === 'trigger'}

@@ -127,7 +127,7 @@ export const minigamesTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'In flows:',
 				items: [
-					'"A set starts" and "A set is over" also run for a match. The score and "Best of" in the values are its rounds, yours first.',
+					'"Set starts" and "Set ends" also run for a match. The score and "Best of" in the values are its rounds, yours first.',
 					'"Insert a value" has the group "Bingo and Iron Man", also when you play alone: which one is played ({{state.minigame.game}}), my progress ({{state.minigame.mine}}), the friend\'s ({{state.minigame.theirs}}), the goal ({{state.minigame.goal}}), what is counted ({{state.minigame.unit}}: tiles, lines or characters; when one line wins, the tiles of the fullest line), both names, the round and who won it.',
 				],
 			},

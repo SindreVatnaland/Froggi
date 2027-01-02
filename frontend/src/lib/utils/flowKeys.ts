@@ -133,10 +133,10 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		newSet: 'Not the same two starting over. true / false: false when the set before had the same two names and round, nobody had won it, and it had a link for players elsewhere.',
 	},
 	setEnd: {
+		winner: 'Who won the set. Their name; empty when it was cancelled.',
+		score: 'Games won by Player 1 and Player 2. E.g. 2-1; rounds won in a match of Bingo or Iron Man.',
 		p1Name: 'As typed on the Dashboard. Player (team) 1\'s name; yours in a match of Bingo or Iron Man.',
 		p2Name: 'As typed on the Dashboard. Player (team) 2\'s name; your friend\'s in a match of Bingo or Iron Man.',
-		score: 'Games won by Player 1 and Player 2. E.g. 2-1; rounds won in a match of Bingo or Iron Man.',
-		winner: 'Who won the set. Their name; empty when it was cancelled.',
 		cancelled: 'Yes when the host closed it before it was decided. true / false.',
 	},
 	resultConfirmed: {

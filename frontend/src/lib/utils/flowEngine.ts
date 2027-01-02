@@ -247,7 +247,7 @@ export function validateFlow(flow: Flow): string[] {
 		if (n.kind === 'action' && n.data.type === 'askAi') problems.push(...askAiProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'lookUp') problems.push(...lookUpProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'httpPost') problems.push(...answerProblems(n.data, [...calcKeys(flow), ...flow.nodes.flatMap((o) => (o.kind === 'trigger' ? tokensOf(o.data).map((k) => k.split('.')[0]) : o.kind === 'action' && o.data.type !== 'httpPost' ? handsOn(o.data) : []))]));
-		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Every … minutes can be a whole number from 1 to 1440');
+		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Time: the minutes can be a whole number from 1 to 1440');
 		if (n.kind === 'trigger' && n.data.type === 'comboHits' && !(Number.isInteger(n.data.hits) && n.data.hits >= 2 && n.data.hits <= 50)) problems.push('A combo can reach 2 to 50 hits');
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = namesIn(n.data.keys);

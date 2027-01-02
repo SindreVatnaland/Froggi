@@ -32,7 +32,7 @@
 		return {
 			id: card.id, from, tree: tree && valueTree(all, tree, names), isOpen, count: all.length,
 			title: all[0]?.startsWith('item.') ? 'Each item in the list' : from?.text ?? '',
-			keys: isOpen ? all : [...all.filter((key) => used.includes(key)), ...all.filter((key) => !used.includes(key))].slice(0, few),
+			keys: isOpen ? all : all.filter((key, n) => few && (n < few || used.includes(key))),
 			hasMore: all.length > (tree ? 0 : FEW),
 		};
 	}));
