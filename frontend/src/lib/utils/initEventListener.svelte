@@ -40,6 +40,7 @@
 		autoInjectOverlays,
 		remoteAddresses,
 		tailscaleStatus,
+		discordName,
 		ngrokStatus,
 		obsProcessStatus,
 		strikeState,
@@ -57,6 +58,7 @@
 		flowTexts,
 		flowDrafts,
 		sharedValues,
+		overlayClips,
 		highlightReels,
 		highlightFrames,
 		replayLists,
@@ -100,6 +102,7 @@
 		minigame,
 		pendingJoinCode,
 	} from '$lib/utils/store.svelte';
+	import { heard, heardAll } from '$lib/utils/heardScenes';
 	import { goto } from '$app/navigation';
 	import {
 		getElectronEmitter,
@@ -317,10 +320,11 @@
 				break;
 			case 'SceneUpdate':
 				(() => {
-					const [overlayId, liveStatsScene, scene] = payload as Parameters<
+					const [overlayId, liveStatsScene, said, , sent] = payload as Parameters<
 						MessageEvents['SceneUpdate']
 					>;
-					if (isNil(overlayId) || isNil(liveStatsScene) || isNil(scene)) return;
+					if (isNil(overlayId) || isNil(liveStatsScene) || isNil(said)) return;
+					const scene = heard(overlayId, liveStatsScene, said, sent);
 					overlays.update((prev: Record<string, Overlay>) => {
 						if (!prev[overlayId]) return prev;
 						return { ...prev, [overlayId]: { ...prev[overlayId], [liveStatsScene]: scene } };
@@ -350,7 +354,7 @@
 				(() => {
 					const value = payload[0] as Parameters<MessageEvents['Overlays']>[0];
 					if (!value) return;
-					overlays.set(value);
+					overlays.set(heardAll(value));
 				})();
 				break;
 			case 'CurrentOverlayEditor':
@@ -358,7 +362,8 @@
 					const value = payload[0] as Parameters<
 						MessageEvents['CurrentOverlayEditor']
 					>[0];
-					if (!value || (get(isEditPage) && !window.electron)) return; // what is picked in Froggi's window
+					// What is picked in Froggi's window, for the other pages. An editor picks for itself: its own choice from a moment ago would come back here.
+					if (!value || window.electron || get(isEditPage)) return;
 
 					currentOverlayEditor.set(value);
 				})();
@@ -427,6 +432,9 @@
 				break;
 			case 'TailscaleStatus':
 				tailscaleStatus.set(payload[0] as Parameters<MessageEvents['TailscaleStatus']>[0]);
+				break;
+			case 'DiscordName':
+				discordName.set((payload[0] as Parameters<MessageEvents['DiscordName']>[0]) ?? '');
 				break;
 			case 'GamePrograms':
 				gamePrograms.set(payload[0] as Parameters<MessageEvents['GamePrograms']>[0]);
@@ -512,6 +520,9 @@
 				break;
 			case 'FlowTexts':
 				flowTexts.set(payload[0] as Parameters<MessageEvents['FlowTexts']>[0]);
+				break;
+			case 'OverlayClips':
+				overlayClips.set(payload[0] as Parameters<MessageEvents['OverlayClips']>[0]);
 				break;
 			case 'SharedValues':
 				sharedValues.set(payload[0] as Parameters<MessageEvents['SharedValues']>[0]);

@@ -10,7 +10,7 @@
 	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
 	import type { MessageEvents } from '$lib/utils/customEventEmitter';
 	import { aiChangeWords, flowText as snap, mergeFlow, sameCard, wayText, withoutAi, type AiChange } from '$lib/utils/flowDraft';
-	import { averageOf, isWaiting, RunShow, timeText, type FlowTiming, type RecordedRun, type ShownRun } from '$lib/utils/flowRun';
+	import { averageOf, isWaiting, RunShow, timeText, tokensOf, type FlowTiming, type RecordedRun, type ShownRun } from '$lib/utils/flowRun';
 	import { workAbout } from '$lib/utils/chatText';
 	import { TypedSecrets, ownSites, type WebRequest } from '$lib/utils/secrets';
 	import { hideFlow, keysBefore, listFields, prettifyTemplate, storedRequests, validateFlow, valuesByCard, webRequests } from '$lib/utils/flowEngine';
@@ -64,8 +64,10 @@
 	let loadedAt: string | undefined = $state();
 	let baseline: string | null = $state(null);
 	let changedElsewhere = $state(false);
+	/** While that isn't answered: the saved flow these edits were made from. */
+	let madeFrom = '';
 	/** Its web requests as they came: with what an AI or an import put there, which "Save" doesn't allow. */
-	let before: WebRequest[] = $state([]);
+	let loadedRequests: WebRequest[] = $state.raw([]);
 	function load(f: Flow | undefined) {
 		changedElsewhere = false;
 		loadedId = f?.id ?? '';
@@ -74,7 +76,7 @@
 		if (!f) return;
 		loadedAt = f.updatedAt;
 		baseline = snap(f);
-		before = storedRequests(f);
+		loadedRequests = storedRequests(f);
 		show(f);
 	}
 	/** Puts a flow on the canvas. A card that stays as it is isn't drawn again: somebody may be typing in it. */
@@ -93,15 +95,19 @@
 
 	/** What an AI changed here and isn't saved yet. */
 	let ai: AiChange | undefined = $state.raw();
+	let before = $derived(ai ? [...loadedRequests, ...storedRequests({ nodes: ai.after.nodes.filter((n) => ai!.cards.includes(n.id)) })] : loadedRequests);
 	const marks = writable<Record<string, string>>({});
 	setContext('flowMarks', marks);
 	const fromAi: MessageEvents['FlowDraftChanged'] = ({ id, from, flow: next, ai: change, isUsed }) => {
 		const now = current();
 		if (!now || id !== now.id) return;
-		show(mergeFlow(from, next, now).flow);
+		const { flow: both, cards } = mergeFlow(from, next, now);
+		show(both);
+		if (cards.length) void view?.reveal(cards);
 		ai = isUsed ? undefined : change;
 		if (isUsed) baseline = snap(next); // the saved one follows, with typed tokens as secrets
 	};
+	let view: FitOnLoad | undefined = $state();
 	const undoAi = () => {
 		const now = current();
 		if (now && ai) show(withoutAi(now, ai));
@@ -115,7 +121,7 @@
 		const now = current();
 		if (!$isElectron || !now || !stored || isLeft) return;
 		isLeft = !isOpen;
-		$electronEmitter.emit('FlowEdit', { id: now.id, draft: snap(now) === baseline ? null : { flow: now, base: changedElsewhere ? baseline! : snap(stored), ai }, card: selectedId, isOpen });
+		$electronEmitter.emit('FlowEdit', { id: now.id, draft: snap(now) === baseline ? null : { flow: now, base: changedElsewhere ? madeFrom : snap(stored), ai }, card: selectedId, isOpen });
 	};
 	function storedChanged(s: Flow) {
 		if (edited && snap(s) === baseline) {
@@ -129,6 +135,7 @@
 		} else if (!edited || snap(s) === snap(draft)) load(s);
 		else {
 			loadedAt = s.updatedAt;
+			if (!changedElsewhere) madeFrom = baseline!;
 			changedElsewhere = true;
 		}
 	}
@@ -340,6 +347,7 @@
 		show(kept.flow);
 		ai = kept.ai;
 		changedElsewhere = kept.base !== snap(found);
+		madeFrom = kept.base;
 	});
 	watch(() => [stored, loadedAt] as const, () => {
 		if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
@@ -368,14 +376,16 @@
 	});
 	watch(() => draft, (now) => {
 		if (now) nameValues(now);
-		// Another flow, or a card was changed: what stands there isn't about it any more.
-		if ($run && !isRunning && wayText(now) !== shownFor) runShow.clear();
+		// Another flow, or a card was changed: what stands there isn't about it any more. A test that still runs ends with it.
+		if (!$run || wayText(now) === shownFor) return;
+		if (isRunning) $electronEmitter.emit('FlowTestGo', flowId!, null);
+		runShow.drop();
 	});
 	watch(() => [timesOpen, timing, $nodes.length, ($run && !$run.isOver) || !!shownRun] as const, ([isOpen, now, , isShown]) => {
 		const cards = now?.cards ?? {};
 		times.set(!isOpen || isShown ? null : Object.fromEntries($nodes.flatMap(({ id, data }) => {
-			const stat = cards[id], node = data.node as FlowNode;
-			return stat ? [[id, `${timeText(averageOf(stat))}${node.kind === 'action' && isWaiting(node.data.type) ? ' waiting' : ''}, ${stat.runs === 1 ? 'once' : `${stat.runs.toLocaleString('en-US')} times`}`]] : [];
+			const stat = cards[id], node = data.node as FlowNode, used = tokensOf(now?.tokens?.[id]), count = (n: number) => n.toLocaleString('en-US');
+			return stat ? [[id, `${timeText(averageOf(stat))}${node.kind === 'action' && isWaiting(node.data.type) ? ' waiting' : ''}, ${stat.runs === 1 ? 'once' : `${count(stat.runs)} times`}${used ? `\n${count(used.in)} tokens in, ${count(used.out)} out` : ''}`]] : [];
 		})));
 	});
 	watch(() => $flowTestResult?.flowId === flowId, (done) => {
@@ -424,7 +434,7 @@
 				>
 					<Background />
 					<Controls />
-					<FitOnLoad nodes={$nodes} />
+					<FitOnLoad bind:this={view} nodes={$nodes} />
 				</SvelteFlow>
 				<!-- Over the canvas: nothing beside it moves while somebody types. -->
 				<div class="says">
@@ -440,7 +450,7 @@
 							<button class="btn" onclick={undoAi}>Undo</button>
 						</div>
 					{/if}
-					{#if changedElsewhere}
+					{#if changedElsewhere && stored}
 						<div class="frame row flex-wrap" class:row-waits={$waits}>
 							{#if !$waits}<span class="dot dot-warning"></span>{/if}
 							<span class="grow" style="min-width: 14rem">Another window saved this flow meanwhile.</span>

@@ -2,18 +2,20 @@ import type Store from 'electron-store';
 import { CHAT_AIS, type ChatAi, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import { pictureBehind } from '../../utils/webPicture';
 import { ENGINES, type Conversation } from './conversation';
+import type { TokensUsed } from '../../../frontend/src/lib/utils/flowRun';
 import type { ChatQuestion, Running } from './engine';
 import type { AskedAi } from './flowQuestions';
 import type { StepToAllow } from './servers';
 
 /** A question to an AI on its own, outside the chat: it knows nothing of it, has no tool of Froggi's, and nothing is kept.
  *  `words` = its answer without its thoughts, or an error in words for the person. */
-export function askAlone(store: Store, { ai, ...access }: AskedAi, question: Pick<ChatQuestion, 'rules' | 'text' | 'web'>): { words: Promise<string>; stop: (why: string) => void } {
+export function askAlone(store: Store, { ai, ...access }: AskedAi, question: Pick<ChatQuestion, 'rules' | 'text' | 'web'>): { words: Promise<string>; stop: (why: string) => void; used: () => TokensUsed | undefined } {
 	const { name } = CHAT_AIS[ai];
 	let running: Running | null = null;
 	let isAnswer = false;
 	let words = '';
 	let problem = '';
+	let used: TokensUsed | undefined;
 	const stop = (why: string) => {
 		problem ||= why;
 		running?.stop();
@@ -21,12 +23,14 @@ export function askAlone(store: Store, { ai, ...access }: AskedAi, question: Pic
 	running = ENGINES[ai].ask({ ...access, ...question, servers: [], conversation: null, token: '' }, (event) => {
 		if (event.type === 'start') isAnswer = event.kind === 'text';
 		else if (event.type === 'words' && isAnswer) words += event.text;
+		else if (event.type === 'tokens') used = { in: event.in + (used?.in ?? 0), out: event.out + (used?.out ?? 0) };
 		else if (event.type === 'usage') store.set(`chat.usage.${ai}`, { limits: event.limits, at: Date.now(), ...(event.free && { free: true }) });
 		else if (event.type === 'error') problem ||= event.text;
 		else if (event.type === 'unsafe' || event.type === 'tool') stop(`Stopped: ${name} has tools it should not have here (${event.type === 'tool' ? event.name : event.what}). Please report this under Settings, Feedback`);
 	});
 	return {
 		stop,
+		used: () => used,
 		words: running.done.then(() => {
 			if (problem || !words.trim()) throw new Error(problem || `No answer from ${name}`);
 			return words;

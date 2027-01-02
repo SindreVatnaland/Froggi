@@ -115,11 +115,37 @@ describe('Without a set of the host', () => {
 	it('"Swap sides" before the first game counts for it, not for the next day', async () => {
 		for (const [hours, score] of [[1, [0, 1]], [20, [1, 0]]] as const) {
 			const f = await froggi();
+			await f.emit('PlayersUpdate', [at(1, FOX), at(2, MARTH)]); // somebody is on stream
 			await f.emit('SwapSides', 'sides');
 			f.store.set('game.recent.at', Date.now() - hours * 3600_000);
 			await f.play(game(1));
 			expect(f.stream()).toEqual(score);
 		}
+	});
+
+	it('"Swap sides" while nobody is there shows nothing, and turns nobody later', async () => {
+		const f = await froggi();
+		await f.emit('SwapSides', 'sides');
+		await f.play(game(1));
+		expect(f.stream()).toEqual([1, 0]);
+
+		const set = await froggi();
+		await set.startSet(3, ['Player 1', 'Player 2']);
+		await set.emit('SwapSides', 'sides');
+		expect(set.set.getState().sidesSwapped).toBeFalsy(); // or the phones would change places
+		await set.emit('StrikeSetName', 1, 'Nova');
+		await set.emit('StrikeSetName', 2, 'Kite');
+		await set.play(game(1));
+		expect([set.stream(), set.score(), set.set.getState().p1Name]).toEqual([[1, 0], [1, 0], 'Nova']);
+		await set.emit('SwapSides', 'sides');
+		expect([set.stream(), set.score(), set.set.getState().p1Name]).toEqual([[0, 1], [0, 1], 'Kite']);
+	});
+
+	it('"Swap sides" without a set: names that were typed change places', async () => {
+		const f = await froggi();
+		await f.emit('PlayersUpdate', f.live1().map((p, i) => ({ ...p, displayName: ['Nova', 'Kite'][i] }))); // the dialog "Names"
+		await f.emit('SwapSides', 'sides');
+		expect(f.shown()).toEqual(['Kite', 'Nova']);
 	});
 
 	it('Froggi restarts in the middle of an online match', async () => {

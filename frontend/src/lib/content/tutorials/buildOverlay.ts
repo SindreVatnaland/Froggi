@@ -36,7 +36,7 @@ export const buildOverlayTutorial: Tutorial = {
 			title: 'Layers and elements',
 			blocks: [
 				{ type: 'image', src: '/image/site/live-overlays/editor.png', caption: 'The editor: layers on the left, the scenes above the canvas, and settings on the right.' },
-				{ type: 'list', items: ['**Add element** (bottom left): pick one (percent, stock icons, character, tag, timer, text, box, image…) and it lands on the canvas at once.', 'Drag it to move it, pull its corner to resize it. The **arrow keys** move it step by step, with **Shift** they resize it.', '**Layers** stack on top of each other, and the first one is on top. Give each a name, and use its **eye** to hide it while you work on another.', 'Select an element to style it on the right: text, colors, image, box, shadow.', 'Every change is saved as you make it. **Undo** and **Redo** are at the top.'] },
+				{ type: 'list', items: ['**Add element** (bottom left): pick one (percent, stock icons, character, tag, timer, text, box, image…) and it lands on the canvas at once.', 'Drag it to move it, pull its corner to resize it. The **arrow keys** move it step by step, with **Shift** they resize it.', 'Move **several at once**: press on an empty place, pull a frame around them, then drag one.', '**Layers** stack on top of each other, and the first one is on top. Give each a name, and turn on **Only this layer** to work on one at a time.', 'Select an element to style it on the right: text, colors, image, box, shadow.', 'Every change is saved as you make it. **Undo** and **Redo** are at the top.'] },
 				{ type: 'image', src: '/image/tutorial/overlay/add-element.jpg', caption: 'Add element: categories on the left, elements on the right.' },
 				{ type: 'note', text: '**Doubles:** every Player 1 / Player 2 element has a **Player** setting to show any of the four players.' },
 			],
@@ -46,7 +46,7 @@ export const buildOverlayTutorial: Tutorial = {
 			blocks: [
 				{ type: 'text', text: 'This is what makes an overlay feel like part of the game:' },
 				{ type: 'list', items: ['**Shown when**: show an element only when something is true, like the 4th stock icon while a player has 4 stocks, "GAME!" when the game ends, the pause screen while paused, a radar when a player is off stage.', '**Animations**: how an element appears and disappears (fade, fly, scale), and **triggers** that play an animation on an event, like a flash when a stock is lost.'] },
-				{ type: 'note', text: 'The editor shows every element with placeholder data, conditions ignored. To see the real thing, press **Run replay** under the canvas: Froggi plays back your latest replay through the overlay.' },
+				{ type: 'note', text: 'The canvas shows every element with placeholder data. The **Live preview** beside it shows the whole overlay as viewers see it, with a sample game: press **Stock lost**, **Game end** or **Rank up** and watch what it does.' },
 			],
 		},
 		{

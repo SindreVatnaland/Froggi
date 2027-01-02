@@ -99,8 +99,8 @@
 		<h2 class="heading">Yours</h2>
 		<div class="frame">
 			{#each sorted as flow (flow.id)}
-				<div class="row">
-					<a class="grow" href="/obs/flows/{flow.id}"><b>{flow.name}</b><span class="note">{summary(flow)}</span></a>
+				<div class="row flex-wrap">
+					<a class="grow" style="min-width: 9rem" href="/obs/flows/{flow.id}"><b>{flow.name}</b><span class="note">{summary(flow)}</span></a>
 					{#if formatTag(flow)}<span class="tag">{formatTag(flow)}</span>{/if}
 					{#if $isElectron && $flowDrafts?.[flow.id]}
 						<span class="tag tag-warning">Unsaved changes</span>
@@ -119,8 +119,8 @@
 	<h2 class="heading">Examples</h2>
 	<div class="frame">
 		{#each DEMO_FLOWS as demo (demo.id)}
-			<div class="row">
-				<span class="grow"><b>{demo.name}</b><span class="note">{demo.description}</span></span>
+			<div class="row flex-wrap">
+				<span class="grow" style="min-width: 9rem"><b>{demo.name}</b><span class="note">{demo.description}</span></span>
 				{#if formatTag(demo)}<span class="tag">{formatTag(demo)}</span>{/if}
 				<button class="btn" onclick={() => useDemo(demo)}>Use</button>
 			</div>

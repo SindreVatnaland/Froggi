@@ -4,7 +4,7 @@ import { wholeValue, withoutSent } from './flowWhole';
 import { formulaKeys, formulaProblem, oneStage } from './formula';
 import { fieldValue, namesIn, resolveIndexKey } from './flowList';
 import { isShared, isSharedKey, sharedName } from './sharedValues';
-import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
+import { partsOf, SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
 import { answerAbout, inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
 import { askAiProblems, cardsBefore, fieldNames, fieldsOf } from './askAi';
 import { columnsOf, lookUpProblems } from './lookUp';
@@ -318,8 +318,8 @@ export const TRIGGER_TOKENS = Object.fromEntries(Object.entries(KEY_INFO).map(([
 const tokensOf = (d: FlowTrigger): string[] => [...(d.type === 'appCall' ? Object.keys(exampleOf(d)) : []), ...(TRIGGER_TOKENS[d.type] ?? [])];
 /** What a call would hand on, from the card's example. */
 export const exampleOf = (d: Extract<FlowTrigger, { type: 'appCall' }>): FlowTokens => {
-	const text = d.example ?? SENT_EXAMPLE, [, query, body] = text.match(/^\?(.*)\n?([^]*)$/) ?? []; // "?song=Lava" in the first line: from the address
-	return query === undefined ? sentValues(text) : sentValues(body, undefined, Object.fromEntries(new URLSearchParams(query)));
+	const { query, body } = partsOf(d.example ?? SENT_EXAMPLE);
+	return sentValues(body, undefined, Object.fromEntries(new URLSearchParams(query)));
 };
 /** Those of "A punish or combo ends" (flowService.sequenceTokens). Win chance in percent for the attacker's side. */
 export const SEQUENCE_KEYS = TRIGGER_TOKENS.sequence;
@@ -775,7 +775,7 @@ export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[], a
 export function flowForSharing(flow: Flow): Flow {
 	flow = withoutFolders(flow);
 	// A real call says what somebody sent, and what a site calls its values can be somebody's name ("users.nova").
-	flow = { ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' && n.data.answer ? { ...n, data: { ...n.data, answer: undefined } } : n.kind === 'trigger' && n.data.type === 'appCall' && n.data.calledAt ? { ...n, data: { ...n.data, example: withoutSent(n.data.example ?? ''), calledAt: undefined } } : n)) };
+	flow = { ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' && n.data.answer ? { ...n, data: { ...n.data, answer: undefined } } : n.kind === 'trigger' && n.data.type === 'appCall' && n.data.calledAt !== undefined ? { ...n, data: { ...n.data, example: withoutSent(n.data.example ?? ''), calledAt: undefined } } : n)) };
 	const names = new Map<string, string>();
 	const named: PutAway = (value, [site]) => {
 		if (!names.has(value)) names.set(value, nameFor(site, [...secretsIn(webRequests(flow)), ...names.values()]));

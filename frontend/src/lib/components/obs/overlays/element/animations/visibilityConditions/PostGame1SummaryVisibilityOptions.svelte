@@ -5,7 +5,7 @@
 		VisibilityToggle,
 	} from '$lib/models/types/animationOption';
 	import type { GameStats, Player } from '$lib/models/types/slippiData';
-	import { gameWinnerSlot, getWinnerIndex, shownGame } from '$lib/utils/gamePredicates';
+	import { gameWinnerSlot, getPlayerSlot, portIn, shownGame } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 
 	export const postGame1SummaryVisibilityOption = (
@@ -17,21 +17,21 @@
 		const gameIndex = shownGame(recentGames, 1);
 		const game = recentGames.at(gameIndex);
 
-		const winnerIndex = getWinnerIndex(game);
 		// Of that game: who sits on which port can change from game to game.
 		const [port1, port2] = game ? sidesOf(game).map(([first]) => first?.playerIndex) : [];
-		const ownPort = (player?.connectCode && game?.settings?.players.find((p) => p?.connectCode === player.connectCode)?.playerIndex) ?? player?.playerIndex;
+		const ownPort = portIn(game?.settings?.players, player);
+		// Player 1 / Player 2 = the set's sides (from the stored set score of that game).
+		const winnerSlot = gameWinnerSlot(recentGames, gameIndex);
+		const didWin = winnerSlot !== undefined && winnerSlot === getPlayerSlot(game, ownPort); // who left lost, and what the host said counts
 
 		if (option[VisibilityOption.PostGame1SummaryCompleted] === VisibilityToggle.True)
 			if (game) return true;
 		if (option[VisibilityOption.PostGame1SummaryCompleted] === VisibilityToggle.False)
 			if (!game) return true;
 		if (option[VisibilityOption.PostGame1SummaryCurrentPlayerWin] === VisibilityToggle.True)
-			if (winnerIndex !== undefined && winnerIndex === ownPort) return true;
+			if (didWin) return true;
 		if (option[VisibilityOption.PostGame1SummaryCurrentPlayerWin] === VisibilityToggle.False)
-			if (game && winnerIndex !== ownPort) return true;
-		// Player 1 / Player 2 = the set's sides (from the stored set score of that game).
-		const winnerSlot = gameWinnerSlot(recentGames, gameIndex);
+			if (game && !didWin) return true;
 		if (option[VisibilityOption.PostGame1SummaryPlayer1Win] === VisibilityToggle.True) if (winnerSlot === 0) return true;
 		if (option[VisibilityOption.PostGame1SummaryPlayer1Win] === VisibilityToggle.False) if (game && winnerSlot !== 0) return true;
 		if (option[VisibilityOption.PostGame1SummaryPlayer2Win] === VisibilityToggle.True) if (winnerSlot === 1) return true;

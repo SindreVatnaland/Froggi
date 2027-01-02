@@ -49,7 +49,11 @@
 	let ready: boolean = $state(false);
 	const goOn = lastPage(); // before this start is written down as the last one
 
+	/** The live preview of an overlay (components/obs/overlays/sample): a page of its own that Froggi never hears of. */
+	const isSample = window !== window.top && /^\/obs\/overlay\/[^/]+\/preview\/?$/.test(location.pathname) && new URLSearchParams(location.search).has('sample');
+
 	onMount(async () => {
+		if (isSample) return void (ready = true);
 		await initClient();
 		initWakeLock();
 		if (goOn) await goto(goOn); // above Home, so "back" leads there

@@ -1,8 +1,10 @@
 <script lang="ts">
+	import LinkKind from '$lib/components/LinkKind.svelte';
 	import QrReveal from '$lib/components/QrReveal.svelte';
 	import SecretUrl from '$lib/components/SecretUrl.svelte';
 	import { notifications } from '$lib/components/notification/Notifications.svelte';
-	import { isElectron, remoteAccess, urls } from '$lib/utils/store.svelte';
+	import { isElectron, urls } from '$lib/utils/store.svelte';
+	import { publicLink } from '$lib/utils/publicLink';
 	import { copyText } from '$lib/utils/copyText';
 
 	// Froggi's address for another device: on the same network, or from anywhere over Tailscale or ngrok. Rows of a .frame.
@@ -17,7 +19,7 @@
 
 	let { path = '', title = 'On another device', anywhere = $bindable(false), onclick }: Props = $props();
 
-	let base = $derived(anywhere ? $remoteAccess.tailscale || $remoteAccess.ngrok : $urls?.external);
+	let base = $derived(anywhere ? $publicLink.url : $urls?.external);
 	let url = $derived(base ? base.replace(/\/$/, '') + path : '');
 </script>
 
@@ -28,11 +30,12 @@
 		<button class="choice" aria-pressed={anywhere} onclick={() => (anywhere = true)}>From anywhere</button>
 	</div>
 </div>
+{#if anywhere && $publicLink.both}<div class="row"><LinkKind /></div>{/if}
 {#if url}
 	<div class="row wrap">
 		<QrReveal value={url} size={140} />
 		<div class="grow">
-			{#if anywhere}<b>{$remoteAccess.tailscale ? 'Tailscale, always the same address' : 'ngrok, a new address each time'}</b>{/if}
+			{#if anywhere}<b>{$publicLink.kind === 'permanent' ? 'Tailscale, always the same address' : 'ngrok, a new address each time'}</b>{/if}
 			<SecretUrl class="note" value={url} />
 			{#if anywhere}<p class="note">Opens your Froggi. Share it only with people you trust.</p>{/if}
 		</div>

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'async_hooks';
 import { cloneDeep, isEqual } from 'lodash';
 import type { GridContentItem, Layer, Scene } from '../../frontend/src/lib/models/types/overlay';
 import { COL } from '../../frontend/src/lib/models/const';
+import { patch } from '../../frontend/src/lib/utils/sceneMerge';
 
 /**
  * Overlay edit history (local only — never exported, never sent to the frontend; read by the MCP and
@@ -19,7 +20,7 @@ export type ChangeSource = 'manual' | 'ai';
 export const changeContext = new AsyncLocalStorage<{ source: ChangeSource; record?: false }>();
 export const currentChangeSource = () => changeContext.getStore() ?? { source: 'manual' as ChangeSource };
 
-export type LayerMeta = { title: string | null; preview: boolean };
+export type LayerMeta = { title: string | null; preview: boolean; note?: string | null };
 
 export type SceneChange =
 	| { kind: 'itemCreate'; itemId: string; layer: number; position: number; after: GridContentItem }
@@ -31,7 +32,7 @@ export type SceneChange =
 	/** order[i] = index (before this change) of the layer that ends up at i. */
 	| { kind: 'layerOrder'; order: number[] };
 
-const meta = (layer: Layer): LayerMeta => ({ title: layer.title || null, preview: layer.preview ?? true });
+const meta = (layer: Layer): LayerMeta => ({ title: layer.title || null, preview: layer.preview ?? true, ...(layer.note && { note: layer.note }) });
 
 /** Old scene → new scene as a sequence of changes. Layers are matched by id, items by id. */
 export function diffScenes(prevScene: Scene, nextScene: Scene): SceneChange[] {
@@ -155,7 +156,7 @@ export function applyChange(layers: Layer[], change: SceneChange): { layers: Lay
 			return { layers: out };
 		}
 		case 'layerCreate':
-			out.splice(Math.min(change.layer, out.length), 0, { index: 0, items: [], id: undefined, preview: change.after.preview, title: change.after.title ?? undefined });
+			out.splice(Math.min(change.layer, out.length), 0, { index: 0, items: [], id: undefined, preview: change.after.preview, title: change.after.title ?? undefined, note: change.after.note ?? null });
 			return { layers: out };
 		case 'layerDelete': {
 			const layer = out[change.layer];
@@ -167,31 +168,13 @@ export function applyChange(layers: Layer[], change: SceneChange): { layers: Lay
 		case 'layerUpdate': {
 			const layer = out[change.layer];
 			if (!layer) return { error: `layer ${change.layer} no longer exists` };
-			out[change.layer] = { ...layer, title: change.after.title ?? undefined, preview: change.after.preview };
+			out[change.layer] = { ...layer, title: change.after.title ?? undefined, note: change.after.note ?? null, preview: change.after.preview };
 			return { layers: out };
 		}
 		case 'layerOrder':
 			if (change.order.length !== out.length) return { error: 'the scene has a different number of layers now' };
 			return { layers: change.order.map((i) => out[i]) };
 	}
-}
-
-const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * `current` with only what changed from `from` to `to` applied — so reverting an OLD entry keeps later
- * edits of other fields (undo a move → a colour changed after it stays). For the newest entry
- * current = from, which gives exactly `to`.
- */
-function patch(current: unknown, from: unknown, to: unknown): unknown {
-	if (isEqual(from, to)) return current;
-	if (!plain(current) || !plain(from) || !plain(to)) return cloneDeep(to);
-	const out: Record<string, unknown> = { ...current };
-	for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
-		if (!(key in to)) delete out[key];
-		else out[key] = patch(current[key], from[key], to[key]);
-	}
-	return out;
 }
 
 const pos = (item: GridContentItem) => item[COL] ?? { x: 0, y: 0, w: 0, h: 0 };
@@ -212,7 +195,7 @@ export function summarizeChange(change: SceneChange): string {
 		case 'itemDelete': return `deleted from layer ${change.layer}`;
 		case 'layerCreate': return `added layer ${change.layer}${change.after.title ? ` "${change.after.title}"` : ''}`;
 		case 'layerDelete': return `deleted layer ${change.layer}${change.before.title ? ` "${change.before.title}"` : ''}`;
-		case 'layerUpdate': return `layer ${change.layer}: ${change.before.title !== change.after.title ? `renamed "${change.before.title ?? ''}" → "${change.after.title ?? ''}"` : `preview ${change.after.preview ? 'on' : 'off'}`}`;
+		case 'layerUpdate': return `layer ${change.layer}: ${change.before.title !== change.after.title ? `renamed "${change.before.title ?? ''}" → "${change.after.title ?? ''}"` : change.before.note !== change.after.note ? 'new note' : `preview ${change.after.preview ? 'on' : 'off'}`}`;
 		case 'layerOrder': return `reordered layers (new order of old indexes: ${change.order.join(', ')})`;
 		case 'itemUpdate': {
 			const parts: string[] = [];

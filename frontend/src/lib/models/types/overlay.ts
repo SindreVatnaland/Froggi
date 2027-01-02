@@ -206,11 +206,31 @@ export interface Layer {
 	preview: boolean;
 	/** Optional name shown in the layer panel (e.g. "Timer", "Stock-loss icons"). */
 	title?: string;
+	/** What it is for, in a sentence by the AI. Read in the layer's menu. */
+	note?: string | null;
 }
 
 export interface OverlayEditor {
 	layerIndex: number | undefined;
 	itemId: string | undefined;
+	/** More elements that are selected with it. */
+	also?: string[];
+}
+
+/** Elements that were cut or copied (electron/utils/overlayClipboard.ts). Their files are in a folder of their own, as an overlay's. */
+export interface OverlayClip {
+	id: string;
+	name: string;
+	/** They were cut: pasted back into their overlay, they are still the same elements. */
+	cut: boolean;
+	overlayId: string;
+	aspectRatio: AspectRatio;
+	/** The scene's font, for the ones without an own one. */
+	font: string | undefined;
+	/** The one on top first. */
+	layers: GridContentItem[][];
+	/** The name and the note of each of these layers that was copied whole. */
+	folders?: (Pick<Layer, 'title' | 'note'> | null)[];
 }
 
 export interface OverlayLayout {

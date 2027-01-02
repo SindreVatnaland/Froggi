@@ -2,6 +2,7 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { CHAT_AIS, type ChatAi } from '../../../frontend/src/lib/models/types/chat';
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
+import type { TokensUsed } from '../../../frontend/src/lib/utils/flowRun';
 import { aiRules, asInformation, HIGH_EFFORTS, readAiAnswer, type AiField, type AiPick } from '../../../frontend/src/lib/utils/askAi';
 import { ENGINES } from './conversation';
 import type { ChatQuestion } from './engine';
@@ -34,12 +35,12 @@ export class FlowQuestions {
 	/** `pick` = who answers, for what a card says about it. Throws why nobody can, in words for the person. */
 	constructor(private readonly log: ElectronLog, private readonly store: Store, private readonly pick: (wish: AiPick) => Promise<AskedAi>) {}
 
-	/** `start` = an AI is asked now, maybe for the second time. It throws when that must not happen anymore. */
-	ask(question: string, fields: AiField[], wish: AiPick = {}, start = () => {}): Promise<FlowTokens> {
+	/** `start` = an AI is asked now, maybe for the second time. It throws when that must not happen anymore. `used` = what that took, if the AI says it. */
+	ask(question: string, fields: AiField[], wish: AiPick = {}, start = () => {}, used: (tokens: TokensUsed) => void = () => {}): Promise<FlowTokens> {
 		const time = patience(wish.effort);
 		const until = Date.now() + time;
 		const before = this.line;
-		const answer = within(before, time * (1 - LAST), 'The AI was busy with other flows for too long').then(() => this.answer(question, fields, wish, start, until));
+		const answer = within(before, time * (1 - LAST), 'The AI was busy with other flows for too long').then(() => this.answer(question, fields, wish, start, until, used));
 		this.line = Promise.allSettled([before, answer]);
 		return answer;
 	}
@@ -50,12 +51,12 @@ export class FlowQuestions {
 		this.running?.stop('Froggi closes');
 	}
 
-	private async answer(question: string, fields: AiField[], wish: AiPick, start: () => void, until: number): Promise<FlowTokens> {
+	private async answer(question: string, fields: AiField[], wish: AiPick, start: () => void, until: number, used: (tokens: TokensUsed) => void): Promise<FlowTokens> {
 		const asked = await this.pick(wish);
 		const rules = aiRules(fields);
 		for (let note = ''; ; ) {
 			start();
-			const words = await this.words(asked, rules, question + note, until);
+			const words = await this.words(asked, rules, question + note, until, used);
 			try {
 				if (ENGINES[asked.ai].givesAway?.(words, question, rules)) throw new Error('It has the email address of the account in it');
 				return readAiAnswer(words, fields);
@@ -68,7 +69,7 @@ export class FlowQuestions {
 	}
 
 	/** What the AI writes, without its thoughts. */
-	private async words(asked: AskedAi, rules: string, text: string, until: number): Promise<string> {
+	private async words(asked: AskedAi, rules: string, text: string, until: number, used: (tokens: TokensUsed) => void): Promise<string> {
 		if (this.closing) return new Promise(() => {});
 		const started = Date.now();
 		const question = (this.running = askAlone(this.store, asked, { rules, text }));
@@ -78,6 +79,8 @@ export class FlowQuestions {
 		this.running = null;
 		if (this.closing) return new Promise(() => {});
 		this.log.info(`${[asked.ai, asked.model, asked.effort].filter(Boolean).join(' ')} answered a flow in ${Math.round((Date.now() - started) / 1000)} s`, problem && `error: ${problem.slice(0, 200)}`);
+		const tokens = question.used();
+		if (tokens) used(tokens);
 		return question.words;
 	}
 }

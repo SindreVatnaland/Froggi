@@ -3,12 +3,13 @@ import { nativeImage } from 'electron';
 import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { DEMO_FLOWS } from '../../../frontend/src/lib/content/demoFlows';
-import { CHAT_AIS, isSmallModel, type ChatAi, type ChatMessage, type ChatPart, type ChatUsage } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, isSmallModel, type ChatAi, type ChatMessage, type ChatPart, type ChatUsage, type ChatWaiting } from '../../../frontend/src/lib/models/types/chat';
 import type { MessageEvents } from '../../../frontend/src/lib/utils/customEventEmitter';
 import { mcpContext } from '../mcp/mcpContext';
 import { answerWriter, hasContent } from './answer';
 import { chatgpt } from './chatgpt';
 import { claude } from './claude';
+import type { FilePart } from './files';
 import { liveLine, type ChatEngine, type ChatEvent, type ChatQuestion, type Running } from './engine';
 import { chatAsText } from './history';
 import { lmStudio } from './lmStudio';
@@ -27,13 +28,30 @@ const inputWords = (input: Record<string, unknown>) => Object.entries(input).map
 const NOT_LIVE = { streaming: false, recording: false };
 const flowName = (id?: string) => [...(mcpContext.flowService?.getFlows() ?? []), ...DEMO_FLOWS].find((f) => f.id === id)?.name ?? id;
 
+/** What the person sent: asked at once, or it waits for the answer that is being written. */
+export interface Message {
+	id: string;
+	text: string;
+	attached: FilePart[];
+	/** What was open in Froggi when it was written. */
+	open?: string;
+	/** A file didn't come along, and why. */
+	problem?: string;
+}
+/** The message as the person sees it. */
+export const saidIn = ({ attached, text }: Message): ChatPart[] => [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])];
+
 interface Reader {
 	log: ElectronLog;
 	store: Store;
 	/** To the one who reads along: the window, or one phone. */
 	send: <J extends 'ChatMessages' | 'ChatPart'>(topic: J, ...payload: Parameters<MessageEvents[J]>) => void;
-	/** An answer began or ended. */
+	/** An answer began or ended, or what waits changed. */
 	changed: () => void;
+	/** Can the AI answer now? */
+	ready: () => boolean;
+	/** Brings one message to the AI (`ask` below) and is done with its answer. */
+	ask: (message: Message) => Promise<void>;
 	/** Opens Froggi's tools for one answer. */
 	token: () => { token: string; end: () => void };
 }
@@ -70,10 +88,63 @@ export class Conversation {
 	/** What the searches of this chat found. */
 	found = '';
 	/** Steps that wait for the person's click. */
-	private waiting = new Map<string, (yes: boolean) => void>();
+	private questions = new Map<string, (yes: boolean) => void>();
+	/** Written while the AI works (user, 2026-12-28): asked one after the other when it is done. */
+	private later: Message[] = [];
+	/** Those the person is changing: they don't go before that is done. */
+	private editing = new Set<string>();
+	/** The answer went wrong or was cut off: the next one would go the same way, so what waits stays until the person sends it. */
+	paused = false;
 	askPerson: (step: StepToAllow, signal: AbortSignal) => Promise<boolean> = async () => false;
 
 	constructor(private readonly reader: Reader) {}
+
+	get busy(): boolean {
+		return !!this.answer || (!this.paused && !!this.later.length && !this.editing.has(this.later[0].id));
+	}
+
+	get waiting(): ChatWaiting[] {
+		return this.later.map(({ id, text, attached }) => ({ id, text, files: attached.map(({ name }) => name), ...(this.editing.has(id) && { editing: true }) }));
+	}
+
+	/** The person sent something. */
+	say(message: Message) {
+		this.later.push(message);
+		this.paused = false;
+		if (!this.next()) this.reader.changed();
+	}
+
+	/** One that waits: they change it, are done with that, send it now (before the others), or take it back. Only sending goes on after an error. */
+	change(id: string, does: unknown, text?: string) {
+		const place = this.later.findIndex((m) => m.id === id), message = this.later[place];
+		if (!message) return;
+		if (does === 'edit') this.editing.add(id);
+		else {
+			if (!this.editing.delete(id) && does === 'keep') return; // another page of this chat was done with it first
+			if (does === 'keep') message.text = text ?? message.text;
+			if (does === 'send') {
+				this.later.unshift(...this.later.splice(place, 1));
+				this.paused = false;
+			} else if (does === 'away' || !(message.text || message.attached.length)) this.later.splice(place, 1);
+		}
+		if (!this.next()) this.reader.changed();
+	}
+
+	/** Nobody will ask these anymore: they stay in the chat as they were written. */
+	keepWaiting() {
+		for (const message of this.later.splice(0)) this.messages.push({ from: 'user', parts: saidIn(message) });
+	}
+
+	/** True = the next one is on its way. */
+	private next(): boolean {
+		if (this.answer || !this.busy) return false;
+		if (!this.reader.ready()) {
+			this.paused = true;
+			return false;
+		}
+		void this.reader.ask(this.later.shift()!).then(() => this.next() || this.reader.changed());
+		return true;
+	}
 
 	/** The question with that id that still waits. */
 	asks(id: string) {
@@ -81,13 +152,16 @@ export class Conversation {
 	}
 
 	allow(id: string, yes: boolean) {
-		this.waiting.get(id)?.(yes);
+		this.questions.get(id)?.(yes);
 	}
 
 	/** An empty chat, or an earlier one to go on with. What an answer still brings is thrown away. */
 	restart(messages: ChatMessage[] = []) {
 		this.answer?.stop();
 		this.answer = null;
+		this.editing.clear();
+		this.later = [];
+		this.paused = false;
 		this.messages = messages;
 		this.aiId = null;
 		this.cost = null;
@@ -100,7 +174,7 @@ export class Conversation {
 		return this.found.includes(link) || this.messages.some(({ from, parts }) => from === 'user' && parts.some((part) => part.kind === 'text' && part.text.includes(link)));
 	}
 
-	/** Asks the AI and shows its answer while it is written. True = something went wrong with it. */
+	/** Asks the AI and shows its answer while it is written. (For a message of the person: `say`.) True = something went wrong with it. */
 	async ask({ ai, model, effort, phone, without, blind, said, hears, ready, access, knows }: Asking): Promise<boolean> {
 		const { log, store, send: tell, changed: tellChanged } = this.reader;
 		if (ai !== this.ai) this.aiId = null;
@@ -146,12 +220,12 @@ export class Conversation {
 				const part: Extract<ChatPart, { kind: 'ask' }> = { kind: 'ask', id: randomUUID(), server: step.server, step: step.step, input: step.web ? String(Object.values(step.input)[0]) : inputWords(step.input), state: 'open', ...(step.web && { web: true }) };
 				const place = parts.push(part) - 1;
 				const decide = (yes: boolean) => {
-					if (!this.waiting.delete(part.id)) return;
+					if (!this.questions.delete(part.id)) return;
 					part.state = yes ? 'yes' : 'no';
 					show(place);
 					resolve(yes);
 				};
-				this.waiting.set(part.id, decide);
+				this.questions.set(part.id, decide);
 				signal.addEventListener('abort', () => decide(false), { once: true }); // nobody waits for it anymore
 				show(place);
 			});
@@ -199,6 +273,7 @@ export class Conversation {
 		send();
 		this.answer = null;
 		const error = parts.find((p) => p.kind === 'error');
+		this.paused ||= !!error;
 		log.info(`${[ai, model, effort, phone && 'on a phone'].filter(Boolean).join(' ')} answered in ${Math.round((Date.now() - started) / 1000)} s${stopped ? ' (stopped)' : ''}`, error ? `error: ${error.text.slice(0, 200)}` : '');
 		tellChanged();
 		return !!error;

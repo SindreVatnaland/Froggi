@@ -63,7 +63,7 @@
 		</div>
 		<div class="choices">
 			{#each ALWAYS as [label, group] (group)}<button class="choice" onclick={() => onsearch(group)}>{label}</button>{/each}
-			{#if onsecret}<button class="choice" onclick={onsecret}>Secret…</button>{/if}
+			{#if onsecret}<button class="choice" onclick={onsecret}>Use a secret</button>{/if}
 		</div>
 	</section>
 	<button class="btn btn-main search" onclick={() => onsearch()}><Search size={16} /> Search all values</button>

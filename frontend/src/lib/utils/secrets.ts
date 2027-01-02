@@ -204,7 +204,34 @@ export class TypedSecrets {
 		return JSON.parse(JSON.stringify(data), (_, value) => (typeof value === 'string' ? fill(value) : value));
 	}
 	all = () => ({ ...this.names });
+	/** Does an AI put one where it is read as text? `given` is its version, `hidden` the same as an AI would read it next. */
+	shows(given: unknown, hidden: unknown): boolean {
+		if (typeof given === 'string') return secretNames(given).some((name) => name.startsWith('filled_in_') && String(hidden).includes(this.names[name] ?? secretKey(name)));
+		return !!given && typeof given === 'object' && Object.entries(given).some(([key, value]) => this.shows(value, (hidden as Record<string, unknown> | undefined)?.[key]));
+	}
 }
+
+/**
+ * Typed passwords in an AI's version go where the person sends them (`own`: without what the AI did, `now`: with it).
+ * 'moved' = to another site. 'look' = the person gave no site yet, so they look at it before it is used.
+ */
+export function typedGoes(next: WebRequest[], own: WebRequest[], now: WebRequest[]): 'ok' | 'look' | 'moved' {
+	// An address without a site of its own is compared as a whole, and one with a login in it without that.
+	const sent = (requests: WebRequest[]) => requests.flatMap(destinations).flatMap(({ address, texts }) => {
+		const site = siteOf(address?.replace(/^(https?:\/\/)[^/?#@]*@/i, '$1'));
+		return texts.flatMap(secretNames).map((name) => ({ name, site: site ?? address, isOpen: !site }));
+	});
+	const was = sent(own), known = sent(now);
+	const each = sent(next).filter(({ name }) => name.startsWith('filled_in_')).map(({ name, site }) => {
+		const mine = was.filter((s) => s.name === name);
+		// Not the person's: the AI typed it itself.
+		if (!mine.length) return known.some((s) => s.name === name) ? 'ok' : 'moved';
+		return mine.some((s) => s.site === site) ? 'ok' : mine.some((s) => s.isOpen) ? 'look' : 'moved';
+	});
+	return each.find((e) => e === 'moved') ?? each.find((e) => e === 'look') ?? 'ok';
+}
+export const TYPED_MOVED = 'a password the user typed ({{secret.filled_in_1}}) stays in its field and goes only to the site they chose. Leave both as they are, or ask them to change it';
+export const TYPED_LOOK = 'the user has to look at the address their typed password goes to, and press Save themselves';
 
 /** Made by a computer, not typed: 16 or more letters and digits, with a stretch where they keep changing ("5f1a2b3c…", "aB3xK9…"). */
 export const looksRandom = (text: string) =>

@@ -4,7 +4,7 @@
 	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets, sharedValues, startgg } from '$lib/utils/store.svelte';
 	import { BUTTONS, cardAt, cardName, COMPARE_OPS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, SOURCES, STRIKE_PHASES, describe } from './flowOptions';
 	import Pick from './Pick.svelte';
-	import { exampleOf, hasNoBody, KEY_RE, nodeTexts, prettifyTemplate, SAMPLE_TOKENS, templateKeys, type valuesByCard } from '$lib/utils/flowEngine';
+	import { hasNoBody, KEY_RE, nodeTexts, prettifyTemplate, SAMPLE_TOKENS, templateKeys, type valuesByCard } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { AI_KINDS, ASKS_AN_HOUR, MOST_AN_HOUR, type AiField } from '$lib/utils/askAi';
@@ -14,7 +14,6 @@
 	import FlowOutputModal from './FlowOutputModal.svelte';
 	import AiPick from './AiPick.svelte';
 	import AppAddress from './AppAddress.svelte';
-	import WaitForCall from './WaitForCall.svelte';
 	import LookUpTry from './LookUpTry.svelte';
 	import RequestTry from './RequestTry.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
@@ -195,7 +194,7 @@
 	let playsList = $derived(d.type === 'setHighlightVideo' && !!names.list?.(d.path));
 	let formulaError = $derived(d.type === 'calculate' ? formulaProblem(d.formula ?? '', names.known) : null);
 	let pretty = $derived(d.type === 'httpPost' && d.body === 'custom' ? prettifyTemplate(d.template ?? '') : null);
-	let output = $derived(node.kind === 'trigger' ? triggerSchema(node.data.type, d.type === 'appCall' ? exampleOf(d) : SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : []);
+	let output = $derived(node.kind === 'trigger' ? triggerSchema(node.data.type, SAMPLE_TOKENS) : node.kind === 'action' ? actionSchema(node.data as { type: string; key?: string }, listItemFields) : []);
 	// What Froggi sends on its own (flowService.request) — shown so they can be edited (= overridden).
 	let overridden = $derived(new Set(((d.headers ?? []) as { name: string }[]).map((h) => h.name.trim().toLowerCase())));
 	let defaultHeaders = $derived(d.type !== 'httpPost' ? [] : [
@@ -264,7 +263,8 @@
 		{#if noMatch}<p class="note">{noMatch}</p>{/if}
 	{/if}
 
-	{#if output.length || node.kind === 'trigger'}
+	<!-- "Another app" has it under "What it sends". -->
+	{#if d.type !== 'appCall' && (output.length || node.kind === 'trigger')}
 		<button class="btn-quiet self-start" onclick={() => (outputOpen = true)}>What it hands on</button>
 	{/if}
 
@@ -278,8 +278,7 @@
 	{/if}
 
 	{#if d.type === 'appCall'}
-		<AppAddress card={node.id} />
-		<WaitForCall {node} onchange={changed} />
+		<AppAddress {node} onchange={changed} />
 	{/if}
 	{#if d.type === 'every'}
 		{@const unit = repeatIn && d.seconds % REPEAT_UNITS[repeatIn] === 0 ? repeatIn : repeatUnit(d.seconds)}
@@ -329,6 +328,8 @@
 			<input class="field flex-1" type="number" min="0" aria-label={d.type === 'playerPercent' ? 'Percent' : 'Stocks'} bind:value={d.value} onchange={changed} />
 			{#if d.type === 'playerPercent'}<span class="self-center">%</span>{/if}
 		</div>
+		{@const empty = names.empty?.('state.players.1.percent')}
+		{#if empty}<p class="note missing">Always No here: {empty.why}. "{empty.works}" would work.</p>{/if}
 	{/if}
 
 	{#if d.type === 'strikePhase'}
@@ -533,7 +534,7 @@
 			<select class="field method" value={methodChoice} onchange={(e) => setMethod(e.currentTarget.value)}>
 				<option value="POST">POST</option>
 				<option value="GET">GET</option>
-				<option value="custom">Custom…</option>
+				<option value="custom">Another method</option>
 			</select>
 			{#if methodChoice === 'custom'}
 				<input class="field method-custom" list="flow-methods" placeholder="PUT" bind:value={d.method} onchange={() => { d.method = (d.method ?? '').trim().toUpperCase(); changed(); }} />
@@ -651,7 +652,7 @@
 	{#if d.type === 'overlayPicture' || d.type === 'obsPicture'}
 		<div class="pair">
 			<label>Save in<input class="field" placeholder="Pictures/Froggi" title={d.folder || undefined} bind:value={d.folder} onchange={changed} /></label>
-			{#if $isElectron}<button class="btn self-end" onclick={chooseFolder}>Choose…</button>{/if}
+			{#if $isElectron}<button class="btn self-end" onclick={chooseFolder}>Choose a folder</button>{/if}
 		</div>
 	{/if}
 	{#if d.type === 'obsToggleSource'}
@@ -680,6 +681,7 @@
 	input[type='range'] { accent-color: var(--secondary-color); }
 	.choice { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 	.error { color: var(--danger-color); }
+	.missing { color: var(--warning-ink); }
 	.field-name { width: 6.5rem; flex: none; }
 	.names { padding-block: 0.3rem; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 	.answer { display: flex; flex-direction: column; gap: 0.4rem; padding-left: 0.6rem; border-left: 1px solid var(--line-color); }

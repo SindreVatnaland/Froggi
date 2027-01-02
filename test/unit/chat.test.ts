@@ -47,7 +47,7 @@ describe('Claude only gets Froggi’s tools', () => {
 		expect(after(args, '--session-id')).toBe('new-id');
 		expect(args).not.toContain('--bare');
 		expect(args).not.toContain('--effort'); // its own standard
-		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] } }); // "@/a/file" in a message would be read
+		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] }, showThinkingSummaries: true }); // "@/a/file" in a message would be read
 	});
 
 	it('goes on with a conversation, and with a key uses nothing but the key', () => {
@@ -109,6 +109,18 @@ describe('Claude only gets Froggi’s tools', () => {
 		expect(readClaude(line({ type: 'result', is_error: true, terminal_reason: 'api_error', result: 'Not logged in', total_cost_usd: 0.5 }))).toEqual([{ type: 'cost', dollars: 0.5 }, { type: 'error', text: 'Not logged in' }]);
 		expect(readClaude(line({ type: 'result', is_error: true, terminal_reason: 'aborted_streaming', errors: ['x'] }))).toEqual([]);
 	});
+});
+
+it('what an answer used is only known from an AI that says both numbers', () => {
+	const tokens = (events: ChatEvent[]) => events.filter((e) => e.type === 'tokens');
+	const claudes = (usage?: object) => tokens(readClaude(line({ type: 'result', total_cost_usd: 0.01, usage })));
+	const openCodes = (tokens_?: object) => tokens(readOpenCode(line({ type: 'step_finish', sessionID: 'ses_1', part: { reason: 'stop', cost: 0, tokens: tokens_ } })));
+	const lmStudios = (stats?: object) => tokens(lmStudioReader()({ type: 'chat.end', result: { response_id: 'resp_1', stats } }));
+	expect(claudes({ input_tokens: 3, cache_creation_input_tokens: 200, cache_read_input_tokens: 109, output_tokens: 41 })).toEqual([{ type: 'tokens', in: 312, out: 41 }]);
+	expect(readCodex(line({ type: 'turn.completed', usage: { input_tokens: 900, cached_input_tokens: 600, output_tokens: 20 } }))).toEqual([{ type: 'tokens', in: 900, out: 20 }]);
+	expect(openCodes({ input: 671, output: 8, reasoning: 0, cache: { read: 400, write: 0 } })).toEqual([{ type: 'tokens', in: 1071, out: 8 }]);
+	expect(lmStudios({ input_tokens: 646, total_output_tokens: 58 })).toEqual([{ type: 'tokens', in: 646, out: 58 }]);
+	expect([claudes(), claudes({ output_tokens: 5 }), readCodex(line({ type: 'turn.completed' })), openCodes(), openCodes({ input: 5 }), lmStudios(), lmStudios({ input_tokens: 5 })].flat()).toEqual([]);
 });
 
 // A stand-in for the program: it writes down how it was started, and "signs in" by making a file of its own.
@@ -473,7 +485,7 @@ describe('OpenCode only gets Froggi’s tools', () => {
 
 describe('a step says what it is about', () => {
 	it('in words, with OBS as OBS', () => {
-		expect(['get_obs_layout', 'list_flows', 'obs_create_scene', 'correct_startgg_result', 'add_overlay_elements', 'move_overlay_layer', 'get_overlay'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene', 'Correct start.gg result', 'Add elements', 'Move layer', 'Get overlay']);
+		expect(['get_obs_layout', 'list_flows', 'obs_create_scene', 'correct_startgg_result', 'add_overlay_elements', 'move_overlay_layer', 'get_overlay', 'save_flow'].map((name) => stepName({ name }))).toEqual(['Get OBS layout', 'List flows', 'OBS create scene', 'Correct start.gg result', 'Add elements', 'Move layer', 'Get overlay', 'Update flow']);
 	});
 	it('of an added server with that server in front, and whether it only looks', () => {
 		const steps = ['home__list_devices', 'home__turn_on', 'my_notes__search', 'search_flows', 'get_attached_file'].map((name) => ({ kind: 'tool' as const, id: '1', name, state: 'done' as const, started: 0 }));
@@ -507,7 +519,9 @@ describe('a step says what it is about', () => {
 		// A long text gets shorter, not how many there are.
 		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: CustomElement.CustomString, payload: { string: 'GRAND FINALS '.repeat(30) } }, { elementId: CHARACTER }] }, { ok: true })).toMatch(/^GRAND FINALS .{100,180} and 1 more$/);
 		// Whatever an AI writes into it
-		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }, { elements: [{ elementId: CustomElement.CustomString, payload: { string: 5 } }] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
+		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
+		const text = (string: unknown) => about('add_overlay_element', { ...hud, elementId: CustomElement.CustomString, payload: { string } });
+		expect([text(5), text({ text: 'GG' }), text(null)]).toEqual(['5', 'Text', 'Text']);
 		expect(about('add_overlay_element', hud)).toBe('hud');
 	});
 	it('which one it changes, moves or deletes: the tool says that, because an AI only gives an id', () => {
@@ -776,6 +790,7 @@ describe('what is open in Froggi', () => {
 		expect(PAGES.map((p) => p.parent).filter((p) => p && !real.includes(p))).toEqual([]);
 		expect(['/obs/overlay/x', '/obs/overlay/assets', '/obs/flows/x', '/nope'].map(pageTitle)).toEqual(['Overlay editor', 'Asset packs', 'Flow', undefined]);
 		expect(chatInstructions(false)).toContain('[OBS connection](/obs/setup)');
+		expect(chatInstructions(false)).toContain('Build around them, never on them and never a second time, unless they ask for a HUD of their own.'); // Melee's own HUD, the user's rule (2027-01-01)
 		const parts = [...chatInstructions(false).matchAll(/\(\/settings#([\w-]+)\)/g)].map(([, id]) => id);
 		const settings = fs.readFileSync('frontend/src/routes/settings/+page.svelte', 'utf8');
 		expect(parts.length).toBeGreaterThan(1);

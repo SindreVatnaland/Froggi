@@ -2,8 +2,18 @@ import type { FlowTokens } from '../models/types/flow';
 
 /** The keys of what another app sent ("Another app calls"). */
 export const SENT_KEY = /^(body|query)\.\w+(\.\w+)*$/;
+/** So long "Wait for a call" waits. */
+export const WAIT_FOR_CALL_MS = 10 * 60_000;
 /** What the card shows as an example until the person writes their own. */
 export const SENT_EXAMPLE = '{ "user": "Nova", "message": "Hello" }';
+/** Where the other app runs says which link it calls: this computer, this network, or one of the two from anywhere. */
+export type CallLink = 'here' | 'network' | 'tailscale' | 'ngrok';
+
+/** An example in its two parts: "?song=Lava" in its first line comes with the address, the rest is what is sent. */
+export const partsOf = (example: string): { query: string; body: string } => {
+	const [, query = '', body = ''] = example.match(/^(?:\?(.*)\n?)?([^]*)$/) ?? [];
+	return { query, body };
+};
 
 const DEEPEST = 10;
 /** Nobody writes a longer {{key}}. Together with the count, a call can't keep Froggi busy with values nobody reads. */

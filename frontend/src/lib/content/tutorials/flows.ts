@@ -27,8 +27,17 @@ export const flowsTutorial: Tutorial = {
 			title: 'Example: your smart home',
 			blocks: [
 				{ type: 'text', text: 'Most smart home systems, like **Homey**, **Home Assistant** and **IFTTT**, can start an automation from a **webhook** (a web address you POST to). Froggi\'s **Web request** card calls it.' },
-				{ type: 'list', ordered: true, items: ['In your smart home app, create an automation started by a webhook and copy its URL.', 'In Froggi: **When** "Player", "Loses a stock" → **And** "Player", "Stocks", at most 1 → **Then** "Web request" with that URL.', 'Is a part of it private, like your Homey ID? Select it and press **Secret…**. Froggi stores it encrypted and shows only its name.', 'Pick what to send: the event, a game-state snapshot, or your own text. A name under **Insert**, like **Player name** or **Stocks left**, puts that value in your text. **Search all values** has everything else about the game.', 'Press **Test**: Froggi sends it once and shows the answer it got back.'] },
+				{ type: 'list', ordered: true, items: ['In your smart home app, create an automation started by a webhook and copy its URL.', 'In Froggi: **When** "Player", "Loses a stock" → **And** "Player", "Stocks", at most 1 → **Then** "Web request" with that URL.', 'Is a part of it private, like your Homey ID? Select it and press **Use a secret**. Froggi stores it encrypted and shows only its name.', 'Pick what to send: the event, a game-state snapshot, or your own text. A name under **Insert**, like **Player name** or **Stocks left**, puts that value in your text. **Search all values** has everything else about the game.', 'Press **Test**: Froggi sends it once and shows the answer it got back.'] },
 				{ type: 'text', text: 'Now your lights flash red on your last stock. More ideas: dim the room when a game starts, a sound when a set ends, a light in the winner\'s color.' },
+			],
+		},
+		{
+			title: 'Start a flow from another app',
+			blocks: [
+				{ type: 'text', text: 'A button on your **Stream Deck**, a command of your **Twitch bot**, your smart home or your phone can start a flow.' },
+				{ type: 'list', ordered: true, items: ['Add the **When** card "Another app", "Calls". It has its own address.', 'Pick where the other app is on, press **Copy** and paste the address there.', 'Press **Try it**: Froggi calls the address and says **It arrived**.', 'Save the flow and switch it on.'] },
+				{ type: 'text', text: 'The buttons under **How do I use it?** ask your AI for the steps in your app.' },
+				{ type: 'note', text: 'The address works like a password: keep it off your stream.' },
 			],
 		},
 		{

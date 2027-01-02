@@ -1,5 +1,5 @@
 import { STAGE_DATA, Stage } from "../../lib/models/constants/stageData";
-import type { GameStartMode, GameStats, Player, PlayerFrameType } from "../../lib/models/types/slippiData";
+import type { GameStartMode, GameStats, Player, PlayerFrameType, ResultOverride } from "../../lib/models/types/slippiData";
 import type { GameEndType, GameStartType, PostFrameUpdateType } from '../models/types/slippiTypes';
 import { isNil } from "lodash";
 import { getTeamWinnerIndex, isTeamsTie } from "./teams";
@@ -112,6 +112,12 @@ export const isSettledByTiebreaker = (game: GameStats | undefined, setGames: (Ga
         const o = other?.settings?.matchInfo;
         return !!o && o.sessionId === info.sessionId && o.gameNumber === info.gameNumber && (o.tiebreakerNumber ?? 0) > (info.tiebreakerNumber ?? 0);
     });
+}
+
+/** Who left loses, however the game stood (singles). */
+export const quitResult = (game: GameStats): ResultOverride => {
+    const left = getPlayerSlot(game, game.gameEnd.lrasInitiatorIndex ?? undefined);
+    return { winnerSlot: left === undefined ? null : left === 0 ? 1 : 0, note: '', quit: true };
 }
 
 /** The side that won a game of a set: what the host said, else what the game shows. undefined = it doesn't count.
@@ -241,6 +247,10 @@ export const isSetComplete = (score: number[] | undefined, bestOf: number | unde
  *  Slippi writes these as No Contest (7) without an LRAS player, or leaves the end unresolved (0). */
 export const isDisconnectEnding = (gameEnd: GameEndType | null | undefined) =>
     !!gameEnd && (gameEnd.gameEndMethod === 0 || (gameEnd.gameEndMethod === 7 && (gameEnd.lrasInitiatorIndex ?? -1) < 0))
+
+/** A warm-up for sure: under 45 seconds, and hardly a hit. Somebody angry can quit a game that only looks like one (isHandwarmers). */
+export const isShortWarmup = (game: GameStats): boolean =>
+    isHandwarmers(game) && (game.lastFrame!.frame + 123) / 60 < 45 && game.postGameStats!.overall.every((player) => player.totalDamage < 50);
 
 // Inspired from this https://github.com/Sheepolution/Melee-Ghost-Streamer/blob/7c9dd6662e6c3d2850ccfc29afc805f7a9a4ecf3/app/src/compute.js#L20
 export const isHandwarmers = (gameStats: GameStats): boolean => {

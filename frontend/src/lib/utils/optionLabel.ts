@@ -1,3 +1,6 @@
+import { VisibilityToggle, type SelectedVisibilityCondition } from '../models/types/animationOption';
+import { valueWords } from './valueConditions';
+
 /**
  * What a condition or a trigger is called on screen. The names in VisibilityOption and AnimationTrigger never change:
  * overlays are saved with them.
@@ -119,7 +122,7 @@ export function optionLabel(option: string): string {
 		const label = match && words(...match.slice(1));
 		if (label) return label;
 	}
-	return option;
+	return valueWords(option) ?? option;
 }
 
 /** Where a "not" goes. Anything else is said as "not: …": "Any stage is not struck" would be something else. */
@@ -135,6 +138,8 @@ const NOT: [RegExp, string][] = [
 
 /** The opposite of a condition, as somebody would say it. */
 export function notLabel(option: string): string {
+	const value = valueWords(option, true);
+	if (value) return value;
 	const label = optionLabel(option);
 	const rule = /:|^(Any|Either|Somebody|There|Before|After) /.test(label) ? undefined : NOT.find(([pattern]) => pattern.test(label));
 	return rule ? label.replace(...rule) : `not: ${label}`;
@@ -142,3 +147,16 @@ export function notLabel(option: string): string {
 
 /** Inside a sentence: "and the game is running". Names keep their capital. */
 export const midSentence = (label: string) => label.replace(/^(The|A|An|No|It|Its|This|There|You|Your|Any|Either|Somebody|Before|After|Phase)\b/, (word) => word.toLowerCase());
+
+/** One condition of an element in words. It can have several answers, one of them is enough. `later`: it goes on after an "and". */
+export const conditionWords = (condition: SelectedVisibilityCondition | undefined, later = false): string =>
+	Object.entries(condition ?? {}).filter(([, state]) => state).map(([name, state], i) => {
+		const answer = state === VisibilityToggle.False ? notLabel(name) : optionLabel(name);
+		return later || i ? midSentence(answer) : answer;
+	}).join(' or ');
+
+/** When an element shows, for a sentence: "the game is not ranked and Player 1 is alive". Nothing = always. */
+export function shownWhen(conditions: SelectedVisibilityCondition[] | undefined): string {
+	const all = (conditions ?? []).map((condition) => conditionWords(condition, true)).filter(Boolean);
+	return all.join(all.some((words) => words.includes(' or ')) ? ', and ' : ' and ');
+}

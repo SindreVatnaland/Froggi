@@ -1,33 +1,32 @@
 import { z } from 'zod';
-import { merge } from 'lodash';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import { fileOf } from './chats';
 import { Animation, LiveStatsScene, SceneBackground } from '../../../../frontend/src/lib/models/enum';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
-import type { ElementPayload, Scene } from '../../../../frontend/src/lib/models/types/overlay';
+import type { ElementPayload, Layer, Scene } from '../../../../frontend/src/lib/models/types/overlay';
 import { CHARACTERS, getDefaultElementPayload, getNewElementPayload } from '../../../../frontend/src/lib/utils/overlayElementDefaults';
-import { BACKEND_PORT, COL, MAX_BLUR } from '../../../../frontend/src/lib/models/const';
+import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
 import { elementName } from '../../../../frontend/src/lib/utils/elementKind';
+import { shownWhen } from '../../../../frontend/src/lib/utils/optionLabel';
+import { touch } from '../../../../frontend/src/lib/utils/grid';
 import { listOf, MAX_ROWS, rowsOf } from '../../../../frontend/src/lib/utils/overlayRows';
 import { HUD_REFERENCES } from '../../../../frontend/src/lib/content/hudReferences';
 import { newId } from '../../../utils/functions';
-import { getNewOverlay } from '../../../utils/overlayHandler';
-import { overlayOptions, type GridPosition } from '../../../utils/overlayItems';
+import { getNewOverlay, joinLayers } from '../../../utils/overlayHandler';
+import { cellsOf, clampGridPosition, LAYER_GONE, layerList, mergePayload, moveLayer, overlayOptions, around } from '../../../utils/overlayItems';
+import { gridCheck } from '../../../utils/overlayMeasure';
 import { storePreviewOption } from '../../../utils/previewStates';
+import { blurSchema, elementFields, elementIdSchema, payloadSchema } from './overlayPayload';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
-// Why the store refused the last scene write (overlap on one layer, demo overlay), else the log hint.
-const refused = () => {
-	const why = mcpContext.overlayStore?.sceneRejection ?? 'see logs';
-	// ChatGPT heard this and asked the person if it should rearrange everything (2026-12-28).
-	return /overlap on one layer/.test(why) ? `${why}. Nothing was changed. Layer 0 is on top, add_overlay_layer makes a new one: do it and try again, without asking the person` : why;
-};
+/** Why the store refused the last write (a demo overlay), else the log hint. */
+export const refused = () => mcpContext.overlayStore?.sceneRejection ?? 'see logs';
 /** As the editor's Layers panel calls it. (An element's name comes from `elementName`; the chat shows both behind the step.) */
 const layerName = (scene: Scene, index: number) => scene.layers[index].title || `Layer ${index + 1}`;
-const example = ({ title }: { title: string }) => `"${title}" is an example that comes with Froggi: it can't be changed or deleted, only duplicated.`;
+export const example = ({ title }: { title: string }) => `"${title}" is an example that comes with Froggi: it can't be changed or deleted, only duplicated.`;
 
 const STATS_SCENES = Object.values(LiveStatsScene);
 
@@ -36,7 +35,6 @@ const STATS_SCENES = Object.values(LiveStatsScene);
 const BUILTIN_FONTS = ['default', 'sans-serif', 'Melee', 'Ultimate', 'A-OTF Folk Pro M', 'Roboto', 'Roboto Bold Italic', 'Wix'];
 const withCustomFontFamily = <T extends { family?: string; src?: string } | undefined>(font: T, registeredAs: string): T =>
 	font?.src && !BUILTIN_FONTS.includes(font.family ?? '') ? ({ ...font, family: registeredAs } as T) : font;
-const ELEMENT_TYPES = Object.values(CustomElement).filter((v) => typeof v === 'number') as CustomElement[];
 const ANIMATION_TYPES = Object.values(Animation) as [string, ...string[]];
 const BACKGROUND_TYPES = Object.values(SceneBackground) as [string, ...string[]];
 
@@ -47,15 +45,11 @@ const animSettingsSchema = z.object({
 	options: z.object({ delay: z.number(), duration: z.number(), easing: z.string(), start: z.number(), x: z.number(), y: z.number() }).partial().optional(),
 });
 
-// Loose passthrough — MCP tool callers supply a partial payload; the shape is merged over
-// getDefaultElementPayload() before use, so no field here needs to be required.
 /** New element defaults: "this element changes" as animation 1's trigger, unless the payload sets its own animationTrigger. */
 const newPayloadBase = (payload: unknown, elementId?: number) => {
 	const base = getNewElementPayload(elementId);
 	return (payload as { animationTrigger?: unknown } | undefined)?.animationTrigger ? { ...base, animationTrigger: getDefaultElementPayload().animationTrigger } : base;
 };
-const blurSchema = z.number().min(0).max(MAX_BLUR).optional().describe(`0 = sharp, ${MAX_BLUR} = the most`);
-const partialPayloadSchema = z.object({ blur: blurSchema, stageBehind: z.boolean().optional(), camera: z.enum(['players', 'stage']).optional(), sound: z.boolean().optional(), dotSize: z.number().min(2).max(40).optional(), letterSpacing: z.number().min(-50).max(200).optional(), capitals: z.boolean().optional() }).passthrough().optional();
 
 // Grid placement. The overlay grid is 512 columns × 288 rows (COL × ROW) for EVERY aspect ratio — it
 // stretches to the overlay; x/y is the top-left, w/h the size.
@@ -67,14 +61,13 @@ const gridPositionSchema = z.object({
 	h: z.number().int().min(1).max(288).optional(),
 });
 
-const elementIdSchema = z.number().refine((v) => ELEMENT_TYPES.includes(v as CustomElement), 'Unknown elementId — see list_elements or the CustomElement enum');
 /** From this width on (grid columns) a character is one to look at; a stock icon is 14 to 24. */
 const BIG_CHARACTER = 40;
 const onTheRight = (elementId: number) => /Player2/.test(CustomElement[elementId]);
 /** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
  *  `in`) can't leave the editor with an undefined animation slot. */
 const newPayload = (payload: unknown, elementId: number, itemId: string, width = 0): ElementPayload => {
-	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
+	const merged = mergePayload(newPayloadBase(payload, elementId), (payload ?? {}) as Partial<ElementPayload>);
 	// The standard for AIs (user, 2026-12-28): a big character is the render that looks at the other player, as a close-up.
 	if (CHARACTERS.has(elementId) && !merged.assetPack && width >= BIG_CHARACTER)
 		merged.assetPack = (merged.playerSlot ? merged.playerSlot.startsWith('t2') : onTheRight(elementId)) ? 'builtin-render-right' : 'builtin-render-left';
@@ -96,39 +89,48 @@ const halfTimer = (scene: Scene | undefined) => {
 	return minutes === seconds ? [] : [`This scene has only the ${minutes ? 'minutes' : 'seconds'} of the timer: InGameTimer (4306) is the whole one, take it instead.`];
 };
 
-type Placed = { layerIndex: number; position?: GridPosition };
-type Box = Required<GridPosition>;
-const isBox = (position?: GridPosition): position is Box => !!position && [position.x, position.y, position.w, position.h].every((n) => n !== undefined);
+/** An element by its id alone: it can be on another layer than an AI remembers. */
+const itemOf = (scene: Scene | undefined, itemId: string) => scene?.layers.flatMap((layer) => layer.items).find((item) => item.id === itemId);
+const layerOf = (scene: Scene, itemId: string) => scene.layers.findIndex((layer) => layer.items.some((item) => item.id === itemId));
+/** The layer an AI means: a step at the same time can have given it another number. */
+const sameLayer = (layers: Layer[], { id }: Layer) => {
+	const own = layers.find((layer) => layer.id === id);
+	if (!own) throw new Error(LAYER_GONE);
+	return own;
+};
+const CHANGED = 'That changed in this moment: read the scene again (list_elements).';
+export const noElement = (itemId: string, statsScene: string) => error(`No element "${itemId}" in "${statsScene}": list_elements has the ids`);
+
 /**
- * Elements on one layer can't overlap, and an AI that hears "no" asks the person. So one that would overlap goes to another layer by itself:
- * above what it lies on, or below when it is the bigger one (a plate behind a text). Changes `layerIndex`, and makes the layers that are missing.
+ * What an AI hears after it added, moved or changed something: the layer it is on now, and where it stands on the grid beside the others, so there is nothing to
+ * measure. `meant`: the layer it was put on (its id). Elements on one layer can't overlap, so Froggi may have taken another (ontoFreeLayers).
  */
-async function toFreeLayers(overlayId: string, statsScene: LiveStatsScene, scene: Scene, items: Placed[]): Promise<string[]> {
-	const stack: Box[][] = scene.layers.map((layer) => layer.items.map((item) => item[COL]));
-	const given = items.map((item) => stack[item.layerIndex]);
-	const hits = (layer: Box[], a: Box) => layer.filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h);
-	let [above, below, moved] = [0, 0, false];
-	const layers = items.map(({ position }, i) => {
-		let layer = given[i];
-		if (!isBox(position)) return layer; // the store finds it a free place
-		const under = hits(layer, position);
-		if (under.length) {
-			moved = true;
-			const at = stack.indexOf(layer), bigger = under.every((b) => position.w * position.h > b.w * b.h);
-			const free = (bigger ? stack.slice(at + 1) : stack.slice(0, at).reverse()).find((other) => !hits(other, position).length);
-			layer = free ?? [];
-			if (!free) bigger ? (stack.push(layer), below++) : (stack.unshift(layer), above++);
-		}
-		layer.push(position);
-		return layer;
+export function placed(scene: Scene, ids: string[], meant: (number | undefined)[] = []) {
+	const elsewhere = ids.flatMap((id, i) => {
+		const item = itemOf(scene, id), layer = item && layerOf(scene, id), home = scene.layers.find((other) => other.id === meant[i]);
+		if (!item || meant[i] === undefined || scene.layers[layer!].id === meant[i]) return [];
+		const under = home?.items.filter((other) => touch(item[COL], other[COL])).map(elementName) ?? [];
+		return [`${elementName(item)} went to layer ${layer}${under.length ? `, because it lies on ${[...new Set(under)].slice(0, 3).join(', ')}` : ''}`];
 	});
-	if (above) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, above, 0);
-	if (below) await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene, below);
-	items.forEach((item, i) => (item.layerIndex = stack.indexOf(layers[i])));
-	return moved ? [`Elements on one layer can't overlap, so Froggi put some on another one. Where each is now (0 is on top): ${items.map((item) => item.layerIndex).join(', ')}.`] : [];
+	const check = gridCheck(cellsOf(scene), ids);
+	return {
+		...(ids.length === 1 ? { layer: layerOf(scene, ids[0]) } : { layers: ids.map((id) => layerOf(scene, id)) }),
+		...(elsewhere.length && { moved: `${elsewhere.slice(0, 12).join('. ')}. Froggi did that by itself, nothing more to do. Layer 0 is on top.` }),
+		grid: check.length ? [...check, 'Does the person want it so? Then leave it.'] : 'in line, nothing is off',
+	};
 }
+/** What the conditions it set mean, in the editor's words: the AI says it to the person so, and hears that no picture shows it. */
+const conditionsOf = (scene: Scene, ids: string[]) => {
+	const all = new Map<string, string[]>();
+	for (const item of ids.flatMap((id) => itemOf(scene, id) ?? [])) {
+		const when = shownWhen(item.data.visibility?.selectedOptions);
+		if (when) all.set(when, [...(all.get(when) ?? []), elementName(item)]);
+	}
+	const named = (names: string[]) => names.slice(0, 4).join(', ') + (names.length > 4 ? ` and ${names.length - 4} more` : '');
+	return all.size ? { conditions: [...[...all].map(([when, names]) => `${named(names)}: shown when ${when}.`), 'A picture can\'t show that (without replay it draws everything at once, with one only that moment): don\'t look for it there, tell the person when it shows.'] } : {};
+};
 /** What an AI hears after it added something. It answers too early else, and the person has to say "then fix it" (2026-12-28). */
-const notes = (...all: string[][]) => ({ ...(all.flat().length && { note: all.flat().join(' ') }), next: 'All of it there? Then capture_overlay_screenshot (replay "latest" with a background: you see it on the game). It also says what is wrong: fix that, and look again, before you answer.' });
+const notes = (...all: string[][]) => ({ ...(all.flat().length && { note: all.flat().join(' ') }), next: 'All of it there? Then look at it once with capture_overlay_screenshot (replay "latest" with a background: you see it on the game), before you answer.' });
 
 export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
@@ -141,15 +143,15 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 				background: z.string().optional().describe('HUD reference id to draw behind the overlay (get_game_hud_reference)'),
 				options: z.array(z.object({
 					title: z.string().min(1).max(40).describe('Short and plain, e.g. "Pop" or "Slide in"'),
-					changes: z.array(z.object({ itemId: z.string(), payload: partialPayloadSchema, position: gridPositionSchema.optional() })).optional(),
-					add: z.array(z.object({ elementId: elementIdSchema, payload: partialPayloadSchema, position: gridPositionSchema, layerIndex: z.number().int().min(0).optional() })).optional(),
+					changes: z.array(elementFields({ itemId: z.string(), payload: payloadSchema, position: gridPositionSchema.optional() })).optional(),
+					add: z.array(elementFields({ elementId: elementIdSchema, payload: payloadSchema, position: gridPositionSchema, layerIndex: z.number().int().min(0).optional() })).optional(),
 				}).refine((o) => o.changes?.length || o.add?.length, 'Give each option `changes` or `add`')).min(2).max(4),
 			},
 		},
 		async ({ overlayId, statsScene, background, options }) => {
 			const overlay = overlayId ? await mcpContext.overlayStore!.getOverlayById(overlayId) : getNewOverlay();
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
-			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
+			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use one of ${HUD_REFERENCES.map((r) => r.id).join(', ')}.`);
 			const versions = options.map(({ changes = [], add = [] }) => ({
 				changes: changes.map(({ itemId, position, payload }) => {
 					const patch = { ...payload } as Partial<ElementPayload>;
@@ -181,7 +183,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'create_overlay',
 		{
-			description: 'An EMPTY overlay. Is an example near what they want (HUD, score, doubles, game stats, rank)? Then copy that one with duplicate_overlay and change it: it looks finished from the start. Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Plan layers first (add_overlay_layer) when elements will sit close together, then add elements (start with statsScene "inGame"), then obs_add_overlay_browser_source to put it in OBS.',
+			description: 'An EMPTY overlay. Is an example near what they want (HUD, score, doubles, game stats, rank)? Then copy that one with duplicate_overlay and change it: it looks finished from the start. Create a new, empty custom overlay and return its id. The overlay ships with all stats scenes (WaitingForDolphin, Menu, InGame, PostGame, PostSet, RankChange, StrikePhase), each with one empty layer (index 0) and the "fly automatic" scene-switch animation already applied. Add elements right away (start with statsScene "inGame"): Froggi makes layers by itself where they are needed, then obs_add_overlay_browser_source to put it in OBS.',
 			inputSchema: {
 				title: z.string().optional().describe('Overlay name shown in Froggi. Defaults to an auto-generated name.'),
 				aspectRatio: z.object({ width: z.number().positive(), height: z.number().positive() }).optional().describe('Overlay aspect ratio, e.g. {width:16,height:9}, {width:4,height:3}, {width:19,height:9}. For a stream 16:9 unless they say otherwise, with the 4:3 or 73:60 game in the middle and the overlay in the columns beside it; a phone video 9:16; for the game window or anything else, ask.'),
@@ -213,7 +215,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 		async ({ overlayId, title }) => {
 			const source = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!source) return error(`No overlay with id "${overlayId}"`);
-			const newId = await mcpContext.overlayStore!.copyOverlay(overlayId, title);
+			const newId = await mcpContext.overlayStore!.inTurn(() => mcpContext.overlayStore!.copyOverlay(overlayId, title));
 			if (!newId) return error("Failed to duplicate overlay — see logs");
 			return text({ ok: true, overlayId: newId, title: title || `${source.title} - copy` });
 		},
@@ -222,70 +224,104 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'add_overlay_layer',
 		{
-			description: 'Add empty layer(s) to a scene. Layer order: index 0 is drawn ON TOP, higher indexes are further BEHIND (so backgrounds/panels go on a higher index than the text drawn over them). Use separate layers for elements that sit close together or overlap — e.g. all stock icons on one layer, percentages on another; HUD elements can share a layer unless they are close together. Default appends at the end (behind everything); pass atIndex to insert elsewhere (existing layers at/after it shift +1). Records undo history. Returns the scene\'s new layer count and the added indexes.',
+			description: 'Add named, empty layer(s) to a scene: folders for what belongs together. Seldom needed: an element that lies on another one gets a free layer by itself. Layer 0 is drawn ON TOP, higher numbers are further BEHIND (backgrounds and plates below the text on them). Without atIndex it goes behind everything; with it the layers from there on move one down. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				count: z.number().int().min(1).max(10).default(1),
 				atIndex: z.number().int().min(0).optional().describe('Insert position; omit to append (behind all existing layers)'),
-				titles: z.array(z.string().max(60)).max(10).optional().describe('Names for the new layers, in order (e.g. ["Timer", "P1 panel backdrop"]). Always name layers so the user can find them in the Layers panel.'),
+				titles: z.array(z.string().max(60)).max(10).optional().describe('Names for the new layers, in order (e.g. ["Timer", "Player 1 panel"]). Always name them: the person sees them in the Layers panel.'),
+				notes: z.array(z.string().max(300)).max(10).optional().describe('In the same order: what the layer is for and what it holds, one plain sentence. For you, and the person can read it in the layer\'s menu'),
 			},
 		},
-		async ({ overlayId, statsScene, count, atIndex, titles }) => {
+		async ({ overlayId, statsScene, count, atIndex, titles, notes }) => {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
-			const start = Math.min(atIndex ?? sceneBefore.layers.length, sceneBefore.layers.length);
-
 			const added = Math.max(count, titles?.length ?? 0);
-			const afterScene = await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene as LiveStatsScene, added, start, titles);
-			if (!afterScene) return error(`Failed to add layer — ${refused()}`);
+			const done = await mcpContext.overlayStore!.addLayersToScene(overlayId, statsScene as LiveStatsScene, added, atIndex, sceneBefore.layers[atIndex ?? -1]?.id, titles, notes);
+			if (!done) return error(`Failed to add layer — ${refused()}`);
 
-			return text({ ok: true, layerCount: afterScene.layers.length, addedLayerIndexes: Array.from({ length: added }, (_, i) => start + i), note: 'Index 0 is on top; higher = further behind.' });
+			return text({ ok: true, layerCount: done.scene.layers.length, addedLayerIndexes: Array.from({ length: added }, (_, i) => done.at + i), note: 'Index 0 is on top; higher = further behind.' });
 		},
 	);
 
 	server.registerTool(
 		'rename_overlay_layer',
 		{
-			description: 'Give a layer its title (shown in the editor\'s Layers panel; empty string clears it). Name every layer you create or restructure after what it holds — "Timer", "P1 panel", "Stock-loss icons", "GO callout" — so the user can find it. Records undo history.',
+			description: 'Give a layer its name (the person sees it in the Layers panel: "Timer", "Player 1 panel", "GO callout"; "" clears it) and/or a note: one plain sentence on what it is for and what it holds, which get_overlay shows you next time and the person reads in the layer\'s menu ("What is this layer for?"). Name what you build. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				layerIndex: z.number().int().min(0),
-				title: z.string().max(60),
+				title: z.string().max(60).optional(),
+				note: z.string().max(300).optional(),
 			},
 		},
-		async ({ overlayId, statsScene, layerIndex, title }) => {
-			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
-			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
+		async ({ overlayId, statsScene, layerIndex, title, note }) => {
+			if (title === undefined && note === undefined) return error('Give it a title, a note or both.');
+			const sceneBefore = (await mcpContext.overlayStore!.getOverlayById(overlayId))?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.renameLayer(overlayId, statsScene as LiveStatsScene, layerIndex, title);
-			if (!afterScene) return error(`Failed to rename layer — ${refused()}`);
-			return text({ ok: true, layerIndex, title: afterScene.layers[layerIndex]?.title ?? null });
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, ({ layers }) => {
+				const own = sameLayer(layers, sceneBefore.layers[layerIndex]);
+				if (title !== undefined) own.title = title.trim() || undefined;
+				if (note !== undefined) own.note = note.trim() || null;
+			});
+			if (!afterScene) return error(`Failed to rename layer: ${refused()}`);
+			const now = afterScene.layers.findIndex(({ id }) => id === sceneBefore.layers[layerIndex].id);
+			return text({ ok: true, layerIndex: now, title: afterScene.layers[now]?.title ?? null });
 		},
 	);
 
 	server.registerTool(
 		'move_overlay_layer',
 		{
-			description: 'Reorder a scene\'s layers: move the layer at layerIndex to toIndex (others shift). Index 0 is drawn on top, higher = further behind. Records undo history.',
+			description: 'Move a whole layer, in one call. position / by = everything on it moves together over the picture: `position` is the box around all of it ({x,y,w,h} on the 512 × 288 grid; w and h make it all larger or smaller, what you leave out stays), `by` moves it so far ({x: 0, y: -10} = 10 up). toIndex = its place in the stack: 0 is on top, higher is further behind, the others make room. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
 				layerIndex: z.number().int().min(0),
-				toIndex: z.number().int().min(0),
+				toIndex: z.number().int().min(0).optional(),
+				position: gridPositionSchema.optional(),
+				by: z.object({ x: z.number().int().default(0), y: z.number().int().default(0) }).optional(),
 			},
 		},
-		async ({ overlayId, statsScene, layerIndex, toIndex }) => {
-			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
-			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
+		async ({ overlayId, statsScene, layerIndex, toIndex, position, by }) => {
+			const sceneBefore = (await mcpContext.overlayStore!.getOverlayById(overlayId))?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
-			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.moveLayerTo(overlayId, statsScene as LiveStatsScene, layerIndex, toIndex);
-			if (!afterScene) return error(`Failed to move layer — ${refused()}`);
-			return text({ ok: true, layer: layerName(sceneBefore, layerIndex), layerCount: afterScene.layers.length, movedTo: Math.min(toIndex, afterScene.layers.length - 1) });
+			const layer = sceneBefore.layers[layerIndex];
+			if (!layer) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
+			if (toIndex === undefined && !position && !by) return error('Say where to: position, by or toIndex.');
+			if ((position || by) && !layer.items.length) return error(`Layer ${layerIndex} is empty: there is nothing to move over the picture.`);
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, ({ layers }) => {
+				const own = sameLayer(layers, layer), place = layers.indexOf(own);
+				layers.splice(place, 1);
+				layers.splice(toIndex ?? place, 0, own);
+				if (!position && !by) return;
+				const { x, y } = around(own.items);
+				moveLayer(own, { x: x + (by?.x ?? 0), y: y + (by?.y ?? 0), ...position });
+			});
+			if (!afterScene) return error(`Failed to move layer: ${refused()}`);
+			const now = afterScene.layers.findIndex((other) => other.id === layer.id);
+			return text({ ok: true, layer: layerName(sceneBefore, layerIndex), layerCount: afterScene.layers.length, movedTo: now, ...((position || by) && { box: around(afterScene.layers[now].items), grid: placed(afterScene, layer.items.map((item) => item.id)).grid }) });
+		},
+	);
+
+	server.registerTool(
+		'tidy_overlay_layers',
+		{
+			description: 'Tidy up the layers of a scene: joins the ones that need not be apart (nothing on them lies on each other) and takes away empty ones. The picture stays exactly the same. What has no name goes together, and into a layer with a name only when it lies on everything else without one. Layers that both have a name stay apart; named: true joins those too, and the joined one gets both names. Use it when you are done building, or when the person finds there are too many layers. Records undo history.',
+			inputSchema: { overlayId: z.string(), statsScene: z.enum(STATS_SCENES as [string, ...string[]]), named: z.boolean().optional() },
+		},
+		async ({ overlayId, statsScene, named }) => {
+			let before = 0;
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, (scene) => {
+				before = scene.layers.length;
+				joinLayers(scene, named);
+			});
+			if (!afterScene) return error(before ? `Not tidied: ${refused()}` : `No scene "${statsScene}" on overlay "${overlayId}"`);
+			return text({ ok: true, layersBefore: before, layersNow: afterScene.layers.length, layers: layerList(afterScene) });
 		},
 	);
 
@@ -304,14 +340,18 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.duplicateSceneLayer(overlayId, statsScene as LiveStatsScene, layerIndex);
-			if (!afterScene) return error(`Failed to duplicate layer — ${refused()}`);
+			const store = mcpContext.overlayStore!, { id } = sceneBefore.layers[layerIndex];
+			const done = await store.inTurn(async () => {
+				const at = (await store.getOverlayById(overlayId))?.[statsScene as LiveStatsScene]?.layers.findIndex((layer) => layer.id === id) ?? -1;
+				return { at, scene: at < 0 ? undefined : await store.duplicateSceneLayer(overlayId, statsScene as LiveStatsScene, at) };
+			});
+			if (!done.scene) return error(`Failed to duplicate layer — ${done.at < 0 ? 'it went away in this moment, get_overlay lists the ones there are' : refused()}`);
 			return text({
 				ok: true,
 				layer: layerName(sceneBefore, layerIndex),
-				copyLayerIndex: layerIndex,
-				originalNowAt: layerIndex + 1,
-				copyItemIds: afterScene.layers[layerIndex]?.items.map((i) => i.id),
+				copyLayerIndex: done.at,
+				originalNowAt: done.at + 1,
+				copyItemIds: done.scene.layers[done.at]?.items.map((i) => i.id),
 			});
 		},
 	);
@@ -319,7 +359,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'update_overlay_settings',
 		{
-			description: 'Rename an overlay, change its description, or change its aspect ratio (e.g. {width:16,height:9} landscape, {width:9,height:16} portrait). Element grid positions are relative, so they stretch to the new ratio. Not recorded in scene undo history — tell the user the previous values. aiNote = YOUR notes on the overlay (hidden from the user, only you write them): what it is for, the layout, what the user asked for and decided — keep it current after you build or change it.',
+			description: 'Rename an overlay, change its description, or change its aspect ratio (e.g. {width:16,height:9} landscape, {width:9,height:16} portrait). Element grid positions are relative, so they stretch to the new ratio. Not recorded in scene undo history — tell the user the previous values. aiNote = YOUR notes on the overlay (hidden from the user, only you write them): what it is for, the layout, what the user asked for and decided. Write it when you have built something, a small change needs none.',
 			inputSchema: {
 				overlayId: z.string(),
 				title: z.string().min(1).max(100).optional(),
@@ -407,42 +447,43 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'add_overlay_element',
 		{
-			description: 'Add a new element to a layer. Records undo history. Pass a partial payload (e.g. {"string": "Hello", "css": {"color": "#ff0000ff"}}) — anything you omit uses sensible defaults. Omit `position` to auto-place in the first free grid slot, or pass it to place at a specific grid coordinate/size (512 columns × 288 rows; e.g. top-right corner ≈ {x:412,y:10,w:90,h:90}, bottom-right ≈ {x:412,y:188,w:90,h:90}).',
-			inputSchema: {
+			description: 'Add a new element. It lies on another one? Then it goes to a free layer by itself, and the answer says which. The answer also says how it stands on the grid beside the others. Records undo history. Pass a partial payload (e.g. {"string": "Hello", "css": {"color": "#ff0000ff"}}) — anything you omit uses sensible defaults. Omit `position` to auto-place in the first free grid slot, or pass it to place at a specific grid coordinate/size (512 columns × 288 rows; e.g. top-right corner ≈ {x:412,y:10,w:90,h:90}, bottom-right ≈ {x:412,y:188,w:90,h:90}).',
+			inputSchema: elementFields({
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				layerIndex: z.number().int().min(0),
+				layerIndex: z.number().int().min(0).optional().describe('0 = on top (default)'),
 				elementId: elementIdSchema,
-				payload: partialPayloadSchema,
+				payload: payloadSchema,
 				position: gridPositionSchema.optional(),
-			},
+			}),
 		},
-		async ({ overlayId, statsScene, layerIndex, elementId, payload, position }) => {
+		async ({ overlayId, statsScene, layerIndex: asked, elementId, payload, position }) => {
+			const layerIndex = asked ?? 0;
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (!sceneBefore.layers[layerIndex]) return error(`No layer at index ${layerIndex} in "${statsScene}"`);
 
 			const itemId = newId();
-			const merged = newPayload(payload, elementId, itemId, position?.w);
-			const item = { layerIndex, position }, wide = closeUps([{ elementId, payload: merged }]), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, [item]);
-			const afterScene = await mcpContext.overlayStore!.addItemToLayer(overlayId, statsScene as LiveStatsScene, item.layerIndex, elementId as CustomElement, merged, itemId, position);
-			if (!afterScene) return error(`Failed to add element — ${refused()}`);
+			const item = { id: itemId, layerIndex, layerId: asked === undefined ? undefined : sceneBefore.layers[layerIndex].id, elementId: elementId as CustomElement, payload: newPayload(payload, elementId, itemId, position?.w), position };
+			const wide = closeUps([item]);
+			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, [item]);
+			if (!result) return error(`Failed to add element: ${refused()}`);
 
-			return text({ ok: true, addedItemId: afterScene.layers[item.layerIndex]?.items.at(-1)?.id, ...notes(wide, layers, halfTimer(afterScene)) });
+			return text({ ok: true, addedItemId: itemId, ...placed(result.scene, [itemId], [sceneBefore.layers[layerIndex].id]), ...conditionsOf(result.scene, [itemId]), ...notes(wide, halfTimer(result.scene)) });
 		},
 	);
 
 	server.registerTool(
 		'add_overlay_elements',
 		{
-			description: 'Add MULTIPLE elements to one scene in a single call (one save; the history gets one entry per element) — use this to build a whole HUD at once instead of many add_overlay_element calls. Each element: elementId (required); optional payload (partial, deep-merged over defaults); optional position {x,y,w,h} on the 512×288 grid (x 0-512, y 0-288); optional layerIndex (default 0; index 0 is on top — add layers first with add_overlay_layer). Elements without a position auto-place, accounting for others added earlier in the same batch.',
+			description: 'Add MULTIPLE elements to one scene in a single call (one save; the history gets one entry per element) — use this to build a whole HUD at once instead of many add_overlay_element calls. Each element: elementId (required); optional payload (partial, deep-merged over defaults); optional position {x,y,w,h} on the 512×288 grid (x 0-512, y 0-288); optional layerIndex (default 0, the top one). What lies on another element goes to a free layer by itself: a plate behind, a text in front, so you need no add_overlay_layer first. Elements without a position find a free place. The answer says which layer each is on and how it stands on the grid beside the others.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				elements: z.array(z.object({
+				elements: z.array(elementFields({
 					elementId: elementIdSchema,
-					payload: partialPayloadSchema,
+					payload: payloadSchema,
 					position: gridPositionSchema.optional(),
 					layerIndex: z.number().int().min(0).optional(),
 				})).min(1),
@@ -455,16 +496,16 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 
 			const items = elements.map((e) => {
 				const id = newId();
-				return { id, layerIndex: e.layerIndex ?? 0, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id, e.position?.w), position: e.position };
+				return { id, layerIndex: e.layerIndex ?? 0, layerId: e.layerIndex === undefined ? undefined : sceneBefore.layers[e.layerIndex]?.id, elementId: e.elementId as CustomElement, payload: newPayload(e.payload, e.elementId, id, e.position?.w), position: e.position };
 			});
 			const missing = items.find((it) => !sceneBefore.layers[it.layerIndex]);
 			if (missing) return error(`No layer at index ${missing.layerIndex} in "${statsScene}"`);
 
-			const wide = closeUps(items), layers = await toFreeLayers(overlayId, statsScene as LiveStatsScene, sceneBefore, items);
+			const wide = closeUps(items);
 			const result = await mcpContext.overlayStore!.addItemsToScene(overlayId, statsScene as LiveStatsScene, items);
 			if (!result) return error(`Failed to add elements — ${refused()}`);
 
-			return text({ ok: true, addedItemIds: result.addedIds, ...notes(wide, layers, halfTimer(result.scene)) });
+			return text({ ok: true, addedItemIds: result.addedIds, ...placed(result.scene, items.map((it) => it.id), items.map((it) => sceneBefore.layers[it.layerIndex].id)), ...conditionsOf(result.scene, result.addedIds), ...notes(wide, halfTimer(result.scene)) });
 		},
 	);
 
@@ -483,7 +524,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 		async ({ overlayId, statsScene, rows, columns, itemId }) => {
 			const store = mcpContext.overlayStore!;
 			if (!(await store.getOverlayById(overlayId))?.[statsScene as LiveStatsScene]) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
-			const scene = await store.setRows(overlayId, statsScene as LiveStatsScene, itemId, rows, columns);
+			const scene = await store.inTurn(() => store.setRows(overlayId, statsScene as LiveStatsScene, itemId, rows, columns));
 			if (scene === null) return error(itemId ? `"${itemId}" is no line of a list in "${statsScene}"` : `"${statsScene}" has no list: add one line first (start.gg elements with payload.row 1)`);
 			if (!scene) return error(`Failed to change the rows — ${refused()}`);
 			return text({ ok: true, lists: [...new Set(scene.layers.flatMap((layer) => layer.items).map(listOf))].filter(Boolean).map((list) => ({ list, ...rowsOf(scene.layers, list) })) });
@@ -493,26 +534,37 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'move_overlay_element',
 		{
-			description: 'Move/resize an existing element within its layer\'s grid (512 columns × 288 rows; x/y = top-left, w/h = size). Omitted fields keep their current value. Records undo history. Use after add_overlay_element to place things in a corner, e.g. top-right ≈ {x:412,y:10,w:90,h:90}.',
+			description: 'Move or resize an element on the grid (512 columns × 288 rows; x/y = top left, w/h = size), what you leave out stays. Top right is about {x:412,y:10,w:90,h:90}. It lies on another element now? Then it goes to a free layer by itself, the other one stays. toLayer puts it on a layer you choose, 0 is on top. The answer says its layer and how it stands beside the others ("Nova is 2 to the left of Score"), so you need not measure. Several that belong together: move_overlay_layer. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				layerIndex: z.number().int().min(0),
 				itemId: z.string(),
-				position: gridPositionSchema,
+				position: gridPositionSchema.optional(),
+				toLayer: z.number().int().min(0).optional(),
 			},
 		},
-		async ({ overlayId, statsScene, layerIndex, itemId, position }) => {
-			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
-			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
+		async ({ overlayId, statsScene, itemId, position, toLayer }) => {
+			const sceneBefore = (await mcpContext.overlayStore!.getOverlayById(overlayId))?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
-			const item = sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId);
-			if (!item) return error(`No element "${itemId}" in layer ${layerIndex} of "${statsScene}"`);
+			const item = itemOf(sceneBefore, itemId);
+			if (!item) return noElement(itemId, statsScene);
+			if (!position && toLayer === undefined) return error('Say where to: position, toLayer or both.');
+			const from = layerOf(sceneBefore, itemId), to = toLayer ?? from;
+			if (!sceneBefore.layers[to]) return error(`No layer at index ${to} in "${statsScene}"`);
 
-			const afterScene = await mcpContext.overlayStore!.moveItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, position);
-			if (!afterScene) return error(`Failed to move element — ${refused()}`);
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, ({ layers }) => {
+				// Looked up again: a step at the same time can have changed the layers.
+				const now = layers.find((l) => l.items.some((i) => i.id === itemId)), there = toLayer === undefined ? now : layers.find((l) => l.id === sceneBefore.layers[to].id);
+				const own = now?.items.find((i) => i.id === itemId);
+				if (!now || !there || !own) throw new Error(CHANGED);
+				own[COL] = { ...own[COL], ...clampGridPosition(own[COL], position ?? {}) };
+				if (there === now) return;
+				now.items = now.items.filter((i) => i !== own);
+				there.items.push(own);
+			});
+			if (!afterScene) return error(`Failed to move element: ${refused()}`);
 
-			return text({ ok: true, element: elementName(item), movedItemId: itemId });
+			return text({ ok: true, element: elementName(item), movedItemId: itemId, ...placed(afterScene, [itemId], [sceneBefore.layers[to].id]) });
 		},
 	);
 
@@ -616,54 +668,62 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'update_overlay_element',
 		{
-			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<label>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). Records undo history.',
-			inputSchema: {
+			description: 'Merge a partial payload patch into an existing element (styling, text, etc.) — sibling fields not mentioned are preserved. Arrays in the patch REPLACE the old array (e.g. animationTrigger.elementTriggers, extraAnimationTriggers, visibility.selectedOptions) — send the whole list. Turn a named trigger off with selectedOptions {"<name>": false}; legacy overlays: replace a legacy "value changed" trigger by setting it false and adding an element trigger. Custom font on one element: payload {"font":{"src":"<fileName from add_overlay_font>"}} (family is set for you). `position` moves it in the same call, as move_overlay_element does. Records undo history.',
+			inputSchema: elementFields({
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				layerIndex: z.number().int().min(0),
 				itemId: z.string(),
-				payload: partialPayloadSchema,
-			},
+				payload: payloadSchema,
+				position: gridPositionSchema.optional(),
+			}, ['layerIndex']),
 		},
-		async ({ overlayId, statsScene, layerIndex, itemId, payload }) => {
+		async ({ overlayId, statsScene, itemId, payload, position }) => {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
+			const before = itemOf(sceneBefore, itemId);
+			if (!before) return noElement(itemId, statsScene);
 			const patch = { ...(payload ?? {}) } as Partial<ElementPayload>;
 			if (patch.font) patch.font = withCustomFontFamily(patch.font, itemId) as ElementPayload['font'];
 			// ChatGPT took "cover" for "zoomed in" and told the person it was done (2026-12-28).
-			const zoomed = patch.image?.objectFit === 'cover' && CHARACTERS.has(sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId)?.elementId as number);
+			const zoomed = patch.image?.objectFit === 'cover' && CHARACTERS.has(before.elementId);
 			if (zoomed) patch.image = { ...patch.image!, objectFit: 'crop' };
-			const afterScene = await mcpContext.overlayStore!.updateItemInLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId, patch);
-			const item = afterScene?.layers[layerIndex]?.items.find((i) => i.id === itemId);
-			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
+			const layer = sceneBefore.layers[layerOf(sceneBefore, itemId)].id;
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, (scene) => {
+				const own = itemOf(scene, itemId);
+				if (!own) throw new Error(CHANGED);
+				own.data = mergePayload(own.data, patch);
+				if (position) own[COL] = { ...own[COL], ...clampGridPosition(own[COL], position) };
+			});
+			if (!afterScene) return error(`Not changed: ${refused()}`);
 
-			return text({ ok: true, element: elementName(item), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
+			return text({ ok: true, element: elementName(itemOf(afterScene, itemId) ?? before), ...placed(afterScene, [itemId], [layer]), ...(patch.visibility?.selectedOptions && (shownWhen(patch.visibility.selectedOptions) ? conditionsOf(afterScene, [itemId]) : { conditions: ['It is always shown now.'] })), ...(zoomed && { note: 'Made it the close-up: on a character that is objectFit "crop". "cover" only fills the box.' }) });
 		},
 	);
 
 	server.registerTool(
 		'delete_overlay_element',
 		{
-			description: 'Remove an element from a layer. Records undo history.',
+			description: 'Remove an element. A layer without a name that is empty then goes too. Records undo history.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]),
-				layerIndex: z.number().int().min(0),
 				itemId: z.string(),
 			},
 		},
-		async ({ overlayId, statsScene, layerIndex, itemId }) => {
+		async ({ overlayId, statsScene, itemId }) => {
 			const overlayBefore = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const sceneBefore = overlayBefore?.[statsScene as LiveStatsScene];
 			if (!sceneBefore) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			if (overlayBefore!.isDemo) return error(example(overlayBefore!));
 
-			const item = sceneBefore.layers[layerIndex]?.items.find((i) => i.id === itemId);
-			if (!item) return error(`No element "${itemId}" at layer ${layerIndex} in "${statsScene}"`);
-			const afterScene = await mcpContext.overlayStore!.deleteItemFromLayer(overlayId, statsScene as LiveStatsScene, layerIndex, itemId);
+			const item = itemOf(sceneBefore, itemId);
+			if (!item) return noElement(itemId, statsScene);
+			const afterScene = await mcpContext.overlayStore!.changeScene(overlayId, statsScene as LiveStatsScene, (scene) => {
+				for (const layer of scene.layers) layer.items = layer.items.filter((i) => i.id !== itemId);
+			});
 			if (!afterScene) return error(`Not deleted: ${refused()}`);
 
 			return text({ ok: true, element: elementName(item) });

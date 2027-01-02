@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, tokensUsed, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
@@ -87,6 +87,7 @@ export function readCodex(line: string, web = false): ChatEvent[] {
 	}
 	if (message.type === 'thread.started') return [{ type: 'conversation', id: message.thread_id }];
 	if (message.type === 'turn.failed') return [{ type: 'error', text: String(message.error?.message ?? 'ChatGPT stopped with an error.') }];
+	if (message.type === 'turn.completed') return tokensUsed([message.usage?.input_tokens], message.usage?.output_tokens); // what it still had from before is in it
 	const item = message.item;
 	if (!item || !String(message.type).startsWith('item.')) return [];
 	if (item.type === 'mcp_tool_call' && item.server === 'froggi') {

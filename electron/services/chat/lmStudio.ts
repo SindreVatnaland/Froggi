@@ -1,5 +1,5 @@
 import { CHAT_EFFORTS, type ChatEffort, type ChatModel, type ChatSetup } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, wordsIn, type ChatEngine, type ChatEvent } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, tokensUsed, wordsIn, type ChatEngine, type ChatEvent } from './engine';
 
 /**
  * LM Studio (0.4 or newer) = a model on the person's own computer, reached with one web request. LM Studio runs the
@@ -79,7 +79,10 @@ export function lmStudioReader(): (event: any) => ChatEvent[] {
 			case 'error':
 				return [{ type: 'error', text: lmStudioProblem(event.error) }];
 			case 'chat.end':
-				return event.result?.response_id ? [{ type: 'conversation', id: event.result.response_id }] : [];
+				return [
+					...(event.result?.response_id ? [{ type: 'conversation' as const, id: event.result.response_id }] : []),
+					...tokensUsed([event.result?.stats?.input_tokens], event.result?.stats?.total_output_tokens),
+				];
 			default:
 				return [];
 		}

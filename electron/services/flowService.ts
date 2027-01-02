@@ -35,9 +35,9 @@ import { asInformation, asksAnHour, cardsBefore, fieldsOf, mostInAnHour } from '
 import { keyLabel, showValue, words } from '../../frontend/src/lib/utils/flowLabels';
 import { SCENE_NAMES } from '../../frontend/src/lib/utils/flowProblems';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
-import { applyListOp, fieldValue, itemTokens, listTokens, namesIn, yesNoField, type ListItem, type ListValue } from '../../frontend/src/lib/utils/flowList';
+import { applyListOp, fieldValue, itemTokens, listTokens, withList, namesIn, yesNoField, type ListItem, type ListValue } from '../../frontend/src/lib/utils/flowList';
 import { answerLists, answerTokens, answerValues, readAnswer, type Answer } from '../../frontend/src/lib/utils/flowAnswer';
-import { calledExample } from '../../frontend/src/lib/utils/flowWhole';
+import { isPrivate, withoutPrivate, calledExample } from '../../frontend/src/lib/utils/flowWhole';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
 import { SequenceTracker, type ComboHit, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
@@ -50,11 +50,11 @@ import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankCha
 import { type Flow, type FlowAction, type FlowContext, type FlowEvent, FlowEventWithTokens, FlowFailure, FlowGameMode, type FlowRun, FlowTokens, type FlowTrigger } from '../../frontend/src/lib/models/types/flow';
 import { answerNames, exampleOf, nodeTexts, TRIGGER_TOKENS, wayAfter, wayToRun, waitsForResult, type FlowOutcome, type FlowPassed, type FlowStep, type FlowWay, fillBody, fillSql, fillTemplate, hasNoBody, listShown, listsOf, templateKeys, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, minigameFlowState, NOBODY, TEAM_COLORS, timeOf, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
-import { isWaiting, timeText, withRun, withTime, type FlowRunStep, type FlowTiming, type RecordedRun } from '../../frontend/src/lib/utils/flowRun';
+import { isWaiting, timeText, withRun, withTime, type FlowRunStep, type FlowTiming, type RecordedRun, type TokensUsed } from '../../frontend/src/lib/utils/flowRun';
 import { whyNot } from '../../frontend/src/lib/components/flows/flowOptions';
-import { SENT_KEY } from '../../frontend/src/lib/utils/appCall';
-import { aiChange, flowText, mergeFlow, type FlowDraft } from '../../frontend/src/lib/utils/flowDraft';
-import { secretsIn, siteOf, TypedSecrets, type SecretSite } from '../../frontend/src/lib/utils/secrets';
+import { partsOf, SENT_KEY, WAIT_FOR_CALL_MS, type CallLink } from '../../frontend/src/lib/utils/appCall';
+import { aiChange, flowText, mergeFlow, withoutAi, type FlowDraft } from '../../frontend/src/lib/utils/flowDraft';
+import { secretsIn, siteOf, TYPED_LOOK, TYPED_MOVED, typedGoes, TypedSecrets, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { isShared, sharedName, typedValue, type SharedValue } from '../../frontend/src/lib/utils/sharedValues';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
@@ -93,6 +93,8 @@ const COMBO_COOLDOWN_MS = 1000;
 const LIVE_TEXT_MS = 250;
 /** "Repeats": the first run, a moment after the flow goes on or Froggi starts (OBS and the game history need one too). */
 const FIRST_RUN_MS = 3000;
+/** So long "Try it" waits for an answer from a card's own address. */
+const TRY_MS = 8000;
 /** A run that hangs (a program that never answers) doesn't stop the clock for ever. */
 const LONGEST_RUN_MS = 10 * 60_000;
 /** How many rows a lookup keeps in its list. */
@@ -395,7 +397,10 @@ export class FlowService {
 	private keepDrafts = debounce(() => {
 		try {
 			const typed = new TypedSecrets();
-			const drafts = mapValues(this.drafts, ({ flow, base }) => ({ flow: hideFlow(flow, typed.hide, [], true), base }));
+			const drafts = mapValues(this.drafts, ({ flow, base, ai }) => {
+				const hide = (f: Flow) => hideFlow(f, typed.hide, [], true);
+				return { flow: hide(flow), base, ...(ai && { ai: { ...ai, before: hide(ai.before), after: hide(ai.after) } }) };
+			});
 			const values = Object.keys(typed.all()).length ? this.secrets.lock(JSON.stringify(typed.all())) : null;
 			new Store({ name: 'flowDrafts' }).store = { drafts, ...(values && { typed: values }) };
 		} catch (err) {
@@ -434,16 +439,21 @@ export class FlowService {
 	async changeFromAi(input: Flow, { caller, by, use }: { caller: string; by: string; use: boolean }): Promise<{ ok: true; flow: Flow; isDraft: boolean; isOpen: boolean; kept: string[]; missing: string[] } | { ok: false; problems: string[]; isOld?: boolean }> {
 		const { id } = input, saved = this.getFlow(id), draft = this.drafts[id], isOpen = this.editing?.id === id, away = caller === 'phone';
 		const base = this.read.get(`${caller}/${id}`);
-		const theirs = this.typed.back(upgradeHighlightsFlow(migrateFlow({ ...input, enabled: input.enabled ?? (base ?? saved)?.enabled ?? false, aiNote: input.aiNote ?? (base ?? saved)?.aiNote ?? null })));
+		const given = upgradeHighlightsFlow(migrateFlow({ ...input, enabled: input.enabled ?? (base ?? saved)?.enabled ?? false, aiNote: input.aiNote ?? (base ?? saved)?.aiNote ?? null }));
+		const theirs = this.typed.back(given), hide = (f: Flow) => hideFlow(f, this.typed.hide, [], true), mine = draft?.flow ?? saved;
+		const own = draft?.ai ? withoutAi(draft.flow, draft.ai) : mine;
 		if (!saved) {
+			if (!isEqual(theirs, JSON.parse(JSON.stringify(given)))) return { ok: false, problems: [TYPED_MOVED] }; // a password from another flow
 			const result = await this.saveFlow(theirs, away);
 			if (result.ok) this.read.set(`${caller}/${id}`, theirs);
 			return result.ok ? { ...result, isDraft: false, isOpen, kept: [], missing: [] } : result;
 		}
 		// It would throw away what it never saw.
 		if ((draft && !base) || /\{\{\s*secret\.filled_in_\d+\s*\}\}/.test(JSON.stringify(theirs.nodes))) return { ok: false, problems: [], isOld: true };
-		const mine = draft?.flow ?? saved, merged = mergeFlow(base ?? saved, theirs, mine);
-		const flow = ownFilesOnly(merged.flow, { ...saved, nodes: [...saved.nodes, ...mine.nodes] }, away), missing = validateFlow(flow);
+		const goes = typedGoes(webRequests(mergeFlow(hide(base ?? saved), given, hide(mine)).flow), webRequests(hide(own)), webRequests(hide(mine)));
+		if (goes === 'moved' || this.typed.shows(given, hide(theirs))) return { ok: false, problems: [TYPED_MOVED] };
+		const merged = mergeFlow(base ?? saved, theirs, mine);
+		const flow = ownFilesOnly(merged.flow, { ...saved, nodes: [...saved.nodes, ...mine.nodes] }, away), missing = [...validateFlow(flow), ...(use && goes === 'look' ? [TYPED_LOOK] : [])];
 		const isDraft = (!!draft || isOpen) && !(use && !missing.length);
 		if (!isDraft && missing.length) return { ok: false, problems: missing };
 		this.read.set(`${caller}/${id}`, theirs);
@@ -487,18 +497,20 @@ export class FlowService {
 		return this.setAddresses(Object.fromEntries([...others, ...own]));
 	}
 
-	/** "Wait for a call": the card whose next call is shown there, also while its flow is off or not saved. */
-	private waitsFor: { card: string; until: number } | null = null;
+	/** "Wait for a call": the card whose next call is shown there, also while its flow is off or not saved. `device` = the page that waits (none = Froggi's window). */
+	private waitsFor: { card: string; until: number; device?: string } | null = null;
+	/** "Try it": the cards whose address Froggi calls itself right now. */
+	private tries = new Set<string>();
 
 	/** The card a token belongs to. Every one is compared, and as hashes, so the time it takes says nothing about them. */
 	calledCard(token: string): CalledCard | null {
 		const hash = (text: string) => createHash('sha256').update(text).digest(), asked = hash(token);
 		const found = Object.entries(this.addresses).filter(([, own]) => timingSafeEqual(hash(own), asked))[0]?.[0];
 		const flow = this.flows.find((f) => f.nodes.some((n) => `${f.id}/${n.id}` === found));
-		const isWaiting = !!found && this.waitsFor?.card === found && Date.now() < this.waitsFor.until;
-		if (!found || (!flow && !isWaiting)) return null;
+		const isTried = !!found && this.tries.has(found), isWaiting = !!found && !isTried && this.waitsFor?.card === found && Date.now() < this.waitsFor.until;
+		if (!found || (!flow && !isWaiting && !isTried)) return null;
 		return {
-			isOn: !!flow?.enabled || isWaiting,
+			isOn: !!flow?.enabled || isWaiting || isTried,
 			run: (values) => {
 				if (isWaiting) {
 					const [flowId, card] = found.split('/');
@@ -511,6 +523,28 @@ export class FlowService {
 				void this.run(flow, this.wayOf(flow, event), event);
 			},
 		};
+	}
+
+	/** "Try it": over the same link and the same way another app calls. While the flow is off or the card isn't saved it only arrives. */
+	private async tryCall(flowId: string, cardId: string, link: CallLink, example: string): Promise<Omit<Parameters<MessageEvents['FlowCallTried']>[0], 'card'>> {
+		const card = `${flowId}/${cardId}`, token = this.addresses[card], flow = this.getFlow(flowId), { localResource, externalResource } = this.storeSettings.getLocalUrl();
+		// Its own links only: a device says which one, never an address.
+		const base = new Map<CallLink, string | undefined>([['here', localResource], ['network', externalResource], ['tailscale', this.messageHandler.getTailscaleStatus()?.funnelActive ? this.messageHandler.getTailscaleUrl() : undefined], ['ngrok', this.messageHandler.getNgrokUrl()]]).get(link);
+		const noAnswer = { problem: "This link doesn't answer" };
+		if (!token || !base) return noAnswer;
+		const { query, body } = partsOf(String(example)), url = new URL(`${base.replace(/\/$/, '')}/in/${token}`);
+		url.search = new URLSearchParams(query).toString();
+		this.tries.add(card);
+		try {
+			const answer = await fetch(url, { ...(body && { method: 'POST', body, headers: { 'Content-Type': isJson(body) ? 'application/json' : 'text/plain' } }), redirect: 'manual', signal: AbortSignal.timeout(TRY_MS) });
+			const said = (await answer.json().catch(() => null)) as { ok?: boolean } | null;
+			if (said?.ok) return { runs: !!flow?.enabled && flow.nodes.some((n) => n.id === cardId) };
+			return answer.status === 429 ? { problem: 'Called too often. Wait a second.' } : answer.status === 413 ? { problem: 'More than 64 KB is too much' } : { problem: "Froggi isn't at this link" };
+		} catch {
+			return noAnswer; // the reason would have the address in it
+		} finally {
+			this.tries.delete(card);
+		}
 	}
 
 	// ── "Repeats" ────────────────────────────────────────────────────────────────────────────────
@@ -585,12 +619,14 @@ export class FlowService {
 			this.setAddresses({ ...this.addresses, [card]: newToken() });
 			this.messageHandler.sendMessage('FlowAddresses', this.addresses);
 		});
-		this.clientEmitter.on('FlowWaitForCall', (flowId, cardId, isOn) => {
-			const card = `${flowId}/${cardId}`;
-			if (isOn) this.waitsFor = { card, until: Date.now() + 10 * 60_000 };
-			else if (this.waitsFor?.card === card) this.waitsFor = null;
+		this.clientEmitter.on('FlowWaitForCall', (flowId, cardId, isOn, device) => {
+			const card = `${flowId}/${cardId}`, before = this.waitsFor;
+			if (!isOn) return void (before?.card === card && before.device === device && (this.waitsFor = null));
+			if (before && before.device !== device && Date.now() < before.until) this.messageHandler.sendInitMessage(before.device, 'FlowWaitTaken');
+			this.waitsFor = { card, until: Date.now() + WAIT_FOR_CALL_MS, device };
 		});
-		this.clientEmitter.on('FlowTest', (id, device, card) => void this.testFlow(id, { ask: this.mayAsk(device), obs: !device || !mcpContext.chatService?.isWithout(device, 'obs'), wait: !device }, card));
+		this.clientEmitter.on('FlowCallTry', (flowId, cardId, link, example, device) => void this.tryCall(flowId, cardId, link, example).then((tried) => this.messageHandler.sendInitMessage(device, 'FlowCallTried', { card: cardId, ...tried })));
+		this.clientEmitter.on('FlowTest', (id, device, card) => void this.testFlow(id, { ask: this.mayAsk(device), obs: device == null || !mcpContext.chatService?.isWithout(device, 'obs'), wait: device == null }, card));
 		this.clientEmitter.on('FlowTestGo', (id, card) => this.testGo(id, card));
 		this.clientEmitter.on('FlowTimingRequest', (id) => {
 			this.timingOpen = id;
@@ -1036,7 +1072,7 @@ export class FlowService {
 		if (run?.isStopped) return;
 		this.took(run, flow, card, action, performance.now() - start);
 		if (outcome === 'continue') test?.results.push({ action: action.type, ok: true, detail: detail ?? 'Done' });
-		this.tell(run, flow, () => ({ card, edge, state: outcome === 'error' ? 'failed' : 'done', detail, ms: performance.now() - start }));
+		this.tell(run, flow, () => ({ card, edge, state: outcome === 'error' ? 'failed' : 'done', detail, ms: performance.now() - start }), event.tokens);
 		if (!waitsForResult(action)) return;
 		const now = isSlow && !test ? this.getFlow(flow.id) : flow; // it may be changed, off or gone by now
 		if (!now) return;
@@ -1049,7 +1085,7 @@ export class FlowService {
 	// ── What a run does, for the flow's page, and how long it took ───────────────────────────────
 	private runs = 0;
 	private newRun = ({ id }: Pick<Flow, 'id'>, isTest = false): FlowRun => ({ id: ++this.runs, flowId: id, isTest, open: 0, start: performance.now(), ran: 0, own: 0, waited: 0, timers: new Set() });
-	private timing = new Map<string, Pick<FlowTiming, 'whole' | 'own' | 'waiting' | 'cards'>>();
+	private timing = new Map<string, Pick<FlowTiming, 'whole' | 'own' | 'waiting' | 'cards' | 'tokens'>>();
 	/** "Record runs": in memory, for the flows that have it on. And the steps of the runs that go on. */
 	private recorded = new Map<string, RecordedRun[]>();
 	private told = new Map<FlowRun, FlowRunStep[]>();
@@ -1059,11 +1095,11 @@ export class FlowService {
 	/** Does somebody look at what it does? */
 	private isSeen = (id: string) => this.editing?.id === id || this.recorded.has(id);
 
-	private tell(run: FlowRun | undefined, { id }: Pick<Flow, 'id'>, step: () => Omit<FlowRunStep, 'flowId' | 'run' | 'isTest'>) {
+	private tell(run: FlowRun | undefined, { id }: Pick<Flow, 'id'>, step: () => Omit<FlowRunStep, 'flowId' | 'run' | 'isTest'>, tokens: FlowTokens = {}) {
 		if (!run || !this.isSeen(id)) return;
 		const { detail, ...rest } = step();
 		// The flow's page can be on stream: links to this computer stay out of it.
-		const told: FlowRunStep = { flowId: id, run: run.id, isTest: run.isTest, ...rest, ...(detail && { detail: withoutAccess(detail).slice(0, 600) }) };
+		const told: FlowRunStep = { flowId: id, run: run.id, isTest: run.isTest, ...rest, ...(detail && { detail: withoutPrivate(withoutAccess(detail), tokens).slice(0, 600) }) };
 		if (this.editing?.id === id) this.messageHandler.sendHostMessage('FlowStep', omit(told, 'read'));
 		if (this.recorded.has(id)) this.told.set(run, [...(this.told.get(run) ?? []), told]);
 	}
@@ -1075,7 +1111,7 @@ export class FlowService {
 		if (node.kind === 'trigger') {
 			const { type } = node.data, keys = node.data.type === 'appCall' ? Object.keys(run?.isTest ? exampleOf(node.data) : tokens).filter((key) => SENT_KEY.test(key) && key !== 'body' && !/\.count$/.test(key)) : TRIGGER_TOKENS[type];
 			const filled = keys.filter((key) => tokens[key] !== null && tokens[key] !== undefined && tokens[key] !== '').slice(0, 3);
-			return this.tell(run, flow, () => ({ card, state: 'done', detail: filled.map((key) => `${keyLabel(key, [type])}: ${showValue(tokens[key])}`).join('\n') }));
+			return this.tell(run, flow, () => ({ card, state: 'done', detail: filled.map((key) => `${keyLabel(key, [type])}: ${isPrivate(key) ? 'hidden' : showValue(tokens[key])}`).join('\n') }), tokens);
 		}
 		if (node.kind !== 'condition') return;
 		const now = this.forAnd(event, tokens), stops = !holds && !flow.edges.some((e) => e.source === card && e.sourceHandle === 'false');
@@ -1088,14 +1124,14 @@ export class FlowService {
 				void this.walk(flow, wayAfter(flow, card, this.context(), now), event);
 			});
 		}
-		this.tell(run, flow, () => ({ card, edge, state: holds ? 'yes' : 'no', detail: why, ...(stops && { stops }), ...this.readBy(flow, card, now) }));
+		this.tell(run, flow, () => ({ card, edge, state: holds ? 'yes' : 'no', detail: why, ...(stops && { stops }), ...this.readBy(flow, card, now) }), now);
 	}
 
 	/** For a recorded run: the values its texts and formulas name. */
 	private readBy(flow: Flow, card: string, tokens: FlowTokens = {}): Pick<FlowRunStep, 'read'> {
 		if (!this.recorded.has(flow.id)) return {};
 		const node = flow.nodes.find((n) => n.id === card)!, keys = nodeTexts(node).flatMap((text) => templateKeys(text)).filter((key) => key in tokens);
-		return keys.length ? { read: Object.fromEntries(keys.map((key) => [key, typeof tokens[key] === 'string' ? withoutAccess(String(tokens[key])).slice(0, 200) : tokens[key]])) } : {};
+		return keys.length ? { read: Object.fromEntries(keys.map((key) => [key, isPrivate(key) ? 'hidden' : typeof tokens[key] === 'string' ? withoutPrivate(withoutAccess(String(tokens[key])), tokens).slice(0, 200) : tokens[key]])) } : {};
 	}
 
 	private took(run: FlowRun | undefined, { id }: Flow, card: string, { type }: FlowAction, ms: number) {
@@ -1431,7 +1467,7 @@ export class FlowService {
 				const lists = namesIn(action.key).map((key) => ({ key, items: applyListOp(this.list(flow, key), action.op, change) }));
 				for (const { key, items } of lists) {
 					this.setValue(flow, key, items);
-					event.tokens = { ...event.tokens, ...listTokens(key, items) };
+					event.tokens = withList(event.tokens, key, items);
 				}
 				return lists.map(({ key, items }) => `${key} has ${items.length} item${items.length === 1 ? '' : 's'}`).join(', ');
 			}
@@ -1558,7 +1594,7 @@ export class FlowService {
 			const kept = this.list(flow, key), same = isEqual(kept.map((item) => omit(item, 'added')), rows);
 			const items = same ? kept : rows.map((row) => ({ ...row, added: Date.now() }));
 			if (!same) this.setValue(flow, key, items);
-			event.tokens = { ...event.tokens, ...listTokens(key, items) };
+			event.tokens = withList(event.tokens, key, items);
 		}
 		return Object.entries(rows[0]).map(([name, value]) => `${words(name)}: ${showValue(value)}`).join(', ');
 	}
@@ -1618,18 +1654,23 @@ export class FlowService {
 	private asked = new Map<string, number[]>();
 
 	private async askAi(flow: Flow, card: Extract<FlowAction, { type: 'askAi' }>, event: FlowEventWithTokens): Promise<string> {
-		const key = `${flow.id}/${flow.nodes.find((n) => n.data === card)?.id}`;
+		const cardId = flow.nodes.find((n) => n.data === card)?.id ?? '', key = `${flow.id}/${cardId}`;
 		const most = mostInAnHour(card);
 		const lately = () => (this.asked.get(key) ?? []).filter((at) => Date.now() - at < 3_600_000);
 		const check = () => {
 			if (lately().length >= most) throw new Error(`It asked ${most === 1 ? 'once' : `${most} times`} in the last hour, and the card allows no more`);
 		};
 		check();
+		let tokens: TokensUsed | undefined;
 		const answer = await mcpContext.chatService!.askForFlow(fillTemplate(card.question, forPeople(event.tokens), 'unknown', asInformation), fieldsOf(card), card, () => {
 			if (event.run?.isStopped || (!isTest(event) && !this.getFlow(flow.id)?.enabled)) throw new Error('The flow was turned off'); // a test works with a flow that is off
 			check();
 			this.asked.set(key, [...lately(), Date.now()]);
-		});
+		}, (used) => (tokens = { in: used.in + (tokens?.in ?? 0), out: used.out + (tokens?.out ?? 0) }));
+		if (event.run && tokens) {
+			const timing = this.timing.get(flow.id) ?? { cards: {} }, before = timing.tokens?.[cardId];
+			this.timing.set(flow.id, { ...timing, tokens: { ...timing.tokens, [cardId]: { in: tokens.in + (before?.in ?? 0), out: tokens.out + (before?.out ?? 0), answers: 1 + (before?.answers ?? 0) } } });
+		}
 		event.tokens = { ...event.tokens, ...answer };
 		return Object.entries(answer).map(([name, value]) => `${name}: ${showValue(value)}`).join(', ');
 	}
@@ -1718,7 +1759,7 @@ export class FlowService {
 	}
 
 	private bodyFor(action: Extract<FlowAction, { type: 'httpPost' }>, event: FlowEventWithTokens): unknown {
-		if (action.body === 'trigger') return 'payload' in event ? (event.payload ?? null) : event;
+		if (action.body === 'trigger') return 'payload' in event ? (event.payload ?? null) : omit(event, ['run', 'slow', 'steps', 'computed']); // those are about the run
 		if (action.body === 'gameState') return omit(this.gameStateObject(), 'links.players');
 		if (action.body === 'custom') return null;
 		return this.webhookService.getLatestPayload(action.body);

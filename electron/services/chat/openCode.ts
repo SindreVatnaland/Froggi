@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { CHAT_EFFORTS, CHAT_PROVIDERS, type ChatEffort, type ChatModel, type ChatProvider } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, TOKEN_VARIABLE, tokensUsed, TOOL_MINUTES, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findPrograms, output, run, type Program } from './program';
 
 /**
@@ -169,7 +169,10 @@ export function readOpenCode(line: string, web = false): ChatEvent[] {
 			];
 		}
 		case 'step_finish':
-			return typeof part.cost === 'number' ? [{ type: 'cost', dollars: part.cost, step: true }] : [];
+			return [
+				...(typeof part.cost === 'number' ? [{ type: 'cost' as const, dollars: part.cost, step: true }] : []),
+				...tokensUsed([part.tokens?.input, part.tokens?.cache?.read, part.tokens?.cache?.write], part.tokens?.output),
+			];
 		case 'retry': // version 2 tries again for a minute, without internet for an hour: the person sees why it takes long
 			return message.attempt === 2 ? [{ type: 'start', kind: 'note' }, { type: 'words', text: `Trying again: ${message.error?.message ?? 'no answer'}` }] : [];
 		case 'error':

@@ -5,8 +5,8 @@ import { COL, ROW } from '../../frontend/src/lib/models/const';
  * pictures can check its work too. The page is measured by overlayPicture.ts, this makes sentences of it. All in units of the grid (512 × 288).
  */
 export type Box = [x: number, y: number, w: number, h: number];
-/** An element as the page has it. `ink`: what is really seen of it, without shadows (null: nothing). `clip`: what its text can be seen in, `text`: how far that text goes. */
-export type Drawn = { id: string; box: Box; ink: Box | null; says?: string; size?: number; clip?: Box; text?: Box };
+/** An element as the page has it. `ink`: what is really seen of it, without shadows (null: nothing), `solid`: and nothing shines through it. `clip`: what its text can be seen in, `text`: how far that text goes. */
+export type Drawn = { id: string; box: Box; ink: Box | null; solid?: boolean; says?: string; size?: number; clip?: Box; text?: Box };
 /** Where an element is at a moment of its animation: [ms, x, y, w, h, opacity 0 to 1]. */
 export type Moment = [ms: number, x: number, y: number, w: number, h: number, opacity: number];
 /** One way in or out. An element that plays its animation again is there twice for a while. */
@@ -14,6 +14,9 @@ export type Way = { id: string; way: 'in' | 'out'; moments: Moment[] };
 /** `when`: its conditions. Without a real moment everything is drawn at once, also what is never there together: then only the same ones are compared. */
 export type Named = { id: string; name: string; kind?: string; layer: number; when?: string; color?: string; plate?: string; align?: string };
 export type Region = { name: string; x: number; y: number; w: number; h: number };
+
+/** An element as the grid has it, for gridCheck. `called`: as a person sees it in the editor. */
+export type Cell = { id: string; name: string; called: string; kind?: string; box: Box; when?: string };
 
 const round = (n: number) => Math.round(n * 10) / 10;
 const whole = (box: Box) => box.map(round) as Box;
@@ -49,6 +52,15 @@ export function inkOf(pixels: Uint8Array, width: number, height: number): Box | 
 	return [(left / w) * COL, (top / h) * ROW, ((last + 1 - left) / w) * COL, ((low + 1 - top) / h) * ROW];
 }
 
+/** Nothing shines through what is seen in such a picture: a plate or a photo (its round corners don't count), no letters. */
+export function solidIn(pixels: Uint8Array, width: number, height: number, [x, y, w, h]: Box): boolean {
+	const scale = Math.sqrt(pixels.length / 4 / (width * height)), across = Math.round(width * scale);
+	const [left, last, top, low] = [(x / COL) * width, ((x + w) / COL) * width, (y / ROW) * height, ((y + h) / ROW) * height].map((n) => Math.round(n * scale));
+	let solid = 0;
+	for (let row = top; row < low; row++) for (let i = row * across + left; i < row * across + last; i++) if (pixels[i * 4 + 3] > 250) solid++;
+	return solid > 0.97 * (last - left) * (low - top);
+}
+
 const sameAs = (a: Moment, b: Moment) => a.every((v, i) => !i || Math.abs(v - b[i]) < (i === 5 ? 0.01 : 0.2));
 /** Only the part of a way in or out in which something changes. null: nothing does. */
 export function trimmed({ id, way, moments }: Way): Way | null {
@@ -81,9 +93,9 @@ function rowsOf(texts: Seen[], together: (a: Named, b: Named) => boolean) {
 }
 
 /** Player 1's elements with their counterpart of Player 2: the same kind of element, counted from the outside in. */
-function pairsOf(items: (Drawn & Named)[]) {
+function pairsOf<T extends { name: string; box: Box }>(items: T[]) {
 	const of = (n: number) => {
-		const all = new Map<string, (Drawn & Named)[]>();
+		const all = new Map<string, T[]>();
 		for (const i of items.filter((i) => i.name.includes(`Player${n}`))) all.set(i.name.replace(`Player${n}`, 'Player'), [...(all.get(i.name.replace(`Player${n}`, 'Player')) ?? []), i]);
 		return all;
 	};
@@ -118,8 +130,11 @@ function columnsOf(items: Seen[]) {
 /** What a person would see at once in the picture. `NEAR`: this close to even it was meant to be even. */
 const NEAR = 12;
 const MOST = 25;
-/** Where they fight: a HUD stands around it, along the edges. */
-const FIGHT: Box = [64, 56, 384, 144];
+/** Where they fight: a HUD stands around it, along the edges. As wide as a 73:60 game: beside one is more room than beside a 4:3 one. */
+const FIGHT = { y: 56, w: 350, h: 144 };
+/** Where the game is when nobody says it: in the middle of the stream. */
+const MIDDLE = { x: 64, w: 384 };
+const WHOLE: Box = [0, 0, COL, ROW];
 /** The colors of the texts, each with who has it. */
 const colorsOf = (items: Named[]) => {
 	const all = new Map<string, string[]>();
@@ -130,7 +145,7 @@ const colorsOf = (items: Named[]) => {
 const PLAYS_LATER = /^(PostGameHighlightVideo|HighlightReplay)$/;
 /** Smaller than this (19 pixels on a 1080p stream) nobody can read it. */
 const READABLE = 5;
-function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean): string[] {
+function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean, { x, w } = MIDDLE): string[] {
 	const problems: string[] = [];
 	const called = (i: Drawn & Named) => `${i.id} (${i.name}${i.says ? ` "${i.says}"` : ''})`;
 	for (const i of items) {
@@ -149,13 +164,23 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 			if (cut.length) problems.push(`${called(i)} is cut off: ${cut.join(' and ')}. Give it a wider box.`);
 		}
 	}
+	// What covers the whole picture for a while, a versus screen, is meant to hide things.
+	const always = ({ when }: Named) => !when || when === '[]';
+	for (const top of items.filter((i) => i.solid)) {
+		const under = items.filter((i) => i.ink && i.layer > top.layer && covered(i.ink, top.ink!) > 0.97 && (always(top) || i.when === top.when || (frozen && covered(WHOLE, top.ink!) <= 0.6)));
+		if (under.length) problems.push(`${under.map(called).join(', ')}: wholly under ${called(top)}, which isn't see-through, so nobody sees ${under.length > 1 ? 'them' : 'it'}. Take one of them away, or change the order of their layers (0 is on top).`);
+	}
 	// Without a real moment everything is drawn at once: only what is always there counts then.
-	const there = (items.filter((i) => i.ink && (frozen || !i.when || i.when === '[]')) as Seen[]);
-	for (const { name, x, y, w, h } of game) {
+	const there = (items.filter((i) => i.ink && (frozen || always(i))) as Seen[]);
+	// A picture over everything (a versus screen) is meant to hide the game: nothing of it is in the way then.
+	const covers = there.some((i) => covered(WHOLE, i.box) > 0.6);
+	if (!covers) for (const { name, x, y, w, h } of game) {
 		const on = there.filter((i) => covered([x, y, w, h], i.ink) > 0.1 || covered(i.ink, [x, y, w, h]) > 0.25);
 		if (on.length) problems.push(`On the game's own ${name}: ${on.map(called).join(', ')}. Two on top of each other can't be read: move it away. Is the overlay meant to replace the game's HUD? Then leave the game's out of the picture (background "melee-4x3-no-hud") and tell the person to switch it off.`);
 	}
-	if (playing) for (const i of there) if (covered(i.ink, FIGHT) > 0.3) problems.push(`${called(i)} lies where they fight (x 64 to 448, y 56 to 200) and hides the players: move it to an edge.`);
+	// The same place for both shapes of the game: at a side stays at the side.
+	const fight: Box = [Math.round((x / (COL - w)) * (COL - FIGHT.w)), FIGHT.y, FIGHT.w, FIGHT.h];
+	if (playing && !covers) for (const i of there) if (covered(i.ink, fight) > 0.3) problems.push(`${called(i)} lies where they fight (x ${fight[0]} to ${right(fight)}, y ${fight[1]} to ${bottom(fight)}) and hides the players: move it to an edge.${x === MIDDLE.x ? ' Or stands the game at a side on their stream? Then take the background "melee-4x3-right-no-hud" or "melee-4x3-left-no-hud".' : ''}`);
 	const middleOf = (n: number[]) => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)];
 	for (const column of columnsOf(there)) {
 		const names = column.map(({ row }) => row.map((i) => i.id).join(' + '));
@@ -189,8 +214,61 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 	return problems.length > MOST ? [...problems.slice(0, MOST), `And ${problems.length - MOST} more.`] : problems;
 }
 
-/** Overlay, scene and state in numbers and sentences. `game`: where the game's own HUD is (hudReferences.ts, for this overlay's shape). */
-export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined, playing = false } = {}) {
+/** So many lines in one answer: a list of sixteen names would fill it. */
+const LINES = 12;
+/**
+ * Where elements stand, from their boxes alone, so without drawing anything: an AI hears it in the answer to every add, move and update, and need not
+ * measure for it. Facts, no faults ("Nova is 2 to the left of Score"): the person may want it so. Only what is a little off counts, as meant to be even.
+ */
+export function gridCheck(cells: Cell[], ids: string[]): string[] {
+	const lines = new Set<string>();
+	const called = (c: Cell) => `${c.called} (${c.id})`;
+	const pairs = pairsOf(cells);
+	/** The smallest way that two are apart; null = one of their edges or their middles are in line, or they have nothing to do with each other. */
+	const apart = (a: Box, b: Box, from: 0 | 1) => {
+		const by = [a[from] - b[from], a[from] + a[from + 2] - b[from] - b[from + 2], a[from] + a[from + 2] / 2 - b[from] - b[from + 2] / 2].sort((x, y) => Math.abs(x) - Math.abs(y))[0];
+		return Math.abs(by) < 0.5 || Math.abs(by) > NEAR ? null : by;
+	};
+	const shared = (a: Box, b: Box, from: 0 | 1) => (Math.min(a[from] + a[from + 2], b[from] + b[from + 2]) - Math.max(a[from], b[from])) / Math.min(a[from + 2], b[from + 2]);
+	const gap = (a: Box, b: Box, from: 0 | 1) => Math.max(a[from] - b[from] - b[from + 2], b[from] - a[from] - a[from + 2]);
+	const side = (by: number, [less, more]: [string, string]) => `${round(Math.abs(by))} ${by < 0 ? less : more}`;
+	for (const a of cells.filter((c) => ids.includes(c.id))) {
+		const out = [['left', -a.box[0]], ['top', -a.box[1]], ['right', right(a.box) - COL], ['bottom', bottom(a.box) - ROW]].filter(([, by]) => (by as number) > 0);
+		if (out.length) lines.add(`${called(a)} goes ${out.map(([edge, by]) => `${by} past the ${edge} edge`).join(' and ')}.`);
+		const off = middle(a.box) - COL / 2;
+		if (Math.abs(off) >= 0.5 && Math.abs(off) <= NEAR / 3) lines.add(`${called(a)} is ${side(off, ['to the left', 'to the right'])} of the middle of the overlay.`);
+		const mirrored = pairs.find((pair) => pair.some((c) => c.id === a.id));
+		if (mirrored) {
+			const [one, two] = mirrored;
+			const by = [['sideways', right(two.box) - (COL - one.box[0])], ['down', two.box[1] - one.box[1]], ['in width', two.box[2] - one.box[2]], ['in height', two.box[3] - one.box[3]]].filter(([, n]) => n) as [string, number][];
+			if (by.length && by.every(([, n]) => Math.abs(n) <= NEAR)) lines.add(`${called(two)} is not quite the mirror of ${called(one)}: ${by.map(([way, n]) => `${round(n)} ${way}`).join(', ')}.`);
+		}
+		for (const b of cells) {
+			if (b.id === a.id || mirrored?.some((c) => c.id === b.id) || (a.when !== b.when && a.when !== '[]' && b.when !== '[]')) continue;
+			if (ids.includes(b.id) && cells.indexOf(b) < cells.indexOf(a)) continue; // said from its side
+			const on = covered(a.box, b.box);
+			if (on === 1 || covered(b.box, a.box) === 1) {
+				const [inside, plate] = on === 1 ? [a, b] : [b, a];
+				if (plate.kind === 'text') continue;
+				const by = ([0, 1] as const).map((from) => inside.box[from] + inside.box[from + 2] / 2 - plate.box[from] - plate.box[from + 2] / 2).map((n) => (Math.abs(n) >= 0.5 && Math.abs(n) <= NEAR / 3 ? n : 0));
+				const ways = [by[0] && side(by[0], ['to the left', 'to the right']), by[1] && side(by[1], ['above', 'below'])].filter(Boolean);
+				if (ways.length) lines.add(`${called(inside)} is ${ways.join(' and ')} of the middle of ${called(plate)}.`.replace(/(above|below) of/, '$1'));
+			} else if (on > 0.2 && a.kind === 'text' && b.kind === 'text') lines.add(`${called(a)} lies on ${called(b)}.`);
+			else if (!on && shared(a.box, b.box, 0) > 0.6 && gap(a.box, b.box, 1) < NEAR) {
+				const by = apart(a.box, b.box, 0);
+				if (by) lines.add(`${called(a)} is ${side(by, ['to the left', 'to the right'])} of ${called(b)}.`);
+			} else if (!on && shared(a.box, b.box, 1) > 0.5 && gap(a.box, b.box, 0) < NEAR) {
+				const by = apart(a.box, b.box, 1);
+				if (by) lines.add(`${called(a)} is ${side(by, ['higher', 'lower'])} than ${called(b)}.`);
+			}
+		}
+	}
+	const all = [...lines];
+	return all.length > LINES ? [...all.slice(0, LINES), `And ${all.length - LINES} more.`] : all;
+}
+
+/** Overlay, scene and state in numbers and sentences. `game`: where the game's own HUD is (hudReferences.ts, for this overlay's shape), `place`: where the game itself stands. */
+export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined, playing = false, place = undefined as Region | undefined } = {}) {
 	const at = new Map(drawn.map((d) => [d.id, d]));
 	const items = names.flatMap((n) => (at.has(n.id) ? [{ ...at.get(n.id)!, ...n }] : []));
 	const seen = items.filter((i) => i.ink) as Seen[];
@@ -216,7 +294,7 @@ export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, 
 				under: seen.flatMap((i) => { const share = covered([x, y, w, h], i.ink); return share > 0.05 ? [`${i.id} (${i.name}): ${Math.round(share * 100)} %`] : []; }),
 			})),
 		}),
-		problems: problemsOf(items, frozen, together, game, playing),
+		problems: problemsOf(items, frozen, together, game, playing, place),
 		...(ways && { animations: waysReport(ways) }),
 	};
 }

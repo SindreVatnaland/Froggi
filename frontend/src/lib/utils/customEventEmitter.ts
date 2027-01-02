@@ -25,11 +25,12 @@ import type {
 } from '../models/enum';
 import type { PlayerController } from '../models/types/controller';
 import type { AssetPack, Crop } from '../models/types/assetPack';
-import type { AspectRatio, Overlay, OverlayEditor, Scene, Url } from '../models/types/overlay';
+import type { AspectRatio, Overlay, OverlayClip, OverlayEditor, Scene, Url } from '../models/types/overlay';
 import type {
 	CurrentPlayer,
 	GameStartTypeExtended,
 	GameStats,
+	ResultOverride,
 	MatchStats,
 	Player,
 	SessionStats,
@@ -47,6 +48,7 @@ import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, Bin
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
 import type { Minigame } from '../models/types/minigame';
+import type { TailscaleInfo } from './hostSetup';
 import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
 
 type LogType = 'info' | 'warn' | 'error';
@@ -89,6 +91,8 @@ export interface MessageEvents {
 	ChatOpen: (open: boolean) => void;
 	/** `open` = what is open in Froggi (openPageLine), for the AI only. */
 	ChatSend: (text: string, open?: string, files?: ChatFile[]) => void;
+	/** A message that waits: the person changes it, is done with that, sends it now, or takes it back. */
+	ChatWaiting: (id: string, does: 'edit' | 'keep' | 'send' | 'away', text?: string) => void;
 	ChatStop: () => void;
 	ChatNew: () => void;
 	/** The list behind the clock: answers with ChatHistory. */
@@ -187,9 +191,10 @@ export interface MessageEvents {
 	RemoveDuplicateItemsByOverlayId: (overlayId: string) => void;
 	LiveStatsSceneChange: (scene: LiveStatsScene) => void;
 	LayerDelete: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, LayerDelete: number) => void;
-	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number) => void;
+	/** `layerId` here and below: the layer that is meant. Its number can be another one by now. */
+	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, layerId?: number) => void;
 	LayerNew: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number) => void;
-	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number) => void;
+	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number, layerId?: number) => void;
 	Url: (url: Url) => void;
 	LogsSave: () => void;
 	LogsCopy: () => void;
@@ -223,8 +228,13 @@ export interface MessageEvents {
 	OverlayDuplicate: (overlayId: string) => void;
 	OverlayUpdate: (overlay: Overlay) => void;
 	OverlayUpload: () => void;
-	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
-	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
+	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[]) => void;
+	/** From an editor: `had` = the scene it began with (what somebody else changed since stays), `sent` = its number for this change, which comes back with the answer. */
+	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene, had?: Scene, sent?: string) => void;
+	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
+	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;
+	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string, layerId?: number) => void;
+	OverlayClips: (clips: OverlayClip[]) => void;
 	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
 	/** The list this element is a line of gets so many lines (utils/overlayRows.ts). */
 	OverlayRows: (overlayId: string, liveStatsScene: LiveStatsScene, itemId: string, rows: number, columns: number) => void;
@@ -262,8 +272,9 @@ export interface MessageEvents {
 	RemoteAccessStatus: (url: string | undefined, provider: 'tailscale' | 'ngrok' | undefined) => void;
 	RemoteAccessRefresh: () => void;
 	TailscaleFunnel: (enable: boolean) => void;
-	TailscaleLogin: () => void;
-	TailscaleStatus: (status: { installed: boolean; authenticated: boolean; funnelActive: boolean }) => void;
+	/** Turns Tailscale on, and opens its page to sign in when it needs that. */
+	TailscaleUp: () => void;
+	TailscaleStatus: (status: TailscaleInfo) => void;
 	NgrokStatus: (status: { installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string }) => void;
 	NgrokStart: () => void;
 	NgrokStop: () => void;
@@ -344,7 +355,7 @@ export interface MessageEvents {
 	/** Host: add one replay (path from RecentReplays) to the set's games. */
 	AddSetGameFromReplay: (path: string) => void;
 	/** Host: override game i's result (winner side, null = doesn't count) with a note; null clears it. */
-	RecentGamesSetResult: (gameIndex: number, override: { winnerSlot: 0 | 1 | null; note: string } | null) => void;
+	RecentGamesSetResult: (gameIndex: number, override: ResultOverride | null) => void;
 	SetContinueSetAcrossSessions: (enabled: boolean) => void;
 	SetTeamNames: (names: [string, string]) => void;
 	FlowImport: () => void;
@@ -370,7 +381,13 @@ export interface MessageEvents {
 	FlowRequestTry: (flowId: string, card: Extract<import('../models/types/flow').FlowAction, { type: 'httpPost' }>, device?: string) => void;
 	FlowRequestTried: (tried: { name: string; shape?: string[]; rows?: import('./flowLabels').ValueRow[]; groups?: import('./flowLabels').ValueGroup[]; problem?: string }) => void;
 	/** "Wait for a call" on an "Another app" card, saved or not: the next call comes back as its example. `isOn` false: no longer. */
-	FlowWaitForCall: (flowId: string, cardId: string, isOn: boolean) => void;
+	FlowWaitForCall: (flowId: string, cardId: string, isOn: boolean, device?: string) => void;
+	/** Only to the page that waited: another one does now. */
+	FlowWaitTaken: () => void;
+	/** "Try it" on such a card: Froggi calls its address the way another app does, with this example. */
+	FlowCallTry: (flowId: string, cardId: string, link: import('./appCall').CallLink, example: string, device?: string) => void;
+	/** Only to who pressed it. `runs`: the flow is on, so it really started. */
+	FlowCallTried: (tried: { card: string; runs?: boolean; problem?: string }) => void;
 	FlowCalled: (call: { flowId: string; card: string; example: string; at: string }) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
@@ -447,9 +464,9 @@ export interface MessageEvents {
 	SetStarted: (set: { p1Name: string; p2Name: string; bestOf: number; ruleset: string; newSet: boolean }) => void;
 	/** Electron-internal: a match of Bingo or Iron Man is over (flows' "A set is over"). The host's set says it with StrikeState. */
 	MatchOver: (set: { p1Name: string; p2Name: string; score: string; winner: string | null; cancelled: boolean }) => void;
-	/** Electron-internal: start.gg has a result of the set in Froggi that it didn't have before (flows trigger). */
 	/** Of a match on start.gg, for flows. Only inside Electron. */
 	StartggMatch: (match: import('../models/types/startgg').StartggMatch, about: { isMine: boolean; isHere: boolean; late: boolean }) => void;
+	/** Electron-internal: start.gg has a result of the set in Froggi that it didn't have before (flows trigger). */
 	ResultConfirmed: (result: { result: string; winner: string; score: string | null; p1Name: string; p2Name: string; round: string; dq: boolean; corrected: boolean }, late: boolean) => void;
 	ReportWinner: (player: 1 | 2) => void;
 	MarkWarmup: () => void;
@@ -550,6 +567,8 @@ export interface MessageEvents {
 	/** 'station:3', 'stream:12' or '' (the whole tournament). */
 	StartggFollow: (place: string) => void;
 	StartggStart: (setId: string, bestOf?: 3 | 5) => void;
+	/** Open the running set's broadcast after all: the person had closed its Dolphin. */
+	StartggWatch: () => void;
 	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
 	StartggSend: (dq?: boolean) => void;
 	/** The last sets that are over: asked for when the host opens their list. */
@@ -577,6 +596,8 @@ export interface MessageEvents {
 
 	/** User-submitted feature request / bug report → developer Discord channel. `files` = photos and other files (base64), up to MOST_ATTACHED. */
 	SubmitFeedback: (data: { id: number; type: 'feature' | 'bug'; message: string; includeLogs: boolean; files?: { name: string; data?: string }[]; discord?: string }) => void;
+	/** The person's name on Discord while it is open, for an answer to a report. Only to Froggi's own window. */
+	DiscordName: (name: string | null) => void;
 	/** Its answer: whether it went out. */
 	FeedbackSent: (sent: boolean, id: number) => void;
 	/** Uncaught frontend error / unhandled rejection (desktop renderer or external device). */

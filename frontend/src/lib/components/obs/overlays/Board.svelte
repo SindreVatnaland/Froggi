@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isCrash } from '$lib/utils/loadAgain';
 	import { electronEmitter, isElectron, statsScene } from '$lib/utils/store.svelte';
 	import GridContent from './GridContent.svelte';
 	import type { Layer, Overlay, Scene } from '$lib/models/types/overlay';
@@ -99,6 +100,7 @@
 	provideSceneSides(() => curScene);
 
 	const handleError = (e: Event) => {
+		if (!isCrash(e)) return;
 		console.error(e);
 		$electronEmitter.emit('RemoveDuplicateItems');
 		setTimeout(refreshExternal, 2000);

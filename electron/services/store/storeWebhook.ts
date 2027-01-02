@@ -1,6 +1,6 @@
 import Store from 'electron-store';
 import type { WebhookProfile } from '../../../frontend/src/lib/models/types/webhook';
-import { hideWebhook, secretsIn, TypedSecrets, webhookProblems, webhookRequest } from '../../../frontend/src/lib/utils/secrets';
+import { hideWebhook, secretsIn, TYPED_LOOK, typedGoes, TypedSecrets, webhookProblems, webhookRequest } from '../../../frontend/src/lib/utils/secrets';
 import { isEqual, omitBy } from 'lodash';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
@@ -88,6 +88,8 @@ export class ElectronWebhookStore {
 
 	// ── The form that is open in Froggi's window ─────────────────────────────────────────────────────
 	private form: WebhookProfile | null = null;
+	/** The same as the person left it last, without what an AI filled in since. */
+	private own: WebhookProfile | null = null;
 	/** The form as each kind of AI read it last. */
 	private read = new Map<string, WebhookProfile>();
 	private typed = new TypedSecrets();
@@ -108,7 +110,10 @@ export class ElectronWebhookStore {
 		const theirs = (key: keyof WebhookProfile) => !isEqual(form[key], given[key]) && (read?.id === form.id ? !isEqual(read[key], form[key]) : typeof form[key] === 'string' ? !!form[key] : key === 'events' && !!form.events.length);
 		const kept = (Object.keys(given) as (keyof WebhookProfile)[]).filter(theirs);
 		const changes: Partial<WebhookProfile> = omitBy(given, (value, key) => kept.includes(key as keyof WebhookProfile) || isEqual(value, form[key as keyof WebhookProfile]));
-		const filled = { ...form, ...changes }, missing = webhookProblems(filled), isSaved = use && !missing.length;
+		const filled = { ...form, ...changes }, hide = (p: WebhookProfile) => hideWebhook(p, this.typed.hide, [], true);
+		const goes = typedGoes([webhookRequest(hide(filled))], [webhookRequest(hide(this.own ?? form))], [webhookRequest(hide(form))]);
+		if (goes === 'moved' || this.typed.shows(input, hide({ ...form, ...given }))) return null;
+		const missing = [...webhookProblems(filled), ...(use && goes === 'look' ? [TYPED_LOOK] : [])], isSaved = use && !missing.length;
 		this.messageHandler.sendHostMessage('WebhookFilled', { changes, by, isSaved });
 		this.form = isSaved ? null : filled;
 		this.read.set(caller, filled);
@@ -134,7 +139,10 @@ export class ElectronWebhookStore {
 		this.clientEmitter.on('SetWebhookProfile', (profile) => {
 			this.setProfile(profile);
 		});
-		this.clientEmitter.on('WebhookEdit', (form) => (this.form = form));
+		this.clientEmitter.on('WebhookEdit', (form) => {
+			if (!isEqual(form, this.form)) this.own = form;
+			this.form = form;
+		});
 		this.clientEmitter.on('DeleteWebhookProfile', (id) => {
 			this.deleteProfile(id);
 		});

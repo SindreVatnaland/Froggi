@@ -43,8 +43,8 @@ const setup = () => {
 const serve = async (calls: AppCalls) => {
 	const server = http.createServer((req, res) => ((req.url = req.url!.replace(/^\/in/, '')), void calls.answer(req, res)));
 	await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/in/`;
-	return { call: (path: string, init?: RequestInit) => fetch(base + path, init), close: () => (server.closeAllConnections(), server.close()) };
+	const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	return { base, call: (path: string, init?: RequestInit) => fetch(`${base}/in/${path}`, init), close: () => (server.closeAllConnections(), server.close()) };
 };
 
 describe('What another app sent', () => {
@@ -182,6 +182,57 @@ describe('/in/<token>', () => {
 		expect([await status(s.token()), called().length, s.ran.length]).toEqual([200, 3, 1]); // on: it runs too
 	});
 
+	it('"Try it" calls the card the way another app does, and says what came of it', async () => {
+		const told: unknown[][] = [], links = { localResource: web.base, externalResource: 'http://127.0.0.1:1' };
+		s.service['storeSettings'] = new Proxy({}, { get: (_, key) => () => (key === 'getLocalUrl' ? links : undefined) }) as never;
+		Object.assign(s.service['messageHandler'], { sendInitMessage: (...args: unknown[]) => told.push(args), getTailscaleStatus: () => ({}), getTailscaleUrl: () => web.base, getNgrokUrl: () => undefined });
+		const tryIt = async (link = 'here', example = '{"song": {"title": "Kite"}}', card = 't', device?: string) => {
+			const before = told.length;
+			s.heard.FlowCallTry('f', card, link, example, device);
+			while (told.length === before) await new Promise((resolve) => setTimeout(resolve, 5));
+			return told.at(-1);
+		};
+		// On: it really runs, and a page that waits for another app's call goes on waiting.
+		s.heard.FlowWaitForCall('f', 't', true);
+		expect(await tryIt('here', undefined, 't', 'phone')).toEqual(['phone', 'FlowCallTried', { card: 't', runs: true }]);
+		expect([s.ran, s.sent.some(([topic]) => topic === 'FlowCalled')]).toEqual([['Logged: Kite'], false]);
+		s.heard.FlowWaitForCall('f', 't', false);
+		// Off, or a card that isn't saved: it only arrives.
+		await s.service.saveFlow(flow('f', { enabled: false }));
+		expect(await tryIt('here', '?song=Lava')).toEqual([undefined, 'FlowCallTried', { card: 't', runs: false }]);
+		const draft = flow();
+		draft.nodes.push({ ...draft.nodes[0], id: 'new' } as never);
+		s.heard.FlowEdit({ id: 'f', draft: { flow: draft, base: '' }, card: 'new', isOpen: true });
+		expect((await tryIt('here', '', 'new'))?.[2]).toEqual({ card: 'new', runs: false });
+		expect([await status(s.token()), s.ran]).toEqual([404, ['Logged: Kite']]); // and only for that one call
+		// The link leads nowhere, there is none, nobody made one up, it leads to something else, or Froggi has had enough.
+		for (const link of ['network', 'tailscale', 'ngrok', 'http://example.com']) expect((await tryIt(link))?.[2]).toEqual({ card: 't', problem: "This link doesn't answer" });
+		const other = http.createServer((_, res) => res.end('<h1>Welcome</h1>'));
+		await new Promise<void>((done) => other.listen(0, '127.0.0.1', done));
+		links.externalResource = `http://127.0.0.1:${(other.address() as AddressInfo).port}`;
+		expect((await tryIt('network'))?.[2]).toEqual({ card: 't', problem: "Froggi isn't at this link" });
+		other.close();
+		now += 2000;
+		for (let i = 0; i < 5; i++) await tryIt();
+		expect((await tryIt())?.[2]).toEqual({ card: 't', problem: 'Called too often. Wait a second.' });
+		expect(JSON.stringify([s.lines, told])).not.toContain(s.token());
+	});
+
+	it('only one page waits for a call: the one before it hears that', () => {
+		const told: unknown[][] = [];
+		Object.assign(s.service['messageHandler'], { sendInitMessage: (...args: unknown[]) => told.push(args) });
+		s.heard.FlowWaitForCall('f', 't', true);
+		s.heard.FlowWaitForCall('f', 't', true); // the same page again
+		expect(told).toEqual([]);
+		s.heard.FlowWaitForCall('f', 't', true, 'phone');
+		expect(told).toEqual([[undefined, 'FlowWaitTaken']]);
+		s.heard.FlowWaitForCall('f', 't', false); // it is closed: the other one goes on
+		expect(s.service['waitsFor']).toMatchObject({ card: 'f/t', device: 'phone' });
+		s.heard.FlowWaitForCall('f', 't', false, 'phone');
+		s.heard.FlowWaitForCall('f', 't', true);
+		expect([told.length, s.service['waitsFor']]).toEqual([1, expect.objectContaining({ device: undefined })]);
+	});
+
 	it('a new address stops the old one', async () => {
 		const old = s.token();
 		s.heard.FlowNewAddress('f', 't');
@@ -226,8 +277,8 @@ describe('The address of a card', () => {
 
 	it('is for the host only', () => {
 		expect(HOST_DATA_TOPICS).toContain('FlowAddresses');
-		expect(HOST_DATA_TOPICS).toContain('FlowCalled');
-		expect(isAllowed('FlowWaitForCall', ['f', 't', true], false)).toBe(false);
+		for (const topic of ['FlowCalled', 'FlowCallTried', 'FlowWaitTaken'] as const) expect(HOST_DATA_TOPICS).toContain(topic);
+		expect([isAllowed('FlowWaitForCall', ['f', 't', true], false), isAllowed('FlowCallTry', ['f', 't', 'here', ''], false)]).toEqual([false, false]);
 		expect([isAllowed('FlowNewAddress', ['f', 't'], false), isAllowed('FlowNewAddress', ['f', 't'], true)]).toEqual([false, true]);
 	});
 });
@@ -247,6 +298,22 @@ describe('A real call as the example', () => {
 		const real = flow('f', { nodes: [{ id: 't', kind: 'trigger', position: { x: 0, y: 0 }, data: { type: 'appCall', example: `?who=Kite\n${example}`, calledAt: '2027-01-01T10:00:00.000Z' } }] });
 		expect(JSON.stringify(flowForSharing(real))).not.toMatch(/Nova|Kite|2027/);
 		expect(JSON.stringify(flowForSharing(flow()))).toContain('Moss'); // typed by hand: it stays
+	});
+	it('hides every kind of password, also a whole list of them, and nothing that only sounds like one', () => {
+		const secret = { Authorization: 'Bearer abc', tokens: ['abc', 'abc'], credentials: { pass: 'abc', pwd: 'abc' }, accessKey: 'abc', stream_key: 'abc', session_id: 'abc', Cookie: 'abc', key: 'abc', auth: { user: 'abc' }, emails: ['abc@mail.example'] };
+		expect(calledExample(sentValues(JSON.stringify(secret)))).not.toContain('abc');
+		expect(calledExample(sentValues('', undefined, { key: 'abc', pass: 'abc', auth: 'abc', session: 'abc', who: 'Nova' }))).toBe('?key=hidden&pass=hidden&auth=hidden&session=hidden&who=Nova');
+		const plain = { authorName: 'Nova', keyboard: 'K', monkey: 'DK', passes: 3, sessionName: 'Friday', keyword: 'gg' };
+		expect(JSON.parse(calledExample(sentValues(JSON.stringify(plain))))).toEqual(plain);
+	});
+	it('stays short, also with thousands of names in it', () => {
+		const many = Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`name${i}`, { text: 'x'.repeat(50) }]));
+		const example = calledExample(sentValues(JSON.stringify({ users: many })));
+		expect([example.length < 10_000, Object.keys(JSON.parse(example).users).length > 10]).toEqual([true, true]);
+	});
+	it('is still a real call when somebody changed a word in it', () => {
+		const real = flow('f', { nodes: [{ id: 't', kind: 'trigger', position: { x: 0, y: 0 }, data: { type: 'appCall', example: '{"from": "Nova", "amount": 6}', calledAt: '' } }] });
+		expect(JSON.stringify(flowForSharing(real))).not.toContain('Nova');
 	});
 });
 

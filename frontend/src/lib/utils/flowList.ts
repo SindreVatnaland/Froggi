@@ -120,6 +120,10 @@ export const listTokens = (key: string, items: ListItem[]) => {
 	return tokens;
 };
 
+/** The values with this list as it is now: of a list that got shorter, nothing old stays. */
+export const withList = <T extends Record<string, unknown>>(tokens: T | undefined, key: string, items: ListItem[]): T =>
+	({ ...Object.fromEntries(Object.entries(tokens ?? {}).filter(([name]) => !name.startsWith(`${key}.`))), ...listTokens(key, items) }) as unknown as T;
+
 /** {{list[0].score}} → {{list.1.score}}, {{list[-1].score}} → the last item (0-based, negative = from the end);
  *  the position may be a key: {{list[i].score}} with {{i}} = 2 → the 3rd item (loops count i up). A list in the answer of a
  *  web request has a name with dots: {{drive.files[i].id}}, and can have lists in it: {{weather.days[0].hours[i].temp}}. */

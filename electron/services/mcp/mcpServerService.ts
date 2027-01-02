@@ -58,6 +58,7 @@ import { FlowService } from '../flowService';
 import { SharedValuesService } from '../sharedValues';
 import { ElectronWebhookStore } from '../store/storeWebhook';
 import { SecretService } from '../secretService';
+import { registerOverlayCopyTools } from './tools/overlayCopy';
 import { registerOverlayHistoryReadTools, registerOverlayHistoryWriteTools } from './tools/overlayHistory';
 import { changeContext } from '../../utils/overlayHistory';
 import { blockFunnel } from './blockFunnel';
@@ -269,7 +270,7 @@ export class McpServerService {
 
 	private buildMcpServer(asker: Asker): McpServer {
 		const { caller, chat } = asker;
-		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0');
+		const server = froggiMcpServer(this.froggiStore.getFroggiConfig().version ?? '0.0.0', (line) => this.log.warn(mcpContext.errorReporter!.scrub(line)));
 		const may = (ability: PhoneAbility) => !chat || chat.may(ability); // asked for each request: a switch counts at once
 		if (chat && may('servers') && mcpContext.chatService) addServerTools(server, mcpContext.chatService.servers, chat.askPerson);
 
@@ -278,7 +279,7 @@ export class McpServerService {
 			registerDiagnosticsTools(server);
 			registerCrashDiagnosisReadTools(server);
 			registerOverlayReadTools(server, caller);
-			registerOverlayScreenshotTools(server);
+			registerOverlayScreenshotTools(server, asker);
 			registerOverlaySchemaTools(server);
 			registerAutomationReadTools(server);
 			registerOnlinePlayReadTools(server);
@@ -304,6 +305,7 @@ export class McpServerService {
 				registerValueWriteTools(server);
 				registerOverlayWriteTools(server, asker);
 				registerOverlayHistoryWriteTools(server);
+				registerOverlayCopyTools(server);
 				registerAssetPackWriteTools(server, asker);
 				registerInjectionWriteTools(server);
 			}

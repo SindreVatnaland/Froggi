@@ -5,7 +5,7 @@ import { mcpContext } from '../mcpContext';
 import { ANOTHER_APP, nameOf, type Asker } from '../mcpTokens';
 import { DUMMY_PAYLOADS, THROTTLE_MS } from '../../webhookService';
 import { WebhookEvent, type WebhookProfile } from '../../../../frontend/src/lib/models/types/webhook';
-import { needWords, secretNeeds, secretsIn, siteOf, webhookProblems, webhookRequest } from '../../../../frontend/src/lib/utils/secrets';
+import { needWords, secretNeeds, secretsIn, siteOf, TYPED_MOVED, webhookProblems, webhookRequest } from '../../../../frontend/src/lib/utils/secrets';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 const error = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -70,7 +70,9 @@ export function registerWebhookWriteTools(server: McpServer, asker: Asker = ANOT
 		async ({ webhookId, saveNow, ...changes }) => {
 			const store = mcpContext.webhookStore!;
 			if (store.isInForm(webhookId)) {
-				const { profile, isSaved, kept, missing } = store.fillForm(omitBy(changes, (value) => value === undefined), { caller: asker.caller, by: nameOf(asker), use: !!saveNow });
+				const filled = store.fillForm(omitBy(changes, (value) => value === undefined), { caller: asker.caller, by: nameOf(asker), use: !!saveNow });
+				if (!filled) return error(`Nothing changed: ${TYPED_MOVED}`);
+				const { profile, isSaved, kept, missing } = filled;
 				return text({
 					ok: true, ...inShort(profile), webhookId: profile.id || 'new', saved: isSaved,
 					...(kept.length && { userChangedMeanwhile: kept, tellThem: 'Theirs stayed. Read the form again (get_webhook_reference) before you change these.' }),

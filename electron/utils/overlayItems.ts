@@ -1,14 +1,20 @@
 import { mergeWith } from 'lodash';
-import type { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
-import type { LiveStatsScene } from '../../frontend/src/lib/models/enum';
-import type { ElementPayload, GridContentItem, Overlay, PreviewOption } from '../../frontend/src/lib/models/types/overlay';
+import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
+import { Animation, type LiveStatsScene } from '../../frontend/src/lib/models/enum';
+import type { ElementPayload, GridContentItem, Layer, Overlay, PreviewOption, Scene } from '../../frontend/src/lib/models/types/overlay';
 import { COL, MIN, ROW } from '../../frontend/src/lib/models/const';
+import { around as aroundBoxes } from '../../frontend/src/lib/utils/arrange';
+import { elementName, getElementKind } from '../../frontend/src/lib/utils/elementKind';
 import { freePlace, newBox } from '../../frontend/src/lib/utils/grid';
+import { SWITCHED_ON } from '../../frontend/src/lib/utils/overlayElementDefaults';
+import type { Cell } from './overlayMeasure';
 import { newId } from './functions';
 
 /** Grid placement patch (grid is COL x COL units). Any omitted field keeps the item's current value. */
 export type GridPosition = { x?: number; y?: number; w?: number; h?: number };
 type Box = Required<GridPosition>;
+/** What an AI hears when another step took the layer away that it means. */
+export const LAYER_GONE = 'That layer went away in this moment: get_overlay lists the ones there are.';
 
 /** Clamps a placement patch to the grid so an element can't be positioned/sized off-canvas. */
 export const clampGridPosition = (current: Box, pos: GridPosition): Box => {
@@ -44,10 +50,49 @@ export const buildGridItem = (
 	return item;
 };
 
+/** The box around all of these. */
+export const around = (items: GridContentItem[]): Box => aroundBoxes(items.map((item) => item[COL]));
+
+/** A whole layer to another place or size: every element keeps its part of it. Mutates. */
+export function moveLayer(layer: Layer, position: GridPosition) {
+	const from = around(layer.items), to = clampGridPosition(from, position);
+	// What isn't asked for stays, also where a layer reaches past the edge: nothing on it gets smaller then.
+	for (const key of ['x', 'y', 'w', 'h'] as const) if ((position[key] ?? from[key]) === from[key]) to[key] = from[key];
+	const along = (n: number, start: 'x' | 'y', size: 'w' | 'h') => Math.round(to[start] + ((n - from[start]) * to[size]) / from[size]);
+	for (const item of layer.items) {
+		const { x, y, w, h } = item[COL], [left, top] = [along(x, 'x', 'w'), along(y, 'y', 'h')];
+		item[COL] = { ...item[COL], x: left, y: top, w: Math.max(MIN, along(x + w, 'x', 'w') - left), h: Math.max(MIN, along(y + h, 'y', 'h') - top) };
+	}
+}
+
+/** What the grid check compares (gridCheck in overlayMeasure.ts). */
+export const cellsOf = (scene: Scene): Cell[] => scene.layers.flatMap((layer) => layer.items.map((item) => {
+	const { x, y, w, h } = item[COL];
+	return { id: item.id, name: CustomElement[item.elementId] ?? '', called: elementName(item), kind: getElementKind(item.elementId), box: [x, y, w, h] as Cell['box'], when: JSON.stringify(item.data?.visibility?.selectedOptions ?? []) };
+}));
+
+const SHOWN = 8;
+/** The layers of a scene like folders: what each is called, is for and holds, and where that is. Layer 0 is on top. */
+export const layerList = (scene: Scene) => scene.layers.map((layer, index) => {
+	const names = [...new Set(layer.items.map(elementName))];
+	const { x, y, w, h } = layer.items.length ? around(layer.items) : { x: 0, y: 0, w: 0, h: 0 };
+	return {
+		layer: index, ...(layer.title && { name: layer.title }), ...(layer.note && { note: layer.note }), elements: layer.items.length,
+		...(names.length && { holds: names.slice(0, SHOWN).join(', ') + (names.length > SHOWN ? ` and ${names.length - SHOWN} more` : ''), box: [x, y, w, h] }),
+	};
+});
+
 /** Arrays in the patch REPLACE the old array (elementTriggers, extraAnimationTriggers, visibility conditions) —
- *  an index-wise merge could never remove an entry. */
-export const mergePayload = (data: ElementPayload, patch: Partial<ElementPayload>): ElementPayload =>
-	mergeWith({}, data, patch, (_old: unknown, next: unknown) => (Array.isArray(next) ? next : undefined));
+ *  an index-wise merge could never remove an entry. An animation that took no time was off: switched on, it starts as in the editor. */
+export const mergePayload = (data: ElementPayload, patch: Partial<ElementPayload>): ElementPayload => {
+	const merged: ElementPayload = mergeWith({}, data, patch, (_old: unknown, next: unknown) => (Array.isArray(next) ? next : undefined));
+	for (const part of ['visibility', 'animationTrigger'] as const)
+		for (const way of ['in', 'out'] as const) {
+			const said = patch[part]?.[way], now = merged[part]?.[way];
+			if (said?.type && said.type !== Animation.None && !data[part]?.[way]?.options?.duration) now.options = { ...now.options, ...SWITCHED_ON, ...said.options };
+		}
+	return merged;
+};
 
 export interface OptionChange {
 	itemId: string;

@@ -100,6 +100,7 @@
 		}
 	};
 	let notInExample = $derived([...new Set(templateKeys(shown).filter((key) => names.isNotInExample?.(key)))]);
+	let empty = $derived(templateKeys(shown).flatMap((key) => { const at = names.empty?.(key); return at ? [{ key, ...at }] : []; })[0]);
 	let unknown = $derived([...new Set(templateKeys(shown).filter((key) => !key.startsWith('secret.') && !names.known(key)))]);
 
 	const select = (range: Range) => {
@@ -420,6 +421,7 @@
 	{#if unknown.length}
 		<p class="note unknown">{unknownNote || `Nothing here is called ${unknown.map((key) => `"${names.label(key)}"`).join(' or ')}. Pick a value under Insert.`}</p>
 	{/if}
+	{#if empty}<p class="note missing">{names.label(empty.key)} is always empty here: {empty.why}. "{empty.works}" would work.</p>{/if}
 	{#if notInExample.length}<p class="note missing">The example has no {notInExample.map(names.label).join(' or ')}</p>{/if}
 </div>
 

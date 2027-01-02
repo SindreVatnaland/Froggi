@@ -13,7 +13,7 @@ const unauthorized: (keyof MessageEvents)[] = ["Ping", "HighlightReelShown", "Re
  *  for AI apps, use the AI of the person at this computer, or decide what a secret is and where it may go. */
 export const HOST_ONLY_TOPICS: string[] = [
     "McpConnect", "McpConnectionRevoke", "McpConnectionsRequest", "SetMcpReadEnabled", "SetMcpWriteEnabled", "SetMcpTailscaleEnabled", "SetWebWithoutAsking",
-    "ChatRequest", "ChatOpen", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatUsageRequest", "ChatSignIn", "ChatInstall", "ChatModelsRequest",
+    "ChatRequest", "ChatOpen", "ChatSend", "ChatWaiting", "ChatStop", "ChatNew", "ChatPick", "ChatKey", "ChatUsageRequest", "ChatSignIn", "ChatInstall", "ChatModelsRequest",
     "HistoryGamesRequest", "GameToWatchRequest", "ChatHistoryRequest", "ChatShow", "ChatDelete",
     "ChatServersRequest", "ChatServerAdd", "ChatServerTick", "ChatServerSignIn", "ChatServerRemove", "ChatAllow",
     "ChatNotesRequest", "ChatNoteForget",
@@ -29,18 +29,20 @@ export const HOST_ONLY_TOPICS: string[] = [
 
 /** The chat from a phone. These stay in the list above: with the host password they take a way of their own, to that phone's
  *  own chat and never to the window's (messageHandler.fromDevice, chat/phoneChats.ts). */
-export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "ChatSend", "ChatStop", "ChatNew", "ChatPick", "ChatAllow"] satisfies (keyof MessageEvents)[];
+export const DEVICE_CHAT_TOPICS: string[] = ["ChatAccessAsk", "ChatRequest", "ChatSend", "ChatWaiting", "ChatStop", "ChatNew", "ChatPick", "ChatAllow"] satisfies (keyof MessageEvents)[];
 
 /** Froggi's own window and devices with the host password get these, nobody else who has the link (viewers, phones, OBS
  *  sources): automation says a lot about the person. The other way round from the lists above: what Froggi sends out. */
 export const HOST_DATA_TOPICS: string[] = [
-    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowLookedUp", "FlowRequestTried", "FlowCalled", "FlowState", "WebhookProfiles", "Secrets",
+    "Flows", "FlowAddresses", "FlowFailures", "FlowTestResult", "FlowLookedUp", "FlowRequestTried", "FlowCalled", "FlowCallTried", "FlowWaitTaken", "FlowState", "WebhookProfiles", "Secrets",
     "DirectState", // with the code a stranger could join
     "StartggState",
     "StrikePlayerTokens", // the players' links
+    "DiscordName", // only sent to the window
     "RemoteAccessStatus", "TailscaleStatus", "NgrokStatus", // who has ngrok's link for today must not get the one that stays
     "HistoryStatus", "ObsReplaySaved", // folders on this computer, with the name of its user
     "Highlights", "HighlightsChanged", // years of who played whom
+    "OverlayClips", // also from overlays that are deleted
     "OBSPreview", // a picture of OBS every second
     "ChatPhone", "ChatMessages", "ChatPart", // a phone's own chat
 ] satisfies (keyof MessageEvents)[];

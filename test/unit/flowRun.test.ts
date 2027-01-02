@@ -1,7 +1,8 @@
 import 'reflect-metadata';
 import type { Flow, FlowNode } from '../../frontend/src/lib/models/types/flow';
 import { whyNot } from '../../frontend/src/lib/components/flows/flowOptions';
-import { averageOf, KEPT_RUNS, RunShow, timeText, withRun, withTime, type FlowRunStep, type FlowTiming, type RunStat, type ShownRun } from '../../frontend/src/lib/utils/flowRun';
+import { averageOf, KEPT_RUNS, RunShow, timeText, tokensOf, withRun, withTime, type FlowRunStep, type FlowTiming, type RunStat, type ShownRun, type TokensUsed } from '../../frontend/src/lib/utils/flowRun';
+import { mcpContext } from '../../electron/services/mcp/mcpContext';
 jest.mock('electron-store', () => class { get = () => undefined; set = () => undefined; });
 jest.mock('electron', () => ({ app: { getPath: () => '/tmp', getVersion: () => '1.0.0' }, dialog: {} }));
 const { FlowService } = require('../../electron/services/flowService') as typeof import('../../electron/services/flowService');
@@ -86,6 +87,17 @@ describe('Test', () => {
 		expect(steps.filter((s) => s.state === 'done').map((s) => s.card)).toEqual(['t', 'a', 't2', 'b', 't2', 'b', 't', 'a']);
 	});
 
+	it('on another device it doesn\'t wait for a timer, also on one Froggi has no password of', async () => {
+		const { save, heard, steps, wait, result } = setup();
+		await save(flowOf([when], [node('w', 'action', { type: 'timer', key: 'scene', seconds: 600 }), line('t')], [say('a', 'Hi'), line('w')]));
+		for (const device of ['phone', '']) {
+			steps.length = 0;
+			heard.FlowTest('f', device);
+			await wait(30);
+			expect([device, steps.at(-1)?.state, result()?.results.length]).toEqual([device, 'end', 2]);
+		}
+	});
+
 	it('a failed card says why, goes on at Error, and is no problem of the flow', async () => {
 		const { save, service, way, result } = setup();
 		await save(flowOf([when], [node('x', 'action', { type: 'lookUp', about: 'Games', sql: 'SELECT count(*) AS games FROM my_games' }), line('t')], [say('a', 'Not here'), line('x')], [say('e', 'Oops: {{error}}'), line('x', 'error')]));
@@ -153,6 +165,28 @@ describe('a real run', () => {
 		await wait();
 		expect(steps[2].detail).toBe('Logged: https://<link>/set/p/1?<private>');
 	});
+
+	it('hides what another app sent as a password, on the page and from an AI', async () => {
+		const { save, service, steps, wait } = setup();
+		await save(flowOf([when], [node('a', 'action', { type: 'httpPost', url: 'https://lights.example/x', body: 'custom', template: '{{body.token}} {{body.user}} {{body}}' }), line('t')]));
+		service.record('f', true);
+		happens(service, { 'body.token': 'abc123', 'body.auth.user': 'abc123', 'body.user': 'Kite', body: '{"token":"abc123","user":"Kite"}' } as never);
+		await wait();
+		const [run] = service.timingOf('f').recorded;
+		expect(steps[0].detail).toBe('token: hidden\nauth.user: hidden\nuser: Kite');
+		expect(run.steps.find((s) => s.state === 'runs')!.read).toEqual({ 'body.token': 'hidden', 'body.user': 'Kite', body: '{"token":"hidden","user":"Kite"}' });
+		expect(JSON.stringify([steps, run])).not.toContain('abc123');
+	});
+
+	it('a web request with the event in it sends nothing of Froggi\'s own about the run', async () => {
+		const { save, service, wait } = setup(), sent: any[] = [];
+		service['secrets'].request = () => ({ send: async (_: unknown, { body }: { body: string }) => (sent.push(JSON.parse(body)), '200 OK') }) as never;
+		await save(flowOf([node('t', 'trigger', { type: 'sceneChange' })], [node('a', 'action', { type: 'httpPost', url: 'https://lights.example/x', body: 'trigger' }), line('t')]));
+		service['handle']({ type: 'sceneChange', scene: 'menu', tokens: { scene: 'menu' } } as never);
+		await wait();
+		expect(sent[0]).toMatchObject({ flow: 'F', trigger: 'sceneChange', payload: { type: 'sceneChange', scene: 'menu' } });
+		expect(sent[0].payload).not.toHaveProperty('run');
+	});
 });
 
 describe('Timing', () => {
@@ -169,6 +203,16 @@ describe('Timing', () => {
 		expect(averageOf(own!)).toBeLessThan(50);
 		await service.deleteFlow('f');
 		expect(service.timingOf('f')).toEqual({ flowId: 'f', cards: {}, isRecording: false, recorded: [] });
+	});
+
+	it('an Ask AI card: what its answers used, both tries together, and nothing when the AI doesn\'t say it', async () => {
+		const { save, service, wait } = setup(false), says: TokensUsed[][] = [[{ in: 300, out: 40 }, { in: 320, out: 8 }], [], [{ in: 100, out: 11 }]];
+		mcpContext.chatService = { askForFlow: async (...[, , , start, used]: Parameters<NonNullable<typeof mcpContext.chatService>['askForFlow']>) => (start!(), says.shift()!.forEach(used!), { line: 'Go!' }) } as never;
+		await save(flowOf([when], [node('a', 'action', { type: 'askAi', question: '?', fields: [{ name: 'line', kind: 'text' }] }), line('t')], [say('b', '{{line}}'), line('a')]));
+		const used = async () => (await service.testFlow('f'), await wait(), tokensOf(service.timingOf('f').tokens?.a));
+		expect([await used(), await used(), await used()]).toEqual([{ in: 620, out: 48 }, { in: 620, out: 48 }, { in: 360, out: 30 }]);
+		expect([service.timingOf('f').cards.a.runs, service.timingOf('f').tokens]).toEqual([3, { a: { in: 720, out: 59, answers: 2 } }]);
+		mcpContext.chatService = undefined as never;
 	});
 
 	it('"Record runs" keeps what each card read and did, the same "No" only once', async () => {
@@ -261,5 +305,19 @@ describe('on the canvas', () => {
 		expect(now()).toBe('7 t done, over');
 		show.clear();
 		expect([now(), jest.getTimerCount()]).toEqual([null, 0]);
+	});
+
+	it('a card that is changed meanwhile ends what is shown: of that run nothing comes back, the next one is shown again', () => {
+		const { show, now } = start();
+		show.add(at(1, 't', 'done', { isTest: true })), show.add(at(1, 'a', 'runs', { isTest: true }));
+		show.add(at(2, 't', 'done')); // it came meanwhile, from the flow as it was
+		jest.advanceTimersByTime(600);
+		show.drop();
+		expect([now(), jest.getTimerCount()]).toEqual([null, 0]);
+		for (const run of [1, 2]) show.add(at(run, 'a', 'done')), show.add(at(run, undefined, 'end'));
+		jest.advanceTimersByTime(5000);
+		expect(now()).toBe(null);
+		show.add(at(3, 't', 'done'));
+		expect(now()).toBe('3 t runs');
 	});
 });

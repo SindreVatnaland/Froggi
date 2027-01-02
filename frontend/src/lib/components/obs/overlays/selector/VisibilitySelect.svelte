@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Modal from '$lib/components/modal/Modal.svelte';
-	import { VisibilityToggle, type SelectedVisibilityCondition } from '$lib/models/types/animationOption';
-	import { midSentence, notLabel, optionLabel } from '$lib/utils/optionLabel';
+	import type { SelectedVisibilityCondition } from '$lib/models/types/animationOption';
+	import { conditionWords } from '$lib/utils/optionLabel';
 	import { cloneDeep } from 'lodash';
 	import { X } from 'lucide-svelte';
 	import VisibilityCategorySelect from './visibilityCategories/VisibilityCategorySelect.svelte';
@@ -18,10 +18,8 @@
 	let draft: SelectedVisibilityCondition[] = $state([]);
 	let at = $state(0);
 
-	const answers = (condition: SelectedVisibilityCondition) =>
-		Object.entries(condition ?? {}).filter(([, state]) => state).map(([name, state]) => (state === VisibilityToggle.False ? notLabel(name) : optionLabel(name)));
-	/** What it asks for, in words; the second one goes on after "and". */
-	const words = (condition: SelectedVisibilityCondition, i: number) => answers(condition).map((answer, n) => (i || n ? midSentence(answer) : answer)).join(' or ');
+	/** What it asks for; the second one goes on after "and". Nothing = it is empty. */
+	const words = (condition: SelectedVisibilityCondition, i = 0) => conditionWords(condition, !!i);
 	const start = () => {
 		draft = conditions.length ? cloneDeep(conditions) : [{} as SelectedVisibilityCondition];
 		at = 0;
@@ -37,7 +35,7 @@
 		at = Math.min(at > gone ? at - 1 : at, draft.length - 1);
 	};
 	const save = () => {
-		onupdate(draft.filter((condition) => answers(condition).length));
+		onupdate(draft.filter((condition) => words(condition)));
 		open = false;
 	};
 </script>
@@ -54,10 +52,10 @@
 			{#each draft as condition, i (condition)}
 				<div class="condition" class:on={at === i}>
 					<button class="words" aria-pressed={at === i} onclick={() => (at = i)}>{i ? 'and ' : ''}{words(condition, i) || (i ? 'pick below' : 'Always. Pick below to change it')}</button>
-					{#if draft.length > 1 || answers(condition).length}<button class="x" aria-label="Remove {words(condition, 0) || 'the empty condition'}" title="Remove" onclick={() => remove(i)}><X size={14} /></button>{/if}
+					{#if draft.length > 1 || words(condition)}<button class="x" aria-label="Remove {words(condition) || 'the empty condition'}" title="Remove" onclick={() => remove(i)}><X size={14} /></button>{/if}
 				</div>
 			{/each}
-			<button class="btn" disabled={draft.some((condition) => !answers(condition).length)} onclick={add}>Add a condition</button>
+			<button class="btn" disabled={draft.some((condition) => !words(condition))} onclick={add}>Add a condition</button>
 		</div>
 		{#key draft[at]}{#if draft[at]}<VisibilityCategorySelect bind:selectedVisibilityOption={draft[at]} />{/if}{/key}
 		<p class="note">Click once for yes, twice for no. One of a condition's answers is enough.</p>

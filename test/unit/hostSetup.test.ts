@@ -1,4 +1,4 @@
-import { hostSetup } from '../../frontend/src/lib/utils/hostSetup';
+import { hostSetup, pickLink } from '../../frontend/src/lib/utils/hostSetup';
 
 const NGROK = 'https://abc.ngrok-free.app';
 const TAILSCALE = 'https://pc.tail1234.ts.net';
@@ -19,6 +19,19 @@ describe('hosting a minigame online', () => {
 		expect(hostSetup(ngrok(false), tailscale(false), {})).toEqual({ state: 'missing', ngrok: 'install', tailscale: 'install' });
 		expect(hostSetup(ngrok(true), tailscale(true), {})).toEqual({ state: 'missing', ngrok: 'signIn', tailscale: 'signIn' });
 		expect(hostSetup(ngrok(true, true), tailscale(false), {})).toEqual({ state: 'missing', ngrok: 'start', tailscale: 'install' });
+	});
+
+	it('Tailscale that is only switched off is turned on, not signed in to', () => {
+		expect(hostSetup(ngrok(false), { ...tailscale(true), off: true }, {})).toMatchObject({ tailscale: 'turnOn' });
+	});
+
+	it('permanent or temporary: the one they chose while both are there, else the other one', () => {
+		const both = { ngrok: NGROK, tailscale: TAILSCALE };
+		expect(pickLink(both, 'permanent')).toEqual({ url: TAILSCALE, kind: 'permanent', both: true });
+		expect(pickLink(both, 'temporary')).toEqual({ url: NGROK, kind: 'temporary', both: true });
+		expect(pickLink({ tailscale: TAILSCALE }, 'temporary')).toEqual({ url: TAILSCALE, kind: 'permanent', both: false });
+		expect(pickLink({ ngrok: NGROK }, 'permanent')).toEqual({ url: NGROK, kind: 'temporary', both: false });
+		expect(pickLink({}, 'temporary')).toMatchObject({ url: '', both: false });
 	});
 
 	it('waits while nothing is detected yet or ngrok is starting', () => {

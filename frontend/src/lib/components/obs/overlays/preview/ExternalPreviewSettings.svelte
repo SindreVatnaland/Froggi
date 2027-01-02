@@ -42,7 +42,7 @@
 		class="w-full h-7 px-2 text-xs rounded background-primary-color border-secondary text-secondary-color"
 		onchange={pickReference}
 	>
-		<option value="">Game HUD background…</option>
+		<option value="">Game HUD background</option>
 		{#each HUD_REFERENCES as ref}
 			<option value={ref.id}>{ref.title}</option>
 		{/each}

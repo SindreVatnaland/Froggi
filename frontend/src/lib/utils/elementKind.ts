@@ -63,9 +63,9 @@ export const isPercentColorElement = (elementId: number) => elementId >= 1001 &&
 
 /** Which ElementPayload fields actually affect each kind — so a client sets only relevant options. */
 export const ELEMENT_KIND_OPTIONS: Record<ElementKind, string[]> = {
-	text: ['string', 'font.family / font.src', 'css.color', 'css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'textStroke', 'shadow', 'blur', 'percent.startColor/endColor (percent elements only)', 'transform', 'class.alignment'],
-	image: ['image.src', 'image.name', 'image.objectFit (contain|cover; a Character: leave it out, that is crop = close-up; contain = the whole body, only when asked; list_asset_packs shows both)', 'colorOverlay {enabled, color, strength 0-100}: recolor the image (100 = solid silhouette in that color, lower = tint)', 'css.opacity', 'shadow', 'blur', 'transform', 'class.alignment'],
-	box: ['css.background', 'css.border{Top,Right,Bottom,Left} + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width} (controller elements 3100 to 3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'blur', 'transform'],
+	text: ['string', 'font.family / font.src', 'css.color', 'css.background', 'css.border{Top,Right,Bottom,Left} ("0.15rem solid") + borderColor', 'textStroke', 'shadow', 'blur', 'percent.startColor/endColor (percent elements only)', 'transform', 'class.alignment (justify-start | justify-center | justify-end)'],
+	image: ['image.src', 'image.name', 'image.objectFit (contain|cover; a Character: leave it out, that is crop = close-up; contain = the whole body, only when asked; list_asset_packs shows both)', 'colorOverlay {enabled, color, strength 0-100}: recolor the image (100 = solid silhouette in that color, lower = tint)', 'css.opacity', 'shadow', 'blur', 'transform', 'class.alignment (justify-start | justify-center | justify-end)'],
+	box: ['css.background', 'css.border{Top,Right,Bottom,Left} ("0.15rem solid") + borderColor', 'controller {outline, outlinePressed, fill, fillPressed (#rrggbbaa), width, shape (ControllerButtonL/R: "circle" like A and B, or "shoulder")} (controller elements 3100 to 3169; Analog L/R bar: fillPressed + background/border)', 'css.fill / stroke / strokeWidth (radar svg)', 'css.customBox (needs advancedStyling)', 'shadow', 'blur', 'transform'],
 };
 
 // The scene, the layer and the panel say the rest: "PostGamePlayer1OverallDamageTotal" is "Player 1 damage dealt".
@@ -96,6 +96,8 @@ const SHORTER: [RegExp, string][] = [
 	[/CurrentTeam/, 'YourTeam'],
 	[/FoD/, 'Fountain'],
 	[/LCancel/, 'Lcancel'],
+	[/ControllerButton([LR])$/, 'Controller$1 Click'],
+	[/ControllerAnalog([LR])$/, 'Controller$1 Trigger'],
 ];
 
 /** Doubles: the player it was pointed at (Content, Player), by the number flows have. The element itself is Player 1's or 2's. */
@@ -103,7 +105,8 @@ const SLOT_PLAYER = { t1p1: 'Player 1', t2p1: 'Player 2', t1p2: 'Player 3', t2p2
 
 /** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
 export const elementName = (item: { elementId: number; data?: Parameters<typeof listOf>[0]['data'] & { string?: string; row?: number; playerSlot?: keyof typeof SLOT_PLAYER } }) => {
-	const text = item.elementId === CustomElement.CustomString ? keyWords(item.data?.string?.trim() ?? '') : '';
+	const said: unknown = item.data?.string; // an AI may write a number, or anything
+	const text = item.elementId === CustomElement.CustomString && typeof said !== 'object' ? keyWords(String(said ?? '').trim()) : '';
 	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
 	const slot = item.data?.playerSlot;
 	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Player [12]/, (player) => (slot && SLOT_PLAYER[slot]) || player);

@@ -5,6 +5,7 @@
 	import { copyText } from '$lib/utils/copyText';
 	import { ChevronDown } from 'lucide-svelte';
 	import Page from '$lib/components/Page.svelte';
+	import TailscaleUp from '$lib/components/TailscaleUp.svelte';
 	import SetupStep from '$lib/components/settings/SetupStep.svelte';
 	import CopyAssistantInstructions from '$lib/components/CopyAssistantInstructions.svelte';
 	import { showChat } from '$lib/components/chat/ChatPanel.svelte';
@@ -122,7 +123,6 @@
 	let tsFunnelActive = $derived($tailscaleStatus?.funnelActive ?? false);
 
 	const toggleTailscaleFunnel = () => $electronEmitter.emit('TailscaleFunnel', tsFunnelActive);
-	const tailscaleLogin = () => $electronEmitter.emit('TailscaleLogin');
 	const openTailscaleDownload = () => $electronEmitter.emit('OpenUrl', 'https://tailscale.com/download');
 
 	let ngrokInstalled = $derived($ngrokStatus?.installed ?? false);
@@ -277,8 +277,8 @@
 			<SetupStep n={1} label={tsInstalled ? 'Tailscale is installed' : 'Install Tailscale'} done={tsInstalled}>
 				{#if !tsInstalled}<button class="btn" onclick={openTailscaleDownload}>Download</button>{/if}
 			</SetupStep>
-			<SetupStep n={2} label={tsAuthenticated ? 'Signed in' : 'Sign in to Tailscale'} done={tsAuthenticated} locked={!tsInstalled} waits={$stepWaits && begun === 'tailscale'}>
-				{#if !tsAuthenticated}<button class="btn" class:btn-main={$stepWaits && begun === 'tailscale'} onclick={tailscaleLogin}>Sign in</button>{/if}
+			<SetupStep n={2} label={tsAuthenticated ? 'Signed in' : $tailscaleStatus?.off ? 'Tailscale is off' : 'Sign in to Tailscale'} note={$tailscaleStatus?.step === 'browser' ? 'Finish in your browser' : tsAuthenticated || $tailscaleStatus?.off ? '' : 'Opens in your browser'} done={tsAuthenticated} locked={!tsInstalled} waits={$stepWaits && begun === 'tailscale'}>
+				{#if !tsAuthenticated}<TailscaleUp main={$stepWaits && begun === 'tailscale'} />{/if}
 			</SetupStep>
 			<SetupStep n={3} label="Public link" note="Opens your Froggi. Share it only with people you trust." done={tsFunnelActive} locked={!tsAuthenticated}>
 				<input type="checkbox" class="switch" aria-label="Public link" bind:checked={tsFunnelActive} onchange={toggleTailscaleFunnel} />

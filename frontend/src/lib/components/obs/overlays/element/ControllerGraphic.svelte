@@ -58,6 +58,7 @@
 	const CROSS = 'M36 6H64V36H94V64H64V94H36V64H6V36H36Z';
 	const ARMS: [string, string][] = [['up', 'M36 6H64V50H36Z'], ['down', 'M36 50H64V94H36Z'], ['left', 'M6 36H50V64H6Z'], ['right', 'M50 36H94V64H50Z']];
 	const ARROWS: [string, string][] = [['up', 'M50 13L56 21H44Z'], ['down', 'M50 87L44 79H56Z'], ['left', 'M13 50L21 44V56Z'], ['right', 'M87 50L79 56V44Z']];
+	let isRound = $derived(part === 'A' || part === 'B' || ((part === 'L' || part === 'R') && c.shape === 'circle'));
 	let anyArm = $derived(Object.values(armPressed).some(Boolean));
 	// Stick gate: an octagon, corner at the top like the real gate.
 	const GATE = Array.from({ length: 8 }, (_, i) => {
@@ -68,7 +69,7 @@
 	let capX = $derived(50 + 20 * sx);
 	let capY = $derived(50 - 20 * sy);
 	const uid = Math.random().toString(36).slice(2);
-	let viewBox = $derived(part === 'X' ? '0 0 70 100' : part === 'Y' ? '0 0 100 70' : part === 'Z' || part === 'L' || part === 'R' ? '0 0 100 60' : '0 0 100 100');
+	let viewBox = $derived(isRound ? '0 0 100 100' : part === 'X' ? '0 0 70 100' : part === 'Y' ? '0 0 100 70' : part === 'Z' || part === 'L' || part === 'R' ? '0 0 100 60' : '0 0 100 100');
 </script>
 
 {#if part === 'Trigger'}
@@ -78,7 +79,7 @@
 {:else}
 	<div class={`w-full h-full relative ${style.classValue}`} style={`${style.cssValue}; ${style.shadow}`}>
 		<svg class="w-full h-full absolute inset-0" {viewBox} preserveAspectRatio="xMidYMid meet" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke="none">
-			{#if part === 'A' || part === 'B'}
+			{#if isRound}
 				<circle cx="50" cy="50" r={46 - w / 2} fill={body(isPressed)} stroke={line(isPressed)} stroke-width={w} />
 			{:else if part === 'X'}
 				<path d={KIDNEY} transform="translate(4 0)" fill={body(isPressed)} stroke={line(isPressed)} stroke-width={w} />

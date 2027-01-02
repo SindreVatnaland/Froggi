@@ -165,7 +165,7 @@ describe('ElectronGamesStore', () => {
 
 
 
-        statsDisplay = new StatsDisplay(log, eventEmitter, slpParser, slpStream, api, electronGamesStore, storeLiveStats, storePlayers, storeCurrentPlayer, storeSettings, storeSession, messageHandler, packetCapture, setService, { setLiveReplay: jest.fn() } as never, eventEmitter, {} as never)
+        statsDisplay = new StatsDisplay(log, eventEmitter, slpParser, slpStream, api, electronGamesStore, storeLiveStats, storePlayers, storeCurrentPlayer, storeSettings, storeSession, messageHandler, packetCapture, setService, { setLiveReplay: jest.fn() } as never, eventEmitter, {} as never, {} as never)
         statsDisplay["loadRanks"] = async () => undefined; // asks Slippi's server
     });
 

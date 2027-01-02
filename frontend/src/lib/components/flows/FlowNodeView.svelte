@@ -63,7 +63,7 @@
 		<span class="sign {now.state}">{#if now.state === 'failed'}<X size={12} strokeWidth={3} />{:else if now.state === 'no'}<Minus size={12} strokeWidth={3} />{:else}<Check size={12} strokeWidth={3} />{/if}</span>
 	{/if}
 	{#if $times}
-		{#if time}<div class="time">{time}</div>{/if}
+		{#if time}<div class="time on-canvas">{time}</div>{/if}
 	{:else if now}
 		{#key `${$run!.id} ${now.state === 'runs' || now.state === 'waits' ? now.state : ''}`}<CardNote node={data.node} {now} isTest={$run!.isTest} isOver={$run!.isOver} />{/key}
 	{/if}
@@ -95,7 +95,9 @@
 	.sign { position: absolute; top: -0.6rem; right: -0.6rem; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--success-ink); color: var(--primary-color); }
 	.sign.failed { background: var(--danger-ink); }
 	.sign.no { background: var(--muted-color); }
-	.time { position: absolute; top: calc(100% + 0.3rem); left: 0; padding: 0.1rem 0.3rem; border-radius: 0.25rem; background: var(--tint-color); font-size: 0.75rem; white-space: nowrap; }
+	.time { position: absolute; top: calc(100% + 0.3rem); left: 0; padding: 0.1rem 0.3rem; font-size: 0.75rem; white-space: pre; }
+	/* Text beside the cards: a line that runs behind it stays whole, so only the letters have an edge in the canvas's colour. */
+	.flow-node :global(.on-canvas) { -webkit-text-stroke: 4px var(--tint-color); paint-order: stroke fill; }
 	/* One colour for each kind of card, only on its edge. */
 	.flow-node--trigger { --kind: #60a5fa; }
 	.flow-node--condition { --kind: #facc15; }
@@ -106,5 +108,7 @@
 	.head, .out { font-size: 0.75rem; font-weight: 600; color: var(--muted-color); }
 	.head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.out { position: absolute; bottom: 0.1rem; transform: translateX(-50%); pointer-events: none; }
+	/* A long question or message doesn't fill the canvas: all of it is in the card's settings. */
+	.flow-node:not(.flow-node--note) .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
 	.flow-node--note .text { white-space: pre-wrap; }
 </style>

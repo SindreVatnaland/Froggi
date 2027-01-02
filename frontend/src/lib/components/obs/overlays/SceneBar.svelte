@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { isElectron } from '$lib/utils/store.svelte';
 	import SceneSelect from './selector/SceneSelect.svelte';
+	import SampleMoments from './sample/SampleMoments.svelte';
+	import type { SampleRun } from '$lib/utils/sampleGame';
+
+	/** With the sample game it is the way to its moments: the scene that is live stays alone. */
+	let { run = $bindable() }: { run?: SampleRun } = $props();
 
 	// Sticky scene picker for the overlay lists (Overlays, Deleted overlays). The bar spans the whole
 	// window; in the app its content stays clear of the side navbars.
@@ -8,8 +13,13 @@
 
 <div class="room"></div>
 <div class="scene-bar border-t border-secondary-color background-primary-color" class:scene-bar--app={$isElectron}>
-	<p class="bar-label">Scene</p>
-	<SceneSelect />
+	{#if run}
+		<p class="bar-label">Sample game</p>
+		<SampleMoments bind:run />
+	{:else}
+		<p class="bar-label">Scene</p>
+		<SceneSelect />
+	{/if}
 </div>
 
 <style>

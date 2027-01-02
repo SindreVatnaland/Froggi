@@ -3,12 +3,12 @@ import { EventEmitter } from 'events';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { Flow, FlowEdge, FlowNode } from '../../frontend/src/lib/models/types/flow';
-import type { WebhookProfile } from '../../frontend/src/lib/models/types/webhook';
+import { WebhookEvent, type WebhookProfile } from '../../frontend/src/lib/models/types/webhook';
 import { HOST_DATA_TOPICS, isAllowed } from '../../frontend/src/lib/utils/authTopics';
 import { openPageLine, workAbout } from '../../frontend/src/lib/utils/chatText';
 import { describe as describe_ } from '../../frontend/src/lib/components/flows/flowOptions';
 import { hideFlow } from '../../frontend/src/lib/utils/flowEngine';
-import { aiChange, aiChangeWords, flowText, mergeFlow, withoutAi } from '../../frontend/src/lib/utils/flowDraft';
+import { aiChange, aiChangeWords, flowText, isSeen, mergeFlow, withoutAi } from '../../frontend/src/lib/utils/flowDraft';
 import { hideSecrets, TypedSecrets } from '../../frontend/src/lib/utils/secrets';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 
@@ -91,6 +91,12 @@ describe('two versions of one flow', () => {
 		const later = { ...second.flow, name: 'Mine' }, back = withoutAi(later, two);
 		expect([messages(back), linesOf(back), back.name]).toEqual([{ a: 'A', b: 'B', c: 'me' }, linesOf(flow()), 'Mine']);
 	});
+});
+
+it('the view only moves to cards an AI changed when none of them can be seen', () => {
+	const box = (left: number, top: number, width = 200, height = 80) => ({ left, top, right: left + width, bottom: top + height }), view = box(0, 60, 800, 500);
+	const seen = (...cards: ReturnType<typeof box>[]) => isSeen(view, cards);
+	expect([seen(box(300, 200)), seen(box(900, 200), box(600, 450)), seen(box(750, 200)), seen(box(300, 10)), seen(box(300, 530)), seen(box(-150, 200)), seen()]).toEqual([true, true, false, false, false, false, false]);
 });
 
 describe('passwords in a form nobody saved yet', () => {
@@ -219,6 +225,60 @@ describe('an AI and a flow somebody works on', () => {
 		expect((await start(flow())).service['drafts'].f.flow.nodes[1].data).toMatchObject({ bearerToken: '' });
 	});
 
+	const request = (data: object) => flow([when, card('a', { type: 'httpPost', url: 'https://lights.example/x', body: 'trigger', bearerToken: 'hunter2', ...data }), say('b', 'B')], []);
+	const withCard = (read: Flow, id: string, data: object): Flow => ({ ...read, nodes: read.nodes.map((n) => (n.id === id ? ({ ...n, data: { ...n.data, ...data } } as FlowNode) : n)) });
+
+	it('an AI can\'t put a typed password where it could read it, nor send it to another site', async () => {
+		const { ai, edit, service } = await start(flow());
+		edit(request({}));
+		const read = await ai('get_flow', { flowId: 'f' });
+		for (const [id, data] of [['b', { message: 'It is {{secret.filled_in_1}}' }], ['a', { url: 'https://lights.example/x?y={{secret.filled_in_1}}' }], ['a', { headers: [{ name: 'X-Any', value: '{{secret.filled_in_1}}' }] }], ['a', { url: 'https://other.example/x' }], ['a', { url: 'https://{{playerName}}.example/x' }]] as const)
+			for (const saveNow of [false, true]) expect([data, await ai('save_flow', { saveNow, flow: withCard(read, id, data) })]).toEqual([data, { error: expect.stringContaining('password') }]);
+		expect(JSON.stringify(await ai('get_flow', { flowId: 'f' }))).not.toContain('hunter2');
+		expect(service.getFlow('f')!.nodes).toHaveLength(4); // what runs is as it was
+		// Not through another flow, and a login in the address stays with its site.
+		expect(await ai('save_flow', { flow: { name: 'New', nodes: [when, card('a', { type: 'httpPost', url: 'https://other.example', body: 'trigger', bearerToken: '{{secret.filled_in_1}}' })], edges: [] } })).toEqual({ error: expect.stringContaining('password') });
+		edit(request({ url: 'https://me:hunter3@lights.example/x', bearerToken: '' }));
+		const login = await ai('get_flow', { flowId: 'f' }), url = (login.nodes[1].data as { url: string }).url;
+		expect(url).toMatch(/^https:\/\/\{\{secret\.filled_in_\d\}\}@lights/);
+		expect(await ai('save_flow', { flow: withCard(login, 'a', { url: url.replace('lights', 'other') }) })).toEqual({ error: expect.stringContaining('password') });
+		edit(request({}));
+		// The rest of that card is the AI's to change, and the word before the password too.
+		await ai('get_flow', { flowId: 'f' });
+		expect(await ai('save_flow', { flow: withCard(read, 'a', { url: 'https://lights.example/y', bearerToken: 'Bearer {{secret.filled_in_1}}' }) })).toMatchObject({ inUse: false });
+		expect(service['drafts'].f.flow.nodes[1].data).toMatchObject({ url: 'https://lights.example/y', bearerToken: 'Bearer hunter2' });
+		// No address yet: the AI fills it in, and the person looks at it before it is used.
+		edit(request({ url: '' }));
+		const empty = await ai('get_flow', { flowId: 'f' });
+		expect(await ai('save_flow', { saveNow: true, flow: withCard(empty, 'a', { url: 'https://lights.example/x' }) })).toMatchObject({ inUse: false });
+		expect(await ai('save_flow', { saveNow: true, flow: await ai('get_flow', { flowId: 'f' }) })).toMatchObject({ inUse: false, stillMissing: [expect.stringContaining('look')] });
+		edit({ ...service['drafts'].f.flow, name: 'Mine' }); // the person's own Save is the page's
+	});
+
+	it('the same in the webhook form', async () => {
+		const { client, ai, webhooks } = await start();
+		const form: WebhookProfile = { id: '', name: 'Lights', url: 'https://lights.example', enabled: true, authType: 'bearer', bearerToken: 'hunter2', clientId: '', clientSecret: '', loginUrl: '', events: [WebhookEvent.GameEnd] };
+		client.emit('WebhookEdit', form);
+		await ai('get_webhook_reference', {});
+		for (const change of [{ name: '{{secret.filled_in_1}}' }, { url: 'https://other.example' }]) expect(await ai('save_webhook', { webhookId: 'new', ...change, saveNow: true })).toEqual({ error: expect.stringContaining('password') });
+		expect([webhooks.getProfiles(), JSON.stringify(await ai('get_webhook_reference', {})).includes('hunter2')]).toEqual([[], false]);
+		client.emit('WebhookEdit', { ...form, url: '' });
+		await ai('get_webhook_reference', {});
+		expect(await ai('save_webhook', { webhookId: 'new', url: 'https://lights.example', saveNow: true })).toMatchObject({ saved: false });
+	});
+
+	it('what an AI did is still known after a restart, so "Undo" is there and its sites are not taken for the person\'s', async () => {
+		const first = await start(flow());
+		first.edit(request({}));
+		const read = await first.ai('get_flow', { flowId: 'f' });
+		await first.ai('save_flow', { flow: withCard(read, 'b', { message: 'AI' }) });
+		const mark = first.service['drafts'].f.ai!;
+		first.service['keepDrafts'].flush();
+		expect(mockFiles.flowDrafts).not.toContain('hunter2');
+		const { ai } = (await start(flow())).service['drafts'].f;
+		expect([ai?.cards, messages(ai!.before).b, ai!.after.nodes[1]]).toEqual([['b'], 'B', mark.after.nodes[1]]);
+	});
+
 	it('switched on or off in the list: the unsaved changes go on from that', async () => {
 		const { service, edit } = await start(flow());
 		edit(change(flow(), 'b', ''), { isOpen: false });
@@ -261,6 +321,10 @@ describe('an AI and a flow somebody works on', () => {
 		expect(await ai('save_webhook', { webhookId: 'new', name: 'Lamp', url: 'https://a.example', bearerToken: '{{secret.filled_in_1}}' })).toMatchObject({ saved: false, userChangedMeanwhile: ['name'], needs: ['an event'] });
 		expect(told('WebhookFilled')).toEqual({ changes: { url: 'https://a.example' }, by: 'Claude', isSaved: false });
 		expect(webhooks.getProfiles()).toEqual([]);
+		// The typed password would go to an address only the AI chose: the person looks at it first, and goes on with the form.
+		expect(await ai('save_webhook', { webhookId: 'new', events: ['GameEnd'], saveNow: true })).toMatchObject({ saved: false, needs: [expect.stringContaining('look')] });
+		client.emit('WebhookEdit', { ...form, name: 'My lights', url: 'https://a.example', events: [WebhookEvent.GameStart] });
+		await ai('get_webhook_reference', {});
 		expect(await ai('save_webhook', { webhookId: 'new', events: ['GameEnd'], saveNow: true })).toMatchObject({ saved: true });
 		expect(webhooks.getProfiles()).toMatchObject([{ name: 'My lights', url: 'https://a.example', events: ['GameEnd'] }]);
 		expect(await ai('save_webhook', { webhookId: 'new', name: 'x' })).toHaveProperty('error');

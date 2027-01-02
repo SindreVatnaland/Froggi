@@ -94,6 +94,11 @@ export function aiChange(before: AiChange | undefined, mine: Flow, { flow, cards
 }
 export const withoutAi = (now: Flow, ai: AiChange): Flow => mergeFlow(ai.after, ai.before, now).flow;
 
+type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
+/** Is one of these cards in the picture? Its middle has to be: a corner says nothing. */
+export const isSeen = (view: Box, cards: Box[]): boolean =>
+	cards.some((c) => (c.left + c.right) / 2 > view.left && (c.left + c.right) / 2 < view.right && (c.top + c.bottom) / 2 > view.top && (c.top + c.bottom) / 2 < view.bottom);
+
 /** "Claude changed 2 cards" */
 export const aiChangeWords = ({ by, cards, removed }: AiChange): string => {
 	const count = cards.length + removed;

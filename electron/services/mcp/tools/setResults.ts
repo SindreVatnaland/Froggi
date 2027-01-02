@@ -7,6 +7,7 @@ import { gameByHand, portsOnStream, settingsByHand } from '../../../../frontend/
 import { findSettingsPlayer, gameKind, getWinnerSide } from '../../../../frontend/src/lib/utils/gamePredicates';
 import { sidesOf } from '../../../../frontend/src/lib/utils/sides';
 import { SET_CALLED, SET_DONE, SET_STARTED, plainTag, resultOf, resultWords } from '../../../../frontend/src/lib/utils/startgg';
+import { canSwap } from '../../../../frontend/src/lib/utils/strikeSides';
 import { setWinnerOf } from '../../../../frontend/src/lib/utils/strikeStageStatus';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
@@ -54,11 +55,12 @@ async function currentSet() {
 			const side = getWinnerSide(game, list), kind = gameKind(list, i);
 			const [one, other] = sidesOf(game);
 			return {
-				game: i + 1, winner: side === undefined ? null : two[side], ...(side === undefined && { doesNotCount: true }), ...(kind && { kind }),
+				game: i + 1, winner: side === undefined ? null : two[side], ...(side === undefined && (game.resultOverride?.ask ? { whoGetsThePoint: game.resultOverride.ask === 'lost' ? 'The connection was lost. Ask them who gets the point.' : 'Somebody left early. Ask them who gets the point, or whether it was a warm-up.' } : { doesNotCount: true })), ...(kind && { kind }),
 				stage: STAGE_NAMES_BY_ID[game.settings?.stageId ?? -1] ?? null,
 				characters: [one, other].map((players) => (players ?? []).map((p) => CHARACTER_NAMES_BY_ID[p.characterId ?? -1] ?? null).join(' & ')),
 				...(game.isMock && { addedByHand: true }),
-				...(game.resultOverride && { changedByHost: game.resultOverride.note }),
+				...(game.resultOverride?.quit && side !== undefined && { why: `${two[1 - side]} left the game` }),
+				...(game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit && { changedByHost: game.resultOverride.note }),
 			};
 		}),
 	};
@@ -108,7 +110,7 @@ export function registerSetWriteTools(server: McpServer, by = 'Your AI') {
 		'correct_set',
 		{
 			description: `Corrects the set in Froggi: what the Tournament dashboard does under "Edit set" and "End match". One change per call; the answer is the set as it is then. Everything on stream follows, and it can be changed back.
-- game_winner: game + who. "Game 2 was won by Nova".
+- game_winner: game + who. "Game 2 was won by Nova". Also answers "Who gets the point?" (whoGetsThePoint in get_current_set).
 - game_does_not_count: game.
 - game_as_played: game. Takes back what was said about it, the replay counts again.
 - add_game: who won one that is missing; game = its place (left out: at the end), stage if they say it.
@@ -165,6 +167,7 @@ They say who won? Do it, no need to ask first. Not clear which game or who is me
 					emit.emit('BestOfUpdate', bestOf);
 					break;
 				case 'swap_sides':
+					if (!canSwap(two, storePlayers!.getCurrentPlayers(), games, Object.values(set.characters))) return error('Nobody is there to swap yet: no names, no players, no games. Give the names first.');
 					emit.emit('SwapSides', 'sides');
 					break;
 				case 'end_match':

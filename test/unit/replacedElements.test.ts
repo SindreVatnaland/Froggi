@@ -1,7 +1,7 @@
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
 import { CHARACTERS, getDefaultElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
 import { REPLACED, replaceElement } from '../../frontend/src/lib/utils/replacedElements';
-import { fillOverlayDefaults, getNewOverlay } from '../../electron/utils/overlayHandler';
+import { fillOverlayDefaults, getNewOverlay, replaceElements } from '../../electron/utils/overlayHandler';
 import type { GridContentItem } from '../../frontend/src/lib/models/types/overlay';
 
 const item = (elementId: number, w = 100, h = 60, data = {}) =>
@@ -49,6 +49,15 @@ describe('One element for a character: overlays with the old ones look as they d
 		const seen = () => fillOverlayDefaults(overlay).inGame.layers[0].items.map((i) => [i.elementId, i.data.assetPack]);
 		expect(seen()).toEqual([[6225, 'builtin-render-left'], [6225, undefined]]);
 		expect(seen()).toEqual([[6225, 'builtin-render-left'], [6225, undefined]]);
+	});
+
+	// New in beta.113 to 115: after every point the score was gone for a second. Nobody can have chosen that, the editor waits no longer than 580 ms there.
+	it('a new score of the last versions pops at once, one that somebody changed stays as it is', () => {
+		const overlay = getNewOverlay(), score = (elementId: number, type: string, duration: number, delay: number) => item(elementId, 100, 60, { animationTrigger: { in: { type, options: { delay, duration } } } });
+		overlay.inGame.layers = [{ index: 0, items: [score(4200, 'scale', 420, 1000), score(4421, 'fade', 200, 1000), score(4200, 'scale', 300, 700), score(4200, 'fade', 420, 1000), score(1002, 'scale', 420, 1000), item(4200)] }] as never;
+		const waits = () => overlay.inGame.layers[0].items.map((i) => i.data.animationTrigger.in.options.delay);
+		expect([replaceElements(overlay), waits()]).toEqual([true, [0, 0, 700, 1000, 1000, 1000]]);
+		expect([replaceElements(overlay), waits()]).toEqual([false, [0, 0, 700, 1000, 1000, 1000]]);
 	});
 
 	it('the radar with the characters is a choice of the one radar', () => {

@@ -32,7 +32,7 @@
 	{:else}
 		<input class="field flex-1" type="password" data-secret autocomplete="off" {placeholder} bind:value onchange={() => onchange?.()} />
 	{/if}
-	<button class="btn" type="button" onclick={pick}>{name ? 'Change' : 'Secret…'}</button>
+	<button class="btn" type="button" onclick={pick}>{name ? 'Change' : 'Use a secret'}</button>
 </div>
 
 <style>

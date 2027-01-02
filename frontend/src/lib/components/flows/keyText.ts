@@ -2,6 +2,7 @@
 import type { Flow, FlowNode } from '../../models/types/flow';
 import { SENT_KEY } from '../../utils/appCall';
 import { cardColors, exampleOf, foundNames, KEY_RE, keyInside, keyOrigins, keysBefore, knownKeyCheck, listShown, ownNames, SAMPLE_TOKENS, TRIGGER_TOKENS, triggersBefore, valuesByCard } from '../../utils/flowEngine';
+import { alwaysEmpty, type AlwaysEmpty } from '../../utils/flowEmpty';
 import { inShort, keyInfo, triggerSchema } from '../../utils/flowKeys';
 import { wholeValue } from '../../utils/flowWhole';
 import { sharedName } from '../../utils/sharedValues';
@@ -22,6 +23,8 @@ export interface KeyNames {
 	example?: (key: string) => unknown;
 	/** Another app sends it, and the example on its card doesn't have it. */
 	isNotInExample?: (key: string) => boolean;
+	/** It has nothing at the moment the flow starts, whatever happens. */
+	empty?: (key: string) => AlwaysEmpty | undefined;
 	/** The color of the card itself, when values come from it. */
 	color?: number;
 	/** {{user.name}} typed by hand, where another app can send a "user" with a "name": {{body.user.name}}. */
@@ -102,6 +105,7 @@ export function flowNames(flow: Pick<Flow, 'nodes' | 'edges'>): (nodeId: string)
 			about: (key) => (origins ??= keyOrigins(flow, nodeId))[key]?.meaning ?? (SENT_KEY.test(key) && key.includes('.') && /^[[{]/.test(String(from.example(key) ?? '')) ? `Everything in ${plain.label(key)}, as JSON` : plain.about(key)),
 			known: (key) => card?.kind === 'note' || (key.startsWith('secret.') ? secrets : known(key)),
 			list: (text) => listShown(flow, text),
+			empty: (key) => alwaysEmpty(flow, nodeId, key),
 			// As under Insert: all When cards' values while no card leads here.
 			keyOf: (name) =>
 				[...keysBefore(flow, nodeId), ...triggersBefore(flow, nodeId).flatMap((t) => TRIGGER_TOKENS[t] ?? []), ...Object.keys(SAMPLE_TOKENS).filter((key) => key.startsWith('state.'))].find((key) => plain.label(key).toLowerCase() === name.toLowerCase()),

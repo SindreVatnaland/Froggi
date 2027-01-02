@@ -34,6 +34,11 @@ export interface RunStat {
 	total: number;
 	last: number;
 }
+/** What an AI read and wrote for one answer, as it says itself. */
+export interface TokensUsed {
+	in: number;
+	out: number;
+}
 export interface RecordedRun {
 	run: number;
 	at: string;
@@ -51,6 +56,8 @@ export interface FlowTiming {
 	own?: RunStat;
 	waiting?: RunStat;
 	cards: Record<string, RunStat>;
+	/** Of an Ask AI card, in all: only the answers whose AI says it. */
+	tokens?: Record<string, TokensUsed & { answers: number }>;
 	isRecording: boolean;
 	/** The newest first. */
 	recorded: RecordedRun[];
@@ -63,6 +70,8 @@ export const isWaiting = (type: FlowAction['type']) => type === 'timer' || FLOW_
 export const withTime = (stat: RunStat | undefined, ms: number): RunStat =>
 	stat ? { runs: stat.runs + 1, shortest: Math.min(stat.shortest, ms), longest: Math.max(stat.longest, ms), total: stat.total + ms, last: ms } : { runs: 1, shortest: ms, longest: ms, total: ms, last: ms };
 export const averageOf = (stat: RunStat) => stat.total / stat.runs;
+/** One answer, on average. */
+export const tokensOf = (all: (TokensUsed & { answers: number }) | undefined): TokensUsed | undefined => all && { in: Math.round(all.in / all.answers), out: Math.round(all.out / all.answers) };
 
 /** "0.4 ms", "85 ms", "2.3 s", "1 min 5 s". */
 export function timeText(ms: number): string {
@@ -107,11 +116,13 @@ export class RunShow {
 	private next: FlowRunStep[] = [];
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private shown: ShownRun | null = null;
+	/** Up to this run nothing is shown any more. */
+	private dropped = 0;
 	constructor(private show: (run: ShownRun | null) => void) {}
 
 	add(step: FlowRunStep) {
 		const { shown } = this, isNewer = !shown || step.run > shown.id;
-		if (shown && step.run < shown.id) return;
+		if (step.run <= this.dropped || (shown && step.run < shown.id)) return;
 		if (isNewer) {
 			const waits = !!shown && !shown.isTest && !this.timer && !this.queue.length && Object.values(shown.cards).some((c) => c.state === 'waits');
 			if (shown && !waits && !step.isTest) {
@@ -144,6 +155,12 @@ export class RunShow {
 		this.timer = undefined;
 		this.queue = this.next = [];
 		this.set(null);
+	}
+
+	/** A card was changed: what stands there, and the rest of that run, is about the cards as they were. */
+	drop() {
+		this.dropped = Math.max(this.dropped, this.shown?.id ?? 0, this.next[0]?.run ?? 0);
+		this.clear();
 	}
 
 	private set(run: ShownRun | null) {

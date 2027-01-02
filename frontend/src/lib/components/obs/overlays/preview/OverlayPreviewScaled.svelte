@@ -2,11 +2,18 @@
 	import { overlays } from '$lib/utils/store.svelte';
 	import SecondaryOverlay from '$lib/components/obs/overlays/SecondaryOverlay.svelte';
 
+	import SamplePlayer from '../sample/SamplePlayer.svelte';
+	import type { SampleRun } from '$lib/utils/sampleGame';
+
 	interface Props {
 		overlayId: string;
+		/** The sample game is played in it. */
+		run?: SampleRun;
+		/** … and drawn behind it. */
+		drawn?: boolean;
 	}
 
-	let { overlayId }: Props = $props();
+	let { overlayId, run, drawn = false }: Props = $props();
 
 	let containerWidth = $state(0);
 
@@ -22,13 +29,13 @@
 	// Lazy: each preview is a full live overlay subscribed to the game state, so only mount it once
 	// it scrolls near the viewport (and keep it). Hidden cards (display:none) never mount.
 	let visible = $state(false);
+	/** One with the sample game is a page of its own: only while somebody sees it. */
+	let inView = $state(false);
 	const lazy = (node: HTMLElement) => {
 		const io = new IntersectionObserver(
 			(entries) => {
-				if (entries.some((e) => e.isIntersecting)) {
-					visible = true;
-					io.disconnect();
-				}
+				inView = entries.at(-1)!.isIntersecting;
+				visible ||= inView;
 			},
 			{ rootMargin: '200px' },
 		);
@@ -44,7 +51,9 @@
 	use:lazy
 >
 	<!-- Not gated on scale: hiding a card (width → 0) must not unmount a live preview mid-update. -->
-	{#if visible && overlay}
+	{#if run && overlay}
+		{#if inView}<SamplePlayer {overlayId} {run} {drawn} />{/if}
+	{:else if visible && overlay}
 		<div
 			class="absolute top-0 left-0 pointer-events-none select-none"
 			style="width: {designWidth}px; height: {designHeight}px; transform: scale({scale}); transform-origin: top left;"

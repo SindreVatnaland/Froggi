@@ -5,7 +5,7 @@ import { keyLabel, stateValues, type ValueGroup } from '../../frontend/src/lib/u
 import { flattenState, isWholeState, SAMPLE_GAME_STATE } from '../../frontend/src/lib/utils/flowState';
 import { wholeValue } from '../../frontend/src/lib/utils/flowWhole';
 import { sentValues } from '../../frontend/src/lib/utils/appCall';
-import { listTokens } from '../../frontend/src/lib/utils/flowList';
+import { listTokens, withList } from '../../frontend/src/lib/utils/flowList';
 
 const tokens = flattenState(SAMPLE_GAME_STATE, 'state');
 const when = (id: string, data: FlowTrigger): FlowNode => ({ id, kind: 'trigger', position: { x: 0, y: 0 }, data });
@@ -48,6 +48,11 @@ describe('a whole structure as one value', () => {
 		expect(fillTemplate('{{body.user ?? nobody}} {{body.song ?? nothing}}', sentValues('{"user": null}'))).toBe('nobody nothing');
 		expect(JSON.parse(fillBody('{"clips": {{clips}}}', listTokens('clips', [{ score: 3, added: 1 }, { score: 5, added: 2 }]) as never))).toEqual({ clips: [{ score: 3, added: 1 }, { score: 5, added: 2 }] });
 		expect(whole('body', sentValues('{"__proto__": {"x": 1}, "a": 1}'))).toMatchObject({ a: 1 });
+	});
+
+	it('a list that got shorter in the same run has only what is left', () => {
+		const three = listTokens('clips', [{ score: 3 }, { score: 5 }, { score: 8 }]), left = (items: { score: number }[]) => fillTemplate('{{clips ?? none}}', withList(three, 'clips', items));
+		expect([left([{ score: 8 }]), left([]), left([{ score: 1 }, { score: 2 }, { score: 3 }, { score: 4 }])]).toEqual(['[{"score":8}]', 'none', '[{"score":1},{"score":2},{"score":3},{"score":4}]']);
 	});
 
 	it('is no number and nothing for SQL', () => {

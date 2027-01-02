@@ -2,6 +2,7 @@ import type { ElectronLog } from 'electron-log';
 import { delay, inject, singleton } from 'tsyringe';
 import { Client, Presence } from 'discord-rpc';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
+import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { BingoSession, BingoLobbyPayload } from '../../frontend/src/lib/models/types/bingo';
 import type { IronManLobbyPayload, IronManSession } from '../../frontend/src/lib/models/types/ironman';
 import { ElectronLiveStatsStore } from './store/storeLiveStats';
@@ -64,8 +65,11 @@ export class DiscordRpc {
 		this.rpc
 			.login({ clientId })
 			.catch((err) => this.log.error('err', err));
+		// As soon as Discord is closed the last name they used counts again.
+		(this.rpc as unknown as NodeJS.EventEmitter).on('disconnected', () => this.messageHandler.setDiscordName(null));
 		this.rpc.on('ready', async () => {
 			this.initDiscordEvents();
+			this.tellName();
 			this.updateActivity();
 			try {
 				await (this.rpc as Client & { subscribe: (event: string, cb: (data: unknown) => void) => Promise<unknown> })
@@ -80,6 +84,11 @@ export class DiscordRpc {
 				this.log.warn('Discord: ACTIVITY_JOIN subscription failed (likely needs OAuth):', err);
 			}
 		});
+	}
+
+	/** For the feedback form and the AI's reports: the name friends find them by. Nothing while the person has Discord switched off in Settings. */
+	private tellName() {
+		this.messageHandler.setDiscordName((this.storeFroggi.getDiscordStatusEnabled() && this.rpc.user?.username) || null);
 	}
 
 	/** The live game's public address, when the person wants the button. */
@@ -117,10 +126,16 @@ export class DiscordRpc {
 		};
 	}
 
+	/** A game of the person's own runs, not somebody's broadcast. */
+	private get playing(): boolean {
+		const { playing } = this.storeLiveStats;
+		return !!playing && !(playing as GameStartTypeExtended).isBroadcast;
+	}
+
 	/** The last game stays until the scene goes to the menu, or another set waits for its first one. Not a replay. */
 	private isBetween(): boolean {
-		const { gameStartId, isReplay, isSimulated } = this.storeLiveStats.getGameSettings() ?? {}, scene = this.storeLiveStats.getStatsScene();
-		if (!gameStartId || isReplay || isSimulated || [LiveStatsScene.Menu, LiveStatsScene.WaitingForDolphin].includes(scene)) return false;
+		const { gameStartId, isReplay, isBroadcast, isSimulated } = this.storeLiveStats.getGameSettings() ?? {}, scene = this.storeLiveStats.getStatsScene();
+		if (!gameStartId || isReplay || isBroadcast || isSimulated || [LiveStatsScene.Menu, LiveStatsScene.WaitingForDolphin].includes(scene)) return false;
 		return scene === LiveStatsScene.InGame || this.storeGames.getGameScore().some(Boolean); // (its score comes a moment after its end)
 	}
 
@@ -128,7 +143,7 @@ export class DiscordRpc {
 	private setActivity() {
 		if (this.activeBingoSession) this.setBingoActivity(this.activeBingoSession);
 		else if (this.activeIronManSession) this.setIronManActivity(this.activeIronManSession);
-		else if (this.storeLiveStats.playing) this.setGameActivity(false);
+		else if (this.playing) this.setGameActivity(false);
 		else if (this.activeLobby) this.setLobbyActivity(this.activeLobby);
 		else if (this.isBetween()) this.setGameActivity(true);
 		else this.setMenuActivity();
@@ -142,10 +157,11 @@ export class DiscordRpc {
 	private initDiscordEvents = () => {
 		// The switches in Settings: off takes the status away at once, on brings back what is going on now.
 		this.localEmitter.on('FroggiSettings', (settings) => (settings?.discordStatusEnabled === false ? void this.rpc.clearActivity(process.pid) : this.updateActivity()));
+		this.localEmitter.on('FroggiSettings', () => this.tellName());
 		for (const event of ['RemoteAccessStatus', 'TailscaleStatus', 'LiveStatsSceneChange', 'DolphinConnectionState', 'GameSettings', 'GameScore', 'PostGameStats', 'GameEndWithoutReplay',
 			'CurrentPlayers', 'TeamNames', 'StrikeState', 'DirectState', 'BingoLobbyState', 'IronManLobbyState', 'BingoState', 'IronManState'] as const) this.localEmitter.on(event, () => this.updateActivity());
 		// Stocks, percent and the time left. A minigame shows none of them.
-		this.localEmitter.on('GameFrame', () => this.storeLiveStats.playing && !this.activeBingoSession && !this.activeIronManSession && this.updateActivity());
+		this.localEmitter.on('GameFrame', () => this.playing && !this.activeBingoSession && !this.activeIronManSession && this.updateActivity());
 
 		this.localEmitter.on('DirectState', (direct) => (this.code = direct?.role === 'host' ? direct.code : undefined));
 		const onLobby = (game: 'Bingo' | 'Iron Man', lobby: BingoLobbyPayload | IronManLobbyPayload | null) => {

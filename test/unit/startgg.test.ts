@@ -42,6 +42,7 @@ class StandIn {
 	moreEvents: unknown[] = [];
 	/** When the tournament starts and ends, in seconds. */
 	days = {};
+	doubles = 'ACTIVE';
 	/** Tag → the Slippi code they typed on start.gg. */
 	codes: Record<string, string | null> = {};
 	/** null = the tournament isn't published. */
@@ -56,7 +57,7 @@ class StandIn {
 		const known = v.slug === 'tournament/genesis-x' || v.slug === 'tournament/evo';
 		switch (what) {
 			case 'account': return { currentUser: { player: { gamerTag: 'TO' } }, tournaments: { nodes: [{ name: 'Old', slug: 'tournament/old', startAt: 1 }, { name: 'Genesis X', slug: 'tournament/genesis-x', startAt: 2 }] } };
-			case 'tournament': return { tournament: known ? { name: 'Evo', ...this.days, events: [{ id: 8, name: 'Melee Doubles', numEntrants: 12, state: 'ACTIVE' }, this.event, ...this.moreEvents], stations: { nodes: [{ number: 2, enabled: true }, { number: 1, enabled: true }, { number: 9, enabled: false }] }, streams: [{ id: 7, streamName: 'melee', enabled: true }] } : null };
+			case 'tournament': return { tournament: known ? { name: 'Evo', ...this.days, events: [{ id: 8, name: 'Melee Doubles', numEntrants: 12, state: this.doubles }, this.event, ...this.moreEvents], stations: { nodes: [{ number: 2, enabled: true }, { number: 1, enabled: true }, { number: 9, enabled: false }] }, streams: [{ id: 7, streamName: 'melee', enabled: true }] } : null };
 			case 'queue': return { tournament: { streamQueue: [{ stream: { id: 7 }, sets: [{ ...node('u', 'Pine', 'Dune'), event: { id: 6, name: 'Ultimate Singles' } }, this.sets.get('2')] }] } };
 			case 'sets': return { tournament: { events: [{ sets: { nodes: (v.filters.state.includes(3) ? [...this.sets.values()].filter((s) => s.state === 3) : open)
 				.filter((s) => !v.filters.hideEmpty || !(s as { late?: boolean }).late)
@@ -116,7 +117,10 @@ class StandIn {
 
 const log = { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() };
 
-function setup(saved: Record<string, unknown> = {}) {
+/** No Slippi Launcher there. */
+const noLauncher = { connected: false, broadcasts: [], want: () => {}, list: () => {}, watch: () => {}, isOpen: () => false, me: () => '' };
+
+function setup(saved: Record<string, unknown> = {}, launcher: object = noLauncher) {
 	const gg = new StandIn();
 	global.fetch = gg.fetch as never;
 	const clientEmitter = new EventEmitter();
@@ -125,8 +129,8 @@ function setup(saved: Record<string, unknown> = {}) {
 	const store = new Map<string, unknown>(Object.entries(saved));
 	const strikeStore = new ElectronStrikeStore(log as never, store as never, messageHandler as never);
 	const liveStats = { setBestOf: jest.fn(), autoScene: jest.fn(), getGameSettings: () => undefined, getMatch: () => null };
-	const setService = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => true, toSetList: jest.fn(), newList: async () => 'set', turnNamed: jest.fn(), hideMatch: jest.fn() } as never, liveStats as never, messageHandler as never, { tagOf: (code: string) => service.tagOf(code) } as never);
-	const service: StartggService = new StartggService(log as never, store as never, clientEmitter as never, localEmitter as never, messageHandler as never, setService);
+	const setService = new ElectronSetService(log as never, clientEmitter as never, localEmitter as never, strikeStore as never, { getSetList: () => 'set', getRecentGameId: () => 'set', isSetList: () => true, toSetList: jest.fn(), newList: async () => 'set', turnNamed: jest.fn(), hideMatch: jest.fn() } as never, liveStats as never, messageHandler as never, { tagOf: (code: string) => service.tagOf(code), codesOfSet: () => service.codesOfSet() } as never);
+	const service: StartggService = new StartggService(log as never, store as never, clientEmitter as never, localEmitter as never, messageHandler as never, setService, launcher as never);
 	const wait = (ms = 0) => jest.advanceTimersByTimeAsync(ms);
 	const emit = async (topic: string, ...payload: unknown[]) => { clientEmitter.emit(topic, ...payload); await wait(); };
 	return { gg, service, setService, store, localEmitter, emit, wait, state: () => service.getState(), set: () => setService.getState() };
@@ -189,7 +193,7 @@ describe('start.gg: the account', () => {
 		await emit('StartggFollow', 'station:1');
 		expect(state().sets).toHaveLength(1);
 		await emit('StartggDisconnect');
-		expect(state()).toEqual({ user: null, problem: null, bracket: null, tournaments: [], tournament: null, places: [], follow: '', sets: null, more: false, playing: null, link: null, finished: null, correcting: null, ask: null });
+		expect(state()).toEqual({ user: null, problem: null, bracket: null, tournaments: [], tournament: null, places: [], follow: '', sets: null, more: false, playing: null, link: null, finished: null, correcting: null, ask: null, broadcasts: [], spectate: null });
 		expect(store.get('startgg')).toEqual({});
 	});
 
@@ -736,9 +740,37 @@ describe('start.gg: a set', () => {
 		expect(gg.did()).toEqual([]);
 	});
 
+	it('the running set is looked at every 10 seconds while the dashboard is open, else every 30, and slower after "too many requests"', async () => {
+		const { gg, state, emit, wait } = await playing();
+		const looks = async (seconds: number, open = true) => {
+			gg.asked = [];
+			for (let i = 0; i < seconds; i += 10) { if (open && i % 30 === 0) await emit('StartggLook'); await wait(10_000); }
+			return [gg.times('set'), gg.asked.length] as const;
+		};
+		await looks(30);
+		const [often, all] = await looks(60);
+		expect(often).toBe(6);
+		expect(all).toBeLessThan(20); // start.gg allows 80 a minute
+		await looks(120, false);
+		expect((await looks(60, false))[0]).toBe(2);
+		expect((await looks(10))[0]).toBeGreaterThan(0); // at once when somebody opens it again
+
+		gg.says = { status: 429, body: { message: 'Rate limit exceeded - api-token' } };
+		await looks(10);
+		gg.says = null;
+		await looks(90); // the minute it wants
+		expect((await looks(60))[0]).toBe(2);
+		await looks(600);
+		expect((await looks(60))[0]).toBe(6);
+
+		Object.assign(gg.sets.get('1')!, { state: 3, winnerId: 'e-Kite' }); // a DQ on start.gg
+		await looks(10);
+		expect(state().link).toMatchObject({ done: true, set: { winnerId: 'e-Kite' } });
+	});
+
 	it('never overwrites another result, or a set with other players', async () => {
 		for (const [change, problem] of [
-			[{ state: 3, winnerId: 'e-Kite' }, 'start.gg already has a result: LP | Kite won. "Correct…" changes it.'],
+			[{ state: 3, winnerId: 'e-Kite' }, 'start.gg already has a result: LP | Kite won. "Correct result" changes it.'],
 			[{ slots: node('1', 'Clove', 'Moss').slots }, 'This set has other players on start.gg now. Nothing was sent.'],
 		] as const) {
 			const { gg, emit, state } = await playing();
@@ -1671,6 +1703,22 @@ describe('start.gg: what happens to a match, for flows', () => {
 		expect(told()).toEqual(['corrected: Kite beats Clove 2-1, mine']);
 	});
 
+	it('the match on the dashboard is looked at every 10 seconds while a flow waits for it, also with the dashboard closed, and slower after "too many requests"', async () => {
+		const all = await playing(), { gg, wait } = all, looks = async () => { gg.asked = []; await wait(60_000); return gg.times('set'); };
+		await wait(5 * 60_000); // the dashboard is closed
+		expect(await looks()).toBe(2);
+		listening(all, 'mine');
+		await wait(10_000);
+		expect(await looks()).toBe(6);
+		gg.says = { status: 429, body: { message: 'Rate limit exceeded - api-token' } };
+		await wait(10_000);
+		gg.says = null;
+		await wait(90_000); // the minute it wants
+		expect(await looks()).toBe(2);
+		await wait(10 * 60_000);
+		expect(await looks()).toBe(6);
+	});
+
 	it('"Start" on the dashboard starts it, and one that ends after the next began is late', async () => {
 		const all = setup();
 		await all.emit('StartggConnect', TOKEN);
@@ -1689,6 +1737,19 @@ describe('start.gg: what happens to a match, for flows', () => {
 		all.gg.ends('1', 'e-Kite', 0, 2);
 		await all.wait(40_000);
 		expect(told()).toEqual(['finished: Kite beats Clove 2-0, mine, late']);
+	});
+
+	it('the last match of the tournament is told, also when start.gg closes the event with it', async () => {
+		for (let at = 0; at < 24; at++) { // whenever it happens between two looks at the tournament
+			const all = await connected(), { gg, wait } = all, { told } = listening(all, 'all');
+			await wait(40_000 + at * 30_000);
+			gg.ends('1', 'e-Kite', 0, 2);
+			gg.ends('2', 'e-Echo', 2, 0);
+			Object.assign(gg.event, { state: (gg.doubles = 'COMPLETED') });
+			await wait(12 * 60_000);
+			expect([at, told().sort()]).toEqual([at, ['finished: Echo beats Moss 2-0', 'finished: Kite beats Clove 2-0']]);
+			all.service.watchFor([]);
+		}
 	});
 
 	it('my station: another one tells nothing, and a match that comes to it does', async () => {
@@ -1730,5 +1791,76 @@ describe('start.gg: what happens to a match, for flows', () => {
 		const running = changesOf(undefined, { ...set({ state: 2 }), score: [1, 0] });
 		expect([running.what, changesOf(running.seen, { ...set({ state: 2 }, true), score: [0, 1] }).what, changesOf(running.seen, set({ state: 2 }, true)).what, changesOf(running.seen, { ...set({ state: 2 }), score: [1, 1] }).what]).toEqual([null, null, null, 'score']);
 		expect(matchKey(set({}))).toBe(matchKey(set({ id: '99' }, true)));
+	});
+});
+
+describe('start.gg: broadcasts through the Slippi Launcher', () => {
+	/** The launcher's side without its connection (launcherSpectate.test.ts has that). */
+	const spectate = async (me = 'HOST#1') => {
+		const launcher = { ...noLauncher, connected: true, broadcasts: [] as { id: string; name: string; player: string }[], me: () => me, wanted: false, watched: [] as string[], open: '', changed: () => {}, closed: (_id: string) => {},
+			want: (on: boolean) => void (launcher.wanted = on), watch: (id: string) => { launcher.watched.push(id); launcher.open = id; launcher.changed(); }, isOpen: (id: string) => id === launcher.open };
+		const all = setup({}, launcher);
+		Object.assign(all.gg.event, { isOnline: true });
+		all.gg.codes = { Clove: 'CLOV#1', Kite: 'KITE#2', Echo: 'ECHO#3' };
+		await all.emit('StartggConnect', TOKEN);
+		await all.emit('StartggTournament', 'genesis-x');
+		await all.emit('StartggLook');
+		const now = async (...broadcasts: [string, string, string][]) => { launcher.broadcasts = broadcasts.map(([id, name, player]) => ({ id, name, player })); launcher.changed(); await all.wait(); };
+		return { ...all, launcher, now };
+	};
+
+	it('marks the matches whose player broadcasts: by the code, by the tag only without one', async () => {
+		const { now, state, launcher } = await spectate();
+		expect([launcher.wanted, state().broadcasts]).toEqual([true, []]);
+		await now(['b1', 'kite#2', 'Somebody'], ['b2', 'X#1', 'Moss']);
+		expect(state().broadcasts).toEqual(['1', '2']);
+		await now(['b1', 'FAKE#9', 'Kite']); // another person with that name
+		expect(state().broadcasts).toEqual([]);
+	});
+
+	it('"Start" opens it', async () => {
+		const { now, state, launcher, emit } = await spectate();
+		await now(['b1', 'KITE#2', 'Kite']);
+		expect([launcher.watched, state().spectate]).toEqual([[], null]);
+		await emit('StartggStart', '1');
+		expect([launcher.watched, state().spectate]).toEqual([['b1'], 'open']);
+	});
+
+	it('the one it opens counts for the set, also when it was found by the tag and the other one has a new code', async () => {
+		const { now, service, emit } = await spectate();
+		await now(['b2', 'X#1', 'Moss']);
+		await emit('StartggStart', '2');
+		expect(service.codesOfSet()).toEqual(['ECHO3', 'X1']);
+	});
+
+	it('nobody broadcasts yet: it waits, and opens by itself; a closed window stays closed until the host wants it', async () => {
+		const { now, state, launcher, emit } = await spectate();
+		await emit('StartggStart', '1');
+		expect([launcher.watched, state().spectate]).toEqual([[], 'waiting']);
+		await now(['b9', 'ELSE#9', 'Else']);
+		expect(state().spectate).toBe('waiting');
+		await now(['b1', 'CLOV#1', 'Clove']);
+		expect([launcher.watched, state().spectate]).toEqual([['b1'], 'open']);
+		launcher.open = '';
+		launcher.closed('b1');
+		await now(['b1', 'CLOV#1', 'Clove']);
+		expect([launcher.watched, state().spectate]).toEqual([['b1'], 'closed']);
+		await emit('StartggWatch');
+		expect([launcher.watched, state().spectate]).toEqual([['b1', 'b1'], 'open']);
+	});
+
+	it('not for a set the host plays, not at a venue, and not when the launcher is away', async () => {
+		const own = await spectate('CLOV#1');
+		await own.emit('StartggStart', '1');
+		await own.now(['b1', 'KITE#2', 'Kite']);
+		expect([own.launcher.watched, own.state().spectate]).toEqual([[], null]);
+		const away = await spectate();
+		away.launcher.connected = false;
+		await away.emit('StartggStart', '1');
+		expect(away.state().spectate).toBe(null);
+		const { service, launcher, emit } = await spectate();
+		service['events'].forEach((e) => (e.online = false));
+		await emit('StartggStart', '1');
+		expect([launcher.watched, service.getState().spectate]).toEqual([[], null]);
 	});
 });

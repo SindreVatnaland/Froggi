@@ -12,6 +12,7 @@ import { CHARACTERS, getDefaultElementPayload, STAGE_BEHIND } from '../../../../
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
 import { optionLabel } from '../../../../frontend/src/lib/utils/optionLabel';
+import { CONDITIONS, TRIGGERS } from './overlayPayload';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -34,7 +35,7 @@ const RANGE_LABELS: Array<{ min: number; max: number; label: string }> = [
 
 const labelFor = (id: number) => RANGE_LABELS.find((r) => id >= r.min && id <= r.max)?.label ?? 'Other';
 
-/** Group of a condition label, for list_overlay_conditions' first step (labels are self-describing). */
+/** Group of a condition, for list_overlay_conditions' first step (the names are self-describing). */
 const CONDITION_GROUPS: [RegExp, string][] = [
 	[/^(current player|player ?[12]) controller /i, 'Controller'],
 	[/^strike/i, 'Stage Striking'],
@@ -57,12 +58,7 @@ const conditionGroup = (label: string) => CONDITION_GROUPS.find(([re]) => re.tes
 
 /** { id, name, kind } for every CustomElement, from the enum reverse map. `kind` (text|image|box)
  *  is the render/styling class the editor uses — it tells you which payload options apply. */
-// Digital controller L/R buttons are hidden from the catalog: the Analog L/R elements (a fill bar that
-// also fills on the click) are the supported way to show triggers.
 const HIDDEN_ELEMENT_IDS = new Set<number>([
-	CustomElement.InGameCurrentPlayerControllerButtonL, CustomElement.InGameCurrentPlayerControllerButtonR,
-	CustomElement.InGamePlayer1ControllerButtonL, CustomElement.InGamePlayer1ControllerButtonR,
-	CustomElement.InGamePlayer2ControllerButtonL, CustomElement.InGamePlayer2ControllerButtonR,
 	// Legacy duplicates of CurrentSetGameRecentPlayerNScore (4200/4201) — still render, hidden from the picker.
 	CustomElement.MatchPlayer1Score, CustomElement.MatchPlayer2Score,
 	// Nothing draws the wall techs.
@@ -199,9 +195,9 @@ ignored. Percent value elements (ids 1001-1006) are text whose color interpolate
 ## How an element sits on the page
 Every element lives in one cell of a square (1:1) CSS grid. The element fills its grid box.
 - **Text & images** scale to fill the box on whichever axis is limiting, then align inside it.
-  Alignment is \`data.class.alignment\` — a flex utility class (default \`justify-center\`; also
-  \`justify-start\`/\`justify-end\` horizontal, and vertical via \`items-start\`/\`items-center\`/\`items-end\`).
-- **Images** honor \`data.image.objectFit\` (\`contain\` = fit whole image inside box, default; a Character starts with \`crop\`, see "Character images";
+  Alignment is \`payload.class.alignment\`: \`justify-start\` (left), \`justify-center\` (the default) or \`justify-end\` (right);
+  up and down with \`items-start\`/\`items-center\`/\`items-end\` after it.
+- **Images** honor \`payload.image.objectFit\` (\`contain\` = fit whole image inside box, default; a Character starts with \`crop\`, see "Character images";
   \`cover\` = fill box, crop overflow).
 - **Text width:** make the grid box wide enough for the longest expected string. Text is sized to
   the box, so if the box only fits the current value the text will visibly resize as the value's
@@ -216,16 +212,17 @@ aspect ratio (it stretches to the overlay), so y never exceeds 288. Bottom-left 
 {x:8,y:168,w:112,h:112}, bottom-right ≈ {x:392,y:168,w:112,h:112}, top-left ≈ {x:8,y:8,...},
 top-right ≈ {x:392,y:8,...}. Only ask if the request is genuinely ambiguous beyond left/right/corner.
 
-## Payload shape (data)
-Pass a partial payload to add_overlay_element / update_overlay_element; omitted fields use defaults.
+## Payload shape
+Pass a partial payload to add_overlay_element / update_overlay_element; omitted fields use defaults. Some elements have more
+than these (\`assetPack\`, \`url\`, \`playerSlot\`…), named with them below. A field, condition or trigger that doesn't exist is refused, with the nearest one.
 - \`string\`: text content (for text elements).
 - \`description\`: YOUR note on this element (hidden from the user, only you write it): what it shows and why it is
-  there, e.g. "P1 stock icons; hidden on the last stock because the big counter takes over". Set it when you add or
-  change an element; list_elements returns it as aiNote.
-- \`css\`: { background, color, borderTop/Right/Bottom/Left (rem), borderColor, opacity (0-1),
+  there, e.g. "P1 stock icons; hidden on the last stock because the big counter takes over". Give it to what you
+  build; list_elements returns it as aiNote.
+- \`css\`: { background, color, borderTop/Right/Bottom/Left (how thick: "0.15rem solid"), borderColor, opacity (0-1),
   fill, fillOpacity, stroke, strokeWidth (SVG/controller elements), customParent/customBox/customText/customImage
   (raw CSS strings applied to those DOM layers when advancedStyling is on) }.
-- \`class\`: { alignment, rounded }.
+- \`class\`: { alignment (see above), rounded: "" (square) | "rounded-sm" | "rounded-md" | "rounded-lg" | "rounded-full" }.
 - \`transform\`: { rotate (deg), scale ("x, y"), translate {x,y} } — use to rotate/flip/nudge.
 - \`shadow\`: { x, y, spread, color } (box shadow). \`textStroke\`: { size, color }.
 - \`letterSpacing\` (texts and percents): the gap between letters in percent of their size, -50 to 200. -8 to -12 = tight like Ultimate's percent,
@@ -242,11 +239,11 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 - \`advancedStyling\`: true to enable the raw custom* CSS fields.
 - \`animationTrigger\` and \`visibility\`: see list_overlay_conditions / list_overlay_animations.
 
-## Animations (data.animationTrigger & data.visibility)
+## Animations (payload.animationTrigger & payload.visibility)
 Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\`.
 - **visibility**: element shows only while its conditions hold; plays \`in\` when it appears and
-  \`out\` when it hides. \`selectedOptions\` is an ARRAY of objects mapping a VisibilityOption label →
-  toggle (0 Disabled / 1 must-be-true / 2 must-be-false).
+  \`out\` when it hides. \`selectedOptions\` is an ARRAY of objects, the name of a condition →
+  1 (it must hold) / 2 (it must not hold) / 0 (off).
 - **animationTrigger** (= animation 1): replays \`in\` (then \`out\`) whenever one of its triggers fires.
   Two kinds of trigger, combine freely (any one fires it):
   - \`elementTriggers\`: \`[{ source, when }]\` — replays when an element of the SAME scene changes what it
@@ -256,13 +253,13 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
     animations / visibility conditions handle appearing). The Media / Highlight Replay elements fire when their key gets new
     media, not on every clip. This covers EVERY element (win chance, fight/edge stats, video, characters…).
     New elements get \`[{source:"self", when:"change"}]\` by default (does nothing while in/out are "none").
-  - \`selectedOptions\`: OBJECT mapping a named AnimationTrigger label → boolean, for game EVENTS that are
+  - \`selectedOptions\`: OBJECT, the name of a trigger → boolean, for game EVENTS that are
     not a shown value — e.g. "Player1 Percent Increase" to shake a character render on damage, stock loss,
-    countdown, technique, stage struck. Legacy "value changed" labels (not listed by
+    countdown, technique, stage struck. Legacy "value changed" names (not listed by
     list_overlay_conditions) still work in old overlays but are hidden in the editor — use an element trigger instead.
 - **extraAnimationTriggers**: optional array of more \`{ in, out, selectedOptions, elementTriggers }\` on the
   same element (animation 2, 3…), each with its own animation and triggers, nested so they can play at
-  once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (named label or
+  once (e.g. a pop on "self increase" + a shake on another element's change). A trigger (a name or
   source+when) belongs to ONE animation of an element — never repeat it across its animations.
 - An animation whose in and out are both "none" never replays.
 - **Froggi's standard, from its own overlays** (a new element has the first two by itself; keep them unless the user wants something else):
@@ -276,7 +273,7 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
   the change, e.g. elementTriggers [{source:"self", when:"change"}] on a percent / score / rating element.
 - AnimationSettings = { type: Animation, options: { delay, duration, easing, start, x, y } }.
   Only fly MOVES an element (from x/y): "slide in from above" is a fly with a negative y. slide unfolds it from its top edge and takes no x/y.
-  duration/delay in ms.
+  duration/delay in ms; one you switch on without them starts at once and takes 250.
 
 ## Player percent — which element to use
 There are two families of in-game percent element:
@@ -305,7 +302,7 @@ InGamePlayer1Character (6225), InGamePlayer2Character (6235), InGameCurrentPlaye
 payload \`assetPack\` = a pack id from list_asset_packs: "builtin-stock" (default, stock icons),
 "builtin-portrait", "builtin-render-left", "builtin-render-right", or a user's custom pack (their own
 art per character + skin). The image follows the player's character AND skin automatically.
-\`data.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
+\`payload.image.objectFit\` "crop" = close-up: head and shoulders, the head at the top and every character
 equally big; use it for renders on player plates (a wide box shows more at the sides, a tall one more
 of the body, or a small character larger; make it at least 0.55 times as wide as high). That is the standard, also when you leave it out. "contain" = the whole body, feet and all: only when they ask for it.
 What they are like: list_asset_packs shows every pack both ways. In somebody's drawing a head on shoulders means "crop", a figure with legs "contain". The user moves a frame under Asset packs, you suggest
@@ -327,14 +324,13 @@ element PER stock, laid left→right. Gate each on that stock number via visibil
 **Percent** — just below each player's stock row (demo: P1 x=113, P2 x=285, y=229, 92×36). Default to the
 pre-animated Custom variant (see above). Reads 0 when that player is dead.
 
-**Separate layers** — new scenes have ONE layer; add more with add_overlay_layer. Layer 0 is drawn
-ON TOP; higher indexes are further behind (backgrounds/panels → higher index than the text over them).
-Group by kind, split by proximity: all stock icons can share one layer, percentages go on another;
-HUD elements can share a layer, but elements close together (touching / nearly overlapping) go on
-different layers. Elements that overlap can NOT share a layer — Froggi refuses the write (the error names the
-pair); a panel behind text goes on its own layer. Separate layers also animate
-independently (stock-loss vs percent punch). Name every layer you add (add_overlay_layer titles, or
-rename_overlay_layer) after what it holds — the user sees those names in the Layers panel.
+**Layers** — new scenes have ONE layer, and that is often enough. Layer 0 is drawn ON TOP; higher numbers are
+further behind. Elements on one layer can't overlap: one you add or move onto another goes to a free layer by itself
+(a plate that is bigger goes behind, everything else in front), and the answer says which. So place things where they
+belong and don't make layers first. What belongs together can share a layer: move_overlay_layer then moves it all in one
+call. At the end tidy_overlay_layers joins what need not be apart, and rename_overlay_layer names what is left
+("Timer", "Player 1 panel") with a note on what it is for (the person can read it in the layer's menu). The layers come in one after the other when the scene
+comes in (animation.layerRenderDelay).
 
 **Minigames in an overlay** (Bingo, Iron Man, a friend's live game) and **stage striking and tournament overlays** have a chapter
 each: call this tool again with \`about\` "minigames" or "striking" before you build one.
@@ -345,7 +341,7 @@ center crops of the 16:9 references). Ask which HUD placement they use if unsure
 centered-HUD gecko code). Use the regions to ADD elements in the free space around the game HUD, or to
 REPLACE it with a custom HUD by placing stock/percent/timer elements on those exact regions. Preview
 in-game work over the matching screenshot: show_overlay_preview background=<reference id> (use
-"melee-4x3-no-hud" for a 4:3 game in the middle of a stream and for a replacement HUD). The editor has the same screenshots under
+"melee-4x3-no-hud" for a 4:3 game in the middle of a stream and for a replacement HUD, "melee-4x3-right-no-hud" for one wide column at the left). The editor has the same screenshots under
 "Background" below the canvas. After adding animations, call test_overlay_animation so the user
 sees them play in the preview.
 
@@ -425,12 +421,16 @@ holds, throws and does (blaster, boomerang, bolts, flames, shine) is in that pla
 in teams the team's. What nobody owns is grey. Payload \`{"effectColors":"own"}\` draws it in its own colors instead (fire
 orange, bolts yellow; the explosion when somebody dies stays in their color), \`"player"\` = back to the default. In the editor: Content, "Items and effects".
 
-**Visibility logic** — \`data.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
+**Visibility logic** — \`payload.visibility.selectedOptions\` is a LIST OF GROUPS. The element is visible
 when EVERY group matches; a group matches when ANY of its entries holds (1 = condition true, 2 =
 condition false, 0 = ignored). So: AND across groups, OR inside a group. Examples:
 - "while Player 1 or Player 2 is dead": one group {Player 1 Alive:2, Player 2 Alive:2}
 - "while the game runs AND player 2 has ≥ 3 stocks": groups [{Game Running:1}, {Player 2 Stock 3:1}]
 list_elements shows each element's groups as visibleWhen.
+The person's own values (Stream, Automation, Values; flows write them) can be an entry too: "{{shared.Name}} <check> <text>",
+checks ==, !=, contains, starts with, >, >=, <, <=, and "is empty" without a text. {"{{shared.Season_wins}} >= 10": 1},
+{"{{shared.Event}} is empty": 2}. Also {{state.me.winStreak}} and the other ready-made ones; the text can hold {{keys}}. Text ignores
+upper and lower case. This is how a flow shows and hides an element: it saves a value, the element asks for it.
 
 **Stock-loss display (Ultimate-style)** — both players' stocks shown big mid-screen while someone is
 respawning: a centered row of stock icons where each icon has groups [{Player N Stock K:1},
@@ -504,15 +504,22 @@ The reasons, and how to go through the choices with somebody: explain_topic "des
 update_overlay_settings aspectRatio {width,height} (e.g. 19:9). The grid stays 512×288 for every ratio —
 horizontal, 4:3 or vertical — and stretches with it (on a vertical overlay each column is very narrow
 and each row tall), so element proportions change with the ratio: check them in show_overlay_preview.
-Start from the use: (a) REPLACE the game HUD — injected into Dolphin or over the game in OBS, with
-Melee's HUD hidden by a gecko code (rebuild percent, stocks, timer, callouts); (b) ADD around the game
-HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (c) full-screen scenes
-(Menu, Post game, Post set, Stage striking) where nothing is being played.
+**Melee's own HUD is there:** its percents, stocks and timer. Build around it, never on it and never a second time, and don't
+ask about it. Only when they want a HUD of their own do you build those too. So, from the use: (a) ADD around the game HUD, the
+normal case (get_game_hud_reference has its places, keep off them); (b) REPLACE it when they ask for that, injected into Dolphin
+or over the game in OBS (rebuild percent, stocks, timer, callouts), and say that Melee's own has to be hidden by a gecko code;
+(c) full-screen scenes (Menu, Post game, Post set, Stage striking) where nothing is being played.
 - **The game is 4:3 or 73:60.** That is Melee's own picture and what most tournaments show, so a stream overlay is 16:9 with the
   game in the middle at full height: x 64–448 (4:3) or 81–431 (73:60). The columns beside it, x 0–64 and 448–512, are free in
   both: names, score, characters, cameras, chat go THERE, nothing important on the game. Build for that unless they say they play
-  widescreen (16:9), where only the edges are free. Doubles needs one wide column: put the game on the right (x 128–512 in 4:3,
-  162–512 in 73:60). In OBS the game source must stand in the same place. The demos "Score", "Tournament" and "Doubles" are built so.
+  widescreen (16:9), where only the edges are free. In OBS the game source must stand in the same place. The demos "Score" and
+  "Tournament" are built so.
+- **A webcam, or doubles, needs one wide column:** the game goes to the right edge. As [x, y, w, h]:
+  - 4:3: game [128, 0, 384, 288], webcam [0, 0, 128, 72], Player 1's name [14, 84, 74, 18] and score [92, 84, 22, 18].
+  - 73:60: game [162, 0, 350, 288], webcam [0, 0, 162, 91], Player 1's name [14, 103, 108, 18] and score [126, 103, 22, 18].
+  Player 2 the same, 26 lower. Under them is room for more: stocks, rank, the event, chat. The webcam is a source of theirs in OBS:
+  leave its place free or draw a thin frame around it. Look at it with background "melee-4x3-right-no-hud" ("melee-4x3-left-no-hud"
+  = the game on the left, all of it mirrored). The demo "Doubles" is built so, for both shapes.
 - **Keep gameplay clear.** Over the game only the edges are yours: a bottom band (y ≳ 200 of 288) for
   player panels, the top corners for timer / radar / score. Nothing large in the middle except
   short-lived callouts (READY, GO, GAME, stock-loss display) that hide again by condition.
@@ -541,9 +548,9 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   bottom (stocks above percent over the series emblem), no radar, READY → GO!. Ultimate: timer
   top-right, centered bottom panels (portrait + big percent with one decimal, name plate, stock heads
   below), side-aware radar, big mid-screen stocks after a KO. Details: get_game_hud_reference (hudGuide).
-- **Check it.** measure_overlay gives the real boxes of what is drawn, uneven gaps, what is off the middle, cut off or on
-  top of something, and with animations: true how each element comes and goes. Fix that first. Then look at
-  capture_overlay_screenshot, and show it: show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud").
+- **Check it.** Where the boxes stand you hear with every add, move and update. Once all is there, look at
+  capture_overlay_screenshot: it also says what is cut off, empty or on top of something. Put that right in one go and look
+  once more. measure_overlay has the same in numbers, and with animations: true how each element comes and goes. Then show it: show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud").
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
 A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic. Everything lies between
@@ -580,8 +587,10 @@ Live game input, else Froggi's memory read (menus).
 **Elements.** Per player there's Player1 (3120-…), Player2, and CurrentPlayer variants. Current player:
 A 3100, B 3101, X 3102, Y 3103, DPad 3104, main analog stick 3160, C-stick 3161, Z 3108, Analog trigger
 L 3150 / R 3151. (Player1: A/B/X/Y 3120-3123, Z 3124, DPad 3128, sticks 3160.., Analog L/R 3152/3153.)
-There is no Start-button element. For L/R ALWAYS use the Analog trigger elements (a fill bar — full on
-the click) — the digital ControllerButtonL/R are hidden from the catalog.
+There is no Start-button element. L and R come twice: the Analog trigger (a bar, how far it is pressed, full on
+the click) and ControllerButtonL/R (Current player 3109/3110; lights up only at the digital click, for people who
+watch it, e.g. to see a wavedash or a hard shield). Its \`controller.shape\`: "circle" (like A and B, the start in a new element)
+or "shoulder" (older ones without it). Take the Analog ones unless the user asks for the click.
 
 **Look (SVG, ControllerGraphic).** \`payload.controller\` = {outline, outlinePressed, fill, fillPressed,
 width} — colors #rrggbbaa per state: lines in outline/outlinePressed, the body in fill/fillPressed;
@@ -684,14 +693,21 @@ const OPTIONS: [has: (id: number) => boolean, Record<string, string>][] = [
 	[(id) => STAGE_BEHIND.has(id), { stageBehind: 'true: the picture of the stage behind it. false: only the lines, see-through, for one that lies on the game' }],
 	[(id) => id === CustomElement.CustomBoxIframe, { url: 'the page', zoom: 'how large the page is drawn, in percent' }],
 	[(id) => id === CustomElement.StrikeRpsPlayer1Icon || id === CustomElement.StrikeRpsPlayer2Icon, { rpsIconStyle: '"outline" or "color"' }],
-	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: left, center or right', textStroke: '{ size, color }: a dark edge keeps text readable on the game', letterSpacing: 'percent of the letters: -10 = tight, 20 = airy', capitals: 'true = all in capitals' }],
+	[(id) => getElementKind(id) === 'text', { 'class.alignment': 'where the text stands in its box: "justify-start" (left), "justify-center" or "justify-end" (right). A percent has percent.align for it', textStroke: '{ size, color }: a dark edge keeps text readable on the game', letterSpacing: 'percent of the letters: -10 = tight, 20 = airy', capitals: 'true = all in capitals' }],
 ];
+
+/** One whole payload to start from: a number that shows while the game runs, and pops each time it goes up or Player 1 loses a stock. */
+const play = (type: Animation, duration: number, more = {}) => ({ type, options: { delay: 0, duration, easing: 'cubicOut', start: 0, x: 0, y: 0, ...more } });
+const ANIMATION_EXAMPLE = {
+	visibility: { in: play(Animation.Fade, 150), out: play(Animation.Fade, 150), selectedOptions: [{ [VisibilityOption.InGameRunning]: VisibilityToggle.True }] },
+	animationTrigger: { in: play(Animation.Scale, 250, { start: 1.3 }), out: play(Animation.None, 0), elementTriggers: [{ source: 'self', when: 'increase' }], selectedOptions: { [AnimationTrigger.InGamePlayer1StockLost]: true } },
+};
 
 export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'describe_element_options',
 		{
-			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before building or editing an overlay. Includes current default payload values. Minigames, and stage striking with tournaments, have a chapter each: about.',
+			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before you build an overlay, not for a small change. Includes current default payload values. Minigames, and stage striking with tournaments, have a chapter each: about.',
 			inputSchema: { about: z.enum(Object.keys(CHAPTERS) as [keyof typeof CHAPTERS, ...(keyof typeof CHAPTERS)[]]).optional().describe('Only this chapter, which the guide leaves out') },
 		},
 		async ({ about }) => text(about ? CHAPTERS[about] :
@@ -724,7 +740,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_overlay_animations',
 		{
-			description: 'Available animation types (data.animationTrigger / data.visibility .in/.out .type) and the AnimationSettings options schema.',
+			description: 'Animation types for payload.visibility (how an element comes and goes) and payload.animationTrigger (what it does when something happens), their options, and one complete example payload to change and send.',
 			inputSchema: {},
 		},
 		async () => text({
@@ -737,7 +753,8 @@ export function registerOverlaySchemaTools(server: McpServer) {
 				[Animation.FlyRandom]: 'Damage — a randomized fly that looks like the element getting knocked by a hit. Use this for damage/stock-loss effects.',
 			},
 			usesXY: [Animation.Fly, Animation.FlyRandom],
-			options: { delay: 'ms before start', duration: 'ms', easing: 'CSS/svelte easing name, e.g. cubicOut', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
+			options: { delay: 'ms before start', duration: 'ms', easing: 'a name of Svelte, not of CSS: linear, cubicOut, backOut, elasticOut…', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
+			example: ANIMATION_EXAMPLE,
 			note: 'in plays on appear/trigger, out on hide. Set on both visibility (condition-gated) and animationTrigger (event-gated). "fly random" is shown in the app as "Damage".',
 		}),
 	);
@@ -745,7 +762,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'list_overlay_conditions',
 		{
-			description: 'Condition options for showing elements and triggering animations, in two steps to keep answers small: without `group`/`search` it returns the encodings + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the names: save `name`, and tell the user `onScreen`, which is what the editor calls it. kind="visibility" → VisibilityOption labels (element visible only while conditions hold; encoded as an array of {label: 0 Disabled|1 True|2 False} in data.visibility.selectedOptions). kind="trigger" → AnimationTrigger labels (replay animation on event; encoded as {label: boolean} in data.animationTrigger.selectedOptions) + the element-trigger encoding. Omit kind for both.',
+			description: 'Conditions for showing elements and events that play an animation, in two steps to keep answers small: without `group`/`search` it returns how they are written + the groups with counts; then pass `group` (a group name from that list) or `search` (a word, e.g. "stock", "Iron Man") for the names: save `name`, and tell the user `onScreen`, which is what the editor calls it. kind="visibility" → conditions (the element shows only while they hold: payload.visibility.selectedOptions, a list of {name: 1 = must hold | 2 = must not hold | 0 = off}). kind="trigger" → game events (they replay the animation: payload.animationTrigger.selectedOptions, {name: true}) + how to react to another element. Omit kind for both.',
 			inputSchema: {
 				kind: z.enum(['visibility', 'trigger']).optional(),
 				group: z.string().optional(),
@@ -753,15 +770,15 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			},
 		},
 		async ({ kind, group, search }) => {
-			const pick = (labels: string[]) => {
+			const pick = (names: string[]) => {
 				if (!group && !search) {
 					const groups: Record<string, number> = {};
-					for (const l of labels) groups[conditionGroup(l)] = (groups[conditionGroup(l)] ?? 0) + 1;
+					for (const name of names) groups[conditionGroup(name)] = (groups[conditionGroup(name)] ?? 0) + 1;
 					return { groups };
 				}
 				const q = search?.toLowerCase();
 				return {
-					options: labels
+					options: names
 						.map((name) => ({ name, onScreen: optionLabel(name) }))
 						.filter(({ name, onScreen }) => (!group || conditionGroup(name).toLowerCase() === group.toLowerCase()) && (!q || `${name} ${onScreen}`.toLowerCase().includes(q))),
 				};
@@ -770,16 +787,18 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			if (kind !== 'trigger') {
 				out.visibility = {
 					toggle: { Disabled: VisibilityToggle.Disabled, True: VisibilityToggle.True, False: VisibilityToggle.False },
-					encoding: 'data.visibility.selectedOptions = [ { "<label>": 1 }, ... ]',
-					...pick(Object.values(VisibilityOption)),
+					encoding: 'payload.visibility.selectedOptions = [ { "<name>": 1 }, ... ]: each in its own {} = all must hold, several in one {} = one of them is enough',
+					hide: 'To hide something while X holds: {"X": 2}, and it shows in every other case. Never another one with 1 instead: "Unranked" with 1 to hide it in ranked games hides it in direct games too.',
+					values: 'Also "{{shared.Name}} <check> <text>" as the name, for a value of the person or a ready-made one: checks ==, !=, contains, starts with, >, >=, <, <=, is empty. {"{{shared.Season_wins}} >= 10": 1}. Their names: list_values',
+					...pick(CONDITIONS),
 				};
 			}
 			if (kind !== 'visibility') {
 				out.trigger = {
-					encoding: 'data.animationTrigger.selectedOptions = { "<label>": true }',
-					...pick(Object.values(AnimationTrigger).filter((t) => !LEGACY_TRIGGERS.has(t))),
-					legacyNote: 'Legacy "value changed" triggers (still work, hidden in the editor) are not listed. For a new overlay use data.animationTrigger.elementTriggers [{source: "self" | <item id>, when: "change" | "increase" | "decrease"}] instead.',
-					elementTriggers: 'data.animationTrigger.elementTriggers = [{ "source": "self", "when": "change" }] — see describe_element_options (section Animations).',
+					encoding: 'payload.animationTrigger.selectedOptions = { "<name>": true }',
+					...pick(TRIGGERS.filter((t) => !LEGACY_TRIGGERS.has(t))),
+					legacyNote: 'Legacy "value changed" triggers (still work, hidden in the editor) are not listed. For a new overlay use payload.animationTrigger.elementTriggers [{source: "self" | <item id>, when: "change" | "increase" | "decrease"}] instead.',
+					elementTriggers: 'payload.animationTrigger.elementTriggers = [{ "source": "self", "when": "change" }] — see describe_element_options (section Animations).',
 				};
 			}
 			return text(out);

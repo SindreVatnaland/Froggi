@@ -19,7 +19,7 @@
 	import { cloneDeep, pick } from 'lodash';
 	import { onDestroy } from 'svelte';
 	import Part from './Part.svelte';
-	import { changeScene } from './OverlayHandler.svelte';
+	import { changeScene, sendScene } from './OverlayHandler.svelte';
 	import { panelDraft, saveNow } from './panelDraft';
 	import { watch } from '$lib/utils/watch.svelte';
 
@@ -40,11 +40,11 @@
 		changeScene(overlayId, live, () => $state.snapshot(scene));
 		return scene;
 	};
-	const send = () => $electronEmitter.emit('SceneUpdate', overlayId, live, $overlays[overlayId][live]);
+	const send = () => sendScene(overlayId, live);
 	const load = () => {
 		scene = cloneDeep(own($overlays[overlayId][live]));
 	};
-	const draft = panelDraft(put, send, load);
+	const draft = panelDraft(put, send, load, false, (both) => (scene = cloneDeep(both) as typeof scene));
 	onDestroy(saveNow);
 
 	let others = $derived(Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active));

@@ -15,7 +15,7 @@ import { getGameMode, getWinnerSide } from '../../frontend/src/lib/utils/gamePre
 import { orderTeams, type TeamsPlayer } from '../../frontend/src/lib/utils/teams';
 import { sidesOf, turnNamed } from '../../frontend/src/lib/utils/sides';
 import { isLabel, sidesFit } from '../../frontend/src/lib/utils/strikeSides';
-import { plainTag } from '../../frontend/src/lib/utils/startgg';
+import { plainCode, plainTag } from '../../frontend/src/lib/utils/startgg';
 import type { GameStartType, PlayerType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { MessageHandler } from './messageHandler';
 import { StartggService } from './startggService';
@@ -86,7 +86,7 @@ export function setSlotResult(game: GameStats, games: GameStats[] = [game]): { w
 	const winner = getWinnerSide(game, games);
 	const left = (p: PlayerType | undefined) => (p && game.lastFrame?.players?.[p.playerIndex]?.post?.stocksRemaining) || 0;
 	const stocks: [number, number] = [left(slots[0]) + left(slots[2]), left(slots[1]) + left(slots[3])];
-	const shown = winner !== undefined && !game.resultOverride && (!game.isMock || stocks[winner] > 1) && stocks[winner] > stocks[winner === 0 ? 1 : 0];
+	const shown = winner !== undefined && (!game.resultOverride || !!game.resultOverride.quit) && (!game.isMock || stocks[winner] > 1) && stocks[winner] > stocks[winner === 0 ? 1 : 0];
 	return { winner, chars: slots.map((p) => p?.characterId ?? null), ...(shown ? { stocks } : {}) };
 }
 
@@ -95,7 +95,7 @@ const recordsOf = (games: GameStats[]): GameRecord[] =>
 	games.flatMap((game) => {
 		const { winner, chars, stocks } = setSlotResult(game, games);
 		if (winner === undefined) return []; // a tie, a warm-up, or the host said so
-		const byName = game.isMock ? 'game' : game.resultOverride ? 'winner' : null;
+		const byName = game.isMock ? 'game' : game.resultOverride && !game.resultOverride.quit ? 'winner' : null;
 		return [{
 			stageId: game.settings?.stageId ?? -1,
 			winner: winner === 0 ? 1 : 2,
@@ -759,7 +759,8 @@ export class ElectronSetService {
 	}
 
 	/** The set runs, and this game is one of it: the same players, never ranked or unranked, no replay, and not while a match of
-	 *  Bingo or Iron Man is on stream (two at this computer play that offline). */
+	 *  Bingo or Iron Man is on stream (two at this computer play that offline). A broadcast can be anybody's: before the first game
+	 *  start.gg's codes say whose it is, when it has any. */
 	isPlaying(settings: GameStartType | GameStartTypeExtended): boolean {
 		const { phase, setPlayers, ruleset } = this.state;
 		if (phase === 'lobby' || phase === 'setComplete' || (settings as GameStartTypeExtended).isReplay || this.storeLiveStats.getMatch()) return false;
@@ -767,6 +768,8 @@ export class ElectronSetService {
 		const mode = getGameMode(settings);
 		if (mode === 'ranked' || mode === 'unranked') return false;
 		const players = (settings.players ?? []).filter((p) => p);
+		const codes = (settings as GameStartTypeExtended).isBroadcast && !setPlayers?.length ? this.startgg.codesOfSet() : [];
+		if (codes.length && !players.some((p) => codes.includes(plainCode(p.connectCode)))) return false;
 		return !setPlayers?.length || players.every((p) => setPlayers.some((known) => known.connectCode === p.connectCode));
 	}
 

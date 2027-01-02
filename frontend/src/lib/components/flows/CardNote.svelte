@@ -32,7 +32,7 @@
 	);
 </script>
 
-<div class="says" class:bad={now.state === 'failed'} class:good={now.state === 'yes' || (now.state === 'done' && node.kind !== 'trigger')}>
+<div class="says on-canvas" class:bad={now.state === 'failed'} class:good={now.state === 'yes' || (now.state === 'done' && node.kind !== 'trigger')}>
 	{#if now.state === 'waits'}
 		<span>Goes on in {timeText(Math.max(0, Math.ceil(((now.until ?? 0) - time) / 1000)) * 1000).replace(/^under.*/, '0 s')}</span>
 		{#if isTest}<button class="btn nodrag nopan" onclick={(e) => (e.stopPropagation(), go(node.id))}>Go on now</button>{/if}
@@ -46,11 +46,11 @@
 </div>
 
 <style>
-	.says { position: absolute; top: calc(100% + 0.3rem); left: 0; z-index: 1; display: grid; justify-items: start; gap: 0.15rem; max-width: 15rem; padding: 0.1rem 0.3rem; border-radius: 0.25rem; background: var(--tint-color); color: var(--secondary-color); font-size: 0.75rem; line-height: 1.35; cursor: default; }
+	.says { position: absolute; top: calc(100% + 0.3rem); left: 0; z-index: 1; display: grid; justify-items: start; gap: 0.15rem; max-width: 15rem; padding: 0.1rem 0.3rem; color: var(--secondary-color); font-size: 0.75rem; line-height: 1.35; cursor: default; }
 	.says:empty { display: none; }
 	.says > span:first-child { color: var(--muted-color); }
 	.good b { color: var(--success-ink); }
 	.bad b { color: var(--danger-ink); }
 	.says .detail, .says > .detail:first-child { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; color: var(--secondary-color); white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
-	.btn { margin-top: 0.2rem; }
+	.btn { margin-top: 0.2rem; -webkit-text-stroke: 0; }
 </style>

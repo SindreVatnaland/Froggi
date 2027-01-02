@@ -1,7 +1,7 @@
 import { BrowserWindow, type NativeImage } from 'electron';
 import { BACKEND_PORT, COL, ROW } from '../../frontend/src/lib/models/const';
 import type { AspectRatio } from '../../frontend/src/lib/models/types/overlay';
-import { inkOf, trimmed, type Drawn, type Way } from './overlayMeasure';
+import { inkOf, solidIn, trimmed, type Drawn, type Way } from './overlayMeasure';
 
 const MAX_WAIT_MS = 15000; // a cold dev server can take a while; normally ~2 s
 /** Something still comes in or loads. What moves for 5 s or more belongs to the look (not counted: how long it waits first). */
@@ -157,7 +157,9 @@ export const measureOverlay = (page: string, ratio: AspectRatio | undefined, pla
 				await wait(15);
 			}
 			const { width, height } = image.getSize();
-			item.ink = inkOf(image.toBitmap(), width, height);
+			const pixels = image.toBitmap();
+			item.ink = inkOf(pixels, width, height);
+			item.solid = !!item.ink && solidIn(pixels, width, height, item.ink);
 		}
 		const ways = play ? ((await run(PLAY)) as Way[]).flatMap((w) => trimmed(w) ?? []) : undefined;
 		return { drawn, ways };

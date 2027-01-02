@@ -97,7 +97,7 @@ export const withSides = <G extends Game>(games: G[]): G[] =>
 
 /** The people changed sides: what the host said by name goes with them (games added by hand, results they set). */
 export const turnNamed = (games: GameStats[]): GameStats[] =>
-	games.map((game) => ({ ...game, sides: game.isMock ? turned(game.sides) : game.sides, resultOverride: otherWinner(game.resultOverride) }));
+	games.map((game) => ({ ...game, sides: game.isMock ? turned(game.sides) : game.sides, resultOverride: game.resultOverride?.quit ? game.resultOverride : otherWinner(game.resultOverride) }));
 
 export const otherWinner = (result: GameStats['resultOverride']): GameStats['resultOverride'] =>
 	result && result.winnerSlot !== null ? { ...result, winnerSlot: result.winnerSlot === 0 ? 1 : 0 } : result;

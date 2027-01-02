@@ -288,6 +288,7 @@
 			if (!keys.length) return;
 			filled = { by, before: { ...Object.fromEntries(keys.map((key) => [key, now[key]])), ...filled?.before } };
 			Object.assign(editingProfile, changes);
+			before = [...before, ...storedWebhook($state.snapshot(editingProfile) as WebhookProfile)]; // "Save" doesn't allow what an AI put there
 		};
 		emitter.on('WebhookFilled', fromAi);
 		return () => {
@@ -379,7 +380,7 @@
 			<div class="part">
 				<span class="note">URL</span>
 				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} {names} unknownNote="Webhooks only fill in secrets. For values of the game, make a flow." placeholder="https://example.com/webhook" />
-				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret…</button>
+				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret</button>
 			</div>
 
 			<div class="part">

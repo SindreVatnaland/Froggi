@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 import path from 'path';
 import type { ChatEffort, ChatModel, ChatUsage } from '../../../frontend/src/lib/models/types/chat';
-import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
+import { chatInstructions, FROGGI_MCP_URL, kindOf, TOKEN_VARIABLE, tokensUsed, TOOL_MINUTES, wordsIn, type ChatAccess, type ChatEngine, type ChatEvent, type ChatQuestion } from './engine';
 import { askProgram, cleanEnvironment, emptyFolder, findProgram, keepFile, output, signInWith, type Program } from './program';
 
 /**
@@ -45,7 +45,7 @@ export const claudeArguments = ({ conversation, model, effort, key, rules, web }
 	'--tools', web ? SEARCH_TOOL : '',
 	'--strict-mcp-config', ...(rules ? [] : ['--mcp-config', files.mcp]),
 	'--setting-sources', '',
-	'--settings', '{"permissions":{"deny":["Read"]}}', // the same for versions before 2.1.299
+	'--settings', '{"permissions":{"deny":["Read"]},"showThinkingSummaries":true}', // Read: the same for versions before 2.1.299. Its thoughts stand in the chat
 	'--permission-mode', 'dontAsk', ...(web ? ['--allowedTools', SEARCH_TOOL] : rules ? [] : ['--allowedTools', `${FROGGI_TOOL}*`]),
 	'--disable-slash-commands', '--no-chrome',
 	'--system-prompt-file', files.instructions,
@@ -112,6 +112,8 @@ export function readClaude(line: string, web = false): ChatEvent[] {
 		case 'result': {
 			const stopped = String(message.terminal_reason ?? '').startsWith('aborted');
 			const events: ChatEvent[] = typeof message.total_cost_usd === 'number' ? [{ type: 'cost', dollars: message.total_cost_usd }] : [];
+			const { usage } = message;
+			events.push(...tokensUsed([usage?.input_tokens, usage?.cache_creation_input_tokens, usage?.cache_read_input_tokens], usage?.output_tokens));
 			if (message.is_error && !stopped) events.push({ type: 'error', text: String(message.result ?? message.errors?.[0] ?? 'Claude stopped with an error.') });
 			return events;
 		}

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { isCrash } from '$lib/utils/loadAgain';
 	import { initElectronEvents, initWebSocket } from '$lib/utils/initEventListener.svelte';
 	import { isBrowser, isElectron } from '$lib/utils/store.svelte';
 	import { getElectronEmitter } from '$lib/utils/fetchSubscriptions.svelte';
@@ -43,7 +44,7 @@
 		};
 
 		window.addEventListener('error', (e) => {
-			send(
+			if (isCrash(e)) send(
 				'error',
 				e.message || e.error?.message,
 				e.error?.stack,

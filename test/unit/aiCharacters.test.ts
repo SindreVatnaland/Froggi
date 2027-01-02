@@ -12,11 +12,10 @@ import type { ElementPayload } from '../../frontend/src/lib/models/types/overlay
 import { getNewElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
 
 describe('a character an AI adds', () => {
-	let added: { payload: ElementPayload; layerIndex: number }[] = [];
-	let layers: { items: object[] }[] = [{ items: [] }];
-	const made: [count: number, at?: number][] = [];
+	let added: { id: string; elementId: number; position?: object; payload: ElementPayload; layerIndex: number }[] = [];
+	const layers: { items: object[] }[] = [{ items: [] }];
 	const add = async (...elements: object[]) => {
-		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: { layers } }), addLayersToScene: async (_id: string, _scene: string, count: number, at?: number) => void made.push([count, at]), addItemsToScene: async (_id: string, _scene: string, items: typeof added) => ((added = items), { addedIds: items.map(() => 'x'), scene: { layers: [{ items }] } }) } as never;
+		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: { layers } }), addItemsToScene: async (_id: string, _scene: string, items: typeof added) => ((added = items), { addedIds: items.map(({ id }) => id), scene: { layers: [{ items: items.map((item) => ({ ...item, data: item.payload, 512: item.position ?? big })) }] } }) } as never;
 		const server = new McpServer({ name: 'test', version: '0' }), client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
 		registerOverlayWriteTools(server);
 		await Promise.all([server.connect(a), client.connect(b)]);
@@ -43,28 +42,13 @@ describe('a character an AI adds', () => {
 		expect(note).toContain('the standard');
 	});
 
-	// "Froggi blocked the update because the new timer and rank icons overlap. Should I rearrange the HUD?" (ChatGPT, 2026-12-28)
-	it('what would overlap goes to another layer by itself: on top, or below when it is the bigger one', async () => {
-		const on = async (...boxes: [x: number, y: number, w: number, h: number][]) => {
-			layers = [{ items: [{ id: 'score', elementId: CustomElement.CustomString, 512: { x: 100, y: 10, w: 60, h: 20 } }] }];
-			made.length = 0;
-			const { note } = await add(...boxes.map(([x, y, w, h]) => ({ elementId: CustomElement.CustomString, position: { x, y, w, h } })));
-			return { at: added.map((item) => item.layerIndex), made: [...made], told: /another one/.test(note ?? '') };
-		};
-		expect(await on([300, 10, 60, 20])).toEqual({ at: [0], made: [], told: false });
-		expect(await on([110, 12, 20, 10])).toEqual({ at: [0], made: [[1, 0]], told: true }); // a new layer on top
-		expect(await on([90, 0, 200, 40])).toEqual({ at: [1], made: [[1, undefined]], told: true }); // a plate: a new layer below
-		expect(await on([300, 0, 100, 40], [310, 10, 20, 10], [350, 10, 20, 10])).toEqual({ at: [1, 0, 0], made: [[1, 0]], told: true }); // a plate and two texts on it share one new layer
-		layers = [{ items: [] }];
-	});
-
 	it('"cover" is what they take for zoomed in: on a character it becomes the close-up, also in a change', async () => {
 		expect((await add({ elementId: NOVA, position: big, payload: { image: { objectFit: 'cover' } } })).looks).toEqual([['builtin-render-left', 'crop']]);
 		// ChatGPT searched for "render" and took the one of the set's last game.
 		expect((await add({ elementId: CustomElement.CurrentSetGameRecentPlayer1Character, position: big, payload: { image: { objectFit: 'contain' } } })).looks[0][1]).toBe('crop');
 		let fit: unknown;
 		const scene = { layers: [{ items: [{ id: 'fox', elementId: NOVA, data: {}, 512: big }] }] };
-		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: scene }), updateItemInLayer: async (...[, , , , patch]: ElementPayload[]) => ((fit = patch.image?.objectFit), scene) } as never;
+		mcpContext.overlayStore = { getOverlayById: async () => ({ inGame: scene }), changeScene: async (_id: string, _scene: string, change: (s: typeof scene) => void) => (change(scene), (fit = (scene.layers[0].items[0].data as ElementPayload).image?.objectFit), scene) } as never;
 		const server = new McpServer({ name: 'test', version: '0' }), client = new Client({ name: 'test', version: '0' }), [a, b] = InMemoryTransport.createLinkedPair();
 		registerOverlayWriteTools(server);
 		await Promise.all([server.connect(a), client.connect(b)]);

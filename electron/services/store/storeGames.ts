@@ -7,6 +7,7 @@ import { MessageHandler } from '../messageHandler';
 import {
 	getGameScore,
 	hasGameBombRain,
+	quitResult,
 } from '../../../frontend/src/lib/utils/gamePredicates';
 import type { GameStartType } from '../../../frontend/src/lib/models/types/slippiTypes';
 import { decideSides, otherWinner, samePeople, turned, turnNamed, withSides } from '../../../frontend/src/lib/utils/sides';
@@ -218,7 +219,7 @@ export class ElectronGamesStore {
 		return decideSides(settings, [{ ...before, sides: crossed ? turned(before.sides) : before.sides }]).swapped !== !!this.getSides()?.swapped;
 	}
 
-	private async getGames(list: string): Promise<GameStats[]> {
+	async getGames(list: string): Promise<GameStats[]> {
 		return list ? withSides((await this.sqliteGame.getGamesById(list)) ?? []) : [];
 	}
 
@@ -358,7 +359,9 @@ export class ElectronGamesStore {
 	/** Host override of a game's result (winner side or null = doesn't count) with a note; null clears it. */
 	private setGameResult(games: GameStats[], list: string, index: number, override: GameStats['resultOverride']) {
 		if (!games[index]) return;
-		games[index].resultOverride = override ?? null;
+		const { ask, quit, was = quit ? 'quit' as const : ask } = games[index].resultOverride ?? {}; // cut short: what Slippi wrote is no result
+		const before = () => (was === 'quit' ? quitResult(games[index]) : was ? { winnerSlot: null, note: '', ask: was } : null);
+		games[index].resultOverride = override ? { ...override, ...(was && { was }) } : before();
 		return this.updateGames(list, games);
 	}
 
