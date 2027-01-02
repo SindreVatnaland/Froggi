@@ -3,15 +3,13 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import Modal from '$lib/components/modal/Modal.svelte';
 	import type { GameStats } from '$lib/models/types/slippiData';
-	import { currentPlayers, electronEmitter, recentGames, recentReplays, strikeState } from '$lib/utils/store.svelte';
+	import { electronEmitter, recentGames, recentReplays } from '$lib/utils/store.svelte';
 	import AddGameModal from './AddGameModal.svelte';
 	import GameStage from './GameStage.svelte';
 	import { gameKind, gameWinnerSlot } from '$lib/utils/gamePredicates';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
 	import { flip } from 'svelte/animate';
 	import { ArrowDown, ArrowUp } from 'lucide-svelte';
-	import { places, slide } from '$lib/utils/places.svelte';
-	import { canSwap, isLabel } from '$lib/utils/strikeSides';
 
 	interface Props {
 		open: boolean;
@@ -31,14 +29,6 @@
 
 	let games: GameStats[] = $derived($recentGames);
 	let score = $derived(games.at(-1)?.score ?? [0, 0]);
-	// Who plays what, beside the names: without names it is all that shows who sits where.
-	let picked = $derived($strikeState && $strikeState.phase !== 'lobby' && !$strikeState.elsewhere ? [$strikeState.characters.p1, $strikeState.characters.p2, $strikeState.partnerCharacters?.p1, $strikeState.partnerCharacters?.p2] : []);
-	let played = $derived([0, 1].map((side) => [side, side + 2].flatMap((i) => { // in doubles each team has a second one
-		const player = $currentPlayers?.[i], id = picked[i] ?? player?.characterId;
-		return id == null ? [] : [`${id}/${id === player?.characterId ? (player.characterColor ?? 0) : 0}`];
-	})));
-	const sides = places(() => names.map((name, side) => (isLabel(name) ? played[side].join() : name)));
-	const points = places(() => [score[0] ?? 0, score[1] ?? 0], sides.justNow); // else a game got another winner
 	const winnerOf = (i: number) => { const side = gameWinnerSlot(games, i); return side === undefined ? null : names[side]; };
 	/** One dialog at a time: a press in the next one would close this one anyway. */
 	const goTo = (dialog: () => void) => { open = false; dialog(); };
@@ -85,38 +75,34 @@
 
 		<div class="frame">
 			<div class="row sides">
-				{#each sides.keys as key, side (key)}
-					<b class:second={side === 1} animate:flip={slide}>{#each played[side] as skin}<img src="/image/characters/{skin}/stock.png" alt="" />{/each}<span>{names[side]}</span></b>
-				{/each}
-				{#each points.keys as key, side (key)}
-					<span class="score" class:second={side === 1} animate:flip={slide}>{score[side] ?? 0}</span>
-				{/each}
-				<span class="score dash">–</span>
+				<b>{names[0]}</b>
+				<span class="score">{score[0] ?? 0}<span>–</span>{score[1] ?? 0}</span>
+				<b>{names[1]}</b>
 			</div>
 			<div class="row wrap">
 				<button class="btn" onclick={() => goTo(onnames)}>Change names</button>
-				<button class="btn" disabled={!canSwap(names, $currentPlayers, games, picked)} onclick={() => $electronEmitter.emit('SwapSides', 'sides')}>Swap sides</button>
+				<button class="btn" onclick={() => $electronEmitter.emit('SwapSides', 'sides')}>Swap sides</button>
 			</div>
 			{#each games as game, i (game.timestamp?.toString() ?? i)}
 				{@const side = gameWinnerSlot(games, i)}
 				{@const kind = gameKind(games, i)}
 				{@const player = side === undefined ? undefined : sidesOf(game)[side]?.[0]}
-				<div class="game" animate:flip={slide}>
+				<div class="game" animate:flip={{ duration: 220 }}>
 					<div class="line">
 						<GameStage stageId={game.settings?.stageId} class="stage-img" objectFit="cover" />
 						<span class="grow">
-							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side !== undefined ? `${names[side]} won` : kind === 'tie' ? 'Tie' : game.resultOverride?.ask ? 'No winner yet' : "Doesn't count"}</b>
-							<span class="note">Game {i + 1}{kind === 'tiebreaker' ? ', tiebreaker' : ''}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}{game.resultOverride?.quit ? `, ${names[game.resultOverride.winnerSlot === 0 ? 1 : 0]} left` : ''}</span>
+							<b>{#if player}<img src="/image/characters/{player.characterId ?? 0}/{player.characterColor ?? 0}/stock.png" alt="" />{/if}{side !== undefined ? `${names[side]} won` : kind === 'tie' ? 'Tie' : "Doesn't count"}</b>
+							<span class="note">Game {i + 1}{kind === 'tiebreaker' ? ', tiebreaker' : ''}, {stageOf(game)}{game.isMock ? ', added by hand' : ''}</span>
 						</span>
 						<span class="actions">
 							<button class="btn" aria-expanded={overrideIndex === i} onclick={() => openOverride(i)}>Edit</button>
 							<button class="btn" onclick={() => deleteGame(i)}>Delete</button>
 						</span>
 					</div>
-					{#if game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit}
+					{#if game.resultOverride}
 						<p class="note">
 							Changed: {game.resultOverride.note}
-							<button class="underline" onclick={() => clearOverride(i)}>{game.resultOverride.was ? 'Take it back' : "Use the game's result"}</button>
+							<button class="underline" onclick={() => clearOverride(i)}>Use the game's result</button>
 						</p>
 					{/if}
 					{#if overrideIndex === i}
@@ -161,7 +147,7 @@
 		{/if}
 
 		<div class="dialog-actions">
-			<button class="btn more" onclick={() => goTo(onmore)}>More for this set</button>
+			<button class="btn more" onclick={() => goTo(onmore)}>More…</button>
 			<button class="btn btn-main" onclick={() => (open = false)}>Done</button>
 		</div>
 	</div>
@@ -171,16 +157,11 @@
 </Modal>
 
 <style>
-	/* Each name and number is as wide as its text, so that it only moves when the two change places. */
-	.sides { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto minmax(0, 1fr); gap: 0.375rem; }
-	.sides > * { grid-row: 1; }
-	.sides b { grid-column: 1; justify-self: start; display: flex; align-items: center; gap: 0.375rem; max-width: 100%; }
-	.sides b.second { grid-column: 5; justify-self: end; flex-direction: row-reverse; }
-	.sides b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.sides img { flex: none; width: 1.25rem; height: 1.25rem; object-fit: contain; }
-	.score { grid-column: 2; font-size: 1.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-	.score.second { grid-column: 4; }
-	.dash { grid-column: 3; color: var(--line-color); }
+	.sides { display: grid; grid-template-columns: 1fr auto 1fr; }
+	.sides b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.sides b:last-child { text-align: right; }
+	.score { display: flex; gap: 0.375rem; font-size: 1.5rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+	.score span { color: var(--line-color); }
 	.game { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.625rem 0.875rem; border-top: 1px solid var(--line-color); }
 	.game + .row { border-top: 1px solid var(--line-color); }
 	.line { display: flex; align-items: center; gap: 0.75rem; }

@@ -69,7 +69,7 @@
 	// Characters are picked on the devices; show "picking…" only while that's happening.
 	let picking = $derived(s?.phase === 'charSelect' || s?.phase === 'charLock' || s?.phase === 'charPick');
 
-	// Results: the set's games list is the one source (Edit set). "Report result" adds a game there,
+	// Results: the set's games list is the one source (Edit set). "Report result…" adds a game there,
 	// prefilled with this game's characters, stage and the live stocks.
 	let reportOpen = $state(false);
 	let reportIndex = $state(0);
@@ -161,7 +161,7 @@
 			<div class="ask">
 				<span class="note">Results come in by themselves</span>
 				<button class="btn" onclick={() => $electronEmitter.emit('MarkWarmup')}>Cancel game</button>
-				<button class="btn" onclick={openReport}>Report result</button>
+				<button class="btn" onclick={openReport}>Report result…</button>
 			</div>
 		{/if}
 

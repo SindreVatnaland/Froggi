@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
-import type { Overlay, Scene } from '../../../../frontend/src/lib/models/types/overlay';
+import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { BACKEND_PORT, COL } from '../../../../frontend/src/lib/models/const';
 import { GAME_HUD_GUIDES, HUD_REFERENCES, regionsFor } from '../../../../frontend/src/lib/content/hudReferences';
@@ -14,7 +14,6 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { SCENE_NAMES } from '../../../../frontend/src/lib/utils/flowProblems';
-import { layerList } from '../../../utils/overlayItems';
 import { overlayPicture } from '../../../utils/overlayPicture';
 import type { McpCaller } from '../mcpTokens';
 import { PREVIEW_HTML } from './overlayPreviewView';
@@ -137,7 +136,7 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 			description: (caller === 'app'
 				? 'Show the user an overlay in the chat. Apps that show MCP Apps (Claude Desktop and others) draw a view with a picture of it that renews itself after every change, and buttons for the live preview and the editor; you get the same picture (black = nothing is there, the game or the stream shows through). The picture stands still: previewUrl is the live preview, with animations, and editUrl Froggi\'s editor. Both open only on this computer. If you have a browser pane of your own (Claude Code), open previewUrl in it; if the app shows no view, give the user both as links.'
 				: 'Show the user the live preview of an overlay in this chat, with its animations.')
-				+ ' Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it is the scene Froggi shows right now, the waiting/menu scene while Dolphin is idle. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-4x3-no-hud" when the overlay stands beside a 4:3 game or replaces the game HUD, "melee-4x3-right-no-hud" for one wide column) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically. For a moment of a real game use capture_overlay_screenshot.',
+				+ ' Call it after creating an overlay and again after meaningful changes so the user sees what you built. Pass statsScene to pin the scene you are working on (e.g. "inGame") — otherwise it is the scene Froggi shows right now, the waiting/menu scene while Dolphin is idle. For in-game scenes pass background = a get_game_hud_reference id (matching the user\'s game/HUD; "melee-4x3-no-hud" when the overlay stands beside a 4:3 game or replaces the game HUD) so the overlay is shown over a real game screenshot — narrower overlays get the center crop automatically. For a moment of a real game use capture_overlay_screenshot.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES as [string, ...string[]]).optional(),
@@ -149,7 +148,7 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 		async ({ overlayId, statsScene, background, known }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
-			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use one of ${HUD_REFERENCES.map((r) => r.id).join(', ')}.`);
+			if (background && !HUD_REFERENCES.some((r) => r.id === background)) return error(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
 			const asked = (statsScene as LiveStatsScene | undefined) ?? mcpContext.storeLiveStats?.getStatsScene() ?? LiveStatsScene.Menu;
 			const scene = shownScene(overlay, asked) ?? asked; // as on stream
 			const caption = `${overlay.title}, ${SCENE_NAMES[scene]}`;
@@ -185,23 +184,16 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 	server.registerTool(
 		'get_overlay',
 		{
-			description: 'One overlay, like a folder you open step by step. First (only overlayId, or with statsScene for one scene): every scene with the short list of its layers, each with its name, your note on it, what it holds and the box around it; layer 0 is on top. Then ONE layer in full with statsScene + layerIndex: every element on it with all its settings (payload). Ask for the layers you need, not for everything; verbose:true is the whole overlay, very long. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). `warnings` (scene → item id → [{ text, flow }]) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, an image without a file (nothing is drawn), or an element trigger watching an element that is gone (e.g. after importing an overlay). `flow` = turning that flow on fixes it: offer it, the editor has a button for it too.',
-			inputSchema: { overlayId: z.string(), statsScene: z.enum(STATS_SCENES as [string, ...string[]]).optional(), layerIndex: z.number().int().min(0).optional(), verbose: z.boolean().optional() },
+			description: 'Get one overlay by id. manualChangesSinceAi = how many element / layer changes the user made by hand since your last edit (get_overlay_history shows them). Summarized by default (counts only); pass verbose:true for the full raw structure including every element\'s styling. `warnings` (scene → item id → [{ text, flow }]) lists what the overlay points at that does not exist: a Video key no enabled flow sets a video for, an image without a file (nothing is drawn), or an element trigger watching an element that is gone (e.g. after importing an overlay). `flow` = turning that flow on fixes it: offer it, the editor has a button for it too.',
+			inputSchema: { overlayId: z.string(), verbose: z.boolean().optional() },
 		},
-		async ({ overlayId, statsScene, layerIndex, verbose }) => {
+		async ({ overlayId, verbose }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			if (!overlay) return error(`No overlay with id "${overlayId}"`);
-			if (layerIndex !== undefined) {
-				if (!statsScene) return error('Which scene? Pass statsScene with layerIndex.');
-				const layer = overlay[statsScene as LiveStatsScene]?.layers[layerIndex];
-				return layer ? text({ statsScene, ...layerList(overlay[statsScene as LiveStatsScene])[layerIndex], items: layer.items.map(({ data: payload, ...item }) => ({ ...item, payload })) }) : error(`No layer at index ${layerIndex} in "${statsScene}"`);
-			}
 			// Things the overlay points at that don't exist (video keys no enabled flow sets, element triggers on
 			// deleted elements) — fix them or tell the user (utils/overlayWarnings.ts; the editor shows them too).
 			const warnings = overlayWarnings(overlay as never, mcpContext.flowService?.getFlows() ?? []);
-			const short = summarizeOverlay(overlay as never);
-			const scenes = Object.entries(short.scenes).filter(([name]) => !statsScene || name === statsScene).map(([name, scene]) => [name, { ...scene, ...(scene.items && { layers: layerList(overlay[name as LiveStatsScene] as Scene) }) }]);
-			const result = verbose ? overlay : { ...short, scenes: Object.fromEntries(scenes) };
+			const result = verbose ? overlay : summarizeOverlay(overlay as never);
 			// Edits the user made by hand since your last change (details: get_overlay_history).
 			const manualChangesSinceAi = manualChangesSinceAi_(await mcpContext.overlayHistory!.rows(overlayId)).overlay;
 			return text({ ...result, ...(Object.keys(warnings).length ? { warnings } : {}), ...(manualChangesSinceAi ? { manualChangesSinceAi } : {}) });
@@ -211,26 +203,26 @@ export function registerOverlayReadTools(server: McpServer, caller: McpCaller = 
 	server.registerTool(
 		'list_elements',
 		{
-			description: 'List elements in one scene of an overlay — id, element type, layer index, grid position/size, your aiNote, manualChangesSinceAi (the user\'s edits of an element since you last changed it — see get_overlay_history), and when each element shows (visibleWhen = visibility conditions) / what animates it (animatesOn = animation trigger). Read those to understand what an element is for (e.g. a stock row only visible on stock loss). layerIndex = only that layer. get_overlay with statsScene + layerIndex has the full styling of one layer.',
-			inputSchema: { overlayId: z.string(), statsScene: z.enum(STATS_SCENES as [string, ...string[]]), layerIndex: z.number().int().min(0).optional() },
+			description: 'List elements in one scene of an overlay — id, element type, layer index, grid position/size, your aiNote, manualChangesSinceAi (the user\'s edits of an element since you last changed it — see get_overlay_history), and when each element shows (visibleWhen = visibility conditions) / what animates it (animatesOn = animation trigger). Read those to understand what an element is for (e.g. a stock row only visible on stock loss). Use get_overlay with verbose:true for full styling.',
+			inputSchema: { overlayId: z.string(), statsScene: z.enum(STATS_SCENES as [string, ...string[]]) },
 		},
-		async ({ overlayId, statsScene, layerIndex: only }) => {
+		async ({ overlayId, statsScene }) => {
 			const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 			const scene = overlay?.[statsScene as LiveStatsScene];
 			if (!scene) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
 			const manual = manualChangesSinceAi_(await mcpContext.overlayHistory!.rows(overlayId, { statsScene: statsScene as LiveStatsScene }));
 
 			const elements = scene.layers.flatMap((layer, layerIndex) =>
-				(only ?? layerIndex) !== layerIndex ? [] : layer.items.map((item) => ({
+				layer.items.map((item) => ({
 					id: item.id,
 					elementId: item.elementId,
 					elementType: CustomElement[item.elementId] ?? `unknown(${item.elementId})`,
 					layerIndex,
 					layerTitle: layer.title || undefined,
 					position: { x: item[COL]?.x, y: item[COL]?.y, w: item[COL]?.w, h: item[COL]?.h },
-					string: item.data?.string || undefined,
+					text: item.data?.string || undefined,
 					url: item.elementId === CustomElement.CustomBoxIframe ? item.data?.url : undefined,
-					// Your note on this element (payload.description, hidden from the user).
+					// Your note on this element (data.description — hidden from the user).
 					aiNote: item.data?.description || undefined,
 					// The user's edits of this element since you last changed it (get_overlay_history itemId for what).
 					manualChangesSinceAi: manual.items[item.id],

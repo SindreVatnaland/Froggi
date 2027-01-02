@@ -106,10 +106,6 @@ export interface ReplaySummary {
     players: { playerIndex: number; port: number; characterId: number | null; teamId: number | null; tag: string; won: boolean; stocks: number | null }[];
 }
 
-/** `ask` = cut short, and only the host knows who gets the point: nobody has it until they say so ('lost' = the connection).
- *  `quit` = Froggi is sure who left (the loser), nobody was asked. `was` = what it was before the host changed it: taking that back brings it again. */
-export type ResultOverride = { winnerSlot: 0 | 1 | null; note: string; ask?: 'lost' | 'left'; quit?: true; was?: 'lost' | 'left' | 'quit' };
-
 export interface GameStats {
     gameEnd: GameEndType;
     isMock: boolean;
@@ -121,7 +117,7 @@ export interface GameStats {
      * Host override of the result: the winner side (0 = Player/Team 1, null = doesn't count) and a
      * note (e.g. "LRAS by mistake", "DQ: illegal controller"). Wins over what the replay says.
      */
-    resultOverride?: ResultOverride | null;
+    resultOverride?: { winnerSlot: 0 | 1 | null; note: string } | null;
     /** Who is Player/Team 1 in this game: worked out when it starts, turned by the host's "Swap sides" (utils/sides.ts). */
     sides?: SetSides | null;
     /** Highlights of this game (frames in the .slp + score). Not written any more — flows keep highlights in lists. */
@@ -155,8 +151,6 @@ export type GameStartTypeExtended = GameStartType & {
     isSimulated: boolean | null;
     /** A replay that runs in Dolphin. */
     isReplay?: boolean;
-    /** Somebody else's game, live through a Slippi broadcast. It counts for the host's set, and for nothing of the person's own. */
-    isBroadcast?: boolean;
     /** Unique per game start (also per simulated run) — "game starts" fires once per id. */
     gameStartId?: string;
     /** This game is of another set than the one before it (flows: {{newSet}}). */
@@ -233,7 +227,6 @@ export interface SlippiLauncherSettings {
     rootSlpPath: string | undefined;
     spectateSlpPath: string | undefined;
     useNetplayBeta: boolean
-    spectateRemoteControlPort?: number
 }
 
 export interface StageData {

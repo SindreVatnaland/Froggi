@@ -43,8 +43,6 @@
 		return { destroy: () => watch.disconnect() };
 	};
 
-	/** In the middle of its box, unless its class says "items-start" (at the top) or "items-end" (at the bottom). */
-	let upDown = $derived(/\bitems-/.test(_class) ? '' : 'items-center');
 	/** Another box or another style (its letter spacing, its outline): a new object, so the fit runs again. */
 	let fit = $derived.by(() => (void box, void style, { parent, mode: 'multi' as const, max: maxFont }));
 
@@ -68,7 +66,7 @@
 		{#key outerWidth}
 			{#key outerHeight}
 				<div
-					class={`w-full max-w-full whitespace-nowrap m-0 font-medium flex ${upDown} ${_class}`}
+					class={`w-full max-w-full whitespace-nowrap m-0 font-medium flex items-center ${_class}`}
 					style={`${style}`}
 					bind:this={parent}
 					use:follow

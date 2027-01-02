@@ -1,11 +1,10 @@
 import { replaceElement } from '../../frontend/src/lib/utils/replacedElements';
 import { AnimationSettings, AspectRatio, ElementPayload, GridContentItem, Layer, Overlay, Scene } from "../../frontend/src/lib/models/types/overlay";
-import { getDefaultElementPayload, popsAtOnce } from '../../frontend/src/lib/utils/overlayElementDefaults';
+import { getDefaultElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
 import { isEqual, merge, pick } from 'lodash';
 import { Animation, LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
 import { COL, SCENE_TRANSITION_DELAY } from "../../frontend/src/lib/models/const";
 import { layerOverlaps } from "../../frontend/src/lib/utils/overlayWarnings";
-import { touch } from "../../frontend/src/lib/utils/grid";
 import { newId } from "./functions";
 
 const getDefaultScene = (active: boolean = true): Scene => {
@@ -101,77 +100,42 @@ export function fillOverlayDefaults(overlay: Overlay): Overlay {
  * An element somebody just moved, resized or typed onto another one goes to a layer above it: the nearest with room there, else one of its own.
  * The other one stays where it is (user, 2026-12-28; before that the editor pushed it away, and the arrow keys were refused). Mutates;
  * false = both moved, or none: then nobody can say which one lies on top.
- * `ai`: one it put on another layer counts as moved too, of two new ones the later goes, and one that is bigger than all it lies on goes below them: a plate behind a text.
  */
-export function ontoFreeLayers(scene: Scene, stored: Scene | null | undefined, ai = false): boolean {
+export function ontoFreeLayers(scene: Scene, stored: Scene | null | undefined): boolean {
   const before = layerOverlaps(stored);
   const boxOf = (item?: GridContentItem) => item && pick(item[COL], ['x', 'y', 'w', 'h']);
   const was = new Map((stored?.layers ?? []).flatMap((layer) => layer.items.map((item) => [item.id, boxOf(item)] as const)));
-  const home = new Map((stored?.layers ?? []).flatMap((layer) => layer.items.map((item) => [item.id, layer.id] as const)));
-  const most = scene.layers.flatMap((layer) => layer.items).length; // each goes once at most
-  for (let round = 0; round <= most; round++) {
+  for (let round = 0; round < 50; round++) {
     const pair = [...layerOverlaps(scene)].find((p) => !before.has(p));
     if (!pair) return true;
     const from = scene.layers.findIndex((layer) => pair.split('|').every((id) => layer.items.some((item) => item.id === id)));
-    const moved = scene.layers[from].items.filter((item) => pair.split('|').includes(item.id) && (!isEqual(boxOf(item), was.get(item.id)) || (ai && home.get(item.id) !== scene.layers[from].id)));
-    const one = ai ? moved.at(-1) : moved[0];
-    if (!one || (moved.length > 1 && !ai)) return false;
-    const { w, h } = one[COL];
-    const on = (layer: Layer) => layer.items.filter((item) => item.id !== one.id && touch(one[COL], item[COL]));
-    const step = ai && on(scene.layers[from]).every(({ [COL]: b }) => w * h > b.w * b.h) ? 1 : -1;
-    let to = from + step;
-    while (scene.layers[to] && (scene.layers[to].preview === false || on(scene.layers[to]).length)) to += step;
-    scene.layers[from].items = scene.layers[from].items.filter((item) => item !== one);
-    if (scene.layers[to]) scene.layers[to].items.push(one);
-    else scene.layers.splice(step < 0 ? from : from + 1, 0, { index: 0, items: [one], id: undefined, preview: true, title: undefined } as unknown as Layer);
+    const moved = scene.layers[from].items.filter((item) => pair.split('|').includes(item.id) && !isEqual(boxOf(item), was.get(item.id)));
+    if (moved.length !== 1) return false;
+    const { x, y, w, h } = moved[0][COL];
+    const free = (layer: Layer) => layer.preview !== false && !layer.items.some(({ [COL]: b }) => x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h);
+    let to = from - 1;
+    while (to >= 0 && !free(scene.layers[to])) to--;
+    scene.layers[from].items = scene.layers[from].items.filter((item) => item !== moved[0]);
+    if (to >= 0) scene.layers[to].items.push(moved[0]);
+    else scene.layers.splice(from, 0, { index: 0, items: moved, id: undefined, preview: true, title: undefined } as unknown as Layer);
   }
   return false;
 }
 
-/** A layer whose last element just went to another one goes with it. One with a name stays, and so does one that is empty for another reason (of an AI only if it
- *  was empty before: it makes and removes, and would leave them behind). Mutates. */
-export function dropEmptied(scene: Scene, stored: Scene | null | undefined, ai = false) {
+/** A layer whose last element just went to another one goes with it. One with a name stays, and so does one that is empty for another reason. Mutates. */
+export function dropEmptied(scene: Scene, stored: Scene | null | undefined) {
   const here = new Set(scene.layers.flatMap((layer) => layer.items.map((item) => item.id)));
   const left = scene.layers.filter((layer) => {
     const was = !layer.items.length && !layer.title && stored?.layers.find((own) => own.id === layer.id);
-    return !was || !was.items.length || !(ai || was.items.every((item) => here.has(item.id)));
+    return !was || !was.items.length || !was.items.every((item) => here.has(item.id));
   });
-  scene.layers = left.length ? left : scene.layers.slice(0, 1);
+  if (left.length) scene.layers = left;
 }
 
-/**
- * Joins layers that need not be apart (the AI's tidy_overlay_layers): when nothing on the one lies on anything of the other, or of a layer between them. The
- * picture stays the same: what was further down is drawn first. Empty layers go. Two that both have a name stay apart, they are somebody's folders, unless `named`.
- * A folder holds what its name says: the ones without a name go together, and one goes to a neighbor with a name only when it lies on every other without one.
- * Mutates; once more changes nothing.
- */
-export function joinLayers(scene: Scene, named = false) {
-  const layers = scene.layers.filter((layer) => layer.items.length);
-  const joinOne = (may: (above: Layer, below: Layer, neighbors: boolean) => boolean): boolean => {
-    for (let low = layers.length - 1; low > 0; low--) for (let high = low - 1; high >= 0; high--) {
-      const [above, below] = [layers[high], layers[low]], between = layers.slice(high + 1, low).flatMap((layer) => layer.items);
-      if ((above.preview ?? true) !== (below.preview ?? true) || !may(above, below, !between.length)) continue;
-      const passes = ({ items }: Layer) => !items.some((item) => between.some((other) => touch(item[COL], other[COL])));
-      const down = passes(above);
-      if (!down && !passes(below)) continue;
-      const items = [...below.items, ...above.items];
-      if (layerOverlaps({ layers: [{ ...below, items }] } as Scene).size > layerOverlaps({ layers: [above, below] } as Scene).size) continue;
-      const both = (key: 'title' | 'note', by: string) => [...new Set([above[key], below[key]].filter(Boolean))].join(by) || undefined;
-      layers[down ? low : high] = { ...above, items, title: both('title', ', ')?.slice(0, 60), note: both('note', ' ') ?? null };
-      layers.splice(down ? high : low, 1);
-      return true;
-    }
-    return false;
-  };
-  while (joinOne((above, below) => !above.title && !below.title));
-  while (joinOne((above, below, neighbors) => neighbors && (named || (!above.title !== !below.title ? layers.filter((layer) => !layer.title).length > 1 : above.title === below.title))));
-  scene.layers = layers.length ? layers : scene.layers.slice(0, 1);
-}
-
-/** Elements that are gone become the ones that took over (utils/replacedElements.ts), and a score made with beta.113 to 115 pops at once. Mutates; true = something changed. */
+/** Elements that are gone become the ones that took over (utils/replacedElements.ts). Mutates; true = something changed. */
 export function replaceElements(overlay: Overlay): boolean {
   const items = Object.values(LiveStatsScene).flatMap((scene) => overlay[scene]?.layers?.flatMap((layer) => layer.items ?? []) ?? []);
-  return items.filter((item) => replaceElement(item, overlay.aspectRatio) || popsAtOnce(item)).length > 0;
+  return items.filter((item) => replaceElement(item, overlay.aspectRatio)).length > 0;
 }
 
 /**

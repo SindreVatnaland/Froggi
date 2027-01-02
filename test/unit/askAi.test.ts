@@ -266,7 +266,7 @@ describe('the flow waits for the AI', () => {
 		const saved: Flow[] = [], sent: [string, unknown][] = [], heard: Record<string, (...args: unknown[]) => void> = {};
 		const log = { scope: () => log, info: () => {}, warn: () => {}, error: () => {} } as never;
 		const repo = { find: async () => [], save: async (f: Flow) => void saved.push(JSON.parse(JSON.stringify(f))), create: (x: unknown) => x, delete: async () => {} };
-		const service = new FlowService(log, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]) } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
+		const service = new FlowService(log, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendHostMessage: () => undefined } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
 		service.stateTokens = () => ({}) as never;
 		const asked: string[] = [];
 		mcpContext.chatService = { mayUse: (phone: string) => phone === 'friend', isWithout: (phone: string, ability: string) => phone === 'without OBS' && ability === 'obs', askForFlow: async (question: string) => (asked.push(question), { line: 'Go!' }) } as never;

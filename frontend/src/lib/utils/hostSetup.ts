@@ -5,16 +5,14 @@
  * (get_online_play_status).
  */
 export type NgrokInfo = { installed: boolean; authenticated: boolean; running: boolean };
-/** `authenticated` = signed in and on. `off` = signed in, but switched off. `step` = somebody pressed "Turn on" or "Sign in": asked Tailscale, then the
- *  page to sign in on is open in the browser. */
-export type TailscaleInfo = { installed: boolean; authenticated: boolean; funnelActive: boolean; off?: boolean; step?: 'asked' | 'browser' };
+export type TailscaleInfo = { installed: boolean; authenticated: boolean; funnelActive: boolean };
 
 export type HostSetup =
 	| { state: 'ready'; via: 'ngrok' | 'tailscale'; url: string }
 	/** Not detected yet, or ngrok is starting: nothing for the user to do. */
 	| { state: 'waiting' }
 	/** The next step for each tool; finishing either one is enough. */
-	| { state: 'missing'; ngrok: 'install' | 'signIn' | 'start'; tailscale: 'install' | 'signIn' | 'turnOn' | 'funnel' };
+	| { state: 'missing'; ngrok: 'install' | 'signIn' | 'start'; tailscale: 'install' | 'signIn' | 'funnel' };
 
 export function hostSetup(
 	ngrok: NgrokInfo | null | undefined,
@@ -28,15 +26,6 @@ export function hostSetup(
 	return {
 		state: 'missing',
 		ngrok: !ngrok.installed ? 'install' : !ngrok.authenticated ? 'signIn' : 'start',
-		tailscale: !tailscale.installed ? 'install' : tailscale.authenticated ? 'funnel' : tailscale.off ? 'turnOn' : 'signIn',
+		tailscale: !tailscale.installed ? 'install' : !tailscale.authenticated ? 'signIn' : 'funnel',
 	};
-}
-
-/** Tailscale's address stays, ngrok's is new each time. */
-export type LinkKind = 'permanent' | 'temporary';
-
-/** The address for "From anywhere": the kind they chose, else the one that is there. `both` = there is something to choose. */
-export function pickLink({ tailscale, ngrok }: { tailscale?: string; ngrok?: string }, want: LinkKind): { url: string; kind: LinkKind; both: boolean } {
-	const kind = tailscale && ngrok ? want : ngrok ? 'temporary' : 'permanent';
-	return { url: (kind === 'permanent' ? tailscale : ngrok) ?? '', kind, both: !!(tailscale && ngrok) };
 }

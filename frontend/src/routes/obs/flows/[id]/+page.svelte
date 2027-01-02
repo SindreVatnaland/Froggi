@@ -6,11 +6,14 @@
 	import { writable } from 'svelte/store';
 	import { SvelteFlow, Background, Controls, type Node, type Edge } from '@xyflow/svelte';
 	import '@xyflow/svelte/dist/style.css';
-	import { electronEmitter, flowFailures, flows, flowTestResult, isElectron, secrets } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowDrafts, flowFailures, flows, flowTestResult, isElectron, localEmitter, overlays, pageAbout, secrets } from '$lib/utils/store.svelte';
 	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
-	import { ownSites, type WebRequest } from '$lib/utils/secrets';
-	import { keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
-	import { ACTIONS, CONDITIONS, TRIGGERS } from '$lib/components/flows/flowOptions';
+	import type { MessageEvents } from '$lib/utils/customEventEmitter';
+	import { aiChangeWords, flowText as snap, mergeFlow, sameCard, withoutAi, type AiChange } from '$lib/utils/flowDraft';
+	import { workAbout } from '$lib/utils/chatText';
+	import { TypedSecrets, ownSites, type WebRequest } from '$lib/utils/secrets';
+	import { hideFlow, keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
+	import { ACTIONS, CONDITIONS, describe, TRIGGERS } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
@@ -25,6 +28,9 @@
 	onMount(() => {
 		$electronEmitter.emit('FlowsRequest');
 		$electronEmitter.emit('FlowFailuresRequest');
+		const emitter = $localEmitter;
+		emitter.on('FlowDraftChanged', fromAi);
+		return () => (emitter.off('FlowDraftChanged', fromAi), pageAbout.set([]));
 	});
 
 	let flow: Flow | undefined = $state();
@@ -49,27 +55,55 @@
 	function load(f: Flow | undefined) {
 		changedElsewhere = false;
 		loadedId = f?.id ?? '';
-		flow = f && structuredClone(f);
+		flow = undefined;
+		ai = undefined;
 		if (!f) return;
 		loadedAt = f.updatedAt;
-		baseline = null;
+		baseline = snap(f);
 		before = storedRequests(f);
-		nodes.set(f.nodes.map((n) => ({ id: n.id, type: 'flow', position: n.position, data: cardOf(structuredClone(n)) })));
+		show(f);
+	}
+	/** Puts a flow on the canvas. A card that stays as it is isn't drawn again: somebody may be typing in it. */
+	function show(f: Flow) {
+		const now = new Map($nodes.map((n) => [n.id, n]));
+		flow = $state.snapshot(f) as Flow;
+		nodes.set(f.nodes.map((n) => {
+			const old = now.get(n.id), card = old?.data.node as FlowNode | undefined;
+			if (!old || !card || !sameCard(card, n)) return { id: n.id, type: 'flow', position: n.position, data: cardOf($state.snapshot(n) as FlowNode), selected: !!old?.selected };
+			if (n.data.type === 'httpPost' && n.data.answer && card.data.type === 'httpPost') card.data.answer = n.data.answer;
+			return { ...old, position: n.position };
+		}));
 		edges.set(f.edges.map((e) => ({ ...e })));
 		if (selectedId && !f.nodes.some((n) => n.id === selectedId)) selectedId = null;
 	}
-	/** What matters for "unsaved edits": name, on/off, cards and connections. Not the names in an answer: a test writes those. */
-	const snap = (f: Flow | undefined) =>
-		f
-			? JSON.stringify({
-					name: f.name,
-					enabled: f.enabled,
-					nodes: f.nodes.map((n) => ({ ...n, data: { ...n.data, answer: undefined }, position: { x: Math.round(n.position.x), y: Math.round(n.position.y) } })),
-					edges: f.edges.map((e) => ({ id: e.id, source: e.source, target: e.target, ...(e.sourceHandle ? { sourceHandle: e.sourceHandle } : {}) })),
-				})
-			: '';
+
+	/** What an AI changed here and isn't saved yet. */
+	let ai: AiChange | undefined = $state.raw();
+	const marks = writable<Record<string, string>>({});
+	setContext('flowMarks', marks);
+	const fromAi: MessageEvents['FlowDraftChanged'] = ({ id, from, flow: next, ai: change, isUsed }) => {
+		const now = current();
+		if (!now || id !== now.id) return;
+		show(mergeFlow(from, next, now).flow);
+		ai = isUsed ? undefined : change;
+		if (isUsed) baseline = snap(next); // the saved one follows, with typed tokens as secrets
+	};
+	const undoAi = () => {
+		const now = current();
+		if (now && ai) show(withoutAi(now, ai));
+		ai = undefined;
+	};
+	/** Froggi keeps what isn't saved, also when the page is left, and an AI reads it there. Only from its own window. */
+	let telling: ReturnType<typeof setTimeout>;
+	let isLeft = false;
+	const tell = (isOpen: boolean) => {
+		clearTimeout(telling);
+		const now = current();
+		if (!$isElectron || !now || !stored || isLeft) return;
+		isLeft = !isOpen;
+		$electronEmitter.emit('FlowEdit', { id: now.id, draft: snap(now) === baseline ? null : { flow: now, base: changedElsewhere ? baseline! : snap(stored), ai }, card: selectedId, isOpen });
+	};
 	function storedChanged(s: Flow) {
-		const edited = baseline !== null && draft !== undefined && snap(draft) !== baseline;
 		if (edited && snap(s) === baseline) {
 			// The own save comes back and more was typed since, or an AI only wrote its note, or a test what a site answers.
 			loadedAt = s.updatedAt;
@@ -167,23 +201,28 @@
 		if ($isElectron && f) for (const { name, site } of ownSites(webRequests(f), before, $secrets ?? [])) $electronEmitter.emit('SecretAllow', name, site);
 	};
 
+	/** "Save" was pressed and something is missing: what it is stays at the button until it is there. */
+	let refused = $state(false);
 	const save = () => {
 		formatJson();
 		const f = current();
 		if (!f) return;
 		const issues = validateFlow(f);
-		if (issues.length) return notifications.warning(keyWords(issues.join('. '), wholeFlow(f)), 4000);
+		refused = issues.length > 0;
+		if (refused) return;
 		allowOwn(f);
 		// What the last test asked for was about the requests before.
 		if (stored && JSON.stringify(webRequests(stored)) !== JSON.stringify(webRequests(f))) flowTestResult.set(undefined);
 		$electronEmitter.emit('FlowSave', f);
+		ai = undefined;
 		baseline = snap(f); // it comes back with typed tokens as secrets: no edit from somewhere else
 		notifications.success('Flow saved', 1500);
 	};
-	// Another page would throw the edits away. The window can close as ever.
+	// Froggi's own window keeps the edits. In a browser, or when the flow was deleted, another page would throw them away.
 	let leaveFor = '';
 	let asksToLeave = $state(false);
 	beforeNavigate(({ to, type, cancel }) => {
+		if ($isElectron && stored) return void (to?.url.pathname !== $page.url.pathname && tell(false));
 		if (type === 'leave' || !to || !draft || baseline === null || snap(draft) === baseline) return;
 		cancel();
 		leaveFor = to.url.pathname + to.url.search + to.url.hash;
@@ -206,7 +245,7 @@
 	let flowId = $derived($page.params.id);
 	// The saved flow changed (saved here, by the AI assistant, an import…): show it — unless there are
 	// unsaved edits on the canvas; then offer Reload instead of throwing them away.
-	let stored = $derived($flows.find((f) => f.id === flowId));
+	let stored = $derived($isElectron && !$flowDrafts ? undefined : $flows.find((f) => f.id === flowId));
 	// Not before Froggi has answered this page: a flow that was just made can be missing in the list from before.
 	const listBefore = $flows;
 	let gone = $derived(!flow && !stored && $flows !== listBefore);
@@ -215,6 +254,8 @@
 	// $nodes / $edges listed so problems follow every edit on the canvas (current() reads them).
 	let draft = $derived(flow && $nodes && $edges ? current() : undefined);
 	let problems = $derived(draft ? validateFlow(draft) : []);
+	let edited = $derived(baseline !== null && !!draft && snap(draft) !== baseline);
+	let discardOpen = $state(false);
 	let testResult = $derived($flowTestResult?.flowId === flowId ? $flowTestResult : undefined);
 	let failures = $derived($flowFailures.filter((f) => f.flowId === flowId));
 	/** What went wrong since it was saved. A secret has a line of its own. */
@@ -223,7 +264,15 @@
 
 	// Another address, or it was deleted: only edits that aren't saved stay on the canvas. On the way to another page the address has no flow.
 	watch(() => [stored, flowId, loadedId] as const, ([found, id, loaded]) => {
-		if (id && (id !== loaded || (!found && snap(draft) === baseline))) load(found);
+		if (!id || (id === loaded && (found || snap(draft) !== baseline))) return;
+		if (id !== loaded) nodes.set([]);
+		load(found);
+		isLeft = false;
+		const kept = found && $isElectron ? $flowDrafts?.[id] : undefined;
+		if (!found || !kept) return;
+		show(kept.flow);
+		ai = kept.ai;
+		changedElsewhere = kept.base !== snap(found);
 	});
 	watch(() => [stored, loadedAt] as const, () => {
 		if (stored && flow && stored.id === loadedId && stored.updatedAt !== loadedAt) storedChanged(stored);
@@ -235,8 +284,20 @@
 	watch(() => selectedId, (id) => {
 		if (id) void opened();
 	});
-	watch(() => [baseline, draft] as const, () => {
-		if (baseline === null && draft) baseline = snap(draft);
+	watch(() => [draft, selectedId, ai, baseline] as const, () => {
+		clearTimeout(telling);
+		telling = setTimeout(() => tell(true), 300);
+	});
+	watch(() => ai, (now) => marks.set(Object.fromEntries((now?.cards ?? []).map((id) => [id, now!.before.nodes.some((n) => n.id === id) ? 'Changed' : 'New']))));
+	watch(() => problems.length, (count) => {
+		if (!count) refused = false;
+	});
+	watch(() => [draft, selectedId, edited, problems] as const, () => {
+		if (!draft) return pageAbout.set([]);
+		// It goes to an AI: a password typed into the address isn't in it.
+		const card = hideFlow({ ...draft, nodes: draft.nodes.filter((n) => n.id === selectedId) }, new TypedSecrets().hide, [], true).nodes[0];
+		const words = card && keyWords(describe(card, (id) => $overlays[id]?.title, $names(card.id)), $names(card.id));
+		pageAbout.set(workAbout('flow', { id: flowId, name: draft.name, card: card && { id: card.id, words: words! }, isUnsaved: edited, isKept: $isElectron, missing: problems.map((p) => keyWords(p, wholeFlow(draft))) }));
 	});
 	watch(() => draft, (now) => {
 		if (now) nameValues(now);
@@ -252,6 +313,10 @@
 	{#snippet actions()}
 	
 			{#if flow}
+				{#if edited && $isElectron}
+					<span class="note">Unsaved changes</span>
+					<button class="btn-quiet" onclick={() => (discardOpen = true)}>Discard</button>
+				{/if}
 				<FlowSwitch flow={draft ?? flow} set={(on) => flow && (flow.enabled = on)}>Enabled</FlowSwitch>
 				<button class="btn" disabled={testing} onclick={test}>{testing ? 'Testing…' : 'Test'}</button>
 				<button class="btn btn-main" onclick={save}>Save</button>
@@ -259,14 +324,6 @@
 		
 	{/snippet}
 
-	{#if changedElsewhere}
-		<div class="frame row flex-wrap" class:row-waits={$waits}>
-			{#if !$waits}<span class="dot dot-warning"></span>{/if}
-			<span class="grow" style="min-width: 14rem">Your AI or another window changed this flow meanwhile.</span>
-			<button class="btn" class:btn-main={$waits} onclick={() => load(stored)}>Load that one</button>
-			<button class="btn" class:btn-main={$waits} onclick={() => (changedElsewhere = false)}>Keep mine</button>
-		</div>
-	{/if}
 	{#if gone}
 		<a class="btn btn-main" href="/obs/flows">Flows</a>
 	{:else if !flow}
@@ -289,6 +346,29 @@
 					<Controls />
 					<FitOnLoad nodes={$nodes} />
 				</SvelteFlow>
+				<!-- Over the canvas: nothing beside it moves while somebody types. -->
+				<div class="says">
+					{#if refused && problems.length}
+						<div class="frame row not-saved" role="status">
+							<span class="dot dot-warning"></span>
+							<span class="grow"><b>Not saved yet</b><span class="lines">{#each problems as problem}<span>{@html keyHtml(problem, wholeFlow(draft))}</span>{/each}</span></span>
+						</div>
+					{/if}
+					{#if ai}
+						<div class="frame row">
+							<span class="grow"><b>{aiChangeWords(ai)}</b></span>
+							<button class="btn" onclick={undoAi}>Undo</button>
+						</div>
+					{/if}
+					{#if changedElsewhere}
+						<div class="frame row flex-wrap" class:row-waits={$waits}>
+							{#if !$waits}<span class="dot dot-warning"></span>{/if}
+							<span class="grow" style="min-width: 14rem">Another window saved this flow meanwhile.</span>
+							<button class="btn" class:btn-main={$waits} onclick={() => load(stored)}>Load that one</button>
+							<button class="btn" class:btn-main={$waits} onclick={() => (changedElsewhere = false)}>Keep mine</button>
+						</div>
+					{/if}
+				</div>
 			</div>
 			<aside onpointerdown={() => (inPanel = true)} onfocusin={() => (inPanel = true)}>
 				<div class="add">
@@ -298,7 +378,8 @@
 					<button class="btn" onclick={() => addNode('note')}>+ Note</button>
 				</div>
 				{#if selected && selectedId && draft}
-					{#key selectedId}
+					<!-- A card the AI changed is another one. -->
+					{#key selected}
 						<FlowNodeConfig
 							node={selected}
 							names={$names(selectedId)}
@@ -316,7 +397,7 @@
 					<label class="prop"><span>Name</span><input class="field" bind:value={flow.name} /></label>
 					<p class="note">Click a card to change it.</p>
 				{/if}
-				{#if problems.length}
+				{#if problems.length && !refused}
 					<div class="lines">
 						{#each problems as problem}<p class="line"><span class="dot dot-warning"></span><span>{@html keyHtml(problem, wholeFlow(draft))}</span></p>{/each}
 					</div>
@@ -344,12 +425,14 @@
 	{/if}
 </Page>
 
+<ConfirmModal bind:open={discardOpen} yes="Discard" onconfirm={() => load(stored)}>Discard your unsaved changes to "{stored?.name}"?</ConfirmModal>
 <ConfirmModal bind:open={asksToLeave} onconfirm={leave}>Leave without saving "{flow?.name}"?</ConfirmModal>
 
 <style>
 	.editor { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; flex: 1; min-height: 0; overflow: hidden; }
 	.editor.narrow { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) / minmax(0, 1fr); }
 	.canvas {
+		position: relative;
 		overflow: hidden;
 		--xy-background-color: var(--tint-color);
 		--xy-background-pattern-color: var(--line-color);
@@ -375,4 +458,8 @@
 	.line { display: flex; align-items: baseline; gap: 0.6rem; }
 	.line > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 	.result { user-select: text; }
+	.says { position: absolute; inset: 0.75rem 0.75rem auto; z-index: 5; display: grid; gap: 0.5rem; }
+	.says .frame { background: var(--primary-color); }
+	.not-saved { align-items: baseline; }
+	.not-saved .lines { gap: 0; }
 </style>

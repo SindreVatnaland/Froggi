@@ -14,7 +14,7 @@ it('"Leave without saving": Confirm goes where the person wanted to go', async (
 		seen.push(`${type} ${address} ${stays ? 'asks' : 'leaves'}`);
 	};
 	const page$ = {
-		$state: (value: unknown) => value, snap: String, draft: 'edited', baseline: 'saved',
+		$state: (value: unknown) => value, snap: String, draft: 'edited', baseline: 'saved', $isElectron: false, // Froggi's own window keeps the edits
 		beforeNavigate: (ask: typeof leaves) => (leaves = ask),
 		goto: async (address: string) => (await null, go(address, 'goto')), // SvelteKit asks the page again, and only when the click is over
 		watch: (_: unknown, run: (now: unknown) => void) => (changed = () => run(false)), // the question closes with the click

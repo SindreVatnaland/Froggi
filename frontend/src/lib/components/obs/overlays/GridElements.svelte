@@ -109,7 +109,7 @@
 	};
 
 	const getFont = (id: string | undefined, font: Font | undefined, sceneFont: string | undefined) => {
-		if (!id || (!sceneFont && isNil($overlays[id]))) return; // what was copied is in no overlay, and has its scene's font
+		if (!id || isNil($overlays[id])) return;
 		const scene = sceneFont || $overlays[id][shownScene($overlays[id], $statsScene) ?? $statsScene]?.font?.family;
 		return drawnFont(id, dataItem.id, font?.family, scene, $ownFonts);
 	};

@@ -694,7 +694,7 @@ const eachRequest = (flow: Flow, change: <T extends WebRequest>(request: T) => T
 });
 
 /** The flow with its passwords, tokens and private parts of addresses as {{secret.name}}. */
-export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[]): Flow => eachRequest(flow, (request) => hideSecrets(request, putAway, secrets));
+export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[], all = false): Flow => eachRequest(flow, (request) => hideSecrets(request, putAway, secrets, all));
 
 /** A flow made safe to share: secrets go along as names only, also those that are still typed out. */
 export function flowForSharing(flow: Flow): Flow {

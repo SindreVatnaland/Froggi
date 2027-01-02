@@ -38,7 +38,7 @@
 	/>
 {:else if dataItem?.elementId === CustomElement.SlippiRankPlayer1RankText}
 	<TextElement {style} {dataItem}>
-		{defaultPreview ? `SILVER 2` : player?.rank?.current?.rank ?? 'UNRANKED'}
+		{defaultPreview ? `Silver 2` : player?.rank?.current?.rank ?? 'Unranked'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankPlayer1Rating}
 	<TextElement {style} {dataItem}>

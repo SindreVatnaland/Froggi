@@ -25,18 +25,18 @@ import type {
 } from '../models/enum';
 import type { PlayerController } from '../models/types/controller';
 import type { AssetPack, Crop } from '../models/types/assetPack';
-import type { AspectRatio, Overlay, OverlayClip, OverlayEditor, Scene, Url } from '../models/types/overlay';
+import type { AspectRatio, Overlay, OverlayEditor, Scene, Url } from '../models/types/overlay';
 import type {
 	CurrentPlayer,
 	GameStartTypeExtended,
 	GameStats,
-	ResultOverride,
 	MatchStats,
 	Player,
 	SessionStats,
 } from '../models/types/slippiData';
 import type { RpsChoice, StrikeState } from '../models/types/stageStriking';
 import type { Flow } from '../models/types/flow';
+import type { FlowDraft } from './flowDraft';
 import type { FrameEntryType } from '../models/types/slippiTypes';
 import localEmitter from 'eventemitter2';
 import type { Froggi } from '../models/types/froggiConfigTypes';
@@ -47,7 +47,6 @@ import type { BingoSettings, BingoStatePayload, BingoChallengeUpdatePayload, Bin
 import type { IronManSettings, IronManSession, IronManStatePayload, IronManLobbyPayload, IronManLeaderboard } from '../models/types/ironman';
 import type { DirectState } from '../models/types/direct';
 import type { Minigame } from '../models/types/minigame';
-import type { TailscaleInfo } from './hostSetup';
 import type { StartggResult, StartggState, TournamentInfo } from '../models/types/startgg';
 
 type LogType = 'info' | 'warn' | 'error';
@@ -90,8 +89,6 @@ export interface MessageEvents {
 	ChatOpen: (open: boolean) => void;
 	/** `open` = what is open in Froggi (openPageLine), for the AI only. */
 	ChatSend: (text: string, open?: string, files?: ChatFile[]) => void;
-	/** A message that waits: the person changes it, is done with that, sends it now, or takes it back. */
-	ChatWaiting: (id: string, does: 'edit' | 'keep' | 'send' | 'away', text?: string) => void;
 	ChatStop: () => void;
 	ChatNew: () => void;
 	/** The list behind the clock: answers with ChatHistory. */
@@ -190,10 +187,9 @@ export interface MessageEvents {
 	RemoveDuplicateItemsByOverlayId: (overlayId: string) => void;
 	LiveStatsSceneChange: (scene: LiveStatsScene) => void;
 	LayerDelete: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, LayerDelete: number) => void;
-	/** `layerId` here and below: the layer that is meant. Its number can be another one by now. */
-	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, layerId?: number) => void;
+	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number) => void;
 	LayerNew: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number) => void;
-	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number, layerId?: number) => void;
+	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number) => void;
 	Url: (url: Url) => void;
 	LogsSave: () => void;
 	LogsCopy: () => void;
@@ -227,13 +223,8 @@ export interface MessageEvents {
 	OverlayDuplicate: (overlayId: string) => void;
 	OverlayUpdate: (overlay: Overlay) => void;
 	OverlayUpload: () => void;
-	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[]) => void;
-	/** From an editor: `had` = the scene it began with (what somebody else changed since stays), `sent` = its number for this change, which comes back with the answer. */
-	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene, had?: Scene, sent?: string) => void;
-	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
-	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;
-	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string, layerId?: number) => void;
-	OverlayClips: (clips: OverlayClip[]) => void;
+	SceneItemDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, prevItemId: string) => void;
+	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene) => void;
 	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
 	/** The list this element is a line of gets so many lines (utils/overlayRows.ts). */
 	OverlayRows: (overlayId: string, liveStatsScene: LiveStatsScene, itemId: string, rows: number, columns: number) => void;
@@ -271,9 +262,8 @@ export interface MessageEvents {
 	RemoteAccessStatus: (url: string | undefined, provider: 'tailscale' | 'ngrok' | undefined) => void;
 	RemoteAccessRefresh: () => void;
 	TailscaleFunnel: (enable: boolean) => void;
-	/** Turns Tailscale on, and opens its page to sign in when it needs that. */
-	TailscaleUp: () => void;
-	TailscaleStatus: (status: TailscaleInfo) => void;
+	TailscaleLogin: () => void;
+	TailscaleStatus: (status: { installed: boolean; authenticated: boolean; funnelActive: boolean }) => void;
 	NgrokStatus: (status: { installed: boolean; authenticated: boolean; running: boolean; url?: string; installMethod?: string }) => void;
 	NgrokStart: () => void;
 	NgrokStop: () => void;
@@ -333,6 +323,12 @@ export interface MessageEvents {
 	/** `device` = the one it came from, as deviceAccess tells it (messageHandler adds that; none = Froggi's window). */
 	FlowSave: (flow: Flow, device?: string) => void;
 	FlowDelete: (flowId: string) => void;
+	/** The flow's page in Froggi's window: what is on the canvas and not saved (null = nothing), and the selected card. `isOpen: false` = it was left. */
+	FlowEdit: (edit: { id: string; draft: FlowDraft | null; card: string | null; isOpen: boolean }) => void;
+	/** Only to that window: every flow with unsaved changes, by id. */
+	FlowDrafts: (drafts: Record<string, FlowDraft>) => void;
+	/** Only to that window: an AI changed the flow that is open there. `from` = the canvas as Froggi knew it. `isUsed`: it saves it too. */
+	FlowDraftChanged: (change: { id: string; from: Flow; flow: Flow; ai?: FlowDraft['ai']; isUsed: boolean }) => void;
 	FlowExport: (flowId: string) => void;
 	/** Doubles team names ('' = "Tag & Tag"). */
 	TeamNames: (names: [string, string]) => void;
@@ -348,7 +344,7 @@ export interface MessageEvents {
 	/** Host: add one replay (path from RecentReplays) to the set's games. */
 	AddSetGameFromReplay: (path: string) => void;
 	/** Host: override game i's result (winner side, null = doesn't count) with a note; null clears it. */
-	RecentGamesSetResult: (gameIndex: number, override: ResultOverride | null) => void;
+	RecentGamesSetResult: (gameIndex: number, override: { winnerSlot: 0 | 1 | null; note: string } | null) => void;
 	SetContinueSetAcrossSessions: (enabled: boolean) => void;
 	SetTeamNames: (names: [string, string]) => void;
 	FlowImport: () => void;
@@ -454,6 +450,9 @@ export interface MessageEvents {
 	WebhooksEnabled: (enabled: boolean) => void;
 	SetWebhooksEnabled: (enabled: boolean) => void;
 	TestWebhookProfile: (profileId: string) => void;
+	/** The form that is open in Froggi's window (null = closed), and what an AI filled in there. `isSaved`: it saved it too. */
+	WebhookEdit: (form: WebhookProfile | null) => void;
+	WebhookFilled: (filled: { changes: Partial<WebhookProfile>; by: string; isSaved: boolean }) => void;
 	/** Secrets of flows and webhooks: names and sites, never a value (utils/secrets.ts). */
 	Secrets: (secrets: SecretInfo[]) => void;
 	/** Froggi's own window only: the person typed a value, allowed another site, or deleted one. */
@@ -535,8 +534,6 @@ export interface MessageEvents {
 	/** 'station:3', 'stream:12' or '' (the whole tournament). */
 	StartggFollow: (place: string) => void;
 	StartggStart: (setId: string, bestOf?: 3 | 5) => void;
-	/** Open the running set's broadcast after all: the person had closed its Dolphin. */
-	StartggWatch: () => void;
 	/** The set's winner goes to start.gg. dq = the other one is disqualified. */
 	StartggSend: (dq?: boolean) => void;
 	/** The last sets that are over: asked for when the host opens their list. */
@@ -564,8 +561,6 @@ export interface MessageEvents {
 
 	/** User-submitted feature request / bug report → developer Discord channel. `files` = photos and other files (base64), up to MOST_ATTACHED. */
 	SubmitFeedback: (data: { id: number; type: 'feature' | 'bug'; message: string; includeLogs: boolean; files?: { name: string; data?: string }[]; discord?: string }) => void;
-	/** The person's name on Discord while it is open, for an answer to a report. Only to Froggi's own window. */
-	DiscordName: (name: string | null) => void;
 	/** Its answer: whether it went out. */
 	FeedbackSent: (sent: boolean, id: number) => void;
 	/** Uncaught frontend error / unhandled rejection (desktop renderer or external device). */

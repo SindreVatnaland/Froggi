@@ -39,7 +39,7 @@
 	import { sharedTokens } from '$lib/utils/sharedValues';
 	import WarningList from '../WarningList.svelte';
 	import { SELF, activeTriggers, elementTriggerKey, triggerAnimations } from '$lib/utils/elementTriggers';
-	import { STAGE_BEHIND, STAGE_VIEWS, TRIGGER_CLICKS, getDefaultAnimations, CHARACTERS } from '$lib/utils/overlayElementDefaults';
+	import { STAGE_BEHIND, STAGE_VIEWS, getDefaultAnimations, CHARACTERS } from '$lib/utils/overlayElementDefaults';
 	import { clamp, cloneDeep, omit, pick } from 'lodash';
 	import { AlignCenter, AlignLeft, AlignRight, Plus } from 'lucide-svelte';
 	import { watch } from '$lib/utils/watch.svelte';
@@ -173,7 +173,6 @@
 			...pick(payload, CONTENT),
 			image: { ...savedStyle.image, ...pick(payload.image, ['src', 'name']) },
 			font: { ...payload.font, family: savedStyle.font?.family ?? payload.font.family },
-			controller: savedStyle.controller && { shape: payload.controller?.shape, ...savedStyle.controller }, // an A button's style has none
 		};
 		withoutCloseUp();
 	};
@@ -453,12 +452,6 @@
 	<Part name="Controller" open>
 		{#if controllerPreview}
 			<label class="prop"><span>Show pressed</span><input type="checkbox" class="switch" bind:checked={$controllerPreview} /></label>
-		{/if}
-		{#if TRIGGER_CLICKS.has(selectedElementId)}
-			<Select label="Shape" selected={payload.controller.shape ?? 'shoulder'} onchange={(shape) => (payload.controller!.shape = shape)}>
-				<option value="circle">Circle</option>
-				<option value="shoulder">Shoulder button</option>
-			</Select>
 		{/if}
 		{#if isTriggerBar}
 			<!-- The analog L/R bar: its frame and corners are in Box, its track is the box's background. -->

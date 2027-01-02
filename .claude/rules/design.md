@@ -40,7 +40,6 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 ## Text
 
 - Title 1.375rem / 700, body .875rem, controls and notes .8125rem, tags .75rem (the smallest). One big number per page at most (the set's score).
-- A button says what it does in whole words: "Correct result", "DQ a player", "More values". No "…" after it (user, 2026-12-30: "WE should be able to see the text inserted"): it reads as cut off. Only something that is going on has one ("Sending…").
 - Sentence case everywhere: titles, buttons, scene names. No capitals-only labels, no letter-spacing, no middle dots between facts, no em or en dashes, no "→" after a link or between words, also on a flow's card ("Set Froggi scene to In game"). The D-pad's buttons keep theirs: "D↓" is their name.
 - Names: `utils/pages.ts` for pages, `SCENE_NAMES` in `utils/flowProblems.ts` for scenes, `utils/optionLabel.ts` for conditions and triggers. Buttons say what happens ("Save", "Connect OBS"), the same word through the whole flow.
 - Lines stay under about 62 characters (`max-width: 62ch`).
@@ -73,15 +72,13 @@ The app explains itself (user, 2026-12-22: "i want it to be intuitive and not ha
 
 Movement answers the person (hover, focus, something opens) or shows work that ends (loading, the AI writes, a player picks a stage). **Nothing moves by itself for ever:** one 8 px dot that pulses keeps the whole window drawing, about 40 % of a processor core in all (measured 2026-12-25 in a hidden test window; without it Froggi at rest uses close to nothing). `design.test.ts` lists the exceptions. A state that can last all day (OBS is closed) has a dot that stands still.
 
-Two things that change places ("Swap sides") slide past each other, 260 ms: `places()` and `slide` in `utils/places.svelte.ts`, without movement for who asked for none.
-
 ## Dialogs
 
 `modal/Modal.svelte` + `<div class="dialog">` (25rem, wider through `style`): `.dialog-title`, content, `.dialog-actions` (Cancel, then the main button). A question only: `ConfirmModal.svelte`. It opens in the middle, a tall one at the top edge, and once somebody has pressed something in it its top stays where it is (`stay`), so a list can get shorter or a row can open without moving away under the finger. It goes up only as far as it must to fit, never over the edge: on a phone it can be taller than its place, which ends 8rem above the bottom. Escape closes only the window on top; a control in it that uses Escape itself (a rename field) calls `preventDefault`. Settings that change what is beside them belong in a panel, not in a dialog.
 
 ## Overlay editor (`components/obs/overlays/edit/`)
 
-Panels on the sides (user decision), as in Figma: layers with their elements left, the canvas in the middle with the scenes as tabs, settings right: the selected element's, or the scene's when nothing is selected. Froggi's menus stay visible, nothing covers the canvas, each panel folds away (the live preview too: the canvas makes room for it until somebody moves it). In a panel: `.prop` = label left, control right (`.inset` / `.insets` = the unit inside or in front of a number); `edit/Part.svelte` = one group of settings that folds, its value in short on the right of the name. Changes are saved as they are made, no Save button.
+Panels on the sides (user decision), as in Figma: layers with their elements left, the canvas in the middle with the scenes as tabs, settings right: the selected element's, or the scene's when nothing is selected. Froggi's menus stay visible, nothing covers the canvas, each panel folds away. In a panel: `.prop` = label left, control right (`.inset` / `.insets` = the unit inside or in front of a number); `edit/Part.svelte` = one group of settings that folds, its value in short on the right of the name. Changes are saved as they are made, no Save button.
 
 ## Phones and the stream
 

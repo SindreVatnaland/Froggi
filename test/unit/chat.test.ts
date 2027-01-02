@@ -47,7 +47,7 @@ describe('Claude only gets Froggi’s tools', () => {
 		expect(after(args, '--session-id')).toBe('new-id');
 		expect(args).not.toContain('--bare');
 		expect(args).not.toContain('--effort'); // its own standard
-		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] }, showThinkingSummaries: true }); // "@/a/file" in a message would be read
+		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] } }); // "@/a/file" in a message would be read
 	});
 
 	it('goes on with a conversation, and with a key uses nothing but the key', () => {
@@ -507,9 +507,7 @@ describe('a step says what it is about', () => {
 		// A long text gets shorter, not how many there are.
 		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: CustomElement.CustomString, payload: { string: 'GRAND FINALS '.repeat(30) } }, { elementId: CHARACTER }] }, { ok: true })).toMatch(/^GRAND FINALS .{100,180} and 1 more$/);
 		// Whatever an AI writes into it
-		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
-		const text = (string: unknown) => about('add_overlay_element', { ...hud, elementId: CustomElement.CustomString, payload: { string } });
-		expect([text(5), text({ text: 'GG' }), text(null)]).toEqual(['5', 'Text', 'Text']);
+		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }, { elements: [{ elementId: CustomElement.CustomString, payload: { string: 5 } }] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
 		expect(about('add_overlay_element', hud)).toBe('hud');
 	});
 	it('which one it changes, moves or deletes: the tool says that, because an AI only gives an id', () => {
@@ -778,7 +776,6 @@ describe('what is open in Froggi', () => {
 		expect(PAGES.map((p) => p.parent).filter((p) => p && !real.includes(p))).toEqual([]);
 		expect(['/obs/overlay/x', '/obs/overlay/assets', '/obs/flows/x', '/nope'].map(pageTitle)).toEqual(['Overlay editor', 'Asset packs', 'Flow', undefined]);
 		expect(chatInstructions(false)).toContain('[OBS connection](/obs/setup)');
-		expect(chatInstructions(false)).toContain('Build around them, never on them and never a second time, unless they ask for a HUD of their own.'); // Melee's own HUD, the user's rule (2027-01-01)
 		const parts = [...chatInstructions(false).matchAll(/\(\/settings#([\w-]+)\)/g)].map(([, id]) => id);
 		const settings = fs.readFileSync('frontend/src/routes/settings/+page.svelte', 'utf8');
 		expect(parts.length).toBeGreaterThan(1);

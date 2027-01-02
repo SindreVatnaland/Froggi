@@ -1,5 +1,4 @@
 <script lang="ts">
-	import SampleGame from '$lib/components/obs/overlays/sample/SampleGame.svelte';
 	import SecondaryOverlay from '$lib/components/obs/overlays/SecondaryOverlay.svelte';
 	import { page } from '$lib/utils/pageStore';
 	import { LiveStatsScene } from '$lib/models/enum';
@@ -10,9 +9,6 @@
 	import { onMount } from 'svelte';
 	import { HUD_REFERENCES } from '$lib/content/hudReferences';
 	import { watch } from '$lib/utils/watch.svelte';
-
-	// ?sample: with the sample game, inside the editor and the overlays page (SamplePlayer.svelte).
-	const isSample = window !== window.top && $page.url.searchParams.has('sample');
 
 	// ?option=<id>: a version that isn't saved (MCP preview_overlay_options), zoomed in on what differs.
 	const optionId = $page.url.searchParams.get('option');
@@ -51,8 +47,6 @@
 	// ?scene=inGame pins a scene (MCP preview links), otherwise it follows the live game state.
 	let scene = $derived($page.url.searchParams.get('scene') as LiveStatsScene | null);
 	let sceneOverride = $derived(option?.scene ?? (scene && Object.values(LiveStatsScene).includes(scene) ? scene : undefined));
-	// ?layers=<ids> shows only those (a picture of one layer for the AI).
-	const layerIds = $page.url.searchParams.get('layers')?.split(',').map(Number);
 	// ?controls shows a button that replays every element's animations (used by the MCP preview).
 	let showControls = $derived($page.url.searchParams.has('controls'));
 	// ?bg=<HUD reference id> draws that game screenshot behind the overlay (centered cover = center crop).
@@ -74,15 +68,13 @@
 
 <svelte:window bind:innerWidth bind:innerHeight />
 
-{#if isSample}
-	<SampleGame overlayId={$page.params.overlay} />
-{:else if option || !optionId}
+{#if option || !optionId}
 	<!-- With a transform this box is what "fixed" things inside it are placed in. -->
 	<div class:zoom style={zoom}>
 		{#if bgRef}
 			<div class="game-bg" style="background-image: url('/image/hud-references/{bgRef.image}');"></div>
 		{/if}
-		<SecondaryOverlay preview={true} {layerIds} {sceneOverride} overlay={option?.overlay} designWidth={width} designHeight={height} />
+		<SecondaryOverlay preview={true} {sceneOverride} overlay={option?.overlay} designWidth={width} designHeight={height} />
 	</div>
 {/if}
 

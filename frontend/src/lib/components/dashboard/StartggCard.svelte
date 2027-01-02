@@ -53,7 +53,7 @@
 	};
 	let answered = $state(false);
 
-	// "Correct result" and "DQ a player"
+	// "Correct…" and "DQ…"
 	let changing: StartggSet | null = $state(null);
 	let ours: StartggResult | null = $state(null);
 	const change = (set: StartggSet) => {
@@ -118,8 +118,6 @@
 	let gaveUp = $derived(!!s?.setWinner && score[0] < Math.ceil((s.bestOf ?? 3) / 2));
 	/** The host took the result back here, or named the other one: the bracket still has the old winner. */
 	let differs = $derived(!!link?.done && !!s && over && (winnersKnown(s) || !!s.setWinner) && entrantOf(link.set, setWinnerOf(s), !!s.sidesSwapped).id !== link.set.winnerId);
-	/** Who broadcasts is known by the codes, and both of them can. */
-	let players = $derived(link ? link.set.entrants.map((e) => e.name).join(' or ') : '');
 	let typing = $derived(other || (!!$startgg?.user && !$startgg.tournaments.length && !$startgg.tournament));
 	let next = $derived((askLength && $startgg?.sets?.find((set) => set.id === askLength)?.id) || (!inSet && !typing && $startgg?.tournament && $startgg.sets?.[0]?.id) || '');
 	let notStarted = $derived(!!$startgg?.problem?.startsWith(NOT_STARTED));
@@ -190,28 +188,16 @@
 				{:else}
 					<span class="both">
 						<span class="note">{games(link.sent)}</span>
-						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} onclick={() => change(link.set)}>DQ a player</button>{/if}
+						{#if $startgg?.user}<button class="btn-quiet" disabled={answered} onclick={() => change(link.set)}>DQ…</button>{/if}
 					</span>
 				{/if}
 			</div>
-			{#if $startgg?.spectate}
-				<div class="row">
-					{#if $startgg.spectate === 'open'}
-						<span class="dot dot-ok"></span><span class="grow">The broadcast is open</span>
-					{:else if $startgg.spectate === 'closed'}
-						<span class="dot"></span><span class="grow">The broadcast is closed</span>
-						<button class="btn" onclick={() => $electronEmitter.emit('StartggWatch')}>Open again</button>
-					{:else}
-						<span class="dot dot-warning"></span><span class="grow">Waiting for a broadcast from {players}</span>
-					{/if}
-				</div>
-			{/if}
 		{:else if $startgg?.user}
 			{#if link?.set.winnerId && link.set.id !== $startgg.correcting?.id}
 				<div class="row" class:row-waits={yellow === 'differs'}>
 					<span class="dot {differs ? 'dot-warning' : 'dot-ok'}"></span>
 					<span class="grow"><b>{versus(link.set)}</b><span class="note">start.gg has {differs ? 'another winner' : 'the result'}: {resultWords(link.set, resultOf(link.set))}</span></span>
-					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} onclick={() => link && change(link.set)}>Correct result</button>
+					<button class={differs ? 'btn' : 'btn-quiet'} class:btn-main={yellow === 'differs'} onclick={() => link && change(link.set)}>Correct…</button>
 				</div>
 			{/if}
 			<div class="row wrap">
@@ -222,7 +208,7 @@
 						<option value={$startgg.tournament}>{$startgg.tournament}</option>
 					{/if}
 					{#each $startgg.tournaments as { slug, name } (slug)}<option value={slug}>{name}</option>{/each}
-					<option value="?">Another tournament</option>
+					<option value="?">Another one…</option>
 				</select>
 				{#if $startgg.places.length}
 					<select class="field" aria-label="Station or stream" bind:this={from} onchange={(e) => $electronEmitter.emit('StartggFollow', e.currentTarget.value)}>
@@ -247,7 +233,6 @@
 								<span class="note">{about(set)}</span>
 							</span>
 							{#if where(set)}<span class="note">{where(set)}</span>{/if}
-							{#if $startgg.broadcasts.includes(set.id)}<span class="tag tag-ok">Broadcasting</span>{/if}
 							{#if $startgg.playing?.id === set.id}
 								<span class="tag tag-ok">{$startgg.playing.sure ? 'Playing now' : 'Playing now?'}</span>
 							{:else if STATE[set.state]}
@@ -259,7 +244,7 @@
 								<button class="btn" class:btn-main={isNext} onclick={() => start(set, 5)}>Best of 5</button>
 							{:else}
 								<span class="both">
-									<button class="btn-quiet" onclick={() => change(set)}>DQ a player</button>
+									<button class="btn-quiet" onclick={() => change(set)}>DQ…</button>
 									<button class="btn" class:btn-main={isNext} onclick={() => (set.bestOf === 3 || set.bestOf === 5 ? start(set) : (askLength = set.id))}>Start</button>
 								</span>
 							{/if}
@@ -282,7 +267,7 @@
 								<b>{resultWords(set, resultOf(set))}</b>
 								<span class="note">{[set.event, set.round, where(set)].filter(Boolean).join(', ')}</span>
 							</span>
-							<button class="btn-quiet" onclick={() => change(set)}>Correct result</button>
+							<button class="btn-quiet" onclick={() => change(set)}>Correct…</button>
 						</div>
 					{:else}
 						<p class="row note">{$startgg.finished ? 'None yet' : $startgg.problem ? 'start.gg did not answer' : 'Asking start.gg…'}</p>

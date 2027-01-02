@@ -1,23 +1,20 @@
 <script lang="ts">
 	import type { Overlay } from '$lib/models/types/overlay';
-	import type { SampleRun } from '$lib/utils/sampleGame';
 	import OverlayPreviewScaled from './preview/OverlayPreviewScaled.svelte';
 
 	// One overlay in a gallery: its picture, its name and a line about it.
 	interface Props {
 		overlay: Overlay;
 		note?: string;
-		/** The sample game is played in it. */
-		run?: SampleRun;
 		onclick: () => void;
 	}
 
-	let { overlay, note = '', run, onclick }: Props = $props();
+	let { overlay, note = '', onclick }: Props = $props();
 </script>
 
 <button class="card" data-overlay-id={overlay.id} {onclick}>
 	<div class="picture" style="aspect-ratio: {overlay.aspectRatio?.width ?? 16} / {overlay.aspectRatio?.height ?? 9};">
-		<OverlayPreviewScaled overlayId={overlay.id} {run} />
+		<OverlayPreviewScaled overlayId={overlay.id} />
 	</div>
 	<b>{overlay.title}</b>
 	{#if note}<span class="note">{note}</span>{/if}

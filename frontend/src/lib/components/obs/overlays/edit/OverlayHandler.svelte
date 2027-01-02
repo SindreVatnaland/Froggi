@@ -6,7 +6,6 @@
 		GridContentItem,
 		Layer,
 		Overlay,
-		OverlayEditor,
 		Scene,
 	} from '$lib/models/types/overlay';
 
@@ -20,7 +19,6 @@
 	import { get } from 'svelte/store';
 	import { currentOverlayEditor, electronEmitter, isElectron, overlays } from '$lib/utils/store.svelte';
 	import { saveNow } from './panelDraft';
-	import { sending } from '$lib/utils/heardScenes';
 	import { newElementSize } from '$lib/utils/overlayElementDefaults';
 	// In a .ts file of their own: Electron needs them too (the AI's overlay tools).
 	export { getDefaultElementPayload, getNewElementPayload } from '$lib/utils/overlayElementDefaults';
@@ -36,24 +34,11 @@
 	}
 
 	/** What the canvas and the panels show. At once here; Froggi tells the AI chat. */
-	export function select(layerIndex: number, itemId?: string, also?: string[]) {
+	export function select(layerIndex: number, itemId?: string) {
 		saveNow();
-		keepSelected({ layerIndex, itemId, also: also?.length ? also : undefined });
+		currentOverlayEditor.set({ layerIndex, itemId });
+		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', { layerIndex, itemId }); // a browser's editor has a choice of its own
 	}
-	/** The same selection, on a layer that has another number now. */
-	export function keepSelected(now: OverlayEditor) {
-		currentOverlayEditor.set(now);
-		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', now); // a browser's editor has a choice of its own
-	}
-	/** One more, or one less when it was selected. */
-	export function selectToo(layerIndex: number, id: string) {
-		const { itemId, also = [] } = get(currentOverlayEditor) ?? {};
-		const all = itemId ? [itemId, ...also] : [];
-		const next = all.includes(id) ? all.filter((one) => one !== id) : [id, ...all];
-		select(layerIndex, next[0], next.slice(1));
-	}
-	/** Shift or Ctrl (Cmd on a Mac, where Ctrl opens the menu). */
-	export const addsToSelection = (e: MouseEvent) => e.shiftKey || e.metaKey || (e.ctrlKey && !/^Mac/.test(navigator.platform));
 
 	/** Something changed in a scene: new all the way down to it, so everybody who shows it hears of it. Saved by whoever calls this. */
 	export const changeScene = (overlayId: string, live: LiveStatsScene, change: (scene: Scene) => Partial<Scene>) =>
@@ -81,10 +66,9 @@
 		emitter.emit('OverlayUpdate', overlay);
 	}
 
-	/** Saves a scene as the page has it now. */
-	export function sendScene(overlayId: string, live: LiveStatsScene) {
-		const mine = get(overlays)[overlayId]?.[live];
-		if (mine) get(electronEmitter).emit('SceneUpdate', overlayId, live, mine, ...sending(overlayId, live, mine));
+	export async function updateScene(overlay: Overlay, statsScene: LiveStatsScene) {
+		const emitter = await getElectronEmitter();
+		emitter.emit('SceneUpdate', overlay.id, statsScene, overlay[statsScene]);
 	}
 
 	export async function duplicateOverlay(overlay: Overlay) {
@@ -117,7 +101,6 @@
 		sceneId: number | undefined,
 		layerIndex: number,
 		relativeSwap: number,
-		layerId: number | undefined,
 	) {
 		if (!sceneId) return;
 		saveNow();
@@ -129,7 +112,6 @@
 			sceneId,
 			layerIndex,
 			relativeSwap,
-			layerId,
 		);
 	}
 
@@ -137,11 +119,10 @@
 		overlayId: string,
 		statsScene: LiveStatsScene,
 		selectedLayerIndex: number,
-		layerId: number | undefined,
 	) {
 		saveNow();
 		const _electronEmitter = await getElectronEmitter();
-		_electronEmitter.emit('LayerDuplicate', overlayId, statsScene, selectedLayerIndex, layerId);
+		_electronEmitter.emit('LayerDuplicate', overlayId, statsScene, selectedLayerIndex);
 		return selectedLayerIndex;
 	}
 

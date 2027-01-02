@@ -14,8 +14,7 @@
 			url: live($remoteAccess?.tailscale),
 			missing: !$tailscaleStatus?.installed
 				? 'With Tailscale (free) you get an address that never changes'
-				: $tailscaleStatus.off ? 'Tailscale is off, turn it on to get your address'
-				: !$tailscaleStatus.authenticated ? 'Sign in to Tailscale to get your address' : 'Tailscale is ready, turn on its public link',
+				: !$tailscaleStatus?.authenticated ? 'Sign in to Tailscale to get your address' : 'Tailscale is ready, turn on its public link',
 		},
 		{
 			name: 'Temporary link',

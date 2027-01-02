@@ -101,6 +101,16 @@ export class SecretService {
 		}
 	}
 
+	/** Text with typed passwords in it that isn't saved yet (a flow's draft). null = this computer can't encrypt. */
+	lock = (text: string) => this.encrypt(text);
+	unlock(locked: string): string | null {
+		try {
+			return safeStorage.decryptString(Buffer.from(locked, 'base64'));
+		} catch {
+			return null;
+		}
+	}
+
 	save(name: string, value: string, sites: string[], locked = this.encrypt(value.trim())) {
 		const text = value.trim();
 		const all = sitesWith(text, sites, this.stored.get(name));

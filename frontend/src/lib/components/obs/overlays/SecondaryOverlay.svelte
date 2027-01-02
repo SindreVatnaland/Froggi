@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { isCrash } from '$lib/utils/loadAgain';
 	import { isElectron, overlays, statsScene, urls } from '$lib/utils/store.svelte';
 	import AssetPreloader from './AssetPreloader.svelte';
 	import { fade } from 'svelte/transition';
@@ -47,7 +46,6 @@
 	// The live overlay page (OBS / injection) recovers from a crash by reloading; previews never
 	// reload — any error would otherwise reload the whole app page.
 	const handleError = (e: Event) => {
-		if (!isCrash(e)) return;
 		console.error(e);
 		if (!preview) setTimeout(() => location.reload(), 2000);
 	};

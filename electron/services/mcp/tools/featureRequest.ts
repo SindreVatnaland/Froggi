@@ -15,11 +15,8 @@ const BY_HAND = 'Settings → Feedback → Feature request';
 /** Keys and tokens in what an AI writes. Not in `scrub`: a log is full of ids that look the same. */
 export const withoutKeys = (words: string) => words.replace(/[\w-]{16,}/g, (word) => (looksRandom(word) ? '<private>' : word));
 
-/** Where the developer can answer. Not scrubbed: they gave it for this. In Froggi's own window Discord's name for them is known: to offer, not to send by itself. */
-export const answerInput = ({ caller }: Asker) => {
-	const known = caller === 'window' && mcpContext.messageHandler?.discordName;
-	return { discord: z.string().max(64).optional().describe(`Their Discord name, exactly as they gave it, when they want an answer. ${known ? `Discord says they are ${JSON.stringify(known)}: offer that one, and use it only after their yes to it. ` : ''}Never guess it or take it from anywhere else.`) };
-};
+/** Where the developer can answer. Not scrubbed: they gave it for this. */
+export const answerInput = { discord: z.string().max(64).optional().describe('Their Discord name, exactly as they gave it, when they want an answer. Never guess it or take it from anywhere else.') };
 
 export function registerFeatureRequestWriteTools(server: McpServer, asker: Asker) {
 	server.registerTool(
@@ -37,7 +34,7 @@ No names of other people, codes, links or passwords in it. Afterwards say in one
 				title: z.string().min(3).max(80).describe('What they wish for, in a few words.'),
 				text: z.string().min(10).max(1500).describe('A few sentences in their words: what they want to do, when, and why.'),
 				...attachedInput(asker),
-				...answerInput(asker),
+				...answerInput,
 				userConfirmed: z.literal(true, { error: 'Show them the title and the text first. true = they said yes to exactly that.' }).describe('Only after they saw this title and text and said yes.'),
 			},
 		},

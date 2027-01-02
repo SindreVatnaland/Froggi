@@ -42,11 +42,9 @@
 	import { ArrowUp, Check, ChevronDown, ChevronRight, Eye, FileText, History, Image, KeyRound, LoaderCircle, Plus, Square, SquarePen, Trash2, Wrench, X } from 'lucide-svelte';
 	import ChatAsk from './ChatAsk.svelte';
 	import ChatMemory from './ChatMemory.svelte';
-	import ChatQueue from './ChatQueue.svelte';
 	import ChatServers from './ChatServers.svelte';
 	import ChatSetup from './ChatSetup.svelte';
 	import ChatText from './ChatText.svelte';
-	import ChatThought from './ChatThought.svelte';
 	import ChatProviders from './ChatProviders.svelte';
 	import ChatUsage from './ChatUsage.svelte';
 	import { CHAT_AIS, CHAT_EFFORTS, type ChatAi, type ChatFile, type ChatPart } from '$lib/models/types/chat';
@@ -56,8 +54,9 @@
 	import { extensionsOf } from '$lib/utils/overlayFiles';
 	import { attachProblem, REPORT_FILES } from '$lib/utils/reportFiles';
 	import { waitingRow } from '$lib/utils/waitingRow';
-	import { chatHistory, chatMessages, chatStatus, currentOverlayEditor, isEditPage, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { chatHistory, chatMessages, chatStatus, currentOverlayEditor, isEditPage, overlays, pageAbout, statsScene } from '$lib/utils/store.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
+	import { opens } from '$lib/utils/opens';
 
 	const AIS = Object.entries(CHAT_AIS) as [ChatAi, (typeof CHAT_AIS)[ChatAi]][];
 	const ICONS = { look: Eye, picture: Image, change: Wrench };
@@ -100,8 +99,8 @@
 	});
 
 	const say = (words: string, attached: ChatFile[] = []) => {
-		if (!(words.trim() || attached.length) || !ready) return false;
-		$electronEmitter.emit('ChatSend', words, openPageLine($page.url.pathname, $statsScene, $isEditPage ? $overlays[$page.params.overlay] : undefined, $currentOverlayEditor?.itemId), attached);
+		if (!(words.trim() || attached.length) || !ready || status?.busy) return false;
+		$electronEmitter.emit('ChatSend', words, openPageLine($page.url.pathname, $statsScene, $isEditPage ? $overlays[$page.params.overlay] : undefined, $currentOverlayEditor?.itemId, $pageAbout), attached);
 		list?.scrollTo(0, list.scrollHeight); // also for who had scrolled up: the answer comes there
 		return true;
 	};
@@ -356,7 +355,7 @@
 						{#if part.kind === 'text'}
 							<ChatText text={part.text} />
 						{:else if part.kind === 'note'}
-							<ChatThought text={part.text} />
+							<p class="note">{part.text}</p>
 						{:else if part.kind === 'error'}
 							<div class="frame error"><span class="dot dot-danger"></span><div class="min-w-0"><ChatText text={part.text} /></div></div>
 						{:else if part.kind === 'ask'}
@@ -383,8 +382,8 @@
 								</div>
 							{/each}
 						{:else if part.kind === 'steps'}
-							<!-- One line: what happens now, then how many it were. What they are for stands in front of it, in the AI's own words. -->
-							<details class="steps">
+							<!-- Open while it happens, one line when it is done. -->
+							<details class="steps" use:opens={writing && p === shown.length - 1}>
 								<summary class="fold" class:busy={writing && p === shown.length - 1}><ChevronRight size={14} />{stepsWords(part.tools)}</summary>
 								<ul class="frame">
 									{#each part.tools as tool (tool.id)}
@@ -405,7 +404,6 @@
 				{/if}
 			{/each}
 			{#if status?.busy && !waiting}<p class="writing" aria-label="Writing"><i></i><i></i><i></i></p>{/if}
-			{#if status}<ChatQueue waiting={status.waiting} busy={status.busy} />{/if}
 
 			{#if !status || status.setup === 'checking'}
 				<p class="note">One moment</p>
@@ -488,9 +486,10 @@
 					</span>
 				{/if}
 				{#if status?.busy}
-					<button class="btn btn-icon" title="Stop" aria-label="Stop" type="button" onclick={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
+					<button class="btn btn-main btn-icon" title="Stop" aria-label="Stop" type="button" onclick={() => $electronEmitter.emit('ChatStop')}><Square size={11} fill="currentColor" /></button>
+				{:else}
+					<button class="btn btn-main btn-icon" title="Send" aria-label="Send" disabled={!ready || !!reading || !(text.trim() || files.length)}><ArrowUp size={16} strokeWidth={2} /></button>
 				{/if}
-				<button class="btn btn-main btn-icon" title="Send" aria-label="Send" disabled={!ready || !!reading || !(text.trim() || files.length)}><ArrowUp size={16} strokeWidth={2} /></button>
 			</div>
 		</form>
 	</aside>

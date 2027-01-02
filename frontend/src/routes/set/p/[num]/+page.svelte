@@ -642,8 +642,6 @@
 		display: flex; flex-direction: column;
 		padding: 0.75rem 1rem;
 	}
-	/* In the middle of a wide window. */
-	.player-body > * { width: 100%; max-width: 56rem; margin-inline: auto; }
 
 	.waiting-screen {
 		flex: 1; display: flex; flex-direction: column; align-items: center;
@@ -683,8 +681,8 @@
 	/* My turn: yellow. */
 	.turn { display: flex; flex-direction: column; gap: 0.25rem; }
 	.turn.row-waits { padding: 0.5rem 0.75rem 0.5rem 0.875rem; border-radius: 0.25rem; }
-	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; text-align: center; }
-	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; text-align: center; }
+	.phase-title { font-size: 1rem; font-weight: 700; margin: 0; }
+	.phase-sub { font-size: 0.8125rem; color: var(--muted-color); margin: 0; }
 
 	.clock {
 		flex-shrink: 0; display: flex; align-items: center; justify-content: center;
@@ -695,7 +693,7 @@
 
 	.foot {
 		flex-shrink: 0; display: flex; align-items: center; min-height: 3rem; gap: 0.75rem;
-		padding: 0.375rem max(1rem, 50% - 28rem) calc(0.375rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-color);
+		padding: 0.375rem 1rem calc(0.375rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-color);
 	}
 	.foot .btn { margin-left: auto; height: 2.25rem; padding: 0 1.25rem; }
 	.not-me { flex: 0 1 auto; min-width: 0; height: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -714,16 +712,9 @@
 	.stage-grid-p {
 		flex: 1 1 0px; min-height: 13rem; max-height: 34rem;
 		display: grid; gap: 0.5rem;
-		grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
+		grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr);
 	}
-	/* Each is two columns wide, so that a last row that isn't full stands in the middle: 2 beside each other, 3 in a wide window. */
-	.stage-grid-p > * { grid-column-end: span 2; }
-	@media (orientation: portrait) { .stage-grid-p > :last-child:nth-child(odd) { grid-column-start: 2; } }
-	@media (orientation: landscape) {
-		.stage-grid-p { min-height: 8.5rem; grid-template-columns: repeat(6, minmax(0, 1fr)); }
-		.stage-grid-p > :nth-last-child(2):nth-child(3n + 1) { grid-column-start: 2; }
-		.stage-grid-p > :last-child:nth-child(3n + 1) { grid-column-start: 3; }
-	}
+	@media (orientation: landscape) { .stage-grid-p { min-height: 8.5rem; grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 	/* Dim the images, not the labels — opacity washes out to white in light mode. */
 	.stage-grid-p--passive { pointer-events: none; }
 	.stage-grid-p--passive .stage-btn-img { filter: saturate(0.6) brightness(0.7); }
@@ -748,7 +739,7 @@
 	.char-picked { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1rem 0; }
 	.char-picked-img { width: 96px; height: 96px; object-fit: contain; }
 
-	.opp-locked { display: flex; align-items: center; justify-content: center; gap: 0.5rem; }
+	.opp-locked { display: flex; align-items: center; gap: 0.5rem; }
 	.char-sm { width: 48px; height: 48px; object-fit: contain; }
 
 	.playing-view { align-items: center; padding-top: 1rem; }
@@ -771,7 +762,7 @@
 		margin-top: 0.6rem;
 		padding-top: 0.5rem;
 		border-top: 1px solid var(--line-color);
-		display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.35rem;
+		display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem;
 	}
 	.history-label {
 		font-size: 0.75rem; font-weight: 700; color: var(--muted-color); margin-right: 0.2rem;
@@ -800,7 +791,7 @@
 		font-size: 0.75rem;
 		font-weight: 700;
 	}
-	.undo-like { align-self: center; }
+	.undo-like { align-self: flex-start; }
 	.ask { position: sticky; bottom: -0.75rem; background: var(--primary-color); } /* in sight, as "Confirm" for a character */
 	.paused-bar { background: var(--secondary-color); color: var(--primary-color); text-align: center; font-size: 0.8125rem; font-weight: 700; padding: 0.4rem; }
 </style>

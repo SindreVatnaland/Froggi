@@ -19,10 +19,6 @@ export class LayerEntity {
   @Column({ type: 'text', nullable: true })
   title?: string;
 
-  /** What it is for, written by the AI (Layer.note). */
-  @Column({ type: 'text', nullable: true })
-  note?: string | null;
-
   @ManyToOne(() => SceneEntity, (scene) => scene.layers, {
     onDelete: "CASCADE",
   })

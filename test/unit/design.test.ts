@@ -23,9 +23,7 @@ const ALLOWED: Record<string, string[]> = {
 		'lib/components/bmc/BuyMeACoffeeModal.svelte', // the shade, and white behind their page
 		'lib/components/flows/FlowNodeView.svelte', // the kinds of cards
 		'lib/components/obs/overlays/edit/BoardEdit.svelte', // the checkerboard behind something transparent
-		'lib/components/obs/overlays/edit/ClipPicture.svelte', // grey behind a piece of an overlay
 		'lib/components/bingo/BingoBoardGrid.svelte', // ice on a frozen tile
-		'lib/components/obs/overlays/sample/SampleGame.svelte', // light lines on the dark ground behind the game
 		'lib/components/modal/Modal.svelte', 'routes/obs/webhook/+page.svelte', // the shade behind a dialog
 		'lib/components/dashboard/StreamPreview.svelte', 'lib/components/dashboard/LiveGame.svelte', 'routes/live/+page.svelte', 'routes/obs/opponent/+page.svelte', // dark behind a video or a game
 		'lib/components/QrCode.svelte', // black on white, or a phone can't read it

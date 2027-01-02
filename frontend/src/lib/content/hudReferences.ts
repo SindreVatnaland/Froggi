@@ -24,8 +24,6 @@ export interface HudReference {
 	/** File in frontend/static/image/hud-references/ */
 	image: string;
 	description: string;
-	/** The game's own HUD is hidden in it: its regions are places in the picture. */
-	noHud?: true;
 	regions: HudRegion[];
 }
 
@@ -88,13 +86,6 @@ export const GAME_HUD_GUIDES: Record<HudReference['game'], HudGuideItem[]> = {
 	],
 };
 
-/** A 16:9 stream with the 4:3 game on it and its HUD hidden. */
-const stream = (id: string, where: string, what: string, regions: HudRegion[]): HudReference => ({
-	id, regions, game: 'melee', aspectRatio: { width: 16, height: 9 }, noHud: true, image: `${id}.jpg`,
-	title: `Melee 4:3 ${where} of 16:9, no HUD`,
-	description: `A 16:9 stream with Super Smash Bros. Melee ${where}, 4:3 and at full height, the game HUD hidden: ${what}.`,
-});
-
 export const HUD_REFERENCES: HudReference[] = [
 	{
 		id: 'melee-16x9-default',
@@ -152,17 +143,18 @@ export const HUD_REFERENCES: HudReference[] = [
 			{ name: 'p2-stocks', x: 324, y: 277, w: 14, h: 6 },
 		],
 	},
-	stream('melee-4x3-no-hud', 'in the middle', 'how most people show the game. The preview backdrop for an overlay beside the game (its place is in the two columns) and for a custom HUD that REPLACES the game HUD (place stocks/percent/timer where the default or centered references show them)', [
-		{ name: 'left-column', x: 0, y: 0, w: 64, h: 288, note: 'free beside the game, also with 73:60 (81 wide there)' },
-		{ name: 'game', x: 64, y: 0, w: 384, h: 288, note: '73:60: x 81, w 350' },
-		{ name: 'right-column', x: 448, y: 0, w: 64, h: 288 },
-	]),
-	stream('melee-4x3-right-no-hud', 'on the right', 'for an overlay with one wide column beside the game: a webcam, doubles', [
-		{ name: 'column', x: 0, y: 0, w: 128, h: 288, note: 'free beside the game, 162 wide with 73:60. A 16:9 webcam over its whole width is 72 high (91 with 73:60)' },
-		{ name: 'game', x: 128, y: 0, w: 384, h: 288, note: '73:60: x 162, w 350' },
-	]),
-	stream('melee-4x3-left-no-hud', 'on the left', 'the same as melee-4x3-right-no-hud, mirrored', [
-		{ name: 'game', x: 0, y: 0, w: 384, h: 288, note: '73:60: w 350' },
-		{ name: 'column', x: 384, y: 0, w: 128, h: 288, note: '73:60: x 350, w 162' },
-	]),
+	{
+		id: 'melee-4x3-no-hud',
+		game: 'melee',
+		aspectRatio: { width: 16, height: 9 },
+		title: 'Melee 4:3 in the middle of 16:9, no HUD',
+		image: 'melee-4x3-no-hud.jpg',
+		description:
+			'A 16:9 stream with Super Smash Bros. Melee in the middle, 4:3 and at full height, the game HUD hidden: how most people show the game. The preview backdrop for an overlay beside the game (its place is in the two columns) and for a custom HUD that REPLACES the game HUD (place stocks/percent/timer where the default or centered references show them).',
+		regions: [
+			{ name: 'left-column', x: 0, y: 0, w: 64, h: 288, note: 'free beside the game, also with 73:60 (81 wide there)' },
+			{ name: 'game', x: 64, y: 0, w: 384, h: 288, note: '73:60: x 81, w 350' },
+			{ name: 'right-column', x: 448, y: 0, w: 64, h: 288 },
+		],
+	},
 ];

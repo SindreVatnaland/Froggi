@@ -195,14 +195,6 @@ describe('Readers: Every game has its own sides', () => {
 		expect([VisibilityOption.PostGame1SummaryPlayer1Win, VisibilityOption.PostGame1SummaryPlayer1Stock2, VisibilityOption.PostGame1SummaryPlayer2Stock1].map((option) => !!shows({ [option]: VisibilityToggle.True }, currentPlayers, currentPlayers[0], recentGames))).toEqual([true, true, false]);
 	});
 
-	it('the condition "Game 1: current player won" goes by the result of the set: who left, or what the host said', async () => {
-		const { postGame1SummaryVisibilityOption: shows } = svelte('components/obs/overlays/element/animations/visibilityConditions/PostGame1SummaryVisibilityOptions.svelte');
-		const { recentGames, currentPlayers } = await moved(); // Mango won game 1
-		const won = (games: unknown[]) => [0, 1].map((slot) => !!shows({ [VisibilityOption.PostGame1SummaryCurrentPlayerWin]: VisibilityToggle.True }, currentPlayers, currentPlayers[slot], games));
-		const other = recentGames.map((game, i) => (i ? game : { ...game, score: [0, 1], resultOverride: { winnerSlot: 1, note: '', quit: true } }));
-		expect([won(recentGames), won(other)]).toEqual([[true, false], [false, true]]);
-	});
-
 	it('the condition "Player 1 won the last game" goes with the people when the host swaps their sides', async () => {
 		const { postGameVisibilityOption: shows } = svelte('components/obs/overlays/element/animations/visibilityConditions/PostGameVisibilityOptions.svelte');
 		const f = await froggi();

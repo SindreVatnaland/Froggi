@@ -1,6 +1,7 @@
 import Store from 'electron-store';
 import type { WebhookProfile } from '../../../frontend/src/lib/models/types/webhook';
-import { hideWebhook, secretsIn, webhookRequest } from '../../../frontend/src/lib/utils/secrets';
+import { hideWebhook, secretsIn, TypedSecrets, webhookProblems, webhookRequest } from '../../../frontend/src/lib/utils/secrets';
+import { isEqual, omitBy } from 'lodash';
 import { delay, inject, singleton } from 'tsyringe';
 import type { ElectronLog } from 'electron-log';
 import { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
@@ -85,6 +86,35 @@ export class ElectronWebhookStore {
 		return saved;
 	}
 
+	// ── The form that is open in Froggi's window ─────────────────────────────────────────────────────
+	private form: WebhookProfile | null = null;
+	/** The form as each kind of AI read it last. */
+	private read = new Map<string, WebhookProfile>();
+	private typed = new TypedSecrets();
+
+	/** For an AI: what is typed there, without the values of passwords. */
+	readForm(caller: string): WebhookProfile | null {
+		if (!this.form) return null;
+		this.read.set(caller, this.form);
+		return hideWebhook(this.form, this.typed.hide, [], true);
+	}
+
+	/** Is this the one in the form? A new one has no id yet. */
+	isInForm = (id?: string) => !!this.form && (id === 'new' ? '' : (id ?? '')) === this.form.id;
+
+	/** An AI fills in the open form. What the person wrote since it read it stays (`kept`). `use`: it saves it too, because they said so. */
+	fillForm(input: Partial<WebhookProfile>, { caller, by, use }: { caller: string; by: string; use: boolean }) {
+		const form = this.form!, read = this.read.get(caller), given = this.typed.back(input);
+		const theirs = (key: keyof WebhookProfile) => !isEqual(form[key], given[key]) && (read?.id === form.id ? !isEqual(read[key], form[key]) : typeof form[key] === 'string' ? !!form[key] : key === 'events' && !!form.events.length);
+		const kept = (Object.keys(given) as (keyof WebhookProfile)[]).filter(theirs);
+		const changes: Partial<WebhookProfile> = omitBy(given, (value, key) => kept.includes(key as keyof WebhookProfile) || isEqual(value, form[key as keyof WebhookProfile]));
+		const filled = { ...form, ...changes }, missing = webhookProblems(filled), isSaved = use && !missing.length;
+		this.messageHandler.sendHostMessage('WebhookFilled', { changes, by, isSaved });
+		this.form = isSaved ? null : filled;
+		this.read.set(caller, filled);
+		return { profile: isSaved ? this.setProfile(filled) : filled, isSaved, kept, missing };
+	}
+
 	deleteProfile(id: string) {
 		this.profiles = this.profiles.filter((p) => p.id !== id);
 		void this.repo().delete({ id }).catch((err) => this.log.error('Deleting webhook profile failed:', err));
@@ -104,6 +134,7 @@ export class ElectronWebhookStore {
 		this.clientEmitter.on('SetWebhookProfile', (profile) => {
 			this.setProfile(profile);
 		});
+		this.clientEmitter.on('WebhookEdit', (form) => (this.form = form));
 		this.clientEmitter.on('DeleteWebhookProfile', (id) => {
 			this.deleteProfile(id);
 		});

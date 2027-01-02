@@ -169,7 +169,7 @@
 		d.buttons = { ...d.buttons, [key]: !d.buttons?.[key] };
 		changed();
 	};
-	// The Insert row: the nearest values. Everything else is behind "More values".
+	// The Insert row: the nearest values. Everything else is behind "More…".
 	let ofTriggers = $derived(triggers.flatMap((t) => TRIGGER_TOKENS[t] ?? []));
 	let own = $derived(available.filter((k) => origins[k]?.kind !== 'trigger')); // a Calculate card can be named like a When value
 	let sent = $derived(available.filter((k) => SENT_KEY.test(k))); // what another app sends is on its card, not the same for all
@@ -542,7 +542,7 @@
 			<select class="field method" value={methodChoice} onchange={(e) => setMethod(e.currentTarget.value)}>
 				<option value="POST">POST</option>
 				<option value="GET">GET</option>
-				<option value="custom">Another method</option>
+				<option value="custom">Custom…</option>
 			</select>
 			{#if methodChoice === 'custom'}
 				<input class="field method-custom" list="flow-methods" placeholder="PUT" bind:value={d.method} onchange={() => { d.method = (d.method ?? '').trim().toUpperCase(); changed(); }} />
@@ -622,8 +622,8 @@
 					onclick={() => insertKey(key)}>{names.label(key)}</button
 				>
 			{/each}
-			<button class="choice" onclick={() => (stateOpen = true)}>More values</button>
-			{#if d.type === 'httpPost'}<button class="choice" onclick={pickSecret}>Use a secret</button>{/if}
+			<button class="choice" onclick={() => (stateOpen = true)}>More…</button>
+			{#if d.type === 'httpPost'}<button class="choice" onclick={pickSecret}>Secret…</button>{/if}
 		</div>
 	{/if}
 	{#if d.type === 'obsReplayBuffer'}
@@ -663,7 +663,7 @@
 	{#if d.type === 'overlayPicture' || d.type === 'obsPicture'}
 		<div class="pair">
 			<label>Save in<input class="field" placeholder="Pictures/Froggi" title={d.folder || undefined} bind:value={d.folder} onchange={changed} /></label>
-			{#if $isElectron}<button class="btn self-end" onclick={chooseFolder}>Choose a folder</button>{/if}
+			{#if $isElectron}<button class="btn self-end" onclick={chooseFolder}>Choose…</button>{/if}
 		</div>
 	{/if}
 	{#if d.type === 'obsToggleSource'}

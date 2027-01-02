@@ -16,7 +16,6 @@
 <script lang="ts">
 	import type { AnimationSettings } from '$lib/models/types/overlay';
 	import { SCENE_TRANSITION_DELAY } from '$lib/models/const';
-	import { SWITCHED_ON } from '$lib/utils/overlayElementDefaults';
 	import { startCase } from 'lodash';
 	import * as easingFunctions from 'svelte/easing';
 	import NumberInput from './NumberInput.svelte';
@@ -51,7 +50,10 @@
 	const pickKind = () => {
 		const { options } = animation;
 		if (animation.type === Animation.None) options.delay = options.duration = 0;
-		else if (!options.duration) Object.assign(options, SWITCHED_ON);
+		else if (!options.duration) {
+			options.duration = 250;
+			options.delay = 0;
+		}
 	};
 	const fitWait = () => (animation.options.delay = Math.min(Number(animation.options.delay) || 0, max - animation.options.duration));
 </script>

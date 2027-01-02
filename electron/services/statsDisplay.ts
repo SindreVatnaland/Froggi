@@ -34,9 +34,6 @@ import { ElectronPlayersStore } from './store/storePlayers';
 import { dateTimeNow } from '../utils/functions';
 import { analyzeMatch } from '../utils/analyzeMatch';
 import { replayStats } from '../utils/replayStats';
-import { howItEnded, readTail } from '../utils/cutShort';
-import { LauncherSpectate } from './launcherSpectate';
-import { net } from 'electron';
 import { createPlayer } from '../utils/playerHelp';
 import { assignKeys, continuesSet as continuesSetAcrossSessions, type KeyedPlayer } from '../../frontend/src/lib/utils/playerIdentity';
 import os from 'os';
@@ -51,8 +48,7 @@ import { ElectronSessionStore } from './store/storeSession';
 import { retryFunctionAsync } from './../utils/retryHelper';
 import { predictNewRating } from './../utils/rankPrediction';
 import { getPlayerRank, SETS_FOR_A_RANK } from '../../frontend/src/lib/utils/playerRankHelper';
-import { didPlayerWin, getGameMode, getGameScore, getWinnerSide, hasGameBombRain, isDisconnectEnding, isHandwarmers, isSetComplete, isShortWarmup, quitResult } from '../../frontend/src/lib/utils/gamePredicates';
-import { canSwap } from '../../frontend/src/lib/utils/strikeSides';
+import { didPlayerWin, getGameMode, getGameScore, hasGameBombRain, isDisconnectEnding, isSetComplete } from '../../frontend/src/lib/utils/gamePredicates';
 import { decideSides, shownPlayers, sidesOf, turned } from '../../frontend/src/lib/utils/sides';
 import { fightStatsFromFrames } from '../../frontend/src/lib/utils/fightStats';
 import { ElectronHighlightStore } from './store/storeHighlights';
@@ -129,7 +125,6 @@ export class StatsDisplay {
 		@inject(delay(() => ElectronHighlightStore)) private storeHighlights: ElectronHighlightStore,
 		@inject('LocalEmitter') private localEmitter: TypedEmitter,
 		@inject(delay(() => ElectronDolphinStore)) private storeDolphin: ElectronDolphinStore,
-		@inject(LauncherSpectate) private launcher: LauncherSpectate,
 	) {
 		this.log = scopedLog(this.log, 'Stats');
 		this.initStatDisplay();
@@ -191,9 +186,6 @@ export class StatsDisplay {
 	private swapSides(kind: 'sides' | 'team1' | 'team2') {
 		return this.storeGames.oneAtATime(async () => {
 			this.showRealPlayers();
-			const { phase, p1Name, p2Name, characters } = this.setService.getState();
-			const names = [...(phase === 'lobby' ? [] : [p1Name, p2Name]), ...this.storePlayers.getTeamNames()];
-			if (kind === 'sides' && !canSwap(names, this.storePlayers.getCurrentPlayers(), await this.storeGames.getRecentGames(), Object.values(characters))) return;
 			this.messageHandler.sendMessage('SidesSwapped', kind);
 			this.storePlayers.swapPlayers(kind, (this.storePlayers.getCurrentPlayers() ?? []).length > 2);
 			await this.storeGames.swapSides(kind);
@@ -237,7 +229,6 @@ export class StatsDisplay {
 	private async resolveReplaySettings(settings: GameStartType): Promise<GameStartTypeExtended> {
 		const replay = await retryFunctionAsync(5, () => this.findGameFromSettings(settings));
 		this.log.debug("Replay:", replay);
-		this.liveFile = replay?.getFilePath() ?? undefined;
 		// Flows get it as {{state.replay.file}} (highlights point into it while the game is played).
 		this.storeHighlights.setLiveReplay(replay?.getFilePath() ?? null);
 		const replaySettings = nulled(replay?.getSettings());
@@ -245,57 +236,8 @@ export class StatsDisplay {
 		// Somebody watches a replay in Dolphin: then Slippi doesn't send the match.
 		const watched = !!replaySettings?.matchInfo?.matchId && !settings.matchInfo?.matchId;
 		if (watched) this.log.info("Replay found. Using replay settings.", replaySettings);
-		const known = !(settings as GameStartTypeExtended).isSimulated && (await this.storeGames.knows(settings));
-		const isBroadcast = watched && !known && (await this.isBroadcast(replay!));
-		if (isBroadcast) this.log.info('It is a broadcast: live');
-		return { ...(watched ? replaySettings : settings), isReplay: known || (watched && !isBroadcast), isBroadcast } as GameStartTypeExtended;
-	}
-
-	/** Slippi's launcher writes a broadcast into the Spectate folder while Dolphin plays it from there: a replay that has no end yet. */
-	private async isBroadcast(replay: SlippiGame): Promise<boolean> {
-		const file = replay.getFilePath();
-		if (!file) return false;
-		const written = await fs.stat(file).catch(() => undefined);
-		if (written && Date.now() - written.mtimeMs > 60_000) return false; // somebody opens an old one again
-		if (this.launcher.broadcasterOf(file) !== undefined) return true;
-		const folder = this.storeSettings.getSlippiLauncherSettings()?.spectateSlpPath;
-		return !!folder && !path.relative(folder, file).startsWith('..') && !replay.getGameEnd();
-	}
-
-	/** Where the game that started last is written. */
-	private liveFile: string | undefined;
-
-	/** A broadcast's file is complete. Without an end in it the player's Dolphin was closed in the middle, and the one here waits for ever. */
-	private async broadcastEnded(file: string) {
-		const { playing } = this.storeLiveStats;
-		if (!(playing as GameStartTypeExtended | undefined)?.isBroadcast || !this.liveFile || file !== path.resolve(this.liveFile) || new SlippiGame(file).getGameEnd()) return;
-		await new Promise((resolve) => setTimeout(resolve, 5000)); // the picture is a little behind
-		if (this.storeLiveStats.playing !== playing) return;
-		this.log.info('The broadcast stopped in the middle of the game');
-		await this.handleGameEnd({ gameEndMethod: GameEndMethod.NO_CONTEST, lrasInitiatorIndex: -1, placements: [] }, this.storeLiveStats.getGameFrame() ?? null, playing!);
-	}
-
-	/** An online game of the host's set was cut short. Who quits loses, also before the first stock and when it stands even (user, 2027-01-01).
-	 *  A lost connection looks the same as quitting to Slippi, and a set can begin with a warm-up: then the host is asked, and the score waits. */
-	private async openResult(game: GameStats, live: GameStartTypeExtended, list: string): Promise<GameStats['resultOverride']> {
-		const players = (game.settings?.players ?? []).filter((p) => p), file = game.replayPath && path.resolve(this.storeSettings.getReplayRootPath() ?? '', game.replayPath);
-		if (!players.length || players.some((p) => !p.connectCode)) return null;
-		const at = live.isBroadcast ? this.launcher.broadcasterOf(file ?? '') : this.storeSettings.getCurrentPlayerConnectCode();
-		const recorder = at ? players.find((p) => p.connectCode.toUpperCase() === at.toUpperCase())?.playerIndex : undefined;
-		const how = howItEnded(game.gameEnd, await readTail(file).catch(() => undefined), recorder);
-		if (!how || isShortWarmup(game)) return null;
-		// Without a network this computer is the one that was gone: Slippi wrote the right one.
-		const sure = how === 'left' || (recorder !== undefined && !live.isBroadcast && recorder === game.gameEnd.lrasInitiatorIndex && net?.isOnline?.() === false);
-		const seated = { ...game, sides: this.storeGames.getSides(list) };
-		if (sure && game.settings!.isTeams && getWinnerSide(seated) !== undefined) return null;
-		if (sure && !game.settings!.isTeams) {
-			const games = await this.storeGames.getGames(list);
-			const isFirst = games.every((g) => isHandwarmers(g) && getWinnerSide(g, games) === undefined);
-			const result = quitResult(seated);
-			if (result.winnerSlot !== null && !(isFirst && isHandwarmers(game))) return result;
-		}
-		this.log.info(`Who gets the point of this game? (${how})`);
-		return { winnerSlot: null, note: '', ask: how === 'lost' ? 'lost' : 'left' };
+		const isReplay = watched || (!(settings as GameStartTypeExtended).isSimulated && (await this.storeGames.knows(settings)));
+		return { ...(watched ? replaySettings : settings), isReplay } as GameStartTypeExtended;
 	}
 
 	/** What everything else hears of a game that starts. `won` = the score of its list. */
@@ -459,13 +401,11 @@ export class StatsDisplay {
 			return this.leaveGame();
 		};
 
-		if (!simulated && played.settings && !(live as GameStartTypeExtended).isBroadcast && ((live as GameStartTypeExtended).isReplay || (!settings.matchInfo?.matchId && played.settings.matchInfo?.matchId))) {
+		if (!simulated && played.settings && ((live as GameStartTypeExtended).isReplay || (!settings.matchInfo?.matchId && played.settings.matchInfo?.matchId))) {
 			this.log.info("A replay was watched");
 			played.isReplay = true;
 			played.settings.matchInfo.mode = "local";
 		}
-
-		if (counts && ofSet) played.resultOverride = await this.openResult(played, live as GameStartTypeExtended, list);
 
 		const gameStats = await this.storeGames.oneAtATime(async () => {
 			// Keep the live game's set identities (and any host fix) on the stored game.
@@ -507,7 +447,7 @@ export class StatsDisplay {
 		this.log.debug("Best of:", bestOf)
 		const isPostSet = isSetComplete(game.score, bestOf);
 		this.log.debug("Is post set:", isPostSet)
-		const isRanked = game.settings?.matchInfo?.mode === 'ranked' && game.settings.players.some((p) => p?.connectCode === playerConnectCode); // not somebody's broadcast
+		const isRanked = game.settings?.matchInfo?.mode === 'ranked';
 		const player = await this.storeCurrentPlayer.getCurrentPlayer();
 
 		if (!player) {
@@ -1175,7 +1115,6 @@ export class StatsDisplay {
 			const { playing } = this.storeLiveStats;
 			if (playing && state?.elsewhere && this.setService.isPlaying(playing)) void this.storeGames.oneAtATime(() => this.rejoinSet());
 		});
-		this.launcher.ended = (file) => void this.broadcastEnded(file).catch((err) => this.log.error(err));
 		this.clientEmitter.on('RecentReplaysRequest', () => this.sendRecentReplays());
 		this.clientEmitter.on('LoadSetGames', (paths, continueNext, swapSides) => this.loadSetGames(paths, continueNext, swapSides));
 		this.clientEmitter.on('SetPlayerKeys', (keys) => this.storeGames.oneAtATime(() => this.setPlayerKeys(keys)));

@@ -1,4 +1,4 @@
-import { gridCheck, inkOf, overlayReport, solidIn, trimmed, type Box, type Drawn, type Moment, type Named } from '../../electron/utils/overlayMeasure';
+import { inkOf, overlayReport, trimmed, type Box, type Drawn, type Moment, type Named } from '../../electron/utils/overlayMeasure';
 import { HUD_REFERENCES, regionsFor } from '../../frontend/src/lib/content/hudReferences';
 
 /** A text element whose words fill its box from `inset` in. */
@@ -48,66 +48,6 @@ describe('measure_overlay', () => {
 		const two = (y: number) => [words('a', '0', [90, 240, 60, 20], 0, undefined, 'InGamePlayer1Percent'), words('b', '0', [362, y, 60, 20], 0, undefined, 'InGamePlayer2Percent')];
 		expect(report(two(240)).problems).toEqual([]);
 		expect(report(two(200)).problems).toEqual([expect.stringContaining('not at the same height: 240 and 200')]);
-	});
-
-	it('a picture over everything hides the game on purpose: that is no mistake', () => {
-		const game = [{ name: 'timer', x: 210, y: 32, w: 102, h: 15 }], versus: [Drawn, Named][] = [[{ id: 'back', box: [0, 0, 512, 288], ink: [0, 0, 512, 288] }, { id: 'back', name: 'CustomImage', kind: 'image', layer: 1 }], words('nova', 'Nova', [100, 120, 90, 30])];
-		expect(report(versus, { game, playing: true }).problems).toEqual([]);
-	});
-
-	// An AI put a plate over the names, and nothing said so (the comparison of 2027-01-01).
-	it('says what nobody can see: wholly under another element that lets nothing through', () => {
-		const plate = (more = {}, when = '[]'): [Drawn, Named] => [{ id: 'plate', box: [90, 90, 120, 60], ink: [90, 90, 120, 60], solid: true, ...more }, { id: 'plate', name: 'CustomBox', kind: 'box', layer: 0, when }];
-		const nova = (when = '[]', layer = 1): [Drawn, Named] => { const [drawn, named] = words('nova', 'Nova', [100, 100, 60, 20], 0, when); return [drawn, { ...named, layer }]; };
-		const under = [expect.stringMatching(/^nova \(CustomString "Nova"\).* wholly under plate \(CustomBox\)/)];
-		expect(report([plate(), nova()]).problems).toEqual(under);
-		expect(report([plate(), nova('["Running"]')]).problems).toEqual(under); // whenever it shows, the plate is there
-		expect(report([plate({}, '["Running"]'), nova()], { frozen: true }).problems).toEqual(under); // in this very moment of a game
-		// Seen through it, beside it, on top of it, or only covered for a while: on purpose.
-		for (const fine of [[plate({ solid: false }), nova()], [plate({ ink: [90, 105, 120, 45] }), nova()], [plate(), nova('[]', 0)], [plate({}, '["Ready"]'), nova()]]) expect(report(fine).problems).toEqual([]);
-		// A picture over the whole game at its start hides everything on purpose, one that is always there doesn't.
-		const all = { box: [0, 0, 512, 288], ink: [0, 0, 512, 288] };
-		expect(report([plate(all, '["Ready"]'), nova()], { frozen: true }).problems).toEqual([]);
-		expect(report([plate(all), nova()], { frozen: true }).problems).toEqual(under);
-	});
-
-	it('knows whether something shines through a picture', () => {
-		const [w, h] = [64, 36], box: Box = [80, 72, 80, 72], picture = (alpha: (x: number, y: number) => number) => { const pixels = new Uint8Array(w * h * 4); for (let x = 10; x < 20; x++) for (let y = 9; y < 18; y++) pixels[(y * w + x) * 4 + 3] = alpha(x, y); return pixels; };
-		expect(solidIn(picture(() => 255), w, h, box)).toBe(true);
-		expect(solidIn(picture(() => 200), w, h, box)).toBe(false);
-		expect(solidIn(picture((x) => (x % 3 ? 255 : 0)), w, h, box)).toBe(false); // letters
-	});
-
-	it('knows where they fight when the game stands at a side', () => {
-		const [middle, right, left] = ['melee-4x3-no-hud', 'melee-4x3-right-no-hud', 'melee-4x3-left-no-hud'].map((id) => HUD_REFERENCES.find((ref) => ref.id === id)!.regions.find(({ name }) => name === 'game')!);
-		const at = (x: number, place?: typeof middle) => report([words('name', 'Nova', [x, 100, 20, 20])], { playing: true, place }).problems;
-		for (const place of [undefined, middle]) expect(at(90, place)).toEqual([expect.stringContaining('where they fight (x 81 to 431,')]);
-		expect(at(90, right)).toEqual([]);
-		expect(at(450, right)).toEqual([expect.stringContaining('where they fight (x 162 to 512,')]);
-		expect(at(10, left)).toEqual([expect.stringContaining('where they fight (x 0 to 350,')]);
-		// A 73:60 game leaves a wider column than a 4:3 one, and nobody says which it is: in both, this is beside the players.
-		for (const [x, place] of [[66, middle], [134, right], [360, left]] as const) expect(at(x, place)).toEqual([]);
-	});
-
-	it('knows from the boxes alone how things stand on the grid: what is a little off, not what is far away or in line', () => {
-		const at = (id: string, box: Box, more = {}) => ({ id, name: 'CustomString', called: id.toUpperCase(), kind: 'text', box, when: '[]', ...more });
-		const grid = (box: Box, ...others: ReturnType<typeof at>[]) => gridCheck([at('a', box), ...others], ['a']);
-		const score = at('score', [20, 40, 60, 20]);
-		expect(grid([18, 16, 60, 20], score)).toEqual(['A (a) is 2 to the left of SCORE (score).']);
-		expect(grid([20, 16, 90, 20], score)).toEqual([]); // the same left edge
-		expect(grid([84, 43, 60, 20], score)).toEqual(['A (a) is 3 lower than SCORE (score).']);
-		expect(grid([84, 43, 60, 20], at('score', [20, 40, 60, 20], { when: '["Tie"]' }))).toHaveLength(1);
-		expect(gridCheck([at('a', [84, 43, 60, 20], { when: '["Go"]' }), at('score', [20, 40, 60, 20], { when: '["Tie"]' })], ['a'])).toEqual([]); // never there together
-		expect(grid([300, 200, 60, 20], score)).toEqual([]);
-		expect(grid([480, 280, 40, 20])).toEqual(['A (a) goes 8 past the right edge and 12 past the bottom edge.']);
-		expect(grid([228, 10, 60, 20])).toEqual(['A (a) is 2 to the right of the middle of the overlay.']);
-		expect(grid([13, 10, 60, 20], at('plate', [10, 7, 70, 26], { kind: 'box' }))).toEqual(['A (a) is 2 to the left of the middle of PLATE (plate).']);
-		expect(grid([30, 45, 60, 20], score)).toEqual(['A (a) lies on SCORE (score).']);
-		const pair = [at('one', [10, 10, 60, 20], { name: 'InGamePlayer1Percent' }), at('two', [440, 12, 60, 20], { name: 'InGamePlayer2Percent' })];
-		expect(gridCheck(pair, ['two'])).toEqual(['TWO (two) is not quite the mirror of ONE (one): -2 sideways, 2 down.']);
-		// Told once, and never more than a screen full.
-		expect(gridCheck([at('a', [18, 16, 60, 20]), score], ['a', 'score'])).toHaveLength(1);
-		expect(gridCheck(Array.from({ length: 40 }, (_, i) => at(`n${i}`, [500, i * 7, 20, 6])), Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(13);
 	});
 
 	it('what is never there together isn’t compared, unless the picture is a real moment', () => {

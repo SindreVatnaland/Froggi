@@ -1,6 +1,5 @@
 import 'reflect-metadata';
 import axios from 'axios';
-import fs from 'fs';
 import { Api } from '../../electron/services/api';
 import { ElectronSessionStore } from '../../electron/services/store/storeSession';
 import { ElectronCurrentPlayerStore } from '../../electron/services/store/storeCurrentPlayer';
@@ -31,15 +30,6 @@ describe('a rank, as Slippi gives it', () => {
 		expect([-20, 765.42, 765.43, 1054.86, 1054.87, 1548.06, 1548.07, 1843, 2191.74, 2191.75, 2275, 2350].map((rating) => rank(rating)))
 			.toEqual(['BRONZE 1', 'BRONZE 1', 'BRONZE 2', 'BRONZE 3', 'SILVER 1', 'GOLD 1', 'GOLD 2', 'PLATINUM 2', 'DIAMOND 3', 'MASTER 1', 'MASTER 2', 'MASTER 3']);
 		expect([rank(2191.75, 5, 250), rank(2400, 30, 1), rank(2191.74, 5, 250)]).toEqual(['GRANDMASTER', 'GRANDMASTER', 'DIAMOND 3']);
-	});
-
-	// One player's text said "Unranked" and the other's "UNRANKED", side by side.
-	it('an overlay writes it as Slippi does, also the sample and when nothing is known of a player', () => {
-		for (const who of ['CurrentPlayer', 'Player1', 'Player2']) {
-			const code = fs.readFileSync(`frontend/src/lib/components/obs/overlays/elementRender/Slippi/${who}SlippiRank.svelte`, 'utf8');
-			const [sample, none] = code.slice(code.indexOf(`${who}RankText`)).split('</TextElement>')[0].match(/(?<=[`'])[A-Za-z]+[ \w]*(?=[`'])/g)!;
-			expect([who, /^(GOLD|SILVER) \d$/.test(sample), none]).toEqual([who, true, getPlayerRank(0, null, null, 0)]);
-		}
 	});
 
 	it('goes by the whole number, also for a player in the game: 1842.96 is shown as 1843.0 and isn\'t there yet', async () => {

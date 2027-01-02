@@ -9,8 +9,6 @@ export interface ControllerStyle {
 	fill: string;
 	fillPressed: string;
 	width: number;
-	/** The L and R buttons (the click at the end of the trigger): a shoulder button, or a circle as A and B. Missing = shoulder. */
-	shape?: 'shoulder' | 'circle';
 }
 
 /** The look of the old PNG artwork: white outlines, hollow when released, white when pressed. */

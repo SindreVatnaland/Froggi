@@ -2,7 +2,6 @@ import { replaceElements } from '../../electron/utils/overlayHandler';
 import fs from 'fs';
 import path from 'path';
 import { AnimationTrigger } from '../../frontend/src/lib/models/types/animationOption';
-import { currentPlayerInGameTrigger, player1InGameTrigger, player2InGameTrigger } from '../../frontend/src/lib/components/obs/overlays/element/animations/animationTriggers/InGameStateTriggers';
 import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import type { GridContentItem, Overlay } from '../../frontend/src/lib/models/types/overlay';
@@ -110,16 +109,5 @@ describe('element triggers: when they fire', () => {
 		expect(elementTriggerFires('increase', 'Mango', 'Cody')).toBe(false); // no numbers
 		expect(firstNumber('1,500 (+12)')).toBe(1500);
 		expect(firstNumber('-3.5 rating')).toBe(-3.5);
-	});
-});
-
-describe('a stock is lost', () => {
-	// Yours played when the game began, from none to four, and never when one was gone.
-	it('plays for you as it does for Player 1 and Player 2: when one is gone, not when a game begins', () => {
-		const frame = (stocksRemaining: number) => ({ players: { 1: { pre: { percent: 0 }, post: { stocksRemaining } } } }) as never, player = { playerIndex: 1 } as never;
-		for (const [name, fires] of [[AnimationTrigger.InGameCurrentPlayerStockLost, currentPlayerInGameTrigger], [AnimationTrigger.InGamePlayer1StockLost, player1InGameTrigger], [AnimationTrigger.InGamePlayer2StockLost, player2InGameTrigger]] as const) {
-			const from = (before: number | undefined, now: number) => !!fires({ [name]: true } as never, player, frame(now), before === undefined ? undefined : frame(before));
-			expect([name, from(4, 3), from(1, 0), from(3, 3), from(undefined, 4), from(0, 4)]).toEqual([name, true, true, false, false, false]);
-		}
 	});
 });

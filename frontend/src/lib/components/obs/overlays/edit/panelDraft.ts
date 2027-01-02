@@ -1,5 +1,3 @@
-import { patch } from '../../../../utils/sceneMerge';
-
 // The editor's panels save by themselves: shown on the canvas at once, saved 400 ms after the last change
 // (one entry in the edit history for a whole drag of a colour, a word, a held arrow key).
 
@@ -31,17 +29,13 @@ const words = (value: unknown) =>
  * Every save comes back as a new version of the scene. Our own changes nothing, an older one of ours is overwritten
  * by the panel's, and anything else (undo, the AI, another window) is loaded. While a save is on its way that waits
  * for it, unless Froggi can say no to it (`canRefuse`): then the old version comes back, and that one counts.
- * `take`: with an unsaved change here, what somebody else changed comes into the panel beside it (an AI colors the text that is typed).
  */
-export function panelDraft(put: () => unknown, send: () => void, load: () => void, canRefuse = false, take?: (value: unknown) => void) {
+export function panelDraft(put: () => unknown, send: () => void, load: () => void, canRefuse = false) {
 	let stored: string | undefined; // what the store has, as far as the panel knows
 	let mine: string | undefined;
 	let ours: string | undefined; // just put there by the panel: hearing of it is no answer from Froggi
 	let sent: string[] = []; // saved, not back yet
 	let touched = false;
-	let heard: unknown; // Froggi's newest version,
-	let base: unknown; // the same with what the panel fills in where older elements lack it,
-	let value: unknown; // and the panel's: what differs from `base` is the person's
 	let unsaved = false;
 
 	const show = () => {
@@ -60,32 +54,25 @@ export function panelDraft(put: () => unknown, send: () => void, load: () => voi
 		touch: () => {
 			touched = true;
 		},
-		changed: (panel: unknown) => {
-			const now = words(panel);
+		changed: (value: unknown) => {
+			const now = words(value);
 			if (now === mine) return;
 			mine = now;
-			value = panel;
-			if (!touched) return void (base = panel);
+			if (!touched) return;
 			unsaved = true;
 			show();
 			saveSoon(save);
 		},
-		incoming: (version: unknown) => {
-			const now = words(version);
-			if (stored === undefined) { stored = now; heard = version; }
+		incoming: (value: unknown) => {
+			const now = words(value);
+			if (stored === undefined) stored = now;
 			const echo = now === ours;
 			ours = undefined;
 			if (echo) return;
-			const was = base;
-			base = patch(base, heard, version);
-			heard = version;
 			const at = sent.indexOf(now);
 			if (at >= 0) sent = sent.slice(at + 1);
 			if (now === stored) return;
-			if (at >= 0 || unsaved || (sent.length && !canRefuse)) {
-				const both = take && at < 0 && mine !== undefined ? patch(base, was, value) : undefined;
-				return both === undefined || words(both) === mine ? show() : take!(both); // then `changed` shows and saves it
-			}
+			if (at >= 0 || unsaved || (sent.length && !canRefuse)) return show();
 			stored = now;
 			mine = undefined;
 			touched = false;

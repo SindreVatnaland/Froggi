@@ -84,14 +84,6 @@ interface Online {
 const isOne = ({ tag, code }: StartggPerson, players: Online[]) =>
 	players.some((p) => (!!code && code === plainCode(p.connectCode)) || (!!plainTag(tag) && plainTag(tag) === plainTag(p.displayName)));
 
-const peopleOf = (set: StartggSet, people: Map<string, StartggPerson>): StartggPerson[] => set.entrants.flatMap((e) => e.tags.map((tag, i) => ({ tag, code: people.get(e.people?.[i] ?? '')?.code ?? '' })));
-/** The Slippi codes start.gg knows of who plays this set. */
-export const codesIn = (set: StartggSet, people: Map<string, StartggPerson>) => peopleOf(set, people).flatMap(({ code }) => code || []);
-
-/** The broadcasts of who plays this set: `name` is the connect code. Only somebody who linked none is found by their tag. */
-export const broadcastsOf = <B extends { name: string; player: string }>(set: StartggSet, people: Map<string, StartggPerson>, broadcasts: B[]): B[] =>
-	peopleOf(set, people).flatMap(({ tag, code }) => broadcasts.filter((b) => (code ? code === plainCode(b.name) : !!plainTag(tag) && plainTag(tag) === plainTag(b.player))));
-
 /** start.gg's numbers of the people who play this online game. */
 export const peopleIn = (players: Online[], people: Map<string, StartggPerson>) => [...people].filter(([, person]) => isOne(person, players)).map(([id]) => id);
 

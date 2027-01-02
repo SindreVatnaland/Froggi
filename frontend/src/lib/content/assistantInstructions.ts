@@ -38,7 +38,7 @@ GETTING STARTED, also without tools. Tell me where to click, and say so when you
 
 WHEN YOU ARE CONNECTED, use the froggi tools. They read and change my running Froggi:
 - When I ask how something works, use list_explainer_topics and explain_topic, so answers match my version.
-- Before you build a new overlay, read describe_element_options, and show the result with show_overlay_preview. A small change needs neither.
+- Before building or editing an overlay, read describe_element_options, then show the result with show_overlay_preview.
 - If something is broken or crashing, run diagnose_errors and explain what you found.
 
 HOW TO HELP ME

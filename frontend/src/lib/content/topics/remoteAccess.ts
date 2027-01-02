@@ -23,7 +23,7 @@ export const remoteAccessTopics: ContentTopic[] = [
 			{
 				type: 'list',
 				items: [
-					'Open the Tournament dashboard on your phone: the phone icon in Froggi\'s sidebar shows a QR code. "On this network" works on the venue Wi-Fi, "From anywhere" over Tailscale or ngrok (Settings → Remote access). Every other window with a link for another device ("Add to OBS", "Get link" in an overlay\'s preview, "Open on another screen", the Minigames page) offers the same two. With Tailscale and ngrok both on, "Permanent" (Tailscale) and "Temporary" (ngrok) stand under "From anywhere": the last choice counts for every link on that device.',
+					'Open the Tournament dashboard on your phone: the phone icon in Froggi\'s sidebar shows a QR code. "On this network" works on the venue Wi-Fi, "From anywhere" over Tailscale or ngrok (Settings → Remote access). Every other window with a link for another device ("Add to OBS", "Get link" in an overlay\'s preview, "Open on another screen", the Minigames page) offers the same two.',
 					'"Add to Home Screen" in the phone\'s browser keeps Froggi as an app. It opens on the page you were on in the last three hours. Pull a page down to refresh it.',
 					'Controlling Froggi needs the host password (Settings → Host password on the host PC); the phone asks for it the first time.',
 					'Players only need the QR code from the dashboard, no password.',
@@ -154,7 +154,6 @@ export const remoteAccessTopics: ContentTopic[] = [
 					'Gives an address that never changes: set it up once',
 					'Best for: controlling OBS remotely, watching your own overlay from your phone, stage-striking for tournaments',
 					'Needs the Tailscale app installed and signed in. Settings → Remote access shows the steps, and its "Public link" switch turns on Tailscale Funnel, which makes the address public',
-					'"Tailscale is off" = signed in, but switched off: "Turn on" does it. Signed out: "Sign in" opens Tailscale\'s page in the browser, "Finish in your browser" stands there until it is done, and "Open the page again" brings it back. Froggi never changes which account is used. The link works only while Tailscale is on.',
 					'The "Public link" switch only touches Froggi\'s own link, other apps you share with Tailscale stay as they are',
 				],
 			},

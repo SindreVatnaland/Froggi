@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { IRONMAN_CHARS, IRONMAN_CHAR_NAMES } from '$lib/models/types/ironman';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// Character grid + confirm bar for the striking phones. One pick (singles) or one per teammate
@@ -10,6 +9,19 @@
 	}
 
 	let { members = [], onconfirm }: Props = $props();
+
+	const MELEE_CHARS = [
+		22,  8,  7,  5, 12, 17,  1,  0, 25, // Dr.Mario Mario Luigi Bowser Peach Yoshi DK Falcon Ganon
+		20,  2, 11, 14,  4, 16, 18,  6, 21, // Falco Fox Ness ICs Kirby Samus Zelda Link Y.Link
+		24, 13, 15, 10,  3,  9, 23,          // Pichu Pikachu Puff Mewtwo G&W Marth Roy
+	];
+	const CHAR_NAMES: Record<number, string> = {
+		0:'C. Falcon',1:'Donkey Kong',2:'Fox',3:'Mr. Game & Watch',4:'Kirby',5:'Bowser',6:'Link',
+		7:'Luigi',8:'Mario',9:'Marth',10:'Mewtwo',11:'Ness',12:'Peach',
+		13:'Pikachu',14:'Ice Climbers',15:'Jigglypuff',16:'Samus',17:'Yoshi',
+		18:'Zelda',19:'Sheik',20:'Falco',21:'Young Link',22:'Dr. Mario',
+		23:'Roy',24:'Pichu',25:'Ganondorf',
+	};
 
 	let count = $derived(Math.max(1, members.length));
 	let picks: (number | null)[] = $state([]);
@@ -45,9 +57,9 @@
 {/if}
 
 <div class="char-grid">
-	{#each IRONMAN_CHARS as charId}
-		<button class="char-btn" class:char-btn--pending={picks[active] === charId} onclick={() => tap(charId)} title={IRONMAN_CHAR_NAMES[charId]}>
-			<img src="/image/characters/css/{charId}.png" alt={IRONMAN_CHAR_NAMES[charId]} class="char-btn-img" />
+	{#each MELEE_CHARS as charId}
+		<button class="char-btn" class:char-btn--pending={picks[active] === charId} onclick={() => tap(charId)} title={CHAR_NAMES[charId]}>
+			<img src="/image/characters/css/{charId}.png" alt={CHAR_NAMES[charId]} class="char-btn-img" />
 		</button>
 	{/each}
 </div>
@@ -77,12 +89,11 @@
 	.member-empty { line-height: 32px; text-align: center; color: var(--muted-color); font-weight: 700; }
 	.member-name { font-size: 0.8125rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-	/* Square cells, in the middle as in the game, also the ones in the last row. All 26 fit on one screen: 6 beside each other on
-	   a phone, 9 in a wide window, 13 on a phone that lies on its side. */
-	.char-grid { --cols: 6; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; width: 100%; max-width: 34rem; margin-inline: auto; }
-	@media (min-width: 640px) { .char-grid { --cols: 9; max-width: 56rem; } }
-	@media (orientation: landscape) and (max-height: 520px) { .char-grid { --cols: 13; max-width: 60rem; } }
-	.char-btn { flex: 0 0 calc((100% - (var(--cols) - 1) * 0.35rem) / var(--cols) - 0.02px); aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.25rem; }
+	/* Square cells; the column count follows the orientation so all 26 fit on one screen:
+	   portrait 6 wide (big icons), landscape 13 wide (two rows). */
+	.char-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.35rem; max-width: 34rem; }
+	@media (orientation: landscape) { .char-grid { grid-template-columns: repeat(13, minmax(0, 1fr)); max-width: 60rem; } }
+	.char-btn { aspect-ratio: 1; overflow: hidden; border: 1px solid var(--line-color); border-radius: 0.25rem; }
 	.char-btn-img { width: 100%; height: 100%; object-fit: contain; display: block; }
 	.char-btn:active, .char-btn--pending { border-color: var(--secondary-color); background: var(--tint-color); }
 	.char-btn--pending { outline: 1px solid var(--secondary-color); }

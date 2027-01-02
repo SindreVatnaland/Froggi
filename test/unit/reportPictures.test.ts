@@ -279,38 +279,6 @@ describe('pictures with a wish or a bug report', () => {
 		expect(names).toEqual(['`_nova_`', '`@no va`', '', '', '', '`[object Object]`', `\`${'n'.repeat(64)}\``, '`_kite_`', '`nova.kite`', '']);
 	});
 
-	it('an overlay goes along when its id is given, without codes, folders and private addresses', async () => {
-		const { bug, sent } = await froggi(), { mcpContext } = require('../../electron/services/mcp/mcpContext');
-		const given: [string, boolean][] = [];
-		let size = 10;
-		mcpContext.overlayStore = {
-			getOverlayById: async (id: string) => (id === 'mine' ? { id, title: 'My HUD', note: 'NOVA#123', embed: 'https://alerts.example/box/Zk3Jx8Qw2Lm9Pv7Rt5Yb' } : undefined),
-			overlayFile: (overlay: object, assets: boolean) => (given.push([JSON.stringify(overlay), assets]), Buffer.alloc(assets ? size : 10, 'o')),
-		};
-		expect(await bug({ overlayId: 'other' })).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('no overlay with that id') }] });
-		expect(sent).toEqual([]);
-		await bug({ overlayId: 'mine' });
-		expect(sent[0].files).toMatchObject({ 'files[1] My_HUD.froggi': 'o'.repeat(10) });
-		expect(given[0][0]).toContain('My HUD');
-		expect(given[0][0]).not.toMatch(/NOVA#123|Zk3Jx8/);
-		size = 11 * 1024 * 1024; // its pictures are too big: how it is built goes out alone
-		await bug({ overlayId: 'mine' });
-		expect([given.map(([, assets]) => assets), sent[1].files['files[1] My_HUD.froggi']]).toEqual([[true, true, false], 'o'.repeat(10)]);
-	});
-
-	it('Discord says who they are: offered in the window of Froggi, and to nobody else', async () => {
-		for (const [caller, offered] of [['window', true], ['phone', false], ['app', false]] as const) {
-			const { ai, theyWrite } = await froggi(caller);
-			require('../../electron/services/mcp/mcpContext').mcpContext.messageHandler = { discordName: 'nova' };
-			await theyWrite();
-			expect([caller, JSON.stringify((await ai.listTools()).tools).includes('Discord says')]).toEqual([caller, false]); // made before the name was there
-			const { registerCrashDiagnosisWriteTools } = require('../../electron/services/mcp/tools/crashDiagnosis');
-			let schema: any;
-			registerCrashDiagnosisWriteTools({ registerTool: (_name: string, config: any) => (schema = config.inputSchema) }, { caller, askedAt: 0, attached: () => null });
-			expect(schema.discord.description.includes('"nova"')).toBe(offered);
-		}
-	});
-
 	it('whatever a device sends, it gets an answer', async () => {
 		const { sent, answers, byHand } = await froggi();
 		for (const files of [null, 7, {}, 'words', [null, 7, {}, { name: {}, data: [] }], [{ name: 'a.txt' }]]) await byHand({ id: 0.5, type: 'feature', message: 'Nova', includeLogs: false, files });

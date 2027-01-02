@@ -87,39 +87,3 @@ describe('moving an element with the arrow keys', () => {
 		expect(shown()).toBe(9);
 	});
 });
-
-describe('typing in a panel while an AI changes the same element', () => {
-	type Data = { text: string; color?: string; size?: number };
-	/** The panel fills in `size`, which older elements lack. */
-	function typing() {
-		let shown: Data = { text: 'Kite' }, panel: Data, written = false;
-		const sent: Data[] = [], fill = (d: Data) => ({ size: 24, ...d });
-		const draft = panelDraft(() => ((written = true), (shown = { ...panel })), () => void sent.push(shown), () => (panel = fill(shown)), false, (now) => (panel = now as Data));
-		const flush = () => { for (;;) { const before = JSON.stringify(panel); if (written) { written = false; draft.incoming(shown); } draft.changed({ ...panel }); if (!written && before === JSON.stringify(panel)) return; } };
-		panel = fill(shown);
-		draft.incoming(shown);
-		flush();
-		const comes = (next: Data) => { shown = next; draft.incoming(next); flush(); };
-		return { sent, comes, now: () => ({ shown, panel }), type: (text: string) => { panel = { ...panel, text }; draft.touch(); flush(); } };
-	}
-	beforeEach(() => void jest.useFakeTimers());
-	afterEach(() => { saveNow(); jest.useRealTimers(); });
-
-	it('the typed text stays and the AI\'s color and size come in, before and after the save', () => {
-		const e = typing();
-		e.type('Kite w');
-		e.comes({ text: 'Kite', color: 'gold', size: 30 });
-		expect(e.now()).toEqual({ shown: { text: 'Kite w', color: 'gold', size: 30 }, panel: { text: 'Kite w', color: 'gold', size: 30 } });
-		jest.advanceTimersByTime(500);
-		expect(e.sent.at(-1)).toEqual({ text: 'Kite w', color: 'gold', size: 30 });
-		e.type('Kite wi');
-		e.comes({ text: 'Kite w', color: 'red', size: 30 }); // the first save, with one more step of the AI
-		jest.advanceTimersByTime(500);
-		expect(e.sent.at(-1)).toEqual({ text: 'Kite wi', color: 'red', size: 30 });
-		e.comes({ text: 'Kite wi', color: 'blue', size: 30 }); // saved, the answer holds the next step
-		jest.advanceTimersByTime(3000);
-		expect([e.now().panel, e.sent.at(-1)!.color === 'red' || e.sent.at(-1)!.color === 'blue']).toEqual([{ text: 'Kite wi', color: 'blue', size: 30 }, true]);
-		e.comes({ text: 'Kite', color: 'blue', size: 30 }); // undo
-		expect(e.now()).toEqual({ shown: { text: 'Kite', color: 'blue', size: 30 }, panel: { text: 'Kite', color: 'blue', size: 30 } });
-	});
-});

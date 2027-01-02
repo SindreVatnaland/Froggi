@@ -17,17 +17,17 @@
 <div class="flex flex-col gap-2">
 	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonY} {onselect}>Y button</SelectOption>
 </div>
+<!-- <div class="flex flex-col gap-2">
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonL} {onselect}>L button</SelectOption>
+</div>
+<div class="flex flex-col gap-2">
+	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonR} {onselect}>R button</SelectOption>
+</div> -->
 <div class="flex flex-col gap-2">
 	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonZ} {onselect}>Z button</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
 	<SelectOption value={CustomElement.InGamePlayer1ControllerDPad} {onselect}>D-pad</SelectOption>
-</div>
-<div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonL} description="Lights up when L is pressed all the way and clicks" {onselect}>L click</SelectOption>
-</div>
-<div class="flex flex-col gap-2">
-	<SelectOption value={CustomElement.InGamePlayer1ControllerButtonR} description="Lights up when R is pressed all the way and clicks" {onselect}>R click</SelectOption>
 </div>
 <div class="flex flex-col gap-2">
 	<SelectOption value={CustomElement.InGamePlayer1ControllerAnalogL} description="How far it is pressed" {onselect}>L trigger</SelectOption>

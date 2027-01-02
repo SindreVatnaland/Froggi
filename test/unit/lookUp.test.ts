@@ -159,7 +159,7 @@ const setup = (stored: Flow[] = []) => {
 	const log = { scope: () => log, info: () => {}, warn: () => {}, error: (...line: unknown[]) => errors.push(line) } as never;
 	const repo = { find: async () => stored, save: async () => {}, create: (x: unknown) => x, delete: async () => {} };
 	const store = new ElectronHighlightStore(none, none);
-	const messages = { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendInitMessage: (...answer: unknown[]) => answers.push(answer) };
+	const messages = { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendInitMessage: (...answer: unknown[]) => answers.push(answer), sendHostMessage: () => undefined };
 	const service = new FlowService(log, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, messages as never, none, none, none, none, none, none, none, none, store, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
 	service.stateTokens = () => ({ ...state }) as never;
 	service['context'] = () => ({}) as never;

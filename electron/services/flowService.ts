@@ -48,7 +48,8 @@ import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankCha
 import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
 import { answerNames, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillSql, fillTemplate, hasNoBody, listShown, listsOf, templateKeys, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, minigameFlowState, NOBODY, TEAM_COLORS, timeOf, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
-import { secretsIn, siteOf, type SecretSite } from '../../frontend/src/lib/utils/secrets';
+import { aiChange, flowText, mergeFlow, type FlowDraft } from '../../frontend/src/lib/utils/flowDraft';
+import { secretsIn, siteOf, TypedSecrets, type SecretSite } from '../../frontend/src/lib/utils/secrets';
 import { isShared, sharedName, typedValue, type SharedValue } from '../../frontend/src/lib/utils/sharedValues';
 import { playerKey } from '../../frontend/src/lib/utils/teams';
 import type { FightStats } from '../../frontend/src/lib/utils/fightStats';
@@ -159,6 +160,7 @@ export class FlowService {
 		this.log = scopedLog(this.log, 'Flows');
 		this.log.info('Initializing Flow Service');
 		this.loadValues();
+		this.loadDrafts();
 		this.addresses = (new Store().get(ADDRESSES_KEY) as Record<string, string> | undefined) ?? {};
 		this.secrets.usedNames.push(() => this.flows.flatMap((f) => secretsIn(webRequests(f))));
 		void this.load();
@@ -259,7 +261,9 @@ export class FlowService {
 	async saveFlow(input: Flow, away = false, mayAsk = true): Promise<{ ok: true; flow: Flow } | { ok: false; problems: string[] }> {
 		await this.sqlite.initializing;
 		const before = this.getFlow(input.id);
-		const flow = ownFilesOnly(upgradeHighlightsFlow(migrateFlow(input)), before, away);
+		const draft = this.drafts[input.id];
+		// What the AI on a phone wrote in the draft is known from there.
+		const flow = ownFilesOnly(upgradeHighlightsFlow(migrateFlow(input)), draft && before ? { ...before, nodes: [...before.nodes, ...draft.flow.nodes] } : before, away);
 		// Switching off always works, also for a flow from before a check was there.
 		const problems = before && !flow.enabled && isEqual(flow.nodes, before.nodes) ? [] : validateFlow(flow);
 		if (problems.length) return { ok: false, problems };
@@ -270,6 +274,12 @@ export class FlowService {
 			this.messageHandler.sendMessage('Notification', `"${flow.name}" asks the AI: turn it on at the computer`, 'warning' as never);
 		}
 		const saved = await this.store(this.hide(flow));
+		// Only switched on or off (the list): the unsaved changes go on from that.
+		if (draft && before && draft.base === flowText(before) && flowText({ ...before, enabled: saved.enabled }) === flowText(saved)) {
+			if (draft.flow.enabled === before.enabled) draft.flow = { ...draft.flow, enabled: saved.enabled };
+			draft.base = flowText(saved);
+			this.keepDrafts();
+		}
 		this.emitFlows();
 		// Its web requests changed: where the earlier ones wanted to send a secret is no question any more.
 		if (before && !isEqual(webRequests(before), webRequests(saved)) && this.failures.some((f) => f.flowId === saved.id && f.secret)) {
@@ -285,6 +295,8 @@ export class FlowService {
 		this.flows = this.flows.filter((f) => f.id !== id);
 		this.keepAddresses({ id, nodes: [] });
 		this.keepClocks({ id, enabled: false, nodes: [] });
+		delete this.drafts[id];
+		this.keepDrafts();
 		// Its values and lists go with it.
 		if (this.values.delete(id)) this.saveValues();
 		this.emitFlows();
@@ -337,8 +349,113 @@ export class FlowService {
 	}
 
 	private emitFlows() {
+		this.sendDrafts(); // before the flows: the page of one waits for it
 		this.messageHandler.sendMessage('Flows', this.flows);
 		this.messageHandler.sendMessage('FlowAddresses', this.addresses);
+	}
+
+	// ── What isn't saved yet ─────────────────────────────────────────────────────────────────────
+	/** By flow id. They never run, and only Froggi's own window gets them: a typed password is still in there. */
+	private drafts: Record<string, FlowDraft> = {};
+	/** The flow whose page is open in Froggi's window, and the selected card. */
+	private editing: { id: string; card: string | null } | null = null;
+	/** What each kind of AI read last ("window/<flow id>"): only what it changed since counts as its change. */
+	private read = new Map<string, Flow>();
+	private typed = new TypedSecrets();
+
+	draftOf = (id: string): Flow | undefined => this.drafts[id]?.flow;
+
+	private sendDrafts() {
+		this.messageHandler.sendHostMessage('FlowDrafts', this.drafts);
+	}
+
+	private onEdit({ id, draft, card, isOpen }: Parameters<MessageEvents['FlowEdit']>[0]) {
+		if (isOpen) this.editing = { id, card };
+		else if (this.editing?.id === id) this.editing = null;
+		const saved = this.getFlow(id);
+		// A path typed here is the person's own; one the AI on a phone wrote isn't.
+		if (draft && saved) this.drafts[id] = { ...draft, flow: ownFilesOnly(draft.flow, { ...saved, nodes: [...saved.nodes, ...(this.drafts[id]?.flow.nodes ?? [])] }, false) };
+		else delete this.drafts[id];
+		this.keepDrafts();
+		if (isOpen) return;
+		this.keepDrafts.flush();
+		this.sendDrafts();
+	}
+
+	/** A file of its own (config.json is read all the time). Typed passwords are encrypted, or left out on a computer that can't. */
+	private keepDrafts = debounce(() => {
+		try {
+			const typed = new TypedSecrets();
+			const drafts = mapValues(this.drafts, ({ flow, base }) => ({ flow: hideFlow(flow, typed.hide, [], true), base }));
+			const values = Object.keys(typed.all()).length ? this.secrets.lock(JSON.stringify(typed.all())) : null;
+			new Store({ name: 'flowDrafts' }).store = { drafts, ...(values && { typed: values }) };
+		} catch (err) {
+			this.log.warn('Could not keep the unsaved changes of flows', err);
+		}
+	}, 300);
+
+	private loadDrafts() {
+		try {
+			const { drafts, typed } = (new Store({ name: 'flowDrafts' }).store ?? {}) as { drafts?: Record<string, FlowDraft>; typed?: string };
+			const values = typed && this.secrets.unlock(typed);
+			if (drafts) this.drafts = new TypedSecrets(values ? JSON.parse(values) : {}).back(drafts, '');
+		} catch (err) {
+			this.log.warn('Could not load the unsaved changes of flows', err);
+		}
+	}
+
+	/** For an AI: what is on the canvas or was left there, else the saved flow. */
+	readForAi(id: string, caller: string) {
+		const saved = this.getFlow(id);
+		if (!saved) return null;
+		const draft = this.drafts[id], flow = draft?.flow ?? saved, isOpen = this.editing?.id === id;
+		this.read.set(`${caller}/${id}`, flow);
+		return { flow: hideFlow(flow, this.typed.hide, [], true), isOpen, isUnsaved: !!draft, card: isOpen ? this.editing!.card : null, missing: draft ? validateFlow(flow) : [] };
+	}
+
+	/** The flow that is open in the window, and all with unsaved changes. */
+	workedOn() {
+		return { open: this.editing, unsaved: Object.entries(this.drafts).map(([id, { flow }]) => ({ id, name: flow.name, missing: validateFlow(flow) })) };
+	}
+
+	/**
+	 * An AI's version of a flow. Open on the canvas, or with unsaved changes: it goes there, and what runs stays as it is until
+	 * somebody saves it (`use`: the AI, because the person said so). Otherwise it is saved. What the person changed meanwhile stays.
+	 */
+	async changeFromAi(input: Flow, { caller, by, use }: { caller: string; by: string; use: boolean }): Promise<{ ok: true; flow: Flow; isDraft: boolean; isOpen: boolean; kept: string[]; missing: string[] } | { ok: false; problems: string[]; isOld?: boolean }> {
+		const { id } = input, saved = this.getFlow(id), draft = this.drafts[id], isOpen = this.editing?.id === id, away = caller === 'phone';
+		const base = this.read.get(`${caller}/${id}`);
+		const theirs = this.typed.back(upgradeHighlightsFlow(migrateFlow({ ...input, enabled: input.enabled ?? (base ?? saved)?.enabled ?? false, aiNote: input.aiNote ?? (base ?? saved)?.aiNote ?? null })));
+		if (!saved) {
+			const result = await this.saveFlow(theirs, away);
+			if (result.ok) this.read.set(`${caller}/${id}`, theirs);
+			return result.ok ? { ...result, isDraft: false, isOpen, kept: [], missing: [] } : result;
+		}
+		// It would throw away what it never saw.
+		if ((draft && !base) || /\{\{\s*secret\.filled_in_\d+\s*\}\}/.test(JSON.stringify(theirs.nodes))) return { ok: false, problems: [], isOld: true };
+		const mine = draft?.flow ?? saved, merged = mergeFlow(base ?? saved, theirs, mine);
+		const flow = ownFilesOnly(merged.flow, { ...saved, nodes: [...saved.nodes, ...mine.nodes] }, away), missing = validateFlow(flow);
+		const isDraft = (!!draft || isOpen) && !(use && !missing.length);
+		if (!isDraft && missing.length) return { ok: false, problems: missing };
+		this.read.set(`${caller}/${id}`, theirs);
+		const ai = aiChange(draft?.ai, mine, { ...merged, flow }, by);
+		// The canvas first: then the saved flow that comes after it is no change from somewhere else.
+		if (isOpen) this.messageHandler.sendHostMessage('FlowDraftChanged', { id, from: mine, flow, ai, isUsed: !isDraft });
+		if (!isDraft) {
+			const result = await this.saveFlow(flow, away);
+			if (!result.ok) return result;
+			delete this.drafts[id];
+			this.keepDrafts();
+			this.sendDrafts();
+			return { ...result, isDraft, isOpen, kept: merged.kept, missing };
+		}
+		// Its own notes never run.
+		if (flow.aiNote !== saved.aiNote) await this.store({ ...saved, aiNote: flow.aiNote });
+		if (flowText(flow) === flowText(saved)) delete this.drafts[id];
+		else this.drafts[id] = { flow, base: draft?.base ?? flowText(saved), ai };
+		this.keepDrafts();
+		this.emitFlows();
+		return { ok: true, flow, isDraft, isOpen, kept: merged.kept, missing };
 	}
 
 	// ── "Another app calls" ──────────────────────────────────────────────────────────────────────
@@ -428,6 +545,7 @@ export class FlowService {
 				if (!r.ok) this.messageHandler.sendMessage('Notification', `Flow not saved: ${r.problems.join('; ')}`, 'warning' as never);
 			});
 		});
+		this.clientEmitter.on('FlowEdit', (edit) => this.onEdit(edit));
 		this.clientEmitter.on('FlowDelete', (id) => void this.deleteFlow(id));
 		this.clientEmitter.on('FlowExport', (id) => void this.exportFlow(id));
 		this.clientEmitter.on('FlowImport', () => void this.importFlowFile());

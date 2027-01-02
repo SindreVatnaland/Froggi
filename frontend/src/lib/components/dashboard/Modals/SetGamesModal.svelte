@@ -4,9 +4,7 @@
 	import { orderTeams, TEAM_COLORS } from '$lib/utils/teams';
 	import type { ReplaySummary } from '$lib/models/types/slippiData';
 	import type { KeyedPlayer } from '$lib/utils/playerIdentity';
-	import { continueSetAcrossSessions, currentPlayers, electronEmitter, gameSettings, recentReplays } from '$lib/utils/store.svelte';
-	import { flip } from 'svelte/animate';
-	import { places, slide } from '$lib/utils/places.svelte';
+	import { continueSetAcrossSessions, electronEmitter, gameSettings, recentReplays } from '$lib/utils/store.svelte';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// Advanced set fixes: who is who (doubles: colour + port per player, for the running game or the
@@ -34,13 +32,6 @@
 	const pickColour = (row: Row, teamId: number) => moveTo(row, portsOf(teamId)[0]);
 	const pickPort = (row: Row, playerIndex: number) => moveTo(row, players.find((p) => p.playerIndex === playerIndex));
 
-	// The two of each team, the first one in front (currentPlayers: team 1, 2, 1, 2).
-	const member = (i: number) => {
-		const p = $currentPlayers?.[i];
-		return p?.port && { name: p.displayName || p.connectCode || `Port ${p.port}`, port: p.port, characterId: p.characterId };
-	};
-	let teams = $derived([0, 1].map((team) => [member(team), member(team + 2)]));
-	const members = [0, 1].map((team) => places(() => teams[team].map((p) => (p ? p.port : undefined))));
 	const swap = (kind: 'team1' | 'team2') => $electronEmitter.emit('SwapSides', kind);
 
 	let renewed = $state(false);
@@ -128,16 +119,8 @@
 					{#each names as name, i}
 						<div class="row">
 							<span class="note">Team {i + 1}</span>
-							<span class="grow">
-								<b>{name}</b>
-								<span class="players">
-									{#each members[i].keys as key, at (key)}
-										{@const p = teams[i][at]}
-										<span class="player" animate:flip={slide}>{#if p}{#if p.characterId != null}<img src="/image/characters/css/{p.characterId}.png" alt="" />{/if}{p.name}{/if}</span>
-									{/each}
-								</span>
-							</span>
-							<button class="btn" disabled={!teams[i][0] || !teams[i][1]} onclick={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>
+							<b class="grow">{name}</b>
+							<button class="btn" onclick={() => swap(i ? 'team2' : 'team1')}>Swap its players</button>
 						</div>
 					{/each}
 				</div>
@@ -188,8 +171,8 @@
 				<section>
 					<p class="heading">Sides in these games</p>
 					<div class="frame">
-						{#each shownSides as side, i (swapLoaded ? 1 - i : i)}
-							<div class="row" animate:flip={slide}>
+						{#each shownSides as side, i (i)}
+							<div class="row">
 								<span class="note">{earliest.isTeams ? 'Team' : 'Player'} {i + 1}</span>
 								<span class="players grow">
 									{#each side as p (p.playerIndex)}
@@ -202,7 +185,7 @@
 							</div>
 						{/each}
 						<div class="row">
-							<button class="btn" disabled={!shownSides[0].length || !shownSides[1].length} onclick={() => (swapLoaded = !swapLoaded)}>Swap sides</button>
+							<button class="btn" onclick={() => (swapLoaded = !swapLoaded)}>Swap sides</button>
 						</div>
 					</div>
 				</section>

@@ -5,9 +5,13 @@
 	import { keyHtml, PLAIN_NAMES } from '$lib/components/flows/keyText';
 	import SecretInput from '$lib/components/secrets/SecretInput.svelte';
 	import SecretLines from '$lib/components/secrets/SecretLines.svelte';
-	import { electronEmitter, isElectron, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
+	import { electronEmitter, isElectron, localEmitter, pageAbout, secretAsk, secrets, webhookProfiles, webhooksEnabled } from '$lib/utils/store.svelte';
 	import { ownSites, siteOf, storedWebhook, webhookProblems, webhookRequest, type WebRequest } from '$lib/utils/secrets';
 	import { WebhookEvent, type WebhookProfile } from '$lib/models/types/webhook';
+	import type { MessageEvents } from '$lib/utils/customEventEmitter';
+	import { workAbout } from '$lib/utils/chatText';
+	import { watch } from '$lib/utils/watch.svelte';
+	import { onMount } from 'svelte';
 	import { fly } from 'svelte/transition';
 
 	const EVENT_LABELS: Record<WebhookEvent, string> = {
@@ -220,12 +224,14 @@
 	const openCreate = () => {
 		editingProfile = emptyProfile();
 		before = [];
+		filled = undefined;
 		showModal = true;
 	};
 
 	const openEdit = (profile: WebhookProfile) => {
 		editingProfile = { ...profile, events: [...profile.events] };
 		before = storedWebhook(profile);
+		filled = undefined;
 		showModal = true;
 	};
 
@@ -271,6 +277,35 @@
 	};
 
 	let problems = $derived(webhookProblems(editingProfile));
+	/** Froggi's own window: an AI reads the open form and fills it in. What was there before, for Undo. */
+	let filled: { by: string; before: Partial<WebhookProfile> } | undefined = $state.raw();
+	onMount(() => {
+		const emitter = $localEmitter;
+		const fromAi: MessageEvents['WebhookFilled'] = ({ changes, by, isSaved }) => {
+			if (!showModal) return;
+			if (isSaved) return closeModal();
+			const now = $state.snapshot(editingProfile) as WebhookProfile, keys = Object.keys(changes) as (keyof WebhookProfile)[];
+			if (!keys.length) return;
+			filled = { by, before: { ...Object.fromEntries(keys.map((key) => [key, now[key]])), ...filled?.before } };
+			Object.assign(editingProfile, changes);
+		};
+		emitter.on('WebhookFilled', fromAi);
+		return () => {
+			emitter.off('WebhookFilled', fromAi);
+			if ($isElectron) $electronEmitter.emit('WebhookEdit', null);
+			pageAbout.set([]);
+		};
+	});
+	const undoAi = () => {
+		Object.assign(editingProfile, filled?.before);
+		filled = undefined;
+	};
+	let telling: ReturnType<typeof setTimeout>;
+	watch(() => (showModal ? JSON.stringify(editingProfile) : ''), (form) => {
+		clearTimeout(telling);
+		if ($isElectron) telling = setTimeout(() => $electronEmitter.emit('WebhookEdit', form ? JSON.parse(form) : null), form ? 300 : 0);
+		pageAbout.set(form ? workAbout('open webhook form', { id: editingProfile.id || 'new', name: editingProfile.name, isUnsaved: true, isKept: $isElectron, missing: problems }) : []);
+	});
 	let site = $derived(siteOf(editingProfile.url, $secrets));
 	/** Only secrets are filled in here, no values of a game. */
 	const names = { ...PLAIN_NAMES, known: (key: string) => key.startsWith('secret.') };
@@ -344,7 +379,7 @@
 			<div class="part">
 				<span class="note">URL</span>
 				<KeyField bind:this={urlField} secret bind:value={editingProfile.url} {names} unknownNote="Webhooks only fill in secrets. For values of the game, make a flow." placeholder="https://example.com/webhook" />
-				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret</button>
+				<button class="btn-quiet self-start" onclick={pickSecret}>Use a secret…</button>
 			</div>
 
 			<div class="part">
@@ -389,6 +424,12 @@
 			</div>
 
 			<SecretLines requests={[webhookRequest(editingProfile)]} {before} />
+			{#if filled}
+				<div class="ai">
+					<b>{filled.by} filled in {Object.keys(filled.before).length} field{Object.keys(filled.before).length === 1 ? '' : 's'}</b>
+					<button class="btn" onclick={undoAi}>Undo</button>
+				</div>
+			{/if}
 			<div class="dialog-actions items-center">
 				{#if problems.length}<p class="note mr-auto">Needs {problems.join(', ')}</p>{/if}
 				<button class="btn" onclick={closeModal}>Cancel</button>
@@ -405,6 +446,7 @@
 	.schema + .row { border-top: 1px solid var(--line-color); }
 	.schema { padding: 0.75rem 0.875rem; overflow-x: auto; border-top: 1px solid var(--line-color); font-size: 0.75rem; user-select: text; }
 	.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); }
+	.ai { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.part { display: flex; flex-direction: column; gap: 0.25rem; }
 	.events { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; font-size: 0.8125rem; }
 	.events label { display: flex; align-items: center; gap: 0.5rem; }

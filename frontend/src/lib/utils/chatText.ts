@@ -9,10 +9,20 @@ export const previewPath = ({ overlayId, scene, background }: Extract<ChatPart, 
 	`/obs/overlay/${encodeURIComponent(overlayId)}/preview?controls${scene ? `&scene=${encodeURIComponent(scene)}` : ''}${background ? `&bg=${encodeURIComponent(background)}` : ''}`;
 export const optionPath = (id: string) => `/obs/overlay/option/preview?controls&option=${encodeURIComponent(id)}`;
 
+const inLine = (text: string, most = 60) => JSON.stringify(text.slice(0, most));
+/** What the page of a flow or a webhook says about itself (`pageAbout`). `card`: the selected one, as it reads on the canvas.
+ *  `isKept` false = a browser on another computer: there the AI can't read what isn't saved. */
+export const workAbout = (what: string, { id, name, card, isUnsaved, isKept = true, missing = [] }: { id?: string; name: string; card?: { id: string; words: string }; isUnsaved: boolean; isKept?: boolean; missing?: string[] }): string[] => [
+	`${what} ${inLine(name)}${id ? `, id ${id}` : ''}`,
+	...(card ? [`selected card ${inLine(card.words, 80)}, id ${card.id}`] : []),
+	...(isUnsaved ? [isKept ? 'unsaved edits, read them before you answer' : 'unsaved edits that you can\'t read: ask them to save first'] : []),
+	...(missing.length ? [`missing before it can be saved: ${inLine(missing.slice(0, 3).join('. '), 240)}`] : []),
+];
+
 /** What is open in Froggi, for the AI only: goes in front of each message. A title can come from someone else's
  *  overlay file, so it is quoted and short. */
-export function openPageLine(path: string, scene: LiveStatsScene, overlay?: Overlay, itemId?: string): string {
-	const about = [`${pageTitle(path) ?? 'Page'} (${path})`];
+export function openPageLine(path: string, scene: LiveStatsScene, overlay?: Overlay, itemId?: string, more: string[] = []): string {
+	const about = [`${pageTitle(path) ?? 'Page'} (${path})`, ...more];
 	if (overlay) {
 		about.push(`overlay ${JSON.stringify(overlay.title.slice(0, 60))}, id ${overlay.id}${overlay.isDemo ? ', demo (read-only)' : ''}`, `scene ${scene}`);
 		const item = overlay[scene]?.layers.flatMap((layer) => layer.items).find((i) => i.id === itemId);

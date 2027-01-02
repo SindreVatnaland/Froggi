@@ -17,6 +17,10 @@
 	/** What each card calls its values (the flow's page). */
 	const names = getContext<Readable<ReturnType<typeof flowNames>>>('flowNames');
 
+	/** The cards an AI changed that aren't saved yet: 'New' or 'Changed', by id. */
+	const marks = getContext<Readable<Record<string, string>>>('flowMarks');
+	let mark = $derived($marks[data.node.id]);
+
 	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
 	let isTimer = $derived(data.node.kind === 'action' && data.node.data.type === 'timer');
 	// Outputs: And cards → Yes (right) / No (bottom); actions → Continue (right) and, when they can fail,
@@ -30,7 +34,7 @@
 	{#if data.node.kind !== 'trigger' && data.node.kind !== 'note'}
 		<Handle type="target" position={Position.Left} />
 	{/if}
-	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}</span>
+	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}{#if mark}<span class="tag tag-warning">{mark}</span>{/if}</span>
 	<span class="text">{@html keyHtml(describe(data.node, (id) => $overlays[id]?.title, $names(data.node.id)), $names(data.node.id))}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
@@ -71,6 +75,7 @@
 	.flow-node--condition, .flow-node--action { padding-bottom: 1.3rem; }
 	.text { line-height: 1.5; overflow-wrap: anywhere; }
 	.head, .out { font-size: 0.75rem; font-weight: 600; color: var(--muted-color); }
+	.head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 	.out { position: absolute; bottom: 0.1rem; transform: translateX(-50%); pointer-events: none; }
 	.flow-node--note .text { white-space: pre-wrap; }
 </style>

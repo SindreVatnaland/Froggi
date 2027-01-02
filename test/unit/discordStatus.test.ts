@@ -17,14 +17,13 @@ function start() {
 		players: [player(0, 0, 'NOVA#123', 'nova on slippi'), player(1, 12, 'KITE#456', 'kite on slippi')] as object[],
 		teamNames: ['', ''], set: undefined as object | undefined, refuses: 0,
 	};
-	const names: (string | null)[] = [];
 	const discord = new DiscordRpc(
 		log as never, local as never,
 		{ getGameScore: () => now.score } as never,
 		{ get playing() { return now.playing; }, getGameSettings: () => ({ ...now.settings, matchInfo: { mode: now.mode } }), getGameFrame: () => now.frame, getStatsScene: () => now.scene, getBestOf: () => 3 } as never,
 		{ getCurrentPlayers: () => now.players, getTeamNames: () => now.teamNames } as never,
 		{ getCurrentPlayer: async () => ({ rank: { current: { rank: 'DIAMOND 2', rating: 2104.4 } } }) } as never,
-		{ getPublicUrl: () => now.link, setDiscordName: (name: string | null) => names.push(name) } as never,
+		{ getPublicUrl: () => now.link } as never,
 		{ getDiscordStatusEnabled: () => now.on, getDiscordWatchLive: () => now.watch } as never,
 		{ getStrikeState: () => now.set } as never,
 	);
@@ -39,7 +38,7 @@ function start() {
 	const game = (stageId = 31) => (Object.assign(now, { playing: true, frame: null, scene: LiveStatsScene.InGame, settings: { gameStartId: `${Math.random()}`, stageId } }), tell('GameSettings', now.settings));
 	const frame = (players: object) => tell('GameFrame', (now.frame = { frame: 600, players }));
 	const over = (score: number[], scene = LiveStatsScene.PostGame) => (Object.assign(now, { playing: false, frame: null, score, scene }), tell('LiveStatsSceneChange', scene));
-	return { now, sent, names, rpc: discord.rpc as unknown as EventEmitter & { user?: { username: string } }, game, frame, over, tell, log };
+	return { now, sent, game, frame, over, tell, log };
 }
 
 describe('Discord status', () => {
@@ -52,15 +51,6 @@ describe('Discord status', () => {
 		expect(a.assets).toEqual({ large_image: 'https://sindrevatnaland.github.io/Froggi/matchup/0-12.jpg', large_text: 'Captain Falcon vs Peach on Battlefield', small_image: 'diamond_2', small_text: 'Diamond 2, 2104' });
 		expect(a.buttons).toEqual([{ label: 'NOVA - CF - 4 - 0%', url: 'https://slippi.gg/user/NOVA-123' }, { label: 'KITE - Peach - 4 - 0%', url: 'https://slippi.gg/user/KITE-456' }]);
 		expect(a.timestamps.end).toBeGreaterThan(Date.now());
-	});
-
-	it("somebody else's game through a broadcast isn't one the person plays", async () => {
-		const { now, game, tell } = start();
-		const menu = (await tell('GameScore')).details;
-		const settings = { gameStartId: 'b', stageId: 31, isBroadcast: true };
-		Object.assign(now, { playing: settings, settings, scene: LiveStatsScene.InGame });
-		expect((await tell('GameSettings', settings)).details).toBe(menu);
-		expect((await game()).details).toBe('Ranked, game 2');
 	});
 
 	it('a set on the Dashboard: its names and round, not while another match is on stream', async () => {
@@ -82,15 +72,6 @@ describe('Discord status', () => {
 		const { now, game } = start();
 		now.players = [player(0, 0), player(1, 12)];
 		expect((await game()).state).toBe('Captain Falcon 1 - 0 Peach');
-	});
-
-	it('their name for an answer to a report: the unique one, nothing while the status is switched off', async () => {
-		const { now, names, rpc, tell } = start();
-		rpc.user = { username: 'nova', global_name: 'Nova!' } as never;
-		await tell('FroggiSettings', {});
-		now.on = false;
-		await tell('FroggiSettings', { discordStatusEnabled: false });
-		expect(names).toEqual(['nova', null]);
 	});
 
 	it('alone (Home-Run Contest) nobody is made up', async () => {

@@ -8,25 +8,22 @@ import type { TypedEmitter } from '../../frontend/src/lib/utils/customEventEmitt
 import type { StartggLink, StartggPerson, StartggResult, StartggSet, StartggState, TournamentInfo, TournamentStanding } from '../../frontend/src/lib/models/types/startgg';
 import type { Player } from '../../frontend/src/lib/models/types/slippiData';
 import type { StrikeState } from '../../frontend/src/lib/models/types/stageStriking';
-import { broadcastsOf, codesIn, NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, entrantOf, gameData, isDoubles, peopleIn, plainCode, playedBy, resultOf, resultWords, toEarlier, toSet, toStandings } from '../../frontend/src/lib/utils/startgg';
+import { NOT_STARTED, RESULT_FIELDS, SET_CALLED, SET_DONE, SET_FIELDS, SET_STARTED, SET_WAITING, entrantOf, gameData, isDoubles, peopleIn, plainCode, playedBy, resultOf, resultWords, toEarlier, toSet, toStandings } from '../../frontend/src/lib/utils/startgg';
 import { winnersKnown } from '../../frontend/src/lib/utils/strikeSides';
 import { setWinnerOf } from '../../frontend/src/lib/utils/strikeStageStatus';
 import { upsetFactor } from '../../frontend/src/lib/utils/tournament';
 import { scopedLog } from '../utils/logger';
 import { MessageHandler } from './messageHandler';
-import { LauncherSpectate } from './launcherSpectate';
 import { ElectronSetService } from './setService';
 
 const API = 'https://api.start.gg/gql/alpha';
 const MELEE = 1; // start.gg's number of the game
 /** Never with resetDependentSets: matches that were played after it are not touched. */
 const RESET = 'mutation ($id: ID!) { resetSet(setId: $id) { id } }';
-/** start.gg allows 80 requests a minute. So often Froggi asks while the dashboard is open: for the next sets, and what became of
- *  the one that is played (a finished game goes out at once) … */
+/** start.gg allows 80 requests a minute. So often Froggi asks for the next sets … */
 const NEXT_MS = 10_000;
-/** … and so often while nobody looks, for a set that is over, and for a while after start.gg said "too many requests". */
+/** … and what became of the one that is played (a finished game goes out at once). */
 const RUNNING_MS = 30_000;
-const SLOW_MS = 10 * 60_000;
 /** The account's tournaments, and the stations and streams of the chosen one, change now and then. */
 const RARELY_MS = 2 * 60_000;
 /** Who linked which Slippi code, and what two players did against each other before. */
@@ -63,7 +60,7 @@ interface Saved {
 	results?: Result[];
 }
 
-/** What the host sent with "Send result" or "Correct result". It waits here until start.gg has it, whatever is played by then. */
+/** What the host sent with "Send result" or "Correct…". It waits here until start.gg has it, whatever is played by then. */
 interface Result extends StartggResult {
 	set: StartggSet;
 	games: unknown[];
@@ -157,12 +154,6 @@ export class StartggService {
 	private finalOf = '';
 	/** What overlays were told last. */
 	private told = '';
-	private listing: ReturnType<typeof setTimeout> | undefined;
-	/** The set whose broadcast was open here, and whose Dolphin the person closed. */
-	private opened = '';
-	private dismissed = '';
-	/** What the dashboard knows about broadcasts. */
-	private shown = '';
 
 	constructor(
 		@inject('ElectronLog') private log: ElectronLog,
@@ -171,7 +162,6 @@ export class StartggService {
 		@inject('LocalEmitter') private localEmitter: TypedEmitter,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ElectronSetService)) private setService: ElectronSetService,
-		@inject(LauncherSpectate) private launcher: LauncherSpectate,
 	) {
 		this.log = scopedLog(this.log, 'start.gg');
 		this.saved = (this.store.get('startgg') as Saved | undefined) ?? {};
@@ -181,15 +171,6 @@ export class StartggService {
 		clientEmitter.on('StartggTournament', (slug) => this.chooseTournament(slugOf(String(slug ?? ''))));
 		clientEmitter.on('StartggFollow', (place) => this.follow(String(place ?? '')));
 		clientEmitter.on('StartggStart', (id, bestOf) => this.start(String(id), bestOf));
-		clientEmitter.on('StartggWatch', () => {
-			this.dismissed = '';
-			this.spectate();
-		});
-		launcher.changed = () => this.spectate();
-		launcher.closed = (id) => {
-			const { link } = this.saved;
-			if (link && this.broadcastsOf(link.set).some((b) => b.id === id)) this.dismissed = link.set.id;
-		};
 		clientEmitter.on('StartggSend', (dq) => this.send(dq === true));
 		clientEmitter.on('StartggFinished', () => void this.act(() => this.loadFinished(), false));
 		clientEmitter.on('StartggCorrect', (id, result) => void this.correct(String(id), result));
@@ -230,55 +211,10 @@ export class StartggService {
 			more: this.more,
 			playing,
 			link,
-			broadcasts: (this.sets ?? []).filter((set) => this.broadcastsOf(set).length).map((set) => set.id),
-			spectate: this.spectating(),
 			finished: this.finished,
 			correcting: this.correcting && { id: this.correcting.set.id, words: resultWords(this.correcting.set, this.correcting), open: !!this.correcting.opened, stuck: !!this.correcting.stuck },
 			ask: this.question && { id: this.question.id, by: this.question.by, words: this.question.words, about: this.question.about },
 		};
-	}
-
-	// ── Broadcasts (Slippi) ─────────────────────────────────────────────────────────────────────
-
-	private broadcastsOf = (set: StartggSet) => broadcastsOf(set, this.people, this.launcher.broadcasts);
-
-	/** The Slippi codes of who plays the running set, as far as start.gg knows them, and of its broadcasts (setService). */
-	codesOfSet(): string[] {
-		if (!this.running) return [];
-		const { set } = this.saved.link!;
-		return [...new Set([...codesIn(set, this.people), ...this.broadcastsOf(set).map((b) => plainCode(b.name))])];
-	}
-
-	private spectating(): StartggState['spectate'] {
-		const { link } = this.saved, state = this.setService.getState();
-		if (!link || link.done || link.sending || state.phase === 'setComplete' || !this.launcher.connected || !this.events.some((e) => e.online && e.id === link.set.eventId)) return null;
-		if (this.broadcastsOf(link.set).some((b) => this.launcher.isOpen(b.id))) return 'open';
-		if (this.dismissed === link.set.id) return 'closed';
-		// The host plays it, or it came in another way.
-		const here = codesIn(link.set, this.people).includes(plainCode(this.launcher.me()) || '-') || (this.opened !== link.set.id && state.games.some((g) => !g.warmup));
-		return here ? null : 'waiting';
-	}
-
-	/** Something about broadcasts changed: the one that the running set waits for is opened, in the same window as the last. */
-	private spectate() {
-		const now = this.spectating(), { link } = this.saved;
-		if (now === 'open') this.opened = link!.set.id;
-		const [first] = now === 'waiting' ? this.broadcastsOf(link!.set) : [];
-		if (first) this.launcher.watch(first.id);
-		const shown = JSON.stringify([now, this.getState().broadcasts]);
-		if (shown === this.shown) return;
-		this.shown = shown;
-		this.tell();
-	}
-
-	/** Online events only, and only while somebody looks or a set runs: the launcher has room for one program. */
-	private askLauncher() {
-		clearTimeout(this.listing);
-		const needed = (this.looking || this.running) && this.events.some((e) => e.online && !e.over);
-		this.launcher.want(needed);
-		if (!needed) return;
-		if (this.looking || this.spectating() === 'waiting') this.launcher.list();
-		this.listing = setTimeout(() => this.askLauncher(), NEXT_MS);
 	}
 
 	/** The corrected result that isn't on start.gg yet. */
@@ -483,7 +419,6 @@ export class StartggService {
 			...stations.sort((a, b) => a.number - b.number).map(({ number }) => ({ value: `station:${number}`, label: `Station ${number}` })),
 			...(tournament.streams ?? []).filter((s: { enabled?: boolean }) => s?.enabled !== false).map((s: { id: number; streamName: string }) => ({ value: `stream:${s.id}`, label: `Stream ${s.streamName}` })),
 		];
-		this.askLauncher();
 	}
 
 	// ── The next sets ───────────────────────────────────────────────────────────────────────────
@@ -500,13 +435,7 @@ export class StartggService {
 	private look() {
 		const back = !this.looking; // the timer waits longer while nobody looks
 		this.lookedAt = Date.now();
-		if (back) this.askLauncher();
-		if (!this.busy && (!this.timer || back)) this.soon(0);
-	}
-
-	/** How long until the next look while the dashboard is open. */
-	private get pace() {
-		return Date.now() < this.breakUntil + SLOW_MS ? RUNNING_MS : NEXT_MS;
+		if (!this.busy && (!this.timer || (back && !this.running))) this.soon(0);
 	}
 
 	private soon(ms: number) {
@@ -545,7 +474,7 @@ export class StartggService {
 			if (closed) throw closed;
 		});
 		this.busy = false;
-		if (!this.timer) this.soon(!this.looking ? (this.running ? RUNNING_MS : STANDINGS_MS) : looking ? this.pace : 0);
+		if (!this.timer) this.soon(this.running ? RUNNING_MS : !this.looking ? STANDINGS_MS : looking ? NEXT_MS : 0);
 	}
 
 	private async loadBesides() {
@@ -580,7 +509,6 @@ export class StartggService {
 			}
 		}
 		this.people = people;
-		this.spectate();
 	}
 
 	/** The best of the event, and whether it is over by now. */
@@ -753,10 +681,8 @@ export class StartggService {
 		}
 		this.sentGames = null;
 		this.marked = false;
-		this.opened = this.dismissed = '';
 		this.save({ link: { set, sent: 0, done: false } });
-		this.spectate();
-		this.soon(this.pace);
+		this.soon(RUNNING_MS);
 		void this.act(async () => {
 			await this.keepUp();
 			await this.besides(() => this.loadEarlier());
@@ -887,7 +813,7 @@ export class StartggService {
 		if (sending) {
 			const winnerId = entrantOf(link.set, setWinnerOf(state), swapped).id;
 			const games = winnersKnown(state) ? gameData(state.games, link.set, swapped) : [];
-			// "Correct result" changes the winner, not the games. With enough of them for the other one they would say that the winner lost.
+			// "Correct…" changes the winner, not the games. With enough of them for the other one they would say that the winner lost.
 			const against = games.filter((game) => game.winnerId !== winnerId).length >= Math.ceil(state.bestOf / 2);
 			results.push({ set: link.set, names: this.names(), dq, winnerId, games: against ? [] : games });
 		}
@@ -980,7 +906,7 @@ export class StartggService {
 	private async takeAway(now: StartggSet, result: Result): Promise<StartggSet> {
 		const { instead, opened } = result;
 		const has = `${now.entrants.find((e) => e.id === now.winnerId)?.name ?? 'the other one'} won`;
-		if (instead === undefined) throw new Problem(`start.gg already has a result: ${has}. "Correct result" changes it.`);
+		if (instead === undefined) throw new Problem(`start.gg already has a result: ${has}. "Correct…" changes it.`);
 		if (now.winnerId !== instead) {
 			result.opened = false;
 			throw new Problem(`start.gg has another result by now: ${has}. Nothing was changed.`);

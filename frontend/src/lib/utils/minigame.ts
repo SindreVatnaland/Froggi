@@ -15,7 +15,7 @@ export const LINE_STANDS = 1600;
 
 /** Bingo and Iron Man count Slippi's unranked games only, for two at one computer (`local`) the offline ones (and what a developer simulates). */
 export const countsForMinigame = (settings: GameStartTypeExtended | null | undefined, local = false): boolean =>
-	!!settings?.isSimulated || (settings?.matchInfo?.mode === (local ? 'local' : 'unranked') && !settings.isReplay && !settings.isBroadcast);
+	!!settings?.isSimulated || (settings?.matchInfo?.mode === (local ? 'local' : 'unranked') && !settings.isReplay);
 
 export const newMatch = (bestOf: MinigameBestOf | undefined, id: string): MinigameMatch => ({ id, roundId: id, bestOf: bestOf ?? 1, score: [0, 0], roundWinner: null, winner: null });
 

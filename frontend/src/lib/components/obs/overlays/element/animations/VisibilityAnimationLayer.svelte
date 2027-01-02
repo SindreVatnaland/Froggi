@@ -17,7 +17,6 @@
 		friendGame,
 		memoryReadController,
 		tournament,
-		sharedValues,
 	} from '$lib/utils/store.svelte';
 	import { startggVisibilityOption } from '$lib/utils/tournament';
 	import { withHostResult } from '$lib/utils/gamePredicates';
@@ -39,8 +38,6 @@
 	import { strikeVisibilityOption } from './visibilityConditions/StrikeVisibilityOptions.svelte';
 	import { minigameVisibilityOption } from './visibilityConditions/MinigameVisibilityOptions.svelte';
 	import { controllerVisibilityOption } from './visibilityConditions/ControllerVisibilityOptions.svelte';
-	import { sharedTokens } from '$lib/utils/sharedValues';
-	import { usesValues, valueVisibilityOption } from '$lib/utils/valueConditions';
 	import { watch } from '$lib/utils/watch.svelte';
 	interface Props {
 		animationIn: Function;
@@ -117,8 +114,7 @@
 				strikeVisibilityOption(option, $strikeShown) ||
 				minigameVisibilityOption(option, $bingoSession, $ironManSession, $minigame, friendPlays) ||
 				startggVisibilityOption(option, $tournament, dataItem) ||
-				controllerVisibilityOption(option, $gameFrame, sides.players, $currentPlayer, controllerMemory) ||
-				(!!values && valueVisibilityOption(option, values))
+				controllerVisibilityOption(option, $gameFrame, sides.players, $currentPlayer, controllerMemory)
 			) {
 				return true;
 			}
@@ -131,9 +127,6 @@
 	// The memory read updates often: only elements with a controller condition re-check on it.
 	let usesController = $derived((dataItem?.data?.visibility?.selectedOptions ?? []).some((o) => Object.keys(o ?? {}).some((k) => k.includes(' Controller '))));
 	let controllerMemory = $derived(usesController ? $memoryReadController : undefined);
-
-	/** The person's values as {{keys}}, for an element that asks for one. */
-	let values = $derived(usesValues(dataItem?.data?.visibility?.selectedOptions) ? sharedTokens($sharedValues) : undefined);
 
 	// Preview test (see previewTestAnimation in store.svelte): hide then show so out + in both play.
 	let visible = $derived(holds());

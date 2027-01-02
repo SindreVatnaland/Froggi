@@ -16,7 +16,7 @@
 		selectedGameIndex: number;
 		/** Player/Team 1 and 2 as the dashboard shows them. */
 		names: string[];
-		/** Prefill (Report result on the striking card): the current characters, stage and live stocks. */
+		/** Prefill (Report result… on the striking card): the current characters, stage and live stocks. */
 		preset?: { chars: [number | null, number | null]; stageId: number | null; stocks: [number, number] } | undefined;
 	}
 

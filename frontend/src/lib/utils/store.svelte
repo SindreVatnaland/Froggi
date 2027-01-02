@@ -137,13 +137,11 @@
 	export const obsPreviewFrame = writable<string>('');
 	export const urls = writable<Url>();
 	export const remoteAddresses = writable<{ tailscale?: string; ngrok?: string }>({});
-	export const tailscaleStatus = writable<import('$lib/utils/hostSetup').TailscaleInfo | undefined>(undefined);
+	export const tailscaleStatus = writable<{ installed: boolean; authenticated: boolean; funnelActive: boolean } | undefined>(undefined);
 	/** The addresses that open Froggi from outside. Tailscale always has one, but it answers only while its public link is on. */
 	export const remoteAccess = derived([remoteAddresses, tailscaleStatus], ([$addresses, $tailscale]) => ({
 		...$addresses, tailscale: $tailscale?.funnelActive ? $addresses.tailscale : undefined,
 	}));
-	/** Their name on Discord, while it is open. Only in Froggi's window. */
-	export const discordName = writable<string>('');
 	export const mcpConnections = writable<import('$lib/models/types/mcp').McpConnection[]>([]);
 	/** Settings → Game. */
 	export const gamePrograms = writable<import('$lib/models/types/injectorTypes').GameProgram[]>([]);
@@ -213,11 +211,13 @@
 	export const tournament = writable<import('$lib/models/types/startgg').TournamentInfo | null>(null);
 	/** Automation flows (SQLite, run in Electron). */
 	export const flows = writable<import('$lib/models/types/flow').Flow[]>([]);
+	/** Froggi's own window: what isn't saved yet, by flow id. undefined = not known yet, it comes right before the flows. */
+	export const flowDrafts = writable<Record<string, import('$lib/utils/flowDraft').FlowDraft> | undefined>();
+	/** What the open page says about itself to the AI, beside its name (openPageLine). */
+	export const pageAbout = writable<string[]>([]);
 	/** What flows wrote on overlays ("Set text"): name → text. */
 	export const flowTexts = writable<Record<string, string>>({});
 	export const sharedValues = writable<SharedValues>({ me: NOBODY, own: {} });
-	/** The elements that were cut or copied in the overlay editor, the newest first. */
-	export const overlayClips = writable<import('$lib/models/types/overlay').OverlayClip[]>([]);
 	export const highlightReels = writable<import('$lib/utils/highlightReel').HighlightReels>({});
 	/** Replay windows Highlight Replay elements asked for ("<file id>:<from>:<to>" → frames, null = no replay). */
 	export const highlightFrames = writable<Record<string, import('$lib/utils/highlightReel').HighlightFrames | null>>({});

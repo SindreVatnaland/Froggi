@@ -4,13 +4,11 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import fs from 'fs';
 import path from 'path';
-import { ASSISTANT_INSTRUCTIONS } from '../../frontend/src/lib/content/assistantInstructions';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { froggiMcpServer, LONG_ANSWERS, MCP_INSTRUCTIONS, mcpInstructions, MCP_TEXT_LIMIT } from '../../electron/services/mcp/instructions';
 import { inGameHelp } from '../../electron/services/mcp/computer';
 import type { Asker } from '../../electron/services/mcp/mcpTokens';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
-import { gridCheck, type Box } from '../../electron/utils/overlayMeasure';
 
 jest.mock('electron', () => ({}));
 
@@ -93,8 +91,8 @@ describe('what an AI app is told', () => {
 	});
 
 	it('an AI may write several names as an array: the card gets them as text', async () => {
-		const saveFlow = jest.fn(async (flow) => ({ ok: true, problems: [], flow }));
-		Object.assign(mcpContext, { flowService: { saveFlow, getFlow: () => undefined }, secretService: { list: () => [] } });
+		const saveFlow = jest.fn(async (flow) => ({ ok: true, kept: [], missing: [], flow }));
+		Object.assign(mcpContext, { flowService: { changeFromAi: saveFlow, getFlow: () => undefined, draftOf: () => undefined }, secretService: { list: () => [] } });
 		const position = { x: 0, y: 0 }, card = (id: string, data: object) => ({ id, kind: 'action', position, data });
 		const nodes = [{ id: 't', kind: 'trigger', position, data: { type: 'gameEnd' } }, card('a', { type: 'setHighlightVideo', key: ['game', 'set'], path: '{{clips}}' }), card('b', { type: 'clearValues', keys: ['clips', 'day'] }), card('c', { type: 'list', op: 'shuffle', key: 'day' })];
 		expect((await read(await connect(), 'save_flow', { flow: { name: 'Clips', enabled: false, nodes, edges: [] } })).isError).toBe(false);
@@ -140,12 +138,6 @@ describe('what an AI app is told', () => {
 		expect(tools.find((t) => t.name === 'show_overlay_preview')!._meta).toHaveProperty('ui.resourceUri'); // and what a tool says itself stays
 	});
 
-	it('Melee\'s own HUD counts as there: an AI builds around it, and builds its parts only for a HUD of their own', async () => { // the user's rule, 2027-01-01
-		const guide = (await read(await connect(), 'describe_element_options')).text;
-		expect(guide).toMatch(/Melee's own HUD is there:\*\* its percents, stocks and timer\. Build around it, never on it and never a second time, and don't\s+ask about it/);
-		expect(guide.indexOf('(a) ADD around the game HUD')).toBeLessThan(guide.indexOf('(b) REPLACE it when they ask'));
-	});
-
 	it('the guides arrive whole in OpenCode too: it cuts an answer at 50 KB, and its AI in the chat can\'t open the rest', async () => {
 		const client = await connect();
 		for (const guide of ['describe_element_options', 'get_flow_schemas']) {
@@ -164,7 +156,7 @@ describe('what an AI app is told', () => {
 		const secret = { ...DEMO_FLOWS.find((f) => f.id === 'demo-stock-lights')!, id: 'mine', aiNote: 'For the living room' };
 		(secret.nodes[1].data as Record<string, unknown>).url = 'https://discord.com/api/webhooks/1/s3cret';
 		(secret.nodes[1].data as Record<string, unknown>).bearerToken = 's3cret';
-		mcpContext.flowService = { getFlows: () => [secret, ...DEMO_FLOWS] } as never;
+		mcpContext.flowService = { workedOn: () => ({ open: null, unsaved: [] }), getFlows: () => [secret, ...DEMO_FLOWS] } as never;
 		const { text } = await read(await connect(), 'list_flows');
 		expect(text).not.toContain('s3cret');
 		expect(text.length).toBeLessThan(10_000);
@@ -178,30 +170,6 @@ describe('what an AI app is told', () => {
 		const mentioned = MCP_INSTRUCTIONS.match(/\b(?:get|list|save|show|preview|set|update|delete|restore|undo|capture|describe|explain|diagnose|submit|mark|obs)_[a-z_]+\b/g) ?? [];
 		expect(mentioned.length).toBeGreaterThan(15);
 		expect(mentioned.filter((name) => !names.has(name))).toEqual([]);
-	});
-
-	// "My webcam and the names beside the game": the guide only knew two narrow columns (the comparison of 2027-01-01).
-	it('the guide has a layout with a webcam for both shapes of the game, and its numbers fit', async () => {
-		const { text } = await read(await connect(), 'describe_element_options');
-		for (const [shape, ratio] of [['4:3', 4 / 3], ['73:60', 73 / 60]] as const) {
-			const part = text.slice(text.indexOf('**A webcam')), line = part.split('\n').find((l) => l.startsWith(`  - ${shape}: game [`)) ?? '', lower = Number(/Player 2 the same, (\d+) lower/.exec(part)?.[1]);
-			const [game, webcam, name, score] = [...line.matchAll(/\[(\d+), (\d+), (\d+), (\d+)\]/g)].map((m) => m.slice(1).map(Number) as Box);
-			expect([game[0] + game[2], Math.round(game[3] * ratio)]).toEqual([512, game[2]]);
-			expect(webcam).toEqual([0, 0, game[0], Math.round((game[0] * 9) / 16)]);
-			// Under the webcam and inside the column: the name, and the score beside it.
-			expect([name[1] > webcam[3], name[0] + name[2] < score[0], score[0] + score[2] + name[0]]).toEqual([true, true, game[0]]);
-			// Froggi itself finds nothing to say about it when an AI builds it so.
-			const cells = [['plate', 'box', [0, 0, game[0], 288]], ['cam', 'box', webcam], ['one', 'text', name], ['points', 'text', score], ['two', 'text', [name[0], name[1] + lower, name[2], name[3]]]].map(([id, kind, box]) => ({ id: id as string, called: id as string, name: 'CustomString', kind: kind as string, box: box as Box, when: '[]' }));
-			expect(gridCheck(cells, cells.map(({ id }) => id))).toEqual([]);
-		}
-	});
-
-	// "Make the score bigger" brought the whole guide, new notes, a measurement and a preview (the comparison of 2027-01-01).
-	it('asks for the guide and the notes only when something new is built: a small change is a look, the change, a look', async () => {
-		const client = await connect(), { tools } = await client.listTools();
-		expect(mcpInstructions('darwin')).toMatch(/A small change [^\n]*No guide, no new notes/);
-		const said = [mcpInstructions('darwin'), ASSISTANT_INSTRUCTIONS, (await read(client, 'describe_element_options')).text, ...tools.map((t) => `${t.name}: ${t.description}`)].flatMap((text) => text.split(/(?<=[.:;])\s+/));
-		expect(said.filter((s) => /describe_element_options|overlay-authoring guide|Read this before|aiNote|YOUR note|Set it when|keep it current/i.test(s) && /\b(edit|editing|change|changing)\b/.test(s) && !/small change/.test(s))).toEqual([]);
 	});
 
 	it('the flow guide comes from get_flow_schemas, one trigger gives only its own details', async () => {

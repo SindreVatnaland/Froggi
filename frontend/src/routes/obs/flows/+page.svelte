@@ -2,7 +2,7 @@
 	import Page from '$lib/components/Page.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
-	import { electronEmitter, flowFailures, flows, isElectron, secrets } from '$lib/utils/store.svelte';
+	import { electronEmitter, flowDrafts, flowFailures, flows, isElectron, secrets } from '$lib/utils/store.svelte';
 	import { flowProblems } from '$lib/utils/flowProblems';
 	import { waitingRow } from '$lib/utils/waitingRow';
 	import type { Flow } from '$lib/models/types/flow';
@@ -61,6 +61,10 @@
 		confirmOpen = false;
 		setTimeout(() => id && $electronEmitter.emit('FlowDelete', id), MODAL_CLOSE_MS);
 	};
+	/** The edits that weren't saved are gone, the flow is as it was. */
+	let discarding: Flow | null = $state(null);
+	let discardOpen = $state(false);
+	const discard = () => discarding && $electronEmitter.emit('FlowEdit', { id: discarding.id, draft: null, card: null, isOpen: false });
 	/** Singles / Doubles tag when the flow has a "Game format is" condition. */
 	const formatTag = (flow: Flow) => {
 		const c = flow.nodes.find((n) => n.kind === 'condition' && n.data.type === 'gameFormat');
@@ -98,6 +102,10 @@
 				<div class="row">
 					<a class="grow" href="/obs/flows/{flow.id}"><b>{flow.name}</b><span class="note">{summary(flow)}</span></a>
 					{#if formatTag(flow)}<span class="tag">{formatTag(flow)}</span>{/if}
+					{#if $isElectron && $flowDrafts?.[flow.id]}
+						<span class="tag tag-warning">Unsaved changes</span>
+						<button class="btn-quiet" onclick={() => ((discarding = flow), (discardOpen = true))}>Discard</button>
+					{/if}
 					{#if $isElectron}<button class="btn-quiet" onclick={() => $electronEmitter.emit('FlowExport', flow.id)}>Export</button>{/if}
 					<button class="btn-quiet" onclick={() => askDelete(flow)}>Delete</button>
 					<FlowSwitch {flow} set={() => toggle(flow)} />
@@ -121,3 +129,4 @@
 </Page>
 
 <ConfirmModal bind:open={confirmOpen} onconfirm={doDelete}>Delete the flow "{deleting?.name}"?</ConfirmModal>
+<ConfirmModal bind:open={discardOpen} onconfirm={discard} yes="Discard">Discard your unsaved changes to "{discarding?.name}"?</ConfirmModal>

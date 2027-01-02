@@ -11,7 +11,7 @@ import type { StartggSet, StartggState } from '../../../../frontend/src/lib/mode
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 /** start.gg in short. The token is not part of its state. */
-const startggStatus = ({ user, problem, tournaments, tournament, places, follow, sets, playing, link, correcting, broadcasts, spectate }: StartggState) => {
+const startggStatus = ({ user, problem, tournaments, tournament, places, follow, sets, playing, link, correcting }: StartggState) => {
 	const about = ({ entrants, event, round, station, stream }: StartggSet) => ({ players: entrants.map((e) => e.name).join(' vs '), event, round, station, stream });
 	return {
 		connectedAs: user ?? 'not connected (explain_topic startgg)',
@@ -20,9 +20,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 		showsSetsOf: follow ? (places.find((p) => p.value === follow)?.label ?? follow) : 'the whole tournament',
 		nextSets: sets?.slice(0, 5).map(about),
 		playingOnlineNow: playing && { ...sets?.filter((s) => s.id === playing.id).map(about)[0], sure: playing.sure },
-		// through the Slippi Launcher's Spectate Remote Control, when it is there
-		broadcastingToThisPerson: sets?.filter((s) => broadcasts.includes(s.id)).map((s) => about(s).players),
-		setInFroggi: link && { ...about(link.set), gamesSent: link.sent, resultSent: link.done, ...(spectate && { broadcast: spectate }) },
+		setInFroggi: link && { ...about(link.set), gamesSent: link.sent, resultSent: link.done },
 		...(correcting && { correctionNotThereYet: correcting.words, matchIsOpenOnStartgg: correcting.open }),
 	};
 };
@@ -30,7 +28,7 @@ const startggStatus = ({ user, problem, tournaments, tournament, places, follow,
 export function registerDiagnosticsTools(server: McpServer) {
 	server.registerTool(
 		'get_app_status',
-		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection and whether it streams or records right now, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access (tailscale.off = signed in but switched off: "Turn on" in Settings → Remote access; neither on nor off = signed out, "Sign in" there; step "browser" = they have to finish in their browser), start.gg (connected, tournament, next sets, what was sent, who broadcasts through Slippi), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
+		{ description: 'Snapshot of Froggi\'s current state: the computer it runs on, which game was found (Slippi Dolphin, Melee Unlocked or one the person added), the OBS connection and whether it streams or records right now, game state, injected overlays, the Bingo or Iron Man that is played (how far each is in this round, and the rounds of the match against a friend), ngrok/Tailscale remote access, start.gg (connected, tournament, next sets, what was sent), whether a host password is set (hostPasswordSet — remote devices can only control Froggi with it), and what screen the user is on.', inputSchema: {} },
 		async () => {
 			return text({
 				computer: computerName(),
@@ -62,7 +60,7 @@ export function registerDiagnosticsTools(server: McpServer) {
 		'read_recent_logs',
 		{
 			description:
-				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Slippi\" → which game was found, and whether it connected, \"Flows\" → flow runs, \"OBS\", \"replay\", \"AI step\" → what an AI tried and could not do), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
+				"Froggi's log (scrubbed of personal data — same as crash reports), newest last. Filter instead of reading everything: search (case-insensitive text or /regex/, e.g. \"Slippi\" → which game was found, and whether it connected, \"Flows\" → flow runs, \"OBS\", \"replay\"), level (error / warn = warnings and errors), and sessions (1 = since Froggi last started, up to 5 to look at earlier runs — each run starts with a \"Starting app\" line). Returns the last `lines` matching lines. For grouped, classified errors use diagnose_errors.",
 			inputSchema: {
 				search: z.string().optional(),
 				level: z.enum(['all', 'warn', 'error']).default('all'),
@@ -122,7 +120,8 @@ export function registerDiagnosticsTools(server: McpServer) {
 			inputSchema: { picture: z.boolean().optional() },
 		},
 		async ({ picture }) => {
-			const route = text({ route: mcpContext.routeStore!.getCurrentRoute() });
+			const { open } = mcpContext.flowService?.workedOn() ?? {};
+			const route = text({ route: mcpContext.routeStore!.getCurrentRoute(), ...(open && { flow: open.id, selectedCard: open.card }) });
 			if (!picture) return route;
 			const taken = await windowPicture(mcpContext.mainWindow!);
 			if ('error' in taken) return { content: [...route.content, ...text(taken.error).content] };

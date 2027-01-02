@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { inject, singleton } from 'tsyringe';
 import type Store from 'electron-store';
+import { CHAT_AIS } from '../../../frontend/src/lib/models/types/chat';
 import type { McpApp, McpConnection } from '../../../frontend/src/lib/models/types/mcp';
 
 /**
@@ -24,6 +25,8 @@ export interface Asker {
 	/** Froggi's own chat it answers in. */
 	chat?: OwnChat;
 }
+/** What the person calls it. */
+export const nameOf = ({ chat }: Asker) => (chat ? CHAT_AIS[chat.ai].name : 'Your AI');
 export const ANOTHER_APP: Asker = { caller: 'app', askedAt: Infinity, attached: () => null };
 const KEY = 'mcp.tokens';
 const USED_EVERY_MS = 60_000; // lastUsedAt is saved at most once a minute per app

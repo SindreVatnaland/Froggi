@@ -30,7 +30,7 @@ const setup = () => {
 	const ran: string[] = [], lines: unknown[] = [], sent: [string, unknown][] = [], heard: Record<string, (...args: any[]) => void> = {};
 	const write = (...args: unknown[]) => void lines.push(...args), log = { info: write, warn: write, error: write, scope: () => log };
 	const repo = { find: async () => [], save: async () => {}, create: (x: unknown) => x, delete: async () => {} };
-	const service = new FlowService(log as never, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]) } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
+	const service = new FlowService(log as never, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendHostMessage: () => undefined } as never, none, none, none, none, none, none, none, none, none, none, { usedNames: [], putAway: () => null, list: () => [] } as never, none, none);
 	service.stateTokens = () => ({}) as never;
 	const runAction = service['runAction'].bind(service);
 	service['runAction'] = async (...args: Parameters<typeof runAction>) => (ran.push(String(await runAction(...args))), '');

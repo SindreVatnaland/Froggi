@@ -184,6 +184,28 @@ export function secretProblem(name: string, value: string): string | null {
 /** Stores a value for these sites and says under which name. null = it stays where it is. */
 export type PutAway = (value: string, sites: string[]) => string | null;
 
+/** What a field holds beside its {{keys}} and the word for the kind of sign-in. */
+const typedIn = (text: string | undefined) => text?.replace(/\{\{[^}?]*\}\}/g, '').replace(/^\s*(bearer|basic|token)\b/i, '').trim();
+
+/** Passwords that are typed in a form and not stored yet, for an AI that helps with it: it reads {{secret.filled_in_1}}, never the value. */
+export class TypedSecrets {
+	private names: Record<string, string>;
+	constructor(names: Record<string, string> = {}) {
+		this.names = Object.assign(Object.create(null), names);
+	}
+	readonly hide: PutAway = (value) => {
+		const known = Object.keys(this.names).find((name) => this.names[name] === value), name = known ?? `filled_in_${Object.keys(this.names).length + 1}`;
+		this.names[name] = value;
+		return name;
+	};
+	/** What the AI gives back, with the values in their places again. `lost`: what stands for one that isn't known (any more). */
+	back<T>(data: T, lost?: string): T {
+		const fill = (text: string) => text.replace(SECRET_KEY, (key, name: string) => this.names[name] ?? (lost !== undefined && name.startsWith('filled_in_') ? lost : key));
+		return JSON.parse(JSON.stringify(data), (_, value) => (typeof value === 'string' ? fill(value) : value));
+	}
+	all = () => ({ ...this.names });
+}
+
 /** Made by a computer, not typed: 16 or more letters and digits, with a stretch where they keep changing ("5f1a2b3c…", "aB3xK9…"). */
 export const looksRandom = (text: string) =>
 	text.replace(/[\W_]/g, '').length >= 16 &&
@@ -191,12 +213,13 @@ export const looksRandom = (text: string) =>
 
 /**
  * The request with every password, token and private part of an address as a {{secret.name}}. Left as typed: what holds a
- * {{key}} already, and everything when a key decides the site (a secret always belongs to one).
+ * {{key}} already, and everything when a key decides the site (a secret always belongs to one). `all`: those too, and what is
+ * half typed: for an AI that reads a form nobody saved yet.
  */
-export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, secrets: SecretInfo[] = []): T {
+export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, secrets: SecretInfo[] = [], all = false): T {
 	const site = siteOf(request.url, secrets);
 	const hide = (value: string | undefined, ...sites: (string | null)[]) => {
-		if (!value?.trim() || value.includes('{{') || sites.includes(null)) return value ?? '';
+		if (!value?.trim() || (all ? !typedIn(value) : value.includes('{{') || sites.includes(null))) return value ?? '';
 		const name = putAway(value.trim(), [...new Set(sites as string[])]);
 		return name ? secretKey(name) : value;
 	};
@@ -205,11 +228,11 @@ export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, 
 		const keys: string[] = [];
 		return address
 			.replace(/\{\{[^{}]*\}\}/g, (key) => `{{${keys.push(key) - 1}}}`)
-			.replace(/^(https?:\/\/[^/?#]+)([^?#]*)(\?[^#]*)?/i, (_, start: string, path: string, query = '') =>
-				start +
+			.replace(all ? /^((?:https?:\/\/)?[^/?#]*)([^?#]*)(\?[^#]*)?/i : /^(https?:\/\/[^/?#]+)([^?#]*)(\?[^#]*)?/i, (_, start: string, path: string, query = '') =>
+				(all && !start.includes('.') && looksRandom(start) ? hide(start, site) : all ? start.replace(/[^/@]+(?=@)/, (login) => hide(login, site)) : start) +
 				path.replace(/[^/]+/g, (part) => (looksRandom(part) ? hide(part, site) : part)) +
-				query.replace(/([?&])([^=&]+)=([^&]+)/g, (all: string, sign: string, name: string, value: string) =>
-					(SECRET_WORD.test(name) ? value.length >= 8 : looksRandom(value)) ? `${sign}${name}=${hide(value, site)}` : all,
+				query.replace(/([?&])([^=&]+)=([^&]+)/g, (whole: string, sign: string, name: string, value: string) =>
+					(SECRET_WORD.test(name) ? value.length >= 8 : looksRandom(value)) ? `${sign}${name}=${hide(value, site)}` : whole,
 				),
 			)
 			.replace(/\{\{(\d+)\}\}/g, (_, i) => keys[i]);
@@ -219,26 +242,26 @@ export function hideSecrets<T extends WebRequest>(request: T, putAway: PutAway, 
 		url: inAddress(request.url ?? ''),
 		...(request.bearerToken && { bearerToken: hide(request.bearerToken, site) }),
 		...(request.oauth && { oauth: { ...request.oauth, clientSecret: hide(request.oauth.clientSecret, siteOf(request.oauth.tokenUrl, secrets), site) } }),
-		...(request.headers && { headers: request.headers.map((h) => (SECRET_WORD.test(h.name) ? { ...h, value: hide(h.value, site) } : h)) }),
+		...(request.headers && { headers: request.headers.map((h) => (SECRET_WORD.test(h.name) || (all && (!h.name?.trim() || looksRandom(h.value ?? ''))) ? { ...h, value: hide(h.value, site) } : h)) }),
 		// "token": "aB3x…" in a JSON text. Only the random-looking: words are what the person wants to say.
 		...(request.template && {
-			template: request.template.replace(/("([^"\\]+)"\s*:\s*")([^"\\]+)(?=")/g, (all: string, start: string, name: string, value: string) =>
-				SECRET_WORD.test(name) && looksRandom(value) ? start + hide(value, site) : all,
+			template: request.template.replace(/("([^"\\]+)"\s*:\s*")([^"\\]+)(?=")/g, (whole: string, start: string, name: string, value: string) =>
+				SECRET_WORD.test(name) && looksRandom(value) ? start + hide(value, site) : whole,
 			),
 		}),
 	};
 }
 
 /** The webhook with its secrets put away, also those of a sign-in it doesn't use right now. */
-export function hideWebhook(p: WebhookProfile, putAway: PutAway, secrets: SecretInfo[] = []): WebhookProfile {
-	const hidden = hideSecrets(wholeWebhook(p), putAway, secrets);
+export function hideWebhook(p: WebhookProfile, putAway: PutAway, secrets: SecretInfo[] = [], all = false): WebhookProfile {
+	const hidden = hideSecrets(wholeWebhook(p), putAway, secrets, all);
 	return { ...p, url: hidden.url, bearerToken: hidden.bearerToken, clientSecret: hidden.oauth.clientSecret };
 }
 
 /** A request for a file that leaves this computer: names stay, and what couldn't be put away is left out. */
 export function withoutValues<T extends WebRequest>(request: T): T {
 	// What a {{key ?? text}} has after ?? is typed too.
-	const safe = (value: string | undefined) => (value?.replace(/\{\{[^}?]*\}\}/g, '').replace(/^\s*(bearer|basic|token)\b/i, '').trim() ? '' : value);
+	const safe = (value: string | undefined) => (typedIn(value) ? '' : value);
 	return {
 		...request,
 		bearerToken: safe(request.bearerToken) || undefined,

@@ -159,7 +159,7 @@ describe('a web request that saves its answer', () => {
 	const store = new ElectronHighlightStore(none, none);
 	const HUSH = 'hush"123';
 	const secrets = { usedNames: [], putAway: () => null, list: () => [], request: () => new SecretRequest(() => ({ value: HUSH, sites: [site] }) as never, new Map()) };
-	const messages = { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendInitMessage: (...answer: unknown[]) => answers.push(answer), getPublicUrl: () => null };
+	const messages = { sendMessage: (topic: string, value: unknown) => sent.push([topic, value]), sendInitMessage: (...answer: unknown[]) => answers.push(answer), sendHostMessage: () => undefined, getPublicUrl: () => null };
 	const service = new FlowService(log, none, { on: (name: string, fn: () => void) => (heard[name] = fn) } as never, none, { initializing: Promise.resolve(), getRepository: () => repo } as never, messages as never, none, none, none, none, none, none, none, none, store, none, secrets as never, none, none);
 	service.stateTokens = () => ({}) as never;
 	service['context'] = () => ({}) as never;

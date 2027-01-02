@@ -203,8 +203,6 @@ export const appTopics: ContentTopic[] = [
 					'The speech bubble in the left bar (also while you edit an overlay), or Settings → AI assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
 					'Pick the AI at the top of the chat, the model and the effort under the message field. Effort = how long it thinks before it answers: more for big builds, less for quick questions, and more uses more. "Standard effort" is the model\'s own',
 					'Enter sends, Shift + Enter makes a new line, the square button stops an answer',
-					'Write on while it works: your messages wait under the answer and go one after the other when it is done. Edit changes one, Take back removes it. After a problem they wait until you press Send now',
-					'Before each group of steps it says in one line what it does. A click on the steps shows them all, and the quieter text is what it thinks',
 					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5. A replay (.slp), an exported overlay (.froggi) or a text file (.txt, .log, .json) can come along too, up to 10 MB: the AI reads a text, and sends any of them with a bug report when you say yes',
 					'Type / for the commands: /connect (sign in, or add a key), /mcp, /usage, /model, /effort, /memory, /clear (new chat) and /resume (earlier chats)',
 					'"New chat" starts over. The clock at the top holds your earlier chats: open one to go on with it, with any AI, or delete it. They stay on this computer',
@@ -255,8 +253,7 @@ export const appTopics: ContentTopic[] = [
 					'It shows its steps, screenshots and live previews, and links to the pages it talks about',
 					'While OBS streams or records it knows, and asks before it changes something viewers would see',
 					'Choices come as live versions with a play button for the animation. "Use this" picks one; nothing changes before that',
-					'It checks its own overlays: with every step it knows how things stand on the grid, and at the end it looks at a picture once. A model that can\'t see pictures measures instead, and the chat says so when you attach one',
-					'It keeps layers in order: what lies on something else gets a free layer by itself, a whole layer can be moved at once, and "Tidy up the layers" joins the ones that need not be apart. The picture stays the same',
+					'It checks its own overlays: it measures the gaps and the middles of what is really drawn, watches the animations and looks at a picture. A model that can\'t see pictures only measures, and the chat says so when you attach one',
 				],
 			},
 			{
@@ -355,7 +352,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'The assistant keeps short notes for itself on the overlays, elements and flows it builds (what they are for, what you asked for) so it understands them next time. They are hidden in Froggi and travel with exported overlays and flows. Ask it to show or change them.',
+				text: 'The assistant keeps short notes for itself on the overlays, elements and flows it builds or changes (what they are for, what you asked for) so it understands them next time. They are hidden in Froggi and travel with exported overlays and flows. Ask it to show or change them.',
 			},
 			{
 				type: 'note',
@@ -428,7 +425,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'paragraph',
-				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files. With your Discord name the developer can answer you: it is filled in while Discord is open, and you can change or empty it.',
+				text: 'By hand: Settings → Feedback → Feature request. "Add files" takes up to four photos, pictures or other files. Add your Discord name there, or tell your AI, and the developer can answer you.',
 			},
 			{
 				type: 'note',
@@ -454,10 +451,10 @@ export const appTopics: ContentTopic[] = [
 				type: 'list',
 				text: 'Reporting a bug:',
 				items: [
-					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log. Is it about an overlay, its file can go along too, with its texts, notes, pictures and fonts: your AI asks for that as well. Steps of an AI that failed stand in the log with the tool\'s name (read_recent_logs, search "AI step"), without your texts.',
+					'Through Claude: with "Allow edits" on, Claude asks before sending and only sends after you agree. The report contains its summary plus the log lines around the chosen errors, or this session\'s recent log.',
 					'Something only looks wrong, without an error? Say so with that page open. Claude can take a picture of Froggi\'s window, or use a photo or screenshot you attach, shows it to you and sends it along when you agree. Passwords and links are painted over in its own picture, names are not.',
 					'A game was counted or drawn wrong? Its replay (.slp) helps most. Attach it to Froggi\'s chat and say what is wrong, or add it by hand. An overlay that looks wrong: export it (.froggi) and add that.',
-					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too. Your Discord name is for an answer: it is filled in while Discord is open, and you can change or empty it. Your AI asks for it once.',
+					'Manually: Settings → Feedback → Bug report, with or without logs. "Add files" takes up to four photos, pictures, replays, exported overlays or text files, 10 MB together. On a phone it offers the camera too. Add your Discord name if you\'d like an answer; your AI asks for it once.',
 					'Automatic crash reports only go out if "Send crash reports" is on in Settings → Privacy.',
 					'From the AI\'s text and the logs, Froggi takes out your home folder and user name, players\' names, connect codes, passwords, links to this computer and IP addresses, as far as it recognizes them, before anything is sent. A picture goes out as you see it, and a file as it is, with the names and codes in it.',
 				],

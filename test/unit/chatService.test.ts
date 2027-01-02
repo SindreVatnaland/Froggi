@@ -114,6 +114,8 @@ describe('the chat', () => {
 		expect(first.question).toMatchObject({ text: 'Hello', conversation: null, model: 'opus', key: null });
 		expect(tokens.use(first.question.token)).toBe(true);
 		expect(seen.status!.busy).toBe(true);
+		client.emit('ChatSend', 'too early');
+		expect(asked).toHaveLength(1);
 		first.on({ type: 'conversation', id: 'c1' });
 		first.on({ type: 'start', kind: 'text' });
 		first.on({ type: 'words', text: 'Hi ' });
@@ -472,7 +474,7 @@ describe('the chat', () => {
 			}
 			expect(fileOf({ ...ANOTHER_APP, caller: 'phone' })).toEqual({});
 			// Nor does a card of a flow take what is only attached to this chat: it is gone when the card runs.
-			mcpContext.flowService = { getFlow: () => undefined } as never;
+			mcpContext.flowService = { getFlow: () => undefined, draftOf: () => undefined } as never;
 			const server = new McpServer({ name: 'flows', version: '0' }), logo = { read: () => Buffer.from(''), file: () => '/tmp/logo.png' };
 			registerFlowWriteTools(server, { ...ANOTHER_APP, caller: 'phone', attached: () => logo });
 			const nodes = [{ id: 'a', kind: 'action', position: { x: 0, y: 0 }, data: { type: 'setHighlightVideo', key: 'game', path: 'logo.png' } }];
@@ -509,99 +511,6 @@ describe('the chat', () => {
 			}
 			expect(asked).toHaveLength(0);
 			expect(seen.status!.busy).toBe(false);
-		});
-	});
-
-	describe('messages written while it works', () => {
-		const waiting = (seen: { status?: { waiting: { text: string }[] } | null }) => seen.status!.waiting.map(({ text }) => text);
-
-		it('wait, can be changed or taken back, and go one after the other', async () => {
-			const { client, seen } = await start();
-			for (const text of ['Make a timer', 'Bigger', 'Red', 'Never mind']) client.emit('ChatSend', text, `[${text}]`);
-			expect(asked).toHaveLength(1);
-			expect(waiting(seen)).toEqual(['Bigger', 'Red', 'Never mind']);
-			const [bigger, red, never] = seen.status!.waiting;
-			client.emit('ChatWaiting', never.id, 'away');
-			client.emit('ChatWaiting', red.id, 'edit');
-			client.emit('ChatWaiting', red.id, 'keep', ' Blue ');
-			client.emit('ChatWaiting', bigger.id, 'edit');
-			asked[0].on({ type: 'conversation', id: 'c1' });
-			asked[0].on({ type: 'words', text: 'There it is' });
-			asked[0].finish();
-			await wait(20);
-			expect([asked.length, seen.status!.busy, waiting(seen)]).toEqual([1, false, ['Bigger', 'Blue']]); // it is being changed: nothing goes under their fingers
-			client.emit('ChatWaiting', bigger.id, 'keep', 'Much bigger');
-			expect([asked[1].question.text, seen.status!.busy, waiting(seen)]).toEqual(['[Bigger]\n\nMuch bigger', true, ['Blue']]);
-			asked[1].on({ type: 'words', text: 'Done' });
-			asked[1].finish();
-			await wait(20);
-			expect([asked[2].question.text, waiting(seen)]).toEqual(['[Red]\n\nBlue', []]);
-			client.emit('ChatWaiting', 'unknown', 'keep', 'x');
-			expect(seen.messages.filter(({ from }) => from === 'user').map(({ parts }) => (parts[0] as { text: string }).text)).toEqual(['Make a timer', 'Much bigger', 'Blue']);
-		});
-
-		it('stay when an answer goes wrong, until the person sends them', async () => {
-			const { client, seen } = await start();
-			for (const text of ['Hello', 'And then?', 'And last']) client.emit('ChatSend', text);
-			asked[0].on({ type: 'error', text: 'Limit reached' });
-			asked[0].finish();
-			await wait(20);
-			expect([asked.length, seen.status!.busy, waiting(seen)]).toEqual([1, false, ['And then?', 'And last']]);
-			client.emit('ChatWaiting', seen.status!.waiting[0].id, 'send');
-			expect([asked.length, asked[1].question.text, waiting(seen)]).toEqual([2, expect.stringContaining('And then?'), ['And last']]);
-			client.emit('ChatStop'); // stops this answer: what waits goes on
-			await wait(20);
-			expect([asked.length, waiting(seen)]).toEqual([3, []]);
-		});
-
-		const failed = async (...texts: string[]) => {
-			const { client, seen } = await start();
-			for (const text of texts) client.emit('ChatSend', text);
-			asked[0].on({ type: 'error', text: 'Limit reached' });
-			asked[0].finish();
-			await wait(20);
-			return { client, seen, ids: seen.status!.waiting.map(({ id }) => id) };
-		};
-
-		it('after an error, taking one back or changing it sends nothing', async () => {
-			const { client, seen, ids } = await failed('Hello', 'Bigger', 'Red');
-			client.emit('ChatWaiting', ids[1], 'edit');
-			client.emit('ChatWaiting', ids[1], 'keep', 'Blue');
-			expect([asked.length, waiting(seen)]).toEqual([1, ['Bigger', 'Blue']]);
-			client.emit('ChatWaiting', ids[0], 'away');
-			expect([asked.length, waiting(seen)]).toEqual([1, ['Blue']]);
-		});
-
-		it('"Send now" sends that one, also while another is being changed', async () => {
-			const { client, seen, ids } = await failed('Hello', 'Bigger', 'Red');
-			client.emit('ChatWaiting', ids[0], 'edit');
-			client.emit('ChatWaiting', ids[1], 'send');
-			expect([asked[1]?.question.text, waiting(seen)]).toEqual([expect.stringMatching(/Red$/), ['Bigger']]);
-		});
-
-		it('two pages, or two changed at once: no words get lost', async () => {
-			const { client, seen } = await start();
-			for (const text of ['Hello', 'Bigger', 'Red']) client.emit('ChatSend', text);
-			const [bigger, red] = seen.status!.waiting;
-			client.emit('ChatWaiting', bigger.id, 'edit');
-			client.emit('ChatWaiting', red.id, 'edit');
-			expect(seen.status!.waiting.map(({ editing }) => editing)).toEqual([true, true]); // the first field stays open with what was typed
-			client.emit('ChatWaiting', bigger.id, 'keep', 'Much bigger');
-			client.emit('ChatWaiting', bigger.id, 'keep', 'Bigger'); // the field on the other page closes, and sends what it had
-			expect(waiting(seen)).toEqual(['Much bigger', 'Red']);
-		});
-
-		it('a new chat keeps them in the old one', async () => {
-			const { client, seen } = await start();
-			for (const text of ['Hello', 'And then?']) client.emit('ChatSend', text);
-			client.emit('ChatNew');
-			expect([seen.messages, seen.status!.waiting, seen.status!.busy]).toEqual([[], [], false]);
-			client.emit('ChatHistoryRequest');
-			await wait(50);
-			client.emit('ChatShow', seen.history![0].id);
-			await wait(50);
-			expect(JSON.stringify(seen.messages)).toContain('And then?');
-			expect(asked).toHaveLength(1);
 		});
 	});
 

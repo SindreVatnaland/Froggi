@@ -11,7 +11,7 @@ import type { MessageEvents, TypedEmitter } from '../../../frontend/src/lib/util
 import { MOST_ATTACHED, MOST_ATTACHED_BYTES, reportFileKind, sizeInWords } from '../../../frontend/src/lib/utils/reportFiles';
 import type { McpTokens } from '../mcp/mcpTokens';
 import type { MessageHandler } from '../messageHandler';
-import { Conversation, ENGINES, isAi, saidIn, shrink, type Message } from './conversation';
+import { Conversation, ENGINES, isAi, shrink } from './conversation';
 import type { ChatAccess, ChatQuestion } from './engine';
 import type { ChatServers } from './servers';
 import type { OwnChat } from './web';
@@ -102,10 +102,7 @@ export class PhoneChats {
 
 	/** Ends every answer that is being written. */
 	stop() {
-		for (const talk of this.talks.values()) {
-			talk.paused = true; // also for what waits
-			talk.answer?.stop();
-		}
+		for (const talk of this.talks.values()) talk.answer?.stop();
 	}
 
 	/** An AI keeps its conversations in another place with another key: the next message tells it what was said so far. */
@@ -141,8 +138,7 @@ export class PhoneChats {
 		else if (allowed && topic === 'ChatRequest') {
 			this.send(phone, 'ChatMessages', this.talk(phone).messages);
 			void this.look();
-		} else if (allowed && topic === 'ChatSend') this.say(allowed, value, third);
-		else if (allowed && topic === 'ChatWaiting') this.talk(phone).change(String(value), second, typeof third === 'string' ? third.trim().slice(0, LONGEST_MESSAGE) : undefined);
+		} else if (allowed && topic === 'ChatSend') void this.ask(allowed, value, third);
 		else if (allowed && topic === 'ChatAllow') this.shared.allow(this.talk(phone), String(value), second === true, third === true);
 		else if (allowed && topic === 'ChatStop') this.talk(phone).answer?.stop();
 		else if (allowed && topic === 'ChatNew') {
@@ -203,7 +199,7 @@ export class PhoneChats {
 	}
 
 	private pick(phone: AllowedPhone, ai: unknown) {
-		if (!isAi(ai) || !this.found.get(ai) || this.talk(phone.hash).busy) return;
+		if (!isAi(ai) || !this.found.get(ai) || this.talk(phone.hash).answer) return;
 		this.store.set(KEY, this.allowed.map((p) => (p.id === phone.id ? { ...p, ai } : p)));
 	}
 
@@ -215,8 +211,6 @@ export class PhoneChats {
 			store: this.store,
 			send: (topic, ...payload) => this.send(phone, topic, ...payload),
 			changed: () => this.sendState(phone),
-			ready: () => this.allowed.some((p) => p.hash === phone && !!this.aisFor(p).ai),
-			ask: (message) => this.ask(phone, message),
 			token: () => this.tokens.temporary('phone', (name) => {
 				const found = this.files.get(phone)?.get(name);
 				return found ? { read: () => found.data, file: () => onDisk(name, found.data), picture: found.isPhoto ? asUrl(found.data) : undefined } : null;
@@ -251,22 +245,18 @@ export class PhoneChats {
 		return { kind: 'file', name, about, ...(!kind && { picture: shrink(asUrl(data)) }) };
 	}
 
-	private say(phone: AllowedPhone, value: unknown, files: unknown) {
+	private async ask(phone: AllowedPhone, value: unknown, files: unknown) {
 		const text = typeof value === 'string' ? value.trim().slice(0, LONGEST_MESSAGE) : '';
-		if (!this.aisFor(phone).ai) return;
+		const talk = this.talk(phone.hash);
+		const { ai } = this.aisFor(phone);
+		if (!ai || talk.answer) return;
 		const attached = (Array.isArray(files) ? files : []).slice(0, MOST_ATTACHED).flatMap((file) => this.keep(phone.hash, file) ?? []);
-		if (text || attached.length) this.talk(phone.hash).say({ id: randomUUID(), text, attached });
-	}
-
-	private async ask(hash: string, message: Message) {
-		const phone = this.allowed.find((p) => p.hash === hash)!, { ai } = this.aisFor(phone); // it is ready: `next` in conversation.ts asked
-		if (!ai) return;
-		const { attached, text } = message, talk = this.talk(hash);
+		if (!text && !attached.length) return;
 		const models = this.found.get(ai) ?? [];
 		const picked = this.shared.picked(ai, models);
 		const wrong = await talk.ask({
 			ai, ...picked, phone: true, blind: models.find((m) => m.id === picked.model)?.blind,
-			said: saidIn(message),
+			said: [...attached, ...(text ? [{ kind: 'text' as const, text }] : [])],
 			hears: [attachedLine(attached, true), text].filter(Boolean).join('\n\n'),
 			ready: this.shared.servers.used && !phone.without?.includes('servers') ? this.shared.servers.ready() : undefined,
 			access: () => ({ ...this.shared.access(ai), servers: phone.without?.includes('servers') ? [] : this.shared.servers.forAi() }),
@@ -311,8 +301,7 @@ export class PhoneChats {
 		this.send(phone, 'ChatPhone', {
 			access, name: (allowed ?? question)?.name ?? '',
 			...(allowed ? { ...this.aisFor(allowed), without: allowed.without } : { ais: null, ai: null }),
-			busy: !!this.talks.get(phone)?.busy,
-			waiting: this.talks.get(phone)?.waiting ?? [],
+			busy: !!this.talks.get(phone)?.answer,
 		});
 	}
 
