@@ -140,6 +140,12 @@ describe('what an AI app is told', () => {
 		expect(tools.find((t) => t.name === 'show_overlay_preview')!._meta).toHaveProperty('ui.resourceUri'); // and what a tool says itself stays
 	});
 
+	it('Melee\'s own HUD counts as there: an AI builds around it, and builds its parts only for a HUD of their own', async () => { // the user's rule, 2027-01-01
+		const guide = (await read(await connect(), 'describe_element_options')).text;
+		expect(guide).toMatch(/Melee's own HUD is there:\*\* its percents, stocks and timer\. Build around it, never on it and never a second time, and don't\s+ask about it/);
+		expect(guide.indexOf('(a) ADD around the game HUD')).toBeLessThan(guide.indexOf('(b) REPLACE it when they ask'));
+	});
+
 	it('the guides arrive whole in OpenCode too: it cuts an answer at 50 KB, and its AI in the chat can\'t open the rest', async () => {
 		const client = await connect();
 		for (const guide of ['describe_element_options', 'get_flow_schemas']) {

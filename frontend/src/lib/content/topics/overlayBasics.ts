@@ -131,7 +131,7 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				items: [
 					'One scene, one job: the start of a match, the game itself, the result, the break. Froggi changes the scene by itself, so none of them has to hold everything.',
 					'Where it is seen decides the sizes. Many people watch a stream on a phone: what matters must be readable there. On a TV or a second screen, one number may fill everything.',
-					'What does the game show already? Melee draws its own percents, stocks and timer. Build them again only when the game\'s own HUD is switched off, or they are there twice.',
+					'What does the game show already? Melee draws its own percents, stocks and timer: leave their places free, and don\'t show them a second time. Only a HUD of your own has them too, with Melee\'s switched off.',
 				],
 			},
 			{

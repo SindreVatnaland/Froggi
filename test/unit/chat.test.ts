@@ -778,6 +778,7 @@ describe('what is open in Froggi', () => {
 		expect(PAGES.map((p) => p.parent).filter((p) => p && !real.includes(p))).toEqual([]);
 		expect(['/obs/overlay/x', '/obs/overlay/assets', '/obs/flows/x', '/nope'].map(pageTitle)).toEqual(['Overlay editor', 'Asset packs', 'Flow', undefined]);
 		expect(chatInstructions(false)).toContain('[OBS connection](/obs/setup)');
+		expect(chatInstructions(false)).toContain('Build around them, never on them and never a second time, unless they ask for a HUD of their own.'); // Melee's own HUD, the user's rule (2027-01-01)
 		const parts = [...chatInstructions(false).matchAll(/\(\/settings#([\w-]+)\)/g)].map(([, id]) => id);
 		const settings = fs.readFileSync('frontend/src/routes/settings/+page.svelte', 'utf8');
 		expect(parts.length).toBeGreaterThan(1);

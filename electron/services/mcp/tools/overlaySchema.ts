@@ -504,10 +504,11 @@ The reasons, and how to go through the choices with somebody: explain_topic "des
 update_overlay_settings aspectRatio {width,height} (e.g. 19:9). The grid stays 512×288 for every ratio —
 horizontal, 4:3 or vertical — and stretches with it (on a vertical overlay each column is very narrow
 and each row tall), so element proportions change with the ratio: check them in show_overlay_preview.
-Start from the use: (a) REPLACE the game HUD — injected into Dolphin or over the game in OBS, with
-Melee's HUD hidden by a gecko code (rebuild percent, stocks, timer, callouts); (b) ADD around the game
-HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (c) full-screen scenes
-(Menu, Post game, Post set, Stage striking) where nothing is being played.
+**Melee's own HUD is there:** its percents, stocks and timer. Build around it, never on it and never a second time, and don't
+ask about it. Only when they want a HUD of their own do you build those too. So, from the use: (a) ADD around the game HUD, the
+normal case (get_game_hud_reference has its places, keep off them); (b) REPLACE it when they ask for that, injected into Dolphin
+or over the game in OBS (rebuild percent, stocks, timer, callouts), and say that Melee's own has to be hidden by a gecko code;
+(c) full-screen scenes (Menu, Post game, Post set, Stage striking) where nothing is being played.
 - **The game is 4:3 or 73:60.** That is Melee's own picture and what most tournaments show, so a stream overlay is 16:9 with the
   game in the middle at full height: x 64–448 (4:3) or 81–431 (73:60). The columns beside it, x 0–64 and 448–512, are free in
   both: names, score, characters, cameras, chat go THERE, nothing important on the game. Build for that unless they say they play
@@ -787,6 +788,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 				out.visibility = {
 					toggle: { Disabled: VisibilityToggle.Disabled, True: VisibilityToggle.True, False: VisibilityToggle.False },
 					encoding: 'payload.visibility.selectedOptions = [ { "<name>": 1 }, ... ]: each in its own {} = all must hold, several in one {} = one of them is enough',
+					hide: 'To hide something while X holds: {"X": 2}, and it shows in every other case. Never another one with 1 instead: "Unranked" with 1 to hide it in ranked games hides it in direct games too.',
 					values: 'Also "{{shared.Name}} <check> <text>" as the name, for a value of the person or a ready-made one: checks ==, !=, contains, starts with, >, >=, <, <=, is empty. {"{{shared.Season_wins}} >= 10": 1}. Their names: list_values',
 					...pick(CONDITIONS),
 				};

@@ -94,6 +94,7 @@ describe('a condition an AI sets', () => {
 			expect((await sent(shownWhen(...groups(String)))).visibility.selectedOptions).toEqual(groups(String));
 		}
 		const { visibility } = JSON.parse((await ask('list_overlay_conditions', { kind: 'visibility', search: 'struck' })).text);
+		expect(visibility.hide).toContain('{"X": 2}'); // "Hide the score in ranked games" became "only in unranked ones" twice (comparison of beta.114 and 116)
 		expect(visibility.options.map(({ name }: { name: string }) => name).filter((name: string) => !CONDITIONS.includes(name as VisibilityOption))).toEqual([]);
 		// The same for what plays an animation: all that is offered can be sent.
 		const { trigger } = JSON.parse((await ask('list_overlay_conditions', { kind: 'trigger' })).text);
