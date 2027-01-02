@@ -214,7 +214,12 @@ export function flattenState(value: unknown, prefix: string, out: FlowTokens = {
 const shape = (path: string) => path.replace(/\.\d+(?=\.|$)/g, '.#');
 const KNOWN_SHAPES = new Set(Object.keys(flattenState(SAMPLE_GAME_STATE, 'state')).map(shape));
 
-/** Whether {{key}} is a real game-state path. strike / lastGame mirror webhook payloads, so anything
+/** The branches: {{state}}, {{state.players.1}}, and the groups with values from several places (flowLabels.ts, WHOLE_GROUPS). Never this computer's addresses. */
+const BRANCHES = new Set(['state', 'state.game', 'state.doubles', 'state.app', ...[...KNOWN_SHAPES].filter((key) => !key.startsWith('state.links')).flatMap((key) => key.split('.').slice(1, -1).map((_, i) => key.split('.').slice(0, i + 2).join('.')))]);
+/** Is it a whole part of the game state, and no single value? */
+export const isWholeState = (key: string) => BRANCHES.has(shape(key));
+
+/** Whether {{key}} is a real game-state path, a value or a whole part. strike / lastGame mirror webhook payloads, so anything
  *  under them is accepted (ponytail: check against the payload types if typos there become a problem). */
 export const isStateKey = (key: string) =>
-	KNOWN_SHAPES.has(shape(key)) || /^state\.(strike|lastGame)\.[\w.]+$/.test(key);
+	KNOWN_SHAPES.has(shape(key)) || isWholeState(key) || /^state\.(strike|lastGame)\.[\w.]+$/.test(key);

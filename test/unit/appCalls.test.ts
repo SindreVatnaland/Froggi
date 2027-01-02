@@ -219,7 +219,7 @@ describe('The values in the editor', () => {
 		expect(other('gameStart')).toEqual(['Unknown values: {{body.anything.1}}, {{query.x}}']);
 	});
 	it('are named as the app calls them', () => {
-		expect(keyWords('{{body.song.title}}, {{query.x}}, {{body}}', flowNames(flow())('a'))).toBe('Sent: song.title, In the address: x, Everything sent');
+		expect(keyWords('{{body.song.title}}, {{query.x}}, {{body}}', flowNames(flow())('a'))).toBe('song.title, In the address: x, Everything it sent');
 	});
 	it('Test runs with the example', async () => {
 		const s = setup();

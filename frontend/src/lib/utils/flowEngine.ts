@@ -1,5 +1,6 @@
 import { LiveStatsScene } from '../models/enum';
-import { flattenState, isStateKey, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
+import { flattenState, isStateKey, isWholeState, SAMPLE_GAME_STATE, type FlowGameState } from './flowState';
+import { wholeValue, withoutSent } from './flowWhole';
 import { formulaKeys, formulaProblem, oneStage } from './formula';
 import { fieldValue, namesIn, resolveIndexKey } from './flowList';
 import { isShared, isSharedKey, sharedName } from './sharedValues';
@@ -37,6 +38,17 @@ export function triggerMatches(trigger: FlowTrigger, event: FlowEvent): boolean 
 			const e = event as Extract<FlowEvent, { type: 'sequence' }>;
 			return (trigger.kind ?? 'punish') === e.kind && playerMatches(trigger.player, e.player, e.isCurrentPlayer);
 		}
+		case 'comboHits': {
+			const e = event as Extract<FlowEvent, { type: 'comboHits' }>;
+			return trigger.hits === e.hits && playerMatches(trigger.player, e.player, e.isCurrentPlayer);
+		}
+		case 'rankChange':
+			return !trigger.direction || trigger.direction === (event as Extract<FlowEvent, { type: 'rankChange' }>).direction;
+		case 'obsSceneChange':
+			return !trigger.sceneName?.trim() || trigger.sceneName === (event as Extract<FlowEvent, { type: 'obsSceneChange' }>).sceneName;
+		case 'obsStream':
+		case 'obsRecord':
+			return trigger.active === (event as Extract<FlowEvent, { type: 'obsStream' | 'obsRecord' }>).active;
 		case 'strikeAction': {
 			const happened = (event as Extract<FlowEvent, { type: 'strikeAction' }>).event;
 			if (trigger.event === 'all') return true;
@@ -48,7 +60,7 @@ export function triggerMatches(trigger: FlowTrigger, event: FlowEvent): boolean 
 		case 'dolphinConnection':
 			return trigger.connected === undefined || trigger.connected === (event as Extract<FlowEvent, { type: 'dolphinConnection' }>).connected;
 		default:
-			return true; // gameStart / gameEnd / rankChange — no options
+			return true; // gameStart / gameEnd… — no options
 	}
 }
 
@@ -104,6 +116,10 @@ export function conditionPasses(condition: FlowCondition, ctx: FlowContext, toke
 			return !!ctx.obsScene && ctx.obsScene === condition.sceneName;
 		case 'obsReplayBuffer':
 			return !!ctx.replayBufferActive === condition.active;
+		case 'obsStreaming':
+			return !!ctx.obsLive?.streaming === condition.active;
+		case 'obsRecording':
+			return !!ctx.obsLive?.recording === condition.active;
 	}
 }
 
@@ -176,9 +192,9 @@ export function actionsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowCo
 }
 
 /** Every card there is: an AI can make one up, and its flow would be on and never run. */
-const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<FlowCondition['type'], 1>; action: Record<FlowAction['type'], 1> } = {
+export const CARDS: { trigger: Record<FlowTrigger['type'], unknown>; condition: Record<FlowCondition['type'], 1>; action: Record<FlowAction['type'], 1> } = {
 	trigger: KEY_INFO,
-	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1 },
+	condition: { gameMode: 1, gameFormat: 1, compare: 1, scene: 1, playerStocks: 1, playerPercent: 1, strikePhase: 1, obsScene: 1, obsReplayBuffer: 1, obsStreaming: 1, obsRecording: 1 },
 	action: {
 		httpPost: 1, setHighlightVideo: 1, setText: 1, list: 1, clearValues: 1, calculate: 1, askAi: 1, lookUp: 1, setVideoVolume: 1, obsReplayBufferSettings: 1, setScene: 1, timer: 1, cancelTimer: 1, notify: 1, log: 1,
 		obsScene: 1, obsToggleSource: 1, obsVolume: 1, obsSaveReplay: 1, overlayPicture: 1, obsPicture: 1, obsStartRecording: 1, obsStopRecording: 1, saveHighlight: 1, cleanUpClips: 1,
@@ -232,6 +248,7 @@ export function validateFlow(flow: Flow): string[] {
 		if (n.kind === 'action' && n.data.type === 'lookUp') problems.push(...lookUpProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'httpPost') problems.push(...answerProblems(n.data, [...calcKeys(flow), ...flow.nodes.flatMap((o) => (o.kind === 'trigger' ? tokensOf(o.data).map((k) => k.split('.')[0]) : o.kind === 'action' && o.data.type !== 'httpPost' ? handsOn(o.data) : []))]));
 		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Every … minutes can be a whole number from 1 to 1440');
+		if (n.kind === 'trigger' && n.data.type === 'comboHits' && !(Number.isInteger(n.data.hits) && n.data.hits >= 2 && n.data.hits <= 50)) problems.push('A combo can reach 2 to 50 hits');
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = namesIn(n.data.keys);
 			if (!keys.length) problems.push('Clear values needs the names to clear');
@@ -242,7 +259,7 @@ export function validateFlow(flow: Flow): string[] {
 			const problem = f.trim() ? formulaProblem(f, isKnown) : null;
 			if (problem) problems.push(problem);
 		}
-		if (n.kind === 'action' && (n.data.type === 'notify' || n.data.type === 'log') && !n.data.message?.trim()) problems.push(`${n.data.type === 'log' ? 'Log' : 'Notification'} needs a message`);
+		if (n.kind === 'action' && (n.data.type === 'notify' || n.data.type === 'log') && !n.data.message?.trim()) problems.push('Message needs a text');
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.method && !/^[A-Za-z]+$/.test(n.data.method)) problems.push('Request method may only use letters (e.g. PUT, PATCH, DELETE)');
 		if (n.kind === 'action' && n.data.type === 'httpPost' && n.data.oauth) {
 			if (!isAddress(n.data.oauth.tokenUrl)) problems.push('OAuth needs a http(s) token URL');
@@ -254,7 +271,9 @@ export function validateFlow(flow: Flow): string[] {
 		const missing = [...nodeTexts(n).flatMap((t) => templateKeys(t)), ...formulas.flatMap((f) => (f.trim() ? formulaKeys(f) : []))].filter((k) => !isKnown(k));
 		const isSecret = (k: string) => k.startsWith('secret.') && SECRET_NAME.test(k.slice(7));
 		const unknown = missing.filter((k) => !isSecret(k));
-		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Send a web request"');
+		if (unknown.length < missing.length && !(n.kind === 'action' && n.data.type === 'httpPost')) problems.push('Secrets only work in "Web request"');
+		const whole = [...formulas.flatMap((f) => (f.trim() ? formulaKeys(f) : [])), ...(n.kind === 'action' && n.data.type === 'lookUp' ? templateKeys(n.data.sql) : [])].find(isWholeState);
+		if (whole) problems.push(`{{${whole}}} is a whole group, and this card needs one value of it`);
 		// As in JavaScript, but a text has no second key (a formula does), and without a secret nothing may be sent.
 		const texts = nodeTexts(n).filter((t) => t && !formulas.includes(t));
 		// Not only a text that starts like one: with a list "clips", clips.first.file is a value and clips.mp4 a file.
@@ -273,7 +292,10 @@ export const TRIGGER_TOKENS = Object.fromEntries(Object.entries(KEY_INFO).map(([
 /** Those of one card: what another app sends is up to that app, so its example says it. */
 const tokensOf = (d: FlowTrigger): string[] => [...(d.type === 'appCall' ? Object.keys(exampleOf(d)) : []), ...(TRIGGER_TOKENS[d.type] ?? [])];
 /** What a call would hand on, from the card's example. */
-export const exampleOf = (d: Extract<FlowTrigger, { type: 'appCall' }>): FlowTokens => sentValues(d.example ?? SENT_EXAMPLE);
+export const exampleOf = (d: Extract<FlowTrigger, { type: 'appCall' }>): FlowTokens => {
+	const text = d.example ?? SENT_EXAMPLE, [, query, body] = text.match(/^\?(.*)\n?([^]*)$/) ?? []; // "?song=Lava" in the first line: from the address
+	return query === undefined ? sentValues(text) : sentValues(body, undefined, Object.fromEntries(new URLSearchParams(query)));
+};
 /** Those of "A punish or combo ends" (flowService.sequenceTokens). Win chance in percent for the attacker's side. */
 export const SEQUENCE_KEYS = TRIGGER_TOKENS.sequence;
 
@@ -303,7 +325,7 @@ export const keyInside = (key: string, other?: string) => (other === undefined ?
 export function fillTemplate(template: string, tokens: FlowTokens = {}, missing: string | ((before: string) => string) = 'null', encode?: (v: string) => string, secret?: (name: string) => string): string {
 	return template.replace(KEY_RE, (whole, key: string, other: string | undefined, at: number) => {
 		if (key.startsWith('secret.')) return secret?.(key.slice(7)) ?? whole;
-		const value = tokens[resolveIndexKey(key, tokens)] ?? null;
+		const name = resolveIndexKey(key, tokens), value = tokens[name] ?? (name in tokens ? null : wholeValue(name, tokens));
 		const text = (value === null || value === '') && other !== undefined ? other.trim() : String(value ?? (typeof missing === 'string' ? missing : missing(template.slice(0, at))));
 		return encode ? encode(text) : text;
 	});
@@ -372,7 +394,7 @@ export function fillBody(template: string, tokens: FlowTokens = {}, secret?: (na
 export const templateKeys = (template: string | undefined): string[] => [...String(template ?? '').matchAll(KEY_RE)].map((m) => m[1]);
 
 /** Texts in a node that may hold {{keys}}. */
-const nodeTexts = (n: FlowNode): string[] => {
+export const nodeTexts = (n: FlowNode): string[] => {
 	const d = n.data as Record<string, unknown>;
 	if (d.type === 'httpPost') return [d.url as string, d.body === 'custom' && !hasNoBody(d.method as string | undefined) ? (d.template as string) : '', hasNoBody(d.method as string | undefined) ? '' : (d.file as string), ...((d.headers as { value: string }[] | undefined) ?? []).map((h) => h.value)];
 	if (d.type === 'notify' || d.type === 'log') return [d.message as string];
@@ -402,6 +424,33 @@ export const listShown = (flow: Pick<Flow, 'nodes'>, path: string | undefined, a
 	return name && (answered.includes(name) || flow.nodes.some((n) => listsOf(n).includes(name) || (n.kind === 'action' && n.data.type === 'httpPost' && name in answerLists(n.data)))) ? name : undefined;
 };
 
+/** The values one card makes. */
+const madeBy = (n: FlowNode): string[] => [
+	...(n.kind === 'trigger' ? tokensOf(n.data) : n.kind === 'action' && n.data.type === 'calculate' ? (n.data.key?.trim() ? [n.data.key.trim()] : []) : n.kind === 'action' ? handsOn(n.data) : []),
+	...listsOf(n).flatMap((list) => [list, `${list}.count`]),
+];
+const makesValues = (n: FlowNode) => n.kind === 'trigger' || madeBy(n).length > 0;
+/** The color (1 to 6, in the order of the cards) of every card that values come from: a dot on the card, and on each of its values. */
+export const cardColors = (flow: Pick<Flow, 'nodes'>): Record<string, number> => Object.fromEntries(flow.nodes.filter(makesValues).map((n, i) => [n.id, (i % 6) + 1]));
+/** The values a card can use, by the card they come from: the nearest first. No card leads to it yet: those of all When cards.
+ *  Without `nodeId` every card of the flow that makes some. */
+export function valuesByCard(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId?: string): { card: FlowNode; keys: string[] }[] {
+	if (nodeId === undefined) return flow.nodes.filter(makesValues).map((card) => ({ card, keys: [...madeBy(card), 'error'] }));
+	const before = new Set([nodeId]), failed = new Set<string>();
+	for (const id of before) for (const e of flow.edges) if (e.target === id) (before.add(e.source), e.sourceHandle === 'error' && failed.add(e.source));
+	const self = flow.nodes.find((n) => n.id === nodeId);
+	const cards = [...before].slice(1).flatMap((id) => flow.nodes.filter((n) => n.id === id));
+	if (!cards.some((n) => n.kind === 'trigger')) cards.push(...flow.nodes.filter((n) => n.kind === 'trigger'));
+	const own = self?.kind !== 'action' ? [] : self.data.type === 'calculate' ? madeBy(self) : self.data.type === 'list' ? listsOf(self).flatMap((list) => listFields(flow, list)).map((f) => `item.${f}`) : [];
+	const list = self?.kind === 'action' && self.data.type === 'list';
+	const mine = self ? [{ card: self, keys: [...new Set(own)] }] : [];
+	return [
+		...(list ? mine : []),
+		...cards.map((card) => ({ card, keys: [...madeBy(card), ...(failed.has(card.id) ? ['error'] : [])] })),
+		...(list ? [] : mine),
+	].filter(({ keys }) => keys.length);
+}
+
 /**
  * The keys a card can use, from the cards before it (its ancestors): the When cards' keys, the values of
  * Calculate / List cards ({{list}}, {{list.count}}), an Ask AI card's answers, what a lookup finds or a web request answered, {{file}} etc. after OBS: save replay, {{picture}} after a
@@ -410,13 +459,7 @@ export const listShown = (flow: Pick<Flow, 'nodes'>, path: string | undefined, a
 export function keysBefore(flow: Pick<Flow, 'nodes' | 'edges'>, nodeId: string): string[] {
 	const byId = new Map(flow.nodes.map((n) => [n.id, n]));
 	const keys = new Set<string>();
-	const produced = (n: FlowNode | undefined) => {
-		if (!n) return;
-		if (n.kind === 'trigger') tokensOf(n.data).forEach((k) => keys.add(k));
-		else if (n.kind === 'action' && n.data.type === 'calculate' && n.data.key) keys.add(n.data.key.trim());
-		else if (n.kind === 'action') handsOn(n.data).forEach((k) => keys.add(k));
-		for (const list of listsOf(n)) (keys.add(list), keys.add(`${list}.count`));
-	};
+	const produced = (n: FlowNode | undefined) => n && madeBy(n).forEach((k) => keys.add(k));
 	const self = byId.get(nodeId);
 	if (self?.kind === 'action' && self.data.type === 'calculate') produced(self);
 	// A List card that sorts / filters / maps: the fields of its list's items ({{item.<field>}}).
@@ -699,8 +742,8 @@ export const hideFlow = (flow: Flow, putAway: PutAway, secrets?: SecretInfo[], a
 /** A flow made safe to share: secrets go along as names only, also those that are still typed out. */
 export function flowForSharing(flow: Flow): Flow {
 	flow = withoutFolders(flow);
-	// What a site calls its values can be somebody's name ("users.nova").
-	flow = { ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' && n.data.answer ? { ...n, data: { ...n.data, answer: undefined } } : n)) };
+	// A real call says what somebody sent, and what a site calls its values can be somebody's name ("users.nova").
+	flow = { ...flow, nodes: flow.nodes.map((n) => (n.kind === 'action' && n.data.type === 'httpPost' && n.data.answer ? { ...n, data: { ...n.data, answer: undefined } } : n.kind === 'trigger' && n.data.type === 'appCall' && n.data.calledAt ? { ...n, data: { ...n.data, example: withoutSent(n.data.example ?? ''), calledAt: undefined } } : n)) };
 	const names = new Map<string, string>();
 	const named: PutAway = (value, [site]) => {
 		if (!names.has(value)) names.set(value, nameFor(site, [...secretsIn(webRequests(flow)), ...names.values()]));

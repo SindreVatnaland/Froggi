@@ -28,6 +28,7 @@ export class ObsWebSocket {
 		@inject(ElectronObsStore) private storeObs: ElectronObsStore,
 		@inject(delay(() => MessageHandler)) private messageHandler: MessageHandler,
 		@inject(delay(() => ElectronHighlightStore)) private storeHighlights: ElectronHighlightStore,
+		@inject('LocalEmitter') private localEmitter: TypedEmitter,
 	) {
 		this.log = scopedLog(this.log, 'OBS');
 		this.log.info('Initializing OBS');
@@ -316,8 +317,12 @@ export class ObsWebSocket {
 
 		});
 
-		this.obs.on('CurrentProgramSceneChanged', () => {
-			this.updateObsData();
+		// The flows hear of it once Froggi knows it too: an And card behind it asks.
+		this.obs.on('CurrentProgramSceneChanged', async ({ sceneName }) => {
+			await this.updateScenes();
+			this.localEmitter.emit('ObsChanged', { type: 'obsSceneChange', sceneName });
+			this.updateInputs();
+			this.updateItems();
 		});
 		this.obs.on('SceneListChanged', () => {
 			this.updateObsData();
@@ -341,8 +346,17 @@ export class ObsWebSocket {
 		this.obs.on('ReplayBufferStateChanged', (state) => {
 			this.storeObs.setReplayBufferState(state);
 		});
-		this.obs.on('StreamStateChanged', this.updateLive);
-		this.obs.on('RecordStateChanged', this.updateLive);
+		const isNow = (state: string) => (/_STARTED$/.test(state) ? true : /_STOPPED$/.test(state) ? false : null);
+		this.obs.on('StreamStateChanged', async ({ outputState }) => {
+			await this.updateLive();
+			const active = isNow(outputState);
+			if (active !== null) this.localEmitter.emit('ObsChanged', { type: 'obsStream', active });
+		});
+		this.obs.on('RecordStateChanged', async ({ outputState, outputPath }) => {
+			await this.updateLive();
+			const active = isNow(outputState);
+			if (active !== null) this.localEmitter.emit('ObsChanged', { type: 'obsRecord', active, path: active ? undefined : outputPath });
+		});
 
 		this.startProcessSearchInterval();
 	};

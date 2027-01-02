@@ -100,7 +100,7 @@ export function answerValues(name: string, { tokens, lists, shape }: Answer): Pi
 	};
 	const group = (name: string, hint: unknown = ''): ValueGroup => ({ name, hint: String(hint ?? ''), rows: [], groups: [] });
 	const inside = (from: ValueGroup, path: string[]) =>
-		path.reduce((at, part) => at.groups.find((g) => g.name === part) ?? at.groups[at.groups.push(group(part)) - 1], from);
+		path.reduce((at, part, i) => at.groups.find((g) => g.name === part) ?? at.groups[at.groups.push({ ...group(part), ...(from === root && { key: [root.name, ...path.slice(0, i + 1)].join('.') }) }) - 1], from);
 	const put = (from: ValueGroup, path: string[], key: string, value: unknown) => add(inside(from, path.slice(0, -1)), key, path.at(-1)!, value);
 	const root = group(name), isJson = shape.length > 0;
 	for (const [key, value] of Object.entries(tokens).slice(0, SHOWN.values)) if (key !== `${name}.statusCode` && !(isJson && key === name)) put(root, key === name ? [name] : key.split('.').slice(1), key, value);

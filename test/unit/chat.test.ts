@@ -526,7 +526,7 @@ describe('a step says what it is about', () => {
 		expect(about('move_overlay_layer', { ...hud, toIndex: 1 }, { ok: true, layer: 'Layer 1' })).toEqual(['hud', 'Layer 1']);
 		expect(about('configure_overlay_scene', { ...hud, active: false }, { ok: true })).toBe('In game');
 		expect(about('add_scene_command', { statsScene: 'postGame', command: {} }, { ok: true })).toBe('Post game');
-		expect(about('get_flow_schemas', { trigger: 'stockLost' }, {})).toBe('A player loses a stock');
+		expect(about('get_flow_schemas', { trigger: 'stockLost' }, {})).toBe('Player: Loses a stock');
 		const corrected = (input: object) => about('correct_set', input as Record<string, unknown>, { players: [] });
 		expect([{ change: 'game_winner', game: 2, who: 'Nova' }, { change: 'game_does_not_count', game: 1 }, { change: 'add_game', who: '1' }, { change: 'name', who: '1', name: 'Nova' }, { change: 'best_of', bestOf: 5 }, { change: 'swap_sides' }].map(corrected)).toEqual(['Game 2 winner', 'Game 1 does not count', 'Add game', 'Nova', 'Best of 5', 'Swap sides']);
 	});

@@ -18,7 +18,7 @@
 	import { prevent } from '$lib/utils/prevent';
 	import { onMount, tick } from 'svelte';
 	import { keyInside, templateKeys } from '$lib/utils/flowEngine';
-	import { keyHtml, keyWords, PLAIN_NAMES, type KeyNames } from './keyText';
+	import { keyHtml, keyWords, PLAIN_NAMES, valueClass, type KeyNames } from './keyText';
 	import { watch } from '$lib/utils/watch.svelte';
 
 	// A text field that shows each {{key}} as a small label with its name. `value` stays text with {{keys}}.
@@ -96,9 +96,10 @@
 		for (const label of labels()) {
 			const name = keyWords(keyOf(label), now);
 			if (label.value !== name) label.value = name;
-			label.classList.toggle('value-unknown', !now.known(templateKeys(keyOf(label))[0] ?? ''));
+			label.className = valueClass(now, templateKeys(keyOf(label))[0] ?? '');
 		}
 	};
+	let notInExample = $derived([...new Set(templateKeys(shown).filter((key) => names.isNotInExample?.(key)))]);
 	let unknown = $derived([...new Set(templateKeys(shown).filter((key) => !key.startsWith('secret.') && !names.known(key)))]);
 
 	const select = (range: Range) => {
@@ -120,7 +121,7 @@
 	/** The key somebody means with {{key}}, or with a value's name: {{Player name}}. What comes after ?? stays with it. */
 	const keyMeant = (typed: string) => {
 		const [asKey] = templateKeys(typed), [name, ...other] = typed.slice(2, -2).split('??');
-		const key = asKey && names.known(asKey) ? asKey : names.keyOf?.(name.trim()) ?? asKey;
+		const key = asKey && names.known(asKey) ? asKey : names.keyOf?.(name.trim()) ?? names.asSent?.(name.trim()) ?? asKey;
 		return key && keyInside(key, other.length ? other.join('??') : undefined);
 	};
 	const put = (text: string) => {
@@ -376,7 +377,7 @@
 <div class="named">
 	{#if label}<span class="note" aria-hidden="true">{label}</span>{/if}
 	<div class="key-field" class:code class:multi={multiline} data-secret={secret || undefined} onfocusout={onLeave}>
-		{#if !shown}<div class="ghost" aria-hidden="true">{@html keyHtml(placeholder, names)}</div>{/if}
+		{#if !shown}<div class="ghost" aria-hidden="true">{!code && placeholder.includes('{{') ? 'For example ' : ''}{@html keyHtml(placeholder, { ...names, from: undefined })}</div>{/if}
 		{#key drawn}
 		<div
 			bind:this={box}
@@ -419,6 +420,7 @@
 	{#if unknown.length}
 		<p class="note unknown">{unknownNote || `Nothing here is called ${unknown.map((key) => `"${names.label(key)}"`).join(' or ')}. Pick a value under Insert.`}</p>
 	{/if}
+	{#if notInExample.length}<p class="note missing">The example has no {notInExample.map(names.label).join(' or ')}</p>{/if}
 </div>
 
 <style>
@@ -429,10 +431,11 @@
 	.text { position: relative; max-height: 9rem; overflow-y: auto; outline: none; cursor: text; -webkit-user-select: text; user-select: text; }
 	.text :global(.value) { cursor: default; -webkit-user-select: none; user-select: none; }
 	.ghost { position: absolute; inset: 0; overflow: hidden; color: var(--muted-color); }
-	.ghost :global(.value) { background: none; color: inherit; }
+	.ghost :global(.value) { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 	.multi .text { max-height: none; overflow: auto; resize: vertical; }
 	.code .text, .code .ghost { font-family: ui-monospace, 'Cascadia Code', 'Fira Code', monospace; font-size: 0.75rem; }
 	.unknown { overflow-wrap: anywhere; color: var(--danger-color); }
+	.missing { overflow-wrap: anywhere; color: var(--warning-ink); }
 	/* Over what comes below: nothing moves when a value is pressed. One row, also when the field is narrow. */
 	.if-empty { position: absolute; z-index: 5; left: -1px; right: -1px; min-width: 12.5rem; scroll-margin: 0.5rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; padding: 0.35rem 0.5rem; border: 1px solid var(--secondary-color); border-radius: 0.25rem; background: var(--primary-color); }
 	.if-empty .field { flex: 1 1 5rem; width: 0; min-width: 0; }

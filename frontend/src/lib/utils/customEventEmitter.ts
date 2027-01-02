@@ -360,6 +360,9 @@ export interface MessageEvents {
 	/** The same on a web request that saves its answer: it is really sent. `shape` = the names for the card (flowAnswer.ts). */
 	FlowRequestTry: (flowId: string, card: Extract<import('../models/types/flow').FlowAction, { type: 'httpPost' }>, device?: string) => void;
 	FlowRequestTried: (tried: { name: string; shape?: string[]; rows?: import('./flowLabels').ValueRow[]; groups?: import('./flowLabels').ValueGroup[]; problem?: string }) => void;
+	/** "Wait for a call" on an "Another app" card, saved or not: the next call comes back as its example. `isOn` false: no longer. */
+	FlowWaitForCall: (flowId: string, cardId: string, isOn: boolean) => void;
+	FlowCalled: (call: { flowId: string; card: string; example: string; at: string }) => void;
 	/** Put the default "Scene switching" flow back (enabled). */
 	FlowRestoreSceneDefault: () => void;
 	/** What flows wrote for "Text from a flow" elements (card "Set text"): name → text. */
@@ -393,6 +396,8 @@ export interface MessageEvents {
 	NewSetDetected: () => void;
 	/** Electron-internal: OBS saved its replay buffer to this file. */
 	ObsReplaySaved: (path: string) => void;
+	/** Inside Froggi only, for the flows: OBS shows another scene, goes live, records, or stops. */
+	ObsChanged: (what: { type: 'obsSceneChange'; sceneName: string } | { type: 'obsStream' | 'obsRecord'; active: boolean; path?: string }) => void;
 	/** Recent flow action failures (newest first). */
 	FlowFailures: (failures: import('../models/types/flow').FlowFailure[]) => void;
 	/** The token in the address of every "Another app calls" card, by "<flow id>/<card id>". */

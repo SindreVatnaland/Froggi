@@ -32,7 +32,10 @@ export type FlowTrigger =
 	/** A punish (every hit until the opponent escapes — incl. edgeguards and kills) or a combo (hitstun
 	 *  chain) ends — Slippi's definitions. player = the attacker's side. */
 	| { type: 'sequence'; kind?: 'punish' | 'combo'; player?: FlowPlayer }
-	| { type: 'rankChange' }
+	/** A combo that is still going has this many hits: once per combo, and only live. player = the attacker's side. */
+	| { type: 'comboHits'; hits: number; player?: FlowPlayer }
+	/** `direction`: only another rank (Gold 3 to Platinum 1). None: also when only the rating changes. */
+	| { type: 'rankChange'; direction?: 'up' | 'down' }
 	| { type: 'setStart' }
 	| { type: 'setEnd' }
 	/** start.gg has the result of the set in Froggi, whoever entered it. */
@@ -42,9 +45,15 @@ export type FlowTrigger =
 	/** Stage Striking: event `all` = every change, `any` (default) = any player choice, else that event. */
 	| { type: 'strikeAction'; event?: StrikeEvent | 'any' | 'all' }
 	| { type: 'obsReplaySaved' }
+	/** OBS shows another scene, whoever switched it. */
+	| { type: 'obsSceneChange'; sceneName?: string }
+	/** OBS goes live or a recording starts (`active`), or it stops. */
+	| { type: 'obsStream'; active: boolean }
+	| { type: 'obsRecord'; active: boolean }
 	/** Another program calls the card's own address (http://…/in/<token>). `example`: what it sends, for Test and for the
-	 *  values to insert. The address is never in the flow (flowService.addresses). */
-	| { type: 'appCall'; example?: string }
+	 *  values to insert ("?song=Lava" in its first line = from the address). `calledAt`: it is from a real call, so it isn't
+	 *  shared with the flow. The address is never in the flow (flowService.addresses). */
+	| { type: 'appCall'; example?: string; calledAt?: string }
 	/** The clock: once soon after the flow goes on or Froggi starts, then every `minutes` (whole, 1 to 1440). */
 	| { type: 'every'; minutes: number };
 
@@ -58,7 +67,9 @@ export type FlowCondition =
 	| { type: 'playerPercent'; player: Exclude<FlowPlayer, 'any'>; compare: FlowCompare; value: number }
 	| { type: 'strikePhase'; phase: StrikePhase }
 	| { type: 'obsScene'; sceneName: string }
-	| { type: 'obsReplayBuffer'; active: boolean };
+	| { type: 'obsReplayBuffer'; active: boolean }
+	| { type: 'obsStreaming'; active: boolean }
+	| { type: 'obsRecording'; active: boolean };
 
 /** HTTP POST body: the event that fired the flow, the latest payload of a webhook event, a game-state
  *  snapshot, or a custom template (any text — JSON or not) with {{key}} placeholders filled. */
@@ -226,13 +237,16 @@ export type FlowEvent =
 	| { type: 'damageTaken'; player: 1 | 2; isCurrentPlayer: boolean; damage: number; payload?: unknown }
 	| { type: 'stockLost'; player: 1 | 2; isCurrentPlayer: boolean; payload?: unknown }
 	| { type: 'sequence'; kind: 'punish' | 'combo'; player: 1 | 2; isCurrentPlayer: boolean; payload?: unknown }
-	| { type: 'rankChange'; payload?: unknown }
+	| { type: 'comboHits'; hits: number; player: 1 | 2; isCurrentPlayer: boolean; payload?: unknown }
+	| { type: 'rankChange'; direction?: 'up' | 'down'; payload?: unknown }
 	| { type: 'setStart'; payload?: unknown }
 	| { type: 'setEnd'; payload?: unknown }
 	| { type: 'resultConfirmed'; late: boolean; payload?: unknown }
 	| { type: 'dolphinConnection'; connected: boolean; payload?: unknown }
 	| { type: 'strikeAction'; event: StrikeEvent; payload?: unknown }
 	| { type: 'obsReplaySaved'; payload?: unknown }
+	| { type: 'obsSceneChange'; sceneName: string; payload?: unknown }
+	| { type: 'obsStream' | 'obsRecord'; active: boolean; payload?: unknown }
 	| { type: 'appCall'; payload?: unknown }
 	| { type: 'every' };
 

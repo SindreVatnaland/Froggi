@@ -1,13 +1,13 @@
 import fs from 'fs';
 import path from 'path';
-import { actionsToRun, keyOrigins, keysBefore, knownKeyCheck, listShown, listsOf, ownNames, stepsAfter, stepsToRun, compareValues, conditionPasses, fillBody, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
+import { actionsToRun, CARDS, keyOrigins, keysBefore, knownKeyCheck, listShown, listsOf, ownNames, stepsAfter, stepsToRun, compareValues, conditionPasses, fillBody, fillTemplate, flowForImport, flowForSharing, migrateFlow, prettifyTemplate, triggerMatches, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
 import type { Flow, FlowAction, FlowContext, FlowEventWithTokens } from '../../frontend/src/lib/models/types/flow';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
 import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { HIGHLIGHTS_FLOW as FROM_REPLAYS, HIGHLIGHTS_WITH_CLIPS as HIGHLIGHTS_FLOW } from '../../frontend/src/lib/content/highlightsFlow';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { flowProblems } from '../../frontend/src/lib/utils/flowProblems';
-import { describe as describeCard } from '../../frontend/src/lib/components/flows/flowOptions';
+import { cardAt, cardName, describe as describeCard, SOURCES } from '../../frontend/src/lib/components/flows/flowOptions';
 import { flowNames, keyWords } from '../../frontend/src/lib/components/flows/keyText';
 
 /** The 88 cards Froggi came with up to beta.105: whoever had them on keeps them. */
@@ -149,6 +149,27 @@ describe('flow engine', () => {
 		// An AI writes true instead of "true".
 		expect(made('condition', { type: 'compare', left: '{{state.set.isComplete}}', op: '==', right: true })).toEqual([]);
 		expect(conditionPasses({ type: 'compare', left: '{{newSet}}', op: '==', right: true as never }, ctx(), { newSet: true })).toBe(true);
+	});
+
+	it('a card for every source: each event is found again on its own card, and no type is left out', () => {
+		for (const kind of ['trigger', 'condition', 'action'] as const) {
+			for (const source of SOURCES[kind]) for (const event of source.events) expect([source.name, event.label, cardAt(kind, event.make())]).toEqual([source.name, event.label, { source, event }]);
+			const offered = new Set(SOURCES[kind].flatMap((source) => source.events.map((event) => event.type)));
+			expect([kind, Object.keys(CARDS[kind]).filter((type) => !offered.has(type))]).toEqual([kind, []]);
+			for (const type of Object.keys(CARDS[kind])) expect([type, !!cardAt(kind, { type })]).toEqual([type, true]); // an old one without its settings too
+			expect([kind, SOURCES[kind].length]).toEqual([kind, { trigger: 12, condition: 6, action: 10 }[kind]]);
+		}
+		expect([cardName('action', { type: 'obsSaveReplay' }), cardName('action', { type: 'calculate' }), cardName('action', { type: 'httpPost' }), cardName('trigger', { type: 'gameStart' })]).toEqual(['OBS: Save replay', 'Calculate', 'Web request', 'Game: Starts']);
+	});
+
+	it('a combo that reaches N hits, a new rank, and what OBS does', () => {
+		const combo = { type: 'comboHits' as const, player: 1 as const, isCurrentPlayer: false, hits: 3 };
+		expect([{}, { player: 'current' as const }, { player: 'p1' as const }].map((who) => triggerMatches({ type: 'comboHits', hits: 3, ...who }, combo))).toEqual([true, false, true]);
+		expect(triggerMatches({ type: 'comboHits', hits: 4 }, combo)).toBe(false);
+		expect([undefined, 'up' as const, 'down' as const].map((direction) => triggerMatches({ type: 'rankChange', direction }, { type: 'rankChange', direction: 'up' }))).toEqual([true, true, false]);
+		expect(['', 'Game', 'Break'].map((sceneName) => triggerMatches({ type: 'obsSceneChange', sceneName }, { type: 'obsSceneChange', sceneName: 'Game' }))).toEqual([true, true, false]);
+		expect([true, false].map((active) => triggerMatches({ type: 'obsStream', active }, { type: 'obsStream', active: true }))).toEqual([true, false]);
+		expect(triggerMatches({ type: 'obsRecord', active: true }, { type: 'obsStream', active: true })).toBe(false);
 	});
 
 	it('OBS conditions', () => {

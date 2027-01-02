@@ -65,7 +65,7 @@ describe('recording from a flow', () => {
 
 	beforeAll(async () => {
 		if (!server.address()) await new Promise((up) => server.once('listening', up));
-		obs = new ObsWebSocket(none, none, new Proxy({}, { get: (_, key) => (key === 'getConnectionState' ? () => connected : key === 'then' ? undefined : () => undefined) }) as never, none, none);
+		obs = new ObsWebSocket(none, none, new Proxy({}, { get: (_, key) => (key === 'getConnectionState' ? () => connected : key === 'then' ? undefined : () => undefined) }) as never, none, none, none);
 		obs['initConnection' as never] = (() => undefined) as never;
 		await obs.obs.connect(`ws://127.0.0.1:${(server.address() as AddressInfo).port}`);
 		service = make();

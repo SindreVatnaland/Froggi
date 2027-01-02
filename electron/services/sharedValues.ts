@@ -107,7 +107,7 @@ export class SharedValuesService {
 		if (this.player) this.rate(this.player);
 		else this.know({ peakRating: rating });
 		this.save();
-		return { name: 'Peak rating' };
+		return { name: 'My peak rating' };
 	}
 
 	/** What Slippi says, for this season. The peak is over all of them, and only of ratings that came with a rank. */

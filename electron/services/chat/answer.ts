@@ -1,4 +1,4 @@
-import { TRIGGERS } from '../../../frontend/src/lib/components/flows/flowOptions';
+import { cardName } from '../../../frontend/src/lib/components/flows/flowOptions';
 import type { LiveStatsScene } from '../../../frontend/src/lib/models/enum';
 import type { ChatPart } from '../../../frontend/src/lib/models/types/chat';
 import { stepName } from '../../../frontend/src/lib/utils/chatText';
@@ -34,7 +34,7 @@ const WORDS: Record<string, (input: any) => string | undefined> = {
 	add_overlay_layer: ({ titles }) => several(titles.filter(Boolean)),
 	rename_overlay_layer: ({ title }) => title,
 	configure_overlay_scene: sceneOf,
-	get_flow_schemas: ({ trigger }) => TRIGGERS.find((t) => t.type === trigger)?.label,
+	get_flow_schemas: ({ trigger }) => trigger && cardName('trigger', { type: trigger }),
 	correct_set: ({ change, game, name, bestOf }) => (change === 'name' ? name : change === 'best_of' ? `Best of ${bestOf}` : stepName({ name: change }).replace(/game/i, game ? `$& ${game}` : '$&')),
 };
 const aboutOf = (tool: string, input: Record<string, any>) => firstOf([orNothing(() => WORDS[tool]?.(input)), ...ABOUT.map((key) => input[key]), input.flow?.name, sceneOf(input)]);

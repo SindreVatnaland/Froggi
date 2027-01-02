@@ -13,7 +13,7 @@ describe('flow game state', () => {
 		expect(isStateKey('state.teams.2.stocks')).toBe(true);
 		expect(isStateKey('state.strike.stages.3.status')).toBe(true);
 		expect(isStateKey('state.players.1.nope')).toBe(false);
-		expect(isStateKey('state.players')).toBe(false); // a branch, not a value
+		expect([isStateKey('state.players'), isStateKey('state.players.3'), isStateKey('state.links'), isStateKey('state.player')]).toEqual([true, true, false, false]); // a whole part; never the addresses
 		expect(isStateKey('players.1.name')).toBe(false); // trigger key, not state
 	});
 

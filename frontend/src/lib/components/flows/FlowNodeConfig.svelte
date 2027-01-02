@@ -2,20 +2,19 @@
 	import { ChevronRight } from 'lucide-svelte';
 	import { REPLAY_FORMATS, type FlowNode } from '$lib/models/types/flow';
 	import { electronEmitter, localEmitter, obsConnection, overlays, froggiSettings, isElectron, secretAsk, secrets, sharedValues } from '$lib/utils/store.svelte';
-	import { ACTIONS, BUTTONS, COMPARE_OPS, CONDITIONS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, STRIKE_EVENTS, STRIKE_PHASES, TRIGGERS, describe, grouped } from './flowOptions';
-	import { exampleOf, hasNoBody, isJson, KEY_RE, prettifyTemplate, SAMPLE_TOKENS, TRIGGER_TOKENS } from '$lib/utils/flowEngine';
-	import { SENT_KEY } from '$lib/utils/appCall';
+	import { BUTTONS, cardAt, cardName, COMPARE_OPS, NUMBER_OPS, POST_BODIES, SCENES, SCENE_LABEL, SOURCES, STRIKE_PHASES, describe } from './flowOptions';
+	import Pick from './Pick.svelte';
+	import { exampleOf, hasNoBody, KEY_RE, nodeTexts, prettifyTemplate, SAMPLE_TOKENS, templateKeys, type valuesByCard } from '$lib/utils/flowEngine';
 	import { formulaProblem } from '$lib/utils/formula';
 	import { LIST_OPS, type ListField } from '$lib/utils/flowList';
 	import { AI_KINDS, ASKS_AN_HOUR, MOST_AN_HOUR, type AiField } from '$lib/utils/askAi';
 	import { beside, best, BEST_OF, bestIn, CHARACTERS, characterIn, LOOK_UPS, readyOf, versus, type BestOf } from '$lib/utils/lookUp';
 	import { actionSchema, FIRES_WHEN, triggerSchema } from '$lib/utils/flowKeys';
-	import { showValue } from '$lib/utils/flowLabels';
+	import InsertValues from './InsertValues.svelte';
 	import FlowOutputModal from './FlowOutputModal.svelte';
-	import { tooltip } from 'svooltip';
-	import type { FlowTrigger } from '$lib/models/types/flow';
 	import AiPick from './AiPick.svelte';
 	import AppAddress from './AppAddress.svelte';
+	import WaitForCall from './WaitForCall.svelte';
 	import LookUpTry from './LookUpTry.svelte';
 	import RequestTry from './RequestTry.svelte';
 	import KeyField, { activeKeyField, firstKeyField } from './KeyField.svelte';
@@ -34,11 +33,9 @@
 		node: FlowNode;
 		/** What this card calls its values (keyText.ts). */
 		names: KeyNames;
-		/** The When cards that lead to this card (triggersBefore). */
-		triggers?: FlowTrigger['type'][];
-		/** The values it gets from the cards before it, the nearest first (keysBefore), and which card makes each (keyOrigins). */
+		/** The values it gets from the cards before it, the nearest first (keysBefore), and by card (valuesByCard). */
 		available?: string[];
-		origins?: Record<string, import('$lib/utils/flowEngine').KeyOrigin>;
+		groups?: ReturnType<typeof valuesByCard>;
 		/** List cards: the fields of a list's items. */
 		listItemFields?: (list: string) => string[];
 		/** A web request, before "Try it": its secrets may go where the person wrote them. */
@@ -52,9 +49,8 @@
 	let {
 		node = $bindable(),
 		names,
-		triggers = [],
 		available = [],
-		origins = {},
+		groups = [],
 		listItemFields = () => [],
 		allow = () => {},
 		canRemove = true,
@@ -70,18 +66,6 @@
 	};
 	// "What it hands on": the values the cards after this one can use.
 	let outputOpen = $state(false);
-
-	/** On an Insert button: which card it comes from, what it is, an example. */
-	const chipTip = (key: string) => {
-		const o = origins[key];
-		const cards: { type: string; label: string }[] = o?.kind === 'trigger' ? TRIGGERS : ACTIONS;
-		const example = SAMPLE_TOKENS[key];
-		return [
-			o ? `From "${cards.find((c) => c.type === o.type)?.label ?? o.type}"${o.detail ? ` (${keyWords(o.detail, names)})` : ''}` : '',
-			names.about(key),
-			o?.kind === 'action' || example === undefined || example === null ? '' : `Example: ${showValue(example)}`,
-		].filter(Boolean).join('\n');
-	};
 
 	// List card "Add an item": its fields. Ask AI card: what it gets back.
 	const addField = (field: ListField | AiField = { name: '', value: '' }) => {
@@ -121,12 +105,21 @@
 		changed();
 	};
 
-	let choices: { type: string; group: string; label: string; make: () => unknown }[] = $derived(node.kind === 'trigger' ? TRIGGERS : node.kind === 'condition' ? CONDITIONS : node.kind === 'action' ? ACTIONS : []);
-	const setType = (type: string) => {
-		const choice = choices.find((c) => c.type === type);
+	// Loose view of the config so one form covers every type (fields only render for matching types).
+	// eslint-disable-next-line @typescript-eslint/no-explicit-any
+	let d = $derived(node.data as any);
+	/** What the card is about (Player, OBS…), and which of its events it is: that is the type in the flow. */
+	let sources = $derived(node.kind === 'note' ? [] : SOURCES[node.kind]);
+	let at = $derived(cardAt(node.kind, d));
+	let fires = $derived(node.kind === 'trigger' ? at?.event.fires ?? FIRES_WHEN[node.data.type] : undefined);
+	const become = (event: { make: () => unknown }) => {
+		const { player, late } = d;
+		const data = event.make() as Record<string, unknown>;
+		if ('player' in data && player && at?.source.events.includes(event as never)) data.player = player;
+		if (late && data.type === 'resultConfirmed') data.late = late;
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
-		if (choice) (node as any).data = choice.make();
-		if (type === 'lookUp') setLookUp(d);
+		(node as any).data = data;
+		if (data.type === 'lookUp') setLookUp(d);
 		changed();
 	};
 
@@ -169,14 +162,10 @@
 		d.buttons = { ...d.buttons, [key]: !d.buttons?.[key] };
 		changed();
 	};
-	// The Insert row: the nearest values. Everything else is behind "More…".
-	let ofTriggers = $derived(triggers.flatMap((t) => TRIGGER_TOKENS[t] ?? []));
-	let own = $derived(available.filter((k) => origins[k]?.kind !== 'trigger')); // a Calculate card can be named like a When value
-	let sent = $derived(available.filter((k) => SENT_KEY.test(k))); // what another app sends is on its card, not the same for all
-	let keys = $derived([...new Set([...own, ...sent, ...ofTriggers])].filter((k) => !k.includes('.') || isShared(k) || sent.includes(k) || k.endsWith('.count') || k.startsWith('item.') || origins[k]?.type === 'httpPost').slice(0, 8));
-	// Loose view of the config so one form covers every type (fields only render for matching types).
-	// eslint-disable-next-line @typescript-eslint/no-explicit-any
-	let d = $derived(node.data as any);
+	/** Where a whole structure makes sense: "Insert all". */
+	let whole = $derived(['httpPost', 'askAi', 'notify', 'log'].includes(d.type));
+	/** The group "Insert a value" opens with. */
+	let start = $state('');
 	let file: string = $derived(d.file ?? '');
 	let ready = $derived(d.type === 'lookUp' ? readyOf(d.sql) : -1);
 	let showsSql = $state(false);
@@ -228,23 +217,29 @@
 	<div class="flex items-center justify-between">
 		<p class="heading mb-0">{node.kind === 'trigger' ? 'When' : node.kind === 'condition' ? 'And' : node.kind === 'note' ? 'Note' : 'Then'}</p>
 		{#if $isElectron && node.kind !== 'note'}
-			<button class="btn-quiet inline-flex items-center gap-1" onclick={() => askChat(`How do I use the "${choices.find((c) => c.type === d.type)?.label}" card here?`)}><ChatIcon size={16} /> Ask</button>
+			<button class="btn-quiet inline-flex items-center gap-1" onclick={() => askChat(`How do I use the "${cardName(node.kind, d)}" card here?`)}><ChatIcon size={16} /> Ask</button>
 		{/if}
 	</div>
 	{#if node.kind === 'note'}
 		<KeyField multiline ifEmpty={false} bind:value={d.text} {names} oninput={changed} placeholder="Write a note for this flow…" />
 	{:else}
-	<select class="field" value={d.type} onchange={(e) => setType(e.currentTarget.value)}>
-		{#each grouped(choices) as g (g.group)}
-			<optgroup label={g.group}>
-				{#each g.items as choice (choice.type)}
-					<option value={choice.type} disabled={choice.type === 'controllerCombo' && !controllerSupported}>
-						{choice.label}{choice.type === 'controllerCombo' && !controllerSupported ? ' (Windows only)' : ''}
-					</option>
-				{/each}
-			</optgroup>
-		{/each}
-	</select>
+		<Pick
+			label={node.kind === 'trigger' ? 'When' : node.kind === 'condition' ? 'And' : 'Then'}
+			quiet
+			value={at?.source.name ?? ''}
+			options={sources.map(({ name, group, hint }) => { const off = name === 'Controller' && !controllerSupported; return { value: name, label: name, group, hint: off ? 'Windows only' : hint, disabled: off }; })}
+			onpick={(name) => become(sources.find((s) => s.name === name)!.events[0])}
+		/>
+		{#if d.player !== undefined || ['damageTaken', 'stockLost', 'comboHits', 'sequence'].includes(d.type)}
+			<Pick label="Who" value={d.player ?? 'any'} options={players.filter((p) => node.kind === 'trigger' || p.value !== 'any')} onpick={(who) => { d.player = who; changed(); }} />
+		{/if}
+		{#if d.type === 'resultConfirmed'}
+			<Pick label="Which match" value={String(!!d.late)} options={[{ value: 'false', label: 'The one on the Dashboard' }, { value: 'true', label: 'Also the one before it' }]} onpick={(late) => { d.late = late === 'true' || undefined; changed(); }} />
+		{/if}
+		{#if at && at.source.events.length > 1}
+			<Pick label={node.kind === 'trigger' ? 'What happens' : node.kind === 'condition' ? 'What about it' : 'What to do'} value={String(at.source.events.indexOf(at.event))} options={at.source.events.map((e, i) => ({ value: String(i), label: e.label }))} onpick={(i) => become(at!.source.events[Number(i)])} />
+		{/if}
+		{#if fires}<p class="note">{fires}</p>{/if}
 	{/if}
 
 	{#if output.length || node.kind === 'trigger'}
@@ -262,25 +257,10 @@
 
 	{#if d.type === 'appCall'}
 		<AppAddress card={node.id} />
-		<label>Example of what it sends<textarea class="field" rows="4" spellcheck="false" bind:value={d.example} oninput={changed}></textarea></label>
-		{#if /^\s*[{[]/.test(d.example ?? '') && !isJson(d.example)}<p class="note error">This JSON has a mistake</p>
-		{:else}<p class="note">"Test" uses it, and the next cards offer its values.</p>{/if}
+		<WaitForCall {node} onchange={changed} />
 	{/if}
 	{#if d.type === 'every'}
 		<label>Every<span class="inset pr-2"><input type="number" min="1" max="1440" bind:value={d.minutes} onchange={changed} />minutes</span></label>
-	{/if}
-	{#if d.type === 'resultConfirmed'}
-		<select class="field" value={String(!!d.late)} onchange={(e) => { d.late = e.currentTarget.value === 'true' || undefined; changed(); }}>
-			<option value="false">only while that set is on the Dashboard</option>
-			<option value="true">also when the next set has started</option>
-		</select>
-	{/if}
-	{#if d.type === 'dolphinConnection'}
-		<select class="field" value={d.connected === undefined ? 'any' : String(d.connected)} onchange={(e) => { const v = e.currentTarget.value; d.connected = v === 'any' ? undefined : v === 'true'; changed(); }}>
-			<option value="true">connects</option>
-			<option value="false">disconnects</option>
-			<option value="any">connects or disconnects</option>
-		</select>
 	{/if}
 	{#if d.type === 'setScene'}
 		<label>Switch to
@@ -306,22 +286,8 @@
 		</div>
 	{/if}
 
-	{#if d.type === 'sequence'}
-		<label>Ends when
-			<select class="field" bind:value={d.kind} onchange={changed}>
-				<option value="punish">the opponent escapes (punish)</option>
-				<option value="combo">hitstun ends (combo)</option>
-			</select>
-		</label>
-	{/if}
-	{#if d.type === 'damageTaken' || d.type === 'stockLost' || d.type === 'sequence' || d.type === 'playerStocks' || d.type === 'playerPercent'}
-		<label>Player
-			<select class="field" bind:value={d.player} onchange={changed}>
-				{#each players as p (p.value)}
-					{#if !(p.value === 'any' && (d.type === 'playerStocks' || d.type === 'playerPercent'))}<option value={p.value}>{p.label}</option>{/if}
-				{/each}
-			</select>
-		</label>
+	{#if d.type === 'comboHits'}
+		<label>How many<span class="inset pr-2"><input type="number" min="2" max="50" bind:value={d.hits} onchange={changed} />hits</span></label>
 	{/if}
 	{#if d.type === 'damageTaken'}
 		<label>At least<span class="inset pr-2"><input type="number" min="0" bind:value={d.minDamage} onchange={changed} />%</span></label>
@@ -336,11 +302,6 @@
 		</div>
 	{/if}
 
-	{#if d.type === 'strikeAction'}
-		<select class="field" bind:value={d.event} onchange={changed}>
-			{#each STRIKE_EVENTS as e (e.value)}<option value={e.value}>{e.label}</option>{/each}
-		</select>
-	{/if}
 	{#if d.type === 'strikePhase'}
 		<label>Phase
 			<select class="field" bind:value={d.phase} onchange={changed}>
@@ -363,11 +324,11 @@
 	{/if}
 
 	{#if d.type === 'compare'}
-		<KeyField bind:value={d.left} {names} placeholder={'{{state.players.1.percent}}'} onchange={changed} />
+		<KeyField bind:value={d.left} {names} placeholder="Choose a value" onchange={changed} />
 		<select class="field" bind:value={d.op} onchange={changed}>
 			{#each COMPARE_OPS as o (o.value)}<option value={o.value}>{o.label}</option>{/each}
 		</select>
-		<KeyField bind:value={d.right} {names} placeholder={['==', '!='].includes(d.op) ? 'empty' : '100'} onchange={changed} />
+		<KeyField bind:value={d.right} {names} placeholder="Type or choose a value" onchange={changed} />
 	{/if}
 
 	{#if d.type === 'setHighlightVideo'}
@@ -395,7 +356,8 @@
 		{#if d.isLive && !isShared(d.key)}<p class="note">Values from the game change on the overlay as the game does.</p>{/if}
 	{/if}
 	{#if d.type === 'askAi'}
-		<KeyField label="Question" multiline rows={5} bind:value={d.question} {names} placeholder={'Write one funny line about how {{state.players.1.name}} is doing.'} onchange={changed} />
+		<KeyField label="Question" multiline rows={5} bind:value={d.question} {names} placeholder="What should your AI answer?" onchange={changed} />
+		{#if /\{\{\s*state\s*[}?]/.test(d.question ?? '')}<p class="note">Everything about the game is long: about 2,000 tokens each time.</p>{/if}
 		<p class="note">Its answer has</p>
 		{#each d.fields ?? [] as f, i (i)}
 			<div class="answer">
@@ -613,18 +575,7 @@
 	{/if}
 
 	{#if hasKeys}
-		<p class="note">Insert</p>
-		<div class="choices">
-			{#each keys as key}
-				<button
-					class="choice"
-					use:tooltip={{ content: chipTip(key), placement: 'top', delay: [300, 0] }}
-					onclick={() => insertKey(key)}>{names.label(key)}</button
-				>
-			{/each}
-			<button class="choice" onclick={() => (stateOpen = true)}>More…</button>
-			{#if d.type === 'httpPost'}<button class="choice" onclick={pickSecret}>Secret…</button>{/if}
-		</div>
+		<InsertValues {groups} {names} used={nodeTexts(node).flatMap((text) => templateKeys(text))} {whole} onpick={insertKey} onsearch={(group = '') => { start = group; stateOpen = true; }} onsecret={d.type === 'httpPost' ? pickSecret : undefined} />
 	{/if}
 	{#if d.type === 'obsReplayBuffer'}
 		<label>Replay buffer
@@ -634,9 +585,17 @@
 			</select>
 		</label>
 	{/if}
-	{#if d.type === 'obsScene'}
-		<label>{node.kind === 'condition' ? 'Current OBS scene is' : 'Switch OBS to'}
-			<input class="field" list="flow-obs-scenes" bind:value={d.sceneName} onchange={changed} />
+	{#if d.type === 'obsStreaming' || d.type === 'obsRecording'}
+		<label>OBS
+			<select class="field" bind:value={d.active} onchange={changed}>
+				<option value={true}>{d.type === 'obsStreaming' ? 'is live' : 'is recording'}</option>
+				<option value={false}>{d.type === 'obsStreaming' ? 'is not live' : 'is not recording'}</option>
+			</select>
+		</label>
+	{/if}
+	{#if d.type === 'obsScene' || d.type === 'obsSceneChange'}
+		<label>{node.kind === 'action' ? 'Switch to' : 'Scene'}
+			<input class="field" list="flow-obs-scenes" bind:value={d.sceneName} onchange={changed} placeholder={node.kind === 'trigger' ? 'Any scene' : ''} />
 			<datalist id="flow-obs-scenes">{#each obsScenes as s}<option value={s}></option>{/each}</datalist>
 		</label>
 	{/if}
@@ -679,8 +638,8 @@
 	{/if}
 </div>
 
-<StateKeysModal bind:open={stateOpen} {names} {triggers} own={[...own, ...sent]} onpick={insertKey} onclose={() => ($activeKeyField ?? firstKeyField())?.focus()} />
-<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf, names), names)} firesWhen={node.kind === 'trigger' ? FIRES_WHEN[node.data.type] : undefined} rows={output} />
+<StateKeysModal bind:open={stateOpen} {names} cards={groups} {whole} {start} onpick={insertKey} onclose={() => ($activeKeyField ?? firstKeyField())?.focus()} />
+<FlowOutputModal bind:open={outputOpen} title={keyHtml(describe(node, titleOf, names), names)} firesWhen={fires} rows={output} />
 
 <style>
 	.config { display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.8125rem; }

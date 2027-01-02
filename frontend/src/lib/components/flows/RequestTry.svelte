@@ -55,7 +55,7 @@
 
 <button class="btn self-start" disabled={asking || !card.url?.trim()} onclick={tryIt}>Try it</button>
 {#if tried?.problem}<p class="note problem" use:inView>{@html keyHtml(tried.problem, names)}</p>{/if}
-{#if tried?.rows}<div class="answer" use:inView><StateTree rows={tried.rows} groups={tried.groups} onpick={copy} /></div>{/if}
+{#if tried?.rows}<div class="answer" use:inView><StateTree rows={tried.rows} groups={tried.groups} whole all="Copy all" onpick={copy} /></div>{/if}
 
 <style>
 	.problem { color: var(--danger-color); overflow-wrap: anywhere; }

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Page from '$lib/components/Page.svelte';
-	import { readyMade } from '$lib/utils/flowLabels';
+	import { MY_STATS_FROM, READY_MADE, readyMade } from '$lib/utils/flowLabels';
 	import { prevent } from '$lib/utils/prevent';
 	import { looksSecret, PEAK_KEY, sharedKey, sharedName, typedValue } from '$lib/utils/sharedValues';
 	import { electronEmitter, historyStatus, isElectron, sharedValues } from '$lib/utils/store.svelte';
@@ -44,7 +44,7 @@
 </script>
 
 <Page>
-	<h2 class="heading">Yours</h2>
+	<h2 class="heading">My values</h2>
 	<div class="frame">
 		{#each Object.entries($sharedValues.own).map(([own, value]) => ({ key: `shared.${own}`, value })) as { key, value } (key)}
 			<div class="row">
@@ -68,16 +68,17 @@
 		<p class="note mt-2">Everybody with your link sees values. Passwords belong under {#if $isElectron}<a class="underline" href="/obs/secrets">Secrets</a>{:else}Secrets{/if}.</p>
 	{/if}
 
-	<h2 class="heading">Ready-made</h2>
+	<h2 class="heading">{READY_MADE}</h2>
+	<p class="note from-where">{MY_STATS_FROM}</p>
 	<div class="frame">
 		{#each readyMade(me).rows as row (row.key)}
 			<div class="row">
 				{#if row.key === PEAK_KEY}
 					<span class="grow"><b>{row.name}</b><span class="note">Higher before Froggi? Type it here</span></span>
-					<input class="field peak" inputmode="decimal" aria-label={row.name} placeholder="Not yet" value={row.value ?? ''} onchange={(e) => correct(e.currentTarget)} />
+					<input class="field peak" inputmode="decimal" aria-label={row.name} placeholder={row.empty} value={row.value ?? ''} onchange={(e) => correct(e.currentTarget)} />
 				{:else}
 					<b class="grow">{row.name}</b>
-					<span class:note={row.value === null}>{row.value === null ? 'Not yet' : `${row.value}${row.key === 'state.me.winRateToday' ? '%' : ''}`}</span>
+					<span class:note={row.value === null}>{row.value === null ? row.empty : `${row.value}${row.key === 'state.me.winRateToday' ? '%' : ''}`}</span>
 				{/if}
 			</div>
 		{/each}
@@ -91,5 +92,6 @@
 	.row .field { flex: 0 1 11rem; }
 	.row .field.new { flex: 1; }
 	.row .field.peak { flex-basis: 7rem; }
+	.from-where { margin: -0.25rem 0 0.5rem; }
 	b { overflow-wrap: anywhere; }
 </style>

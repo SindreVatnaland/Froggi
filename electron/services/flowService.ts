@@ -36,16 +36,17 @@ import { SCENE_NAMES } from '../../frontend/src/lib/utils/flowProblems';
 import { evaluateFormula } from '../../frontend/src/lib/utils/formula';
 import { applyListOp, fieldValue, itemTokens, listTokens, namesIn, yesNoField, type ListItem, type ListValue } from '../../frontend/src/lib/utils/flowList';
 import { answerLists, answerTokens, answerValues, readAnswer, type Answer } from '../../frontend/src/lib/utils/flowAnswer';
+import { calledExample } from '../../frontend/src/lib/utils/flowWhole';
 import { MEDIA_ID, replayItems, textKey } from '../../frontend/src/lib/utils/highlightReel';
 import { strikeFlowState } from '../../frontend/src/lib/utils/strikeFlowState';
-import { SequenceTracker, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
+import { SequenceTracker, type ComboHit, type PlayerSnapshot, type SequenceEvent } from '../utils/sequenceTracker';
 import { SCENE_SWITCHING_FLOW, upgradeSceneFlow } from '../../frontend/src/lib/content/sceneFlow';
 import { HIGHLIGHTS_FLOW, upgradeHighlightsFlow } from '../../frontend/src/lib/content/highlightsFlow';
 import { isAsShipped } from '../utils/shippedHighlights';
 import { WebhookEvent } from '../../frontend/src/lib/models/types/webhook';
 import type { GameStartTypeExtended } from '../../frontend/src/lib/models/types/slippiData';
 import type { GameEndPayload, GameStartPayload, PlayerStatChangePayload, RankChangePayload, StockChangePayload } from '../../frontend/src/lib/models/types/webhook';
-import { type Flow, type FlowAction, type FlowContext, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens } from '../../frontend/src/lib/models/types/flow';
+import { type Flow, type FlowAction, type FlowContext, type FlowEvent, FlowEventWithTokens, FlowFailure, FlowGameMode, FlowTokens, type FlowTrigger } from '../../frontend/src/lib/models/types/flow';
 import { answerNames, exampleOf, stepsToRun, stepsAfter, waitsForResult, type FlowOutcome, type FlowStep, fillBody, fillSql, fillTemplate, hasNoBody, listShown, listsOf, templateKeys, flowForImport, flowForSharing, gameStartTokens, hideFlow, isJson, knownKeyCheck, migrateFlow, ownFilesOnly, SAMPLE_TOKENS, triggerMatches, validateFlow, webRequests } from '../../frontend/src/lib/utils/flowEngine';
 import { flattenState, minigameFlowState, NOBODY, TEAM_COLORS, timeOf, type FlowGameState, type FlowStatePlayer, type FlowStateTeam } from '../../frontend/src/lib/utils/flowState';
 import { aiChange, flowText, mergeFlow, type FlowDraft } from '../../frontend/src/lib/utils/flowDraft';
@@ -79,6 +80,10 @@ const HIGHLIGHTS_FLOW_SEEDED = 'migrations.highlightsFlowInstalledV8';
 
 /** Minimum time between two runs of the same flow (damage events can come in bursts). */
 const FLOW_COOLDOWN_MS = 250;
+const UNTHROTTLED: FlowEvent['type'][] = ['sequence', 'comboHits', 'stockLost'];
+/** Up or down, when it is another rank and not only another rating. The first rank of a season is up. */
+const rankDirection = (p: RankChangePayload | undefined) =>
+	!p?.diff?.rankChanged ? undefined : /^(unranked|pending)?$/i.test(p.before?.rank ?? '') || p.diff.rating > 0 ? ('up' as const) : ('down' as const);
 const COMBO_COOLDOWN_MS = 1000;
 /** How often a text that is kept up to date looks at the game. */
 const LIVE_TEXT_MS = 250;
@@ -293,7 +298,7 @@ export class FlowService {
 		await this.sqlite.initializing;
 		await (this.repo ?? this.sqlite.getRepository(FlowEntity)).delete({ id });
 		this.flows = this.flows.filter((f) => f.id !== id);
-		this.keepAddresses({ id, nodes: [] });
+		this.keepAddresses({ id, nodes: [] }, []);
 		this.keepClocks({ id, enabled: false, nodes: [] });
 		delete this.drafts[id];
 		this.keepDrafts();
@@ -377,6 +382,8 @@ export class FlowService {
 		if (draft && saved) this.drafts[id] = { ...draft, flow: ownFilesOnly(draft.flow, { ...saved, nodes: [...saved.nodes, ...(this.drafts[id]?.flow.nodes ?? [])] }, false) };
 		else delete this.drafts[id];
 		this.keepDrafts();
+		// An address from the moment the card is there, and the one of a card that was only taken off the canvas stays.
+		if (saved) this.keepAddresses(saved, this.drafts[id]?.flow.nodes) && this.messageHandler.sendMessage('FlowAddresses', this.addresses);
 		if (isOpen) return;
 		this.keepDrafts.flush();
 		this.sendDrafts();
@@ -463,28 +470,40 @@ export class FlowService {
 	 *  an AI and the log never hold it, and an imported flow gets its own. */
 	private addresses: Record<string, string> = {};
 
-	private setAddresses(addresses: Record<string, string>) {
-		if (isEqual(addresses, this.addresses)) return;
+	/** Did they change? */
+	private setAddresses(addresses: Record<string, string>): boolean {
+		if (isEqual(addresses, this.addresses)) return false;
 		this.addresses = addresses;
 		new Store().set(ADDRESSES_KEY, addresses);
+		return true;
 	}
 
-	/** Every such card of the flow has an address, and nothing else of it has one. */
-	private keepAddresses({ id, nodes }: Pick<Flow, 'id' | 'nodes'>) {
+	/** Every such card of the flow has an address, also one that isn't saved yet, and nothing else of it has one. */
+	private keepAddresses({ id, nodes }: Pick<Flow, 'id' | 'nodes'>, unsaved: Flow['nodes'] = this.drafts[id]?.flow.nodes ?? []): boolean {
 		const others = Object.entries(this.addresses).filter(([card]) => !card.startsWith(`${id}/`));
-		const own = nodes.filter((n) => n.kind === 'trigger' && n.data.type === 'appCall').map((n) => `${id}/${n.id}`).map((card) => [card, this.addresses[card] ?? newToken()]);
-		this.setAddresses(Object.fromEntries([...others, ...own]));
+		const own = [...nodes, ...unsaved].filter((n) => n.kind === 'trigger' && n.data.type === 'appCall').map((n) => `${id}/${n.id}`).map((card) => [card, this.addresses[card] ?? newToken()]);
+		return this.setAddresses(Object.fromEntries([...others, ...own]));
 	}
+
+	/** "Wait for a call": the card whose next call is shown there, also while its flow is off or not saved. */
+	private waitsFor: { card: string; until: number } | null = null;
 
 	/** The card a token belongs to. Every one is compared, and as hashes, so the time it takes says nothing about them. */
 	calledCard(token: string): CalledCard | null {
 		const hash = (text: string) => createHash('sha256').update(text).digest(), asked = hash(token);
 		const found = Object.entries(this.addresses).filter(([, own]) => timingSafeEqual(hash(own), asked))[0]?.[0];
 		const flow = this.flows.find((f) => f.nodes.some((n) => `${f.id}/${n.id}` === found));
-		if (!found || !flow) return null;
+		const isWaiting = !!found && this.waitsFor?.card === found && Date.now() < this.waitsFor.until;
+		if (!found || (!flow && !isWaiting)) return null;
 		return {
-			isOn: flow.enabled,
+			isOn: !!flow?.enabled || isWaiting,
 			run: (values) => {
+				if (isWaiting) {
+					const [flowId, card] = found.split('/');
+					this.waitsFor = null;
+					this.messageHandler.sendMessage('FlowCalled', { flowId, card, example: calledExample(values), at: new Date().toISOString() });
+				}
+				if (!flow?.enabled) return; // it only showed what it sends
 				this.log.info(`Another app called the flow "${flow.name}"`);
 				const event = { type: 'appCall' as const, card: found.slice(flow.id.length + 1), payload: values, tokens: { ...this.stateTokens(), ...values } };
 				void this.run(flow, this.stepsOf(flow, event), event);
@@ -555,6 +574,11 @@ export class FlowService {
 			this.setAddresses({ ...this.addresses, [card]: newToken() });
 			this.messageHandler.sendMessage('FlowAddresses', this.addresses);
 		});
+		this.clientEmitter.on('FlowWaitForCall', (flowId, cardId, isOn) => {
+			const card = `${flowId}/${cardId}`;
+			if (isOn) this.waitsFor = { card, until: Date.now() + 10 * 60_000 };
+			else if (this.waitsFor?.card === card) this.waitsFor = null;
+		});
 		this.clientEmitter.on('FlowTest', (id, device) => void this.testFlow(id, this.mayAsk(device), !device || !mcpContext.chatService?.isWithout(device, 'obs')));
 		this.clientEmitter.on('FolderChoose', async (current) => {
 			const { filePaths } = await dialog.showOpenDialog(this.mainWindow, { properties: ['openDirectory', 'createDirectory'], defaultPath: current || app.getPath('pictures') });
@@ -601,6 +625,11 @@ export class FlowService {
 			this.handle({ type: 'dolphinConnection', connected, tokens: { connected } });
 		});
 		this.localEmitter.on('ObsReplaySaved', (file) => this.handle({ type: 'obsReplaySaved', payload: { path: file }, tokens: { path: file, fileName: path.basename(file) } }));
+		this.localEmitter.on('ObsChanged', (what) => {
+			if (what.type === 'obsSceneChange') return void this.handle({ ...what, payload: what, tokens: { scene: what.sceneName } });
+			const { type, active, path: file } = what;
+			this.handle({ type, active, payload: { active, path: file ?? null }, tokens: type === 'obsRecord' ? { path: file ?? null, fileName: file ? path.basename(file) : null } : {} });
+		});
 		this.clientEmitter.on('HighlightReelShown', (key, id) => this.storeHighlights.started(key, id));
 		// Highlight Replay elements: a flow list by name (only its replay fields leave Froggi), and the frames
 		// of one window of a .slp by id.
@@ -661,7 +690,24 @@ export class FlowService {
 	}
 
 	// ── Sequences ("A sequence ends") ────────────────────────────────────────────────────────────
-	private sequences = new SequenceTracker((e) => this.onSequence(e));
+	private sequences = new SequenceTracker((e) => this.onSequence(e), undefined, (e) => this.onComboHit(e));
+
+	private onComboHit({ attackerIndex, victimIndex, moves, ...hit }: ComboHit) {
+		if (hit.hits < 2 || !this.listensFor('comboHits')) return;
+		const attacker = this.fighter(attackerIndex), victim = this.fighter(victimIndex), isCurrentPlayer = this.context().currentPlayerSlot === attacker.slot - 1;
+		const tokens = { ...hit, moves: moves.join(', '), lastMove: moves.at(-1) ?? null, player: attacker.slot, playerName: attacker.name, character: attacker.character, victim: victim.slot, victimName: victim.name, victimCharacter: victim.character, isCurrentPlayer };
+		this.handle({ type: 'comboHits', hits: hit.hits, player: attacker.slot % 2 ? 1 : 2, isCurrentPlayer, payload: tokens, tokens });
+	}
+
+	/** Is a flow with this When card on? */
+	private listensFor = (...types: FlowTrigger['type'][]) => this.flows.some((f) => f.enabled && f.nodes.some((n) => n.kind === 'trigger' && types.includes(n.data.type)));
+
+	/** A player of this game by the port: the slot (1 to 4), name and character. */
+	private fighter(index: number) {
+		const slots = (this.storePlayers.getCurrentPlayers() ?? []).slice(0, 4), at = slots.findIndex((p) => p?.playerIndex === index), p = slots[at];
+		const character = this.storeLiveStats.getGameSettings()?.players?.find((s) => s?.playerIndex === index)?.characterId;
+		return { slot: at + 1 || index + 1, name: p?.displayName || p?.connectCode || `Port ${index + 1}`, character: character != null ? (CHARACTER_NAMES_BY_ID[character] ?? null) : null };
+	}
 
 	private onSequence(e: SequenceEvent) {
 		const tokens = this.sequenceTokens(e);
@@ -673,14 +719,8 @@ export class FlowService {
 	sequenceTokens(e: SequenceEvent): FlowTokens {
 		const settings = this.storeLiveStats.getGameSettings();
 		const slots = (this.storePlayers.getCurrentPlayers() ?? []).slice(0, 4);
-		const slotOf = (index: number) => slots.findIndex((p) => p?.playerIndex === index);
-		const who = (index: number) => {
-			const p = slots[slotOf(index)];
-			const character = settings?.players?.find((s) => s?.playerIndex === index)?.characterId;
-			return { slot: slotOf(index) + 1 || index + 1, name: p?.displayName || p?.connectCode || `Port ${index + 1}`, character: character != null ? (CHARACTER_NAMES_BY_ID[character] ?? null) : null };
-		};
-		const attacker = who(e.attackerIndex);
-		const victim = who(e.victimIndex);
+		const attacker = this.fighter(e.attackerIndex);
+		const victim = this.fighter(e.victimIndex);
 		const side = (attacker.slot - 1) % 2; // slots 1 + 3 = Player 1's side
 		const score = this.storeGames.getGameScore() ?? [], match = this.storeLiveStats.getMatch();
 		const fightSnap = this.storeLiveStats.fightStats.snapshot();
@@ -762,7 +802,7 @@ export class FlowService {
 				const settings = this.storeLiveStats.getShownSettings();
 				this.prevStocks = [];
 				// Sequence detection only runs while an enabled flow listens for it.
-				if (settings && this.flows.some((f) => f.enabled && f.nodes.some((n) => n.kind === 'trigger' && n.data.type === 'sequence'))) this.sequences.start(settings);
+				if (settings && this.listensFor('sequence', 'comboHits')) this.sequences.start(settings);
 				else this.sequences.stop();
 				return void this.handle({ type: 'gameStart', payload, tokens: { ...gameStartTokens(this.gameStateObject()), stage: (payload as GameStartPayload)?.stage?.name ?? null, mode: (payload as GameStartPayload)?.mode ?? null, newSet: !!(settings as GameStartTypeExtended | undefined)?.isNewSet } });
 			}
@@ -770,7 +810,7 @@ export class FlowService {
 				this.sequences.stop();
 				return void this.handle({ type: 'gameEnd', payload, tokens: this.gameEndTokens(payload as GameEndPayload) });
 			case WebhookEvent.RankChange:
-				return void this.handle({ type: 'rankChange', payload, tokens: this.rankTokens(payload as RankChangePayload) });
+				return void this.handle({ type: 'rankChange', direction: rankDirection(payload as RankChangePayload), payload, tokens: this.rankTokens(payload as RankChangePayload) });
 			case WebhookEvent.PercentChange: {
 				const p = payload as PlayerStatChangePayload;
 				[p?.p1, p?.p2, p?.p3, p?.p4].forEach((diff, i) => {
@@ -870,9 +910,9 @@ export class FlowService {
 			if (!steps.length) continue;
 			// Per flow AND trigger type: throttles bursts (damage) without dropping a different trigger
 			// of the same flow (e.g. the Scene switching flow's game end right after a scene change).
-			// Sequences and lost stocks are never throttled (two KOs can come in the same frame).
+			// Combos, punishes and lost stocks are never throttled (two KOs can come in the same frame).
 			const runKey = `${flow.id}:${event.type}`;
-			if (event.type !== 'sequence' && event.type !== 'stockLost' && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
+			if (!UNTHROTTLED.includes(event.type) && Date.now() - (this.lastRun.get(runKey) ?? 0) < FLOW_COOLDOWN_MS) continue;
 			this.lastRun.set(runKey, Date.now());
 			ran = true;
 			void this.run(flow, steps, event);

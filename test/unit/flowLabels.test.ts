@@ -55,7 +55,7 @@ describe('plain names for the values of flows', () => {
 		expect(['damage', 'clips', 'clips.count', 'clips.1.score', 'clips[0].score', 'clips[-1].score', 'clips[-2].id', 'clips[i].seconds', 'clips.last.file'].map((k) => keyLabel(k, ['damageTaken'], own))).toEqual([
 			'damage', 'clips', 'How many in clips', 'Number 1 in clips: score', 'Number 1 in clips: score', 'Last in clips: score', 'Number 2 from the end of clips: id', 'clips at i: seconds', 'Last in clips: file',
 		]);
-		expect(['item.score', 'item.added', 'secret.homey', 'playrName', 'state.players.1.percnt', 'state'].map((k) => keyLabel(k))).toEqual(['Item score', 'When it was added', 'homey', 'playrName', 'state.players.1.percnt', 'state']);
+		expect(['item.score', 'item.added', 'secret.homey', 'playrName', 'state.players.1.percnt', 'state'].map((k) => keyLabel(k))).toEqual(['Item score', 'When it was added', 'homey', 'playrName', 'state.players.1.percnt', 'Everything']);
 	});
 
 	it('what people read about a value is one short sentence without code', () => {
@@ -73,7 +73,7 @@ describe('plain names for the values of flows', () => {
 		const groups = stateValues(SAMPLE_GAME_STATE);
 		const rows = (list: ValueGroup[]): string[] => list.flatMap((g) => [...g.rows.map((r) => r.key), ...rows(g.groups)]);
 		expect(rows(groups).sort()).toEqual(Object.keys(state).sort());
-		expect(groups.map((g) => g.name)).toEqual(['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS', 'Ready-made']);
+		expect(groups.map((g) => g.name)).toEqual(['Player 1', 'Player 2', 'Doubles', 'Game', 'Set', 'Stage striking', 'Bingo and Iron Man', 'start.gg', 'Last game', 'Date and time', 'Froggi and OBS', 'My stats']);
 		expect(groups.slice(0, 2).map((g) => g.hint)).toEqual(['Nova', 'Kite']);
 		expect(groups[0].rows.slice(0, 4).map((r) => [r.name, r.label])).toEqual([['Name', 'Player 1 name'], ['Character', 'Player 1 character'], ['Percent', 'Player 1 percent'], ['Stocks left', 'Player 1 stocks left']]);
 		// A game with other players than the example: what is empty now is there too.
@@ -143,7 +143,7 @@ describe('plain names for the values of flows', () => {
 			say('action', { type: 'obsVolume', inputName: 'Music', volume: 0.5 }),
 		]).toEqual([
 			'If Did it kill is yes', 'If Player 1 percent ≥ 100', "If Players' link is not empty", 'If … > …', 'Your stocks = 1', 'Any player takes damage', 'POST discord_alerts', 'POST homey.example.com', 'POST …', 'clips: sort by Item score, highest first',
-			"Any player's punish ends", "Player 1's percent ≥ 100", 'Scene changes to In game', 'Set Froggi scene to Post set', 'Set volume of "Music" to 50%',
+			"Any player's punish ends", "Player 1's percent ≥ 100", 'Froggi scene changes to In game', 'Set Froggi scene to Post set', 'Set volume of "Music" to 50%',
 		]);
 	});
 

@@ -131,7 +131,7 @@ describe('flows with secrets', () => {
 	it('only a web request can use one, and it is no unknown key there', () => {
 		expect(validateFlow(flowOf({ url: '{{secret.homey}}', bearerToken: '{{secret.other}}' }))).toEqual([]);
 		const problems = (data: FlowAction) => validateFlow({ ...flowOf({}), nodes: [flowOf({}).nodes[0], { id: 'a', kind: 'action', position: { x: 0, y: 0 }, data }] });
-		expect(problems({ type: 'log', message: 'It is {{secret.homey}}' })).toEqual(['Secrets only work in "Send a web request"']);
+		expect(problems({ type: 'log', message: 'It is {{secret.homey}}' })).toEqual(['Secrets only work in "Web request"']);
 		expect(problems({ type: 'calculate', key: 'secret', formula: '1' }).join()).toContain('"secret" is taken');
 	});
 

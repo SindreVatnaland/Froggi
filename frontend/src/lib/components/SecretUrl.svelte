@@ -4,10 +4,12 @@
 		value: string;
 		/** Hidden whatever address it is: a part of it is secret. */
 		always?: boolean;
+		/** What stands there instead. */
+		hidden?: string;
 		class?: string;
 	}
 
-	let { value, always = false, class: _class = '' }: Props = $props();
+	let { value, always = false, hidden = 'Hidden, click to show', class: _class = '' }: Props = $props();
 
 	let shown = $state(false);
 	let secret = $derived(always || /\.ts\.net\b|ngrok(-free)?\.(app|io|dev)\b/i.test(value ?? ""));
@@ -15,7 +17,7 @@
 
 {#if secret}
 	<!-- data-secret: painted over in pictures an AI takes of Froggi's window (services/mcp/windowPicture.ts) -->
-	<button type="button" class="link {_class}" data-secret={shown || undefined} onclick={(e) => { e.stopPropagation(); shown = !shown; }}>{shown ? value : 'Hidden, click to show'}</button>
+	<button type="button" class="link {_class}" data-secret={shown || undefined} aria-label={shown ? undefined : 'Hidden, click to show'} onclick={(e) => { e.stopPropagation(); shown = !shown; }}>{shown ? value : hidden}</button>
 {:else}
 	<span class={_class} data-secret>{value}</span>
 {/if}

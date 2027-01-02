@@ -54,8 +54,8 @@ describe('the AI asks for a new feature', () => {
 	it('knows what is worth asking for, by names that are there', async () => {
 		const [{ description }] = (await (await froggi()).ai.listTools()).tools;
 		expect(description).toMatch(/Worth asking for: [\s\S]*start\.gg or the Tournament dashboard[\s\S]*Bingo[\s\S]*Not needed: a feature for one other app \(Discord/);
-		const { ACTIONS } = require('../../frontend/src/lib/components/flows/flowOptions');
-		expect(ACTIONS.map(({ label }: { label: string }) => label)).toContain(description!.match(/A flow's "([^"]+)"/)![1]);
+		const { THEN } = require('../../frontend/src/lib/components/flows/flowOptions');
+		expect(THEN.map(({ name }: { name: string }) => name)).toContain(description!.match(/A flow's "([^"]+)"/)![1]);
 		const { minigamesTopics } = require('../../frontend/src/lib/content/topics/minigames');
 		const { CHALLENGE_DEFINITIONS } = require('../../frontend/src/lib/models/constants/bingoChallenges');
 		const [{ text: all }] = minigamesTopics.find(({ id }: { id: string }) => id === description!.match(/explain_topic ([\w-]+)/)![1]).blocks;

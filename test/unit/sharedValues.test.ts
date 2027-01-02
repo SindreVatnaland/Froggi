@@ -73,7 +73,7 @@ describe('the values all flows share', () => {
 		const tokens = sharedTokens({ me: { ...NOBODY, peakRating: 1723.8 }, own: { Goal: 1800, Mål: 'Topp 8', Sponsor: null } });
 		const shown = (text: string) => withoutBraces(fillTemplate(text, tokens, ''));
 		expect(['Peak: {{state.me.peakRating}}', '{{shared.goal}} / {{shared.Mål}}', '{{shared.gone}}{{shared.Sponsor}}{{state.me.rating}}', 'By {{shared.Sponsor ?? nobody}}', 'Best of {5}', 'A{{No such name}}{{shared.Season wins}}{{secret.homey}}{{}} B'].map(shown)).toEqual(['Peak: 1723.8', '1800 / Topp 8', '', 'By nobody', 'Best of {5}', 'A B']);
-		expect(keyWords('Peak: {{state.me.peakRating}}, {{shared.Season_wins}}')).toBe('Peak: Your peak rating, Season wins');
+		expect(keyWords('Peak: {{state.me.peakRating}}, {{shared.Season_wins}}')).toBe('Peak: My peak rating, Season wins');
 		expect(readyMade(NOBODY).rows).toHaveLength(Object.keys(NOBODY).length);
 	});
 });
@@ -183,11 +183,11 @@ it('the AI lists, adds, corrects and deletes them, but never a password', async 
 	rank({ current: ranked(1651.4) });
 	const says = async (name: string, args: object = {}) => (await tools[name](args)).content[0].text;
 	expect(JSON.parse(await says('set_value', { name: 'Season wins', value: '12' }))).toEqual({ name: 'Season wins', use: '{{shared.Season_wins}}', value: 12 });
-	expect(JSON.parse(await says('set_value', { name: 'Peak rating', value: 1950 }))).toEqual({ name: 'Your peak rating', value: 1950 });
+	expect(JSON.parse(await says('set_value', { name: 'Peak rating', value: 1950 }))).toEqual({ name: 'My peak rating', value: 1950 });
 	expect((await tools.set_value({ name: 'Homey token', value: 'abc' })).isError).toBe(true);
 	const { yours, readyMade } = JSON.parse(await says('list_values'));
 	expect(yours).toEqual([{ name: 'Season wins', use: '{{shared.Season_wins}}', value: 12 }]);
-	expect(readyMade).toContainEqual({ name: 'Your peak rating', use: '{{state.me.peakRating}}', value: 1950 });
+	expect(readyMade).toContainEqual({ name: 'My peak rating', use: '{{state.me.peakRating}}', value: 1950 });
 	expect(JSON.parse(await says('set_value', { name: 'season wins', value: null }))).toEqual({ deleted: 'season wins' });
 	expect([(await tools.set_value({ name: 'season wins', value: null })).isError, values.own]).toEqual([true, {}]);
 });

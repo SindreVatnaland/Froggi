@@ -1,4 +1,4 @@
-import { ComboComputer, ConversionComputer, moves } from '@slippi/slippi-js';
+import { ComboComputer, ConversionComputer, moves as movesOf } from '@slippi/slippi-js';
 import type { ComboType as SlpComboType, FrameEntryType as SlpFrameEntryType, GameStartType as SlpGameStartType } from '@slippi/slippi-js';
 import type { ComboType, ConversionType, FrameEntryType, GameStartType, PreFrameUpdateType } from '../../frontend/src/lib/models/types/slippiTypes';
 import { nulled, unnulled } from '../../frontend/src/lib/models/types/slippiTypes';
@@ -78,6 +78,16 @@ export interface SequenceEvent {
 	victimInputsPerSecond: number;
 }
 
+/** One more hit in a combo that is still going. */
+export interface ComboHit {
+	attackerIndex: number;
+	victimIndex: number;
+	hits: number;
+	damage: number;
+	percent: number;
+	moves: string[];
+}
+
 const MULTI_KILL_MS = 5000;
 
 type Computer = ConversionComputer | ComboComputer;
@@ -104,10 +114,15 @@ export class SequenceTracker {
 	private times = new Map<number, number>();
 	private kills: { team: number; victim: number; at: number }[] = [];
 	private latestFrame = 0;
+	/** The combos that are still going, with the hits that were told. */
+	private open = new Map<SlpComboType, number>();
+	private combos: ComboComputer | undefined;
+	private seenCombos = 0;
 
 	constructor(
 		private onSequence: (e: SequenceEvent) => void,
 		private now = () => Date.now(),
+		private onHit?: (e: ComboHit) => void,
 	) {}
 
 	start(settings: GameStartType) {
@@ -119,7 +134,9 @@ export class SequenceTracker {
 		this.previous = null;
 		this.counted = -Infinity;
 		const conversions = new ConversionComputer();
-		const combos = new ComboComputer();
+		const combos = (this.combos = new ComboComputer());
+		this.open.clear();
+		this.seenCombos = 0;
 		// The event carries the LAST sequence in the list, which can be another player's when two overlap —
 		// so report every one that has ended since.
 		// slippi-js objects: reported by identity, converted to Froggi's shape (null for missing) when reported.
@@ -163,6 +180,29 @@ export class SequenceTracker {
 		this.times.set(frame.frame, this.now());
 		this.latestFrame = frame.frame;
 		this.compute(unnulled<SlpFrameEntryType>(frame));
+		if (this.onHit) this.hits();
+	}
+
+	/** Every new hit of a combo, one by one: a card that waits for the third must not miss it. */
+	private hits() {
+		const all = this.combos?.fetch() ?? [];
+		for (; this.seenCombos < all.length; this.seenCombos++) this.open.set(all[this.seenCombos], 0);
+		for (const [combo, told] of this.open) {
+			const { lastHitBy: attacker, playerIndex: victim } = combo;
+			if (combo.endFrame != null) this.open.delete(combo);
+			if (attacker == null) continue;
+			const moves = this.ownHits(combo.moves, attacker, victim);
+			for (let n = told + 1; n <= moves.length; n++) {
+				const some = moves.slice(0, n);
+				this.onHit!({ attackerIndex: attacker, victimIndex: victim, hits: n, damage: Math.round(some.reduce((sum, m) => sum + m.damage, 0)), percent: Math.round(combo.currentPercent), moves: some.map((m) => movesOf.getMoveShortName(m.moveId)) });
+			}
+			if (this.open.has(combo)) this.open.set(combo, Math.max(told, moves.length));
+		}
+	}
+
+	/** Doubles: only the attacker's own hits (a teammate's hits on the same victim are their sequence). */
+	private ownHits<M extends { frame: number }>(moves: M[], attacker: number, victim: number): M[] {
+		return (this.settings?.players?.length ?? 0) > 2 ? moves.filter((m) => this.creditedTo(attacker, victim, m.frame)) : moves;
 	}
 
 	/** Every pair, now and one frame ago. The last frame that came stands in for a lost one; who is out is in none, and their pairs wait. */
@@ -216,8 +256,7 @@ export class SequenceTracker {
 		if (!combo || combo.lastHitBy == null) return;
 		const attacker = combo.lastHitBy;
 		const doubles = (this.settings?.players?.length ?? 0) > 2;
-		// Doubles: only the attacker's own hits (a teammate's hits on the same victim are their sequence).
-		const hits = doubles ? combo.moves.filter((m) => this.creditedTo(attacker, combo.playerIndex, m.frame)) : combo.moves;
+		const hits = this.ownHits(combo.moves, attacker, combo.playerIndex);
 		if (!hits.length) return;
 		const didKill = combo.didKill && (!doubles || combo.endFrame == null || this.creditedTo(attacker, combo.playerIndex, combo.endFrame - 3));
 		const startFrame = hits[0].frame;
@@ -260,7 +299,7 @@ export class SequenceTracker {
 			endPercent: Math.round(combo.endPercent ?? combo.currentPercent),
 			didKill,
 			openingType: kind === 'punish' ? (combo as ConversionType).openingType : '',
-			moves: hits.map((m) => moves.getMoveShortName(m.moveId)),
+			moves: hits.map((m) => movesOf.getMoveShortName(m.moveId)),
 			offstage,
 			before,
 			after,

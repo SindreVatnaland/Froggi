@@ -1,7 +1,7 @@
 import path from 'path';
 import { SlippiGame } from '@slippi/slippi-js/node';
 import type { FrameEntryType } from '../../frontend/src/lib/models/types/slippiTypes';
-import { SequenceTracker, type SequenceEvent } from '../../electron/utils/sequenceTracker';
+import { SequenceTracker, type ComboHit, type SequenceEvent } from '../../electron/utils/sequenceTracker';
 import { nulled } from '../../frontend/src/lib/models/types/slippiTypes';
 
 /** Play a replay frame by frame through the tracker, as Froggi does live: every frame, or only those that arrive. */
@@ -9,15 +9,15 @@ const play = (file: string, arrives: (frame: number) => boolean = () => true) =>
 	const game = new SlippiGame(path.join(__dirname, '../sample-games', file));
 	const frames = nulled(game.getFrames());
 	let clock = 0;
-	const events: SequenceEvent[] = [];
-	const tracker = new SequenceTracker((e) => events.push(e), () => clock);
+	const events: SequenceEvent[] = [], hits: ComboHit[] = [];
+	const tracker = new SequenceTracker((e) => events.push(e), () => clock, (e) => hits.push(e));
 	tracker.start(nulled(game.getSettings())!);
 	const numbers = Object.keys(frames).map(Number).sort((a, b) => a - b);
 	for (const n of numbers.filter(arrives)) {
 		clock = 1_000_000 + (n * 1000) / 60;
 		tracker.frame(frames[n] as FrameEntryType);
 	}
-	return { game, events, frames, numbers };
+	return { game, events, hits, frames, numbers };
 };
 
 describe('live sequences', () => {
@@ -37,6 +37,15 @@ describe('live sequences', () => {
 		const kill = punishes.find((e) => e.didKill)!;
 		expect(kill.after[kill.victimIndex].stocks).toBe(kill.before[kill.victimIndex].stocks - 1);
 		expect(events.some((e) => e.kind === 'combo')).toBe(true);
+	});
+
+	it('says every hit of a combo while it goes on, once', () => {
+		for (const file of ['direct-set-1/Replay 1 [W].slp', 'direct-doubles-set-1/Replay 1 [W].slp']) {
+			const { events, hits } = play(file), combos = events.filter((e) => e.kind === 'combo');
+			for (const n of [2, 3, 4]) expect([file, n, hits.filter((h) => h.hits === n).length]).toEqual([file, n, combos.filter((e) => e.hits >= n).length]);
+			expect(hits.filter((h) => h.hits === 3).length).toBeGreaterThan(0);
+			for (const h of hits) expect([h.moves.length, h.attackerIndex === h.victimIndex]).toEqual([h.hits, false]);
+		}
 	});
 
 	it('goes on after a frame that never came, and in a game Froggi came into', () => {

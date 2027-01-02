@@ -12,12 +12,13 @@
 	import { aiChangeWords, flowText as snap, mergeFlow, sameCard, withoutAi, type AiChange } from '$lib/utils/flowDraft';
 	import { workAbout } from '$lib/utils/chatText';
 	import { TypedSecrets, ownSites, type WebRequest } from '$lib/utils/secrets';
-	import { hideFlow, keyOrigins, keysBefore, listFields, prettifyTemplate, storedRequests, triggersBefore, validateFlow, webRequests } from '$lib/utils/flowEngine';
-	import { ACTIONS, CONDITIONS, describe, TRIGGERS } from '$lib/components/flows/flowOptions';
+	import { hideFlow, keysBefore, listFields, prettifyTemplate, storedRequests, validateFlow, valuesByCard, webRequests } from '$lib/utils/flowEngine';
+	import { AND, cardName, describe, THEN, WHEN } from '$lib/components/flows/flowOptions';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
+	import ValueHint from '$lib/components/flows/ValueHint.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
 	import { flowNames, keyHtml, keyWords, wholeFlow } from '$lib/components/flows/keyText';
 	import { waitingRow } from '$lib/utils/waitingRow';
@@ -140,7 +141,7 @@
 	const addNode = (kind: FlowNode['kind']) => {
 		const from = kind === 'condition' || kind === 'action' ? $nodes.find((n) => n.id === selectedId && (n.data.node as FlowNode).kind !== 'note') ?? ($nodes.length === 1 ? $nodes[0] : undefined) : undefined;
 		const id = `${kind}-${Date.now().toString(36)}`;
-		const data = kind === 'note' ? { type: 'note', text: '' } : kind === 'trigger' ? TRIGGERS[0].make() : kind === 'condition' ? CONDITIONS[0].make() : ACTIONS[0].make();
+		const data = kind === 'note' ? { type: 'note', text: '' } : kind === 'trigger' ? WHEN[1].events[0].make() : kind === 'condition' ? AND[0].events[0].make() : THEN[1].events[0].make();
 		// New When cards go below the lowest card on the left.
 		const position =
 			kind === 'trigger'
@@ -179,6 +180,9 @@
 	// What each card calls its values: new when a card or a line changed, not while one is dragged.
 	const names = writable(flowNames({ nodes: [], edges: [] }));
 	setContext('flowNames', names);
+	/** The cards of the value somebody points at. */
+	const lit = writable<string[]>([]);
+	setContext('flowLit', lit);
 	let named = '';
 	function nameValues(f: Flow) {
 		const now = JSON.stringify([f.nodes, f.edges], (key, value) => (key === 'position' ? undefined : value));
@@ -383,9 +387,8 @@
 						<FlowNodeConfig
 							node={selected}
 							names={$names(selectedId)}
-							triggers={triggersBefore(draft, selectedId)}
 							available={keysBefore(draft, selectedId)}
-							origins={keyOrigins(draft, selectedId)}
+							groups={valuesByCard(draft, selectedId)}
 							listItemFields={(list) => listFields(draft!, list)}
 							allow={() => allowOwn(draft)}
 							canRemove={selected.kind !== 'trigger' || triggerCount > 1}
@@ -405,7 +408,7 @@
 				{#if failed.length}
 					<div class="lines">
 						{#each failed as f}
-							<p class="line result"><span class="dot dot-danger"></span><span><b>{ACTIONS.find((a) => a.type === f.action)?.label ?? f.action} failed</b> {@html keyHtml(f.message, wholeFlow(draft))}</span></p>
+							<p class="line result"><span class="dot dot-danger"></span><span><b>{cardName('action', { type: f.action })} failed</b> {@html keyHtml(f.message, wholeFlow(draft))}</span></p>
 						{/each}
 					</div>
 				{/if}
@@ -414,7 +417,7 @@
 					<div class="lines">
 						<p class="heading">Test result</p>
 						{#each testResult.results as r}
-							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}"></span><span><b>{ACTIONS.find((a) => a.type === r.action)?.label ?? r.action}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
+							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}"></span><span><b>{cardName('action', { type: r.action })}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
 						{:else}
 							<p class="note">Nothing ran.</p>
 						{/each}
@@ -425,6 +428,7 @@
 	{/if}
 </Page>
 
+<ValueHint namesOf={(card) => (card ? $names(card) : wholeFlow(draft))} selected={selectedId} onlit={(cards) => lit.set(cards)} />
 <ConfirmModal bind:open={discardOpen} yes="Discard" onconfirm={() => load(stored)}>Discard your unsaved changes to "{stored?.name}"?</ConfirmModal>
 <ConfirmModal bind:open={asksToLeave} onconfirm={leave}>Leave without saving "{flow?.name}"?</ConfirmModal>
 

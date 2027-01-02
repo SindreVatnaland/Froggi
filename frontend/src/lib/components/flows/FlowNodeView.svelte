@@ -20,6 +20,9 @@
 	/** The cards an AI changed that aren't saved yet: 'New' or 'Changed', by id. */
 	const marks = getContext<Readable<Record<string, string>>>('flowMarks');
 	let mark = $derived($marks[data.node.id]);
+	let color = $derived($names(data.node.id).color);
+	/** Somebody points at a value of this card. */
+	const lit = getContext<Readable<string[]>>('flowLit');
 
 	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
 	let isTimer = $derived(data.node.kind === 'action' && data.node.data.type === 'timer');
@@ -30,11 +33,11 @@
 </script>
 
 <!-- Timer cards look different: the cards after them run later. -->
-<div class="flow-node flow-node--{data.node.kind}" class:flow-node--timer={isTimer} class:flow-node--selected={selected}>
+<div class="flow-node flow-node--{data.node.kind}" class:flow-node--timer={isTimer} class:flow-node--selected={selected} class:lit={$lit.includes(data.node.id)} style:--from={color && `var(--card-${color})`}>
 	{#if data.node.kind !== 'trigger' && data.node.kind !== 'note'}
 		<Handle type="target" position={Position.Left} />
 	{/if}
-	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}{#if mark}<span class="tag tag-warning">{mark}</span>{/if}</span>
+	<span class="head">{isTimer ? 'Timer' : HEAD[data.node.kind]}{#if mark}<span class="tag tag-warning">{mark}</span>{/if}{#if color}<span class="from ml-auto"></span>{/if}</span>
 	<span class="text">{@html keyHtml(describe(data.node, (id) => $overlays[id]?.title, $names(data.node.id)), $names(data.node.id))}</span>
 	{#if data.node.kind !== 'note'}
 		<Handle type="source" position={Position.Right} />
@@ -67,6 +70,7 @@
 		font-size: 0.8125rem;
 	}
 	.flow-node--selected { outline: 2px solid var(--secondary-color); }
+	.lit { outline: 4px solid var(--from); }
 	/* One colour for each kind of card, only on its edge. */
 	.flow-node--trigger { --kind: #60a5fa; }
 	.flow-node--condition { --kind: #facc15; }

@@ -12,74 +12,6 @@ import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
 import { isShared, sharedName } from '../../utils/sharedValues';
 import type { KeyNames } from './keyText';
 
-/** Labels + defaults for the flow editor (the AI assistant gets the same schema from the MCP tools). */
-export const TRIGGERS: { type: FlowTrigger['type']; group: string; label: string; when: string; make: () => FlowTrigger }[] = [
-	{ type: 'sceneChange', group: 'Froggi', label: 'Scene changes', when: 'the scene changes', make: () => ({ type: 'sceneChange', scene: LiveStatsScene.InGame }) },
-	{ type: 'controllerCombo', group: 'Controller', label: 'Buttons held on a controller', when: 'buttons are held', make: () => ({ type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true } }) },
-	{ type: 'gameStart', group: 'Game', label: 'Game starts', when: 'a game starts', make: () => ({ type: 'gameStart' }) },
-	{ type: 'gameEnd', group: 'Game', label: 'Game ends', when: 'a game ends', make: () => ({ type: 'gameEnd' }) },
-	{ type: 'damageTaken', group: 'Game', label: 'A player takes damage', when: 'a player takes damage', make: () => ({ type: 'damageTaken', player: 'any', minDamage: 0 }) },
-	{ type: 'stockLost', group: 'Game', label: 'A player loses a stock', when: 'a player loses a stock', make: () => ({ type: 'stockLost', player: 'any' }) },
-	{ type: 'sequence', group: 'Game', label: 'A punish or combo ends', when: 'a punish or combo ends', make: () => ({ type: 'sequence', kind: 'punish', player: 'any' }) },
-	{ type: 'rankChange', group: 'Game', label: 'Rank changes', when: 'a rank changes', make: () => ({ type: 'rankChange' }) },
-	{ type: 'setStart', group: 'Froggi', label: 'A set starts', when: 'a set starts', make: () => ({ type: 'setStart' }) },
-	{ type: 'setEnd', group: 'Froggi', label: 'A set is over', when: 'a set is over', make: () => ({ type: 'setEnd' }) },
-	{ type: 'resultConfirmed', group: 'Froggi', label: 'start.gg has the result', when: 'start.gg has the result', make: () => ({ type: 'resultConfirmed' }) },
-	{ type: 'obsReplaySaved', group: 'OBS', label: 'OBS saved a replay', when: 'OBS saved a replay', make: () => ({ type: 'obsReplaySaved' }) },
-	{ type: 'strikeAction', group: 'Froggi', label: 'Stage striking', when: 'something happens in stage striking', make: () => ({ type: 'strikeAction', event: 'any' }) },
-	{ type: 'dolphinConnection', group: 'Froggi', label: 'Dolphin connects or disconnects', when: 'Dolphin connects or disconnects', make: () => ({ type: 'dolphinConnection', connected: true }) },
-	{ type: 'appCall', group: 'Other apps', label: 'Another app calls', when: 'another app calls', make: () => ({ type: 'appCall', example: SENT_EXAMPLE }) },
-	{ type: 'every', group: 'Time', label: 'Every … minutes', when: 'the minutes are over', make: () => ({ type: 'every', minutes: 2 }) },
-];
-
-export const CONDITIONS: { type: FlowCondition['type']; group: string; label: string; make: () => FlowCondition }[] = [
-	{ type: 'gameFormat', group: 'Game state', label: 'Game format is', make: () => ({ type: 'gameFormat', format: 'singles' }) },
-	{ type: 'gameMode', group: 'Game state', label: 'Game mode is', make: () => ({ type: 'gameMode', modes: ['local'] }) },
-	{ type: 'scene', group: 'Froggi', label: 'Scene is', make: () => ({ type: 'scene', scene: LiveStatsScene.InGame }) },
-	{ type: 'playerStocks', group: 'Game state', label: 'Player stocks', make: () => ({ type: 'playerStocks', player: 'current', compare: '<=', value: 1 }) },
-	{ type: 'playerPercent', group: 'Game state', label: 'Player percent', make: () => ({ type: 'playerPercent', player: 'current', compare: '>=', value: 100 }) },
-	{ type: 'strikePhase', group: 'Froggi', label: 'Stage striking phase is', make: () => ({ type: 'strikePhase', phase: 'stageBan' }) },
-	{ type: 'obsScene', group: 'OBS', label: 'OBS scene is', make: () => ({ type: 'obsScene', sceneName: '' }) },
-	{ type: 'obsReplayBuffer', group: 'OBS', label: 'OBS replay buffer is', make: () => ({ type: 'obsReplayBuffer', active: true }) },
-	{ type: 'compare', group: 'Compare', label: 'Compare values', make: () => ({ type: 'compare', left: '{{state.players.1.percent}}', op: '>=', right: '100' }) },
-];
-
-export const ACTIONS: { type: FlowAction['type']; group: string; label: string; make: () => FlowAction }[] = [
-	{ type: 'httpPost', group: 'Send', label: 'Send a web request', make: () => ({ type: 'httpPost', method: 'POST', url: 'https://', body: 'trigger' }) },
-
-	{ type: 'askAi', group: 'AI', label: 'Ask AI', make: () => ({ type: 'askAi', question: '', fields: [{ name: 'answer', kind: 'text' }], perHour: ASKS_AN_HOUR }) },
-	{ type: 'obsScene', group: 'OBS', label: 'OBS: switch scene', make: () => ({ type: 'obsScene', sceneName: '' }) },
-	{ type: 'obsToggleSource', group: 'OBS', label: 'OBS: show or hide a source', make: () => ({ type: 'obsToggleSource', sourceName: '' }) },
-	{ type: 'obsVolume', group: 'OBS', label: 'OBS: set volume', make: () => ({ type: 'obsVolume', inputName: '', volume: 1 }) },
-	{ type: 'obsSaveReplay', group: 'OBS', label: 'OBS: save replay', make: () => ({ type: 'obsSaveReplay' }) },
-	{ type: 'obsStartRecording', group: 'OBS', label: 'OBS: start recording', make: () => ({ type: 'obsStartRecording' }) },
-	{ type: 'obsStopRecording', group: 'OBS', label: 'OBS: stop recording', make: () => ({ type: 'obsStopRecording', fileName: '' }) },
-	{ type: 'obsPicture', group: 'OBS', label: 'OBS: take a picture', make: () => ({ type: 'obsPicture', source: '' }) },
-	{ type: 'obsReplayBufferSettings', group: 'OBS', label: 'OBS: replay buffer settings', make: () => ({ type: 'obsReplayBufferSettings', seconds: 30, format: 'hybrid_mp4' }) },
-	{ type: 'calculate', group: 'Math', label: 'Calculate', make: () => ({ type: 'calculate', key: 'total', formula: '{{damage}} * 2' }) },
-	{ type: 'list', group: 'Math', label: 'List', make: () => ({ type: 'list', key: 'gameList', op: 'add', fields: [{ name: 'score', value: '{{total}}' }] }) },
-	{ type: 'clearValues', group: 'Math', label: 'Clear values', make: () => ({ type: 'clearValues', keys: '' }) },
-	{ type: 'setHighlightVideo', group: 'Media', label: 'Set media', make: () => ({ type: 'setHighlightVideo', key: 'game', path: '{{file}}', start: '', end: '' }) },
-	{ type: 'setText', group: 'Media', label: 'Set text', make: () => ({ type: 'setText', key: 'title', text: '{{state.players.1.name}} vs {{state.players.2.name}}' }) },
-	{ type: 'setVideoVolume', group: 'Media', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
-	{ type: 'saveHighlight', group: 'Highlights', label: 'Save highlight', make: () => ({ type: 'saveHighlight', score: '{{damage}}', from: '{{startFrame}} - 150', to: '{{endFrame}} + 60', file: '' }) },
-	{ type: 'cleanUpClips', group: 'Highlights', label: 'Clean up clips', make: () => ({ type: 'cleanUpClips', days: 1 }) },
-	{ type: 'setScene', group: 'Froggi', label: 'Set Froggi scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) },
-	{ type: 'overlayPicture', group: 'Froggi', label: 'Take a picture of an overlay', make: () => ({ type: 'overlayPicture', overlay: '' }) },
-	{ type: 'lookUp', group: 'Froggi', label: 'Look up in my games', make: () => ({ type: 'lookUp', ...versus('Falco') }) },
-	{ type: 'timer', group: 'Timer', label: 'Timer', make: () => ({ type: 'timer', key: 'timer', seconds: 10 }) },
-	{ type: 'cancelTimer', group: 'Timer', label: 'Cancel timer', make: () => ({ type: 'cancelTimer', key: 'timer' }) },
-	{ type: 'notify', group: 'Debug', label: 'Show a message in Froggi', make: () => ({ type: 'notify', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
-	{ type: 'log', group: 'Debug', label: 'Write to the log', make: () => ({ type: 'log', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
-];
-
-export const COMPARE_OPS: { value: string; label: string }[] = [
-	{ value: '==', label: 'is' }, { value: '!=', label: 'is not' }, { value: '>', label: 'is more than' }, { value: '>=', label: 'is at least' },
-	{ value: '<', label: 'is less than' }, { value: '<=', label: 'is at most' }, { value: 'contains', label: 'contains' },
-];
-export const NUMBER_OPS = [{ value: '<=', label: 'At most' }, { value: '>=', label: 'At least' }, { value: '==', label: 'Exactly' }];
-export const SCENES = Object.values(LiveStatsScene);
-export { SCENE_LABEL };
 /** Events of the "Stage striking" trigger (a player's choice on their phone). */
 export const STRIKE_EVENTS: { value: string; label: string }[] = [
 	{ value: 'any', label: 'Any player choice' },
@@ -93,6 +25,159 @@ export const STRIKE_EVENTS: { value: string; label: string }[] = [
 	{ value: 'agreement', label: 'Stage agreement asked or answered' },
 	{ value: 'change', label: 'Result, new set or another change' },
 ];
+
+/** What a card of a source can be: one of its events, and that is the type in the flow. */
+export interface CardEvent<T> {
+	type: string;
+	/** Under "What happens": "Takes damage". */
+	label: string;
+	make: () => T;
+	/** Two events of one type ("Goes up", "Goes down") tell themselves apart by this. */
+	is?: (data: T) => boolean;
+	/** When it fires, if the type alone doesn't say it (else FIRES_WHEN). */
+	fires?: string;
+}
+/** A card in the picker: one per source, and what happens is chosen on the card. What a flow keeps is the event's type, so a flow
+ *  from before, a shared one and one an AI wrote are as good as ever. */
+export interface CardSource<T> {
+	group: string;
+	name: string;
+	/** What is in it, muted beside its name. */
+	hint: string;
+	events: CardEvent<T>[];
+}
+
+export const WHEN: CardSource<FlowTrigger>[] = [
+	{ group: 'Melee', name: 'Player', hint: 'damage, stocks, combos', events: [
+		{ type: 'damageTaken', label: 'Takes damage', make: () => ({ type: 'damageTaken', player: 'any', minDamage: 0 }) },
+		{ type: 'stockLost', label: 'Loses a stock', make: () => ({ type: 'stockLost', player: 'any' }) },
+		{ type: 'comboHits', label: 'Combo reaches … hits', make: () => ({ type: 'comboHits', player: 'any', hits: 3 }) },
+		{ type: 'sequence', label: 'Combo ends', make: () => ({ type: 'sequence', kind: 'combo', player: 'any' }), is: (d) => d.type === 'sequence' && d.kind === 'combo', fires: 'The opponent can move again after a combo, or is out.' },
+		{ type: 'sequence', label: 'Punish ends', make: () => ({ type: 'sequence', kind: 'punish', player: 'any' }), fires: 'The opponent escapes, or loses the stock.' },
+	] },
+	{ group: 'Melee', name: 'Game', hint: 'starts, ends', events: [
+		{ type: 'gameStart', label: 'Starts', make: () => ({ type: 'gameStart' }) },
+		{ type: 'gameEnd', label: 'Ends', make: () => ({ type: 'gameEnd' }) },
+	] },
+	{ group: 'Melee', name: 'Rank', hint: 'goes up, goes down', events: [
+		{ type: 'rankChange', label: 'Any change', make: () => ({ type: 'rankChange' }), is: (d) => d.type === 'rankChange' && !d.direction },
+		{ type: 'rankChange', label: 'Goes up', make: () => ({ type: 'rankChange', direction: 'up' }), is: (d) => d.type === 'rankChange' && d.direction === 'up', fires: 'A ranked set brings a higher rank, like Gold 3 to Platinum 1.' },
+		{ type: 'rankChange', label: 'Goes down', make: () => ({ type: 'rankChange', direction: 'down' }), fires: 'A ranked set brings a lower rank, like Platinum 1 to Gold 3.' },
+	] },
+	{ group: 'Melee', name: 'Dolphin', hint: 'connects, disconnects', events: [
+		{ type: 'dolphinConnection', label: 'Connects', make: () => ({ type: 'dolphinConnection', connected: true }), is: (d) => d.type === 'dolphinConnection' && d.connected === true, fires: 'Froggi finds Dolphin.' },
+		{ type: 'dolphinConnection', label: 'Disconnects', make: () => ({ type: 'dolphinConnection', connected: false }), is: (d) => d.type === 'dolphinConnection' && d.connected === false, fires: 'Dolphin is closed, or Froggi loses it.' },
+		{ type: 'dolphinConnection', label: 'Connects or disconnects', make: () => ({ type: 'dolphinConnection' }) },
+	] },
+	{ group: 'Tournament', name: 'Set', hint: 'starts, ends', events: [
+		{ type: 'setStart', label: 'Starts', make: () => ({ type: 'setStart' }) },
+		{ type: 'setEnd', label: 'Ends', make: () => ({ type: 'setEnd' }) },
+	] },
+	{ group: 'Tournament', name: 'Stage striking', hint: 'strikes, bans, picks', events: STRIKE_EVENTS.map(({ value, label }) => ({
+		type: 'strikeAction', label, make: () => ({ type: 'strikeAction', event: value }) as FlowTrigger, is: (d) => d.type === 'strikeAction' && (d.event ?? 'any') === value,
+	})) },
+	// The other changes of a match come here too: each is one more event.
+	{ group: 'Tournament', name: 'start.gg', hint: 'match finished', events: [{ type: 'resultConfirmed', label: 'Match finished', make: () => ({ type: 'resultConfirmed' }) }] },
+	{ group: 'Stream', name: 'OBS', hint: 'replays, scenes, recording', events: [
+		{ type: 'obsReplaySaved', label: 'Replay saved', make: () => ({ type: 'obsReplaySaved' }) },
+		{ type: 'obsSceneChange', label: 'Scene changes', make: () => ({ type: 'obsSceneChange' }) },
+		{ type: 'obsStream', label: 'Stream starts', make: () => ({ type: 'obsStream', active: true }), is: (d) => d.type === 'obsStream' && d.active, fires: 'OBS goes live.' },
+		{ type: 'obsStream', label: 'Stream stops', make: () => ({ type: 'obsStream', active: false }), fires: 'OBS stops streaming.' },
+		{ type: 'obsRecord', label: 'Recording starts', make: () => ({ type: 'obsRecord', active: true }), is: (d) => d.type === 'obsRecord' && d.active, fires: 'OBS starts to record.' },
+		{ type: 'obsRecord', label: 'Recording stops', make: () => ({ type: 'obsRecord', active: false }), fires: 'OBS has finished a recording, and its file is there.' },
+	] },
+	{ group: 'Stream', name: 'Froggi scene', hint: 'changes', events: [{ type: 'sceneChange', label: 'Changes', make: () => ({ type: 'sceneChange' }) }] },
+	{ group: 'Other', name: 'Controller', hint: 'buttons held', events: [{ type: 'controllerCombo', label: 'Buttons held', make: () => ({ type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true } }) }] },
+	{ group: 'Other', name: 'Another app', hint: 'calls', events: [{ type: 'appCall', label: 'Calls', make: () => ({ type: 'appCall', example: SENT_EXAMPLE }) }] },
+	{ group: 'Other', name: 'Time', hint: 'repeats', events: [{ type: 'every', label: 'Repeats', make: () => ({ type: 'every', minutes: 2 }) }] },
+];
+
+export const AND: CardSource<FlowCondition>[] = [
+	{ group: 'Any value', name: 'Compare values', hint: 'is, is more than, contains', events: [{ type: 'compare', label: 'Compare values', make: () => ({ type: 'compare', left: '', op: '==', right: '' }) }] },
+	{ group: 'Melee', name: 'Player', hint: 'stocks, percent', events: [
+		{ type: 'playerStocks', label: 'Stocks', make: () => ({ type: 'playerStocks', player: 'current', compare: '<=', value: 1 }) },
+		{ type: 'playerPercent', label: 'Percent', make: () => ({ type: 'playerPercent', player: 'current', compare: '>=', value: 100 }) },
+	] },
+	{ group: 'Melee', name: 'Game', hint: 'format, mode', events: [
+		{ type: 'gameFormat', label: 'Singles or doubles', make: () => ({ type: 'gameFormat', format: 'singles' }) },
+		{ type: 'gameMode', label: 'Game mode', make: () => ({ type: 'gameMode', modes: ['local'] }) },
+	] },
+	{ group: 'Tournament', name: 'Stage striking', hint: 'phase', events: [{ type: 'strikePhase', label: 'Phase', make: () => ({ type: 'strikePhase', phase: 'stageBan' }) }] },
+	{ group: 'Stream', name: 'OBS', hint: 'scene, live, recording', events: [
+		{ type: 'obsScene', label: 'Scene', make: () => ({ type: 'obsScene', sceneName: '' }) },
+		{ type: 'obsStreaming', label: 'Live', make: () => ({ type: 'obsStreaming', active: true }) },
+		{ type: 'obsRecording', label: 'Recording', make: () => ({ type: 'obsRecording', active: true }) },
+		{ type: 'obsReplayBuffer', label: 'Replay buffer', make: () => ({ type: 'obsReplayBuffer', active: true }) },
+	] },
+	{ group: 'Stream', name: 'Froggi scene', hint: 'is', events: [{ type: 'scene', label: 'Is', make: () => ({ type: 'scene', scene: LiveStatsScene.InGame }) }] },
+];
+
+export const THEN: CardSource<FlowAction>[] = [
+	{ group: 'Stream', name: 'OBS', hint: 'scenes, recording, replays', events: [
+		{ type: 'obsScene', label: 'Switch scene', make: () => ({ type: 'obsScene', sceneName: '' }) },
+		{ type: 'obsToggleSource', label: 'Show or hide a source', make: () => ({ type: 'obsToggleSource', sourceName: '' }) },
+		{ type: 'obsVolume', label: 'Set volume', make: () => ({ type: 'obsVolume', inputName: '', volume: 1 }) },
+		{ type: 'obsSaveReplay', label: 'Save replay', make: () => ({ type: 'obsSaveReplay' }) },
+		{ type: 'obsStartRecording', label: 'Start recording', make: () => ({ type: 'obsStartRecording' }) },
+		{ type: 'obsStopRecording', label: 'Stop recording', make: () => ({ type: 'obsStopRecording', fileName: '' }) },
+		{ type: 'obsPicture', label: 'Take a picture', make: () => ({ type: 'obsPicture', source: '' }) },
+		{ type: 'obsReplayBufferSettings', label: 'Replay buffer settings', make: () => ({ type: 'obsReplayBufferSettings', seconds: 30, format: 'hybrid_mp4' }) },
+	] },
+	{ group: 'Stream', name: 'Overlay', hint: 'text, media, picture', events: [
+		{ type: 'setText', label: 'Set text', make: () => ({ type: 'setText', key: 'title', text: '{{state.players.1.name}} vs {{state.players.2.name}}' }) },
+		{ type: 'setHighlightVideo', label: 'Set media', make: () => ({ type: 'setHighlightVideo', key: 'game', path: '{{file}}', start: '', end: '' }) },
+		{ type: 'setVideoVolume', label: 'Set media volume', make: () => ({ type: 'setVideoVolume', key: 'game', volume: 50 }) },
+		{ type: 'overlayPicture', label: 'Take a picture', make: () => ({ type: 'overlayPicture', overlay: '' }) },
+	] },
+	{ group: 'Stream', name: 'Froggi scene', hint: 'switch', events: [{ type: 'setScene', label: 'Switch scene', make: () => ({ type: 'setScene', scene: LiveStatsScene.InGame }) }] },
+	{ group: 'Stream', name: 'Highlights', hint: 'save, clean up', events: [
+		{ type: 'saveHighlight', label: 'Save highlight', make: () => ({ type: 'saveHighlight', score: '{{damage}}', from: '{{startFrame}} - 150', to: '{{endFrame}} + 60', file: '' }) },
+		{ type: 'cleanUpClips', label: 'Clean up clips', make: () => ({ type: 'cleanUpClips', days: 1 }) },
+	] },
+	{ group: 'Flow', name: 'Values', hint: 'calculate, list, clear', events: [
+		{ type: 'calculate', label: 'Calculate', make: () => ({ type: 'calculate', key: 'total', formula: '' }) },
+		{ type: 'list', label: 'List', make: () => ({ type: 'list', key: 'gameList', op: 'add', fields: [{ name: 'score', value: '' }] }) },
+		{ type: 'clearValues', label: 'Clear values', make: () => ({ type: 'clearValues', keys: '' }) },
+	] },
+	{ group: 'Flow', name: 'Timer', hint: 'start, cancel', events: [
+		{ type: 'timer', label: 'Start a timer', make: () => ({ type: 'timer', key: 'timer', seconds: 10 }) },
+		{ type: 'cancelTimer', label: 'Cancel timer', make: () => ({ type: 'cancelTimer', key: 'timer' }) },
+	] },
+	{ group: 'Other', name: 'Web request', hint: 'send, ask another site', events: [{ type: 'httpPost', label: 'Web request', make: () => ({ type: 'httpPost', method: 'POST', url: 'https://', body: 'trigger' }) }] },
+	{ group: 'Other', name: 'Ask AI', hint: 'write, decide', events: [{ type: 'askAi', label: 'Ask AI', make: () => ({ type: 'askAi', question: '', fields: [{ name: 'answer', kind: 'text' }], perHour: ASKS_AN_HOUR }) }] },
+	{ group: 'Other', name: 'Look up in my games', hint: 'win rate, combos', events: [{ type: 'lookUp', label: 'Look up in my games', make: () => ({ type: 'lookUp', ...versus('Falco') }) }] },
+	{ group: 'Other', name: 'Message', hint: 'in Froggi, in the log', events: [
+		{ type: 'notify', label: 'In Froggi', make: () => ({ type: 'notify', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
+		{ type: 'log', label: 'In the log', make: () => ({ type: 'log', message: 'Score {{state.score.1}}-{{state.score.2}}' }) },
+	] },
+];
+
+type Data = { type: string };
+/** The sources of a kind of card, and where a card is in them. */
+export const SOURCES = { trigger: WHEN, condition: AND, action: THEN } as unknown as Record<'trigger' | 'condition' | 'action', CardSource<Data>[]>;
+export function cardAt(kind: FlowNode['kind'], data: Data): { source: CardSource<Data>; event: CardEvent<Data> } | undefined {
+	if (kind === 'note') return undefined;
+	for (const source of SOURCES[kind]) {
+		const event = source.events.find((e) => e.type === data.type && (!e.is || e.is(data)));
+		if (event) return { source, event };
+	}
+	return undefined;
+}
+/** A card by what it is, not by what is on it: "OBS: Save replay", "Calculate", "Web request". */
+export function cardName(kind: FlowNode['kind'], data: Data): string {
+	const at = cardAt(kind, data);
+	if (!at) return data.type;
+	const { source: { name, events }, event } = at;
+	return events.length === 1 ? name : ['Values', 'Timer', 'Highlights'].includes(name) ? event.label : `${name}: ${event.label}`;
+}
+
+export const COMPARE_OPS: { value: string; label: string }[] = [
+	{ value: '==', label: 'is' }, { value: '!=', label: 'is not' }, { value: '>', label: 'is more than' }, { value: '>=', label: 'is at least' },
+	{ value: '<', label: 'is less than' }, { value: '<=', label: 'is at most' }, { value: 'contains', label: 'contains' },
+];
+export const NUMBER_OPS = [{ value: '<=', label: 'At most' }, { value: '>=', label: 'At least' }, { value: '==', label: 'Exactly' }];
+export const SCENES = Object.values(LiveStatsScene);
+export { SCENE_LABEL };
 export const STRIKE_PHASES: Record<string, string> = {
 	charSelect: 'Characters for game 1',
 	rps: 'Rock paper scissors',
@@ -139,17 +224,23 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	const d = node.data as Record<string, any>;
 	switch (d.type) {
-		case 'sceneChange': return d.scene ? `Scene changes to ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}` : 'Any scene change';
+		case 'sceneChange': return `Froggi scene changes${d.scene ? ` to ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}` : ''}`;
 		case 'controllerCombo': return `Hold ${BUTTONS.filter((b) => (d.buttons as Record<string, boolean>)?.[b.key]).map((b) => b.label).join(' + ') || '…'}`;
 		case 'gameStart': return 'Game starts';
 		case 'gameEnd': return 'Game ends';
 		case 'damageTaken': return `${does(d.player as string, 'take', 'takes')} ${d.minDamage ? `≥ ${d.minDamage}% ` : ''}damage`;
 		case 'stockLost': return `${does(d.player as string, 'lose', 'loses')} a stock`;
-		case 'rankChange': return 'Rank changes';
-		case 'setStart': return 'A set starts';
-		case 'setEnd': return 'A set is over';
-		case 'resultConfirmed': return 'start.gg has the result';
-		case 'obsReplaySaved': return 'OBS saved a replay';
+		case 'rankChange': return d.direction ? `Rank goes ${d.direction}` : 'Rank changes';
+		case 'comboHits': return `${whose(d.player as string)} combo reaches ${d.hits ?? '…'} hits`;
+		case 'setStart': return 'Set starts';
+		case 'setEnd': return 'Set ends';
+		case 'resultConfirmed': return 'start.gg: Match finished';
+		case 'obsReplaySaved': return 'OBS: Replay saved';
+		case 'obsSceneChange': return `OBS: Scene changes${d.sceneName?.trim() ? ` to "${d.sceneName}"` : ''}`;
+		case 'obsStream': return `OBS: Stream ${d.active ? 'starts' : 'stops'}`;
+		case 'obsRecord': return `OBS: Recording ${d.active ? 'starts' : 'stops'}`;
+		case 'obsStreaming': return d.active ? 'OBS is live' : 'OBS is not live';
+		case 'obsRecording': return d.active ? 'OBS is recording' : 'OBS is not recording';
 		case 'appCall': return 'Another app calls';
 		case 'every': return d.minutes === 1 ? 'Every minute' : `Every ${d.minutes ?? '…'} minutes`;
 		case 'setHighlightVideo': return d.path && names?.list?.(d.path) ? `Media "${d.key || 'game'}" plays the list ${d.path}` : d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
@@ -186,7 +277,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'compare': return `If ${d.left || '…'} ${OP[d.op as string] ?? d.op} ${yesNo(String(d.right ?? '')) || (['==', '!='].includes(d.op) ? 'empty' : '…')}`;
 		case 'notify': return `Message in Froggi: ${d.message || '…'}`;
 		case 'log': return `Log: ${d.message || '…'}`;
-		case 'scene': return `Scene is ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
+		case 'scene': return `Froggi scene is ${SCENE_LABEL[d.scene as LiveStatsScene] ?? d.scene}`;
 		case 'playerStocks': return `${whose(d.player as string)} stocks ${than(d.compare as string)} ${d.value}`;
 		case 'playerPercent': return `${whose(d.player as string)} percent ${than(d.compare as string)} ${d.value}`;
 		case 'strikePhase': return `Phase: ${STRIKE_PHASES[d.phase as string] ?? d.phase}`;
@@ -204,15 +295,4 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'note': return (d.text as string) || '…';
 	}
 	return '';
-}
-
-/** Options grouped for <optgroup>s, in the order the groups first appear. */
-export function grouped<T extends { group: string }>(items: T[]): { group: string; items: T[] }[] {
-	const out: { group: string; items: T[] }[] = [];
-	for (const item of items) {
-		const g = out.find((x) => x.group === item.group);
-		if (g) g.items.push(item);
-		else out.push({ group: item.group, items: [item] });
-	}
-	return out;
 }

@@ -35,6 +35,10 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 		gameStocksLeft: 'All stocks left', gameStocksTotal: 'All stocks at the start',
 		startTime: 'Start time', endTime: 'End time', startFrame: 'Start frame', endFrame: 'End frame',
 	},
+	comboHits: {
+		playerName: 'Attacker name', hits: 'Hits', damage: 'Damage dealt', percent: 'Opponent percent', character: 'Attacker character', victimName: 'Opponent name', victimCharacter: 'Opponent character',
+		moves: 'Moves', lastMove: 'Last move', isCurrentPlayer: 'Is it you', player: 'Attacker', victim: 'Opponent',
+	},
 	rankChange: {
 		playerName: 'Player name', rank: 'New rank', rating: 'New rating', ratingChange: 'Rating change', rankChanged: 'Is it another rank', connectCode: 'Connect code',
 		...Object.fromEntries(['before', 'after'].flatMap((side) => Object.entries(RECORD).map(([f, name]) => [`${side}.${f}`, `${name} ${side}`]))),
@@ -45,7 +49,10 @@ const TRIGGER_NAMES: Record<FlowTrigger['type'], Record<string, string>> = {
 	dolphinConnection: { connected: 'Is Dolphin connected' },
 	strikeAction: { playerName: 'Player name', stage: 'Stage', character: 'Character', rps: 'Rock paper scissors', event: 'What happened', phase: 'Striking phase', player: 'Player' },
 	obsReplaySaved: { fileName: 'File name', path: 'File path' },
-	appCall: { body: 'Everything sent' },
+	obsSceneChange: { scene: 'New OBS scene' },
+	obsStream: {},
+	obsRecord: { fileName: 'File name', path: 'File path' },
+	appCall: { body: 'Everything it sent' },
 	every: {},
 };
 
@@ -74,17 +81,18 @@ const side = (p: 'p1' | 'p2', n: 1 | 2): Row[] => [
 	[`strike.${p}.rps`, `Stage striking/Player ${n}`, 'Rock paper scissors', `Player ${n} rock paper scissors`],
 	[`strike.${p}.dsr`, `Stage striking/Player ${n}`, 'Stages already won', `Stages Player ${n} already won`],
 ];
-/** The group of the values Froggi keeps for you, as the page Values calls them. */
-export const READY_MADE = 'Ready-made';
+/** The group of the values Froggi keeps for you, as the page Values calls them, and where they come from. */
+export const READY_MADE = 'My stats';
+export const MY_STATS_FROM = 'Froggi counts them from Slippi and your game history.';
 const ROWS: Row[] = [
-	['me.rating', READY_MADE, 'Rating', 'Your rating', 'On Slippi, this season'],
-	['me.peakRating', READY_MADE, 'Peak rating', 'Your peak rating', 'You can correct it under Values'],
-	['me.rank', READY_MADE, 'Rank', 'Your rank', 'From your fifth ranked set of a season on'],
-	['me.winsToday', READY_MADE, 'Wins today', 'Your wins today', 'Games, in singles on Slippi'],
-	['me.lossesToday', READY_MADE, 'Losses today', 'Your losses today', 'Games, in singles on Slippi'],
-	['me.winRateToday', READY_MADE, 'Win rate today', 'Your win rate today', 'In percent'],
-	['me.winStreak', READY_MADE, 'Win streak', 'Your win streak', 'Games won in a row'],
-	['me.bestWinStreak', READY_MADE, 'Best win streak', 'Your best win streak', 'The most games won in a row'],
+	['me.rating', READY_MADE, 'My rating', undefined, 'On Slippi, this season'],
+	['me.peakRating', READY_MADE, 'My peak rating', undefined, 'You can correct it under Values'],
+	['me.rank', READY_MADE, 'My rank', undefined, 'On Slippi, from your fifth ranked set of a season on'],
+	['me.winsToday', READY_MADE, 'My wins today', undefined, 'Games, in singles on Slippi'],
+	['me.lossesToday', READY_MADE, 'My losses today', undefined, 'Games, in singles on Slippi'],
+	['me.winRateToday', READY_MADE, 'My win rate today', undefined, 'In percent'],
+	['me.winStreak', READY_MADE, 'My win streak', undefined, 'Games won in a row, in singles on Slippi'],
+	['me.bestWinStreak', READY_MADE, 'My best win streak', undefined, 'The most games won in a row'],
 
 	['players.#.name', 'Player $1', 'Name'],
 	['players.#.character', 'Player $1', 'Character'],
@@ -238,6 +246,47 @@ function place(key: string) {
 	return { order: found.order, numbers: numbers.map(Number), group, name: fill(name), label: fill(label ?? (/\$1$/.test(where) ? `${where.split('/').pop()} ${lower(name)}` : name)), about: about ? fill(about) : undefined };
 }
 
+/** Why one of your numbers is empty. */
+const NOT_YET: Record<string, string> = {
+	'state.me.rating': 'No ranked sets yet', 'state.me.peakRating': 'No ranked sets yet', 'state.me.rank': 'No rank yet this season',
+	'state.me.winsToday': 'No games today', 'state.me.lossesToday': 'No games today', 'state.me.winRateToday': 'No games today',
+	'state.me.winStreak': 'No games yet', 'state.me.bestWinStreak': 'No games yet',
+};
+export const notYet = (key: string): string | undefined => NOT_YET[key];
+
+/** "Insert all" on a heading: what the whole of it is called in a flow (flowWhole.ts makes its JSON). These have values from several
+ *  places; any other group is the part of the game state that its values have in common. */
+export const WHOLE_GROUPS: Record<string, string> = {
+	Game: 'state.game', Set: 'state.set', Doubles: 'state.doubles', 'Froggi and OBS': 'state.app', 'Stage striking/Player 1': 'state.strike.p1', 'Stage striking/Player 2': 'state.strike.p2',
+};
+/** With one in it, the values alone would say that one. */
+const LIST_GROUPS: Record<string, string> = { 'Stage striking/Choices so far': 'state.strike.history', 'start.gg/Standings': 'state.startgg.standings', 'start.gg/Earlier sets': 'state.startgg.set.earlier' };
+/** The group of a value in "Insert a value", as "Stage striking/Player 1". */
+export const groupOf = (key: string): string | undefined => place(key)?.group.join('/');
+const allRows = (g: ValueGroup): ValueRow[] => [...g.rows, ...g.groups.flatMap(allRows)];
+const inCommon = ([first = [], ...others]: string[][]) => first.slice(0, others.reduce((n, path) => { let i = 0; while (i < n && path[i] === first[i]) i++; return i; }, first.length - 1)).join('.');
+/** Gives every group the key of its whole. */
+const nameWholes = (groups: ValueGroup[], above = ''): ValueGroup[] => {
+	for (const g of groups) {
+		const path = above + g.name;
+		g.key = WHOLE_GROUPS[path] ?? LIST_GROUPS[path] ?? inCommon(allRows(g).map((r) => r.key.split('.')));
+		nameWholes(g.groups, `${path}/`);
+	}
+	return groups;
+};
+let wholeNames: Map<string, string> | undefined;
+/** "Player 1" for state.players.1, "Everything" for state. */
+function wholeLabel(key: string): string | undefined {
+	if (key === 'state') return 'Everything';
+	if (!key.startsWith('state.')) return undefined;
+	if (!wholeNames) {
+		wholeNames = new Map();
+		const add = (groups: ValueGroup[], above: string) => groups.forEach((g) => (wholeNames!.set(g.key!, above === 'Stage striking' && /^Player/.test(g.name) ? `${g.name} in the set` : g.name), add(g.groups, g.name)));
+		add(stateValues(), '');
+	}
+	return wholeNames.get(key);
+}
+
 /** "playerName" → "Player name": the plain words of a key. */
 export const words = (key: string) => {
 	const text = key.replace(/^state\./, '').replace(/([a-z\d])([A-Z])/g, '$1 $2').replace(/[^A-Za-z\d]+/g, ' ').trim().toLowerCase();
@@ -272,14 +321,14 @@ export function keyLabel(key: string, triggers: FlowTrigger['type'][] = [], own:
 	const listed = listLabel(key, own);
 	if (listed) return listed;
 	if (key.startsWith('item.')) return key === 'item.added' ? 'When it was added' : `Item ${key.slice('item.'.length)}`;
-	if (SENT_KEY.test(key)) return key.replace(/^body\./, 'Sent: ').replace(/^query\./, 'In the address: ');
+	if (SENT_KEY.test(key)) return key.replace(/^body\./, '').replace(/^query\./, 'In the address: '); // as the other app calls it
 	const named = (types: FlowTrigger['type'][]) => {
 		const names = [...new Set(types.flatMap((t) => TRIGGER_NAMES[t]?.[key] ?? []))];
 		return names.length > 1 ? words(key) : names[0];
 	};
 	const [name, ...part] = key.split('.');
 	const answered = part.length && own.includes(name) ? `${name}: ${part.join('.').replace(/^statusCode$/, 'status code')}` : undefined; // by a web request
-	return named(triggers) ?? RUN_NAMES[key] ?? place(key)?.label ?? named(Object.keys(TRIGGER_NAMES) as FlowTrigger['type'][]) ?? answered ?? key;
+	return named(triggers) ?? RUN_NAMES[key] ?? place(key)?.label ?? wholeLabel(key) ?? named(Object.keys(TRIGGER_NAMES) as FlowTrigger['type'][]) ?? answered ?? key;
 }
 
 /** The names of the game's values for the AI, one of each kind (players.1 for all four, p1 for both, battlefield for every stage). */
@@ -290,7 +339,7 @@ export const stateNames = (): string =>
 		.join('; ');
 
 /** What a {{state.…}} value is, when its name alone doesn't say it. */
-export const stateAbout = (key: string): string | undefined => place(key)?.about;
+export const stateAbout = (key: string): string | undefined => place(key)?.about ?? (key === 'state' ? 'Everything about the game, as JSON' : wholeLabel(key) && `Everything under ${wholeLabel(key)}, as JSON`);
 
 /** A value as people read it: yes / no instead of true / false. */
 export const showValue = (value: unknown): string =>
@@ -303,12 +352,16 @@ export interface ValueRow {
 	label: string;
 	/** What it is, when the name doesn't say it. */
 	about?: string;
+	/** Why it is empty, when it is. */
+	empty?: string;
 	value: unknown;
 }
 export interface ValueGroup {
 	name: string;
 	/** What is in it right now: "Nova", "Battlefield, game 2". */
 	hint: string;
+	/** All of it as one value: "Insert all". */
+	key?: string;
 	rows: ValueRow[];
 	groups: ValueGroup[];
 }
@@ -345,7 +398,7 @@ export function stateValues(state?: FlowGameState): ValueGroup[] {
 			if (!next) g.groups.push((next = { name: part, hint: '', rows: [], groups: [] }));
 			g = next;
 		}
-		g.rows.push({ key, name, label, about, value: now[key] ?? null });
+		g.rows.push({ key, name, label, about, empty: notYet(key), value: now[key] ?? null });
 	}
 	const hint = (...parts: unknown[]) => parts.filter((p) => p !== null && p !== undefined && p !== '').join(', ');
 	const { stage, match, score, startgg, strike, minigame, time, me } = state ?? SAMPLE_GAME_STATE;
@@ -365,5 +418,5 @@ export function stateValues(state?: FlowGameState): ValueGroup[] {
 		}
 	};
 	fillHints(root.groups, '');
-	return root.groups.sort((a, b) => TOP.indexOf(a.name) - TOP.indexOf(b.name));
+	return nameWholes(root.groups).sort((a, b) => TOP.indexOf(a.name) - TOP.indexOf(b.name));
 }

@@ -3,7 +3,7 @@ import type { FlowTokens } from '../models/types/flow';
 /** The keys of what another app sent ("Another app calls"). */
 export const SENT_KEY = /^(body|query)\.\w+(\.\w+)*$/;
 /** What the card shows as an example until the person writes their own. */
-export const SENT_EXAMPLE = '{ "text": "Hello" }';
+export const SENT_EXAMPLE = '{ "user": "Nova", "message": "Hello" }';
 
 const DEEPEST = 10;
 /** Nobody writes a longer {{key}}. Together with the count, a call can't keep Froggi busy with values nobody reads. */

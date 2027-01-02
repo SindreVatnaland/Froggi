@@ -94,6 +94,20 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		startFrame: 'The game frame of the first hit. 60 per second; saved with highlights.',
 		endFrame: 'The game frame of the end.',
 	},
+	comboHits: {
+		playerName: `Who does it. The attacker: ${PORT_NAME}`,
+		hits: 'How many moves hit so far. The number on the card.',
+		damage: 'Percent dealt so far.',
+		percent: 'The opponent\'s percent now.',
+		character: 'The attacker\'s character name. E.g. "Fox".',
+		victimName: `Who is hit. The opponent: ${PORT_NAME}`,
+		victimCharacter: 'The opponent\'s character name. E.g. "Marth".',
+		moves: 'All moves in order. E.g. "Nair, Uthrow, Uair".',
+		lastMove: 'The move that hit last. E.g. "Uair".',
+		isCurrentPlayer: 'The attacker is the player on this computer. true / false.',
+		player: 'Player 1 to 4. The attacker\'s slot (doubles: 1 + 3 = team 1, 2 + 4 = team 2).',
+		victim: 'Player 1 to 4. The opponent\'s slot.',
+	},
 	rankChange: {
 		playerName: `Whose rank changed. ${PORT_NAME}`,
 		rank: 'Their rank now. E.g. "Platinum 1".',
@@ -149,8 +163,14 @@ export const KEY_INFO: Record<FlowTrigger['type'], Record<string, string>> = {
 		fileName: 'The name of the saved file.',
 		path: 'Where the file is on this computer. Its full path.',
 	},
+	obsSceneChange: { scene: 'The scene viewers see now. Its name in OBS.' },
+	obsStream: {},
+	obsRecord: {
+		fileName: 'The name of the recording. Empty when it only starts.',
+		path: 'Where the recording is on this computer. Its full path; empty when it only starts.',
+	},
 	appCall: {
-		body: 'All of it, as text. One field of the JSON or form it sent is {{body.text}}, {{body.song.title}}, {{body.list.1.name}}; from the address (?song=…) it is {{query.song}}. In a name everything but letters, digits and _ becomes _.',
+		body: 'All of it, as text. One field of the JSON or form it sent is {{body.user}}, {{body.song.title}}, {{body.list.1.name}}; from the address (?song=…) it is {{query.song}}. In a name everything but letters, digits and _ becomes _.',
 	},
 	every: {},
 };
@@ -180,7 +200,7 @@ export function keyInfo(key: string, triggerTypes: FlowTrigger['type'][]): strin
 	// Player 2's are the same as Player 1's.
 	const strike = STRIKE_STATE_INFO[key.replace(/\.history\.\d+\./, '.history.<n>.').replace(/\.stages\.\w+\./, '.stages.<stage>.').replace(/^state\.strike\.p2\.(?!name)/, 'state.strike.p1.')];
 	if (strike) return strike;
-	if (SENT_KEY.test(key)) return key.startsWith('query') ? 'From the address the app called.' : 'What the app sent.';
+	if (SENT_KEY.test(key)) return key.startsWith('query') ? 'From the address the app called.' : 'A field in what the other app sent.';
 	if (key.startsWith('item.')) return `Field "${key.slice(5)}" of one list item.`;
 	if (key.endsWith('.count') && !key.startsWith('state.')) return `How many items list "${key.slice(0, -6)}" has.`;
 	return null;
@@ -201,13 +221,17 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	damageTaken: 'A player takes damage (at least the amount you set). In doubles, Player 1 means team 1.',
 	stockLost: 'A player loses a stock (self-destructs included). In doubles, Player 1 means team 1.',
 	sequence: 'A punish or combo ends, live, during the game.',
+	comboHits: 'A combo that is still going has this many hits. Once per combo.',
 	rankChange: 'A ranked player\'s new rank arrives after a ranked game.',
 	setStart: 'A set is started on the Dashboard, or a match of Bingo or Iron Man against a friend.',
 	setEnd: 'A set from the Dashboard, or a match of Bingo or Iron Man, is won, ended by the host or cancelled.',
-	resultConfirmed: 'start.gg has the result of a set from the Dashboard: you sent it, or somebody entered it there.',
+	resultConfirmed: 'start.gg has the result of your match: Froggi sent it, or somebody entered it there.',
 	dolphinConnection: 'Dolphin connects or disconnects.',
 	strikeAction: 'Something happens in stage striking: a player\'s choice, or any change (game reported, set start…).',
-	obsReplaySaved: 'OBS saves its replay buffer to a file.',
+	obsReplaySaved: 'OBS has saved its replay buffer: a flow, a hotkey or a button in OBS asked for it.',
+	obsSceneChange: 'OBS shows another scene, whoever switched it.',
+	obsStream: 'OBS goes live, or stops streaming.',
+	obsRecord: 'OBS starts or finishes a recording.',
 	appCall: 'Another app opens or sends something to the address of this card.',
 	every: 'Once when the flow goes on or Froggi starts, then each time the minutes are over.',
 };
@@ -225,7 +249,7 @@ const typeOf = (v: unknown) => (typeof v === 'number' ? 'number' : typeof v === 
 
 /** A When card's output: every key it hands on, with type, meaning and example (examples from `samples`). */
 /** Examples that differ per trigger (the shared sample has one value per key name). */
-const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { strikeAction: { player: 'p1' }, setStart: { newSet: true }, resultConfirmed: { score: '2-1', round: 'Winners Final' } };
+const TRIGGER_SAMPLES: Partial<Record<FlowTrigger['type'], Record<string, unknown>>> = { comboHits: { hits: 3, damage: 34, percent: 62, moves: 'Uthrow, Uair, Uair' }, obsSceneChange: { scene: 'Gameplay' }, obsRecord: { path: 'C:/Users/me/Videos/2026-10-11 19-04-11.mp4', fileName: '2026-10-11 19-04-11.mp4' }, strikeAction: { player: 'p1' }, setStart: { newSet: true }, resultConfirmed: { score: '2-1', round: 'Winners Final' } };
 
 export function triggerSchema(type: FlowTrigger['type'], samples: Record<string, unknown>): SchemaRow[] {
 	const own = { ...samples, ...TRIGGER_SAMPLES[type] };
