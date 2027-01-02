@@ -1,12 +1,12 @@
 import {
 	AnimationTrigger,
 	type SelectedAnimationTriggerCondition,
-} from '$lib/models/types/animationOption';
+} from '../../../../../../models/types/animationOption';
 import type {
 	CurrentPlayer,
 	GameStartTypeExtended,
 	Player,
-} from '$lib/models/types/slippiData';
+} from '../../../../../../models/types/slippiData';
 import type { FrameEntryType } from '../../../../../../models/types/slippiTypes';
 
 export const inGameStateTrigger = (
@@ -49,9 +49,9 @@ export const currentPlayerInGameTrigger = (
 
 	if (option[AnimationTrigger.InGameCurrentPlayerStockLost])
 		trigger =
-			(gameFrame?.players?.[player.playerIndex]?.post.stocksRemaining ?? 0) >
-			(prevGameFrame?.players?.[player.playerIndex]?.post.stocksRemaining ??
-				0) || trigger;
+			(prevGameFrame?.players?.[player.playerIndex]?.post.stocksRemaining ?? 0) >
+			(gameFrame?.players?.[player.playerIndex]?.post.stocksRemaining ?? 0) ||
+			trigger;
 
 	if (option[AnimationTrigger.InGameCurrentPlayerCharacterChange])
 		trigger =

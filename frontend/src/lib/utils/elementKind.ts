@@ -105,7 +105,8 @@ const SLOT_PLAYER = { t1p1: 'Player 1', t2p1: 'Player 2', t1p2: 'Player 3', t2p2
 
 /** What the editor calls an element: its own text, else its kind in a few words ("Player 1 damage dealt"). */
 export const elementName = (item: { elementId: number; data?: Parameters<typeof listOf>[0]['data'] & { string?: string; row?: number; playerSlot?: keyof typeof SLOT_PLAYER } }) => {
-	const text = item.elementId === CustomElement.CustomString ? keyWords(item.data?.string?.trim() ?? '') : '';
+	const said: unknown = item.data?.string; // an AI may write a number, or anything
+	const text = item.elementId === CustomElement.CustomString && typeof said !== 'object' ? keyWords(String(said ?? '').trim()) : '';
 	const short = SHORTER.reduce((name, [part, words]) => name.replace(part, words), CustomElement[item.elementId] ?? `Element${item.elementId}`);
 	const slot = item.data?.playerSlot;
 	const words = short.replace(/([a-z])(\d)/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Player [12]/, (player) => (slot && SLOT_PLAYER[slot]) || player);

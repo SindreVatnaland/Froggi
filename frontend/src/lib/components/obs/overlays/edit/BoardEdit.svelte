@@ -110,11 +110,11 @@
 			else click();
 		}
 		if (!hold) return;
-		const { id, from, box } = hold;
+		const { id, from, box, moved } = hold;
 		hold = null;
 		if (!scene) return;
 		if (isEqual(box, from)) {
-			if (Object.keys(from).length > 1) select(layers.findIndex((layer) => layer.items.some((i) => i.id === id)), id); // a click on one of several: only that one
+			if (!moved && Object.keys(from).length > 1) select(layers.findIndex((layer) => layer.items.some((i) => i.id === id)), id); // a click on one of several: only that one. Pulled against the edge they all stay
 			return;
 		}
 		// On another element? Froggi puts it on a free layer, the other one stays.

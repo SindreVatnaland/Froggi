@@ -1,6 +1,6 @@
 import { replaceElement } from '../../frontend/src/lib/utils/replacedElements';
 import { AnimationSettings, AspectRatio, ElementPayload, GridContentItem, Layer, Overlay, Scene } from "../../frontend/src/lib/models/types/overlay";
-import { getDefaultElementPayload } from '../../frontend/src/lib/utils/overlayElementDefaults';
+import { getDefaultElementPayload, popsAtOnce } from '../../frontend/src/lib/utils/overlayElementDefaults';
 import { isEqual, merge, pick } from 'lodash';
 import { Animation, LiveStatsScene, SceneBackground } from '../../frontend/src/lib/models/enum';
 import { COL, SCENE_TRANSITION_DELAY } from "../../frontend/src/lib/models/const";
@@ -168,10 +168,10 @@ export function joinLayers(scene: Scene, named = false) {
   scene.layers = layers.length ? layers : scene.layers.slice(0, 1);
 }
 
-/** Elements that are gone become the ones that took over (utils/replacedElements.ts). Mutates; true = something changed. */
+/** Elements that are gone become the ones that took over (utils/replacedElements.ts), and a score made with beta.113 to 115 pops at once. Mutates; true = something changed. */
 export function replaceElements(overlay: Overlay): boolean {
   const items = Object.values(LiveStatsScene).flatMap((scene) => overlay[scene]?.layers?.flatMap((layer) => layer.items ?? []) ?? []);
-  return items.filter((item) => replaceElement(item, overlay.aspectRatio)).length > 0;
+  return items.filter((item) => replaceElement(item, overlay.aspectRatio) || popsAtOnce(item)).length > 0;
 }
 
 /**

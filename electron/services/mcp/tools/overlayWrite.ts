@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { merge } from 'lodash';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
 import { ANOTHER_APP, type Asker } from '../mcpTokens';
@@ -68,7 +67,7 @@ const onTheRight = (elementId: number) => /Player2/.test(CustomElement[elementId
 /** A new element's whole payload. Deep-merged over the defaults, so a partial nested one (e.g. animationTrigger with only
  *  `in`) can't leave the editor with an undefined animation slot. */
 const newPayload = (payload: unknown, elementId: number, itemId: string, width = 0): ElementPayload => {
-	const merged: ElementPayload = merge(newPayloadBase(payload, elementId), payload as Partial<ElementPayload> | undefined);
+	const merged = mergePayload(newPayloadBase(payload, elementId), (payload ?? {}) as Partial<ElementPayload>);
 	// The standard for AIs (user, 2026-12-28): a big character is the render that looks at the other player, as a close-up.
 	if (CHARACTERS.has(elementId) && !merged.assetPack && width >= BIG_CHARACTER)
 		merged.assetPack = (merged.playerSlot ? merged.playerSlot.startsWith('t2') : onTheRight(elementId)) ? 'builtin-render-right' : 'builtin-render-left';

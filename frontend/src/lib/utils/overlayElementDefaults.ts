@@ -1,6 +1,6 @@
 import { CustomElement } from '../models/constants/customElement';
 import { Animation } from '../models/enum';
-import type { AnimationSettings, ElementPayload } from '../models/types/overlay';
+import type { AnimationSettings, ElementPayload, GridContentItem } from '../models/types/overlay';
 import type { SelectedAnimationTriggerCondition } from '../models/types/animationOption';
 import { COL, ROW, SCENE_TRANSITION_DELAY } from '../models/const';
 import { defaultElementTriggers } from './elementTriggers';
@@ -20,6 +20,9 @@ export function getDefaultAnimations(delay: number = 0): AnimationSettings {
 		type: Animation.None,
 	};
 }
+
+/** What an animation starts with that somebody switches on: it waits for nothing (the older default's second is for a change of scene, which waits by itself). */
+export const SWITCHED_ON = { delay: 0, duration: 250 };
 
 export function getDefaultElementPayload(): ElementPayload {
 	return {
@@ -133,6 +136,14 @@ const ON_CHANGE: Record<number, [Animation, number]> = {
 	4420: [Animation.Fade, 200], 4421: [Animation.Fade, 200], 1910: [Animation.Fade, 200], 1911: [Animation.Fade, 200],
 };
 
+/** A new score or name of beta.113 to 115 was gone for a second before it showed what is new: the older default's wait, nobody chose it. Mutates; true = it was one. */
+export function popsAtOnce({ elementId, data }: GridContentItem): boolean {
+	const { type, options } = data.animationTrigger?.in ?? {}, [kind, duration] = ON_CHANGE[elementId] ?? [];
+	if (!options || options.delay !== SCENE_TRANSITION_DELAY || type !== kind || options.duration !== duration) return false;
+	options.delay = 0;
+	return true;
+}
+
 /**
  * A NEW element's payload: it fades in and out, and animation 1 replays when the element changes ("self"): nothing happens until
  * an animation type is set (scores, names, Media and Highlight Replay have one). Not part of getDefaultElementPayload: that
@@ -143,8 +154,10 @@ export function getNewElementPayload(elementId?: number): ElementPayload {
 	payload.animationTrigger.elementTriggers = defaultElementTriggers();
 	const plays = (animation: AnimationSettings, type: Animation, duration: number) => ({ ...animation, type, options: { ...animation.options, duration } });
 	payload.visibility.in = plays(payload.visibility.in, Animation.Fade, FADE_MS);
-	payload.visibility.in.options.delay = 0; // the second in the older default is for a change of scene, which waits by itself
+	payload.visibility.in.options.delay = 0;
 	payload.visibility.out = plays(payload.visibility.out, Animation.Fade, FADE_MS);
+	// After a point the score was gone for a second before it popped. Only the next clip may need that second, to load.
+	if (elementId === undefined || !FADES_ON_CHANGE.has(elementId)) payload.animationTrigger.in.options.delay = 0;
 	const onChange = elementId === undefined ? undefined : ON_CHANGE[elementId];
 	if (onChange) payload.animationTrigger.in = plays(payload.animationTrigger.in, ...onChange);
 	if (elementId === WEB_PAGE) payload.zoom = 100;

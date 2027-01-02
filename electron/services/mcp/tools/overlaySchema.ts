@@ -12,7 +12,7 @@ import { CHARACTERS, getDefaultElementPayload, STAGE_BEHIND } from '../../../../
 import { getElementKind, ELEMENT_KIND_OPTIONS } from '../../../../frontend/src/lib/utils/elementKind';
 import { canonicalPlayerElement, playerVariants } from '../../../../frontend/src/lib/utils/playerVariants';
 import { optionLabel } from '../../../../frontend/src/lib/utils/optionLabel';
-import { CONDITIONS } from './overlayPayload';
+import { CONDITIONS, TRIGGERS } from './overlayPayload';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
@@ -273,7 +273,7 @@ Both carry \`{ in: AnimationSettings, out: AnimationSettings, selectedOptions }\
   the change, e.g. elementTriggers [{source:"self", when:"change"}] on a percent / score / rating element.
 - AnimationSettings = { type: Animation, options: { delay, duration, easing, start, x, y } }.
   Only fly MOVES an element (from x/y): "slide in from above" is a fly with a negative y. slide unfolds it from its top edge and takes no x/y.
-  duration/delay in ms.
+  duration/delay in ms; one you switch on without them starts at once and takes 250.
 
 ## Player percent — which element to use
 There are two families of in-game percent element:
@@ -752,7 +752,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 				[Animation.FlyRandom]: 'Damage — a randomized fly that looks like the element getting knocked by a hit. Use this for damage/stock-loss effects.',
 			},
 			usesXY: [Animation.Fly, Animation.FlyRandom],
-			options: { delay: 'ms before start', duration: 'ms', easing: 'CSS/svelte easing name, e.g. cubicOut', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
+			options: { delay: 'ms before start', duration: 'ms', easing: 'a name of Svelte, not of CSS: linear, cubicOut, backOut, elasticOut…', start: 'scale/blur start value', x: 'fly x offset', y: 'fly y offset' },
 			example: ANIMATION_EXAMPLE,
 			note: 'in plays on appear/trigger, out on hide. Set on both visibility (condition-gated) and animationTrigger (event-gated). "fly random" is shown in the app as "Damage".',
 		}),
@@ -794,7 +794,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 			if (kind !== 'visibility') {
 				out.trigger = {
 					encoding: 'payload.animationTrigger.selectedOptions = { "<name>": true }',
-					...pick(Object.values(AnimationTrigger).filter((t) => !LEGACY_TRIGGERS.has(t))),
+					...pick(TRIGGERS.filter((t) => !LEGACY_TRIGGERS.has(t))),
 					legacyNote: 'Legacy "value changed" triggers (still work, hidden in the editor) are not listed. For a new overlay use payload.animationTrigger.elementTriggers [{source: "self" | <item id>, when: "change" | "increase" | "decrease"}] instead.',
 					elementTriggers: 'payload.animationTrigger.elementTriggers = [{ "source": "self", "when": "change" }] — see describe_element_options (section Animations).',
 				};

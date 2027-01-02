@@ -507,7 +507,9 @@ describe('a step says what it is about', () => {
 		// A long text gets shorter, not how many there are.
 		expect(about('add_overlay_elements', { ...hud, elements: [{ elementId: CustomElement.CustomString, payload: { string: 'GRAND FINALS '.repeat(30) } }, { elementId: CHARACTER }] }, { ok: true })).toMatch(/^GRAND FINALS .{100,180} and 1 more$/);
 		// Whatever an AI writes into it
-		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }, { elements: [{ elementId: CustomElement.CustomString, payload: { string: 5 } }] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
+		for (const wrong of [{ elements: 'all' }, { elements: [null] }, { elements: [] }]) expect(about('add_overlay_elements', { ...hud, ...wrong })).toBe('hud');
+		const text = (string: unknown) => about('add_overlay_element', { ...hud, elementId: CustomElement.CustomString, payload: { string } });
+		expect([text(5), text({ text: 'GG' }), text(null)]).toEqual(['5', 'Text', 'Text']);
 		expect(about('add_overlay_element', hud)).toBe('hud');
 	});
 	it('which one it changes, moves or deletes: the tool says that, because an AI only gives an id', () => {

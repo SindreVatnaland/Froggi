@@ -161,7 +161,7 @@
 	onconfirm={() => {
 		if (!deleting) return;
 		deleteLayer(overlay.id, $statsScene, scene.id, deleting.id);
-		select(Math.max(0, layerIndex - 1));
+		if (layers[layerIndex]?.id === deleting.id) select(Math.max(0, layerIndex - 1)); // another one: what is selected stays
 	}}
 >
 	Delete {deleting?.title || 'this layer'} and the {deleting?.items?.length === 1 ? 'element' : 'elements'} on it?

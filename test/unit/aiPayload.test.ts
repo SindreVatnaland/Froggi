@@ -81,6 +81,11 @@ describe('a condition an AI sets', () => {
 		expect(await refusal(shownWhen({ 'Strike: Any Stage Struck': 1 }))).toContain('animationTrigger');
 	});
 
+	it('that is off is left out: nothing holds in it, so the element would never show', async () => {
+		for (const off of [[{ 'Game Paused': 0 }], [{}], {}, null, [{}, { 'Game Paused': 0 }]]) expect([off, (await sent({ visibility: { selectedOptions: off } })).visibility.selectedOptions]).toEqual([off, []]);
+		expect((await sent(shownWhen({ 'Game Paused': 0 }, { 'Player 1 Alive': 1, 'Player 2 Alive': 0 }))).visibility.selectedOptions).toEqual([{ 'Player 1 Alive': 1, 'Player 2 Alive': 0 }]);
+	});
+
 	it('every one that an AI is offered is known by its name and by its words, and all of them can hold', async () => {
 		expect(CONDITIONS.filter((name) => /Trigger|Any Stage|Either/.test(name))).toEqual([]);
 		for (let i = 0; i < CONDITIONS.length; i += 40) {
@@ -90,6 +95,10 @@ describe('a condition an AI sets', () => {
 		}
 		const { visibility } = JSON.parse((await ask('list_overlay_conditions', { kind: 'visibility', search: 'struck' })).text);
 		expect(visibility.options.map(({ name }: { name: string }) => name).filter((name: string) => !CONDITIONS.includes(name as VisibilityOption))).toEqual([]);
+		// The same for what plays an animation: all that is offered can be sent.
+		const { trigger } = JSON.parse((await ask('list_overlay_conditions', { kind: 'trigger' })).text);
+		for (const group of Object.keys(trigger.groups)) for (const { name, onScreen } of JSON.parse((await ask('list_overlay_conditions', { kind: 'trigger', group })).text).trigger.options) for (const said of [name, onScreen])
+			expect((await sent({ animationTrigger: { selectedOptions: { [said]: true } } })).animationTrigger.selectedOptions).toHaveProperty([name], true);
 	});
 
 	it('is a trigger: the same, in every animation of the element', async () => {
@@ -99,6 +108,8 @@ describe('a condition an AI sets', () => {
 		expect(await refusal(plays({ 'Player 1 Hit': true }))).toMatch(/No trigger "Player 1 Hit".*"Player1 \w/);
 		expect(await refusal({ extraAnimationTriggers: [{ selectedOptions: { 'Player 1 Hit': true } }] })).toContain('Player 1 Hit');
 		for (const name of Object.values(AnimationTrigger).filter((n) => n !== AnimationTrigger.None)) expect((await sent(plays({ [optionLabel(name)]: true }))).animationTrigger.selectedOptions).toHaveProperty([name], true);
+		// As a list of names it can mean only one thing.
+		expect((await sent({ extraAnimationTriggers: [{ selectedOptions: ['Player 2 takes damage', 'Player1 Stock Loss'] }] })).extraAnimationTriggers![0].selectedOptions).toEqual({ 'Player2 Percent Increase': true, 'Player1 Stock Loss': true });
 	});
 
 	it('comes back in the words of the editor, and that no picture shows it', async () => {
@@ -145,6 +156,12 @@ describe('the fields an AI sends', () => {
 		expect((await update({ string: 'GG' }, { layerIndex: 0 })).isError).toBe(false);
 	});
 
+	it('that an AI app adds to every tool by itself are left alone', async () => {
+		const { text, isError } = await update({ string: 'GG' }, { explanation: 'The round', wait_for_previous: true });
+		expect([text, isError, stored().string]).toEqual([text, false, 'GG']);
+		expect((await ask('update_overlay_element', { itemId: 'score', payloads: { string: 'No' } })).text).toContain('did you mean "payload"');
+	});
+
 	it('an element that does not exist: the nearest ones, by name or by number', async () => {
 		const wrong = async (elementId: unknown) => { const { text, isError } = await ask('add_overlay_elements', { elements: [{ elementId }] }); expect(isError).toBe(true); return text; };
 		expect(await wrong('InGameTimer')).toContain('InGameTimer (4306)');
@@ -154,14 +171,69 @@ describe('the fields an AI sends', () => {
 	});
 });
 
+const standard = getDefaultElementPayload().visibility.in.options;
+
+describe('the animations an AI sends', () => {
+	it('that do not exist would play nothing: refused, with the ones there are', async () => {
+		for (const where of [{ visibility: { in: { type: 'pop' } } }, { animationTrigger: { out: { type: 'pop' } } }, { extraAnimationTriggers: [{ in: { type: 'pop' } }] }]) expect(await refusal(where)).toMatch(/(in|out)\.type is none, .*scale/);
+		const { visibility, animationTrigger } = await sent({ visibility: { in: { type: 'Fade' }, out: 'fly' }, animationTrigger: { in: { type: 'scale', options: null }, out: null } });
+		expect([visibility.in, visibility.out, animationTrigger.in.type, animationTrigger.out.type]).toMatchObject([{ type: 'fade', options: { ...standard, delay: 0, duration: 250 } }, { type: 'fly' }, 'scale', 'none']);
+		expect(animationTrigger.in.options).toHaveProperty('duration');
+		expect((await sent({ visibility: { in: { options: { duration: 300 } } } })).visibility.in).toMatchObject({ type: 'fade', options: { duration: 300 } });
+	});
+
+	it('are a list, and so is what they react to: one alone counts as one', async () => {
+		const one = { in: { type: 'scale' }, elementTriggers: { source: 'self', when: 'increases' } };
+		expect((await sent({ extraAnimationTriggers: one })).extraAnimationTriggers).toMatchObject([{ in: { type: 'scale' }, elementTriggers: [{ source: 'self', when: 'increase' }] }]);
+		for (const none of [{}, null, []]) {
+			const { animationTrigger, extraAnimationTriggers } = await sent({ animationTrigger: { elementTriggers: none }, extraAnimationTriggers: none });
+			expect([animationTrigger.elementTriggers, extraAnimationTriggers]).toEqual([[], []]);
+		}
+		expect((await sent({ animationTrigger: { elementTriggers: [{ when: 'change' }] } })).animationTrigger.elementTriggers).toEqual([{ source: 'self', when: 'change' }]); // without one it never played
+		expect(await refusal({ animationTrigger: { elementTriggers: [{ source: 'self', when: 'up' }] } })).toContain('"increase"');
+		expect(await refusal({ extraAnimationTriggers: ['scale'] })).toContain('selectedOptions');
+	});
+});
+
+describe('an animation that is switched on', () => {
+	const took = (animation?: { options?: { delay?: number; duration?: number } }) => [animation?.options?.delay, animation?.options?.duration];
+
+	// The older default waits a second: a pop an AI switched on left nothing to see for that long after every change, and so did the one of a new score.
+	it('starts at once and takes as long as in the editor, when nothing else is said', async () => {
+		const { visibility, animationTrigger } = await sent({ visibility: { in: { type: 'fade' } }, animationTrigger: { in: { type: 'scale', options: { duration: 420 } } } });
+		expect([took(visibility.in), took(animationTrigger.in)]).toEqual([[0, 250], [0, 420]]);
+		expect(took((await sent({ animationTrigger: { in: { type: 'fade', options: { delay: 80 } } } })).animationTrigger.in)).toEqual([80, 420]); // on already: only what it says
+		expect(took((await sent({ animationTrigger: { in: { type: 'scale' } } })).animationTrigger.in)).toEqual([80, 420]);
+
+		await ask('add_overlay_element', { elementId: CustomElement.CustomString, payload: { string: 'GG', animationTrigger: { in: { type: 'scale', options: { duration: 420 } } } } });
+		expect(took(scene.layers[0].items.find(({ data }) => data.string === 'GG')?.data.animationTrigger.in)).toEqual([0, 420]);
+		for (const id of [undefined, CustomElement.CurrentSetGameRecentPlayer1Score, CustomElement.MatchPlayer2Tag]) expect([id, took(getNewElementPayload(id).animationTrigger.in)[0]]).toEqual([id, 0]);
+	});
+
+	// One of them without its times, and the whole overlay in OBS loaded again every time it should play.
+	it('has all it needs, also the second and third one of an element', async () => {
+		const [{ in: pop, out }] = (await sent({ extraAnimationTriggers: [{ in: { type: 'scale', options: { start: 0.5 } }, out: 'fade' }] })).extraAnimationTriggers!;
+		expect([pop, out]).toEqual([{ type: 'scale', options: { ...standard, delay: 0, duration: 250, start: 0.5 } }, { type: 'fade', options: { ...standard, delay: 0, duration: 250 } }]);
+	});
+});
+
 describe('values that would draw nothing', () => {
+	it('a number as a text is that text: the overlay could not be read anymore', async () => {
+		expect((await sent({ string: 5 })).string).toBe('5');
+		expect((await sent({ string: 0 })).string).toBe('0');
+		expect(await refusal({ string: ['GG'] })).toContain('"string" is a text');
+		expect((await ask('get_overlay', { layerIndex: 0 })).isError).toBe(false);
+		stored().string = 5 as never; // one from an older Froggi
+		expect((await update({ blur: 0 })).text).toContain('"element":"5"');
+	});
+
 	it('become the ones that do', async () => {
 		for (const [said, saved] of [['left', 'justify-start'], ['center', 'justify-center'], ['right', 'justify-end'], ['flex-end', 'justify-end'], ['justify-start', 'justify-start'], ['justify-start items-end', 'justify-start items-end']]) {
 			expect((await sent({ class: { alignment: said } })).class.alignment).toBe(saved);
 			expect((await sent({ percent: { align: said } })).percent.align).toBe(saved);
 		}
-		for (const [said, saved] of [['0.15rem', '0.15rem solid'], ['0.15rem solid', '0.15rem solid'], [0.2, '0.2rem solid'], ['0', '0rem solid'], ['none', '0rem solid'], ['8px solid', '0.5rem solid']]) expect((await sent({ css: { borderTop: said } })).css.borderTop).toBe(saved);
-		expect((await sent({ class: { rounded: 'rounded-lg' } })).class.rounded).toBe('rounded-lg');
+		for (const [said, saved] of [['0.15rem', '0.15rem solid'], ['0.15rem solid', '0.15rem solid'], [0.2, '0.2rem solid'], ['0', '0rem solid'], ['none', '0rem solid'], ['', '0rem solid'], [null, '0rem solid'], ['8px solid', '0.5rem solid']]) expect((await sent({ css: { borderTop: said } })).css.borderTop).toBe(saved);
+		for (const [said, saved] of [['rounded-lg', 'rounded-lg'], ['lg', 'rounded-lg'], ['full', 'rounded-full'], ['', ''], [null, ''], ['none', ''], ['rounded-none', '']]) expect([said, (await sent({ class: { rounded: said } })).class.rounded]).toEqual([said, saved]);
 	});
 
 	it('are refused when nobody knows what is meant', async () => {
