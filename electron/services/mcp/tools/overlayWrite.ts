@@ -360,7 +360,7 @@ export function registerOverlayWriteTools(server: McpServer, asker: Asker = ANOT
 	server.registerTool(
 		'update_overlay_settings',
 		{
-			description: 'Rename an overlay, change its description, or change its aspect ratio (e.g. {width:16,height:9} landscape, {width:9,height:16} portrait). Element grid positions are relative, so they stretch to the new ratio. Not recorded in scene undo history — tell the user the previous values. aiNote = YOUR notes on the overlay (hidden from the user, only you write them): what it is for, the layout, what the user asked for and decided — keep it current after you build or change it.',
+			description: 'Rename an overlay, change its description, or change its aspect ratio (e.g. {width:16,height:9} landscape, {width:9,height:16} portrait). Element grid positions are relative, so they stretch to the new ratio. Not recorded in scene undo history — tell the user the previous values. aiNote = YOUR notes on the overlay (hidden from the user, only you write them): what it is for, the layout, what the user asked for and decided. Write it when you have built something, a small change needs none.',
 			inputSchema: {
 				overlayId: z.string(),
 				title: z.string().min(1).max(100).optional(),

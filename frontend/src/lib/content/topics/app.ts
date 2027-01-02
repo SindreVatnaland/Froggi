@@ -355,7 +355,7 @@ export const appTopics: ContentTopic[] = [
 			},
 			{
 				type: 'note',
-				text: 'The assistant keeps short notes for itself on the overlays, elements and flows it builds or changes (what they are for, what you asked for) so it understands them next time. They are hidden in Froggi and travel with exported overlays and flows. Ask it to show or change them.',
+				text: 'The assistant keeps short notes for itself on the overlays, elements and flows it builds (what they are for, what you asked for) so it understands them next time. They are hidden in Froggi and travel with exported overlays and flows. Ask it to show or change them.',
 			},
 			{
 				type: 'note',

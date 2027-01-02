@@ -147,7 +147,8 @@ export const overlayBasicsTopics: ContentTopic[] = [
 				type: 'list',
 				text: '3. Where does it go?',
 				items: [
-					'Melee\'s picture is 4:3 or 73:60 and stands in the middle of a 16:9 stream. The black sides beside it are free: names, score, won stages, controllers, chat, a camera.',
+					'Melee\'s picture is 4:3 or 73:60 and stands in the middle of a 16:9 stream. The black sides beside it are free: names, score, won stages, controllers, chat.',
+					'A webcam needs more room than one side has. Put the game at the right edge of the stream: that gives one wide column, with the webcam at the top and names and score under it. In doubles four players fit there.',
 					'Nothing lies half on the black side and half on the game: that looks like a mistake. On the game stands only what belongs to the fight, at its edges: percents, stocks, timer, radar.',
 					'Player 1 is on the left and Player 2 on the right, mirrored and equally large. Then people compare the two without reading.',
 					'What is looked at all the time stands close to the middle: percents and stocks. What is looked at now and then stands further out: controllers, stages.',

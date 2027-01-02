@@ -55,7 +55,7 @@
 			? `GOLD 2`
 			: player.rank?.current?.rank
 			? player.rank?.current?.rank
-			: 'Unranked'}
+			: 'UNRANKED'}
 	</TextElement>
 {:else if dataItem?.elementId === CustomElement.SlippiRankCurrentPlayerRating}
 	<TextElement {style} {dataItem}>

@@ -22,7 +22,7 @@ const STATS_SCENES = Object.values(LiveStatsScene) as [string, ...string[]];
 const WHAT = {
 	overlayId: z.string(),
 	statsScene: z.enum(STATS_SCENES).optional(),
-	background: z.string().optional().describe('HUD reference id (get_game_hud_reference)'),
+	background: z.string().optional().describe('HUD reference id (get_game_hud_reference), with the game where it stands on their stream: "melee-4x3-no-hud" = in the middle, "melee-4x3-right-no-hud" and "melee-4x3-left-no-hud" = at a side'),
 	layers: z.array(z.number().int().min(0)).min(1).optional().describe('Only these layers of the scene, e.g. [0]: a clear look at one thing. Leave it out for all'),
 	replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
 	atSeconds: z.number().min(-2).optional().describe('Seconds after GO (default 30; -1 = READY, for what shows before the game; clamped to the game)'),
@@ -70,8 +70,9 @@ async function find({ overlayId, statsScene, background, layers, replay, atSecon
 async function measure({ overlay, scene, layers, reference, params, frozen, playing }: Exclude<Awaited<ReturnType<typeof find>>, { content: unknown }>, animations?: boolean) {
 	const names = (overlay[scene]?.layers ?? []).flatMap((l, layer) => (layers && !layers.includes(layer) ? [] : l.items).map((i) => ({ id: i.id, name: CustomElement[i.elementId] ?? String(i.elementId), kind: getElementKind(i.elementId), layer, when: JSON.stringify(i.data?.visibility?.selectedOptions ?? []), color: i.data?.css?.color?.slice(0, 7).toLowerCase(), align: i.data?.class?.alignment })));
 	const { drawn, ways } = await measureOverlay(`${overlay.id}/preview?${params}`, overlay.aspectRatio, animations);
-	const game = (reference && regionsFor(reference, overlay.aspectRatio)?.regions.filter((r) => r.outsideCrop !== 'fully')) ?? [];
-	return overlayReport(drawn, names, { frozen, game, ways, playing });
+	const places = reference && regionsFor(reference, overlay.aspectRatio), hud = !reference?.noHud && places ? places.regions.filter((r) => r.outsideCrop !== 'fully') : [];
+	// An overlay in the shape of the game has nothing beside it: then its edges are as free as ever.
+	return overlayReport(drawn, names, { frozen, game: hud, ways, playing, place: places && places.keep > 0.99 ? places.regions.find(({ name }) => name === 'game') : undefined });
 }
 
 /**
@@ -145,7 +146,7 @@ export function registerOverlayScreenshotTools(server: McpServer, asker: Asker =
 				+ 'Froggi draws the scene in a hidden window (nothing on stream changes), or only the `layers` you name, and gives, on the grid of 512 × 288 as [x, y, w, h]: '
 				+ 'elements = each one\'s box, what is really `drawn` in it (without shadows; a text seldom fills its box), what it says and its text size. '
 				+ 'rows = texts beside each other: the gaps between what is drawn, where each ends at the bottom, and how far the row is from the middle. Even gaps and equal bottoms look right. '
-				+ 'problems = cut off, outside the picture, empty, text on text, almost mirrored, on the game\'s own HUD, where they fight, too small to read. '
+				+ 'problems = cut off, outside the picture, empty, text on text, wholly under another element, almost mirrored, on the game\'s own HUD, where they fight, too small to read. '
 				+ 'background = a HUD reference id: where the game\'s own HUD is and which of your elements lie on it, to keep clear of it or to cover it exactly. '
 				+ 'animations: true = how each element comes and goes, in words and for what moves in five moments [ms, x, y, w, h, opacity]. "Suddenly there" is a jump one sees. '
 				+ 'replay + atSeconds as in capture_overlay_screenshot: a real game\'s moment, conditions hold and `hidden` lists what doesn\'t show. Without replay everything shows at once with sample values. Takes 3 to 15 s.',

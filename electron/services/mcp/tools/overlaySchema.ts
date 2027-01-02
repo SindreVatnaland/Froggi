@@ -217,8 +217,8 @@ Pass a partial payload to add_overlay_element / update_overlay_element; omitted 
 than these (\`assetPack\`, \`url\`, \`playerSlot\`…), named with them below. A field, condition or trigger that doesn't exist is refused, with the nearest one.
 - \`string\`: text content (for text elements).
 - \`description\`: YOUR note on this element (hidden from the user, only you write it): what it shows and why it is
-  there, e.g. "P1 stock icons; hidden on the last stock because the big counter takes over". Set it when you add or
-  change an element; list_elements returns it as aiNote.
+  there, e.g. "P1 stock icons; hidden on the last stock because the big counter takes over". Give it to what you
+  build; list_elements returns it as aiNote.
 - \`css\`: { background, color, borderTop/Right/Bottom/Left (how thick: "0.15rem solid"), borderColor, opacity (0-1),
   fill, fillOpacity, stroke, strokeWidth (SVG/controller elements), customParent/customBox/customText/customImage
   (raw CSS strings applied to those DOM layers when advancedStyling is on) }.
@@ -341,7 +341,7 @@ center crops of the 16:9 references). Ask which HUD placement they use if unsure
 centered-HUD gecko code). Use the regions to ADD elements in the free space around the game HUD, or to
 REPLACE it with a custom HUD by placing stock/percent/timer elements on those exact regions. Preview
 in-game work over the matching screenshot: show_overlay_preview background=<reference id> (use
-"melee-4x3-no-hud" for a 4:3 game in the middle of a stream and for a replacement HUD). The editor has the same screenshots under
+"melee-4x3-no-hud" for a 4:3 game in the middle of a stream and for a replacement HUD, "melee-4x3-right-no-hud" for one wide column at the left). The editor has the same screenshots under
 "Background" below the canvas. After adding animations, call test_overlay_animation so the user
 sees them play in the preview.
 
@@ -511,8 +511,14 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
 - **The game is 4:3 or 73:60.** That is Melee's own picture and what most tournaments show, so a stream overlay is 16:9 with the
   game in the middle at full height: x 64–448 (4:3) or 81–431 (73:60). The columns beside it, x 0–64 and 448–512, are free in
   both: names, score, characters, cameras, chat go THERE, nothing important on the game. Build for that unless they say they play
-  widescreen (16:9), where only the edges are free. Doubles needs one wide column: put the game on the right (x 128–512 in 4:3,
-  162–512 in 73:60). In OBS the game source must stand in the same place. The demos "Score", "Tournament" and "Doubles" are built so.
+  widescreen (16:9), where only the edges are free. In OBS the game source must stand in the same place. The demos "Score" and
+  "Tournament" are built so.
+- **A webcam, or doubles, needs one wide column:** the game goes to the right edge. As [x, y, w, h]:
+  - 4:3: game [128, 0, 384, 288], webcam [0, 0, 128, 72], Player 1's name [14, 84, 74, 18] and score [92, 84, 22, 18].
+  - 73:60: game [162, 0, 350, 288], webcam [0, 0, 162, 91], Player 1's name [14, 103, 108, 18] and score [126, 103, 22, 18].
+  Player 2 the same, 26 lower. Under them is room for more: stocks, rank, the event, chat. The webcam is a source of theirs in OBS:
+  leave its place free or draw a thin frame around it. Look at it with background "melee-4x3-right-no-hud" ("melee-4x3-left-no-hud"
+  = the game on the left, all of it mirrored). The demo "Doubles" is built so, for both shapes.
 - **Keep gameplay clear.** Over the game only the edges are yours: a bottom band (y ≳ 200 of 288) for
   player panels, the top corners for timer / radar / score. Nothing large in the middle except
   short-lived callouts (READY, GO, GAME, stock-loss display) that hide again by condition.
@@ -700,7 +706,7 @@ export function registerOverlaySchemaTools(server: McpServer) {
 	server.registerTool(
 		'describe_element_options',
 		{
-			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before building or editing an overlay. Includes current default payload values. Minigames, and stage striking with tournaments, have a chapter each: about.',
+			description: 'The overlay-authoring guide: how elements fit the grid box, the full element payload schema, styling/transform options, how animations & conditions work, and concrete recipes (percent color, damage/stock-loss animations, Ready/Go). Read this before you build an overlay, not for a small change. Includes current default payload values. Minigames, and stage striking with tournaments, have a chapter each: about.',
 			inputSchema: { about: z.enum(Object.keys(CHAPTERS) as [keyof typeof CHAPTERS, ...(keyof typeof CHAPTERS)[]]).optional().describe('Only this chapter, which the guide leaves out') },
 		},
 		async ({ about }) => text(about ? CHAPTERS[about] :

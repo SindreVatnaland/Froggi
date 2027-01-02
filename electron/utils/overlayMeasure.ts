@@ -5,8 +5,8 @@ import { COL, ROW } from '../../frontend/src/lib/models/const';
  * pictures can check its work too. The page is measured by overlayPicture.ts, this makes sentences of it. All in units of the grid (512 × 288).
  */
 export type Box = [x: number, y: number, w: number, h: number];
-/** An element as the page has it. `ink`: what is really seen of it, without shadows (null: nothing). `clip`: what its text can be seen in, `text`: how far that text goes. */
-export type Drawn = { id: string; box: Box; ink: Box | null; says?: string; size?: number; clip?: Box; text?: Box };
+/** An element as the page has it. `ink`: what is really seen of it, without shadows (null: nothing), `solid`: and nothing shines through it. `clip`: what its text can be seen in, `text`: how far that text goes. */
+export type Drawn = { id: string; box: Box; ink: Box | null; solid?: boolean; says?: string; size?: number; clip?: Box; text?: Box };
 /** Where an element is at a moment of its animation: [ms, x, y, w, h, opacity 0 to 1]. */
 export type Moment = [ms: number, x: number, y: number, w: number, h: number, opacity: number];
 /** One way in or out. An element that plays its animation again is there twice for a while. */
@@ -50,6 +50,15 @@ export function inkOf(pixels: Uint8Array, width: number, height: number): Box | 
 			low = y;
 		}
 	return [(left / w) * COL, (top / h) * ROW, ((last + 1 - left) / w) * COL, ((low + 1 - top) / h) * ROW];
+}
+
+/** Nothing shines through what is seen in such a picture: a plate or a photo (its round corners don't count), no letters. */
+export function solidIn(pixels: Uint8Array, width: number, height: number, [x, y, w, h]: Box): boolean {
+	const scale = Math.sqrt(pixels.length / 4 / (width * height)), across = Math.round(width * scale);
+	const [left, last, top, low] = [(x / COL) * width, ((x + w) / COL) * width, (y / ROW) * height, ((y + h) / ROW) * height].map((n) => Math.round(n * scale));
+	let solid = 0;
+	for (let row = top; row < low; row++) for (let i = row * across + left; i < row * across + last; i++) if (pixels[i * 4 + 3] > 250) solid++;
+	return solid > 0.97 * (last - left) * (low - top);
 }
 
 const sameAs = (a: Moment, b: Moment) => a.every((v, i) => !i || Math.abs(v - b[i]) < (i === 5 ? 0.01 : 0.2));
@@ -121,8 +130,10 @@ function columnsOf(items: Seen[]) {
 /** What a person would see at once in the picture. `NEAR`: this close to even it was meant to be even. */
 const NEAR = 12;
 const MOST = 25;
-/** Where they fight: a HUD stands around it, along the edges. */
-const FIGHT: Box = [64, 56, 384, 144];
+/** Where they fight: a HUD stands around it, along the edges. As wide as a 73:60 game: beside one is more room than beside a 4:3 one. */
+const FIGHT = { y: 56, w: 350, h: 144 };
+/** Where the game is when nobody says it: in the middle of the stream. */
+const MIDDLE = { x: 64, w: 384 };
 const WHOLE: Box = [0, 0, COL, ROW];
 /** The colors of the texts, each with who has it. */
 const colorsOf = (items: Named[]) => {
@@ -134,7 +145,7 @@ const colorsOf = (items: Named[]) => {
 const PLAYS_LATER = /^(PostGameHighlightVideo|HighlightReplay)$/;
 /** Smaller than this (19 pixels on a 1080p stream) nobody can read it. */
 const READABLE = 5;
-function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean): string[] {
+function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Named, b: Named) => boolean, game: Region[], playing: boolean, { x, w } = MIDDLE): string[] {
 	const problems: string[] = [];
 	const called = (i: Drawn & Named) => `${i.id} (${i.name}${i.says ? ` "${i.says}"` : ''})`;
 	for (const i of items) {
@@ -153,15 +164,23 @@ function problemsOf(items: (Drawn & Named)[], frozen: boolean, together: (a: Nam
 			if (cut.length) problems.push(`${called(i)} is cut off: ${cut.join(' and ')}. Give it a wider box.`);
 		}
 	}
+	// What covers the whole picture for a while, a versus screen, is meant to hide things.
+	const always = ({ when }: Named) => !when || when === '[]';
+	for (const top of items.filter((i) => i.solid)) {
+		const under = items.filter((i) => i.ink && i.layer > top.layer && covered(i.ink, top.ink!) > 0.97 && (always(top) || i.when === top.when || (frozen && covered(WHOLE, top.ink!) <= 0.6)));
+		if (under.length) problems.push(`${under.map(called).join(', ')}: wholly under ${called(top)}, which isn't see-through, so nobody sees ${under.length > 1 ? 'them' : 'it'}. Take one of them away, or change the order of their layers (0 is on top).`);
+	}
 	// Without a real moment everything is drawn at once: only what is always there counts then.
-	const there = (items.filter((i) => i.ink && (frozen || !i.when || i.when === '[]')) as Seen[]);
+	const there = (items.filter((i) => i.ink && (frozen || always(i))) as Seen[]);
 	// A picture over everything (a versus screen) is meant to hide the game: nothing of it is in the way then.
 	const covers = there.some((i) => covered(WHOLE, i.box) > 0.6);
 	if (!covers) for (const { name, x, y, w, h } of game) {
 		const on = there.filter((i) => covered([x, y, w, h], i.ink) > 0.1 || covered(i.ink, [x, y, w, h]) > 0.25);
 		if (on.length) problems.push(`On the game's own ${name}: ${on.map(called).join(', ')}. Two on top of each other can't be read: move it away. Is the overlay meant to replace the game's HUD? Then leave the game's out of the picture (background "melee-4x3-no-hud") and tell the person to switch it off.`);
 	}
-	if (playing && !covers) for (const i of there) if (covered(i.ink, FIGHT) > 0.3) problems.push(`${called(i)} lies where they fight (x 64 to 448, y 56 to 200) and hides the players: move it to an edge.`);
+	// The same place for both shapes of the game: at a side stays at the side.
+	const fight: Box = [Math.round((x / (COL - w)) * (COL - FIGHT.w)), FIGHT.y, FIGHT.w, FIGHT.h];
+	if (playing && !covers) for (const i of there) if (covered(i.ink, fight) > 0.3) problems.push(`${called(i)} lies where they fight (x ${fight[0]} to ${right(fight)}, y ${fight[1]} to ${bottom(fight)}) and hides the players: move it to an edge.${x === MIDDLE.x ? ' Or stands the game at a side on their stream? Then take the background "melee-4x3-right-no-hud" or "melee-4x3-left-no-hud".' : ''}`);
 	const middleOf = (n: number[]) => [...n].sort((a, b) => a - b)[Math.floor(n.length / 2)];
 	for (const column of columnsOf(there)) {
 		const names = column.map(({ row }) => row.map((i) => i.id).join(' + '));
@@ -248,8 +267,8 @@ export function gridCheck(cells: Cell[], ids: string[]): string[] {
 	return all.length > LINES ? [...all.slice(0, LINES), `And ${all.length - LINES} more.`] : all;
 }
 
-/** Overlay, scene and state in numbers and sentences. `game`: where the game's own HUD is (hudReferences.ts, for this overlay's shape). */
-export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined, playing = false } = {}) {
+/** Overlay, scene and state in numbers and sentences. `game`: where the game's own HUD is (hudReferences.ts, for this overlay's shape), `place`: where the game itself stands. */
+export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, game = [] as Region[], ways = undefined as Way[] | undefined, playing = false, place = undefined as Region | undefined } = {}) {
 	const at = new Map(drawn.map((d) => [d.id, d]));
 	const items = names.flatMap((n) => (at.has(n.id) ? [{ ...at.get(n.id)!, ...n }] : []));
 	const seen = items.filter((i) => i.ink) as Seen[];
@@ -275,7 +294,7 @@ export function overlayReport(drawn: Drawn[], names: Named[], { frozen = false, 
 				under: seen.flatMap((i) => { const share = covered([x, y, w, h], i.ink); return share > 0.05 ? [`${i.id} (${i.name}): ${Math.round(share * 100)} %`] : []; }),
 			})),
 		}),
-		problems: problemsOf(items, frozen, together, game, playing),
+		problems: problemsOf(items, frozen, together, game, playing, place),
 		...(ways && { animations: waysReport(ways) }),
 	};
 }

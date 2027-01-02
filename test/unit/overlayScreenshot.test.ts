@@ -2,6 +2,8 @@ import 'reflect-metadata';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { COL } from '../../frontend/src/lib/models/const';
 import { LiveStatsScene } from '../../frontend/src/lib/models/enum';
+import { CustomElement } from '../../frontend/src/lib/models/constants/customElement';
+import { HUD_REFERENCES } from '../../frontend/src/lib/content/hudReferences';
 
 const mockMeasure = jest.fn();
 jest.mock('electron', () => ({}));
@@ -45,5 +47,27 @@ describe('measuring again and again', () => {
 		expect(got).toEqual(Array(12).fill(true));
 		expect(await again(false)).toHaveProperty('elements');
 		expect(await again(false)).toHaveProperty('elements'); // a new chat in that app asks the same: it never saw them
+	});
+});
+
+describe('the game behind an overlay', () => {
+	const problems = async (background: string, x: number) => {
+		const item = { id: 'a', elementId: CustomElement.CustomString, [COL]: { x, y: 20, w: 50, h: 20 }, data: { string: 'Nova' } };
+		mcpContext.overlayStore = { getOverlayById: async () => ({ id: 'game', title: 'Test', aspectRatio: { width: 16, height: 9 }, [LiveStatsScene.InGame]: { active: true, layers: [{ id: 1, items: [item] }] } }) } as never;
+		mockMeasure.mockResolvedValue({ drawn: [{ id: 'a', says: 'Nova', box: [x, 20, 50, 20], ink: [x, 20, 50, 20] }] });
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayScreenshotTools(server, { ...ANOTHER_APP, askedAt: Date.now() + x });
+		const { content } = await (server as any)._registeredTools.measure_overlay.handler({ overlayId: 'game', statsScene: LiveStatsScene.InGame, background }, {});
+		return JSON.parse(content[0].text).problems;
+	};
+
+	// "On the game's own left-column": said of every name beside the game.
+	it('has a HUD of its own only where the picture shows one', async () => {
+		for (const background of HUD_REFERENCES.map(({ id }) => id).filter((id) => id.endsWith('no-hud'))) for (const x of [5, 200, 455]) expect([background, x, await problems(background, x)]).toEqual([background, x, []]);
+		expect(await problems('melee-16x9-default', 220)).toEqual([expect.stringContaining("On the game's own timer")]);
+	});
+
+	it('can stand in the middle or at a side, and every one has its picture', () => {
+		expect(HUD_REFERENCES.filter(({ noHud }) => noHud).map(({ id, regions }) => [id, regions.find(({ name }) => name === 'game')!.x])).toEqual([['melee-4x3-no-hud', 64], ['melee-4x3-right-no-hud', 128], ['melee-4x3-left-no-hud', 0]]);
 	});
 });
