@@ -352,8 +352,17 @@ export interface MessageEvents {
 	 *  answer (null = nothing chosen). */
 	FolderChoose: (current: string) => void;
 	FolderChosen: (folder: string | null) => void;
-	/** Run a flow's actions now (editor "Test" button), skipping trigger and conditions. */
-	FlowTest: (flowId: string, device?: string) => void;
+	/** "Test" on a flow's page: it goes the real way with example values, from the When card that is selected or leads to `card`. */
+	FlowTest: (flowId: string, device?: string | null, card?: string | null) => void;
+	/** In a test: past an And card that said no ("Go on anyway") or a Timer that waits ("Go on now"). No card = stop the test. */
+	FlowTestGo: (flowId: string, card: string | null) => void;
+	/** Only to Froggi's own window, while the flow is open there: what its cards do, one after the other, a test or a real run. */
+	FlowStep: (step: import('./flowRun').FlowRunStep) => void;
+	/** "Timing" on a flow's page is open (null = no longer), and its switch "Record runs". */
+	FlowTimingRequest: (flowId: string | null) => void;
+	FlowRecord: (flowId: string, isOn: boolean) => void;
+	/** Only to Froggi's own window. */
+	FlowTiming: (timing: import('./flowRun').FlowTiming) => void;
 	/** "Try it" on a "Look up in my games" card, saved or not: what its SQL finds now, or why nothing. `device` as in HighlightFramesRequest. */
 	FlowLookUp: (flowId: string, sql: string, device?: string) => void;
 	FlowLookedUp: (found: { sql: string; rows?: Record<string, import('./flowList').ListValue>[]; problem?: string }) => void;
@@ -408,8 +417,8 @@ export interface MessageEvents {
 	FlowStateRequest: () => void;
 	/** The live flow game state ({{state.…}}) for the editor's key picker. */
 	FlowState: (state: import('./flowState').FlowGameState) => void;
-	/** Result of every action from the editor's Test button (HTTP status + response text, or the error). */
-	FlowTestResult: (result: { flowId: string; at: string; results: { action: string; ok: boolean; detail: string; secret?: SecretSite }[] }) => void;
+	/** When a test is over: what every card it reached did (HTTP status + response text, or the error), and why an And card stopped it. */
+	FlowTestResult: (result: { flowId: string; at: string; results: { action: string; ok: boolean; detail: string; secret?: SecretSite }[]; stopped?: string }) => void;
 	RpsChoice: (player: 1 | 2, choice: RpsChoice, token?: string) => void;
 	RpsWinnerOrder: (firstStriker: 1 | 2, token?: string) => void;
 	StrikeStage: (stageId: number, token?: string) => void;

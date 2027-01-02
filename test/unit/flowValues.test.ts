@@ -68,7 +68,7 @@ describe('where a value comes from', () => {
 
 	it('each card that makes values has its color, in the order of the cards', () => {
 		expect(cardColors(f)).toEqual({ game: 1, set: 2, app: 3, other: 4, calc: 5 });
-		expect(cardColors(flow(Array.from({ length: 8 }, (_, i) => when(`t${i}`, { type: 'every', minutes: 1 }))))).toMatchObject({ t5: 6, t6: 1 });
+		expect(cardColors(flow(Array.from({ length: 8 }, (_, i) => when(`t${i}`, { type: 'every', seconds: 60 }))))).toMatchObject({ t5: 6, t6: 1 });
 	});
 	it('the cards that lead here, the nearest first, with their values', () => {
 		expect(valuesByCard(f, 'say').map(({ card }) => card.id)).toEqual(['app', 'calc', 'game', 'set']);

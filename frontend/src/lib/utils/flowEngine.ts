@@ -6,8 +6,9 @@ import { fieldValue, namesIn, resolveIndexKey } from './flowList';
 import { isShared, isSharedKey, sharedName } from './sharedValues';
 import { SENT_EXAMPLE, SENT_KEY, sentValues } from './appCall';
 import { answerAbout, inShort, KEY_INFO, RUN_KEY_INFO } from './flowKeys';
-import { askAiProblems, fieldNames, fieldsOf } from './askAi';
+import { askAiProblems, cardsBefore, fieldNames, fieldsOf } from './askAi';
 import { columnsOf, lookUpProblems } from './lookUp';
+import { isRepeat, SHORTEST_WITH_AI } from './repeats';
 import { answerKeys, answerLists, answerProblems } from './flowAnswer';
 import type { WebhookProfile } from '../models/types/webhook';
 import { asStored, hideSecrets, isAddress, nameFor, SECRET_NAME, secretsIn, webhookRequest, withFreeNames, withoutValues, type PutAway, type SecretInfo, type WebRequest } from './secrets';
@@ -127,7 +128,18 @@ export function conditionPasses(condition: FlowCondition, ctx: FlowContext, toke
 export interface FlowStep {
 	nodeId: string;
 	action: FlowAction;
+	/** The line that led there. */
+	edge?: string;
 }
+/** What the way through a flow passes besides its actions: a When card that fired (`holds` null), an And card and what it said. */
+export interface FlowPassed {
+	nodeId: string;
+	edge?: string;
+	holds: boolean | null;
+}
+/** The whole way, in its order. */
+export type FlowWay = (FlowStep | FlowPassed)[];
+const isStep = (at: FlowStep | FlowPassed): at is FlowStep => 'action' in at;
 
 /** What an action's result picks among its outputs (see FlowEdge.sourceHandle). */
 export type FlowOutcome = 'continue' | 'error';
@@ -145,11 +157,11 @@ export const waitsForResult = (action: FlowAction) =>
  */
 type EdgeFilter = (e: FlowEdge) => boolean;
 /** Plain outputs: the right-hand handle (no sourceHandle) — a condition's Yes, an action's Continue. */
-const plain: EdgeFilter = (e) => !e.sourceHandle;
+const plain: EdgeFilter = (e) => (e.sourceHandle ?? 'true') === 'true';
 
-function walkFrom(flow: Flow, starts: { id: string; filter: EdgeFilter }[], ctx: FlowContext, tokens: FlowTokens): FlowStep[] {
+function walkFrom(flow: Flow, starts: { id: string; filter: EdgeFilter; isWhen?: boolean }[], ctx: FlowContext, tokens: FlowTokens): FlowWay {
 	const byId = new Map(flow.nodes.map((n) => [n.id, n]));
-	const steps = new Map<string, FlowStep>();
+	const way: FlowWay = [];
 	const visited = new Set<string>();
 	const walk = (id: string, filter: EdgeFilter) => {
 		for (const edge of flow.edges) {
@@ -159,32 +171,40 @@ function walkFrom(flow: Flow, starts: { id: string; filter: EdgeFilter }[], ctx:
 			visited.add(node.id);
 			if (node.kind === 'condition') {
 				const holds = conditionPasses(node.data, ctx, tokens);
+				way.push({ nodeId: node.id, edge: edge.id, holds });
 				walk(node.id, (e) => (e.sourceHandle ?? 'true') === (holds ? 'true' : 'false'));
 			} else if (node.kind === 'action') {
-				steps.set(node.id, { nodeId: node.id, action: node.data });
+				way.push({ nodeId: node.id, action: node.data, edge: edge.id });
 				if (!waitsForResult(node.data)) walk(node.id, plain);
 			}
 		}
 	};
-	starts.forEach((s) => walk(s.id, s.filter));
-	return [...steps.values()];
+	for (const { id, filter, isWhen } of starts) {
+		if (isWhen) way.push({ nodeId: id, holds: null });
+		walk(id, filter);
+	}
+	return way;
 }
 
 /** What this event runs: the flow must be enabled, then from every matching When card. `tokens` = what its And cards read,
  *  only asked for when one matches. (Legacy flow.format is migrated to a condition by migrateFlow.) */
-export function stepsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowContext, tokens = (): FlowTokens => event.tokens ?? {}): FlowStep[] {
+export function wayToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowContext, tokens = (): FlowTokens => event.tokens ?? {}): FlowWay {
 	if (!flow.enabled) return [];
-	const triggers = flow.nodes.filter((n) => n.kind === 'trigger' && (!event.card || n.id === event.card) && triggerMatches(n.data, event)).map((n) => ({ id: n.id, filter: () => true }));
+	const triggers = flow.nodes.filter((n) => n.kind === 'trigger' && (!event.card || n.id === event.card) && triggerMatches(n.data, event)).map((n) => ({ id: n.id, filter: () => true, isWhen: true }));
 	return triggers.length ? walkFrom(flow, triggers, ctx, tokens()) : [];
 }
 
 /** What runs after an action that waited: a Timer fired (outcome undefined → its Continue), or the
  *  action's result picked an output. Conditions on the way are checked now (with the current keys). */
-export function stepsAfter(flow: Flow, nodeId: string, ctx: FlowContext, tokens: FlowTokens = {}, outcome: FlowOutcome = 'continue'): FlowStep[] {
+export function wayAfter(flow: Flow, nodeId: string, ctx: FlowContext, tokens: FlowTokens = {}, outcome: FlowOutcome = 'continue'): FlowWay {
 	if (!flow.enabled) return [];
 	const filter: EdgeFilter = outcome === 'continue' ? plain : (e) => e.sourceHandle === outcome;
 	return walkFrom(flow, [{ id: nodeId, filter }], ctx, tokens);
 }
+
+/** Only the actions of it. */
+export const stepsToRun = (...of: Parameters<typeof wayToRun>): FlowStep[] => wayToRun(...of).filter(isStep);
+export const stepsAfter = (...of: Parameters<typeof wayAfter>): FlowStep[] => wayAfter(...of).filter(isStep);
 
 /** The actions an event runs right away (up to and including cards that wait for a result). */
 export function actionsToRun(flow: Flow, event: FlowEventWithTokens, ctx: FlowContext): FlowAction[] {
@@ -247,7 +267,8 @@ export function validateFlow(flow: Flow): string[] {
 		if (n.kind === 'action' && n.data.type === 'askAi') problems.push(...askAiProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'lookUp') problems.push(...lookUpProblems(n.data, calcKeys(flow)));
 		if (n.kind === 'action' && n.data.type === 'httpPost') problems.push(...answerProblems(n.data, [...calcKeys(flow), ...flow.nodes.flatMap((o) => (o.kind === 'trigger' ? tokensOf(o.data).map((k) => k.split('.')[0]) : o.kind === 'action' && o.data.type !== 'httpPost' ? handsOn(o.data) : []))]));
-		if (n.kind === 'trigger' && n.data.type === 'every' && !(Number.isInteger(n.data.minutes) && n.data.minutes >= 1 && n.data.minutes <= 1440)) problems.push('Time: the minutes can be a whole number from 1 to 1440');
+		if (n.kind === 'trigger' && n.data.type === 'every' && !isRepeat(n.data.seconds)) problems.push('Repeats: choose between 1 second and 24 hours');
+		if (n.kind === 'action' && n.data.type === 'askAi' && flow.nodes.some((w) => w.kind === 'trigger' && w.data.type === 'every' && w.data.seconds < SHORTEST_WITH_AI && cardsBefore(flow.edges, n.id).has(w.id))) problems.push('Repeats: with an Ask AI card, choose at least a minute');
 		if (n.kind === 'trigger' && n.data.type === 'comboHits' && !(Number.isInteger(n.data.hits) && n.data.hits >= 2 && n.data.hits <= 50)) problems.push('A combo can reach 2 to 50 hits');
 		if (n.kind === 'action' && n.data.type === 'clearValues') {
 			const keys = namesIn(n.data.keys);
@@ -703,8 +724,15 @@ function migrateOutputs(flow: Flow): Flow {
 	return unique.length === flow.edges.length && unique.every((e, i) => e === flow.edges[i]) ? flow : { ...flow, edges: unique };
 }
 
+/** Before "Repeats" could do seconds it had `minutes`. */
+function migrateRepeats(flow: Flow): Flow {
+	const minutesOf = (n: FlowNode) => (n.kind === 'trigger' && n.data.type === 'every' && n.data.seconds === undefined ? (n.data as { minutes?: number }).minutes : undefined);
+	if (!flow.nodes.some((n) => minutesOf(n) !== undefined)) return flow;
+	return { ...flow, nodes: flow.nodes.map((n) => (minutesOf(n) === undefined ? n : ({ ...n, data: { type: 'every', seconds: Math.round(minutesOf(n)! * 60) } } as FlowNode))) };
+}
+
 export function migrateFlow(input: Flow): Flow {
-	const flow = migrateStrikeTrigger(migrateOutputs(renameKeys(input)));
+	const flow = migrateRepeats(migrateStrikeTrigger(migrateOutputs(renameKeys(input))));
 	if (!flow.format || flow.format === 'any') return flow.format ? { ...flow, format: undefined } : flow;
 	const format = flow.format;
 	const nodes: FlowNode[] = [...flow.nodes];

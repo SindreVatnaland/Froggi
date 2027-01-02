@@ -191,7 +191,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		description: 'Counts your own games, and keeps itself up to date',
 		enabled: false,
 		nodes: [
-			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 2 } },
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', seconds: 120 } },
 			{ id: 'l', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'lookUp', ...versus('Falco') } },
 			{ id: 'a', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setText', key: 'title', text: '{{percent}}% against Falco, {{won}} of {{games}}' } },
 			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Add the element "Text from a flow" to your overlay. It counts the games in Settings, Game history.\n\nAnother character? Change the second and the third card.' } },
@@ -204,7 +204,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		description: 'One after the other, from your library',
 		enabled: false,
 		nodes: [
-			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 5 } },
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', seconds: 300 } },
 			{ id: 'l', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'lookUp', ...best('This week') } },
 			{ id: 'm', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setHighlightVideo', key: 'best', path: '{{bestHighlights}}' } },
 			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Add a Media element named "best" to your overlay: it plays the clips.\n\nNo OBS clips? Add a Highlight Replay element with the list bestHighlights: it draws them from your replays.\n\nToday, all time or your starred ones? Choose it on the second card.' } },
@@ -217,7 +217,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		description: 'Shows your pictures one after the other',
 		enabled: false,
 		nodes: [
-			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 5 } },
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', seconds: 300 } },
 			{ id: 'c', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'calculate', key: 'number', formula: '{{number}} % 3 + 1', description: 'The picture to show: 1, 2, 3 and 1 again' } },
 			{ id: 'm', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'setHighlightVideo', key: 'sponsor', path: 'C:\\sponsors\\{{number}}.png' } },
 			{ id: 'n', kind: 'note', position: { x: 40, y: 260 }, data: { type: 'note', text: 'Save your pictures as 1.png, 2.png and 3.png in the folder C:\\sponsors. Another folder? Write it on the last card.\n\nThen add a Media element named "sponsor" to your overlay. More than three pictures? Change the 3 on the second card.' } },
@@ -230,7 +230,7 @@ export const DEMO_FLOWS: (Flow & { description: string })[] = [
 		description: 'One after the other, and new ones come by themselves',
 		enabled: false,
 		nodes: [
-			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', minutes: 10 } },
+			{ id: 't', kind: 'trigger', position: { x: 40, y: 120 }, data: { type: 'every', seconds: 600 } },
 			{ id: 'g', kind: 'action', position: { x: 300, y: 120 }, data: { type: 'httpPost', method: 'GET', url: "https://www.googleapis.com/drive/v3/files?q='FOLDER' in parents and mimeType contains 'image/' and trashed = false&orderBy=name&fields=files(id,name)&key={{secret.google_key}}", body: 'trigger', key: 'drive', answer: ['files[]', 'files[].id', 'files[].name'] } },
 			{ id: 'c', kind: 'action', position: { x: 640, y: 120 }, data: { type: 'calculate', key: 'number', formula: '({{number}} + 1) % {{drive.files.count}}', description: 'The next picture, and the first one after the last' } },
 			{ id: 'm', kind: 'action', position: { x: 980, y: 120 }, data: { type: 'setHighlightVideo', key: 'pictures', path: 'https://drive.google.com/thumbnail?id={{drive.files[number].id}}&sz=w1920' } },

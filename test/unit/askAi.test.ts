@@ -166,13 +166,16 @@ describe('who answers a card', () => {
 	it('on a clock it says how often that is, and what it uses in an hour', () => {
 		const every = (minutes: number, ask: Ask, more: Partial<Flow> = {}) => {
 			const flow = flowWith(ask);
-			return { ...flow, nodes: [node('t', 'trigger', { type: 'every', minutes }), ...flow.nodes.slice(1)], ...more };
+			return { ...flow, nodes: [node('t', 'trigger', { type: 'every', seconds: minutes * 60 }), ...flow.nodes.slice(1)], ...more };
 		};
 		expect(asksWhat(every(2, card()), claude as never)).toBe('It asks Claude, at most 30 times an hour. Each answer uses about 1,500 tokens of your Claude plan. That makes about 45,000 tokens an hour while it is on.');
 		expect(asksWhat(every(15, card({ effort: 'high' })), claude as never)).toBe('It asks Claude, at most 4 times an hour. Each answer uses at least 1,500 tokens of your Claude plan. That makes at least 6,000 tokens an hour while it is on.');
 		expect(asksWhat(every(1, card({ perHour: 10 })), claude as never)).toContain('at most 10 times an hour'); // the card's own limit stays
 		expect(asksWhat(every(1440, card()), claude as never)).toBe('It asks Claude, at most once an hour. Each answer uses about 1,500 tokens of your Claude plan.'); // once a day: no sum for an hour
 		expect(asksWhat(every(15, card()), { ai: 'lm-studio' } as never)).toBe('It asks LM Studio, at most 4 times an hour. LM Studio answers on this computer.');
+		// An AI needs seconds to answer: at least a minute, but only when the clock leads to it.
+		expect(validateFlow(every(0.5, card()))).toContain('Repeats: with an Ask AI card, choose at least a minute');
+		expect(validateFlow({ ...every(0.5, card()), edges: every(1, card()).edges.filter((e) => e.source !== 't') }).join()).not.toContain('Repeats');
 		// Something else starts it too, or it leads back to itself: then only the card's limit is sure.
 		const flow = every(15, card());
 		expect(asksWhat({ ...flow, nodes: [...flow.nodes, node('g', 'trigger', { type: 'gameEnd' })], edges: [...flow.edges, { id: '4', source: 'g', target: 'ask' }] })).toContain('at most 30 times an hour');
@@ -296,9 +299,9 @@ describe('the flow waits for the AI', () => {
 		await save({ ...flow, nodes: [flow.nodes[0], flow.nodes[2], flow.nodes[1], flow.nodes[3]] });
 		heard.FlowTest('f');
 		await wait();
-		expect((sent.at(-1)![1] as { results: { action: string; detail: string }[] }).results.map((r) => `${r.action}: ${r.detail}`)).toEqual(['askAi: line: Go!', expect.stringContaining('Go!'), expect.any(String)]);
+		expect((sent.at(-1)![1] as { results: { action: string; detail: string }[] }).results.map((r) => `${r.action}: ${r.detail}`)).toEqual(['askAi: line: Go!', expect.stringContaining('Go!')]); // not the one behind Error
 		// Nor may it ask more often than the person agreed to: on a clock that is what the minutes say.
-		const every = (minutes: number) => ({ ...flow, nodes: other.nodes.map((n) => (n.kind === 'trigger' ? { ...n, data: { type: 'every', minutes } } : n)) }) as Flow;
+		const every = (minutes: number) => ({ ...flow, nodes: other.nodes.map((n) => (n.kind === 'trigger' ? { ...n, data: { type: 'every', seconds: minutes * 60 } } : n)) }) as Flow;
 		const on = [await save(every(60)), await save(every(60), 'old phone'), await save(every(1), 'old phone')];
 		await service.deleteFlow('f');
 		expect(on).toEqual([true, true, false]);

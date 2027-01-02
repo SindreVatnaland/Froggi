@@ -165,6 +165,13 @@ describe('what an AI app is told', () => {
 		expect(flows.find((f: { id: string }) => f.id === 'demo-highlights')).toMatchObject({ cards: 84, when: expect.arrayContaining(["Any player's punish ends"]) });
 	});
 
+	it('get_flow_timing says which card takes long, and what the last runs did', async () => {
+		const flow = { ...DEMO_FLOWS.find((f) => f.id === 'demo-stock-lights')!, id: 'mine' }, card = flow.nodes[1].id, stat = { runs: 2, shortest: 1, longest: 3.04, total: 4.04, last: 3.04 }, asked: unknown[] = [];
+		mcpContext.flowService = { getFlow: () => flow, record: (...as: unknown[]) => asked.push(as), timingOf: () => ({ flowId: 'mine', whole: stat, own: stat, cards: { [card]: stat }, isRecording: true, recorded: [{ run: 1, at: 'now', isTest: true, ms: 3.04, times: 1, steps: [{ flowId: 'mine', run: 1, isTest: true, card, state: 'failed', detail: '404' }] }] }) } as never;
+		expect(JSON.parse((await read(await connect(), 'get_flow_timing', { flowId: 'mine', record: true })).text)).toMatchObject({ whole: { runs: 2, shortest: 1, average: 2, longest: 3, last: 3 }, cards: [{ id: card, card: 'POST discord.com', average: 2 }], recording: true, lastRuns: [{ isTest: true, steps: [{ card, state: 'failed', detail: '404' }] }] });
+		expect(asked).toEqual([['mine', true]]);
+	});
+
 	it('names only tools that exist', async () => {
 		const names = new Set((await (await connect()).listTools()).tools.map((t) => t.name));
 		const mentioned = MCP_INSTRUCTIONS.match(/\b(?:get|list|save|show|preview|set|update|delete|restore|undo|capture|describe|explain|diagnose|submit|mark|obs)_[a-z_]+\b/g) ?? [];
@@ -181,7 +188,7 @@ describe('what an AI app is told', () => {
 		expect(sequence.keys.map((k: { key: string }) => k.key)).toContain('damage');
 		expect(sequence.strikeState).toBeUndefined();
 		expect(JSON.parse((await read(client, 'get_flow_schemas', { trigger: 'strikeAction' })).text).strikeState.meanings.length).toBeGreaterThan(10);
-		expect(JSON.parse((await read(client, 'get_flow_schemas', { trigger: 'every' })).text)).toEqual({ type: 'every', firesWhen: expect.stringContaining('minutes'), keys: [], sample: {} });
+		expect(JSON.parse((await read(client, 'get_flow_schemas', { trigger: 'every' })).text)).toEqual({ type: 'every', firesWhen: expect.stringContaining('again and again'), keys: [], sample: {} });
 		for (const trigger of ['nope', 'toString']) expect((await read(client, 'get_flow_schemas', { trigger })).isError).toBe(true);
 	});
 });

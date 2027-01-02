@@ -17,9 +17,11 @@
 	const FROM: [From, string][] = [['here', 'This computer'], ['network', 'This network'], ['anywhere', 'Anywhere']];
 	let from: From = $state('here');
 	let asking = $state(false);
+	/** Tailscale's stays the same, ngrok's is another one each time it starts. */
+	let isTemporary = $state(false);
 
 	let token = $derived($flowAddresses[`${$page.params.id}/${card}`]);
-	let base = $derived({ here: $urls?.localResource, network: $urls?.externalResource, anywhere: $remoteAccess.tailscale || $remoteAccess.ngrok }[from]);
+	let base = $derived({ here: $urls?.localResource, network: $urls?.externalResource, anywhere: (isTemporary && $remoteAccess.ngrok) || $remoteAccess.tailscale || $remoteAccess.ngrok }[from]);
 	let url = $derived(token && base ? `${base.replace(/\/$/, '')}/in/${token}` : '');
 	let isOff = $derived(!$flows.find((f) => f.id === $page.params.id)?.enabled);
 
@@ -30,12 +32,18 @@
 </script>
 
 {#if !token}
-	<p class="note">Save the flow to get the address to call.</p>
+	<p class="note">Making its address</p>
 {:else}
 	<p class="note">The other app is on</p>
 	<div class="choices">
 		{#each FROM as [value, label] (value)}<button class="choice" aria-pressed={from === value} onclick={() => (from = value)}>{label}</button>{/each}
 	</div>
+	{#if from === 'anywhere' && $remoteAccess.tailscale && $remoteAccess.ngrok}
+		<div class="choices">
+			<button class="choice" aria-pressed={!isTemporary} onclick={() => (isTemporary = false)}>Permanent (Tailscale)</button>
+			<button class="choice" aria-pressed={isTemporary} onclick={() => (isTemporary = true)}>Temporary (ngrok)</button>
+		</div>
+	{/if}
 	<p class="note">Its address</p>
 	{#if url}
 		<!-- Another one is hidden again: the public link must not show because the one of this computer did. -->
@@ -44,6 +52,7 @@
 			<button class="btn-quiet" onclick={() => copyText(url).then(() => notifications.success('Copied', 2000))}>Copy</button>
 		</div>
 		<p class="note">{isOff ? 'Opening it starts the flow, once the flow is on.' : 'Opening this address starts the flow.'}</p>
+		{#if from === 'anywhere' && base === $remoteAccess.ngrok}<p class="note">It changes each time ngrok starts.</p>{/if}
 	{:else}
 		<p class="note">With Tailscale or ngrok, both are free. {#if $isElectron}<a class="underline" href="/settings#remote-access">Set up</a>{:else}Set one up at the computer.{/if}</p>
 	{/if}

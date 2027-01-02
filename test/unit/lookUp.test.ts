@@ -6,6 +6,7 @@ import { DEMO_FLOWS } from '../../frontend/src/lib/content/demoFlows';
 import { calcKeys, fillSql, keyOrigins, keysBefore, knownKeyCheck, listFields, ownNames, validateFlow } from '../../frontend/src/lib/utils/flowEngine';
 import { actionSchema } from '../../frontend/src/lib/utils/flowKeys';
 import { beside, characterIn, CHARACTERS, columnsOf, LOOK_UPS, readyOf, versus } from '../../frontend/src/lib/utils/lookUp';
+import { repeatCount } from '../../frontend/src/lib/utils/repeats';
 import { InGameState } from '../../frontend/src/lib/models/enum';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 
@@ -50,7 +51,7 @@ const flowWith = (look: LookUp = card(), more: { minutes?: number; next?: FlowAc
 	const { minutes = 2, next = { type: 'setText', key: 'title', text: '{{percent}}% against Falco' }, cards = [], ...rest } = more;
 	return {
 		id: 'f', name: 'F', enabled: true,
-		nodes: [node('t', 'trigger', { type: 'every', minutes }), node('look', 'action', look), node('next', 'action', next), node('oops', 'action', { type: 'setText', key: 'why', text: '{{error}}' }), ...cards],
+		nodes: [node('t', 'trigger', { type: 'every', seconds: minutes * 60 }), node('look', 'action', look), node('next', 'action', next), node('oops', 'action', { type: 'setText', key: 'why', text: '{{error}}' }), ...cards],
 		edges: [{ id: '1', source: 't', target: 'look' }, { id: '2', source: 'look', target: 'next' }, { id: '3', source: 'look', sourceHandle: 'error', target: 'oops' }],
 		...rest,
 	};
@@ -89,7 +90,8 @@ describe('the names a lookup gives its columns', () => {
 describe('a "Look up in my games" card', () => {
 	it('says what it looks up, never its SQL, and the clock says how often', () => {
 		expect(inWords(node('a', 'action', card()))).toBe('Look up: Win rate against Falco');
-		expect([1, 2, 90].map((minutes) => inWords(node('t', 'trigger', { type: 'every', minutes })))).toEqual(['Every minute', 'Every 2 minutes', 'Every 90 minutes']);
+		expect([1, 30, 60, 90, 120, 3600, 7200].map((seconds) => inWords(node('t', 'trigger', { type: 'every', seconds })))).toEqual(['Every second', 'Every 30 seconds', 'Every minute', 'Every 90 seconds', 'Every 2 minutes', 'Every hour', 'Every 2 hours']);
+		expect([1, 30, 7, 3600, 7200, 86_400].map(repeatCount)).toEqual(['Runs 3,600 times an hour', 'Runs 120 times an hour', 'Runs about 514 times an hour', 'Runs once an hour', 'Runs 12 times a day', 'Runs once a day']);
 	});
 
 	it('its columns are values for the cards after it before it has ever run, with plain names', () => {
@@ -120,7 +122,7 @@ describe('a "Look up in my games" card', () => {
 		expect(wrong({ key: 'a list' })).toEqual([expect.stringContaining('a list needs a name')]);
 		expect(wrong({}, [node('c', 'action', { type: 'calculate', key: 'won', formula: '1' })])).toEqual([expect.stringContaining('"won" is already the name of a Calculate or List card')]);
 		expect(wrong({ sql: 'SELECT count(*) AS games FROM my_games WHERE stage = {{nothing}}' })).toEqual(['Unknown value: {{nothing}}']);
-		expect([0, 1.5, 1441, undefined, 1, 1440].map((minutes) => validateFlow({ ...flowWith(), nodes: [node('t', 'trigger', { type: 'every', minutes }), ...flowWith().nodes.slice(1)] }).length)).toEqual([1, 1, 1, 1, 0, 0]);
+		expect([0, 1.5, 86_401, undefined, 1, 86_400].map((seconds) => validateFlow({ ...flowWith(), nodes: [node('t', 'trigger', { type: 'every', seconds }), ...flowWith().nodes.slice(1)] }).length)).toEqual([1, 1, 1, 1, 0, 0]);
 	});
 });
 
@@ -169,11 +171,11 @@ const setup = (stored: Flow[] = []) => {
 	return { service, history, asked, answers, heard, state, now, errors, pass, failures, sent, texts: () => store.currentTexts() };
 };
 
-describe('"Every … minutes"', () => {
+describe('"Repeats"', () => {
 	beforeEach(() => void jest.useFakeTimers());
 	afterEach(() => (jest.useRealTimers(), (mcpContext.historyService = undefined as never)));
 
-	it('runs soon after the flow goes on, then every time the minutes are over, until it is off or deleted', async () => {
+	it('runs soon after the flow goes on, then again and again, until it is off or deleted', async () => {
 		const { service, asked, texts, pass } = setup();
 		await pass(0);
 		await service.saveFlow(flowWith(card(), { enabled: false }));
@@ -198,7 +200,7 @@ describe('"Every … minutes"', () => {
 		expect(jest.getTimerCount()).toBe(0);
 	});
 
-	it('saved again: other minutes start it over, anything else waits for the next time', async () => {
+	it('saved again: another time starts it over, anything else waits for the next time', async () => {
 		const { service, asked, texts, pass } = setup();
 		await pass(0);
 		await service.saveFlow(flowWith());
@@ -217,8 +219,10 @@ describe('"Every … minutes"', () => {
 		expect(asked).toHaveLength(4);
 	});
 
-	it('goes on after a restart of Froggi', async () => {
-		const { asked, pass } = setup([flowWith(), flowWith(card(), { id: 'off', enabled: false })]);
+	it('goes on after a restart of Froggi, also one that was saved with minutes', async () => {
+		const old = flowWith();
+		old.nodes[0].data = { type: 'every', minutes: 2 } as never;
+		const { asked, pass } = setup([old, flowWith(card(), { id: 'off', enabled: false })]);
 		await pass(0.1);
 		expect(asked).toHaveLength(1);
 		await pass(2);
@@ -230,7 +234,7 @@ describe('"Every … minutes"', () => {
 		await pass(0);
 		history.takes = 90_000;
 		const flow = flowWith(card(), { minutes: 1 });
-		await service.saveFlow({ ...flow, nodes: [...flow.nodes, node('t2', 'trigger', { type: 'every', minutes: 1 })], edges: [...flow.edges, { id: '4', source: 't2', target: 'look' }] });
+		await service.saveFlow({ ...flow, nodes: [...flow.nodes, node('t2', 'trigger', { type: 'every', seconds: 60 })], edges: [...flow.edges, { id: '4', source: 't2', target: 'look' }] });
 		await pass(10);
 		expect(now.most).toBe(1);
 		expect(asked.length).toBeGreaterThanOrEqual(6); // one after the other, without a break

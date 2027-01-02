@@ -233,7 +233,7 @@ export const FIRES_WHEN: Record<FlowTrigger['type'], string> = {
 	obsStream: 'OBS goes live, or stops streaming.',
 	obsRecord: 'OBS starts or finishes a recording.',
 	appCall: 'Another app opens or sends something to the address of this card.',
-	every: 'Once when the flow goes on or Froggi starts, then each time the minutes are over.',
+	every: 'Once when the flow goes on or Froggi starts, then again and again, as often as you choose.',
 };
 
 /** One value a card hands on: the key, the name people see, its kind, what it means, an example. */

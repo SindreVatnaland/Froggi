@@ -54,8 +54,8 @@ export type FlowTrigger =
 	 *  values to insert ("?song=Lava" in its first line = from the address). `calledAt`: it is from a real call, so it isn't
 	 *  shared with the flow. The address is never in the flow (flowService.addresses). */
 	| { type: 'appCall'; example?: string; calledAt?: string }
-	/** The clock: once soon after the flow goes on or Froggi starts, then every `minutes` (whole, 1 to 1440). */
-	| { type: 'every'; minutes: number };
+	/** The clock: once soon after the flow goes on or Froggi starts, then every `seconds` (whole, 1 to 24 hours). */
+	| { type: 'every'; seconds: number };
 
 export type FlowCondition =
 	| { type: 'gameMode'; modes: FlowGameMode[] }
@@ -254,7 +254,29 @@ export type FlowEvent =
 /** One run of a flow (a trigger firing): its own copy of the keys, and the Calculate keys this run set itself
  *  — those stay the run's own across timers; other values are read as they are now. `steps`: how many cards ran since it began
  *  or a Timer let it go on. `at`: when it began. `card`: only this When card fired. `slow`: what the run still waits for beside its other cards. */
-export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; at?: number; card?: string; slow?: Promise<void>[] };
+export type FlowEventWithTokens = FlowEvent & { tokens?: FlowTokens; computed?: Set<string>; steps?: { count: number }; at?: number; card?: string; slow?: Promise<void>[]; run?: FlowRun };
+
+/** One run of a flow from its When card until nothing of it runs any more, also behind a Timer. Every copy of its event has it. */
+export interface FlowRun {
+	id: number;
+	flowId: string;
+	isTest: boolean;
+	/** How much of it still runs or waits. 0 = over. */
+	open: number;
+	start: number;
+	/** Cards that ran, and their time in ms: Froggi's own work, and waiting. */
+	ran: number;
+	own: number;
+	waited: number;
+	isCounted?: boolean;
+	/** Timer cards it passed. */
+	timers: Set<string>;
+	/** A test only: what it may use, what its cards said, the values it set for all flows (nobody else gets them), where it stopped. */
+	may?: { ask: boolean; obs: boolean; wait: boolean };
+	shared?: FlowTokens;
+	stops?: Map<string, () => void>;
+	isStopped?: boolean;
+}
 
 /** Game state the conditions read. Players are Player 1 / Player 2 (slot order). */
 export interface FlowContext {

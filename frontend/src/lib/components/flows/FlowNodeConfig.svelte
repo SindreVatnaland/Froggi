@@ -25,6 +25,7 @@
 	import ChatIcon from '$lib/components/chat/ChatIcon.svelte';
 	import { siteOf } from '$lib/utils/secrets';
 	import { isShared, sharedKey, sharedName } from '$lib/utils/sharedValues';
+	import { isRepeat, REPEAT_UNITS, repeatCount, repeatUnit, type RepeatUnit } from '$lib/utils/repeats';
 	import { watch } from '$lib/utils/watch.svelte';
 	import { opens } from '$lib/utils/opens';
 
@@ -169,6 +170,8 @@
 	let file: string = $derived(d.file ?? '');
 	let ready = $derived(d.type === 'lookUp' ? readyOf(d.sql) : -1);
 	let showsSql = $state(false);
+	/** The unit that was picked on a "Repeats" card: 60 seconds don't turn into a minute while somebody types. */
+	let repeatIn = $state<RepeatUnit>();
 	let site = $derived(d.type === 'httpPost' ? siteOf(d.url, $secrets) : null);
 	// Node types with {{key}} fields show the key chips.
 	let hasKeys = $derived(['httpPost', 'notify', 'log', 'compare', 'setHighlightVideo', 'setText', 'askAi', 'calculate', 'obsReplayBufferSettings', 'obsStopRecording', 'timer', 'cancelTimer', 'saveHighlight'].includes(d.type) || (d.type === 'list' && ['add', 'sort', 'filter', 'map', 'limit', 'limitPer'].includes(d.op)) || (d.type === 'lookUp' && showsSql));
@@ -260,7 +263,14 @@
 		<WaitForCall {node} onchange={changed} />
 	{/if}
 	{#if d.type === 'every'}
-		<label>Every<span class="inset pr-2"><input type="number" min="1" max="1440" bind:value={d.minutes} onchange={changed} />minutes</span></label>
+		{@const unit = repeatIn && d.seconds % REPEAT_UNITS[repeatIn] === 0 ? repeatIn : repeatUnit(d.seconds)}
+		<div class="pair">
+			<input class="field flex-1" type="number" min="1" aria-label="Every" value={d.seconds ? d.seconds / REPEAT_UNITS[unit] : ''} onchange={(e) => { repeatIn = unit; d.seconds = Math.round(Number(e.currentTarget.value) * REPEAT_UNITS[unit]); changed(); }} />
+			<select class="field" aria-label="Unit" value={unit} onchange={(e) => { const next = e.currentTarget.value as RepeatUnit; d.seconds = Math.round((d.seconds / REPEAT_UNITS[unit]) * REPEAT_UNITS[next]); repeatIn = next; changed(); }}>
+				{#each Object.keys(REPEAT_UNITS) as name (name)}<option value={name}>{name}s</option>{/each}
+			</select>
+		</div>
+		{#if isRepeat(d.seconds)}<p class="note">{repeatCount(d.seconds)}</p>{/if}
 	{/if}
 	{#if d.type === 'setScene'}
 		<label>Switch to

@@ -33,12 +33,18 @@ export const choicesOf = (field: AiField): string[] => (field.choices ?? '').spl
 export const askAiCards = (flow: Pick<Flow, 'nodes'>): AskAi[] => flow.nodes.flatMap((n) => (n.kind === 'action' && n.data.type === 'askAi' ? [n.data] : []));
 export const mostInAnHour = (card: Pick<AskAi, 'perHour'>): number => card.perHour ?? ASKS_AN_HOUR;
 
-/** How often one card can ask in an hour. When only clocks lead to it they say it too, unless it leads back to itself. */
-export function asksAnHour({ nodes, edges = [] }: Pick<Flow, 'nodes'> & Partial<Flow>, id: string, card: AskAi): number {
+/** Everything that leads to a card. */
+export function cardsBefore(edges: Flow['edges'] = [], id: string): Set<string> {
 	const before = new Set<string>();
 	const goBack = (from: string) => edges.forEach((e) => e.target === from && !before.has(e.source) && (before.add(e.source), goBack(e.source)));
 	goBack(id);
-	const whens = nodes.flatMap((n) => (n.kind === 'trigger' && before.has(n.id) ? [n.data.type === 'every' ? Math.ceil(60 / n.data.minutes) : Infinity] : []));
+	return before;
+}
+
+/** How often one card can ask in an hour. When only clocks lead to it they say it too, unless it leads back to itself. */
+export function asksAnHour({ nodes, edges = [] }: Pick<Flow, 'nodes'> & Partial<Flow>, id: string, card: AskAi): number {
+	const before = cardsBefore(edges, id);
+	const whens = nodes.flatMap((n) => (n.kind === 'trigger' && before.has(n.id) ? [n.data.type === 'every' ? Math.ceil(3600 / n.data.seconds) : Infinity] : []));
 	return whens.length && !before.has(id) ? Math.min(mostInAnHour(card), whens.reduce((sum, times) => sum + times, 0)) : mostInAnHour(card);
 }
 

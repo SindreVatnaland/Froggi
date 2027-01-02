@@ -19,6 +19,7 @@ export const HOST_ONLY_TOPICS: string[] = [
     "ChatNotesRequest", "ChatNoteForget",
     "ChatAccessAsk", "ChatAccessAnswer", "ChatAccessTake", "ChatAccessSwitch", "AddToApps",
     "SecretSave", "SecretAllow", "SecretDelete",
+    "FlowTestGo", "FlowTimingRequest", "FlowRecord", // answered only to Froggi's own window
     "FlowEdit", "WebhookEdit", // with what is typed there: Froggi keeps it for its own window, and answers only that one
     "StartggConnect", "StartggDisconnect",
     "FolderChoose", "HighlightShowFile", "OverlayDownload", "OverlayUpload", "AssetPackExport", "AssetPackImport", "AssetPackImportFolder", // opens a window on this computer

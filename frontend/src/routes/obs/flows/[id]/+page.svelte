@@ -9,7 +9,8 @@
 	import { electronEmitter, flowDrafts, flowFailures, flows, flowTestResult, isElectron, localEmitter, overlays, pageAbout, secrets } from '$lib/utils/store.svelte';
 	import type { Flow, FlowAction, FlowNode } from '$lib/models/types/flow';
 	import type { MessageEvents } from '$lib/utils/customEventEmitter';
-	import { aiChangeWords, flowText as snap, mergeFlow, sameCard, withoutAi, type AiChange } from '$lib/utils/flowDraft';
+	import { aiChangeWords, flowText as snap, mergeFlow, sameCard, wayText, withoutAi, type AiChange } from '$lib/utils/flowDraft';
+	import { averageOf, isWaiting, RunShow, timeText, type FlowTiming, type RecordedRun, type ShownRun } from '$lib/utils/flowRun';
 	import { workAbout } from '$lib/utils/chatText';
 	import { TypedSecrets, ownSites, type WebRequest } from '$lib/utils/secrets';
 	import { hideFlow, keysBefore, listFields, prettifyTemplate, storedRequests, validateFlow, valuesByCard, webRequests } from '$lib/utils/flowEngine';
@@ -17,6 +18,9 @@
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import FlowSwitch from '$lib/components/flows/FlowSwitch.svelte';
 	import FlowNodeView from '$lib/components/flows/FlowNodeView.svelte';
+	import FlowLine from '$lib/components/flows/FlowLine.svelte';
+	import CardRun from '$lib/components/flows/CardRun.svelte';
+	import FlowTimes from '$lib/components/flows/FlowTimes.svelte';
 	import FlowNodeConfig from '$lib/components/flows/FlowNodeConfig.svelte';
 	import ValueHint from '$lib/components/flows/ValueHint.svelte';
 	import FitOnLoad from '$lib/components/flows/FitOnLoad.svelte';
@@ -31,7 +35,16 @@
 		$electronEmitter.emit('FlowFailuresRequest');
 		const emitter = $localEmitter;
 		emitter.on('FlowDraftChanged', fromAi);
-		return () => (emitter.off('FlowDraftChanged', fromAi), pageAbout.set([]));
+		emitter.on('FlowStep', onStep);
+		emitter.on('FlowTiming', onTiming);
+		return () => {
+			emitter.off('FlowDraftChanged', fromAi);
+			emitter.off('FlowStep', onStep);
+			emitter.off('FlowTiming', onTiming);
+			if (timesOpen) $electronEmitter.emit('FlowTimingRequest', null);
+			runShow.clear();
+			pageAbout.set([]);
+		};
 	});
 
 	let flow: Flow | undefined = $state();
@@ -39,7 +52,7 @@
 	// Svelte Flow works on its own node/edge stores; the Froggi node lives in data.node.
 	const nodes = writable<Node[]>([]);
 	const edges = writable<Edge[]>([]);
-	const nodeTypes = { flow: FlowNodeView };
+	const nodeTypes = { flow: FlowNodeView }, edgeTypes = { default: FlowLine };
 	let editorWidth = $state(0);
 
 	/** A card's own copy: the form writes into it, and the card on the canvas and the problems follow by themselves. */
@@ -236,14 +249,57 @@
 		baseline = snap(draft); // the edits are given up, so the page doesn't ask again
 		goto(leaveFor);
 	};
+	// What it does while it runs, card by card: a test, or a real run while the page is open. Only Froggi's own window is told.
+	const run = writable<ShownRun | null>(null);
+	setContext('flowRun', run);
+	const runShow = new RunShow((now) => run.set(now));
+	const onStep: MessageEvents['FlowStep'] = (step) => {
+		if (step.flowId !== flowId || (shownRun && !step.isTest)) return; // somebody looks at a recorded one
+		shownRun = undefined;
+		if (step.isTest) testing = false; // from here on the run says it
+		runShow.add(step);
+	};
+	setContext('flowGo', (card: string) => $electronEmitter.emit('FlowTestGo', flowId!, card));
+	/** What stands on the canvas is about these cards and lines. */
+	let shownFor = '';
+	watch(() => $run?.id, (id) => {
+		if (id) shownFor = wayText(current());
+	});
+	let isRunning = $derived(!!$run?.isTest && !$run.isOver);
+	let done = $derived(!$run?.isTest || isRunning ? undefined : { bad: Object.values($run.cards).some((c) => c.state === 'failed'), stopped: Object.values($run.cards).some((c) => c.stops), time: timeText($run.ms ?? 0) });
+
+	// "Timing"
+	let timesOpen = $state(false);
+	let timing: FlowTiming | undefined = $state.raw();
+	const times = writable<Record<string, string> | null>(null);
+	setContext('flowTimes', times);
+	const onTiming: MessageEvents['FlowTiming'] = (now) => {
+		if (now.flowId === flowId) timing = now;
+	};
+	let shownRun: RecordedRun | undefined = $state.raw();
+	const showRun = (recorded: RecordedRun | undefined) => {
+		shownRun = recorded;
+		if (recorded) runShow.all(recorded);
+		else runShow.clear();
+	};
+	const showTimes = () => {
+		if (shownRun) showRun(undefined);
+		timesOpen = !timesOpen;
+		selectedId = null;
+		timing = undefined;
+		$electronEmitter.emit('FlowTimingRequest', timesOpen ? flowId! : null);
+	};
 	let testing = $state(false);
 	const test = () => {
+		if (isRunning) return $electronEmitter.emit('FlowTestGo', flowId!, null);
 		const f = current();
 		if (!f || validateFlow(f).length) return save();
 		save();
 		testing = true;
 		flowTestResult.set(undefined);
-		setTimeout(() => $electronEmitter.emit('FlowTest', f.id), 200);
+		runShow.clear();
+		const card = selectedId;
+		setTimeout(() => $electronEmitter.emit('FlowTest', f.id, undefined, card), 200);
 	};
 	const waits = waitingRow();
 	let flowId = $derived($page.params.id);
@@ -305,6 +361,15 @@
 	});
 	watch(() => draft, (now) => {
 		if (now) nameValues(now);
+		// Another flow, or a card was changed: what stands there isn't about it any more.
+		if ($run && !isRunning && wayText(now) !== shownFor) runShow.clear();
+	});
+	watch(() => [timesOpen, timing, $nodes.length, ($run && !$run.isOver) || !!shownRun] as const, ([isOpen, now, , isShown]) => {
+		const cards = now?.cards ?? {};
+		times.set(!isOpen || isShown ? null : Object.fromEntries($nodes.flatMap(({ id, data }) => {
+			const stat = cards[id], node = data.node as FlowNode;
+			return stat ? [[id, `${timeText(averageOf(stat))}${node.kind === 'action' && isWaiting(node.data.type) ? ' waiting' : ''}, ${stat.runs === 1 ? 'once' : `${stat.runs.toLocaleString('en-US')} times`}`]] : [];
+		})));
 	});
 	watch(() => $flowTestResult?.flowId === flowId, (done) => {
 		if (done) testing = false;
@@ -321,8 +386,11 @@
 					<span class="note">Unsaved changes</span>
 					<button class="btn-quiet" onclick={() => (discardOpen = true)}>Discard</button>
 				{/if}
+				{#if testing || isRunning}<span class="note" role="status">Testing</span>
+				{:else if done}<b class="done" class:bad={done.bad || done.stopped} role="status">{done.stopped ? 'Stopped' : done.bad ? 'Failed' : `Done in ${done.time}`}</b>{/if}
 				<FlowSwitch flow={draft ?? flow} set={(on) => flow && (flow.enabled = on)}>Enabled</FlowSwitch>
-				<button class="btn" disabled={testing} onclick={test}>{testing ? 'Testing…' : 'Test'}</button>
+				{#if $isElectron}<button class="btn" aria-pressed={timesOpen} onclick={showTimes}>Timing</button>{/if}
+				<button class="btn test" disabled={testing} onclick={test}>{isRunning ? 'Stop' : 'Test'}</button>
 				<button class="btn btn-main" onclick={save}>Save</button>
 			{/if}
 		
@@ -339,6 +407,7 @@
 					bind:nodes={$nodes}
 					bind:edges={$edges}
 					{nodeTypes}
+					{edgeTypes}
 					fitView
 					minZoom={0.2}
 					elevateEdgesOnSelect={false}
@@ -381,7 +450,10 @@
 					<button class="btn" onclick={() => addNode('action')}>+ Then</button>
 					<button class="btn" onclick={() => addNode('note')}>+ Note</button>
 				</div>
-				{#if selected && selectedId && draft}
+				{#if selected && selectedId && $run?.cards[selectedId]}<CardRun node={selected} now={$run.cards[selectedId]} names={$names(selectedId)} />{/if}
+				{#if timesOpen}
+					<FlowTimes {timing} shown={shownRun?.run} onshow={(recorded) => showRun(shownRun?.run === recorded.run ? undefined : recorded)} onrecord={(isOn) => $electronEmitter.emit('FlowRecord', flowId!, isOn)} />
+				{:else if selected && selectedId && draft}
 					<!-- A card the AI changed is another one. -->
 					{#key selected}
 						<FlowNodeConfig
@@ -413,13 +485,13 @@
 					</div>
 				{/if}
 				{#if draft}<div class="lines"><SecretLines requests={webRequests(draft)} {before} {asked} /></div>{/if}
-				{#if testResult}
+				{#if testResult && !$isElectron}
 					<div class="lines">
 						<p class="heading">Test result</p>
 						{#each testResult.results as r}
 							<p class="line result"><span class="dot {r.ok ? 'dot-ok' : 'dot-danger'}"></span><span><b>{cardName('action', { type: r.action })}{r.ok ? '' : ' failed'}</b> {@html keyHtml(r.detail, wholeFlow(draft))}</span></p>
 						{:else}
-							<p class="note">Nothing ran.</p>
+							<p class="note">{testResult.stopped ? `Stopped: ${testResult.stopped}` : 'Nothing ran.'}</p>
 						{/each}
 					</div>
 				{/if}
@@ -462,6 +534,10 @@
 	.line { display: flex; align-items: baseline; gap: 0.6rem; }
 	.line > span:last-child { min-width: 0; overflow-wrap: anywhere; }
 	.result { user-select: text; }
+	.done { color: var(--success-ink); font-size: 0.8125rem; }
+	.done.bad { color: var(--danger-ink); }
+	.btn[aria-pressed='true'] { background: var(--secondary-color); color: var(--primary-color); }
+	.test { min-width: 4rem; }
 	.says { position: absolute; inset: 0.75rem 0.75rem auto; z-index: 5; display: grid; gap: 0.5rem; }
 	.says .frame { background: var(--primary-color); }
 	.not-saved { align-items: baseline; }

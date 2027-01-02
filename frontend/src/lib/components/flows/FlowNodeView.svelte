@@ -2,9 +2,12 @@
 	import { getContext } from 'svelte';
 	import type { Readable } from 'svelte/store';
 	import { Handle, Position } from '@xyflow/svelte';
+	import { Check, Minus, X } from 'lucide-svelte';
 	import { FLOW_ERROR_ACTIONS, type FlowNode } from '$lib/models/types/flow';
 	import { describe } from './flowOptions';
 	import { keyHtml, type flowNames } from './keyText';
+	import CardNote from './CardNote.svelte';
+	import type { ShownRun } from '$lib/utils/flowRun';
 	import { overlays } from '$lib/utils/store.svelte';
 
 	// Svelte Flow custom node: data = the Froggi flow node (kind + config).
@@ -24,6 +27,12 @@
 	/** Somebody points at a value of this card. */
 	const lit = getContext<Readable<string[]>>('flowLit');
 
+	/** The run that is shown, and while "Timing" is open how long the cards take. */
+	const run = getContext<Readable<ShownRun | null>>('flowRun');
+	const times = getContext<Readable<Record<string, string> | null>>('flowTimes');
+	let now = $derived($run?.cards[data.node.id]);
+	let time = $derived($times?.[data.node.id]);
+
 	const HEAD: Record<FlowNode['kind'], string> = { trigger: 'When', condition: 'And', action: 'Then', note: 'Note' };
 	let isTimer = $derived(data.node.kind === 'action' && data.node.data.type === 'timer');
 	// Outputs: And cards → Yes (right) / No (bottom); actions → Continue (right) and, when they can fail,
@@ -33,7 +42,7 @@
 </script>
 
 <!-- Timer cards look different: the cards after them run later. -->
-<div class="flow-node flow-node--{data.node.kind}" class:flow-node--timer={isTimer} class:flow-node--selected={selected} class:lit={$lit.includes(data.node.id)} style:--from={color && `var(--card-${color})`}>
+<div class="flow-node flow-node--{data.node.kind}" class:flow-node--timer={isTimer} class:flow-node--selected={selected} class:lit={$lit.includes(data.node.id)} class:runs={now?.state === 'runs' || now?.state === 'waits'} class:done={now?.state === 'done' || now?.state === 'yes'} class:failed={now?.state === 'failed'} style:--from={color && `var(--card-${color})`}>
 	{#if data.node.kind !== 'trigger' && data.node.kind !== 'note'}
 		<Handle type="target" position={Position.Left} />
 	{/if}
@@ -49,6 +58,14 @@
 	{#if canFail}
 		<Handle type="source" position={Position.Bottom} id="error" style="left: 75%; background: var(--warning-color);" />
 		<span class="out" style="left: 75%;" title="When it fails. The next card can use What went wrong">Error</span>
+	{/if}
+	{#if now && now.state !== 'runs' && now.state !== 'waits'}
+		<span class="sign {now.state}">{#if now.state === 'failed'}<X size={12} strokeWidth={3} />{:else if now.state === 'no'}<Minus size={12} strokeWidth={3} />{:else}<Check size={12} strokeWidth={3} />{/if}</span>
+	{/if}
+	{#if $times}
+		{#if time}<div class="time">{time}</div>{/if}
+	{:else if now}
+		{#key `${$run!.id} ${now.state === 'runs' || now.state === 'waits' ? now.state : ''}`}<CardNote node={data.node} {now} isTest={$run!.isTest} isOver={$run!.isOver} />{/key}
 	{/if}
 </div>
 
@@ -71,6 +88,14 @@
 	}
 	.flow-node--selected { outline: 2px solid var(--secondary-color); }
 	.lit { outline: 4px solid var(--from); }
+	/* A run: the card that works has a yellow ring, one that is through a green line and a tick. */
+	.runs { box-shadow: 0 0 0 4px #facc15; }
+	.done { border-color: var(--success-ink); border-left-color: var(--kind); }
+	.failed { border-color: var(--danger-ink); border-left-color: var(--kind); }
+	.sign { position: absolute; top: -0.6rem; right: -0.6rem; display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--success-ink); color: var(--primary-color); }
+	.sign.failed { background: var(--danger-ink); }
+	.sign.no { background: var(--muted-color); }
+	.time { position: absolute; top: calc(100% + 0.3rem); left: 0; padding: 0.1rem 0.3rem; border-radius: 0.25rem; background: var(--tint-color); font-size: 0.75rem; white-space: nowrap; }
 	/* One colour for each kind of card, only on its edge. */
 	.flow-node--trigger { --kind: #60a5fa; }
 	.flow-node--condition { --kind: #facc15; }

@@ -262,7 +262,7 @@ describe('Froggi with secrets', () => {
 		const run = async (request: Partial<Request>, tokens = {}) => {
 			const saved = await flows.saveFlow(flowOf(request));
 			if (!saved.ok) throw new Error(saved.problems.join());
-			Object.assign(flows, { stateTokens: () => tokens });
+			Object.assign(flows, { stateTokens: () => tokens, context: () => ({}) });
 			await flows.testFlow('f1');
 			return (JSON.parse(seen.filter((s) => s.startsWith('"FlowTestResult"')).at(-1)!.slice('"FlowTestResult" '.length)) as { results: { ok: boolean; detail: string; secret?: { name: string; site: string } }[] }).results[0];
 		};

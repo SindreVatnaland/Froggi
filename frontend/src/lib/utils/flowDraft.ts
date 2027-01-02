@@ -38,6 +38,9 @@ const lineOf = (e: FlowEdge) => `${e.source}>${e.target}>${e.sourceHandle === 't
 /** What counts as an edit: name, on or off, cards, where they stand, and lines. */
 export const flowText = (f: Flow | undefined): string => (f ? JSON.stringify([f.name.trim(), !!f.enabled, f.nodes.map((n) => [n.id, cardText(n), place(n)]).sort(), f.edges.map(lineOf).sort()]) : '');
 
+/** What a run is about: cards and lines, wherever they stand, on or off. */
+export const wayText = (f: Flow | undefined): string => (f ? JSON.stringify([f.nodes.filter((n) => n.kind !== 'note').map((n) => [n.id, cardText(n)]).sort(), f.edges.map(lineOf).sort()]) : '');
+
 export interface Merged {
 	flow: Flow;
 	/** The cards `theirs` added or changed, and how many it took away. */

@@ -1,11 +1,12 @@
 // Relative imports: the MCP server uses `describe` too.
 import { LiveStatsScene } from '../../models/enum';
-import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowNode, type FlowTrigger } from '../../models/types/flow';
+import { REPLAY_FORMATS, type FlowAction, type FlowCondition, type FlowContext, type FlowNode, type FlowTokens, type FlowTrigger } from '../../models/types/flow';
 import { WebhookEvent } from '../../models/types/webhook';
 import { SENT_EXAMPLE } from '../../utils/appCall';
 import { ASKS_AN_HOUR } from '../../utils/askAi';
-import { hasNoBody } from '../../utils/flowEngine';
+import { fillTemplate, hasNoBody } from '../../utils/flowEngine';
 import { namesIn } from '../../utils/flowList';
+import { repeatText } from '../../utils/repeats';
 import { textKey } from '../../utils/highlightReel';
 import { versus } from '../../utils/lookUp';
 import { SCENE_NAMES as SCENE_LABEL } from '../../utils/flowProblems';
@@ -89,7 +90,7 @@ export const WHEN: CardSource<FlowTrigger>[] = [
 	{ group: 'Stream', name: 'Froggi scene', hint: 'changes', events: [{ type: 'sceneChange', label: 'Changes', make: () => ({ type: 'sceneChange' }) }] },
 	{ group: 'Other', name: 'Controller', hint: 'buttons held', events: [{ type: 'controllerCombo', label: 'Buttons held', make: () => ({ type: 'controllerCombo', buttons: { isLPressed: true, isRPressed: true } }) }] },
 	{ group: 'Other', name: 'Another app', hint: 'calls', events: [{ type: 'appCall', label: 'Calls', make: () => ({ type: 'appCall', example: SENT_EXAMPLE }) }] },
-	{ group: 'Other', name: 'Time', hint: 'repeats', events: [{ type: 'every', label: 'Repeats', make: () => ({ type: 'every', minutes: 2 }) }] },
+	{ group: 'Other', name: 'Time', hint: 'repeats', events: [{ type: 'every', label: 'Repeats', make: () => ({ type: 'every', seconds: 30 }) }] },
 ];
 
 export const AND: CardSource<FlowCondition>[] = [
@@ -210,6 +211,30 @@ const whose = (p?: string) => (p === 'current' ? 'Your' : `${who(p)}'s`);
 /** Comparisons as people read them: "is" between texts, = between numbers. */
 const OP: Record<string, string> = { '==': 'is', '!=': 'is not', '>=': '≥', '<=': '≤' };
 const than = (op: string) => (op === '==' ? '=' : OP[op] ?? op);
+/** Why an And card says no, with what is there now: "0 is not at least 100". */
+export function whyNot(d: FlowCondition, ctx: FlowContext, tokens: FlowTokens): string {
+	const filled = (text: unknown) => yesNo(fillTemplate(String(text ?? ''), tokens, '')).trim();
+	switch (d.type) {
+		case 'compare': {
+			const left = filled(d.left) || 'Empty', right = filled(d.right) || 'empty', words = COMPARE_OPS.find((o) => o.value === d.op)?.label ?? d.op;
+			return d.op === 'contains' ? `${left} doesn't contain ${right}` : d.op === '!=' ? `${left} is ${right}` : `${left} ${words.replace('is', 'is not')} ${right}`;
+		}
+		case 'gameFormat': return `This is ${ctx.isTeams ? 'doubles' : 'singles'}`;
+		case 'gameMode': return ctx.mode ? `The game mode is ${ctx.mode}` : 'No game yet';
+		case 'playerStocks':
+		case 'playerPercent': {
+			const slot = d.player === 'current' ? ctx.currentPlayerSlot : d.player === 'p1' ? 0 : 1, p = slot === undefined ? undefined : ctx.players[slot];
+			const now = d.type === 'playerStocks' ? p?.stocks : p?.percent;
+			return now === undefined ? 'No game now' : `${whose(d.player)} ${d.type === 'playerStocks' ? 'stocks' : 'percent'}: ${Math.round(now * 10) / 10}`;
+		}
+		case 'strikePhase': return ctx.strikePhase ? `It is at "${STRIKE_PHASES[ctx.strikePhase] ?? ctx.strikePhase}"` : 'No stage striking now';
+		case 'scene': return ctx.scene ? `The scene is ${SCENE_LABEL[ctx.scene]}` : 'No scene yet';
+		case 'obsScene': return ctx.obsScene ? `OBS shows "${ctx.obsScene}"` : 'OBS is not connected';
+		case 'obsReplayBuffer': return `The replay buffer is ${d.active ? 'off' : 'on'}`;
+		case 'obsStreaming': return d.active ? 'OBS is not live' : 'OBS is live';
+		case 'obsRecording': return d.active ? 'OBS is not recording' : 'OBS is recording';
+	}
+}
 const yesNo = (text: string) => (/^\s*true\s*$/i.test(text) ? 'yes' : /^\s*false\s*$/i.test(text) ? 'no' : text);
 
 /** The folder on a picture card, by its own name. */
@@ -242,7 +267,7 @@ export function describe(node: FlowNode, titleOf: (overlayId: string) => string 
 		case 'obsStreaming': return d.active ? 'OBS is live' : 'OBS is not live';
 		case 'obsRecording': return d.active ? 'OBS is recording' : 'OBS is not recording';
 		case 'appCall': return 'Another app calls';
-		case 'every': return d.minutes === 1 ? 'Every minute' : `Every ${d.minutes ?? '…'} minutes`;
+		case 'every': return repeatText(d.seconds);
 		case 'setHighlightVideo': return d.path && names?.list?.(d.path) ? `Media "${d.key || 'game'}" plays the list ${d.path}` : d.path ? `Media "${d.key || 'game'}" shows ${d.path}${d.start || d.end ? `, from ${d.start || '0'} to ${d.end || 'the end'} s` : ''}` : `Clear media "${d.key || 'game'}"`;
 		case 'setText': if (isShared(d.key)) return `${sharedName(d.key) || '…'} = ${d.text || 'empty'}`; return d.text ? `Text "${textKey(d.key)}" shows ${d.text}${d.isLive ? ', kept up to date' : ''}` : `Clear text "${textKey(d.key)}"`;
 		case 'setVideoVolume': return `Media "${d.key || 'game'}" volume ${d.volume ?? 0}`;
