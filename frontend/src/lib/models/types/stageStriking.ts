@@ -25,6 +25,8 @@ export interface GameRecord {
 	stocks?: [number, number];
 	/** The host said it, about people and not about ports: the whole game (added by hand), or who won it. */
 	byName?: 'game' | 'winner';
+	/** Somebody quit it, and the host hasn't verified yet who gets the point. */
+	open?: true;
 	warmup: boolean;
 }
 

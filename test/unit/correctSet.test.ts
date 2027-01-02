@@ -39,6 +39,17 @@ describe('the AI corrects the set in Froggi', () => {
 		expect(await call('correct_set', { change: 'game_does_not_count', game: 1 })).toMatchObject({ set: { score: [0, 1] }, games: [{ winner: null, doesNotCount: true, changedByHost: 'Corrected with Claude' }, {}] });
 	});
 
+	it('somebody quit: it knows who has the point for now, and agreeing is no change', async () => {
+		const { f, call } = await withAi();
+		await f.startSet(5, ['Nova', 'Kite']);
+		await f.play(game(1, { end: 'quits' }));
+		expect((await call('get_current_set')).games).toEqual([expect.objectContaining({ winner: 'Nova', why: 'Kite left the game', whoGetsThePoint: expect.stringContaining('Nova has it for now') })]);
+		const [agreed] = (await call('correct_set', { change: 'game_winner', game: 1, who: 'Nova' })).games;
+		expect([agreed, f.score()]).toEqual([expect.objectContaining({ winner: 'Nova', why: 'Kite left the game' }), [1, 0]]);
+		expect(Object.keys(agreed)).not.toEqual(expect.arrayContaining([expect.stringMatching(/whoGetsThePoint|changedByHost/)]));
+		expect(await call('correct_set', { change: 'game_winner', game: 1, who: 'Kite' })).toMatchObject({ set: { score: [0, 1] }, games: [{ winner: 'Kite', changedByHost: 'Corrected with Claude' }] });
+	});
+
 	it('a game that is missing, names, best of, sides and the end', async () => {
 		const { f, call } = await withAi();
 		await f.startSet(3, ['Nova', 'Kite']);

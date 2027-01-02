@@ -705,6 +705,23 @@ describe('start.gg: a set', () => {
 		expect(gg.sets.get('1')!.winnerId).toBe('e-Kite');
 	});
 
+	it('a game that somebody quit waits until the host has verified it, and the ones after it too. "Send result" sends all', async () => {
+		const { gg, setService, games, emit } = await playing();
+		picks(setService);
+		await games(game(0, [2, 9]));
+		gg.did();
+		const left = { ...game(0, [2, 9], 32), resultOverride: { winnerSlot: 1, note: '', quit: true, ask: 'left' } } as GameStats, third = game(0, [2, 9], 3);
+		await games(game(0, [2, 9]), left);
+		await games(game(0, [2, 9]), left, third);
+		expect([gg.did(), setService.getState().score]).toEqual([[], { p1: 2, p2: 1 }]); // on stream it counts
+		await games(game(0, [2, 9]), { ...left, resultOverride: { winnerSlot: 1, note: '', quit: true } } as GameStats, third);
+		expect(gg.did()).toMatchObject([{ variables: { gameData: [{ winnerId: 'e-Clove' }, { winnerId: 'e-Kite' }, { winnerId: 'e-Clove' }] } }]);
+		await games(game(0, [2, 9]), left, third);
+		gg.did();
+		await emit('StartggSend');
+		expect(gg.did()).toMatchObject([{ variables: { winnerId: 'e-Clove', gameData: [{}, { winnerId: 'e-Kite' }, {}] } }]);
+	});
+
 	it('a game the host changes or deletes goes out again, also after a restart', async () => {
 		const { gg, setService, store, games, emit, wait } = await playing();
 		picks(setService);

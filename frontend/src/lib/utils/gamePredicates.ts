@@ -120,6 +120,10 @@ export const quitResult = (game: GameStats): ResultOverride => {
     return { winnerSlot: left === undefined ? null : left === 0 ? 1 : 0, note: '', quit: true };
 }
 
+/** Somebody quit, this side has the point, and the host was asked to verify it. Agreeing is no change: then it is as Froggi found it (null). */
+export const hasItForNow = (game: GameStats | undefined, side: 0 | 1 | null): boolean =>
+    side !== null && !!game?.resultOverride?.ask && game.resultOverride.winnerSlot === side;
+
 /** The side that won a game of a set: what the host said, else what the game shows. undefined = it doesn't count.
  *  `setGames` = the whole set (a later tiebreaker can unscore one). */
 export const getWinnerSide = (game: GameStats | undefined, setGames: (GameStats | undefined)[] = []): 0 | 1 | undefined => {

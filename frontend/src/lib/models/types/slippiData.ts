@@ -106,8 +106,8 @@ export interface ReplaySummary {
     players: { playerIndex: number; port: number; characterId: number | null; teamId: number | null; tag: string; won: boolean; stocks: number | null }[];
 }
 
-/** `ask` = cut short, and only the host knows who gets the point: nobody has it until they say so ('lost' = the connection).
- *  `quit` = Froggi is sure who left (the loser), nobody was asked. `was` = what it was before the host changed it: taking that back brings it again. */
+/** `ask` = cut short, and the host is asked who gets the point ('lost' = the connection). Without a winner nobody has it until then.
+ *  `quit` = Froggi is sure who left: the other one has the point at once, and with `ask` the host still has to verify it. `was` = what it was before the host changed it: taking that back brings it again. */
 export type ResultOverride = { winnerSlot: 0 | 1 | null; note: string; ask?: 'lost' | 'left'; quit?: true; was?: 'lost' | 'left' | 'quit' };
 
 export interface GameStats {

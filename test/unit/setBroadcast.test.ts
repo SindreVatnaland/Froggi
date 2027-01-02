@@ -76,7 +76,7 @@ describe('A broadcast, and what the launcher does not tell', () => {
 		const f = await froggi();
 		await f.startSet(5);
 		await f.play(broadcast(f, cut(1, 0), ''), broadcast(f, cut(2, 0, { leaving: [0] }, 8), ''));
-		expect([f.score(), await asked(f)]).toEqual([[0, 1], ['left', null]]);
+		expect([f.score(), await asked(f)]).toEqual([[0, 1], ['left', 'left']]);
 	});
 	it('its file is opened again after the set: a replay, nothing for the next set', async () => {
 		const f = await froggi();
@@ -124,10 +124,20 @@ describe('A game that was cut short', () => {
 		await f.emit('RecentGamesSetResult', 0, { winnerSlot: 0, note: '' });
 		expect([f.score(), f.set.getState().phase]).toEqual([[2, 0], 'setComplete']);
 	});
-	it('who quits loses, without a question', async () => {
+	it('who quits loses: the other one has the point at once, and the host verifies it', async () => {
 		const f = await host();
 		await f.play(cut(1, 0, { leaving: [0] }), cut(2, 1, {}, 8));
-		expect([f.score(), await asked(f)]).toEqual([[1, 1], [null, null]]);
+		expect([f.score(), await asked(f), f.set.getState().games.map((g) => !!g.open)]).toEqual([[1, 1], ['left', 'left'], [true, true]]);
+		await f.emit('RecentGamesSetResult', 0, null); // that is right
+		expect([f.score(), await why(f), f.set.getState().games.map((g) => !!g.open)]).toEqual([[1, 1], [{ winnerSlot: 1, quit: true }, { winnerSlot: 0, ask: 'left', quit: true }], [false, true]]);
+		await f.emit('RecentGamesSetResult', 1, { winnerSlot: 1, note: 'left early' }); // the one who left had won
+		expect([f.score(), await asked(f), f.set.getState().phase]).toEqual([[0, 2], [null, null], 'setComplete']);
+	});
+	it('on one computer too, where Slippi knows whose buttons they were. A warm-up is nobody\'s there, without a question', async () => {
+		const f = await froggi();
+		await f.startSet(3);
+		await f.play(game(1, { end: 'warmup' }), game(1, { end: 'quits', stage: 8 }));
+		expect([f.score(), await why(f)]).toEqual([[1, 0], [null, { winnerSlot: 0, ask: 'left', quit: true }]]);
 	});
 	/** Left after some seconds with all stocks: `angry` = after some hits, so it only looks like a warm-up. */
 	const early = (n: number, angry: boolean, stage = 31) => {
@@ -143,11 +153,11 @@ describe('A game that was cut short', () => {
 	it('who quits in the second game loses it, before the first stock and with the score level', async () => {
 		const f = await host();
 		await f.play(online(2, 1), early(2, true, 8));
-		expect([f.score(), await why(f)]).toEqual([[1, 1], [null, { winnerSlot: 0, quit: true }]]);
+		expect([f.score(), await why(f)]).toEqual([[1, 1], [null, { winnerSlot: 0, ask: 'left', quit: true }]]);
 		const even = cut(3, 0, { leaving: [0] }, 3), last = even.replay.getLatestFrame();
 		Object.values(last.players).forEach((p: any) => (p.post.percent = 40));
 		await f.play(even);
-		expect([f.score(), (await why(f))[2]]).toEqual([[1, 2], { winnerSlot: 1, quit: true }]);
+		expect([f.score(), (await why(f))[2]]).toEqual([[1, 2], { winnerSlot: 1, ask: 'left', quit: true }]);
 	});
 	it('in the first game that looks like a warm-up too, so the host is asked. Without that look it counts', async () => {
 		const f = await host();
@@ -155,7 +165,7 @@ describe('A game that was cut short', () => {
 		expect([f.score(), await why(f)]).toEqual([[0, 0], [{ winnerSlot: null, ask: 'left' }]]);
 		const g = await host();
 		await g.play(cut(1, 1, { leaving: [1] }));
-		expect([g.score(), await why(g)]).toEqual([[1, 0], [{ winnerSlot: 0, quit: true }]]);
+		expect([g.score(), await why(g)]).toEqual([[1, 0], [{ winnerSlot: 0, ask: 'left', quit: true }]]);
 	});
 	it('a short warm-up counts for nobody, also later in the set', async () => {
 		const f = await host();

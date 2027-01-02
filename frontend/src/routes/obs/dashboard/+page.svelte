@@ -56,7 +56,7 @@
 		remoteAccess,
 	} from '$lib/utils/store.svelte';
 	import { stageNameByExternalId } from '$lib/models/constants/ids';
-	import { gameKind, gameWinnerSlot } from '$lib/utils/gamePredicates';
+	import { gameKind, gameWinnerSlot, hasItForNow } from '$lib/utils/gamePredicates';
 	import { sidesOf } from '$lib/utils/sides';
 	import { isPlayed } from '$lib/utils/strikeStageStatus';
 	import { hostSetup } from '$lib/utils/hostSetup';
@@ -247,13 +247,16 @@
 	let setComplete = $derived(strikePhase === 'setComplete');
 	let buffActive = $derived($obsConnection?.replayBufferState?.outputActive ?? false);
 
-	// A game that was cut short: only the host knows who gets the point, and the score waits (statsDisplay.openResult).
+	// A game that was cut short: the host says who gets the point. Somebody quit: the other one has it meanwhile (statsDisplay.openResult).
 	const asks = waitingRow();
 	let asked = $derived(match ? -1 : $recentGames.findIndex((game) => game.resultOverride?.ask));
 	let lost = $derived($recentGames[asked]?.resultOverride?.ask === 'lost');
+	let stayed = $derived($recentGames[asked]?.resultOverride?.winnerSlot ?? null);
+	let whyAsked = $derived(stayed !== null ? `${stayed ? p1Name : p2Name} left game ${asked + 1}. ${stayed ? p2Name : p1Name} has it for now.` : lost ? `The connection was lost in game ${asked + 1}` : `Game ${asked + 1} was left early`);
 	let answered = $state(false);
 	const givePoint = (winnerSlot: 0 | 1 | null) => {
-		$electronEmitter.emit('RecentGamesSetResult', asked, { winnerSlot, note: lost ? 'the connection was lost' : 'left early' });
+		const right = hasItForNow($recentGames[asked], winnerSlot);
+		$electronEmitter.emit('RecentGamesSetResult', asked, right ? null : { winnerSlot, note: lost ? 'the connection was lost' : 'left early' });
 		answered = true; // a second click must not answer for another game
 		setTimeout(() => (answered = false), 800);
 	};
@@ -330,11 +333,11 @@
 			<div class="row wrap" class:row-waits={$asks}>
 				<span class="grow">
 					<b>Who gets the point?</b>
-					<span class="note">{lost ? `The connection was lost in game ${asked + 1}` : `Game ${asked + 1} was left early`}</span>
+					<span class="note">{whyAsked}</span>
 				</span>
 				<span class="answers">
-					<button class="btn btn-main" disabled={answered} onclick={() => givePoint(0)}>{p1Name}</button>
-					<button class="btn btn-main" disabled={answered} onclick={() => givePoint(1)}>{p2Name}</button>
+					<button class="btn" class:btn-main={stayed !== 1} disabled={answered} onclick={() => givePoint(0)}>{p1Name}</button>
+					<button class="btn" class:btn-main={stayed !== 0} disabled={answered} onclick={() => givePoint(1)}>{p2Name}</button>
 					<button class="btn" disabled={answered} onclick={() => givePoint(null)}>Nobody</button>
 				</span>
 			</div>
@@ -371,7 +374,7 @@
 			<button class="row game" title={game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit ? `Changed by the host: ${game.resultOverride.note}` : 'Edit set'} onclick={openEditSet}>
 				<span class="note">Game {i + 1}{kind ? `, ${kind}` : ''}{game.isMock ? ', added by hand' : ''}{game.resultOverride?.quit ? `, ${game.resultOverride.winnerSlot === 0 ? p2Name : p1Name} left` : ''}</span>
 				<img class:lost={win !== 0} src="/image/characters/{first?.characterId ?? 0}/{first?.characterColor ?? 0}/stock.png" alt={win === 0 ? `${p1Name} won` : ''} />
-				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride?.ask ? ' (no winner yet)' : game.resultOverride && !game.resultOverride.quit ? ' (changed)' : ''}</span>
+				<span class="stage-name">{stageNameByExternalId[game.settings?.stageId ?? -1] ?? 'Unknown stage'}{game.resultOverride?.ask && win === undefined ? ' (no winner yet)' : game.resultOverride && !game.resultOverride.ask && !game.resultOverride.quit ? ' (changed)' : ''}</span>
 				<img class:lost={win !== 1} src="/image/characters/{second?.characterId ?? 0}/{second?.characterColor ?? 0}/stock.png" alt={win === 1 ? `${p2Name} won` : ''} />
 			</button>
 		{/each}

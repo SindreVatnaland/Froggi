@@ -4,7 +4,7 @@ import { mcpContext } from '../mcpContext';
 import { CHARACTER_NAMES_BY_ID, STAGE_NAMES_BY_ID } from '../../webhookService';
 import type { StartggResult, StartggSet } from '../../../../frontend/src/lib/models/types/startgg';
 import { gameByHand, portsOnStream, settingsByHand } from '../../../../frontend/src/lib/utils/gameByHand';
-import { findSettingsPlayer, gameKind, getWinnerSide } from '../../../../frontend/src/lib/utils/gamePredicates';
+import { findSettingsPlayer, gameKind, getWinnerSide, hasItForNow } from '../../../../frontend/src/lib/utils/gamePredicates';
 import { sidesOf } from '../../../../frontend/src/lib/utils/sides';
 import { SET_CALLED, SET_DONE, SET_STARTED, plainTag, resultOf, resultWords } from '../../../../frontend/src/lib/utils/startgg';
 import { canSwap } from '../../../../frontend/src/lib/utils/strikeSides';
@@ -55,7 +55,10 @@ async function currentSet() {
 			const side = getWinnerSide(game, list), kind = gameKind(list, i);
 			const [one, other] = sidesOf(game);
 			return {
-				game: i + 1, winner: side === undefined ? null : two[side], ...(side === undefined && (game.resultOverride?.ask ? { whoGetsThePoint: game.resultOverride.ask === 'lost' ? 'The connection was lost. Ask them who gets the point.' : 'Somebody left early. Ask them who gets the point, or whether it was a warm-up.' } : { doesNotCount: true })), ...(kind && { kind }),
+				game: i + 1, winner: side === undefined ? null : two[side], ...(kind && { kind }),
+				...(game.resultOverride?.ask
+					? { whoGetsThePoint: side !== undefined ? `${two[side]} has it for now, because ${two[1 - side]} left. Ask them whether that is right.` : game.resultOverride.ask === 'lost' ? 'The connection was lost. Ask them who gets the point.' : 'Somebody left early. Ask them who gets the point, or whether it was a warm-up.' }
+					: side === undefined && { doesNotCount: true }),
 				stage: STAGE_NAMES_BY_ID[game.settings?.stageId ?? -1] ?? null,
 				characters: [one, other].map((players) => (players ?? []).map((p) => CHARACTER_NAMES_BY_ID[p.characterId ?? -1] ?? null).join(' & ')),
 				...(game.isMock && { addedByHand: true }),
@@ -144,7 +147,8 @@ They say who won? Do it, no need to ask first. Not clear which game or who is me
 			switch (change) {
 				case 'game_winner':
 				case 'game_does_not_count':
-					emit.emit('RecentGamesSetResult', game! - 1, { winnerSlot: change === 'game_winner' ? slot : null, note: why?.trim() || `Corrected with ${by}` });
+					if (change === 'game_winner' && hasItForNow(games[game! - 1], slot)) emit.emit('RecentGamesSetResult', game! - 1, null); // that is right
+					else emit.emit('RecentGamesSetResult', game! - 1, { winnerSlot: change === 'game_winner' ? slot : null, note: why?.trim() || `Corrected with ${by}` });
 					break;
 				case 'game_as_played':
 					emit.emit('RecentGamesSetResult', game! - 1, null);

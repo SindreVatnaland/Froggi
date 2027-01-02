@@ -974,8 +974,10 @@ export class StartggService {
 	}
 
 	private games() {
-		const state = this.setService.getState();
-		return winnersKnown(state) ? gameData(state.games, this.saved.link!.set, !!state.sidesSwapped) : null;
+		const state = this.setService.getState(), open = state.games.findIndex((game) => game.open);
+		// One that somebody quit waits until the host has verified it, and so do the ones after it: each game has its number there.
+		const sure = open < 0 ? state.games : state.games.slice(0, open);
+		return winnersKnown(state) ? gameData(sure, this.saved.link!.set, !!state.sidesSwapped) : null;
 	}
 
 	/** Open again on start.gg: nothing goes out until a game changes here, or the host sends the result. */

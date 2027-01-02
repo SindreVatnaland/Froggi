@@ -102,6 +102,7 @@ const recordsOf = (games: GameStats[]): GameRecord[] =>
 			p1Char: chars[0], p2Char: chars[1], p1PartnerChar: chars[2], p2PartnerChar: chars[3],
 			...(stocks ? { stocks } : {}),
 			...(byName ? { byName } : {}),
+			...(game.resultOverride?.ask ? { open: true } : {}),
 			warmup: false,
 		} as GameRecord];
 	});
