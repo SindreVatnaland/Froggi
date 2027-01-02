@@ -31,7 +31,7 @@ export function ontoNewest(had: Scene, mine: Scene, now: Scene): Scene {
 	const layers = now.layers.map((layer) => {
 		const [old, own] = [had, mine].map((scene) => scene.layers.find(({ id }) => id === layer.id));
 		const next: Layer = { ...layer, items: layer.items.filter(({ id }) => after.has(id) || !before.has(id)).map((item) => patch(item, before.get(item.id)?.item, after.get(item.id)?.item) as GridContentItem) };
-		if (old && own) for (const key of ['title', 'preview'] as const) if ((old[key] ?? null) !== (own[key] ?? null)) Object.assign(next, { [key]: own[key] ?? null });
+		if (old && own) for (const key of ['title', 'preview', 'note'] as const) if ((old[key] ?? null) !== (own[key] ?? null)) Object.assign(next, { [key]: own[key] ?? null });
 		return next;
 	});
 	const made = new Map<Layer, Layer>();

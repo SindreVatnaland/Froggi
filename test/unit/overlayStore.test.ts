@@ -23,7 +23,10 @@ import { ElectronOverlayStore } from '../../electron/services/store/storeOverlay
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../../electron/services/mcp/mcpContext';
 import { registerOverlayCopyTools } from '../../electron/services/mcp/tools/overlayCopy';
+import { registerOverlayHistoryWriteTools } from '../../electron/services/mcp/tools/overlayHistory';
+import { registerOverlayReadTools } from '../../electron/services/mcp/tools/overlayRead';
 import { registerOverlayWriteTools } from '../../electron/services/mcp/tools/overlayWrite';
+import { changeContext } from '../../electron/utils/overlayHistory';
 
 const LIVE = LiveStatsScene.Menu;
 
@@ -134,15 +137,243 @@ describe('changes from the editor', () => {
 			const { content, isError } = await (server as any)._registeredTools[tool].handler({ overlayId: id, statsScene: LIVE, layerIndex: 0, ...args }, {});
 			return isError ? content[0].text : JSON.parse(content[0].text);
 		};
+		const grid = 'in line, nothing is off';
 		const [percent, words] = [{ itemId: 'eitem0000' }, { itemId: 'eitem0001' }];
 		expect(await call('move_overlay_element', { ...percent, position: { y: 50 } })).toMatchObject({ ok: true, element: 'Player 1 percent' });
-		expect(await call('update_overlay_element', { ...words, payload: { string: 'Grand finals' } })).toEqual({ ok: true, element: 'Grand finals' });
+		expect(await call('update_overlay_element', { ...words, payload: { string: 'Grand finals' } })).toEqual({ ok: true, element: 'Grand finals', layer: 0, grid });
 		expect(await call('delete_overlay_element', percent)).toEqual({ ok: true, element: 'Player 1 percent' });
 		expect(await call('delete_overlay_element', percent)).toMatch(/No element/); // and not that it worked
 		await call('add_overlay_layer', { count: 1, titles: ['Timer'] });
 		expect(await call('duplicate_overlay_layer', {})).toMatchObject({ layer: 'Layer 1' });
 		expect(await call('move_overlay_layer', { layerIndex: 2, toIndex: 0 })).toMatchObject({ layer: 'Timer', movedTo: 0 });
 		expect((await stored()).layers.map((layer) => [layer.title ?? '', layer.items.length])).toEqual([['Timer', 0], ['', 1], ['', 1]]);
+	});
+
+	describe('an AI at work on a scene', () => {
+		const at = async (...boxes: [name: string, x: number, y: number, w?: number, h?: number][]) => {
+			const it = await froggi();
+			mcpContext.overlayStore = it.overlays;
+			mcpContext.overlayHistory = (it.overlays as any).history;
+			const server = new McpServer({ name: 'test', version: '0' });
+			for (const register of [registerOverlayCopyTools, registerOverlayWriteTools, registerOverlayHistoryWriteTools]) register(server);
+			const scene = await it.stored();
+			scene.layers[0].items = boxes.map(([name, x, y, w = 40, h = 20]) => buildGridItem(CustomElement.CustomString, { ...getNewElementPayload(), string: name }, [], { x, y, w, h }, name));
+			it.send(scene);
+			await it.stored();
+			const call = (tool: string, args: object) => changeContext.run({ source: 'ai' }, async () => {
+				const { content, isError } = await (server as any)._registeredTools[tool].handler({ overlayId: it.id, statsScene: LIVE, ...args }, {});
+				return isError ? { refused: content[0].text } : /^{/.test(content[0].text) ? JSON.parse(content[0].text) : content[0].text;
+			});
+			const where = async () => (await it.stored()).layers.map((l) => l.items.map((i) => `${i.id}@${i[COL].x},${i[COL].y} ${i[COL].w}x${i[COL].h}`).sort().join(' '));
+			return { ...it, call, where };
+		};
+
+		it('several steps at once, and the person moving something meanwhile: nothing gets lost', async () => {
+			const { call, where, stored, send } = await at(['nova', 0, 0], ['kite', 100, 0], ['echo', 200, 0], ['moss', 300, 0]);
+			const mine = await stored();
+			mine.layers[0].items.find((i) => i.id === 'moss')![COL].y = 200;
+			send(mine);
+			const moves = ['nova', 'kite', 'echo'].map((itemId, n) => call('move_overlay_element', { itemId, position: { x: n * 100, y: 100 } }));
+			const added = call('add_overlay_element', { elementId: CustomElement.CustomString, layerIndex: 0, position: { x: 400, y: 0, w: 40, h: 20 } });
+			await Promise.all([...moves, added]);
+			const [layer] = await where();
+			expect(layer).toContain('echo@200,100 40x20');
+			expect(layer).toContain('kite@100,100 40x20');
+			expect(layer).toContain('nova@0,100 40x20');
+			expect(layer.split(' ').filter((w) => w.includes('@'))).toHaveLength(5);
+			expect(layer).toContain('moss@300,200 40x20');
+		});
+
+		it('put on a layer where something lies already: it gets a free one, as with every move', async () => {
+			const { call, where } = await at(['nova', 0, 0], ['kite', 100, 0]);
+			await call('add_overlay_element', { elementId: CustomElement.CustomBox, layerIndex: 0, position: { x: 0, y: 0, w: 200, h: 40 } });
+			expect(await where()).toHaveLength(2);
+			expect(await call('move_overlay_element', { itemId: 'nova', toLayer: 1 })).toMatchObject({ ok: true, layer: 0, moved: expect.stringContaining('because it lies on') });
+		});
+
+		it('a layer that stands past the edge keeps its size when it is only moved', async () => {
+			const { call, where, overlays, id, stored } = await at(['nova', 0, 20], ['kite', 400, 20]);
+			const scene = await stored();
+			scene.layers[0].items.forEach((i) => (i[COL].x += i.id === 'nova' ? -20 : 100)); // in overlays from people's disks
+			await overlays.setScene(id, LIVE, scene);
+			await call('move_overlay_layer', { layerIndex: 0, by: { x: 0, y: 10 } });
+			expect(await where()).toEqual(['kite@500,30 40x20 nova@-20,30 40x20']);
+		});
+
+		it('tidied, and back with Undo: every element is on its layer again', async () => {
+			const { call, where, client, id } = await at(['nova', 0, 0], ['kite', 100, 0]);
+			await call('add_overlay_layer', { count: 1, titles: ['Scores'], notes: ['Both scores'] });
+			await call('add_overlay_elements', { elements: [{ elementId: CustomElement.CustomString, layerIndex: 1, position: { x: 200, y: 0, w: 40, h: 20 } }, { elementId: CustomElement.CustomBox, layerIndex: 1, position: { x: 300, y: 0, w: 40, h: 20 } }] });
+			const before = await where();
+			expect(before).toHaveLength(2);
+			await call('tidy_overlay_layers', {});
+			expect(await where()).toEqual(before); // "Scores" holds only the scores
+			await call('tidy_overlay_layers', { named: true });
+			expect(await where()).toHaveLength(1);
+			client.emit('OverlayUndo', id, LIVE);
+			expect(await where()).toEqual(before);
+			client.emit('OverlayRedo', id, LIVE);
+			expect(await where()).toHaveLength(1);
+		});
+
+		it('what the person sends from a page that has not heard of the AI\'s steps yet: both count', async () => {
+			const { call, where, stored, client, id, messages } = await at(['nova', 0, 0], ['kite', 100, 0], ['echo', 200, 0], ['moss', 300, 0]);
+			const had = cloneDeep(await stored()), mine = cloneDeep(had); // what the editor shows
+			const steps = [
+				call('move_overlay_element', { itemId: 'nova', position: { y: 100 } }),
+				call('add_overlay_element', { elementId: CustomElement.CustomBox, layerIndex: 0, position: { x: 90, y: 0, w: 120, h: 40 } }), // behind kite and echo: a layer more
+				call('delete_overlay_element', { itemId: 'echo' }),
+				call('update_overlay_element', { itemId: 'moss', payload: { string: 'Grand finals' } }),
+			];
+			const answers = await Promise.all(steps);
+			mine.layers[0].items.find((i) => i.id === 'moss')![COL].y = 200; // dragged, and let go in this moment
+			mine.layers[0].items.push(buildGridItem(CustomElement.CustomString, getNewElementPayload(), [], { x: 400, y: 100, w: 40, h: 20 }, 'round'));
+			mine.layers[0].items = mine.layers[0].items.filter((i) => i.id !== 'kite');
+			mine.active = false;
+			for (let twice = 0; twice < 2; twice++) client.emit('SceneUpdate', id, LIVE, cloneDeep(mine), cloneDeep(had));
+			expect(answers.filter((a) => a.refused)).toEqual([]);
+			expect(await where()).toEqual(['moss@300,200 40x20 nova@0,100 40x20 round@400,100 40x20', expect.stringMatching(/^\S+@90,0 120x40$/)]);
+			expect((await stored()).layers[0].items.find((i) => i.id === 'moss')!.data.string).toBe('Grand finals');
+			expect((await stored()).active).toBe(false);
+			// Something selected that is gone by now, moved all the same: nothing comes back.
+			mine.layers[0].items.push({ ...cloneDeep(had.layers[0].items.find((i) => i.id === 'echo')!) });
+			client.emit('SceneUpdate', id, LIVE, cloneDeep(mine), cloneDeep(had));
+			expect((await where()).join()).not.toContain('echo');
+			expect(messages.filter(([topic]) => topic === 'Notification')).toEqual([]);
+		});
+
+		it('moved to a new layer by hand while the AI works: one new layer, with that element', async () => {
+			const { call, where, stored, client, id } = await at(['nova', 0, 0], ['kite', 100, 0]);
+			const had = cloneDeep(await stored()), mine = cloneDeep(had), [nova, kite] = mine.layers[0].items;
+			await call('move_overlay_element', { itemId: 'kite', position: { y: 50 } });
+			mine.layers = [{ id: undefined, index: 0, items: [nova], preview: true }, { ...mine.layers[0], items: [kite] }];
+			for (let twice = 0; twice < 2; twice++) client.emit('SceneUpdate', id, LIVE, cloneDeep(mine), cloneDeep(had));
+			expect(await where()).toEqual(['nova@0,0 40x20', 'kite@100,50 40x20']);
+		});
+
+		it('the overlay gets another name while the AI works: its steps stay', async () => {
+			const { call, where, overlays, client, id, stored } = await at(['nova', 0, 0]);
+			const had = (await overlays.getOverlayById(id))!;
+			await call('move_overlay_element', { itemId: 'nova', position: { y: 50 } });
+			client.emit('OverlayUpdate', { ...cloneDeep(had), title: 'Finals' });
+			await stored();
+			expect([(await overlays.getOverlayById(id))!.title, await where()]).toEqual(['Finals', ['nova@0,50 40x20']]);
+		});
+
+		it('a layer that got another number in the same moment is still the one that was meant', async () => {
+			const { call, client, id, stored } = await at(['nova', 0, 0]);
+			await call('add_overlay_layer', { count: 1, titles: ['Timer', 'Plates'] });
+			const names = async () => (await stored()).layers.map((l) => `${l.title ?? ''}:${l.items.length}`);
+			const [, timer, plates] = (await stored()).layers;
+			const text = { elementId: CustomElement.CustomString, position: { x: 200, y: 0, w: 40, h: 20 } };
+			const [, one, many, name] = await Promise.all([
+				call('add_overlay_layer', { count: 1, atIndex: 0, titles: ['New'] }),
+				call('add_overlay_element', { ...text, layerIndex: 1 }),
+				call('add_overlay_elements', { elements: [{ ...text, layerIndex: 2 }] }),
+				call('rename_overlay_layer', { layerIndex: 1, note: 'The clock' }),
+			]);
+			expect(await names()).toEqual(['New:0', ':1', 'Timer:1', 'Plates:1']);
+			expect([one.layer, one.moved, many.layer, name]).toEqual([2, undefined, 3, { ok: true, layerIndex: 2, title: 'Timer' }]);
+			// Two at once at the back: each hears its own number.
+			const [a, b] = await Promise.all([call('add_overlay_layer', { count: 1, titles: ['A'] }), call('add_overlay_layer', { count: 1, titles: ['B'] })]);
+			expect(await names()).toEqual(['New:0', ':1', 'Timer:1', 'Plates:1', 'A:0', 'B:0']);
+			expect([a.addedLayerIndexes, b.addedLayerIndexes]).toEqual([[4], [5]]);
+			// The person's hand too: the layer menu and a paste.
+			client.emit('OverlayCopy', id, LIVE, [(await stored()).layers[1].items[0].id], false);
+			client.emit('LayerDuplicate', id, LIVE, 1, timer.id);
+			client.emit('OverlayPaste', id, LIVE, 1, undefined, plates.id);
+			client.emit('LayerMove', id, LIVE, (await stored()).id, 0, 1, plates.id);
+			expect(await names()).toEqual(['New:0', ':1', 'Timer:1', 'Timer:1', 'A:0', 'Plates:2', 'B:0']);
+		});
+
+		it('added to a layer that goes in the same moment: an answer that says so, and nothing that is only said to be there', async () => {
+			const { call, where } = await at(['nova', 0, 0]);
+			await call('add_overlay_layer', { count: 1 });
+			const [, added] = await Promise.all([call('tidy_overlay_layers', {}), call('add_overlay_element', { elementId: CustomElement.CustomString, layerIndex: 1, position: { x: 200, y: 0, w: 40, h: 20 } })].map((step) => step.catch((e: Error) => ({ refused: e.message }))));
+			expect(added).toEqual({ refused: expect.stringContaining('That layer went away') });
+			expect(await where()).toEqual(['nova@0,0 40x20']);
+			// No layer named: on top, whichever layer that is by then.
+			await call('add_overlay_layer', { count: 1, atIndex: 0 });
+			const [, , one, many] = await Promise.all([call('tidy_overlay_layers', {}), call('delete_overlay_element', { itemId: 'nothing' }), call('add_overlay_element', { elementId: CustomElement.CustomString, position: { x: 200, y: 0, w: 40, h: 20 } }), call('add_overlay_elements', { elements: [{ elementId: CustomElement.CustomString, position: { x: 300, y: 0, w: 40, h: 20 } }] })].map((step) => step.catch((e: Error) => ({ refused: e.message }))));
+			expect([one.refused, many.refused, await where()]).toEqual([undefined, undefined, [expect.stringMatching(/^(\S+ 40x20 ?){3}$/)]]);
+			// A new layer above one that goes: at its number, not at the back.
+			await call('add_overlay_layer', { count: 1, atIndex: 0 });
+			const [, top] = await Promise.all([call('tidy_overlay_layers', {}), call('add_overlay_layer', { count: 1, atIndex: 0, titles: ['Top'] })]);
+			expect(top.addedLayerIndexes).toEqual([0]);
+			await call('tidy_overlay_layers', { named: true });
+			const [, changed] = await Promise.all([call('delete_overlay_element', { itemId: 'nova' }), call('update_overlay_element', { itemId: 'nova', payload: { string: 'x' } })].map((step) => step.catch((e: Error) => ({ refused: e.message }))));
+			expect(changed).toEqual({ refused: expect.stringContaining('read the scene again') });
+		});
+
+		it('one Undo of the AI is its whole last step: what it deleted is back, not only its empty layer', async () => {
+			const { call, where } = await at(['nova', 0, 0], ['kite', 100, 0]);
+			await call('add_overlay_element', { elementId: CustomElement.CustomBox, layerIndex: 0, position: { x: 0, y: 0, w: 200, h: 40 } });
+			const before = await where(), box = before[1].split('@')[0];
+			expect(before).toHaveLength(2);
+			await call('delete_overlay_element', { itemId: box });
+			expect(await where()).toHaveLength(1);
+			await call('undo_overlay_change', {});
+			expect(await where()).toEqual(before);
+			await call('undo_overlay_change', { redo: true });
+			expect(await where()).toHaveLength(1);
+			await call('undo_overlay_change', { count: 2 });
+			expect(await where()).toEqual(['kite@100,0 40x20 nova@0,0 40x20']); // and no empty layer stays of the plate
+		});
+
+		it('deleted, brought back and copied at the same time as it changes: nothing is lost', async () => {
+			const { call, where, overlays, id, stored } = await at(['nova', 0, 0]);
+			const [, , copy] = await Promise.all([call('move_overlay_element', { itemId: 'nova', position: { y: 50 } }), call('delete_overlay', { userConfirmed: true }), call('duplicate_overlay', {}), call('move_overlay_element', { itemId: 'nova', position: { x: 70 } })]);
+			await stored();
+			expect((await overlays.getOverlayById(id))!.deletedAt).toBeTruthy();
+			expect(await where()).toEqual(['nova@70,50 40x20']);
+			expect((await overlays.getOverlayById(copy.overlayId))![LIVE].layers[0].items[0][COL].y).toBe(50);
+		});
+	});
+
+	// Every move onto something was refused with "make a new layer": 8 of 24 steps failed, and every answer left more layers (user, 2026-12-29).
+	it('a weak model\'s session of 20 moves, 8 onto other elements: nothing is refused, no extra layers stay, and it hears where things went', async () => {
+		const { id, overlays, stored } = await froggi();
+		mcpContext.overlayStore = overlays;
+		mcpContext.overlayHistory = (overlays as any).history;
+		const server = new McpServer({ name: 'test', version: '0' });
+		registerOverlayWriteTools(server);
+		registerOverlayReadTools(server);
+		const call = (tool: string, args: object) => changeContext.run({ source: 'ai' }, async () => {
+			const { content, isError } = await (server as any)._registeredTools[tool].handler({ overlayId: id, statsScene: LIVE, ...args }, {});
+			if (isError) throw new Error(`${tool}: ${content[0].text}`);
+			return JSON.parse(content[0].text);
+		});
+		const names = ['Nova', 'Kite', 'Score', 'Round', 'Echo', 'Moss'];
+		const { addedItemIds: ids } = await call('add_overlay_elements', { elements: names.map((string, i) => ({ elementId: CustomElement.CustomString, payload: { string }, position: { x: (i % 3) * 120, y: i < 3 ? 20 : 120, w: 100, h: 24 }, layerIndex: 0 })) });
+		expect((await stored()).layers).toHaveLength(1);
+		let told = 0;
+		for (let n = 0; n < 20; n++) {
+			const onto = n % 5 < 2, other = ids[(n + 1) % 6];
+			const box = (await stored()).layers.flatMap((l) => l.items).find((i) => i.id === other)![COL];
+			const { moved, layer, grid } = await call('move_overlay_element', { itemId: ids[n % 6], position: onto ? { x: box.x + 5, y: box.y + 5 } : { x: (n % 4) * 125, y: 40 + n * 10 } });
+			expect([typeof layer, !!grid]).toEqual(['number', true]);
+			if (moved) told++;
+		}
+		expect(told).toBeGreaterThan(3);
+		// At the end everything stands where it began: one layer is enough, and nobody had to tidy by hand but once.
+		for (const [i, itemId] of ids.entries()) await call('move_overlay_element', { itemId, position: { x: (i % 3) * 120, y: i < 3 ? 20 : 120 } });
+		expect((await stored()).layers.every((layer) => layer.items.length)).toBe(true);
+		expect(await call('tidy_overlay_layers', {})).toMatchObject({ ok: true, layersNow: 1 });
+		expect((await stored()).layers.map((l) => l.items.map((i) => i.id).sort())).toEqual([[...ids].sort()]);
+
+		// A plate behind two of them, then the whole layer a little lower, in one call.
+		expect(await call('add_overlay_element', { elementId: CustomElement.CustomBox, layerIndex: 0, position: { x: 0, y: 10, w: 340, h: 44 } })).toMatchObject({ layer: 1, moved: expect.stringContaining('Box went to layer 1, because it lies on ') });
+		await call('rename_overlay_layer', { layerIndex: 1, title: 'Plates', note: 'The dark plate behind the names' });
+		expect(await call('move_overlay_layer', { layerIndex: 0, by: { y: 3 } })).toMatchObject({ box: { x: 0, y: 23, w: 340, h: 124 } });
+		// Like folders: first the list, then one of them.
+		const { scenes } = await call('get_overlay', { statsScene: LIVE });
+		expect(scenes[LIVE].layers).toEqual([{ layer: 0, elements: 6, holds: expect.stringContaining('Nova'), box: [0, 23, 340, 124] }, { layer: 1, name: 'Plates', note: 'The dark plate behind the names', elements: 1, holds: 'Box', box: [0, 10, 340, 44] }]);
+		expect((await call('get_overlay', { layerIndex: 1 })).items).toHaveLength(1);
+		// The note is part of the history, and it can be taken away.
+		await overlays.undoRedo(id, LIVE, {}); await overlays.undoRedo(id, LIVE, {});
+		expect((await stored()).layers.map((l) => l.note ?? null)).toEqual([null, 'The dark plate behind the names'].slice(0, (await stored()).layers.length));
+		await call('rename_overlay_layer', { layerIndex: 1, note: '' });
+		expect((await stored()).layers.map((l) => l.note ?? null)).toEqual([null, null]);
 	});
 
 	it('what the person drags while the AI works, from a page that has not heard of its steps yet: both count', async () => {
@@ -214,16 +445,18 @@ describe('changes from the editor', () => {
 		expect([(await stored()).layers.map((layer) => layer.items.length), messages.filter(([topic]) => topic === 'Notification')]).toEqual([[70, 70], []]);
 	});
 
-	it('no room for them all: the copies lie a little beside, on a layer above, also in the corner', async () => {
+	it('no room for them all: the copies lie a little beside, on a layer above with the same name, also in the corner', async () => {
 		const { id, client, stored, element, send } = await froggi();
 		const scene = await stored(), all = element('ewide0001', 12), corner = element('ecorner01', 492);
 		Object.assign(all[COL], { y: 8, w: 480, h: 200 });
 		Object.assign(corner[COL], { y: 268 });
-		scene.layers[0].items = [all, corner];
+		const folder = { title: 'Names', note: 'Who plays' };
+		Object.assign(scene.layers[0], folder, { items: [all, corner] });
 		send(scene);
 		client.emit('SceneItemDuplicate', id, LIVE, ['ewide0001', 'ecorner01']);
 		const after = await stored();
 		expect(after.layers.map((layer) => layer.items.map(({ [COL]: { x, y } }) => [x, y]))).toEqual([[[4, 0], [484, 260]], [[12, 8], [492, 268]]]);
+		expect(after.layers).toMatchObject([folder, folder]);
 	});
 
 	it('an example that comes with Froggi stays, whatever anybody sends; an old one that was deleted can come back', async () => {
@@ -489,16 +722,97 @@ describe('cut, copy and paste', () => {
 		const { clips } = await call({});
 		expect(clips).toEqual([{ clipId: overlays.clips[0].id, name: 'Image', elements: 1 }]);
 		// To another scene, moved: the same element there, gone here.
-		expect(await call({ itemIds: ['elogo0001'], toScene: LiveStatsScene.InGame, move: true })).toEqual({ ok: true, elements: [{ itemId: 'elogo0001', layerIndex: 0 }] });
+		expect(await call({ itemIds: ['elogo0001'], toScene: LiveStatsScene.InGame, move: true })).toEqual({ ok: true, elements: [{ itemId: 'elogo0001', element: 'Image' }], layer: 0, grid: 'in line, nothing is off' });
 		expect(ids(await stored()).flat()).toEqual(['eother001']);
 		expect(ids((await overlays.getOverlayById(id))![LiveStatsScene.InGame]).flat()).toEqual(['elogo0001']);
-		expect(await call({ clipId: clips[0].clipId })).toMatchObject({ ok: true, elements: [{ layerIndex: 0 }] });
+		expect(await call({ clipId: clips[0].clipId })).toMatchObject({ ok: true, elements: [{ copyOf: 'eother001' }], layer: 0, moved: expect.stringContaining('because it lies on Image') });
 		expect(spots(await stored())).toEqual([[50], [50]]);
 		expect(overlays.clips).toHaveLength(1);
-		expect(await call({ itemIds: ['elogo0001'] })).toMatch(/Not in/);
+		expect(await call({ itemIds: ['elogo0001'] })).toMatch(/No element "elogo0001"/);
+		expect(await call({ itemIds: ['eother001'], toLayerIndex: 9 })).toMatch(/No layer at index 9/);
 		expect(await call({ itemIds: ['eother001'], toOverlayId: 'nobody' })).toMatch(/No scene/);
 		expect(await call({ clipId: 'nobody' })).toMatch(/No clip/);
 		const [demo] = Object.values(await overlays.getOverlays()).filter((overlay) => overlay.isDemo);
 		if (demo) expect(await call({ itemIds: ['eother001'], toOverlayId: demo.id })).toMatch(/comes with Froggi/);
+	});
+
+	/** The tools of an AI, all at the same time if need be. */
+	const tools = (overlays: ElectronOverlayStore, id: string) => {
+		mcpContext.overlayStore = overlays;
+		const server = new McpServer({ name: 'test', version: '0' });
+		for (const register of [registerOverlayCopyTools, registerOverlayWriteTools, registerOverlayHistoryWriteTools]) register(server);
+		return (tool: string, args: object) => changeContext.run({ source: 'ai' }, async () => {
+			const { content, isError } = await (server as any)._registeredTools[tool].handler({ overlayId: id, statsScene: LIVE, ...args }, {});
+			if (isError) throw new Error(`${tool}: ${content[0].text}`);
+			return JSON.parse(content[0].text);
+		});
+	};
+
+	it('the AI copies, makes a list longer, duplicates a layer and undoes at the same time as it moves: every step counts', async () => {
+		const { id, overlays, stored, element, send } = await froggi(), scene = await stored(), call = tools(overlays, id);
+		const line = buildGridItem(CustomElement.TournamentStandingsName, { ...getNewElementPayload(), row: 1 }, [], { x: 300, y: 40, w: 100, h: 20 }, 'ename0001');
+		scene.layers = [{ ...scene.layers[0], items: [element('elogo0001', 0), element('eother001', 50), line] }];
+		send(scene);
+		await stored();
+		await Promise.all([
+			call('move_overlay_element', { itemId: 'eother001', position: { y: 100 } }),
+			call('copy_overlay_elements', { itemIds: ['elogo0001'] }),
+			call('set_overlay_rows', { rows: 4 }),
+			call('duplicate_overlay_layer', { layerIndex: 0 }),
+			call('move_overlay_element', { itemId: 'elogo0001', position: { y: 200 } }),
+		]);
+		const items = (await stored()).layers.flatMap((layer) => layer.items), kind = (elementId: number) => items.filter((i) => i.elementId === elementId).length;
+		expect([kind(CustomElement.CustomImage), kind(CustomElement.TournamentStandingsName)]).toEqual([5, 8]); // the two, the copy, and the two once more
+		expect(items.filter((i) => i.id === 'eother001' || i.id === 'elogo0001').map((i) => [i.id, i[COL].y]).sort()).toEqual([['elogo0001', 200], ['eother001', 100]]);
+		// Undo waits for the move before it, and the move after it reads what Undo left.
+		await Promise.all([call('move_overlay_element', { itemId: 'eother001', position: { y: 150 } }), call('undo_overlay_change', {}), call('move_overlay_element', { itemId: 'elogo0001', position: { x: 10 } })]);
+		const now = (await stored()).layers.flatMap((layer) => layer.items), at = (name: string) => now.find((i) => i.id === name)![COL];
+		expect([at('eother001').y, at('elogo0001').x, at('elogo0001').y]).toEqual([100, 10, 200]);
+	});
+
+	it('the AI copies a plate and its text onto other things: the plate goes behind, and emptied layers go', async () => {
+		const { id, overlays, stored, element, send } = await froggi(), scene = await stored(), call = tools(overlays, id);
+		const big = (name: string) => buildGridItem(CustomElement.CustomBox, getNewElementPayload(), [], { x: 0, y: 0, w: 200, h: 60 }, name);
+		scene.layers[0].items = [element('etext0001', 10)];
+		scene.layers.push({ index: 1, items: [big('eplate001')], id: undefined, preview: true });
+		send(scene);
+		await stored();
+		const goal = (await overlays.getOverlayById(id))![LiveStatsScene.InGame];
+		goal.layers[0].items = [element('ethere001', 100)];
+		await overlays.setScene(id, LiveStatsScene.InGame, goal);
+		const { elements, layers, moved } = await call('copy_overlay_elements', { itemIds: ['eplate001', 'etext0001'], toScene: LiveStatsScene.InGame, move: true });
+		expect(elements.map((e: { itemId: string }) => e.itemId)).toEqual(['etext0001', 'eplate001']);
+		expect([layers, moved]).toEqual([[0, 1], expect.stringContaining('Box went to layer 1, because it lies on Image')]);
+		expect(ids((await overlays.getOverlayById(id))![LiveStatsScene.InGame])).toEqual([['ethere001', 'etext0001'], ['eplate001']]);
+		expect(ids(await stored())).toEqual([[]]); // a scene keeps one
+	});
+
+	it('a whole layer brings its name and what it is for: pasted, duplicated, copied with the overlay and in the .froggi file', async () => {
+		const { id, overlays, client, stored, element, send } = await froggi(), scene = await stored(), folder = { title: 'Timer', note: 'The clock over the game' };
+		scene.layers[0] = { ...scene.layers[0], ...folder, items: [element('eclock001', 0), element('ebox00001', 50)] };
+		send(scene);
+		client.emit('OverlayCopy', id, LIVE, ['eclock001', 'ebox00001'], false);
+		client.emit('OverlayPaste', id, LiveStatsScene.InGame, 0);
+		client.emit('OverlayPaste', id, LiveStatsScene.InGame, 0);
+		client.emit('OverlayCopy', id, LIVE, ['eclock001'], false); // not all of it
+		client.emit('OverlayPaste', id, LiveStatsScene.PostGame, 0);
+		client.emit('LayerDuplicate', id, LIVE, 0);
+		await stored();
+		const folders = (overlay: Overlay, live: LiveStatsScene) => overlay[live].layers.map(({ title, note }) => ({ title, note }));
+		const overlay = (await overlays.getOverlayById(id))!;
+		expect([LiveStatsScene.InGame, LIVE].map((live) => folders(overlay, live))).toEqual([[folder, folder], [folder, folder]]);
+		expect(folders(overlay, LiveStatsScene.PostGame)).toEqual([{ title: null, note: null }]);
+		client.emit('OverlayUndo', id, LiveStatsScene.InGame);
+		client.emit('OverlayRedo', id, LiveStatsScene.InGame);
+		await stored();
+		const copy = (await overlays.copyOverlay(id))!, file = path.join(os.tmpdir(), `${id}.froggi`);
+		expect(folders((await overlays.getOverlayById(copy))!, LiveStatsScene.InGame)).toEqual([folder, folder]);
+		fs.writeFileSync(file, overlays.overlayFile(overlay));
+		mockDialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [file] });
+		const before = Object.keys(await overlays.getOverlays());
+		await overlays.importOverlayFile();
+		fs.rmSync(file);
+		const [mine] = Object.keys(await overlays.getOverlays()).filter((o) => !before.includes(o));
+		expect(folders((await overlays.getOverlayById(mine))!, LIVE)).toEqual([folder, folder]);
 	});
 });

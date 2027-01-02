@@ -203,6 +203,8 @@ export const appTopics: ContentTopic[] = [
 					'The speech bubble in the left bar (also while you edit an overlay), or Settings → AI assistant → "Chat in Froggi". Froggi\'s window gets wider while the chat is open, so the app keeps its size (a maximized window shares its space)',
 					'Pick the AI at the top of the chat, the model and the effort under the message field. Effort = how long it thinks before it answers: more for big builds, less for quick questions, and more uses more. "Standard effort" is the model\'s own',
 					'Enter sends, Shift + Enter makes a new line, the square button stops an answer',
+					'Write on while it works: your messages wait under the answer and go one after the other when it is done. Edit changes one, Take back removes it. After a problem they wait until you press Send now',
+					'Before each group of steps it says in one line what it does. A click on the steps shows them all, and the quieter text is what it thinks',
 					'Attach images, MP4 or WebM videos and fonts with the + button, by dragging them onto the chat, or by pasting. Say where they go ("put this logo top left"). Froggi keeps the whole file on this computer: the AI gets a small picture of it and places the original. Images up to 15 MB, videos up to 50, fonts up to 5. A replay (.slp), an exported overlay (.froggi) or a text file (.txt, .log, .json) can come along too, up to 10 MB: the AI reads a text, and sends any of them with a bug report when you say yes',
 					'Type / for the commands: /connect (sign in, or add a key), /mcp, /usage, /model, /effort, /memory, /clear (new chat) and /resume (earlier chats)',
 					'"New chat" starts over. The clock at the top holds your earlier chats: open one to go on with it, with any AI, or delete it. They stay on this computer',
@@ -253,7 +255,8 @@ export const appTopics: ContentTopic[] = [
 					'It shows its steps, screenshots and live previews, and links to the pages it talks about',
 					'While OBS streams or records it knows, and asks before it changes something viewers would see',
 					'Choices come as live versions with a play button for the animation. "Use this" picks one; nothing changes before that',
-					'It checks its own overlays: it measures the gaps and the middles of what is really drawn, watches the animations and looks at a picture. A model that can\'t see pictures only measures, and the chat says so when you attach one',
+					'It checks its own overlays: with every step it knows how things stand on the grid, and at the end it looks at a picture once. A model that can\'t see pictures measures instead, and the chat says so when you attach one',
+					'It keeps layers in order: what lies on something else gets a free layer by itself, a whole layer can be moved at once, and "Tidy up the layers" joins the ones that need not be apart. The picture stays the same',
 				],
 			},
 			{

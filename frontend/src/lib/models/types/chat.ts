@@ -72,6 +72,7 @@ export interface ChatStatus {
 	effort: ChatEffort | '';
 	/** An answer is being written. */
 	busy: boolean;
+	waiting: ChatWaiting[];
 	/** The browser is open for signing in. */
 	signingIn: boolean;
 	/** The page to sign in on, for when no browser opened. */
@@ -132,6 +133,16 @@ export interface ChatFile {
 	large?: string;
 	path?: string;
 	data?: string;
+}
+
+/** A message written while the AI works. It goes when the answer is done. */
+export interface ChatWaiting {
+	id: string;
+	text: string;
+	/** The names of what is attached. */
+	files: string[];
+	/** The person is changing it: it doesn't go before they are done. */
+	editing?: boolean;
 }
 
 export interface ChatMessage {
@@ -206,4 +217,5 @@ export interface ChatPhone {
 	ai: ChatAi | null;
 	/** An answer is being written. */
 	busy: boolean;
+	waiting: ChatWaiting[];
 }

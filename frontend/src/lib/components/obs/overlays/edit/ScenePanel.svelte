@@ -44,7 +44,7 @@
 	const load = () => {
 		scene = cloneDeep(own($overlays[overlayId][live]));
 	};
-	const draft = panelDraft(put, send, load);
+	const draft = panelDraft(put, send, load, false, (both) => (scene = cloneDeep(both) as typeof scene));
 	onDestroy(saveNow);
 
 	let others = $derived(Object.values(LiveStatsScene).filter((s) => s !== live && overlay[s]?.active));

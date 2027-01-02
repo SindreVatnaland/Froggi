@@ -6,6 +6,7 @@
 		GridContentItem,
 		Layer,
 		Overlay,
+		OverlayEditor,
 		Scene,
 	} from '$lib/models/types/overlay';
 
@@ -37,7 +38,10 @@
 	/** What the canvas and the panels show. At once here; Froggi tells the AI chat. */
 	export function select(layerIndex: number, itemId?: string, also?: string[]) {
 		saveNow();
-		const now = { layerIndex, itemId, also: also?.length ? also : undefined };
+		keepSelected({ layerIndex, itemId, also: also?.length ? also : undefined });
+	}
+	/** The same selection, on a layer that has another number now. */
+	export function keepSelected(now: OverlayEditor) {
 		currentOverlayEditor.set(now);
 		if (get(isElectron)) get(electronEmitter).emit('CurrentOverlayEditor', now); // a browser's editor has a choice of its own
 	}
@@ -113,6 +117,7 @@
 		sceneId: number | undefined,
 		layerIndex: number,
 		relativeSwap: number,
+		layerId: number | undefined,
 	) {
 		if (!sceneId) return;
 		saveNow();
@@ -124,6 +129,7 @@
 			sceneId,
 			layerIndex,
 			relativeSwap,
+			layerId,
 		);
 	}
 
@@ -131,10 +137,11 @@
 		overlayId: string,
 		statsScene: LiveStatsScene,
 		selectedLayerIndex: number,
+		layerId: number | undefined,
 	) {
 		saveNow();
 		const _electronEmitter = await getElectronEmitter();
-		_electronEmitter.emit('LayerDuplicate', overlayId, statsScene, selectedLayerIndex);
+		_electronEmitter.emit('LayerDuplicate', overlayId, statsScene, selectedLayerIndex, layerId);
 		return selectedLayerIndex;
 	}
 

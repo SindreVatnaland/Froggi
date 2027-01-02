@@ -279,7 +279,7 @@ export class McpServerService {
 			registerDiagnosticsTools(server);
 			registerCrashDiagnosisReadTools(server);
 			registerOverlayReadTools(server, caller);
-			registerOverlayScreenshotTools(server);
+			registerOverlayScreenshotTools(server, asker);
 			registerOverlaySchemaTools(server);
 			registerAutomationReadTools(server);
 			registerOnlinePlayReadTools(server);

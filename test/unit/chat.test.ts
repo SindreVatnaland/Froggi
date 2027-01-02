@@ -47,7 +47,7 @@ describe('Claude only gets Froggi’s tools', () => {
 		expect(after(args, '--session-id')).toBe('new-id');
 		expect(args).not.toContain('--bare');
 		expect(args).not.toContain('--effort'); // its own standard
-		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] } }); // "@/a/file" in a message would be read
+		expect(JSON.parse(after(args, '--settings'))).toEqual({ permissions: { deny: ['Read'] }, showThinkingSummaries: true }); // "@/a/file" in a message would be read
 	});
 
 	it('goes on with a conversation, and with a key uses nothing but the key', () => {

@@ -15,10 +15,12 @@
 	 * earlier chats. Electron holds the conversation and checks every message (electron/services/chat/phoneChats.ts).
 	 */
 	import { onMount, tick } from 'svelte';
-	import { ChevronDown, Plus, SquarePen } from 'lucide-svelte';
+	import { ChevronDown, Plus, Square, SquarePen } from 'lucide-svelte';
 	import Attachments from './Attachments.svelte';
 	import ChatAsk from './ChatAsk.svelte';
+	import ChatQueue from './ChatQueue.svelte';
 	import ChatText from './ChatText.svelte';
+	import ChatThought from './ChatThought.svelte';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import { CHAT_AIS, type ChatAi, type ChatPart } from '$lib/models/types/chat';
 	import { groupSteps, optionPath, previewPath, stepsWords } from '$lib/utils/chatText';
@@ -81,7 +83,7 @@
 	let clearing = $state(false);
 
 	const say = (words: string, files: Attached[] = []) => {
-		if (!(words.trim() || files.length) || !ai || busy || !$isConnected) return false;
+		if (!(words.trim() || files.length) || !ai || !$isConnected) return false;
 		$electronEmitter.emit('ChatSend', words.trim(), undefined, files.map(({ name, data }) => ({ name, data, about: '' })));
 		list?.scrollTo(0, list.scrollHeight); // also for who had scrolled up: the answer comes there
 		return true;
@@ -93,13 +95,15 @@
 		if (!reading && say(text, files)) [sent, sending] = [{ words: text.trim(), files, at: $chatMessages.length }, !!files.length];
 	};
 	/** The field is empty again when the words are in the chat: without a connection they would be gone. */
-	const arrived = (length: number) => {
-		if (!sent || length <= sent.at) return;
+	const arrived = () => {
+		const { words, at } = sent ?? {};
+		const said = $chatMessages.slice(at).filter(({ from }) => from === 'user').map(({ parts }) => parts.find((part) => part.kind === 'text')?.text);
+		if (!sent || ![...said, ...($chatPhone?.waiting ?? []).map(({ text }) => text)].some((text) => (text ?? '') === words)) return;
 		if (text.trim() === sent.words) text = '';
 		attached.takeAway(...sent.files);
 		sent = null;
 	};
-	watch(() => $chatMessages.length, arrived);
+	watch(() => [$chatMessages.length, $chatPhone?.waiting], arrived);
 	// It is in the chat, was turned down, or the connection is gone: what Froggi got whole stands in the chat when it is back.
 	watch(() => [$chatPhone, $chatMessages.length, $isConnected], () => {
 		sending = false;
@@ -149,7 +153,7 @@
 					{#if part.kind === 'text'}
 						<ChatText text={part.text} />
 					{:else if part.kind === 'note'}
-						<p class="note">{part.text}</p>
+						<ChatThought text={part.text} />
 					{:else if part.kind === 'error'}
 						<div class="frame error"><span class="dot dot-danger"></span><div class="min-w-0"><ChatText text={part.text} /></div></div>
 					{:else if part.kind === 'steps'}
@@ -177,6 +181,7 @@
 			{/if}
 		{/each}
 		{#if busy}<p class="writing" aria-label="Writing"><i></i><i></i><i></i></p>{/if}
+		{#if $chatPhone}<ChatQueue waiting={$chatPhone.waiting} {busy} />{/if}
 
 		{#if $isConnected === false}
 			<p class="note">No connection to the computer, trying again</p>
@@ -198,11 +203,8 @@
 		<input type="file" hidden multiple bind:this={picker} onchange={attached.pick} />
 		<button class="btn btn-icon border-transparent" type="button" title="Photos and files" aria-label="Add photos and files" bind:this={adder} disabled={!ai || sending || $attached.files.length + $attached.reading >= MOST_ATTACHED} onclick={() => picker.click()}><Plus size={20} strokeWidth={1.75} /></button>
 		<textarea rows="1" maxlength="20000" placeholder="Ask about Froggi" aria-label="Message" enterkeyhint="send" bind:this={input} bind:value={text} onkeydown={onKey} onpaste={attached.paste}></textarea>
-		{#if busy}
-			<button class="btn btn-main" type="button" onclick={() => $electronEmitter.emit('ChatStop')}>Stop</button>
-		{:else}
-			<button class="btn btn-main" disabled={!ai || !(text.trim() || $attached.files.length) || $attached.reading > 0 || sending || !$isConnected}>{sending ? 'Sending…' : 'Send'}</button>
-		{/if}
+		{#if busy}<button class="btn btn-icon" type="button" title="Stop" aria-label="Stop" onclick={() => $electronEmitter.emit('ChatStop')}><Square size={12} fill="currentColor" /></button>{/if}
+		<button class="btn btn-main" disabled={!ai || !(text.trim() || $attached.files.length) || $attached.reading > 0 || sending || !$isConnected}>{sending ? 'Sending…' : 'Send'}</button>
 	</form>
 </section>
 

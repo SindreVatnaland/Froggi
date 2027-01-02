@@ -62,29 +62,33 @@ export function registerOverlayHistoryWriteTools(server: McpServer) {
 		'undo_overlay_change',
 		{
 			description:
-				'Undo / redo overlay changes in one scene — the user\'s or yours — like the editor\'s Ctrl+Z / Ctrl+Shift+Z: strictly newest first. A step here is ONE entry of the history (in the editor it is everything that was saved together). count = steps; untilId = undo back to and including that edit (everything newer in the scene is undone too): use it after one call that changed many elements, like set_overlay_rows, with the oldest entry of that call; redo:true re-applies what was undone — only while the forward history is clear (after a new edit, redo is done; the undone edits stay in the history). Nothing is deleted: every undo / redo is logged as its own entry, and undone edits carry undone {at, by}. Ask before undoing the user\'s own edits.',
+				'Undo / redo overlay changes in one scene — the user\'s or yours — like the editor\'s Ctrl+Z / Ctrl+Shift+Z: strictly newest first. A step is everything that was saved together, as there: one call of yours, with the layers it made or emptied. count = steps; untilId = undo back to and including the step of that entry (everything newer in the scene is undone too); redo:true re-applies what was undone — only while the forward history is clear (after a new edit, redo is done; the undone edits stay in the history). Nothing is deleted: every undo / redo is logged as its own entry, and undone edits carry undone {at, by}. Ask before undoing the user\'s own edits.',
 			inputSchema: {
 				overlayId: z.string(),
 				statsScene: z.enum(STATS_SCENES),
 				count: z.number().int().min(1).max(50).optional().describe('Steps. Default 1'),
-				untilId: z.number().int().optional().describe('Undo back to and including this entry (from get_overlay_history)'),
+				untilId: z.number().int().optional().describe('Undo back to and including the step this entry belongs to (from get_overlay_history)'),
 				redo: z.boolean().optional(),
 			},
 		},
 		async ({ overlayId, statsScene, count, untilId, redo }) => {
 			const store = mcpContext.overlayStore!;
-			if (untilId !== undefined) {
-				if (redo) return error('untilId only works for undo');
-				const r = await store.inTurn(() => store.undoRedo(overlayId, statsScene as LiveStatsScene, { untilId }));
-				return 'error' in r ? (r.steps?.length ? text({ undone: r.steps, stoppedBecause: r.error }) : error(r.error)) : text({ undone: r.steps });
-			}
-			const done: number[] = [];
-			for (let i = 0; i < (count ?? 1); i++) {
-				const r = await store.inTurn(() => store.undoRedo(overlayId, statsScene as LiveStatsScene, { redo }));
-				if ('error' in r) return done.length ? text({ [redo ? 'redone' : 'undone']: done, stoppedBecause: r.error }) : error(r.error);
-				done.push(...r.steps);
-			}
-			return text({ [redo ? 'redone' : 'undone']: done });
+			// Asked before it waits, as every tool does: so steps sent at the same time get their turns in the order they came.
+			if (!(await store.getOverlayById(overlayId))?.[statsScene as LiveStatsScene]) return error(`No scene "${statsScene}" on overlay "${overlayId}"`);
+			return store.inTurn(async () => {
+				if (untilId !== undefined) {
+					if (redo) return error('untilId only works for undo');
+					const r = await store.undoRedo(overlayId, statsScene as LiveStatsScene, { untilId, whole: true });
+					return 'error' in r ? (r.steps?.length ? text({ undone: r.steps, stoppedBecause: r.error }) : error(r.error)) : text({ undone: r.steps });
+				}
+				const done: number[] = [];
+				for (let i = 0; i < (count ?? 1); i++) {
+					const r = await store.undoRedo(overlayId, statsScene as LiveStatsScene, { redo, whole: true });
+					if ('error' in r) return done.length ? text({ [redo ? 'redone' : 'undone']: done, stoppedBecause: r.error }) : error(r.error);
+					done.push(...r.steps);
+				}
+				return text({ [redo ? 'redone' : 'undone']: done });
+			});
 		},
 	);
 }

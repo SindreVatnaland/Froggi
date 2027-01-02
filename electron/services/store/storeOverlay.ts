@@ -13,11 +13,10 @@ import { LiveStatsScene, NotificationType } from '../../../frontend/src/lib/mode
 import { clamp, cloneDeep, isEqual, isNil, kebabCase, merge, pick } from 'lodash';
 import { findFilesStartingWith, saveCustomFiles } from '../../utils/fileHandler';
 import { COL, ROW } from '../../../frontend/src/lib/models/const';
-import { around } from '../../../frontend/src/lib/utils/arrange';
 import { freePlace, stepInside } from '../../../frontend/src/lib/utils/grid';
-import { bringItems, putItems, takeItems } from '../../utils/overlayClipboard';
+import { bringItems, foldersOf, putItems, takeItems } from '../../utils/overlayClipboard';
 import { elementName } from '../../../frontend/src/lib/utils/elementKind';
-import { buildGridItem, clampGridPosition, mergePayload, type GridPosition } from '../../utils/overlayItems';
+import { around, buildGridItem, LAYER_GONE, type GridPosition } from '../../utils/overlayItems';
 import { ElectronFroggiStore } from './storeFroggi';
 import { SqliteOverlay } from './../sqlite/sqliteOverlay';
 import semver from 'semver'
@@ -146,11 +145,11 @@ export class ElectronOverlayStore {
 		// Only NEW overlaps are refused, so older overlays that already have some stay editable.
 		const before = layerOverlaps(stored);
 		const added = [...layerOverlaps(scene)].filter((p) => !before.has(p));
-		// In the editor the moved one goes to a free layer. An AI hears it, and has a tool of its own for it.
+		// The moved one goes to a free layer, by a person's hand or an AI's.
 		// Undo and Redo go back to what was there, also where an old overlay had elements on top of each other.
-		if (added.length && record !== false && !(source === 'manual' && ontoFreeLayers(scene, stored))) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
+		if (added.length && record !== false && !ontoFreeLayers(scene, stored, source === 'ai')) return refuse(`elements ${added.join(', ').replace(/\|/g, ' and ')} would overlap on one layer, put one of them on another layer`);
 
-		if (source === 'manual' && record !== false) dropEmptied(scene, stored);
+		if (record !== false) dropEmptied(scene, stored, source === 'ai');
 		for (const [index, layer] of scene.layers.entries()) {
 			layer.index = index;
 		};
@@ -168,8 +167,8 @@ export class ElectronOverlayStore {
 	 * Undo / redo ONE edit of a scene, strictly in order (utils/overlayHistory.ts): undo applies the newest
 	 * live edit in reverse, redo re-applies the next redoable one; both are logged as entries (action undo |
 	 * redo → the edit) and toggle the edit's undone mark. Nothing is removed. `untilId` (the AI's "back to
-	 * entry X"; an undo / redo entry means its edit) undoes everything until X is undone. `whole` (the editor):
-	 * every edit of the same save, so one click there is one step back.
+	 * entry X"; an undo / redo entry means its edit) undoes everything until X is undone. `whole` (the editor
+	 * and the AI's tool): every edit of the same save, so nobody gets back an empty layer without what was on it.
 	 */
 	undoRedo(overlayId: string, statsScene: LiveStatsScene, opts: { redo?: boolean; untilId?: number; whole?: boolean } = {}): Promise<{ steps: number[] } | { error: string; steps?: number[] }> {
 		// One at a time: a save takes a while, and a second Ctrl+Z must see the mark the first one set.
@@ -192,7 +191,8 @@ export class ElectronOverlayStore {
 		}
 		const waiting = await this.history.waiting(overlayId, statsScene, !!opts.redo);
 		if (!waiting.length) return { error: opts.redo ? 'Nothing to redo' : 'Nothing to undo' };
-		const other = opts.whole ? waiting.findIndex((row) => row.groupId !== waiting[0].groupId) : waiting.findIndex((row) => row.id === (untilId ?? waiting[0].id)) + 1;
+		const last = waiting.findIndex((row) => row.id === (untilId ?? waiting[0].id));
+		const other = opts.whole ? waiting.findIndex((row, i) => i > last && row.groupId !== waiting[last].groupId) : last + 1;
 		const steps = waiting.slice(0, other < 0 ? undefined : other).map((row) => row.id);
 		const entries = new Map((await this.history.getByIds(steps)).map((entry) => [entry.id, entry]));
 		const scene = (await this.sqliteOverlay.getOverlay(overlayId))?.[statsScene];
@@ -417,22 +417,24 @@ export class ElectronOverlayStore {
 	 * layers/items untouched. font/background/animation are deep-merged so a partial patch keeps the
 	 * rest of the structure. Used by MCP overlay-write tools.
 	 */
-	async setSceneConfig(
+	setSceneConfig(
 		overlayId: string,
 		statsScene: LiveStatsScene,
 		patch: Partial<Pick<Scene, 'active' | 'fallback' | 'font' | 'background' | 'animation'>>,
 	): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const scene = overlay?.[statsScene];
-		if (isNil(overlay) || isNil(scene)) return;
+		return this.inTurn(async () => {
+			const overlay = await this.getOverlayById(overlayId);
+			const scene = overlay?.[statsScene];
+			if (isNil(overlay) || isNil(scene)) return;
 
-		if (patch.active !== undefined) scene.active = patch.active;
-		if (patch.fallback !== undefined) scene.fallback = patch.fallback;
-		if (patch.font) scene.font = merge({}, scene.font, patch.font);
-		if (patch.background) scene.background = merge({}, scene.background, patch.background);
-		if (patch.animation) scene.animation = merge({}, scene.animation, patch.animation);
+			if (patch.active !== undefined) scene.active = patch.active;
+			if (patch.fallback !== undefined) scene.fallback = patch.fallback;
+			if (patch.font) scene.font = merge({}, scene.font, patch.font);
+			if (patch.background) scene.background = merge({}, scene.background, patch.background);
+			if (patch.animation) scene.animation = merge({}, scene.animation, patch.animation);
 
-		return this.setScene(overlayId, statsScene, scene);
+			return this.setScene(overlayId, statsScene, scene);
+		});
 	}
 
 	async createOverlay(aspectRatio: AspectRatio, title?: string): Promise<string> {
@@ -522,14 +524,19 @@ export class ElectronOverlayStore {
 		return this.setDeletedAt(overlayId, null);
 	}
 
-	private async setDeletedAt(overlayId: string, deletedAt: string | null): Promise<boolean> {
-		const overlay = await this.getOverlayById(overlayId);
-		if (!overlay || (overlay.isDemo && deletedAt)) return false; // what comes with Froggi stays
-		this.log.info(deletedAt ? 'Moving overlay to deleted:' : 'Restoring overlay:', overlayId);
-		await this.sqliteOverlay.addOrUpdateOverlay({ ...overlay, deletedAt });
-		await this.emitOverlayUpdate();
-		return true;
+	private setDeletedAt(overlayId: string, deletedAt: string | null): Promise<boolean> {
+		return this.inTurn(async () => { // it saves the whole overlay
+			const overlay = await this.getOverlayById(overlayId);
+			if (!overlay || (overlay.isDemo && deletedAt)) return false; // what comes with Froggi stays
+			this.log.info(deletedAt ? 'Moving overlay to deleted:' : 'Restoring overlay:', overlayId);
+			await this.sqliteOverlay.addOrUpdateOverlay({ ...overlay, deletedAt });
+			await this.emitOverlayUpdate();
+			return true;
+		});
 	}
+
+	/** Where a layer is now. By its id where the page sent it: an AI's step before this one can have given it another number. -1 = it is gone. */
+	private placeOfLayer = ({ layers }: Scene, index: number, id?: number) => (isNil(id) ? index : layers.findIndex((layer) => layer.id === id));
 
 	/** Permanent delete — UI only (Deleted Overlays page), and only for already soft-deleted overlays. Never exposed to the MCP. */
 	async deleteOverlayPermanently(overlayId: string): Promise<void> {
@@ -551,13 +558,13 @@ export class ElectronOverlayStore {
 	async duplicateItems(overlayId: string, statsScene: LiveStatsScene, itemIds: string[]) {
 		const scene = (await this.getOverlayById(overlayId))?.[statsScene], layers = takeItems(scene, itemIds);
 		if (!scene || !layers.length) return;
-		const group = around(layers.flat().map((item) => item[COL]));
+		const group = around(layers.flat());
 		const own = scene.layers.filter((layer) => layer.items.some((item) => itemIds.includes(item.id)));
 		const free = freePlace(group, own.flatMap((layer) => layer.items));
 		const beside = (by: number) => stepInside([group], by, by);
 		const [right, down] = free.y + group.h <= ROW ? [free.x - group.x, free.y - group.y] : beside(8).map((step, i) => step || beside(-8)[i]);
 		const moved = layers.map((items) => items.map((item) => ({ ...item, [COL]: { ...item[COL], x: item[COL].x + right, y: item[COL].y + down } })));
-		return this.putCopies(moved, this.filesOf(overlayId), overlayId, statsScene, scene.layers.indexOf(own.at(-1)!), false);
+		return this.putCopies(moved, this.filesOf(overlayId), overlayId, statsScene, scene.layers.indexOf(own.at(-1)!), false, [], foldersOf(scene, itemIds));
 	}
 
 	/** A copy with its own id and its own files: they are named after the element. */
@@ -581,7 +588,7 @@ export class ElectronOverlayStore {
 		if (!overlay || !scene || !items.length) return;
 		const id = newId(), again = this.clips.find((clip) => isEqual(clip.layers, layers));
 		const more = items.length - 1;
-		const clip: OverlayClip = { id, name: `${elementName(items[0])}${more ? ` and ${more} more` : ''}`, cut: cut && !overlay.isDemo, overlayId, aspectRatio: overlay.aspectRatio, font: scene.font?.family, layers };
+		const clip: OverlayClip = { id, name: `${elementName(items[0])}${more ? ` and ${more} more` : ''}`, cut: cut && !overlay.isDemo, overlayId, aspectRatio: overlay.aspectRatio, font: scene.font?.family, layers, folders: foldersOf(scene, itemIds) };
 		bringItems(layers, new Map(), this.filesOf(overlayId), this.filesOf(`clip-${id}`));
 		// Its files first: what is cut may take them along.
 		if (cut && !overlay.isDemo) {
@@ -595,10 +602,11 @@ export class ElectronOverlayStore {
 		this.messageHandler.sendMessage('OverlayClips', this.clips);
 	}
 
-	async pasteItems(overlayId: string, statsScene: LiveStatsScene, layerIndex: number, clipId?: string): Promise<{ scene: Scene; itemIds: string[] } | undefined> {
+	async pasteItems(overlayId: string, statsScene: LiveStatsScene, layerIndex: number, clipId?: string, layerId?: number): Promise<{ scene: Scene; itemIds: string[]; from: string[] } | undefined> {
 		const clip = clipId ? this.clips.find(({ id }) => id === clipId) : this.clips[0];
+		const scene = (await this.getOverlayById(overlayId))?.[statsScene], at = scene ? this.placeOfLayer(scene, layerIndex, layerId) : -1;
 		if (!clip) return;
-		return this.putCopies(clip.layers, this.filesOf(`clip-${clip.id}`), overlayId, statsScene, layerIndex, clip.cut && clip.overlayId === overlayId);
+		return this.putCopies(clip.layers, this.filesOf(`clip-${clip.id}`), overlayId, statsScene, at < 0 ? layerIndex : at, clip.cut && clip.overlayId === overlayId, [], clip.folders);
 	}
 
 	/** Elements from one overlay, scene or layer to another, in one step there (MCP copy_overlay_elements). `move` takes them away where they were. */
@@ -606,138 +614,83 @@ export class ElectronOverlayStore {
 		const scene = (await this.getOverlayById(from.overlayId))?.[from.statsScene], layers = takeItems(scene, from.itemIds);
 		if (!scene || !layers.length) return;
 		const isHere = from.overlayId === to.overlayId && from.statsScene === to.statsScene;
-		const done = await this.putCopies(layers, this.filesOf(from.overlayId), to.overlayId, to.statsScene, to.layerIndex, move && from.overlayId === to.overlayId, move && from.overlayId === to.overlayId ? from.itemIds : []);
+		const done = await this.putCopies(layers, this.filesOf(from.overlayId), to.overlayId, to.statsScene, to.layerIndex, move && from.overlayId === to.overlayId, move && from.overlayId === to.overlayId ? from.itemIds : [], move && isHere ? [] : foldersOf(scene, from.itemIds));
 		if (!done || !move || isHere) return done;
 		const rest = scene.layers.map((layer) => ({ ...layer, items: layer.items.filter((item) => !from.itemIds.includes(item.id)) }));
 		return (await this.setScene(from.overlayId, from.statsScene, { ...scene, layers: rest })) ? done : undefined;
 	}
 
 	/** `keepIds`: they only change their place, so what watches them goes on. An id that is taken in the overlay gives a new one. `gone`: they leave their old place. */
-	private async putCopies(layers: GridContentItem[][], files: string, overlayId: string, statsScene: LiveStatsScene, layerIndex: number, keepIds: boolean, gone: string[] = []) {
+	private async putCopies(layers: GridContentItem[][], files: string, overlayId: string, statsScene: LiveStatsScene, layerIndex: number, keepIds: boolean, gone: string[] = [], folders?: OverlayClip['folders']) {
 		const overlay = await this.getOverlayById(overlayId), scene = overlay?.[statsScene];
 		if (!overlay || !scene || overlay.isDemo) return;
-		const stored = { ...scene, layers: scene.layers.map((layer) => ({ ...layer })) };
 		if (!scene.layers.length) scene.layers = [{ index: 0, items: [], id: undefined, preview: true, title: undefined } as unknown as Layer];
 		const chosen = scene.layers[clamp(layerIndex, 0, scene.layers.length - 1)];
 		for (const layer of scene.layers) layer.items = layer.items.filter((item) => !gone.includes(item.id));
 		const taken = new Set(Object.values(LiveStatsScene).flatMap((live) => overlay[live]?.layers?.flatMap((layer) => layer.items.map((item) => item.id)) ?? []));
 		const ids = new Map(layers.flat().filter(({ id }) => !keepIds || (taken.has(id) && !gone.includes(id))).map(({ id }) => [id, newId()] as const));
 		const copies = bringItems(layers, ids, files, this.filesOf(overlayId));
-		putItems(scene, copies, scene.layers.indexOf(chosen));
-		if (gone.length) dropEmptied(scene, stored);
+		putItems(scene, copies, scene.layers.indexOf(chosen), folders, currentChangeSource().source === 'ai');
 		const saved = await this.setScene(overlayId, statsScene, scene);
-		return saved && { scene: saved, itemIds: copies.flat().map(({ id }) => id) };
-	}
-
-	/**
-	 * Adds a new element to a layer. Auto-places in the first free grid space unless `position`
-	 * is given, in which case it's placed at that grid coordinate/size (grid is COL x COL units).
-	 * Used by MCP overlay-write tools.
-	 */
-	async addItemToLayer(
-		overlayId: string,
-		statsScene: LiveStatsScene,
-		layerIndex: number,
-		elementId: CustomElement,
-		payload: ElementPayload,
-		itemId: string = newId(),
-		position?: GridPosition,
-	): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const layer = overlay?.[statsScene]?.layers[layerIndex];
-		if (isNil(overlay) || isNil(layer)) return;
-
-		const newItem = buildGridItem(elementId, payload, layer.items, position, itemId);
-		layer.items = [...layer.items, newItem];
-
-		return this.setScene(overlayId, statsScene, overlay[statsScene]);
+		return saved && { scene: saved, itemIds: copies.flat().map(({ id }) => id), from: layers.flat().map(({ id }) => id) };
 	}
 
 	/**
 	 * Adds several elements to one scene in a single save (one persist + one broadcast), so a whole
 	 * HUD can be built in one MCP call. Each element auto-places unless it carries a `position`;
-	 * auto-placement accounts for elements added earlier in the same batch. Skips entries whose
-	 * layerIndex doesn't exist. Used by MCP overlay-write tools.
+	 * auto-placement accounts for elements added earlier in the same batch. A layer that is gone: nothing
+	 * is added, and it says so. Used by MCP overlay-write tools.
 	 */
-	async addItemsToScene(
+	addItemsToScene(
 		overlayId: string,
 		statsScene: LiveStatsScene,
-		items: { layerIndex: number; elementId: CustomElement; payload: ElementPayload; position?: GridPosition; id?: string }[],
+		items: { layerIndex: number; /** The layer that had that number, when one was asked for. */ layerId?: number; elementId: CustomElement; payload: ElementPayload; position?: GridPosition; id?: string }[],
 	): Promise<{ scene: Scene; addedIds: string[] } | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const sceneObj = overlay?.[statsScene];
-		if (isNil(overlay) || isNil(sceneObj)) return;
+		return this.inTurn(async () => {
+			const overlay = await this.getOverlayById(overlayId);
+			const sceneObj = overlay?.[statsScene];
+			if (isNil(overlay) || isNil(sceneObj)) return;
 
-		const addedIds: string[] = [];
-		for (const it of items) {
-			const layer = sceneObj.layers[it.layerIndex];
-			if (isNil(layer)) continue;
-			const id = it.id ?? newId();
-			const item = buildGridItem(it.elementId, it.payload, layer.items, it.position, id);
-			layer.items = [...layer.items, item];
-			addedIds.push(id);
-		}
+			const addedIds: string[] = [];
+			for (const it of items) {
+				const layer = sceneObj.layers[this.placeOfLayer(sceneObj, it.layerIndex, it.layerId)];
+				if (isNil(layer)) throw new Error(LAYER_GONE);
+				const id = it.id ?? newId();
+				const item = buildGridItem(it.elementId, it.payload, layer.items, it.position, id);
+				layer.items = [...layer.items, item];
+				addedIds.push(id);
+			}
 
-		const scene = await this.setScene(overlayId, statsScene, sceneObj);
-		if (!scene) return;
-		return { scene, addedIds };
+			const scene = await this.setScene(overlayId, statsScene, sceneObj);
+			if (!scene) return;
+			return { scene, addedIds };
+		});
 	}
 
-	/** Moves/resizes an existing element within its layer's grid. Used by MCP overlay-write tools. */
-	async moveItemInLayer(
-		overlayId: string,
-		statsScene: LiveStatsScene,
-		layerIndex: number,
-		itemId: string,
-		position: GridPosition,
-	): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const layer = overlay?.[statsScene]?.layers[layerIndex];
-		const item = layer?.items.find((item) => item.id === itemId);
-		if (isNil(overlay) || isNil(layer) || isNil(item)) return;
-
-		item[COL] = { ...item[COL], ...clampGridPosition(item[COL], position) };
-
-		return this.setScene(overlayId, statsScene, overlay[statsScene]);
+	/** A change of an AI's, after those before it and the editor's: it does several steps at once, and each reads what the last one saved. Around what the editor's
+	 *  queue also runs (undoRedo, setRows, duplicateSceneLayer, pasteItems…) it belongs into the tool, never inside: that would wait for itself. */
+	inTurn<T>(change: () => Promise<T>): Promise<T> {
+		const done = this.changes.then(change);
+		this.changes = done.catch(() => undefined); // the one who asked hears it
+		return done;
 	}
 
-	/** Merges a partial payload patch into an existing element. Used by MCP overlay-write tools. */
-	async updateItemInLayer(
-		overlayId: string,
-		statsScene: LiveStatsScene,
-		layerIndex: number,
-		itemId: string,
-		payloadPatch: Partial<ElementPayload>,
-	): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const layer = overlay?.[statsScene]?.layers[layerIndex];
-		const item = layer?.items.find((item) => item.id === itemId);
-		if (isNil(overlay) || isNil(layer) || isNil(item)) return;
-
-		item.data = mergePayload(item.data, payloadPatch);
-
-		return this.setScene(overlayId, statsScene, overlay[statsScene]);
+	/** One save of a scene as `change` makes it. undefined = there is no such scene, or it could not be saved (`sceneRejection`). For the MCP's tools. */
+	changeScene(overlayId: string, statsScene: LiveStatsScene, change: (scene: Scene) => void): Promise<Scene | undefined> {
+		return this.inTurn(async () => {
+			this.sceneRejection = undefined;
+			const scene = (await this.getOverlayById(overlayId))?.[statsScene];
+			if (!scene) return;
+			change(scene);
+			return this.setScene(overlayId, statsScene, scene);
+		});
 	}
 
-	/** Removes an element from a layer. Used by MCP overlay-write tools. */
-	async deleteItemFromLayer(
-		overlayId: string,
-		statsScene: LiveStatsScene,
-		layerIndex: number,
-		itemId: string,
-	): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const layer = overlay?.[statsScene]?.layers[layerIndex];
-		if (isNil(overlay) || isNil(layer)) return;
-
-		layer.items = layer.items.filter((item) => item.id !== itemId);
-
-		return this.setScene(overlayId, statsScene, overlay[statsScene]);
-	}
-
-	async duplicateSceneLayer(overlayId: string, statsScene: LiveStatsScene, layerIndex: number) {
+	async duplicateSceneLayer(overlayId: string, statsScene: LiveStatsScene, place: number, layerId?: number) {
 		const overlay = await this.getOverlayById(overlayId);
 		if (isNil(overlay) || !overlay?.[statsScene].layers.length) return;
+		const layerIndex = this.placeOfLayer(overlay[statsScene], place, layerId);
+		if (!overlay[statsScene].layers[layerIndex]) return;
 
 		const duplicatedLayer: Layer = cloneDeep(overlay[statsScene].layers[layerIndex]);
 		delete duplicatedLayer.id;
@@ -800,43 +753,29 @@ export class ElectronOverlayStore {
 		await this.setScene(overlayId, statsScene, scene)
 	}
 
-	/** Move a layer from one index to another (others shift). Returns the saved scene. */
-	async moveLayerTo(overlayId: string, statsScene: LiveStatsScene, fromIndex: number, toIndex: number): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const scene = overlay?.[statsScene];
-		if (!scene || !scene.layers[fromIndex]) return;
-		const [layer] = scene.layers.splice(fromIndex, 1);
-		scene.layers.splice(Math.min(toIndex, scene.layers.length), 0, layer);
-		return this.setScene(overlayId, statsScene, scene);
-	}
-
-	/** Name a layer (empty title clears it). Returns the saved scene. */
-	async renameLayer(overlayId: string, statsScene: LiveStatsScene, layerIndex: number, title: string): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const scene = overlay?.[statsScene];
-		if (!scene?.layers[layerIndex]) return;
-		scene.layers[layerIndex].title = title.trim() || undefined;
-		return this.setScene(overlayId, statsScene, scene);
-	}
-
 	/** Update overlay-level settings (title / description / aspect ratio). */
-	async updateOverlaySettings(overlayId: string, settings: { title?: string; description?: string; aspectRatio?: AspectRatio; aiNote?: string }): Promise<Overlay | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		if (!overlay) return;
-		const updated = { ...overlay, ...Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined)) } as Overlay;
-		await this.setOverlay(updated);
-		return updated;
+	updateOverlaySettings(overlayId: string, settings: { title?: string; description?: string; aspectRatio?: AspectRatio; aiNote?: string }): Promise<Overlay | undefined> {
+		return this.inTurn(async () => {
+			const overlay = await this.getOverlayById(overlayId);
+			if (!overlay) return;
+			const updated = { ...overlay, ...Object.fromEntries(Object.entries(settings).filter(([, v]) => v !== undefined)) } as Overlay;
+			await this.setOverlay(updated);
+			return updated;
+		});
 	}
 
-	/** Insert `count` empty layers at `atIndex` (default: end = furthest back). Returns the saved scene. */
-	async addLayersToScene(overlayId: string, statsScene: LiveStatsScene, count: number, atIndex?: number, titles?: string[]): Promise<Scene | undefined> {
-		const overlay = await this.getOverlayById(overlayId);
-		const scene = overlay?.[statsScene];
-		if (!scene) return;
-		const index = Math.min(atIndex ?? scene.layers.length, scene.layers.length);
-		const newLayers: Layer[] = Array.from({ length: count }, (_, i) => ({ index: 0, items: [], id: undefined, preview: true, title: titles?.[i] || undefined }));
-		scene.layers = [...scene.layers.slice(0, index), ...newLayers, ...scene.layers.slice(index)];
-		return this.setScene(overlayId, statsScene, scene);
+	/** Insert `count` empty layers at `atIndex` (default: end = furthest back), above the layer `aboveId` that had that number. `at` = the number of the first now. */
+	addLayersToScene(overlayId: string, statsScene: LiveStatsScene, count: number, atIndex?: number, aboveId?: number, titles?: string[], notes?: string[]): Promise<{ scene: Scene; at: number } | undefined> {
+		return this.inTurn(async () => {
+			const overlay = await this.getOverlayById(overlayId);
+			const scene = overlay?.[statsScene];
+			if (!scene) return;
+			const above = this.placeOfLayer(scene, -1, aboveId), index = above < 0 ? Math.min(atIndex ?? scene.layers.length, scene.layers.length) : above;
+			const newLayers: Layer[] = Array.from({ length: count }, (_, i) => ({ index: 0, items: [], id: undefined, preview: true, title: titles?.[i] || undefined, note: notes?.[i] || undefined }));
+			scene.layers = [...scene.layers.slice(0, index), ...newLayers, ...scene.layers.slice(index)];
+			const saved = await this.setScene(overlayId, statsScene, scene);
+			return saved && { scene: saved, at: index };
+		});
 	}
 
 	async deleteLayer(overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerId: number) {
@@ -854,12 +793,15 @@ export class ElectronOverlayStore {
 		overlayId: string,
 		statsScene: LiveStatsScene,
 		sceneId: number,
-		layerIndex: number,
-		relativeSwap: number
+		place: number,
+		relativeSwap: number,
+		layerId?: number,
 	) {
-		this.log.debug("Moving layer", overlayId, statsScene, sceneId, layerIndex, relativeSwap);
+		this.log.debug("Moving layer", overlayId, statsScene, sceneId, place, relativeSwap);
 		const scene = await this.sqliteOverlay.getScene(sceneId);
 		if (!scene) return;
+		const layerIndex = this.placeOfLayer(scene, place, layerId);
+		if (!scene.layers[layerIndex]) return;
 
 		const newIndex = layerIndex + relativeSwap;
 		if (newIndex < 0 || newIndex >= scene.layers.length) return;
@@ -882,12 +824,6 @@ export class ElectronOverlayStore {
 		};
 	}
 	private changes: Promise<unknown> = Promise.resolve();
-	/** A change by somebody else than the editor, in the same line. Never from something that runs in it already: it would wait for itself. */
-	inTurn<T>(change: () => Promise<T>): Promise<T> {
-		const done = this.changes.then(change);
-		this.changes = done.catch(() => undefined); // the one who asked hears it
-		return done;
-	}
 
 	private initSvelteListeners() {
 		this.clientEmitter.on("RemoveDuplicateItems", this.removeDuplicateItems.bind(this));

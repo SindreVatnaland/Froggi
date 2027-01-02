@@ -1,4 +1,4 @@
-import { dropEmptied, ontoFreeLayers } from '../../electron/utils/overlayHandler';
+import { dropEmptied, joinLayers, ontoFreeLayers } from '../../electron/utils/overlayHandler';
 import type { Scene } from '../../frontend/src/lib/models/types/overlay';
 
 type Item = [id: string, x: number, y: number, w?: number, h?: number];
@@ -37,11 +37,42 @@ describe('An element that is moved onto another one: the other stays, the moved 
 		expect(ontoFreeLayers(scene([['a', 5, 0], ['b', 10, 10]]), scene([['a', 100, 0], ['b', 200, 10]]))).toBe(false);
 	});
 
+	it('of an AI: of two new ones the later goes up, one that is bigger than all under it goes behind', () => {
+		const two = scene([['plate', 0, 0, 200, 40], ['name', 10, 10], ['score', 60, 10]]);
+		expect(ontoFreeLayers(two, scene([]), true)).toBe(true);
+		expect(seen(two)).toEqual(['name@10,10 score@60,10', 'plate@0,0']);
+		const behind = scene([['name', 10, 10], ['plate', 0, 0, 200, 40]], [['far', 300, 0]], [['back', 0, 0, 512, 288]]);
+		expect(ontoFreeLayers(behind, scene([['name', 10, 10]], [['far', 300, 0]], [['back', 0, 0, 512, 288]]), true)).toBe(true);
+		expect(seen(behind)).toEqual(['name@10,10', 'far@300,0 plate@0,0', 'back@0,0']);
+		// Each goes once, however many there are.
+		const row = (name: string) => Array.from({ length: 60 }, (_, i): Item => [name + i, i * 8, 0, 8]);
+		const pile = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map(row), many = scene(pile.flat());
+		expect([ontoFreeLayers(many, scene([]), true), many.layers.map((layer) => layer.items.length)]).toEqual([true, pile.map(() => 60)]);
+	});
+
+	it('tidied: layers that need not be apart are one, the picture stays, folders with two names stay', () => {
+		const tidy = (named: boolean | undefined, titles: (string | undefined)[], ...layers: Item[][]) => { const s = scene(...layers); s.layers.forEach((l, i) => (l.title = titles[i])); joinLayers(s, named); joinLayers(s, named); return [seen(s), s.layers.map((l) => l.title)]; };
+		// "c" lies under "a": it may not come to its layer, and what is between them stays between.
+		expect(tidy(undefined, [], [['a', 0, 0]], [['b', 100, 0]], [], [['c', 10, 10]])).toEqual([['a@0,0', 'c@10,10 b@100,0'], [undefined, undefined]]);
+		expect(tidy(undefined, [], [['a', 0, 0]], [['b', 10, 10]], [['c', 30, 20]])).toEqual([['a@0,0', 'b@10,10', 'c@30,20'], [undefined, undefined, undefined]]);
+		expect(tidy(undefined, ['Names', 'Scores', undefined], [['a', 0, 0]], [['b', 100, 0]], [['c', 200, 0]])).toEqual([['a@0,0', 'b@100,0', 'c@200,0'], ['Names', 'Scores', undefined]]);
+		expect(tidy(true, ['Names', 'Scores'], [['a', 0, 0]], [['b', 100, 0]])).toEqual([['b@100,0 a@0,0'], ['Names, Scores']]);
+		expect(tidy(undefined, [], [], [])).toEqual([[''], [undefined]]); // a scene keeps one
+		// A folder holds what its name says: the ones without a name find each other, past it too, as long as nothing of it is touched.
+		expect(tidy(undefined, [undefined, 'Timer', undefined], [['a', 0, 0]], [['clock', 100, 0]], [['b', 200, 0]])).toEqual([['clock@100,0', 'b@200,0 a@0,0'], ['Timer', undefined]]);
+		expect(tidy(undefined, [undefined, 'Timer', undefined], [['a', 100, 10]], [['clock', 100, 0]], [['b', 200, 0]])).toEqual([['b@200,0 a@100,10', 'clock@100,0'], [undefined, 'Timer']]);
+		// Nothing else fits: "b" lies under "a".
+		expect(tidy(undefined, [undefined, 'Timer', undefined], [['a', 0, 0]], [['clock', 100, 0]], [['b', 10, 10]])).toEqual([['a@0,0', 'b@10,10 clock@100,0'], [undefined, 'Timer']]);
+	});
+
 	it('a layer that is empty after the move goes; a named one, one that was empty before and the last one stay', () => {
 		const after = (change: (s: Scene) => void, before: Scene) => { const now = structuredClone(before); change(now); dropEmptied(now, before); return seen(now); };
 		const up = (s: Scene) => void s.layers[0].items.push(...s.layers[1].items.splice(0));
 		expect(after(up, scene([['a', 0, 0]], [['b', 100, 0]], []))).toEqual(['a@0,0 b@100,0', '']);
 		expect(after((s) => { up(s); s.layers[1].title = 'Names'; }, scene([['a', 0, 0]], [['b', 100, 0]]))).toEqual(['a@0,0 b@100,0', '']);
 		expect(after((s) => void s.layers[1].items.splice(0), scene([['a', 0, 0]], [['b', 100, 0]]))).toEqual(['a@0,0', '']); // deleted, not moved
+		const ai = scene([['a', 0, 0]], []); // an AI deleted it: it doesn't leave empty layers behind, only the ones it just made
+		dropEmptied(ai, scene([['a', 0, 0]], [['b', 100, 0]]), true);
+		expect(seen(ai)).toEqual(['a@0,0']);
 	});
 });

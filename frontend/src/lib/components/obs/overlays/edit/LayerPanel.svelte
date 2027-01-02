@@ -2,7 +2,7 @@
 	import { inside } from '$lib/utils/inside';
 	import type { Layer, Overlay } from '$lib/models/types/overlay';
 	import type { OverlayWarning } from '$lib/utils/overlayWarnings';
-	import { overlayClips, overlays, statsScene } from '$lib/utils/store.svelte';
+	import { overlayClips, statsScene } from '$lib/utils/store.svelte';
 	import { elementName } from '$lib/utils/elementKind';
 	import ConfirmModal from '$lib/components/ConfirmModal.svelte';
 	import WarningList from '../WarningList.svelte';
@@ -10,6 +10,7 @@
 	import { Ellipsis, Eye, EyeOff } from 'lucide-svelte';
 	import { flip } from 'svelte/animate';
 	import { tick } from 'svelte';
+	import { watch } from '$lib/utils/watch.svelte';
 
 	/** The scene's layers, the one on top first, each with its elements. */
 	interface Props {
@@ -43,8 +44,8 @@
 	let scene = $derived(overlay[$statsScene]);
 	let layers = $derived(scene?.layers ?? []);
 
-	/** A layer's menu: at its button, or where somebody clicked right. */
-	let menu: { id: number | undefined; x: number; y: number } | undefined = $state();
+	/** A layer's menu: at its button, or where somebody clicked right. `told`: it says what the layer is for. */
+	let menu: { id: number | undefined; x: number; y: number; told?: boolean } | undefined = $state();
 	let renaming: number | undefined = $state();
 	let deleting: Layer | undefined = $state();
 	let deleteOpen = $state(false);
@@ -58,14 +59,22 @@
 		await tick();
 		document.getElementById(`layer-name-${layer.id}`)?.focus();
 	};
-	const add = async () => {
-		const at = layers.length ? layerIndex + 1 : 0;
-		await newLayer(overlay.id, $statsScene, scene.id, at);
-		select(at);
+	/** The layers there were when "New layer" or Duplicate was pressed: the new one, with so many elements, is picked as soon as it is there. */
+	let before: { ids: (number | undefined)[]; holds: number } | undefined;
+	const expect = (holds: number) => (before = { ids: layers.map(({ id }) => id), holds });
+	const add = () => {
+		expect(0);
+		void newLayer(overlay.id, $statsScene, scene.id, layers.length ? layerIndex + 1 : 0);
 	};
-	const move = async (index: number, by: number) => {
-		await moveLayer(overlay.id, $statsScene, scene.id, index, by);
-		if (layers[index + by]) select(index + by, index === layerIndex ? itemId : undefined);
+	watch(() => layers, () => {
+		const at = before ? layers.findIndex(({ id, items }) => !before!.ids.includes(id) && items.length === before!.holds) : -1;
+		if (at < 0) return;
+		before = undefined;
+		select(at);
+	});
+	const move = (index: number, by: number) => {
+		void moveLayer(overlay.id, $statsScene, scene.id, index, by, layers[index].id);
+		if (index !== layerIndex) select(index); // the picked one stays picked wherever it goes (Edit.svelte)
 	};
 	// The picked element stays in view when it was picked on the canvas.
 	const reveal = (node: HTMLElement, on: boolean) => {
@@ -119,13 +128,17 @@
 				</button>
 			</div>
 			{#if menu?.id === layer.id && menu}
-				<div class="menu" style="left:{menu.x}px;top:{menu.y}px" use:inside>
+				<div class="menu" style="left:{menu.x}px;top:{menu.y}px" use:inside={menu.told}>
+					{#if layer.note}
+						<button aria-expanded={!!menu.told} onclick={(e) => { e.stopPropagation(); if (menu) menu.told = !menu.told; }}>What is this layer for?</button>
+						{#if menu.told}<p>{layer.note}</p>{/if}
+					{/if}
 					<button onclick={() => rename(layer)}>Rename</button>
 					<button disabled={i === 0} onclick={() => move(i, -1)}>Move up</button>
 					<button disabled={i === layers.length - 1} onclick={() => move(i, 1)}>Move down</button>
 					<button disabled={!layer.items?.length} onclick={() => select(i, layer.items[0].id, layer.items.slice(1).map(({ id }) => id))}>Select all</button>
 					<button disabled={!$overlayClips.length} onclick={() => onpaste?.(i)}>Paste</button>
-					<button onclick={() => duplicateLayer(overlay.id, $statsScene, i)}>Duplicate</button>
+					<button onclick={() => { expect(layer.items.length); void duplicateLayer(overlay.id, $statsScene, i, layer.id); }}>Duplicate</button>
 					<button
 						disabled={layers.length === 1}
 						onclick={() => {
@@ -178,4 +191,5 @@
 	.menu button { padding: 0.375rem 0.75rem; text-align: left; }
 	.menu button:hover:not(:disabled) { background-color: var(--tint-color); }
 	.menu button:disabled { opacity: 0.45; }
+	.menu p { max-width: 15rem; padding: 0 0.75rem 0.375rem; color: var(--muted-color); }
 </style>

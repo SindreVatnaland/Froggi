@@ -47,10 +47,10 @@
 	const put = () => {
 		let next: GridContentItem | undefined;
 		changeItem(overlayId, scene, id, (at) => (next = fixTransition({ ...at, elementId, data: $state.snapshot(payload) as ElementPayload })));
-		return next && [next.elementId, next.data];
+		return next && { elementId: next.elementId, data: next.data }; // named, so that an AI's change of another setting comes in beside this one
 	};
 	const send = () => sendScene(overlayId, scene);
-	const draft = panelDraft(put, send, load);
+	const draft = panelDraft(put, send, load, false, (both) => ({ elementId, data: payload } = cloneDeep(both) as Pick<GridContentItem, 'elementId' | 'data'>));
 	onDestroy(saveNow);
 
 	const BOX: { key: 'x' | 'y' | 'w' | 'h'; label: string; title: string; max: number }[] = [
@@ -70,8 +70,8 @@
 		if (TRIGGER_CLICKS.has(elementId) && !TRIGGER_CLICKS.has(item.elementId) && payload.controller) payload.controller.shape ??= 'circle';
 		if (STAGE_BEHIND.has(elementId) && !STAGE_BEHIND.has(item.elementId)) payload.stageBehind ??= true;
 	});
-	watch(() => [item.elementId, item.data], draft.incoming);
-	watch(() => $state.snapshot([elementId, payload]), draft.changed);
+	watch(() => ({ elementId: item.elementId, data: item.data }), draft.incoming);
+	watch(() => $state.snapshot({ elementId, data: payload }), draft.changed);
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->

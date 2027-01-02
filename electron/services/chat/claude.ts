@@ -45,7 +45,7 @@ export const claudeArguments = ({ conversation, model, effort, key, rules, web }
 	'--tools', web ? SEARCH_TOOL : '',
 	'--strict-mcp-config', ...(rules ? [] : ['--mcp-config', files.mcp]),
 	'--setting-sources', '',
-	'--settings', '{"permissions":{"deny":["Read"]}}', // the same for versions before 2.1.299
+	'--settings', '{"permissions":{"deny":["Read"]},"showThinkingSummaries":true}', // Read: the same for versions before 2.1.299. Its thoughts stand in the chat
 	'--permission-mode', 'dontAsk', ...(web ? ['--allowedTools', SEARCH_TOOL] : rules ? [] : ['--allowedTools', `${FROGGI_TOOL}*`]),
 	'--disable-slash-commands', '--no-chrome',
 	'--system-prompt-file', files.instructions,

@@ -1,4 +1,4 @@
-import { inkOf, overlayReport, trimmed, type Box, type Drawn, type Moment, type Named } from '../../electron/utils/overlayMeasure';
+import { gridCheck, inkOf, overlayReport, trimmed, type Box, type Drawn, type Moment, type Named } from '../../electron/utils/overlayMeasure';
 import { HUD_REFERENCES, regionsFor } from '../../frontend/src/lib/content/hudReferences';
 
 /** A text element whose words fill its box from `inset` in. */
@@ -48,6 +48,32 @@ describe('measure_overlay', () => {
 		const two = (y: number) => [words('a', '0', [90, 240, 60, 20], 0, undefined, 'InGamePlayer1Percent'), words('b', '0', [362, y, 60, 20], 0, undefined, 'InGamePlayer2Percent')];
 		expect(report(two(240)).problems).toEqual([]);
 		expect(report(two(200)).problems).toEqual([expect.stringContaining('not at the same height: 240 and 200')]);
+	});
+
+	it('a picture over everything hides the game on purpose: that is no mistake', () => {
+		const game = [{ name: 'timer', x: 210, y: 32, w: 102, h: 15 }], versus: [Drawn, Named][] = [[{ id: 'back', box: [0, 0, 512, 288], ink: [0, 0, 512, 288] }, { id: 'back', name: 'CustomImage', kind: 'image', layer: 1 }], words('nova', 'Nova', [100, 120, 90, 30])];
+		expect(report(versus, { game, playing: true }).problems).toEqual([]);
+	});
+
+	it('knows from the boxes alone how things stand on the grid: what is a little off, not what is far away or in line', () => {
+		const at = (id: string, box: Box, more = {}) => ({ id, name: 'CustomString', called: id.toUpperCase(), kind: 'text', box, when: '[]', ...more });
+		const grid = (box: Box, ...others: ReturnType<typeof at>[]) => gridCheck([at('a', box), ...others], ['a']);
+		const score = at('score', [20, 40, 60, 20]);
+		expect(grid([18, 16, 60, 20], score)).toEqual(['A (a) is 2 to the left of SCORE (score).']);
+		expect(grid([20, 16, 90, 20], score)).toEqual([]); // the same left edge
+		expect(grid([84, 43, 60, 20], score)).toEqual(['A (a) is 3 lower than SCORE (score).']);
+		expect(grid([84, 43, 60, 20], at('score', [20, 40, 60, 20], { when: '["Tie"]' }))).toHaveLength(1);
+		expect(gridCheck([at('a', [84, 43, 60, 20], { when: '["Go"]' }), at('score', [20, 40, 60, 20], { when: '["Tie"]' })], ['a'])).toEqual([]); // never there together
+		expect(grid([300, 200, 60, 20], score)).toEqual([]);
+		expect(grid([480, 280, 40, 20])).toEqual(['A (a) goes 8 past the right edge and 12 past the bottom edge.']);
+		expect(grid([228, 10, 60, 20])).toEqual(['A (a) is 2 to the right of the middle of the overlay.']);
+		expect(grid([13, 10, 60, 20], at('plate', [10, 7, 70, 26], { kind: 'box' }))).toEqual(['A (a) is 2 to the left of the middle of PLATE (plate).']);
+		expect(grid([30, 45, 60, 20], score)).toEqual(['A (a) lies on SCORE (score).']);
+		const pair = [at('one', [10, 10, 60, 20], { name: 'InGamePlayer1Percent' }), at('two', [440, 12, 60, 20], { name: 'InGamePlayer2Percent' })];
+		expect(gridCheck(pair, ['two'])).toEqual(['TWO (two) is not quite the mirror of ONE (one): -2 sideways, 2 down.']);
+		// Told once, and never more than a screen full.
+		expect(gridCheck([at('a', [18, 16, 60, 20]), score], ['a', 'score'])).toHaveLength(1);
+		expect(gridCheck(Array.from({ length: 40 }, (_, i) => at(`n${i}`, [500, i * 7, 20, 6])), Array.from({ length: 40 }, (_, i) => `n${i}`))).toHaveLength(13);
 	});
 
 	it('what is never there together isn’t compared, unless the picture is a real moment', () => {

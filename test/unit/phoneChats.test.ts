@@ -169,7 +169,7 @@ describe('who may use the chat on a phone', () => {
 		expect([nova.sees.phone!.access, froggi.window.devices[0].name, froggi.window.asked.length]).toEqual(['asked', 'Nova', 2]);
 		froggi.client.emit('ChatAccessAnswer', froggi.window.devices[0].id, true);
 		await nova.send({ ChatRequest: [] });
-		expect(nova.sees.phone).toEqual({ access: 'yes', name: 'Nova', ais: ['claude', 'chatgpt'], ai: 'claude', busy: false });
+		expect(nova.sees.phone).toEqual({ access: 'yes', name: 'Nova', ais: ['claude', 'chatgpt'], ai: 'claude', busy: false, waiting: [] });
 		expect(froggi.window.devices).toEqual([{ id: expect.any(String), name: 'Nova', since: expect.any(Number) }]);
 		await nova.send({ ChatSend: ['Hello'] });
 		expect(asked).toHaveLength(1);
@@ -344,8 +344,18 @@ describe('every phone has a chat of its own', () => {
 		await second.send({ ChatRequest: [] });
 		await again.send({ ChatSend: ['More'] });
 		expect([words(second.sees.messages).at(-2), second.sees.phone!.busy, asked[1].question.conversation]).toEqual(['More', true, 'c1']);
-		await second.send({ ChatSend: ['Too early'] });
+		await second.send({ ChatSend: ['Wait for me'] });
 		expect(asked).toHaveLength(2);
+		const { id } = again.sees.phone!.waiting[0]; // on every page of this phone
+		await again.send({ ChatWaiting: [id, 'edit'] });
+		await again.send({ ChatWaiting: [id, 'keep', 'x'.repeat(50_000)] });
+		expect(second.sees.phone!.waiting).toEqual([{ id, text: 'x'.repeat(20_000), files: [] }]);
+		await answer(asked[1], 'Here');
+		expect([asked.length, asked[2].question.text.length, second.sees.phone!.waiting]).toEqual([3, 20_000, []]);
+		await second.send({ ChatSend: ['Gone with the password'] });
+		froggi.handler.changePassword('second');
+		await wait(20);
+		expect(asked).toHaveLength(3);
 	});
 
 	it('its access to Froggi ends with the answer, and it hears nothing about what is open', async () => {

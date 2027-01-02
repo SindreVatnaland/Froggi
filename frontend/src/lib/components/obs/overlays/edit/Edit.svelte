@@ -12,7 +12,7 @@
 	import PreviewModal from './PreviewModal.svelte';
 	import ScenePanel from './ScenePanel.svelte';
 	import ElementSelectModal from '../selector/ElementSelectModal.svelte';
-	import { changeItem, changeLayers, changeScene, generateNewItem, getNewElementPayload, select, sendScene } from './OverlayHandler.svelte';
+	import { changeItem, changeLayers, changeScene, generateNewItem, getNewElementPayload, keepSelected, select, sendScene } from './OverlayHandler.svelte';
 	import { CONTROLLER_PREVIEW, controllerPreviewStore } from '../element/controllerPreview';
 	import { fixTransition } from './fixTransition';
 	import { panelDraft, saveNow } from './panelDraft';
@@ -28,7 +28,7 @@
 	import { stepInside } from '$lib/utils/grid';
 	import { editorPath } from '$lib/utils/overlayPath';
 	import { flowVideoKeys, sceneWarnings } from '$lib/utils/overlayWarnings';
-	import type { GridContentItem } from '$lib/models/types/overlay';
+	import type { GridContentItem, Layer } from '$lib/models/types/overlay';
 	import { clamp, isEqual, pick } from 'lodash';
 	import { MonitorSmartphone, PanelLeft, PanelRight, Redo2, Undo2 } from 'lucide-svelte';
 	import { onDestroy, onMount, setContext } from 'svelte';
@@ -97,7 +97,7 @@
 	const duplicate = () => {
 		if (!item || fixed) return;
 		saveNow(); // Froggi copies what it has saved
-		awaitNew();
+		awaitNew(itemsOf($statsScene).filter((i) => chosen.includes(i.id)));
 		$electronEmitter.emit('SceneItemDuplicate', overlayId, $statsScene, $state.snapshot(chosen));
 	};
 	/** Several lined up. One that comes onto another element goes on a layer above, as when it is dragged there. */
@@ -107,9 +107,10 @@
 		changeLayers(overlayId, $statsScene, (layer) => (layer.items.some((at) => boxes[at.id]) ? { ...layer, items: layer.items.map((at) => (boxes[at.id] ? { ...at, [COL]: { ...at[COL], ...boxes[at.id] } } : at)) } : layer));
 		saveScene();
 	};
-	/** What the scene had before something was pasted or duplicated: what is new is selected as soon as it is there. */
-	const awaitNew = () => (before = { live: $statsScene, ids: itemsOf($statsScene).map((i) => i.id), at: Date.now() });
-	let before: { live: LiveStatsScene; ids: string[]; at: number } | undefined;
+	/** What the scene had before these were pasted or duplicated: the copies are selected as soon as they are there, not what an AI adds in the same moment. */
+	const awaitNew = (these: GridContentItem[]) => (before = { live: $statsScene, ids: itemsOf($statsScene).map((i) => i.id), kinds: these.map(kindOf), at: Date.now() });
+	const kindOf = ({ elementId, [COL]: { w, h } }: GridContentItem) => `${elementId} ${w} ${h}`;
+	let before: { live: LiveStatsScene; ids: string[]; kinds: string[]; at: number } | undefined;
 	const copyItems = (cut: boolean) => {
 		if (!item || (cut && fixed)) return;
 		saveNow();
@@ -125,8 +126,8 @@
 		if (fixed) return;
 		if (!$overlayClips.length) return void notifications.info('Copy an element first.', 3000);
 		saveNow();
-		awaitNew();
-		$electronEmitter.emit('OverlayPaste', overlayId, $statsScene, at, clipId);
+		awaitNew(($overlayClips.find(({ id }) => id === clipId) ?? $overlayClips[0]).layers.flat());
+		$electronEmitter.emit('OverlayPaste', overlayId, $statsScene, at, clipId, scene.layers[at]?.id);
 	};
 	const remove = () => {
 		if (!item || fixed) return;
@@ -257,20 +258,22 @@
 	let editorWidth = $state(0);
 	let overlay = $derived($overlays[overlayId]);
 	let scene = $derived(overlay[$statsScene]);
-	let itemId = $derived($currentOverlayEditor?.itemId);
+	/** All that were selected. As one text: a new version of the scene is no other choice. */
+	let picks = $derived([$currentOverlayEditor?.itemId, ...($currentOverlayEditor?.also ?? [])].filter(Boolean).join(' '));
+	/** Those of them that are there, `item` first. */
+	let chosenIds = $derived(picks.split(' ').filter((id) => scene?.layers.some((l) => l.items.some((i) => i.id === id))).join(' '));
+	let chosen = $derived(chosenIds ? chosenIds.split(' ') : []);
+	let itemId = $derived(chosen[0] ?? $currentOverlayEditor?.itemId);
 	/** The selected element's own layer, also after Froggi moved it to a free one. */
 	let itsLayer = $derived(scene?.layers.findIndex((l) => l.items.some((i) => i.id === itemId)) ?? -1);
 	let layerIndex = $derived(itsLayer >= 0 ? itsLayer : clamp($currentOverlayEditor?.layerIndex ?? 0, 0, Math.max(0, (scene?.layers.length ?? 1) - 1)));
 	let item = $derived(scene?.layers[layerIndex]?.items.find((i) => i.id === itemId));
-	/** All that are selected, `item` first. As one text: a new version of the scene is no other choice. */
-	let chosenIds = $derived(item ? [item.id, ...($currentOverlayEditor?.also ?? []).filter((id) => scene?.layers.some((l) => l.items.some((i) => i.id === id)))].join(' ') : '');
-	let chosen = $derived(chosenIds ? chosenIds.split(' ') : []);
 	let boxes = $derived(Object.fromEntries((scene?.layers ?? []).flatMap((l) => l.items).filter((i) => chosen.includes(i.id)).map((i) => [i.id, boxOf(i)])));
 	let warnings = $derived(sceneWarnings(scene, flowVideoKeys($flows)));
 	// Froggi's examples can be looked at, not changed. A copy opens by itself as soon as it is there.
 	let fixed = $derived(!!overlay.isDemo);
 	let fresh = $derived(known && Object.keys($overlays).find((id) => !known?.includes(id)));
-	let standing = $derived(chosenIds ? boxDraft($statsScene, chosenIds.split(' ')) : undefined);
+	let standing = $derived(picks ? boxDraft($statsScene, picks.split(' ')) : undefined);
 	let picture = $derived(backdrop === 'own' ? own.url : HUD_REFERENCES.find((r) => r.id === backdrop) ? `/image/hud-references/${HUD_REFERENCES.find((r) => r.id === backdrop)?.image}` : '');
 	let shape = $derived(overlay.aspectRatio ?? { width: 16, height: 9 });
 	const widest = (wide: number, high: number) => Math.floor(Math.min(wide - 32, ((high - 32) * shape.width) / shape.height));
@@ -284,11 +287,29 @@
 	let narrow = $derived(editorWidth > 0 && editorWidth < 1000); // the chat is beside it, or a small window
 
 	watch(() => $statsScene, () => select(0));
+	/** The layer that is picked, as it was last. Its number changes when a layer comes or goes above it, as an AI makes them: it stays picked. Gone itself, the one
+	 *  that took over what was on it. */
+	let stood: { said: string; layer: Layer | undefined } | undefined;
+	watch(() => [scene, $currentOverlayEditor], () => {
+		const layers = scene?.layers ?? [], said = (at = 0) => `${$statsScene} ${at} ${itemId}`, at = $currentOverlayEditor?.layerIndex;
+		let now = layerIndex;
+		if (itsLayer < 0 && stood?.layer && stood.said === said(at)) {
+			const { id, items } = stood.layer, same = layers.findIndex((l) => l.id === id);
+			const took = same < 0 ? layers.findIndex((l) => l.items.some((i) => items.some((was) => was.id === i.id))) : same;
+			if (took >= 0) now = took;
+		}
+		stood = { said: said(now), layer: layers[now] };
+		// An AI deleted one of several: the others stay selected, with the step they were just moved.
+		if (chosen.length && chosenIds !== picks) {
+			standing?.incoming();
+			select(now, itemId, chosen.slice(1));
+		} else if (now !== at) keepSelected({ ...$currentOverlayEditor, layerIndex: now });
+	});
 	watch(() => fresh, (id) => { if (id) goto(editorPath(id, !!$isElectron)); });
 	watch(() => [overlay, standing], () => { if (overlay) standing?.incoming(); });
 	watch(() => scene, () => {
 		if (!before || before.live !== $statsScene) return;
-		const [first, ...rest] = itemsOf($statsScene).filter((i) => !before!.ids.includes(i.id));
+		const [first, ...rest] = itemsOf($statsScene).filter((i) => !before!.ids.includes(i.id) && before!.kinds.includes(kindOf(i)));
 		if (!first && Date.now() - before.at < 3000) return;
 		before = undefined;
 		if (first) select(layerIndex, first.id, rest.map(({ id }) => id));

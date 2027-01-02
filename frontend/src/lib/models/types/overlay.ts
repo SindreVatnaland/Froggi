@@ -206,6 +206,8 @@ export interface Layer {
 	preview: boolean;
 	/** Optional name shown in the layer panel (e.g. "Timer", "Stock-loss icons"). */
 	title?: string;
+	/** What it is for, in a sentence by the AI. Read in the layer's menu. */
+	note?: string | null;
 }
 
 export interface OverlayEditor {
@@ -227,6 +229,8 @@ export interface OverlayClip {
 	font: string | undefined;
 	/** The one on top first. */
 	layers: GridContentItem[][];
+	/** The name and the note of each of these layers that was copied whole. */
+	folders?: (Pick<Layer, 'title' | 'note'> | null)[];
 }
 
 export interface OverlayLayout {

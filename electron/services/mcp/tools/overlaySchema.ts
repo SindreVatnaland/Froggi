@@ -322,14 +322,13 @@ element PER stock, laid left→right. Gate each on that stock number via visibil
 **Percent** — just below each player's stock row (demo: P1 x=113, P2 x=285, y=229, 92×36). Default to the
 pre-animated Custom variant (see above). Reads 0 when that player is dead.
 
-**Separate layers** — new scenes have ONE layer; add more with add_overlay_layer. Layer 0 is drawn
-ON TOP; higher indexes are further behind (backgrounds/panels → higher index than the text over them).
-Group by kind, split by proximity: all stock icons can share one layer, percentages go on another;
-HUD elements can share a layer, but elements close together (touching / nearly overlapping) go on
-different layers. Elements that overlap can NOT share a layer — Froggi refuses the write (the error names the
-pair); a panel behind text goes on its own layer. Separate layers also animate
-independently (stock-loss vs percent punch). Name every layer you add (add_overlay_layer titles, or
-rename_overlay_layer) after what it holds — the user sees those names in the Layers panel.
+**Layers** — new scenes have ONE layer, and that is often enough. Layer 0 is drawn ON TOP; higher numbers are
+further behind. Elements on one layer can't overlap: one you add or move onto another goes to a free layer by itself
+(a plate that is bigger goes behind, everything else in front), and the answer says which. So place things where they
+belong and don't make layers first. What belongs together can share a layer: move_overlay_layer then moves it all in one
+call. At the end tidy_overlay_layers joins what need not be apart, and rename_overlay_layer names what is left
+("Timer", "Player 1 panel") with a note on what it is for (the person can read it in the layer's menu). The layers come in one after the other when the scene
+comes in (animation.layerRenderDelay).
 
 **Minigames in an overlay** (Bingo, Iron Man, a friend's live game) and **stage striking and tournament overlays** have a chapter
 each: call this tool again with \`about\` "minigames" or "striking" before you build one.
@@ -540,9 +539,9 @@ HUD (game HUD stays — use get_game_hud_reference regions and keep off them); (
   bottom (stocks above percent over the series emblem), no radar, READY → GO!. Ultimate: timer
   top-right, centered bottom panels (portrait + big percent with one decimal, name plate, stock heads
   below), side-aware radar, big mid-screen stocks after a KO. Details: get_game_hud_reference (hudGuide).
-- **Check it.** measure_overlay gives the real boxes of what is drawn, uneven gaps, what is off the middle, cut off or on
-  top of something, and with animations: true how each element comes and goes. Fix that first. Then look at
-  capture_overlay_screenshot, and show it: show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud").
+- **Check it.** Where the boxes stand you hear with every add, move and update. Once all is there, look at
+  capture_overlay_screenshot: it also says what is cut off, empty or on top of something. Put that right in one go and look
+  once more. measure_overlay has the same in numbers, and with animations: true how each element comes and goes. Then show it: show_overlay_preview with the matching HUD background (beside the game: "melee-4x3-no-hud").
 
 ## Demo HUD walkthrough (demo "HUD", inGame scene — read it with list_elements)
 A complete replacement for Melee's HUD (meant for a no-HUD gecko code), 16:9, font Roboto Bold Italic. Everything lies between

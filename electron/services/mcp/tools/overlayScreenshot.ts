@@ -1,8 +1,12 @@
+import { createHash } from 'crypto';
 import path from 'path';
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { mcpContext } from '../mcpContext';
+import { ANOTHER_APP, type Asker } from '../mcpTokens';
 import { LiveStatsScene } from '../../../../frontend/src/lib/models/enum';
+import type { Overlay } from '../../../../frontend/src/lib/models/types/overlay';
+import { joinLayers } from '../../../utils/overlayHandler';
 import { HUD_REFERENCES, regionsFor } from '../../../../frontend/src/lib/content/hudReferences';
 import { CustomElement } from '../../../../frontend/src/lib/models/constants/customElement';
 import { getElementKind } from '../../../../frontend/src/lib/utils/elementKind';
@@ -19,17 +23,18 @@ const WHAT = {
 	overlayId: z.string(),
 	statsScene: z.enum(STATS_SCENES).optional(),
 	background: z.string().optional().describe('HUD reference id (get_game_hud_reference)'),
+	layers: z.array(z.number().int().min(0)).min(1).optional().describe('Only these layers of the scene, e.g. [0]: a clear look at one thing. Leave it out for all'),
 	replay: z.union([z.literal('latest'), z.number().int().min(0).max(9)]).optional(),
 	atSeconds: z.number().min(-2).optional().describe('Seconds after GO (default 30; -1 = READY, for what shows before the game; clamped to the game)'),
 };
-type What = { overlayId: string; statsScene?: string; background?: string; replay?: 'latest' | number; atSeconds?: number };
+type What = { overlayId: string; layers?: number[]; statsScene?: string; background?: string; replay?: 'latest' | number; atSeconds?: number };
 const refuse = (text: string) => ({ isError: true as const, content: [{ type: 'text' as const, text }] });
 
-async function find({ overlayId, statsScene, background, replay, atSeconds }: What) {
+async function find({ overlayId, statsScene, background, layers, replay, atSeconds }: What) {
 	const overlay = await mcpContext.overlayStore!.getOverlayById(overlayId);
 	if (!overlay) return refuse(`No overlay with id "${overlayId}"`);
 	const reference = HUD_REFERENCES.find((r) => r.id === background);
-	if (background && !reference) return refuse(`Unknown background "${background}" — use an id from get_game_hud_reference.`);
+	if (background && !reference) return refuse(`Unknown background "${background}" — use one of ${HUD_REFERENCES.map((r) => r.id).join(', ')}.`);
 
 	let stateId = '';
 	let note = 'placeholder data';
@@ -50,33 +55,66 @@ async function find({ overlayId, statsScene, background, replay, atSeconds }: Wh
 	if (!shown) note += `; ${asked} is off and nothing shows on stream then, this is what is in it`;
 	else if (scene !== asked) note += `; ${asked} is off, so Froggi shows ${scene}`;
 	const params = new URLSearchParams({ scene });
+	const wrong = layers?.find((layer) => !overlay[scene]?.layers[layer]);
+	if (wrong !== undefined) return refuse(`No layer at index ${wrong} in "${scene}": get_overlay lists them.`);
+	if (layers) {
+		params.set('layers', layers.map((layer) => overlay[scene].layers[layer].id).join());
+		note += `; only layer ${layers.join(', ')}`;
+	}
 	if (stateId) params.set('state', stateId);
 	// READY (-1 s) and what comes before it may cover everything: a versus screen.
-	return { overlay, scene, note, reference, params, frozen: !!stateId, playing: !!reference && scene === LiveStatsScene.InGame && (!stateId || (atSeconds ?? 30) >= 0) };
+	return { overlay, scene, note, layers, reference, params, frozen: !!stateId, playing: !!reference && scene === LiveStatsScene.InGame && (!stateId || (atSeconds ?? 30) >= 0) };
 }
 
 /** In numbers and sentences: utils/overlayMeasure.ts. */
-async function measure({ overlay, scene, reference, params, frozen, playing }: Exclude<Awaited<ReturnType<typeof find>>, { content: unknown }>, animations?: boolean) {
-	const names = (overlay[scene]?.layers ?? []).flatMap((l, layer) => l.items.map((i) => ({ id: i.id, name: CustomElement[i.elementId] ?? String(i.elementId), kind: getElementKind(i.elementId), layer, when: JSON.stringify(i.data?.visibility?.selectedOptions ?? []), color: i.data?.css?.color?.slice(0, 7).toLowerCase(), align: i.data?.class?.alignment })));
+async function measure({ overlay, scene, layers, reference, params, frozen, playing }: Exclude<Awaited<ReturnType<typeof find>>, { content: unknown }>, animations?: boolean) {
+	const names = (overlay[scene]?.layers ?? []).flatMap((l, layer) => (layers && !layers.includes(layer) ? [] : l.items).map((i) => ({ id: i.id, name: CustomElement[i.elementId] ?? String(i.elementId), kind: getElementKind(i.elementId), layer, when: JSON.stringify(i.data?.visibility?.selectedOptions ?? []), color: i.data?.css?.color?.slice(0, 7).toLowerCase(), align: i.data?.class?.alignment })));
 	const { drawn, ways } = await measureOverlay(`${overlay.id}/preview?${params}`, overlay.aspectRatio, animations);
 	const game = (reference && regionsFor(reference, overlay.aspectRatio)?.regions.filter((r) => r.outsideCrop !== 'fully')) ?? [];
 	return overlayReport(drawn, names, { frozen, game, ways, playing });
 }
 
-/** Said with every picture: ChatGPT called a HUD done whose timer lay on the game's own (user, 2026-12-28). */
-const verdict = (all: string[]) => {
+/**
+ * What was checked of a scene since the person last wrote. A weak model measured the same thing thirty times in a row (user, 2026-12-29): the same again is
+ * answered from here, and after ENOUGH changed versions it hears what is left and that it is done. A new request begins again; of another app we only see the clock.
+ */
+type Checks = { askedAt: number; at: number; versions: Set<string>; answers: Map<string, ReturnType<typeof overlayReport>> };
+const checks = new Map<string, Checks>();
+const ENOUGH = 3;
+const FORGET_MS = 10 * 60_000;
+function checksOf({ overlay, scene }: { overlay: Overlay; scene: LiveStatsScene }, { askedAt }: Asker) {
+	const key = `${overlay.id} ${scene}`, now = Date.now(), last = checks.get(key);
+	const mine = last && last.askedAt === askedAt && now - last.at < FORGET_MS ? last : { askedAt, at: now, versions: new Set<string>(), answers: new Map() };
+	if (askedAt !== ANOTHER_APP.askedAt) mine.at = now; // of another app nobody knows when its person asks again: it begins anew after a while
+	checks.delete(key);
+	checks.set(key, mine);
+	if (checks.size > 50) checks.delete([...checks.keys()][0]);
+	return { ...mine, version: createHash('sha1').update(JSON.stringify([overlay.aspectRatio, overlay[scene]])).digest('hex') };
+}
+const done = (problems: string[], times: number) => problems.length
+	? `You have checked ${times} versions of this, that is enough. What is left stands in the list: tell the person in one plain sentence, and finish. The work is done.`
+	: 'Nothing is left to put right. The work is done: answer the person.';
+
+/** Said with every picture: ChatGPT called a HUD done whose timer lay on the game's own (user, 2026-12-28). What the person asked for is no fault (2026-12-29). */
+const verdict = (all: string[], times: number) => {
 	const problems = all.filter((p) => !p.includes('draws nothing at this moment')); // a name in singles that only doubles have
-	return problems.length
-		? `\n\nWRONG in this picture, measured by Froggi:\n- ${problems.join('\n- ')}\nThis isn't done: fix these and look again. Keep one only when the person asked for exactly that.`
-		: '\n\nNothing is wrong by the numbers. Now look at it as strictly as a viewer: in line, evenly spaced, alike on both sides, nothing twice, easy to read? If not, fix it before you answer.';
+	if (!problems.length) return '\n\nNothing is off by the numbers. Look at it once as a viewer: in line, alike on both sides, nothing twice, easy to read? Then it is done.';
+	return `\n\nMeasured by Froggi, in this picture:\n- ${problems.join('\n- ')}\n${times >= ENOUGH ? done(problems, times) : 'Put these right in one go and look again. Leave what the person asked for as they want it (a picture over the whole game, for example): that is no mistake, so don\'t call it one.'}`;
 };
 
-export function registerOverlayScreenshotTools(server: McpServer) {
+/** Trying out places leaves layers behind that need not be apart: said once it looks at its work. */
+const spareLayers = ({ overlay, scene }: { overlay: Overlay; scene: LiveStatsScene }) => {
+	const joined = structuredClone(overlay[scene]), now = joined.layers.length;
+	joinLayers(joined);
+	return overlay.isDemo || joined.layers.length >= now ? '' : `\n\n${now} layers where ${joined.layers.length} are enough: tidy_overlay_layers joins them, the picture stays the same.`;
+};
+
+export function registerOverlayScreenshotTools(server: McpServer, asker: Asker = ANOTHER_APP) {
 	server.registerTool(
 		'capture_overlay_screenshot',
 		{
 			description:
-				'Take a screenshot of an overlay so YOU can see it (returns a PNG image) — use it to check your work after building or changing an overlay, and to compare against a HUD reference. Pick the scene with statsScene (default inGame) and the game state: replay = "latest" or 0–9 (0 = newest of the 10 latest replays in the user\'s Slippi folder) shown at atSeconds after GO — players, characters, percent, stocks, timer, team data and fight stats are that game\'s at that moment; postGame/postSet scenes show its result. Omit replay to see the editor\'s placeholder data (same as the editor). Pass background = a get_game_hud_reference id to see the overlay over the game. Below it stands what is wrong in it, measured: fix that before you call it done. Rendered in a hidden window: the user\'s OBS and live overlays are not affected. Takes ~2–5 s.',
+				'Take a screenshot of an overlay so YOU can see it (returns a PNG image) — use it to check your work after building or changing an overlay, and to compare against a HUD reference. Pick the scene with statsScene (default inGame) and the game state: replay = "latest" or 0–9 (0 = newest of the 10 latest replays in the user\'s Slippi folder) shown at atSeconds after GO — players, characters, percent, stocks, timer, team data and fight stats are that game\'s at that moment; postGame/postSet scenes show its result. Omit replay to see the editor\'s placeholder data (same as the editor). Pass background = a get_game_hud_reference id to see the overlay over the game. layers = only those of the scene. Below it stands what Froggi measured in it. Look once when you are done building, and once more after you put something right: not after every step, the answers of the tools already say how things stand on the grid. Rendered in a hidden window: the user\'s OBS and live overlays are not affected. Takes ~2–5 s.',
 			inputSchema: WHAT,
 		},
 		async (what) => {
@@ -85,14 +123,15 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 			const { overlay, scene, params } = found;
 			let { note } = found;
 			// Without the background: measured is only the overlay.
-			const report = await measure(found).catch(() => undefined);
+			const report = await measure(found).catch(() => undefined), seen = checksOf(found, asker);
+			if (report) seen.versions.add(seen.version);
 			if (what.background) params.set('bg', what.background);
 			const { png, width, height, webPage, failed } = await overlayPicture(`${overlay.id}/preview?${params}`, overlay.aspectRatio);
 			if (webPage) note += failed.length ? `; did not load: ${failed.join(', ')}` : '; its web pages loaded (a chat stays empty until somebody writes)';
 			return {
 				content: [
 					{ type: 'image' as const, data: png.toString('base64'), mimeType: 'image/png' },
-					{ type: 'text' as const, text: `"${overlay.title}" — scene ${scene}, ${note}, ${width}×${height}.${forReport('An overlay', png)}${report ? verdict(report.problems) : ''}` },
+					{ type: 'text' as const, text: `"${overlay.title}" — scene ${scene}, ${note}, ${width}×${height}.${forReport('An overlay', png)}${report ? verdict(report.problems, seen.versions.size) : ''}${spareLayers(found)}` },
 				],
 			};
 		},
@@ -102,8 +141,8 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 		'measure_overlay',
 		{
 			description:
-				'Measure an overlay: numbers instead of a look, so you can place things exactly and check your work, also if you can\'t see pictures. Use it after you built or changed one, next to capture_overlay_screenshot, and put right what `problems` says before you show it. '
-				+ 'Froggi draws the scene in a hidden window (nothing on stream changes) and gives, on the grid of 512 × 288 as [x, y, w, h]: '
+				'Measure what is really drawn of an overlay: for texts that are cut off, things that draw nothing, and the gaps between what one sees. Once, when everything is in place. Where the boxes stand you already know: every add, move and update answers that on the grid. Nothing changed since the last time? Then you get the same answer at once, and after three versions it says what is left: finish then. '
+				+ 'Froggi draws the scene in a hidden window (nothing on stream changes), or only the `layers` you name, and gives, on the grid of 512 × 288 as [x, y, w, h]: '
 				+ 'elements = each one\'s box, what is really `drawn` in it (without shadows; a text seldom fills its box), what it says and its text size. '
 				+ 'rows = texts beside each other: the gaps between what is drawn, where each ends at the bottom, and how far the row is from the middle. Even gaps and equal bottoms look right. '
 				+ 'problems = cut off, outside the picture, empty, text on text, almost mirrored, on the game\'s own HUD, where they fight, too small to read. '
@@ -115,7 +154,17 @@ export function registerOverlayScreenshotTools(server: McpServer) {
 		async ({ animations, ...what }) => {
 			const found = await find(what);
 			if ('content' in found) return found;
-			return { content: [{ type: 'text' as const, text: JSON.stringify({ overlay: found.overlay.title, scene: found.scene, state: found.note, ...await measure(found, animations) }) }] };
+			const seen = checksOf(found, asker), same = `${seen.version} ${found.note} ${what.background} ${!!animations}`;
+			const answer = (value: object) => ({ content: [{ type: 'text' as const, text: JSON.stringify({ overlay: found.overlay.title, scene: found.scene, state: found.note, ...value }) }] });
+			const last = seen.answers.get(same), another = asker.askedAt === ANOTHER_APP.askedAt;
+			// In another app a new chat can ask, which never saw the numbers.
+			if (last) return answer({ ...(another && last), unchanged: 'Nothing has changed since you measured this, so the answer is the same. Don\'t measure it again.', problems: last.problems, next: last.problems.length ? 'Put them right in one go, or leave what the person asked for. Then answer the person.' : done([], 1) });
+			const report = await measure(found, animations);
+			seen.answers.set(same, report);
+			seen.versions.add(seen.version);
+			const times = seen.versions.size;
+			if (times > ENOUGH && !another) return answer({ problems: report.problems, next: done(report.problems, times) });
+			return answer({ ...report, next: times === ENOUGH || !report.problems.length ? done(report.problems, times) : 'Put the problems right in one go. What the person asked for stays as they want it: that is no mistake, so don\'t call it one.' });
 		},
 	);
 }

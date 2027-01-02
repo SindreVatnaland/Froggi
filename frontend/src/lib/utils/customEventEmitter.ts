@@ -90,6 +90,8 @@ export interface MessageEvents {
 	ChatOpen: (open: boolean) => void;
 	/** `open` = what is open in Froggi (openPageLine), for the AI only. */
 	ChatSend: (text: string, open?: string, files?: ChatFile[]) => void;
+	/** A message that waits: the person changes it, is done with that, sends it now, or takes it back. */
+	ChatWaiting: (id: string, does: 'edit' | 'keep' | 'send' | 'away', text?: string) => void;
 	ChatStop: () => void;
 	ChatNew: () => void;
 	/** The list behind the clock: answers with ChatHistory. */
@@ -188,9 +190,10 @@ export interface MessageEvents {
 	RemoveDuplicateItemsByOverlayId: (overlayId: string) => void;
 	LiveStatsSceneChange: (scene: LiveStatsScene) => void;
 	LayerDelete: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, LayerDelete: number) => void;
-	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number) => void;
+	/** `layerId` here and below: the layer that is meant. Its number can be another one by now. */
+	LayerDuplicate: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, layerId?: number) => void;
 	LayerNew: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number) => void;
-	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number) => void;
+	LayerMove: (overlayId: string, statsScene: LiveStatsScene, sceneId: number, layerIndex: number, relativeSwap: number, layerId?: number) => void;
 	Url: (url: Url) => void;
 	LogsSave: () => void;
 	LogsCopy: () => void;
@@ -229,7 +232,7 @@ export interface MessageEvents {
 	SceneUpdate: (overlayId: string, liveStatsScene: LiveStatsScene, scene: Scene, had?: Scene, sent?: string) => void;
 	/** Elements cut or copied in the editor, and pasted: the newest ones, or an earlier clip. `OverlayClips` = the last ten. */
 	OverlayCopy: (overlayId: string, liveStatsScene: LiveStatsScene, itemIds: string[], cut: boolean) => void;
-	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string) => void;
+	OverlayPaste: (overlayId: string, liveStatsScene: LiveStatsScene, layerIndex: number, clipId?: string, layerId?: number) => void;
 	OverlayClips: (clips: OverlayClip[]) => void;
 	/** Editor undo / redo of one history entry in this scene (the backend owns the history; the result arrives as SceneUpdate). */
 	/** The list this element is a line of gets so many lines (utils/overlayRows.ts). */

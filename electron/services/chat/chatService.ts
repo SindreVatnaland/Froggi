@@ -7,7 +7,7 @@ import type { ElectronLog } from 'electron-log';
 import type Store from 'electron-store';
 import { delay, inject, singleton } from 'tsyringe';
 import type { TypedEmitter } from '../../../frontend/src/lib/utils/customEventEmitter';
-import { CHAT_AIS, CHAT_PROVIDERS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatPart, type ChatProvider, type ChatSetup, type ChatUsage, type ChatStatus, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
+import { CHAT_AIS, CHAT_PROVIDERS, type AiAtHand, type ChatAi, type ChatEffort, type ChatFile, type ChatMessage, type ChatModel, type ChatProvider, type ChatSetup, type ChatUsage, type ChatStatus, type PhoneAbility } from '../../../frontend/src/lib/models/types/chat';
 import type { FlowTokens } from '../../../frontend/src/lib/models/types/flow';
 import { aiMissing, effortOf, type AiPick, type AiField } from '../../../frontend/src/lib/utils/askAi';
 import { scopedLog } from '../../utils/logger';
@@ -17,9 +17,9 @@ import { MessageHandler } from '../messageHandler';
 import { SqliteChats } from '../sqlite/sqliteChats';
 import { ElectronFroggiStore } from '../store/storeFroggi';
 import { ChatWindow } from './chatWindow';
-import { Conversation, ENGINES, isAi } from './conversation';
+import { Conversation, ENGINES, isAi, saidIn, type Message } from './conversation';
 import type { ChatAccess, Running } from './engine';
-import { attachedLine, ChatFiles } from './files';
+import { attachedLine, ChatFiles, type FilePart } from './files';
 import { FlowQuestions } from './flowQuestions';
 import { install, installCommand } from './install';
 import { chatAsText, forHistory, titleOf } from './history';
@@ -90,6 +90,8 @@ export class ChatService {
 				this.save();
 				this.sendStatus();
 			},
+			ready: () => this.setup === 'ready',
+			ask: (message) => this.ask(message),
 			token: () => this.tokens.temporary('window', (name) => {
 				const found = this.attachedFile(name);
 				return found && { read: () => fs.readFileSync(found.file), file: () => found.file, picture: found.picture, large: found.large };
@@ -119,7 +121,8 @@ export class ChatService {
 			this.sendAll(Date.now() - this.checking > 45_000);
 		});
 		this.clientEmitter.on('ChatModelsRequest', () => void this.sendModels());
-		this.clientEmitter.on('ChatSend', (text, open, files) => void this.ask(text, open, files));
+		this.clientEmitter.on('ChatSend', (text, open, files) => this.say(text, open, files));
+		this.clientEmitter.on('ChatWaiting', (id, does, text) => this.talk.change(String(id), does, typeof text === 'string' ? text.trim() : undefined));
 		this.clientEmitter.on('ChatStop', () => this.talk.answer?.stop());
 		this.clientEmitter.on('ChatNew', () => this.newChat());
 		this.clientEmitter.on('ChatHistoryRequest', () => void this.sendHistory());
@@ -147,6 +150,7 @@ export class ChatService {
 		});
 		app.on('before-quit', () => {
 			chatWindow.show(false); // before the window's size is saved for the next start
+			this.keepWaiting();
 			this.talk.answer?.stop();
 			this.phones.stop();
 			this.flowQuestions.stop();
@@ -292,7 +296,7 @@ export class ChatService {
 	private sendStatus() {
 		const { ai, setup, models, hasKey, usage, talk, free, installer } = this;
 		const cost = hasKey || ai === 'opencode' ? talk.cost : null; // Claude names a price with a plan too
-		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, ...(ai === 'opencode' && { providers: Object.keys(this.providerKeys) as ChatProvider[] }), busy: !!talk.answer, signingIn: !!this.signingIn, signInPage: this.signInPage, cost, usage, free, install: installer });
+		this.messageHandler.sendHostMessage('ChatStatus', { ai, setup, models, ...this.picked(ai, models), hasKey, ...(ai === 'opencode' && { providers: Object.keys(this.providerKeys) as ChatProvider[] }), busy: talk.busy, waiting: talk.waiting, signingIn: !!this.signingIn, signInPage: this.signInPage, cost, usage, free, install: installer });
 	}
 
 	private sendServers(problem?: string) {
@@ -364,10 +368,18 @@ export class ChatService {
 
 	/** An empty chat, or an earlier one to go on with. */
 	private newChat(id: string | null = null, messages: ChatMessage[] = []) {
-		if (this.talk.answer) this.save(); // what was written so far
+		if (!this.keepWaiting() && this.talk.answer) this.save(); // what was written so far
 		this.talk.restart(messages);
 		this.id = id;
 		this.sendAll();
+	}
+
+	/** This chat ends: what still waited stays in it, unanswered. */
+	private keepWaiting(): boolean {
+		if (!this.talk.waiting.length) return false;
+		this.talk.keepWaiting();
+		this.save();
+		return true;
 	}
 
 	private save() {
@@ -482,27 +494,32 @@ export class ChatService {
 		void this.check();
 	}
 
-	private async ask(text: string, open?: string, files: ChatFile[] = []) {
-		if (this.talk.answer || this.setup !== 'ready' || typeof text !== 'string' || !(text.trim() || files.length)) return;
-		const { ai, talk } = this;
+	/** Files are copied at once: a message can wait, and one of them be gone by then. */
+	private say(text: string, open?: string, files: ChatFile[] = []) {
+		if (this.setup !== 'ready' || typeof text !== 'string' || !(text.trim() || files.length)) return;
 		const id = (this.id ??= randomUUID());
-		const attached: ReturnType<ChatFiles['add']>[] = [];
-		let problem = '';
+		const attached: FilePart[] = [];
+		let problem: string | undefined;
 		try {
 			for (const file of files) attached.push(this.files.add(id, file));
 		} catch (err) {
 			problem = (err as Error).message;
 		}
-		const said: ChatPart[] = [...attached, ...(text.trim() ? [{ kind: 'text' as const, text: text.trim() }] : [])];
+		this.talk.say({ id: randomUUID(), text: text.trim(), attached, open, problem });
+	}
+
+	private async ask(message: Message) {
+		const { ai, talk } = this;
+		const { text, attached, open, problem } = message;
+		const said = saidIn(message);
 		if (problem) {
 			talk.messages.push({ from: 'user', parts: said }, { from: 'ai', parts: [{ kind: 'error', text: problem }] });
-			this.save();
 			return this.messageHandler.sendHostMessage('ChatMessages', talk.messages); // a file didn't come along: the person sees why
 		}
 		const picked = this.picked(ai, this.models);
 		const wrong = await talk.ask({
 			ai, ...picked, blind: this.models.find((m) => m.id === picked.model)?.blind, said,
-			hears: [open, attachedLine(attached), text.trim()].filter(Boolean).join('\n\n'),
+			hears: [open, attachedLine(attached), text].filter(Boolean).join('\n\n'),
 			ready: this.servers.used ? this.servers.ready() : undefined,
 			access: () => ({ ...this.access(ai), servers: this.servers.forAi() }),
 			knows: () => this.memory.words(),
